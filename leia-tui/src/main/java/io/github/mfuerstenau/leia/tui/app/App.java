@@ -35,6 +35,8 @@ import io.github.mfuerstenau.leia.protocol.check.GetCheckIndexResult;
 import io.github.mfuerstenau.leia.protocol.check.GetCheckTargetsResult;
 import io.github.mfuerstenau.leia.protocol.commits.GetCommitResult;
 import io.github.mfuerstenau.leia.protocol.commits.GetCommitsResult;
+import io.github.mfuerstenau.leia.protocol.convert.GetConvertResult;
+import io.github.mfuerstenau.leia.protocol.convert.PlanConvertResult;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.document.GetDocumentResult;
 import io.github.mfuerstenau.leia.protocol.document.GetReconstructResult;
@@ -92,6 +94,7 @@ import io.github.mfuerstenau.leia.tui.analysis.Analysis;
 import io.github.mfuerstenau.leia.tui.analysis.AutoStopWordsForm;
 import io.github.mfuerstenau.leia.tui.check.Check;
 import io.github.mfuerstenau.leia.tui.commits.Commits;
+import io.github.mfuerstenau.leia.tui.convert.ConvertWindow;
 import io.github.mfuerstenau.leia.tui.documents.DocFilter.FilterStep;
 import io.github.mfuerstenau.leia.tui.documents.Documents;
 import io.github.mfuerstenau.leia.tui.documents.Viewer;
@@ -313,6 +316,8 @@ public final class App {
 
     /** The window that downloads runtimes (ADR 0080), while it is open; or null. */
     private @Nullable RuntimeWindow runtimeWindow;
+    /** The window of {@code W}: a copy of the open index in a newer Lucene (ADR 0134). */
+    private @Nullable ConvertWindow convertWindow;
 
     /** The last records of the log (ADR 0087). */
     private LogBuffer log = LogBuffer.detached();
@@ -1943,6 +1948,9 @@ public final class App {
         if (export instanceof TermsExport termsExport && termsExport.jobId() != null) {
             polls.add(new Poll.ExportTerms(termsExport.id(), termsExport.jobId()));
         }
+        if (convertWindow != null) {
+            convertWindow.job().ifPresent(jobId -> polls.add(new Poll.Convert(jobId)));
+        }
         if (search != null) {
             search.searchJob().ifPresent(job -> polls.add(new Poll.Search(job[0], job[1])));
             search.explainJob().ifPresent(job -> polls.add(new Poll.Explain(job[0], job[1])));
@@ -2192,6 +2200,9 @@ public final class App {
         if (key.isChar('f')) {
             return requestStoredFields();
         }
+        if (key.isChar('W')) {
+            return openConvert();
+        }
         if (key.isChar('b') || key.isChar('B')) {
             return filterByStoredField(key.isChar('B'));
         }
@@ -2279,6 +2290,9 @@ public final class App {
         }
         if (runtimeWindow != null) {
             return runtimeWindowKey(key);
+        }
+        if (convertWindow != null) {
+            return convertWindowKey(key);
         }
         if (jars != null) {
             return jarsKey(key);
@@ -2477,6 +2491,63 @@ public final class App {
             }
             case RuntimeWindow.Nothing _ -> Optional.empty();
         };
+    }
+
+    private Optional<Action> convertWindowKey(KeyEvent key) {
+        return switch (Objects.requireNonNull(convertWindow).handleKey(key)) {
+            case ConvertWindow.Plan plan -> Optional.of(new Action.PlanConvert(plan.runtime()));
+            case ConvertWindow.Start start -> Optional.of(new Action.StartConvert(start.params()));
+            case ConvertWindow.Cancel cancel -> Optional.of(new Action.CancelConvert(cancel.jobId()));
+            case ConvertWindow.Close _ -> {
+                convertWindow = null;
+                yield Optional.empty();
+            }
+            case ConvertWindow.Nothing _ -> Optional.empty();
+        };
+    }
+
+    /** Whether the window of {@code W} waits for the backend. */
+    public boolean converting() {
+        return convertWindow != null && convertWindow.busy();
+    }
+
+    /** Opens the window of {@code W}, which first asks for the runtimes that can write a copy (ADR 0134). */
+    private Optional<Action> openConvert() {
+        if (opened == null) {
+            return Optional.empty();
+        }
+        convertWindow = new ConvertWindow(opened.path(), home, cwd);
+        return Optional.of(new Action.PlanConvert(null));
+    }
+
+    /** The runtimes that can write a copy, and a plan. Returns the plan to ask for next. */
+    public Optional<Action> convertPlanned(PlanConvertResult result) {
+        return convertWindow == null
+                ? Optional.empty()
+                : convertWindow.planned(result).map(Action.PlanConvert::new);
+    }
+
+    /** Planning, starting or running the copy failed. */
+    public void convertFailed(String message) {
+        if (convertWindow != null) {
+            convertWindow.failed(message);
+        }
+    }
+
+    /** The copy's job runs; if its window was closed meanwhile, returns the action that cancels it. */
+    public Optional<Action> convertStarted(long jobId) {
+        if (convertWindow == null) {
+            return Optional.of(new Action.CancelConvert(jobId));
+        }
+        convertWindow.started(jobId);
+        return Optional.empty();
+    }
+
+    /** Where the copy is, or its outcome. */
+    public void convertProgress(GetConvertResult result) {
+        if (convertWindow != null) {
+            convertWindow.progress(result);
+        }
     }
 
     private Optional<Action> jarsKey(KeyEvent key) {
@@ -2932,6 +3003,9 @@ public final class App {
         if (jars != null) {
             jars.render(frame, body);
         }
+        if (convertWindow != null) {
+            convertWindow.render(frame, body);
+        }
         if (runtimeWindow != null) {
             runtimeWindow.render(frame, body);
         }
@@ -3105,6 +3179,7 @@ public final class App {
                 .keyIf(topTerms, DO, "a", "all terms")
                 .keyIf(stored, DO, "f", "stored fields")
                 .keyIf(stored, DO, "b/B", "docs storing it")
+                .key(DO, "W", "write a copy")
                 .build();
     }
 

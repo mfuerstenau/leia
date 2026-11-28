@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.lucene7;
 
+import io.github.mfuerstenau.leia.lucene7.convert.Lucene7Writer;
 import io.github.mfuerstenau.leia.runtime.Analysis;
 import io.github.mfuerstenau.leia.runtime.Check;
 import io.github.mfuerstenau.leia.runtime.Commits;
@@ -7,6 +8,7 @@ import io.github.mfuerstenau.leia.runtime.DirectoryKind;
 import io.github.mfuerstenau.leia.runtime.Extensions;
 import io.github.mfuerstenau.leia.runtime.LuceneRuntime;
 import io.github.mfuerstenau.leia.runtime.RuntimeIndex;
+import io.github.mfuerstenau.leia.runtime.Writer;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
@@ -56,5 +58,10 @@ public final class Lucene7Runtime implements LuceneRuntime {
     public Optional<Extensions> extensions() {
         // Its class loader sees no jar of --jar (ADR 0068, ADR 0073).
         return Optional.empty();
+    }
+
+    @Override
+    public Optional<Writer> writer() {
+        return Optional.of(new Lucene7Writer());
     }
 }

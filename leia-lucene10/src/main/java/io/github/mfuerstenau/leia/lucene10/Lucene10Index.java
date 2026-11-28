@@ -20,6 +20,8 @@ import io.github.mfuerstenau.leia.core.StoredScan;
 import io.github.mfuerstenau.leia.core.TermPage;
 import io.github.mfuerstenau.leia.core.TermPosition;
 import io.github.mfuerstenau.leia.core.TermVectorTerm;
+import io.github.mfuerstenau.leia.lucene10.convert.Lucene10Copy;
+import io.github.mfuerstenau.leia.runtime.Copy;
 import io.github.mfuerstenau.leia.runtime.DirectoryKind;
 import io.github.mfuerstenau.leia.runtime.DocValuesSearch;
 import io.github.mfuerstenau.leia.runtime.Documents;
@@ -214,6 +216,11 @@ final class Lucene10Index
     @Override
     public Optional<MoreLikeThisSearch> moreLikeThisSearch() {
         return Optional.of(this);
+    }
+
+    @Override
+    public Optional<Copy> copy() {
+        return Optional.of(new Lucene10Copy(index.reader()));
     }
 
     @Override

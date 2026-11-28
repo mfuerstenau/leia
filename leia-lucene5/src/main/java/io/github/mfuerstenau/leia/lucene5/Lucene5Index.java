@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.lucene5;
 
+import io.github.mfuerstenau.leia.runtime.Copy;
 import io.github.mfuerstenau.leia.runtime.DirectoryKind;
 import io.github.mfuerstenau.leia.runtime.DocValuesSearch;
 import io.github.mfuerstenau.leia.runtime.Documents;
@@ -287,6 +288,11 @@ final class Lucene5Index
     @Override
     public Optional<MoreLikeThisSearch> moreLikeThisSearch() {
         return Optional.of(this);
+    }
+
+    @Override
+    public Optional<Copy> copy() {
+        return Optional.of(new Lucene5Copy(reader));
     }
 
     /**

@@ -15,6 +15,10 @@ import io.github.mfuerstenau.leia.protocol.commits.GetCommitParams;
 import io.github.mfuerstenau.leia.protocol.commits.GetCommitResult;
 import io.github.mfuerstenau.leia.protocol.commits.GetCommitsParams;
 import io.github.mfuerstenau.leia.protocol.commits.GetCommitsResult;
+import io.github.mfuerstenau.leia.protocol.convert.GetConvertResult;
+import io.github.mfuerstenau.leia.protocol.convert.PlanConvertParams;
+import io.github.mfuerstenau.leia.protocol.convert.PlanConvertResult;
+import io.github.mfuerstenau.leia.protocol.convert.StartConvertParams;
 import io.github.mfuerstenau.leia.protocol.document.GetDocumentParams;
 import io.github.mfuerstenau.leia.protocol.document.GetDocumentResult;
 import io.github.mfuerstenau.leia.protocol.document.GetReconstructResult;
@@ -501,6 +505,33 @@ public final class Methods {
             new RpcMethod<>("getExportTerms", JobParams.class, GetExportTermsResult.class);
 
     /**
+     * The runtimes that can write a copy of the open index, and the plan of a copy by one of them
+     * (ADR 0134): its one schema's changes, what isn't carried over and why it can't be written. Reads
+     * the field infos, not the data. Fails with {@code NO_INDEX_OPEN}, {@code NO_READER}, {@code
+     * NOT_SUPPORTED} for a runtime that can't read the index's segments for a copy or an open path with
+     * several indexes, or {@code MISSING_RUNTIME} for a runtime that isn't loaded or can't write.
+     */
+    public static final RpcMethod<PlanConvertParams, PlanConvertResult> PLAN_CONVERT =
+            new RpcMethod<>("planConvert", PlanConvertParams.class, PlanConvertResult.class);
+
+    /**
+     * Starts a job that writes a copy of the open index with a newer runtime, once, into a new folder
+     * (ADR 0134): the one place leia writes an index, never the open one (AGENTS.md, hard rule 1).
+     * Fails as {@code planConvert} does, with {@code INVALID_PARAMS} for a path that isn't absolute or
+     * a plan with errors, or with {@code OUTPUT_NOT_WRITABLE} for a folder that isn't empty, is a link,
+     * lies in an index folder of the open path or holds one, or whose parent doesn't exist.
+     */
+    public static final RpcMethod<StartConvertParams, JobStarted> START_CONVERT =
+            new RpcMethod<>("startConvert", StartConvertParams.class, JobStarted.class);
+
+    /**
+     * The progress of a conversion, and its outcome once it is done, handed out once. A conversion that
+     * failed or was cancelled leaves nothing of the copy behind, and answers with its error.
+     */
+    public static final RpcMethod<JobParams, GetConvertResult> GET_CONVERT =
+            new RpcMethod<>("getConvert", JobParams.class, GetConvertResult.class);
+
+    /**
      * Loads more jars with analysis components, codecs or formats, as {@code --jar} does at startup,
      * and says what they added (ADR 0024). A jar that is already loaded isn't loaded again. Needs no
      * open index. Fails with {@code INVALID_PARAMS} for no paths, or {@code INVALID_JAR} if a path is
@@ -580,6 +611,9 @@ public final class Methods {
             GET_CHECK_INDEX,
             START_EXPORT_TERMS,
             GET_EXPORT_TERMS,
+            PLAN_CONVERT,
+            START_CONVERT,
+            GET_CONVERT,
             ADD_JARS,
             GET_JARS,
             GET_RUNTIMES,

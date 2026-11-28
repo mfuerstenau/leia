@@ -1,0 +1,138 @@
+package io.github.mfuerstenau.leia.lucene7.convert;
+
+import io.github.mfuerstenau.leia.runtime.SegmentSource;
+import io.github.mfuerstenau.leia.runtime.SegmentSource.FieldSpec;
+import io.github.mfuerstenau.leia.runtime.Writer;
+import io.github.mfuerstenau.leia.runtime.support.FieldUnion;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
+import org.apache.lucene.index.CodecReader;
+import org.apache.lucene.index.IndexWriter;
+import org.apache.lucene.index.IndexWriterConfig;
+import org.apache.lucene.index.NoMergePolicy;
+import org.apache.lucene.index.SegmentInfos;
+import org.apache.lucene.index.SerialMergeScheduler;
+import org.apache.lucene.index.TieredMergePolicy;
+import org.apache.lucene.search.Sort;
+import org.apache.lucene.store.Directory;
+import org.apache.lucene.store.FSDirectory;
+import org.apache.lucene.util.Version;
+
+/**
+ * Writes a new Lucene 7 index from the segments of any runtime's index (ADR 0134): each source
+ * segment as a {@link BridgeReader}, given to {@link IndexWriter#addIndexes(CodecReader...)}, in
+ * Lucene 7's default codec. The only {@link IndexWriter} of leia (AGENTS.md, hard rule 1): it is
+ * opened on the target only, which is new or empty.
+ */
+public final class Lucene7Writer implements Writer {
+
+    /** The most dimensions a point of Lucene 7 has. */
+    private static final int MAX_DIMENSIONS = 8;
+
+    @Override
+    public int major() {
+        return Version.LATEST.major;
+    }
+
+    @Override
+    public String luceneVersion() {
+        return Version.LATEST.toString();
+    }
+
+    @Override
+    public Plan plan(List<SegmentSource> sources) {
+        Plan union = FieldUnion.planSources(sources);
+        List<String> warnings = new ArrayList<>(union.warnings());
+        List<String> errors = new ArrayList<>(union.errors());
+        for (FieldSpec field : union.fields()) {
+            if (field.vectors() != null) {
+                errors.add(field.name() + ": KNN vectors, which Lucene " + luceneVersion() + " doesn't have");
+            }
+            if (field.parent()) {
+                errors.add(field.name() + ": a parent field of document blocks, which Lucene " + luceneVersion()
+                        + " doesn't record");
+            }
+            if (field.pointDimensionCount() > MAX_DIMENSIONS) {
+                errors.add(field.name() + ": points of " + field.pointDimensionCount()
+                        + " dimensions, more than Lucene " + luceneVersion() + "'s " + MAX_DIMENSIONS);
+            }
+        }
+        return new Plan(union.fields(), union.indexSort(), union.changes(), List.copyOf(warnings), List.copyOf(errors));
+    }
+
+    @Override
+    public Result write(Path target, List<SegmentSource> sources, Options options, Progress progress)
+            throws IOException {
+        Plan plan = plan(sources);
+        if (!plan.errors().isEmpty()) {
+            throw new IllegalArgumentException(String.join("; ", plan.errors()));
+        }
+        requireEmpty(target);
+        Files.createDirectories(target);
+        Map<String, FieldSpec> schema = new LinkedHashMap<>();
+        plan.fields().forEach(field -> schema.put(field.name(), field));
+        Sort sort = Specs.sort(plan.indexSort());
+        try (Directory dir = FSDirectory.open(target)) {
+            IndexWriter writer = new IndexWriter(dir, config(plan, sort, options));
+            try {
+                for (int i = 0; i < sources.size(); i++) {
+                    SegmentSource source = sources.get(i);
+                    Tracker tracker = new Tracker(i, progress);
+                    boolean sorted = !source.indexSort().isEmpty();
+                    CodecReader reader =
+                            new BridgeReader(source, schema, sorted ? sort : null, options.norms(), tracker);
+                    // An unsorted reader is sorted by the merger of Lucene 7 itself.
+                    writer.addIndexes(reader);
+                }
+                if (options.segments() == Segments.ONE) {
+                    progress.report(sources.size() - 1, Phase.MERGE, 0);
+                    writer.forceMerge(1);
+                }
+                progress.report(sources.size() - 1, Phase.COMMIT, 0);
+                writer.setLiveCommitData(options.userData().entrySet());
+                writer.commit();
+                int docs = writer.getDocStats().maxDoc;
+                writer.close();
+                return new Result(SegmentInfos.readLatestCommit(dir).size(), docs);
+            } catch (IOException | RuntimeException | Error e) {
+                writer.rollback();
+                throw e;
+            }
+        }
+    }
+
+    private static IndexWriterConfig config(Plan plan, @org.jspecify.annotations.Nullable Sort sort, Options options) {
+        IndexWriterConfig config = new IndexWriterConfig()
+                .setOpenMode(IndexWriterConfig.OpenMode.CREATE)
+                .setMergeScheduler(new SerialMergeScheduler())
+                .setMergePolicy(options.segments() == Segments.KEEP ? NoMergePolicy.INSTANCE : new TieredMergePolicy())
+                .setCommitOnClose(false);
+        if (sort != null) {
+            config.setIndexSort(sort);
+        }
+        plan.fields().stream()
+                .filter(FieldSpec::softDeletes)
+                .findFirst()
+                .ifPresent(field -> config.setSoftDeletesField(field.name()));
+        return config;
+    }
+
+    /** Refuses a target that has files in it. */
+    private static void requireEmpty(Path target) throws IOException {
+        if (Files.isDirectory(target)) {
+            try (Stream<Path> files = Files.list(target)) {
+                if (files.findAny().isPresent()) {
+                    throw new IllegalArgumentException(target + " isn't empty");
+                }
+            }
+        } else if (Files.exists(target)) {
+            throw new IllegalArgumentException(target + " isn't a directory");
+        }
+    }
+}

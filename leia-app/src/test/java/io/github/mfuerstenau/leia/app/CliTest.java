@@ -32,7 +32,8 @@ class CliTest {
                         null,
                         false,
                         java.util.List.of(),
-                        false));
+                        false,
+                        null));
     }
 
     @Test
@@ -249,5 +250,41 @@ class CliTest {
                         + " leia.jar, if there is one, then $XDG_DATA_HOME/leia/runtimes")
                 .contains("without them, an index opens only without a reader. D on the start screen downloads them")
                 .contains("To choose runtimes instead, start leia and press D on its start screen");
+    }
+
+    @Test
+    void parsesAConversion() throws Exception {
+        Cli cli =
+                Cli.parse("--convert", "/tmp/copy", "--to=lucene9", "--segments", "one", "--norms", "recompute", "idx");
+
+        assertThat(cli.convert())
+                .isEqualTo(new Cli.Convert(
+                        Path.of("/tmp/copy"),
+                        "lucene9",
+                        io.github.mfuerstenau.leia.protocol.convert.ConvertSegments.ONE,
+                        io.github.mfuerstenau.leia.protocol.convert.ConvertNorms.RECOMPUTE));
+        assertThat(cli.indexPath()).isEqualTo("idx");
+        assertThat(Cli.parse("--convert", "/tmp/copy", "--to", "lucene10", "idx")
+                        .convert())
+                .isEqualTo(new Cli.Convert(Path.of("/tmp/copy"), "lucene10", null, null));
+    }
+
+    @Test
+    void refusesAConversionWithoutWhatItNeedsOrWithWhatItTakesNot() {
+        assertThatThrownBy(() -> Cli.parse("--convert", "/tmp/copy", "idx"))
+                .hasMessageContaining("--convert <DIR> needs --to <FOLDER> and the INDEX_PATH");
+        assertThatThrownBy(() -> Cli.parse("--convert", "/tmp/copy", "--to", "lucene10"))
+                .hasMessageContaining("needs --to <FOLDER> and the INDEX_PATH");
+        assertThatThrownBy(() -> Cli.parse("--to", "lucene10", "idx"))
+                .hasMessage("--to, --segments and --norms go only with --convert");
+        assertThatThrownBy(() -> Cli.parse("--convert", "c", "--to", "lucene3", "idx"))
+                .hasMessage("invalid value 'lucene3' for --to <FOLDER>: possible values are lucene10, lucene9,"
+                        + " lucene7, lucene5");
+        assertThatThrownBy(() -> Cli.parse("--convert", "c", "--to", "lucene10", "--segments", "two", "idx"))
+                .hasMessageContaining("possible values are keep, one");
+        assertThatThrownBy(() -> Cli.parse("--convert", "c", "--to", "lucene10", "--mcp", "idx"))
+                .hasMessageContaining("--convert takes none of --mcp");
+        assertThatThrownBy(() -> Cli.parse("--convert", "c", "--to", "lucene10", "--no-reader", "idx"))
+                .hasMessageContaining("--convert takes none of");
     }
 }

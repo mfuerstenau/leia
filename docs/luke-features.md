@@ -4,7 +4,7 @@
 - "Luke – Lucene Toolbox": desktop GUI for **browsing, searching, analyzing, checking and maintaining** Lucene indexes.
 - Java Swing app; only CLI arg is `--sanity-check`. UI = 6 tabs (Overview, Documents, Search, Analysis, Commits, Logs) + File/Tools/Settings/Help menus + status bar.
 - Bundled Lucene modules: core, codecs, **backward-codecs** (reads older index formats), analysis-common, queries, queryparser, misc, highlighter, suggest, and analysis icu, kuromoji, morfologik, nori, opennlp, phonetic, smartcn, stempel → all their tokenizers/filters/char filters are selectable in the analyzer builder.
-- Features tagged `[write]` modify the index and are out of scope for a read-only app; they are listed for completeness.
+- Features tagged `[write]` modify the index and are out of scope for a read-only app; they are listed for completeness. leia's one writing feature, the converter (ADR 0134), has no counterpart in Luke and writes only a copy in a new folder.
 
 ## 2. How Luke organizes features (inspiration only)
 - UI-independent "model" per area (overview, documents, search, analysis, commits, tools) in `lucene/luke/src/java/org/apache/lucene/luke/models/` — a good map of the operations behind each screen.

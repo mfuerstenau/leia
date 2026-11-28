@@ -1,6 +1,8 @@
 package io.github.mfuerstenau.leia.app;
 
 import io.github.mfuerstenau.leia.client.runtimes.Mirrors;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertSegments;
 import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
 import io.github.mfuerstenau.leia.server.runtime.RuntimeFolders;
 import java.io.Serial;
@@ -41,6 +43,8 @@ import org.jspecify.annotations.Nullable;
  *     which alone {@code open_index} opens (ADR 0102)
  * @param mcpPin {@code --mcp-pin}: with {@code --mcp} and {@code INDEX_PATH}, and without {@code
  *     --mcp-root}, serve that index without {@code open_index} (ADR 0102)
+ * @param convert {@code --convert} with {@code --to}, {@code --segments} and {@code --norms}: write a
+ *     copy of {@code INDEX_PATH} with a newer runtime and exit (ADR 0134); null without it
  */
 record Cli(
         boolean help,
@@ -57,7 +61,21 @@ record Cli(
         @Nullable String theme,
         boolean mcp,
         List<Path> mcpRoots,
-        boolean mcpPin) {
+        boolean mcpPin,
+        @Nullable Convert convert) {
+
+    /**
+     * {@code --convert <DIR> --to <FOLDER>}: a copy of {@code INDEX_PATH} in {@code target}, written
+     * by the runtime of {@code runtime} (ADR 0134).
+     *
+     * @param segments {@code --segments}; null for one for each segment
+     * @param norms {@code --norms}; null for the plan's default
+     */
+    record Convert(
+            Path target,
+            String runtime,
+            @Nullable ConvertSegments segments,
+            @Nullable ConvertNorms norms) {}
 
     static final String USAGE = "Usage: leia [OPTIONS] [INDEX_PATH]";
 
@@ -135,6 +153,22 @@ record Cli(
                       ($XDG_CONFIG_HOME/leia, ~/.config/leia, /etc/xdg/leia; %APPDATA%\\leia), one
                       URL per line, then leia's own list. It must be https; http needs
                       LEIA_OPTS=-Dleia.download.insecure=true
+                  --convert <DIR>
+                      Write a copy of INDEX_PATH into DIR, a new folder or an empty one, with the
+                      newer Lucene of --to, once, then exit: postings, norms, doc values, points,
+                      vectors, stored fields and term vectors as they are, without the deleted
+                      documents. The index itself is only read. Goes with --jar, --server,
+                      --no-default-jars and --directory. W on the overview does the same
+                  --to <FOLDER>
+                      With --convert, the runtime that writes the copy: lucene10, lucene9, lucene7
+                      or lucene5, one no older than the index's newest segment
+                  --segments <HOW>
+                      With --convert: keep, a segment for each, in order, or one, merged at the
+                      end [default: keep] [possible values: keep, one]
+                  --norms <HOW>
+                      With --convert: copy them, or recompute them from each field's length, as the
+                      new Lucene does; recompute is the default for an index created before
+                      Lucene 7 copied to Lucene 7 or later [possible values: copy, recompute]
                   --theme <THEME>
                       The colours: dark, the terminal's own; light, for a light background; mono,
                       none at all; nord, the Nord palette, and solarized-dark and
@@ -222,6 +256,10 @@ record Cli(
         private boolean mcp;
         private final List<Path> mcpRoots = new ArrayList<>();
         private boolean mcpPin;
+        private @Nullable Path convert;
+        private @Nullable String to;
+        private @Nullable ConvertSegments segments;
+        private @Nullable ConvertNorms norms;
 
         Parser(String[] args) {
             this.args = args;
@@ -261,6 +299,10 @@ record Cli(
                 case "--runtime" -> runtimes.add(runtime(value(name, inline, "<FOLDER>")));
                 case "--download-url" -> downloadUrls.add(downloadUrl(value(name, inline, "<URL>")));
                 case "--theme" -> theme = value(name, inline, "<THEME>");
+                case "--convert" -> convert = path(name, value(name, inline, "<DIR>"));
+                case "--to" -> to = writer(value(name, inline, "<FOLDER>"));
+                case "--segments" -> segments = segments(value(name, inline, "<HOW>"));
+                case "--norms" -> norms = norms(value(name, inline, "<HOW>"));
                 case "--directory" -> {
                     directory = directory(value(name, inline, "<IMPL>"));
                     directoryGiven = true;
@@ -314,6 +356,22 @@ record Cli(
                 throw new UsageException("--download-url goes only with --download-runtimes; in leia, m in the"
                         + " window of D chooses a mirror");
             }
+            if (convert == null && (to != null || segments != null || norms != null)) {
+                throw new UsageException("--to, --segments and --norms go only with --convert");
+            }
+            if (convert != null
+                    && (mcp
+                            || downloadRuntimes
+                            || !runtimes.isEmpty()
+                            || !downloadUrls.isEmpty()
+                            || theme != null
+                            || noReader)) {
+                throw new UsageException("--convert takes none of --mcp, --download-runtimes, --runtime,"
+                        + " --download-url, --theme, --no-reader: it reads the index with a reader and exits");
+            }
+            if (convert != null && !help && !version && (to == null || indexPath == null)) {
+                throw new UsageException("--convert <DIR> needs --to <FOLDER> and the INDEX_PATH to copy");
+            }
             if (downloadRuntimes && runtimes.isEmpty() && !help && !version) {
                 throw new UsageException("--download-runtimes needs --runtime <FOLDER>; to choose runtimes, start leia"
                         + " and press D on its start screen");
@@ -333,7 +391,8 @@ record Cli(
                     theme,
                     mcp,
                     mcpRoots,
-                    mcpPin);
+                    mcpPin,
+                    convert == null || to == null ? null : new Convert(convert, to, segments, norms));
         }
 
         private static boolean flag(String name, @Nullable String inline) throws UsageException {
@@ -367,6 +426,39 @@ record Cli(
                         + String.join(", ", known));
             }
             return value;
+        }
+
+        /** A runtime that can write a copy: every one leia knows but Lucene 3's. */
+        private static String writer(String value) throws UsageException {
+            List<String> writers = RuntimeFolders.KNOWN.stream()
+                    .map(RuntimeFolders.Known::folder)
+                    .filter(folder -> !folder.equals("lucene3"))
+                    .toList();
+            if (!writers.contains(value)) {
+                throw new UsageException("invalid value '" + value + "' for --to <FOLDER>: possible values are "
+                        + String.join(", ", writers));
+            }
+            return value;
+        }
+
+        private static ConvertSegments segments(String value) throws UsageException {
+            return switch (value) {
+                case "keep" -> ConvertSegments.KEEP;
+                case "one" -> ConvertSegments.ONE;
+                default ->
+                    throw new UsageException(
+                            "invalid value '" + value + "' for --segments <HOW>: possible values are keep, one");
+            };
+        }
+
+        private static ConvertNorms norms(String value) throws UsageException {
+            return switch (value) {
+                case "copy" -> ConvertNorms.COPY;
+                case "recompute" -> ConvertNorms.RECOMPUTE;
+                default ->
+                    throw new UsageException(
+                            "invalid value '" + value + "' for --norms <HOW>: possible values are copy, recompute");
+            };
         }
 
         private static String downloadUrl(String value) throws UsageException {

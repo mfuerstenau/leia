@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.app;
 
+import io.github.mfuerstenau.leia.client.convert.ConsoleConvert;
 import io.github.mfuerstenau.leia.client.log.LeiaLog;
 import io.github.mfuerstenau.leia.client.platform.DefaultJars;
 import io.github.mfuerstenau.leia.client.platform.Platform;
@@ -34,6 +35,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 import java.util.logging.Level;
@@ -142,6 +144,10 @@ public final class Main {
             if (cli.mcp()) {
                 return runMcp(cli, platform, defaultJars, jars, mcpRoots, log, in, out, err);
             }
+            Cli.Convert convert = cli.convert();
+            if (convert != null) {
+                return runConvert(cli, convert, platform, defaultJars, jars, out, err);
+            }
             // In the log, which a broken theme of the user's goes to (ADR 0096).
             Themes themes = Tui.themes(platform);
             @Nullable Theme theme = null;
@@ -172,6 +178,41 @@ public final class Main {
                 return runTui(
                         cli, platform, runtimeFolders, defaultJars, themes, theme, running, log, out, err, started);
             }
+        }
+    }
+
+    /**
+     * {@code --convert} (ADR 0134): writes a copy of {@code INDEX_PATH} with the runtime of {@code
+     * --to}, printing the plan and the progress, and exits.
+     *
+     * @return the exit status: 0 once written, 2 for a copy that can't or mustn't be written there,
+     *     1 for any other failure
+     */
+    private static int runConvert(
+            Cli cli,
+            Cli.Convert convert,
+            Platform platform,
+            DefaultJars defaultJars,
+            List<Path> jars,
+            PrintStream out,
+            PrintStream err) {
+        refreshOwnJars(platform);
+        Optional<LeiaBackend> backend = startBackend(cli, platform, defaultJars, jars, err);
+        if (backend.isEmpty()) {
+            return 1;
+        }
+        try (LeiaBackend started = backend.get()) {
+            return ConsoleConvert.run(
+                    started,
+                    new ConsoleConvert.Request(
+                            Objects.requireNonNull(cli.indexPath()),
+                            cli.directory(),
+                            convert.target(),
+                            convert.runtime(),
+                            convert.segments(),
+                            convert.norms()),
+                    out,
+                    err);
         }
     }
 

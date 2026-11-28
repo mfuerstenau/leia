@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.lucene3;
 
+import io.github.mfuerstenau.leia.runtime.Copy;
 import io.github.mfuerstenau.leia.runtime.DirectoryKind;
 import io.github.mfuerstenau.leia.runtime.DocValuesSearch;
 import io.github.mfuerstenau.leia.runtime.Documents;
@@ -233,6 +234,13 @@ final class Lucene3Index implements RuntimeIndex, Documents, Terms, Search {
     @Override
     public Optional<MoreLikeThisSearch> moreLikeThisSearch() {
         return Optional.empty();
+    }
+
+    @Override
+    public Optional<Copy> copy() {
+        List<IndexReader> leaves = new ArrayList<>();
+        ReaderUtil.gatherSubReaders(leaves, reader);
+        return Optional.of(new Lucene3Copy(List.copyOf(leaves)));
     }
 
     /**
@@ -483,7 +491,7 @@ final class Lucene3Index implements RuntimeIndex, Documents, Terms, Search {
         return values;
     }
 
-    private static StoredValue storedValue(Fieldable field) {
+    static StoredValue storedValue(Fieldable field) {
         if (field instanceof NumericField numeric && numeric.getNumericValue() != null) {
             return new StoredValue.Numeric(numeric.getNumericValue());
         }

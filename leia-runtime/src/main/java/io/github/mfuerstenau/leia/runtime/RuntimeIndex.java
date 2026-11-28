@@ -68,6 +68,11 @@ public interface RuntimeIndex extends Closeable {
     /** More-Like-This queries, by a document or a text (ADR 0066). */
     Optional<MoreLikeThisSearch> moreLikeThisSearch();
 
+    /** The segments, read forward for a copy in another Lucene (ADR 0134). */
+    default Optional<Copy> copy() {
+        return Optional.empty();
+    }
+
     /**
      * Opens the latest commit of each directory again if it differs from the opened one (ADR 0060).
      * The new index shares the directories, the readers of the directories that didn't change, and the
