@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.tui;
 
+import dev.tamboui.terminal.KeyboardProtocol;
 import dev.tamboui.tui.TuiConfig;
 import dev.tamboui.tui.TuiRunner;
 import io.github.mfuerstenau.leia.client.history.History;
@@ -82,6 +83,18 @@ public final class Tui {
     }
 
     /**
+     * The config of the TUI's terminal: the tick rate, the log for errors, and TamboUI's legacy
+     * keyboard protocol. Since 0.7.0 TamboUI asks a terminal for the Kitty protocol by default
+     * ({@code AUTO}); leia stays on the legacy one, so that the keys of ADR 0034 are as they were.
+     */
+    static TuiConfig config(TuiConfig.Builder terminal, PrintStream log) {
+        return terminal.tickRate(Duration.ofMillis(100))
+                .errorOutput(log)
+                .keyboardProtocol(KeyboardProtocol.LEGACY)
+                .build();
+    }
+
+    /**
      * Runs the TUI on the terminal of {@code terminal} until the user quits, or until the first frame
      * is on the screen if {@code exitAfterFirstFrame}.
      *
@@ -122,8 +135,7 @@ public final class Tui {
         PrintStream stderr = System.err;
         Instant[] firstFrame = new Instant[1];
         Instant terminalReady;
-        TuiConfig config =
-                terminal.tickRate(Duration.ofMillis(100)).errorOutput(log).build();
+        TuiConfig config = config(terminal, log);
         try (TuiRunner runner = TuiRunner.create(config)) {
             terminalReady = Instant.now();
             // The terminal has its own streams now; anything else that prints goes to the log
