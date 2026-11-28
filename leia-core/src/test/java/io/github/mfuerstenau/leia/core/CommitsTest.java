@@ -111,6 +111,31 @@ class CommitsTest {
     }
 
     @Test
+    void countsTheDocValuesOverlaysOfASegment() throws Exception {
+        Path dir = writeOverlayIndex();
+        try (ReadOnlyIndex index = ReadOnlyIndex.open(dir)) {
+            Segment segment = index.commit(0, 4).orElseThrow().segments().getFirst();
+
+            // "n" was updated three times, "m" once; the base file of each is not a layer.
+            assertThat(segment.overlayFields()).isEqualTo(2);
+            assertThat(segment.overlayLayers()).isEqualTo(4);
+            assertThat(segment.docValuesGen()).isEqualTo(4);
+        }
+    }
+
+    @Test
+    void hasNoOverlaysWithoutTheWritersLimit() throws Exception {
+        try (ReadOnlyIndex index = ReadOnlyIndex.open(writeFormatsIndex())) {
+            Segment segment = index.commit(0, 3).orElseThrow().segments().getFirst();
+
+            // A doc values update without overlays has a generation, but writes no overlay.
+            assertThat(segment.docValuesGen()).isNotNull();
+            assertThat(segment.overlayFields()).isZero();
+            assertThat(segment.overlayLayers()).isZero();
+        }
+    }
+
+    @Test
     void readsAnOlderCommit() throws Exception {
         Path dir = writeIndex();
         try (ReadOnlyIndex index = ReadOnlyIndex.open(dir)) {
@@ -312,6 +337,32 @@ class CommitsTest {
             writer.deleteDocuments(new Term("id", "1"));
             writer.setLiveCommitData(Map.of("step", "two").entrySet());
             writer.commit();
+        }
+        return dir;
+    }
+
+    /**
+     * One segment whose numeric doc value {@code n} is updated in three commits and {@code m} in
+     * one, with overlays on (Lucene 10.6 writes none by default): {@code segments_4}.
+     */
+    private Path writeOverlayIndex() throws IOException {
+        Path dir = tmp.resolve("overlays");
+        try (FSDirectory directory = FSDirectory.open(dir);
+                IndexWriter writer = new IndexWriter(directory, config().setMaxDocValuesOverlays(4))) {
+            for (int i = 0; i < 5; i++) {
+                Document doc = doc("" + i);
+                doc.add(new NumericDocValuesField("n", i));
+                doc.add(new NumericDocValuesField("m", i));
+                writer.addDocument(doc);
+            }
+            writer.commit();
+            for (int round = 0; round < 3; round++) {
+                writer.updateNumericDocValue(new Term("id", "1"), "n", 100L + round);
+                if (round == 2) {
+                    writer.updateNumericDocValue(new Term("id", "2"), "m", 7L);
+                }
+                writer.commit();
+            }
         }
         return dir;
     }

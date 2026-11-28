@@ -2,6 +2,7 @@ package io.github.mfuerstenau.leia.tui;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.tamboui.terminal.KeyboardProtocol;
 import dev.tamboui.terminal.TestBackend;
 import dev.tamboui.tui.TuiConfig;
 import io.github.mfuerstenau.leia.client.log.LeiaLog;
@@ -83,6 +84,14 @@ class TuiTest {
         assertThat(status).isZero();
         assertThat(out.toString(StandardCharsets.UTF_8)).matches("terminal ready \\d+ ms, first frame \\d+ ms\\R");
         assertThat(err.toString(StandardCharsets.UTF_8)).isEmpty();
+    }
+
+    @Test
+    void keepsTheLegacyKeyboardProtocolSoTheKeysOfAdr0034StayAsTheyWere() {
+        TuiConfig config = Tui.config(TuiConfig.builder(), print(err));
+
+        assertThat(config.keyboardProtocol()).isEqualTo(KeyboardProtocol.LEGACY);
+        assertThat(config.tickRate()).hasMillis(100);
     }
 
     @Test

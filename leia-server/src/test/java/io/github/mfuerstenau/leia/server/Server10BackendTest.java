@@ -4,8 +4,11 @@ import static io.github.mfuerstenau.leia.server.RealBackend.testIndex;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.mfuerstenau.leia.protocol.Methods;
+import io.github.mfuerstenau.leia.protocol.commits.GetCommitParams;
+import io.github.mfuerstenau.leia.protocol.commits.GetCommitsParams;
 import io.github.mfuerstenau.leia.protocol.index.OpenIndexParams;
 import io.github.mfuerstenau.leia.protocol.index.OpenIndexResult;
+import java.util.OptionalInt;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -27,6 +30,18 @@ class Server10BackendTest {
                     Methods.OPEN_INDEX, new OpenIndexParams(testIndex("lucene9").toString()));
             assertThat(lucene9.luceneRuntime()).isEqualTo("10.2.2");
             assertThat(lucene9.server()).hasValue(ServerBackends.label("10"));
+
+            // A Lucene before 10.6 has no doc values overlays to ask for (ADR 0132).
+            long generation = backend.call(Methods.GET_COMMITS, new GetCommitsParams())
+                    .commits()
+                    .getFirst()
+                    .generation();
+            assertThat(backend.call(Methods.GET_COMMIT, new GetCommitParams(generation, OptionalInt.empty()))
+                            .segments())
+                    .allSatisfy(segment -> {
+                        assertThat(segment.overlayFields()).isZero();
+                        assertThat(segment.overlayLayers()).isZero();
+                    });
 
             // Lucene 8.x isn't the server's: leia's Lucene 9 reads it.
             assertThat(backend.call(

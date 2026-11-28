@@ -537,3 +537,7 @@ Goal: the runtimes are downloaded from within leia's UI, and `--download-runtime
 ## Themes
 
 - [x] The sort markers in a colour of their own (ADR 0130): a slot `sortMarker`, optional with `accent` as its fallback, styles the `▲`/`▼` of the overview's and a document's sorted column (`Panels.sortedTitle`) and the `↑`/`↓` of the search hits' "sorted by" title (`Panels.sortMarked`). Bold violet in the bundled themes, only palette colours in `nord` (nord15) and the Solarized pair (violet), bold alone in `mono`.
+
+## Commits
+
+- [x] Doc values overlays of Lucene 10.6 on the commits screen (ADR 0132): a segment says how many fields have overlays and how many layers they have together (`Segment.overlayFields`, `overlayLayers`, runtime interface 28), as `overlays 2 fields, 4 layers` on the segment's generations line, or `overlays –` for a segment of 10.6 or later without. Only a writer with `maxDocValuesOverlays` above 0 writes them.

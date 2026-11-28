@@ -17,6 +17,10 @@ import java.util.OptionalLong;
  * @param delGen the generation of the live docs file; absent if there were no deletions
  * @param fieldInfosGen the generation of the field infos update; absent if there is none
  * @param docValuesGen the generation of the doc values updates; absent if there are none
+ * @param overlayFields the fields with doc values overlays, which Lucene 10.6 writes if its writer
+ *     is set to; 0 without, and before Lucene 10.6
+ * @param overlayLayers the overlays of those fields together, not counting each one's base file;
+ *     0 without
  * @param luceneVersion the Lucene version that wrote the segment
  * @param minLuceneVersion the oldest Lucene version that wrote a part of it; absent if unknown
  * @param codec the codec name, such as {@code Lucene103}; absent before Lucene 4, which had no codecs
@@ -42,6 +46,8 @@ public record Segment(
         OptionalLong delGen,
         OptionalLong fieldInfosGen,
         OptionalLong docValuesGen,
+        int overlayFields,
+        int overlayLayers,
         String luceneVersion,
         Optional<String> minLuceneVersion,
         Optional<String> codec,

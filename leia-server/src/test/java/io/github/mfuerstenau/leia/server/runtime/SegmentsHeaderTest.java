@@ -94,6 +94,9 @@ class SegmentsHeaderTest {
     void readsTheCreatedMajorFrom7On() throws IOException {
         assertThat(read(format7(7, new int[] {7, 7, 3}, 7))).contains(new IndexVersion(7, "7.7.3"));
         assertThat(read(format7(10, new int[] {9, 12, 3}, 8))).contains(new IndexVersion(8, "9.12.3, created with 8"));
+        // Format 11 of Lucene 10.6 adds its fields after the ones this reads.
+        assertThat(read(format7(11, new int[] {10, 6, 0}, 10))).contains(new IndexVersion(10, "10.6.0"));
+        assertThat(read(format7(11, new int[] {10, 6, 0}, 9))).contains(new IndexVersion(9, "10.6.0, created with 9"));
         // A version of 128 or more takes a vint of two bytes.
         assertThat(read(format7(10, new int[] {10, 200, 1}, 10))).contains(new IndexVersion(10, "10.200.1"));
     }
@@ -105,7 +108,7 @@ class SegmentsHeaderTest {
         assertThat(read(header(CODEC_MAGIC))).isEmpty();
         assertThat(read(new byte[] {0x3f, (byte) 0xd7})).isEmpty();
         assertThat(read(codecHeader("postings", 0))).isEmpty();
-        assertThat(read(withId(codecHeader(11)))).isEmpty();
+        assertThat(read(withId(codecHeader(12)))).isEmpty();
         assertThat(read(header(-1))).isEmpty();
         assertThat(read(header(-12))).isEmpty();
         // Cut short after the id.

@@ -955,7 +955,9 @@ public final class Commits {
         }
         lines.add(Line.from("Generations: deletes " + generation(Optionals.orNull(segment.delGen())) + " · field infos "
                 + generation(Optionals.orNull(segment.fieldInfosGen())) + " · doc values "
-                + generation(Optionals.orNull(segment.docValuesGen()))));
+                + generation(Optionals.orNull(segment.docValuesGen()))
+                // Lucene 10.6 writes doc values overlays if its writer is set to (ADR 0132).
+                + (atLeast(version, 10, 6) ? " · overlays " + overlays(segment) : "")));
         lines.add(Line.from("Id " + segment.id().orElse(NONE)));
         Map<String, String> diagnostics = new TreeMap<>();
         segment.diagnostics().forEach((key, value) -> diagnostics.put(key, diagnostic(key, value)));
@@ -969,6 +971,17 @@ public final class Commits {
                 .toList();
         fileSection(lines, files, false, width);
         return lines;
+    }
+
+    /** The doc values overlays of {@code segment}, such as {@code 2 fields, 4 layers}; a dash without. */
+    private static String overlays(Segment segment) {
+        if (segment.overlayFields() == 0) {
+            return NONE;
+        }
+        return segment.overlayFields()
+                + (segment.overlayFields() == 1 ? " field, " : " fields, ")
+                + segment.overlayLayers()
+                + (segment.overlayLayers() == 1 ? " layer" : " layers");
     }
 
     /**

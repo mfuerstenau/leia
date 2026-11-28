@@ -29,6 +29,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import org.apache.lucene.document.Document;
 import org.apache.lucene.document.Field;
+import org.apache.lucene.document.NumericDocValuesField;
 import org.apache.lucene.document.StringField;
 import org.apache.lucene.index.IndexWriter;
 import org.apache.lucene.index.IndexWriterConfig;
@@ -86,6 +87,41 @@ class CommitHandlersTest {
                 .singleElement()
                 .extracting(CommitFile::segment)
                 .isEqualTo(Optional.empty());
+    }
+
+    @Test
+    void countsTheDocValuesOverlaysOfASegment() throws Exception {
+        Path dir = tmp.resolve("overlays");
+        try (FSDirectory directory = FSDirectory.open(dir);
+                IndexWriter writer = new IndexWriter(
+                        directory,
+                        new IndexWriterConfig()
+                                .setMergePolicy(NoMergePolicy.INSTANCE)
+                                .setIndexDeletionPolicy(NoDeletionPolicy.INSTANCE)
+                                .setMaxDocValuesOverlays(4))) {
+            for (int i = 0; i < 3; i++) {
+                Document doc = doc("" + i);
+                doc.add(new NumericDocValuesField("n", i));
+                writer.addDocument(doc);
+            }
+            writer.commit();
+            writer.updateNumericDocValue(new Term("id", "1"), "n", 10L);
+            writer.commit();
+            writer.updateNumericDocValue(new Term("id", "1"), "n", 11L);
+            writer.commit();
+        }
+        currentIndex.replace(TestIndexes.open(dir));
+
+        Segment segment = getCommit.handle(new GetCommitParams(3)).segments().getFirst();
+
+        assertThat(segment.overlayFields()).isEqualTo(1);
+        assertThat(segment.overlayLayers()).isEqualTo(2);
+        assertThat(getCommit
+                        .handle(new GetCommitParams(1))
+                        .segments()
+                        .getFirst()
+                        .overlayFields())
+                .isZero();
     }
 
     @Test

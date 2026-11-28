@@ -1,6 +1,6 @@
 # Runtimes: features and differences
 
-leia reads every index through a runtime (ADR 0071), a folder in `runtimes/`, beside `leia.jar` or in the user's data folder (ADR 0098), which holds no Lucene itself (ADR 0044, ADR 0072): indexes of Lucene 9 and 10, and those whose version it can't detect, with Lucene 10.5.2 in the jar chain; older ones with an older Lucene in a class loader of its own. Each folder has the runtime's adapter jar and the official Lucene jars it lists, which `D` on leia's start screen downloads, or `leia --download-runtimes --runtime <folder>` unattended (ADR 0073, ADR 0080). Without its folder, an index opens only without a reader, and the about screen says what is missing:
+leia reads every index through a runtime (ADR 0071), a folder in `runtimes/`, beside `leia.jar` or in the user's data folder (ADR 0098), which holds no Lucene itself (ADR 0044, ADR 0072): indexes of Lucene 9 and 10, and those whose version it can't detect, with Lucene 10.6.0 in the jar chain; older ones with an older Lucene in a class loader of its own. Each folder has the runtime's adapter jar and the official Lucene jars it lists, which `D` on leia's start screen downloads, or `leia --download-runtimes --runtime <folder>` unattended (ADR 0073, ADR 0080). Without its folder, an index opens only without a reader, and the about screen says what is missing:
 
 | Runtime | Folder | Reads indexes of |
 |---|---|---|
@@ -8,15 +8,15 @@ leia reads every index through a runtime (ADR 0071), a folder in `runtimes/`, be
 | 5.5.5 | `runtimes/lucene5` | 4.x, 5.x |
 | 7.7.3 | `runtimes/lucene7` | 6.x, 7.x |
 | 9.12.3 | `runtimes/lucene9` | 8.x, also once 9.x wrote to them |
-| 10.5.2 | `runtimes/lucene10` | 9.x, 10.x, and an unknown version |
+| 10.6.0 | `runtimes/lucene10` | 9.x, 10.x, and an unknown version |
 
-The first index of a path decides which Lucene opens it, by the major in its newest `segments_N` (`SegmentsHeader`, ADR 0044 §3, ADR 0045 §3). `openIndex` reports that Lucene as `luceneRuntime`, and what works on the index as `features`. A runtime has the features of the groups it implements (`RuntimeResults.features`), and some only if a field of the index has the data; 10.5.2 has every group.
+The first index of a path decides which Lucene opens it, by the major in its newest `segments_N` (`SegmentsHeader`, ADR 0044 §3, ADR 0045 §3). `openIndex` reports that Lucene as `luceneRuntime`, and what works on the index as `features`. A runtime has the features of the groups it implements (`RuntimeResults.features`), and some only if a field of the index has the data; 10.6.0 has every group.
 
 ## Features
 
 `RuntimeFeaturesTest` checks this table against what `openIndex` reports for each runtime's newest test index: its rows against `Feature`, and each column against the features of that runtime. A cell starting with ✓ is a feature the runtime has. The condensed table of the user README in the distribution (`leia-app/src/dist/README.md`, ADR 0083) is checked against this one by the same test.
 
-| Feature | 3.6.2 | 5.5.5 | 7.7.3 | 9.12.3 | 10.5.2 |
+| Feature | 3.6.2 | 5.5.5 | 7.7.3 | 9.12.3 | 10.6.0 |
 |---|---|---|---|---|---|
 | `INDEX_STATS` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `TOP_TERMS` | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -62,13 +62,13 @@ A runtime reports the parts of search it has, such as `CLASSIC_SEARCH`, `TERM_SE
 
 Every runtime reports the open reader's segments in `getIndexStats`, from runtime interface 6 on (ADR 0051), so the documents screen shows and pins segments on every index with a reader.
 
-**Without a reader** (ADR 0021), an index has `COMMITS` and `CHECK_INDEX`, and `CHECK_LEVELS` and `CHECK_THREADS` too if its first index goes to a runtime with levels, which 3.6.2 for 2.x and 3.x isn't, or with threads, which only 9.12.3 and 10.5.2 are (ADR 0045 §4, ADR 0046 §6, ADR 0093). An index whose runtime isn't loaded opens too; its commits and check then say which runtime jar is missing (ADR 0071).
+**Without a reader** (ADR 0021), an index has `COMMITS` and `CHECK_INDEX`, and `CHECK_LEVELS` and `CHECK_THREADS` too if its first index goes to a runtime with levels, which 3.6.2 for 2.x and 3.x isn't, or with threads, which only 9.12.3 and 10.6.0 are (ADR 0045 §4, ADR 0046 §6, ADR 0093). An index whose runtime isn't loaded opens too; its commits and check then say which runtime jar is missing (ADR 0071).
 
 ## Differences
 
 Where the runtimes give the same feature in different ways. The facades of 5.5.5, 7.7.3 and 9.12.3 are copies of each other (ADR 0050), so a fix to one belongs in the others; this table is where their drift shows. Not checked by a test.
 
-| Area | 3.6.2 | 5.5.5 | 7.7.3 | 9.12.3 | 10.5.2 |
+| Area | 3.6.2 | 5.5.5 | 7.7.3 | 9.12.3 | 10.6.0 |
 |---|---|---|---|---|---|
 | Terms | strings, as UTF-8 | bytes | bytes | bytes | bytes |
 | Postings of deleted documents | skipped, though `docFreq` counts them | marked | marked | marked | marked |
@@ -119,6 +119,7 @@ Where the runtimes give the same feature in different ways. The facades of 5.5.5
 | Stored fields scan (ADR 0113) | a `FieldSelector` that loads nothing, through the reader (3.x stores fields uncompressed); no segment ids, so cached by the segment's files | a visitor that skips the values, through the codec's merge instance; cached by the id from 5.0 segments, by the files before | as 5.5.5, cached by segment id | as 7.7.3 from 9.5; on a server's 9.0 to 9.4, through the reader | as 7.7.3 |
 | Regex scan of stored values (ADR 0055, ADR 0114) | a segment at a time through the reader, a `MapFieldSelector` for the fields | a segment at a time through the codec's merge instance, a `DocumentStoredFieldVisitor` for the fields | as 5.5.5 | as 5.5.5 from 9.5; on a server's 9.0 to 9.4, through the reader | as 5.5.5, leia-core's visitor |
 | Segment blocks (ADR 0069) | – | – | – | recorded from 9.9 | recorded |
+| Doc values overlays of a segment (ADR 0132) | – | – | – | – | recorded from 10.6, when the writer was set to write them |
 | Directory class in the stats (ADR 0069) | ✓; `fs` gives `NIOFSDirectory`, as 3.6 can't unmap | ✓ | ✓ | ✓ | ✓ |
 | More-Like-This (ADR 0066, ADR 0074) | – | as 7.7.3, but one count of each term over all the fields, its clause in the first field with the most documents | as 9.12.3, but with the live documents for the idf and each token counted once | built from the reader before the rewrite, its terms worked out as leia-core does | leia-core's |
 | More-Like-This cancellation | – | between fields while the terms are counted, then per segment | as 5.5.5 | between fields while the terms are counted, then through the searcher's `QueryTimeout` | through `ExitableDirectoryReader` |
@@ -126,7 +127,7 @@ Where the runtimes give the same feature in different ways. The facades of 5.5.5
 
 ## Servers
 
-`--server` reads the shards of an Elasticsearch or OpenSearch installation with its own Lucene, codecs and formats (ADR 0090): leia's adapter for its Lucene's major, `runtimes/lucene9` or `runtimes/lucene10`, over the jars of its `lib/`. It reads the indexes of that major and the one before, ahead of the runtimes above; an index it fails to open goes to the runtime above. The adapters are built for 9.12.3 and 10.5.2, so a server's older minor may lack what a feature needs: the Lucene 9 adapter leaves out KNN vectors, points and highlighting on a Lucene without their APIs (ADR 0091), and any other such feature is `NOT_SUPPORTED`. Tried with single-node servers on Java 25, through the calls of the screens:
+`--server` reads the shards of an Elasticsearch or OpenSearch installation with its own Lucene, codecs and formats (ADR 0090): leia's adapter for its Lucene's major, `runtimes/lucene9` or `runtimes/lucene10`, over the jars of its `lib/`. It reads the indexes of that major and the one before, ahead of the runtimes above; an index it fails to open goes to the runtime above. The adapters are built for 9.12.3 and 10.6.0, so a server's older minor may lack what a feature needs: the Lucene 9 adapter leaves out KNN vectors, points and highlighting on a Lucene without their APIs (ADR 0091), and any other such feature is `NOT_SUPPORTED`. Tried with single-node servers on Java 25, through the calls of the screens:
 
 | Server | Lucene | With `--server` |
 |---|---|---|

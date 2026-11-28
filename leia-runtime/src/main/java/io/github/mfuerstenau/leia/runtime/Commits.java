@@ -84,6 +84,10 @@ public interface Commits {
      *     they aren't, as always before Lucene 6.2
      * @param hasBlocks whether it has document blocks, as Lucene records from 9.9 on (ADR 0069);
      *     false before
+     * @param overlayFields its fields with doc values overlays, which Lucene 10.6 writes if its writer
+     *     is set to; 0 without, and before Lucene 10.6
+     * @param overlayLayers the overlays of those fields together, not counting each one's base file;
+     *     0 without
      */
     record Segment(
             String name,
@@ -106,7 +110,58 @@ public interface Commits {
             int softDelCount,
             @Nullable String minLuceneVersion,
             @Nullable String indexSort,
-            boolean hasBlocks) {
+            boolean hasBlocks,
+            int overlayFields,
+            int overlayLayers) {
+
+        /** A segment of Lucene 6.x to 9.12, which wrote no doc values overlays. */
+        public Segment(
+                String name,
+                int maxDoc,
+                int docBase,
+                int delCount,
+                @Nullable Long delGen,
+                String luceneVersion,
+                boolean compound,
+                @Nullable Long sizeInBytes,
+                Map<String, String> diagnostics,
+                Map<String, String> attributes,
+                @Nullable String id,
+                @Nullable String codec,
+                @Nullable Formats formats,
+                List<FieldFormats> fieldFormats,
+                @Nullable String fieldInfosError,
+                @Nullable Long fieldInfosGen,
+                @Nullable Long docValuesGen,
+                int softDelCount,
+                @Nullable String minLuceneVersion,
+                @Nullable String indexSort,
+                boolean hasBlocks) {
+            this(
+                    name,
+                    maxDoc,
+                    docBase,
+                    delCount,
+                    delGen,
+                    luceneVersion,
+                    compound,
+                    sizeInBytes,
+                    diagnostics,
+                    attributes,
+                    id,
+                    codec,
+                    formats,
+                    fieldFormats,
+                    fieldInfosError,
+                    fieldInfosGen,
+                    docValuesGen,
+                    softDelCount,
+                    minLuceneVersion,
+                    indexSort,
+                    hasBlocks,
+                    0,
+                    0);
+        }
 
         /** A segment of Lucene 6.x to 9.8, which didn't record document blocks. */
         public Segment(

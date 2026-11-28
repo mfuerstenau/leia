@@ -95,12 +95,12 @@ Lucene and leia's small adapter jar for it. The zip has none, so install them on
 | 5.5.5 | `runtimes/lucene5` | 4.x, 5.x |
 | 7.7.3 | `runtimes/lucene7` | 6.x, 7.x |
 | 9.12.3 | `runtimes/lucene9` | 8.x, also once 9.x wrote to them |
-| 10.5.2 | `runtimes/lucene10` | 9.x, 10.x, and an unknown version |
+| 10.6.0 | `runtimes/lucene10` | 9.x, 10.x, and an unknown version |
 
 The newest commit of an index decides which runtime opens it. What leia offers on it depends on
 that runtime; a screen or option the runtime lacks is greyed out:
 
-| Can | 3.6.2 | 5.5.5 | 7.7.3 | 9.12.3 | 10.5.2 |
+| Can | 3.6.2 | 5.5.5 | 7.7.3 | 9.12.3 | 10.6.0 |
 |---|---|---|---|---|---|
 | Overview, documents, stored values and fields, term vectors | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Terms, postings and positions, export terms | ✓ | ✓ | ✓ | ✓ | ✓ |

@@ -31,7 +31,7 @@ What has to carry over:
 
 ## Decision
 
-1. **The TUI moves to Java, on TamboUI 0.5.0 with the JLine 3 backend.** The version is pinned, and an upgrade is a change of its own. Panama stays a later option, if the spike gives a reason, such as startup time. *Changed by the spike: the Panama backend, with JLine 3 as the fallback. Both are in the jar, and `tamboui.backend` defaults to `panama,jline3`, which TamboUI tries in order. An explicit `-Dtamboui.backend` or `TAMBOUI_BACKEND` still wins. Panama is about 70 ms faster to the first frame on Windows and passed every check on both platforms.*
+1. **The TUI moves to Java, on TamboUI 0.5.0 with the JLine 3 backend.** The version is pinned, and an upgrade is a change of its own. *Amended: the pin is 0.7.0, on the legacy keyboard protocol (ADR 0131).* Panama stays a later option, if the spike gives a reason, such as startup time. *Changed by the spike: the Panama backend, with JLine 3 as the fallback. Both are in the jar, and `tamboui.backend` defaults to `panama,jline3`, which TamboUI tries in order. An explicit `-Dtamboui.backend` or `TAMBOUI_BACKEND` still wins. Panama is about 70 ms faster to the first frame on Windows and passed every check on both platforms.*
 2. **One JVM, no transport.** The UI calls the handlers in-process, through `call(RpcMethod<P, R>, P)` over the Dagger-built `Set<MethodHandler<?, ?>>`. The `leia-protocol` records are its model. There is no JSON, no envelope, no request ids and no fixtures.
    - An expected failure is still an `RpcException` with its `ErrorCode`, and the UI shows it as the Rust TUI shows an error response now.
    - Any other `RuntimeException` becomes an `INTERNAL_ERROR` and is logged, as `Dispatcher.invoke` does.
