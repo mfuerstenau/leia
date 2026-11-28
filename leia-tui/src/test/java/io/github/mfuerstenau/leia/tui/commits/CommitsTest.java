@@ -85,6 +85,19 @@ class CommitsTest {
             List<FieldFormats> fieldFormats,
             @Nullable String fieldInfosError,
             String luceneVersion) {
+        return segment(name, docBase, maxDoc, size, fieldFormats, fieldInfosError, luceneVersion, 0, 0);
+    }
+
+    private static Segment segment(
+            String name,
+            int docBase,
+            int maxDoc,
+            long size,
+            List<FieldFormats> fieldFormats,
+            @Nullable String fieldInfosError,
+            String luceneVersion,
+            int overlayFields,
+            int overlayLayers) {
         return new Segment(
                 name,
                 Optional.of("ab52725f4ed21286179cc2af33ded2b1"),
@@ -95,6 +108,8 @@ class CommitsTest {
                 OptionalLong.of(1),
                 OptionalLong.empty(),
                 OptionalLong.empty(),
+                overlayFields,
+                overlayLayers,
                 luceneVersion,
                 Optional.of(luceneVersion),
                 Optional.of("Lucene104"),
@@ -326,7 +341,11 @@ class CommitsTest {
 
     /** The first lines of the details of a segment that Lucene {@code version} wrote. */
     private static List<String> segmentHead(String version) {
-        Segment segment = segment("_0", 0, 400, 2048, List.of(), null, version);
+        return segmentHead(version, 0, 0);
+    }
+
+    private static List<String> segmentHead(String version, int overlayFields, int overlayLayers) {
+        Segment segment = segment("_0", 0, 400, 2048, List.of(), null, version, overlayFields, overlayLayers);
         GetCommitResult details = new GetCommitResult(commit(4, true), List.of(segment), List.of());
         return Commits.segmentLines(segment, details, 80).stream()
                 .map(Line::rawContent)
@@ -355,6 +374,18 @@ class CommitsTest {
                         "Documents 0–399 · 3 deleted · 0 soft-deleted",
                         "Compound file yes · blocks no · size 2.0 KiB",
                         "Sorted by document id (no index sort)");
+    }
+
+    @Test
+    void theSegmentDetailsShowTheDocValuesOverlaysFromLucene10_6() {
+        // Lucene 10.6 writes overlays only if its writer is set to (ADR 0132).
+        assertThat(segmentHead("10.5.2")).contains("Generations: deletes 1 · field infos – · doc values –");
+        assertThat(segmentHead("10.6.0"))
+                .contains("Generations: deletes 1 · field infos – · doc values – · overlays –");
+        assertThat(segmentHead("10.6.0", 2, 4))
+                .contains("Generations: deletes 1 · field infos – · doc values – · overlays 2 fields, 4 layers");
+        assertThat(segmentHead("10.6.0", 1, 1))
+                .contains("Generations: deletes 1 · field infos – · doc values – · overlays 1 field, 1 layer");
     }
 
     @Test

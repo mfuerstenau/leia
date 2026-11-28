@@ -457,7 +457,7 @@ public final class RuntimeResults {
     /**
      * A segment of a runtime: before Lucene 4 without id, codec or formats (ADR 0045), before 6.2
      * without an index sort, before 7.0 without a minimum version, before 7.4 without soft deletes
-     * (ADR 0048), and before 9.9 without document blocks (ADR 0069).
+     * (ADR 0048), and before 9.9 without document blocks (ADR 0069), and before 10.6 without doc values overlays (ADR 0132).
      */
     private static Segment segment(Commits.Segment segment) {
         return new Segment(
@@ -470,6 +470,8 @@ public final class RuntimeResults {
                 Optionals.optionalLong(segment.delGen()),
                 Optionals.optionalLong(segment.fieldInfosGen()),
                 Optionals.optionalLong(segment.docValuesGen()),
+                segment.overlayFields(),
+                segment.overlayLayers(),
                 segment.luceneVersion(),
                 Optional.ofNullable(segment.minLuceneVersion()),
                 Optional.ofNullable(segment.codec()),

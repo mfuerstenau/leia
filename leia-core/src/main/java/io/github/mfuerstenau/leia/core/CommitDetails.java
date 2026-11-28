@@ -29,6 +29,10 @@ public record CommitDetails(CommitInfo commit, List<Segment> segments, List<Comm
      * @param delGen the generation of the live docs file; null if there were no deletions
      * @param fieldInfosGen the generation of the field infos update; null if there is none
      * @param docValuesGen the generation of the doc values updates; null if there are none
+     * @param overlayFields the fields with doc values overlays, which Lucene 10.6 writes when its
+     *     writer's {@code maxDocValuesOverlays} is above 0; 0 without
+     * @param overlayLayers the overlays of all those fields together, not counting the base file of
+     *     each; 0 without
      * @param version the Lucene version that wrote the segment
      * @param minVersion the oldest Lucene version that wrote a part of it; null if unknown
      * @param codec the codec name
@@ -53,6 +57,8 @@ public record CommitDetails(CommitInfo commit, List<Segment> segments, List<Comm
             @Nullable Long delGen,
             @Nullable Long fieldInfosGen,
             @Nullable Long docValuesGen,
+            int overlayFields,
+            int overlayLayers,
             Version version,
             @Nullable Version minVersion,
             String codec,

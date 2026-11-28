@@ -114,6 +114,8 @@ final class Lucene10Commits implements Commits {
                 segment.softDelCount(),
                 segment.minVersion() != null ? segment.minVersion().toString() : null,
                 segment.indexSort(),
-                segment.hasBlocks());
+                segment.hasBlocks(),
+                segment.overlayFields(),
+                segment.overlayLayers());
     }
 }

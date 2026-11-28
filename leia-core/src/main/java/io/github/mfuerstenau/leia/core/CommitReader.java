@@ -122,6 +122,29 @@ final class CommitReader {
                 new TreeMap<>(infos.getUserData()));
     }
 
+    /**
+     * The fields with doc values overlays and their overlays together, as {@code {fields, layers}}:
+     * the generations after the base file's, which is -1. A Lucene before 10.6, such as a
+     * server's (ADR 0090), has none and no method to ask.
+     */
+    @SuppressWarnings("java:S1181") // An older Lucene lacks the method; the Error is the only way to know.
+    private static int[] overlays(SegmentCommitInfo segment) {
+        try {
+            int layers = 0;
+            Map<Integer, long[]> overlays = segment.getDocValuesOverlays();
+            for (long[] generations : overlays.values()) {
+                for (long generation : generations) {
+                    if (generation >= 0) {
+                        layers++;
+                    }
+                }
+            }
+            return new int[] {overlays.size(), layers};
+        } catch (NoSuchMethodError _) {
+            return new int[] {0, 0};
+        }
+    }
+
     private static CommitDetails.Segment segment(
             Directory directory, SegmentCommitInfo segment, int docBase, List<CommitDetails.CommitFile> files) {
         SegmentInfo info = segment.info;
@@ -132,6 +155,7 @@ final class CommitReader {
         } catch (IOException e) {
             fieldInfosError = e;
         }
+        int[] overlays = overlays(segment);
         return new CommitDetails.Segment(
                 info.name,
                 StringHelper.idToString(info.getId()),
@@ -142,6 +166,8 @@ final class CommitReader {
                 generation(segment.getDelGen()),
                 generation(segment.getFieldInfosGen()),
                 generation(segment.getDocValuesGen()),
+                overlays[0],
+                overlays[1],
                 info.getVersion(),
                 info.getMinVersion(),
                 info.getCodec().getName(),

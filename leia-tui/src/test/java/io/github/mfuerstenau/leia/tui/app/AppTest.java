@@ -1761,6 +1761,8 @@ class AppTest {
                 OptionalLong.empty(),
                 OptionalLong.empty(),
                 OptionalLong.empty(),
+                0,
+                0,
                 "10.5.2",
                 Optional.empty(),
                 Optional.of("Lucene104"),
