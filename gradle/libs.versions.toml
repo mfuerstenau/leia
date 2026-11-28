@@ -40,7 +40,7 @@ errorprone = "2.53.0"
 nullaway = "0.14.4"
 errorpronePlugin = "5.2.0"
 # Pinned: an upgrade is a change of its own (ADR 0034)
-tamboui = "0.5.0"
+tamboui = "0.7.0"
 
 [libraries]
 lucene-core = { module = "org.apache.lucene:lucene-core", version.ref = "lucene" }
