@@ -377,6 +377,81 @@ class InstallJobTest {
                 .orElseThrow();
     }
 
+    @Test
+    void removesWhatItIsGivenAfterTheInstallAndLeavesStaleJarsToIt() throws Exception {
+        RuntimeInstall install = install(mirror(first, "First"));
+        Files.createDirectories(runtimes.resolve("lucene7"));
+        Path stale = Files.writeString(runtimes.resolve("lucene7/lucene-core-7.7.2.jar"), "old");
+        Path kept = Files.writeString(runtimes.resolve("lucene7/lucene-core-7.7.1.jar"), "older");
+        List<RuntimeInstall.Unused> unused = install.unused();
+        assertThat(unused).hasSize(2);
+        InstallJob job = InstallJob.of(
+                install,
+                install.plan(List.of(known("lucene7"))),
+                Set.of(known("lucene7")),
+                unused.stream().filter(each -> each.path().equals(stale)).toList());
+
+        assertThat(job.snapshot().removed()).isNull();
+        job.start().await();
+
+        Snapshot snapshot = job.snapshot();
+        assertThat(snapshot.state()).isEqualTo(State.DONE);
+        assertThat(snapshot.outcome().results()).containsEntry(known("lucene7"), new RuntimeInstall.Result.Installed());
+        assertThat(snapshot.removed()).isNotNull();
+        assertThat(snapshot.removed().removed())
+                .extracting(RuntimeInstall.Unused::path)
+                .containsExactly(stale);
+        assertThat(snapshot.removed().failures()).isEmpty();
+        assertThat(stale).doesNotExist();
+        // The install didn't remove what the user left out.
+        assertThat(kept).exists();
+    }
+
+    @Test
+    void theInstallsWithoutAListRemoveEveryStaleJarAsBefore() throws Exception {
+        RuntimeInstall install = install(mirror(first, "First"));
+        Files.createDirectories(runtimes.resolve("lucene7"));
+        Path stale = Files.writeString(runtimes.resolve("lucene7/lucene-core-7.7.2.jar"), "old");
+
+        InstallJob job = InstallJob.of(install, install.plan(List.of(known("lucene7"))), Set.of(known("lucene7")));
+        job.start().await();
+
+        assertThat(stale).doesNotExist();
+        assertThat(job.snapshot().removed()).isNull();
+    }
+
+    @Test
+    void aCancelSkipsTheRemovals() throws Exception {
+        first.holdBack();
+        RuntimeInstall install = install(mirror(first, "First"));
+        Files.createDirectories(runtimes.resolve("lucene5"));
+        Path stale = Files.writeString(runtimes.resolve("lucene5/lucene-core-5.5.4.jar"), "old");
+        InstallJob job = InstallJob.of(
+                        install, install.plan(List.of(known("lucene9"))), Set.of(known("lucene9")), install.unused())
+                .start();
+        awaitSnapshot(job, snapshot -> snapshot.active().isPresent() && snapshot.done() > 0);
+
+        job.cancel();
+        first.release();
+        job.await();
+
+        assertThat(stale).exists();
+        assertThat(job.snapshot().removed()).isNull();
+    }
+
+    @Test
+    void removesWithoutADownloadWhenNothingIsChosen() throws Exception {
+        RuntimeInstall install = install(mirror(first, "First"));
+        Path old = Files.createDirectories(runtimes.resolve("lucene8"));
+        Files.writeString(old.resolve("leia-lucene8.jar"), "a");
+        InstallJob job = InstallJob.of(install, new RuntimeInstall.Plan(List.of()), Set.of(), install.unused());
+
+        job.start().await();
+
+        assertThat(old).doesNotExist();
+        assertThat(job.snapshot().removed().fileCount()).isEqualTo(1);
+    }
+
     private static Snapshot awaitSnapshot(InstallJob job, Predicate<Snapshot> condition) {
         Instant end = Instant.now().plus(Duration.ofSeconds(30));
         while (Instant.now().isBefore(end)) {

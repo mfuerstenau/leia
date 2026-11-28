@@ -18,6 +18,7 @@ import java.net.http.HttpTimeoutException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.DigestInputStream;
@@ -26,6 +27,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -44,7 +46,10 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import java.util.jar.JarEntry;
 import java.util.jar.JarInputStream;
+import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -573,6 +578,22 @@ public final class RuntimeInstall {
             Listener listener,
             BooleanSupplier cancelled,
             MirrorChooser chooser) {
+        return install(plan, chosen, listener, cancelled, chooser, true);
+    }
+
+    /**
+     * {@link #install(Plan, Set, Listener, BooleanSupplier, MirrorChooser)}, removing the jars that
+     * the lists don't name from the folders it installs into only if {@code removeStale}. The
+     * window of {@code D} passes false: it proposes them through {@link #unused}, and {@link
+     * #remove} removes those the user left checked (ADR 0133).
+     */
+    public Outcome install(
+            Plan plan,
+            Set<RuntimeFolders.Known> chosen,
+            Listener listener,
+            BooleanSupplier cancelled,
+            MirrorChooser chooser,
+            boolean removeStale) {
         // Those without downloads first: they are quick, and a cancel then only stops chosen ones.
         List<RuntimePlan> taken = new ArrayList<>();
         plan.runtimes().stream().filter(runtime -> !runtime.needsDownload()).forEach(taken::add);
@@ -590,7 +611,7 @@ public final class RuntimeInstall {
         ScheduledExecutorService watchdog = Executors.newSingleThreadScheduledExecutor(
                 Thread.ofPlatform().daemon().name("leia-download-watchdog").factory());
         try (HttpClient client = builder.build()) {
-            Run run = new Run(client, listener, cancelled, chooser, watchdog);
+            Run run = new Run(client, listener, cancelled, chooser, watchdog, removeStale);
             for (RuntimePlan runtime : taken) {
                 if (cancelled.getAsBoolean() || run.aborted) {
                     results.put(runtime.known(), new Result.Cancelled());
@@ -632,6 +653,7 @@ public final class RuntimeInstall {
         final BooleanSupplier cancelled;
         final MirrorChooser chooser;
         final ScheduledExecutorService watchdog;
+        final boolean removeStale;
         final List<Mirror> runMirrors = new ArrayList<>(mirrors);
         Mirror current = mirrors.getFirst();
         boolean aborted;
@@ -641,7 +663,9 @@ public final class RuntimeInstall {
                 Listener listener,
                 BooleanSupplier cancelled,
                 MirrorChooser chooser,
-                ScheduledExecutorService watchdog) {
+                ScheduledExecutorService watchdog,
+                boolean removeStale) {
+            this.removeStale = removeStale;
             this.client = client;
             this.listener = listener;
             this.cancelled = cancelled;
@@ -683,7 +707,9 @@ public final class RuntimeInstall {
                 listener.jarDone(folderName, jar.name(), JarDone.KEPT, jar.size());
             }
         }
-        removeStale(folder, names, listener);
+        if (run.removeStale) {
+            removeStale(folder, names, listener);
+        }
     }
 
     /**
@@ -716,6 +742,317 @@ public final class RuntimeInstall {
             }
         }
         return failed;
+    }
+
+    /**
+     * A file or folder of {@code runtimes} that no runtime of this leia lists, and that {@code D}
+     * proposes to remove (ADR 0133).
+     *
+     * @param path the file, or for {@link Kind#FOLDER} the folder
+     * @param folder the runtime's folder it is in, or for a folder its own name
+     * @param size the bytes of the file, or of the folder's files
+     * @param files how many files: 1 for a file
+     * @param names the file names: the folder's files, in order, or the file's own name
+     * @param reason why it is unused, for the details
+     */
+    public record Unused(Path path, String folder, Kind kind, long size, int files, List<String> names, String reason) {
+
+        /** What it is. */
+        public enum Kind {
+            /** A jar that the runtime's lists don't name. */
+            JAR,
+            /** An unfinished download. */
+            PART,
+            /** A folder that no runtime of this leia is called. */
+            FOLDER
+        }
+
+        private static final Pattern RUNTIME_FOLDER = Pattern.compile("lucene(\\d+)");
+
+        public Unused {
+            names = List.copyOf(names);
+        }
+
+        /**
+         * Whether its row starts checked: every one but the folder of a Lucene newer than leia's
+         * latest, which is probably a newer leia's runtime in a user folder that the two share (ADR
+         * 0098).
+         */
+        public boolean proposed() {
+            if (kind != Kind.FOLDER) {
+                return true;
+            }
+            Matcher newest = RUNTIME_FOLDER.matcher(RuntimeFolders.LATEST.folder());
+            Matcher mine = RUNTIME_FOLDER.matcher(folder);
+            if (!newest.matches() || !mine.matches()) {
+                return true;
+            }
+            try {
+                return Integer.parseInt(mine.group(1)) <= Integer.parseInt(newest.group(1));
+            } catch (NumberFormatException _) {
+                return false;
+            }
+        }
+
+        /** The row's name: {@code lucene9/lucene-core-9.11.1.jar}, or {@code lucene8/}. */
+        public String label() {
+            return kind == Kind.FOLDER ? folder + "/" : folder + "/" + path.getFileName();
+        }
+    }
+
+    /**
+     * What {@link #remove} did.
+     *
+     * @param removed what it removed completely
+     * @param failures a line for each file or folder it couldn't remove, and why
+     */
+    public record Removed(List<Unused> removed, List<String> failures) {
+
+        public Removed {
+            removed = List.copyOf(removed);
+            failures = List.copyOf(failures);
+        }
+
+        /** The files removed: those of a folder count one by one. */
+        public int fileCount() {
+            return removed.stream().mapToInt(Unused::files).sum();
+        }
+
+        /** The bytes removed. */
+        public long bytes() {
+            return removed.stream().mapToLong(Unused::size).sum();
+        }
+    }
+
+    /**
+     * What {@code runtimes} holds that no runtime of this leia uses (ADR 0133). Reads only.
+     *
+     * <ul>
+     *   <li>In each known runtime's folder, the {@code .part} files, and the {@code .jar} files that
+     *       neither the adapter, nor the list of the adapter {@code leia.jar} embeds, nor the list of
+     *       the adapter that is there names. The union is safe to remove: a loaded runtime's class
+     *       loader holds only its adapter and the jars its list names, and an older adapter may still
+     *       have open those that its own list names.
+     *   <li>Each other folder that holds only {@code .jar} and {@code .part} files, with a {@code
+     *       leia-*.jar} among them, as one row, for example the folder of an older leia's runtime.
+     * </ul>
+     *
+     * Anything else is left alone.
+     */
+    public List<Unused> unused() {
+        if (!Files.isDirectory(runtimesDir)) {
+            return List.of();
+        }
+        List<Unused> found = new ArrayList<>();
+        Set<String> known = new HashSet<>();
+        for (RuntimeFolders.Known runtime : RuntimeFolders.KNOWN) {
+            known.add(runtime.folder());
+            Path folder = runtimesDir.resolve(runtime.folder());
+            if (Files.isDirectory(folder, LinkOption.NOFOLLOW_LINKS)) {
+                unusedFiles(runtime, folder, found);
+            }
+        }
+        List<Path> others = new ArrayList<>();
+        try (DirectoryStream<Path> entries = Files.newDirectoryStream(runtimesDir)) {
+            for (Path entry : entries) {
+                if (!known.contains(entry.getFileName().toString())) {
+                    others.add(entry);
+                }
+            }
+        } catch (IOException e) {
+            LOG.log(Level.WARNING, "Cannot list " + runtimesDir, e);
+        }
+        others.sort(Comparator.comparing(entry -> entry.getFileName().toString()));
+        for (Path entry : others) {
+            Unused folder = unusedFolder(entry);
+            if (folder != null) {
+                found.add(folder);
+            }
+        }
+        return found;
+    }
+
+    private void unusedFiles(RuntimeFolders.Known runtime, Path folder, List<Unused> found) {
+        Set<String> keep = new HashSet<>();
+        keep.add(runtime.adapterJar());
+        try {
+            byte[] embedded = resource(runtime.folder(), runtime.adapterJar());
+            list(runtime.folder(), runtime.adapterJar(), embedded).forEach(jar -> keep.add(jar.name()));
+        } catch (InstallException e) {
+            // Without the list of this leia, nothing can be said to be unused.
+            LOG.log(Level.FINE, () -> "Not looking for unused files in " + folder + ": " + e.getMessage());
+            return;
+        }
+        Path adapter = folder.resolve(runtime.adapterJar());
+        if (Files.isRegularFile(adapter)) {
+            try {
+                list(runtime.folder(), runtime.adapterJar(), Files.readAllBytes(adapter))
+                        .forEach(jar -> keep.add(jar.name()));
+            } catch (InstallException | IOException e) {
+                LOG.log(Level.FINE, () -> "Cannot read the list of " + adapter + ": " + e);
+            }
+        }
+        String reason = "not in the list of " + runtime.adapterJar();
+        List<Path> files = new ArrayList<>();
+        try (DirectoryStream<Path> entries = Files.newDirectoryStream(folder)) {
+            entries.forEach(files::add);
+        } catch (IOException e) {
+            LOG.log(Level.WARNING, "Cannot list " + folder, e);
+            return;
+        }
+        files.sort(Comparator.comparing(file -> file.getFileName().toString()));
+        for (Path file : files) {
+            String name = file.getFileName().toString();
+            String lower = name.toLowerCase(Locale.ROOT);
+            if (!Files.isRegularFile(file)) {
+                continue;
+            }
+            boolean part = lower.endsWith(PART);
+            if (part || (lower.endsWith(".jar") && !keep.contains(name))) {
+                found.add(new Unused(
+                        file,
+                        runtime.folder(),
+                        part ? Unused.Kind.PART : Unused.Kind.JAR,
+                        sizeOf(file),
+                        1,
+                        List.of(name),
+                        part ? "an unfinished download" : reason));
+            }
+        }
+    }
+
+    /** The folder as one row if it qualifies, else null. */
+    private @Nullable Unused unusedFolder(Path entry) {
+        String name = entry.getFileName().toString();
+        if (RuntimeFolders.KNOWN.stream().anyMatch(known -> known.folder().equals(name))) {
+            return null;
+        }
+        if (!Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
+            return null;
+        }
+        List<String> names = new ArrayList<>();
+        long size = 0;
+        boolean adapter = false;
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(entry)) {
+            for (Path file : files) {
+                String fileName = file.getFileName().toString();
+                String lower = fileName.toLowerCase(Locale.ROOT);
+                if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)
+                        || !(lower.endsWith(".jar") || lower.endsWith(PART))) {
+                    LOG.log(Level.FINE, () -> "Leaving " + entry + " alone: it holds " + fileName);
+                    return null;
+                }
+                adapter |= lower.startsWith("leia-") && lower.endsWith(".jar");
+                names.add(fileName);
+                size += sizeOf(file);
+            }
+        } catch (IOException e) {
+            LOG.log(Level.FINE, "Cannot list " + entry, e);
+            return null;
+        }
+        if (!adapter) {
+            LOG.log(Level.FINE, () -> "Leaving " + entry + " alone: it has no leia-*.jar");
+            return null;
+        }
+        Collections.sort(names);
+        return new Unused(
+                entry,
+                name,
+                Unused.Kind.FOLDER,
+                size,
+                names.size(),
+                names,
+                "no runtime of this leia is called " + name);
+    }
+
+    private static long sizeOf(Path file) {
+        try {
+            return Files.size(file);
+        } catch (IOException _) {
+            return 0;
+        }
+    }
+
+    /**
+     * Removes {@code chosen}, which {@link #unused} found, after checking each again: a file must
+     * still be a regular file below {@code runtimes}, and a folder must still qualify. A folder goes
+     * file by file, then itself. A file that can't be removed, such as a jar that Windows holds open,
+     * is a line of {@link Removed#failures}, and doesn't stop the rest. Each file removed is a
+     * {@link JarDone#REMOVED} to {@code listener}.
+     */
+    public Removed remove(List<Unused> chosen, Listener listener) {
+        List<Unused> removed = new ArrayList<>();
+        List<String> failures = new ArrayList<>();
+        Path root = runtimesDir.toAbsolutePath().normalize();
+        for (Unused each : chosen) {
+            Path path = each.path().toAbsolutePath().normalize();
+            if (!isBelow(root, path, each.kind() == Unused.Kind.FOLDER ? 1 : 2)) {
+                failures.add(each.path() + " isn't " + (each.kind() == Unused.Kind.FOLDER ? "a folder" : "a file")
+                        + " of " + runtimesDir + ", and isn't removed");
+                continue;
+            }
+            try {
+                if (each.kind() == Unused.Kind.FOLDER) {
+                    if (removeFolder(each, listener)) {
+                        removed.add(each);
+                    }
+                } else if (removeFile(each, path, listener)) {
+                    removed.add(each);
+                }
+            } catch (IOException e) {
+                failures.add("cannot remove " + each.path() + ": " + e);
+            } catch (NotRemovable e) {
+                failures.add(e.getMessage());
+            }
+        }
+        return new Removed(removed, failures);
+    }
+
+    /** What isn't removed because it changed since it was found. */
+    private static final class NotRemovable extends Exception {
+
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        NotRemovable(String message) {
+            super(message);
+        }
+    }
+
+    /** @return whether it was removed; false if it was gone already */
+    private boolean removeFile(Unused each, Path path, Listener listener) throws IOException, NotRemovable {
+        if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
+            return false;
+        }
+        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+            throw new NotRemovable(each.path() + " isn't a file any longer, and isn't removed");
+        }
+        Files.delete(path);
+        listener.jarDone(each.folder(), path.getFileName().toString(), JarDone.REMOVED, 0);
+        return true;
+    }
+
+    /** Whether {@code path} is {@code depth} names below {@code root}. */
+    private static boolean isBelow(Path root, Path path, int depth) {
+        return path.startsWith(root) && path.getNameCount() == root.getNameCount() + depth;
+    }
+
+    /** @return whether it was removed; false if it was gone already */
+    private boolean removeFolder(Unused each, Listener listener) throws IOException, NotRemovable {
+        Path path = each.path();
+        if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
+            return false;
+        }
+        Unused now = unusedFolder(path);
+        if (now == null) {
+            throw new NotRemovable(path + " doesn't hold only a runtime's jars any longer, and isn't removed");
+        }
+        for (String name : now.names()) {
+            Files.delete(path.resolve(name));
+            listener.jarDone(each.folder(), name, JarDone.REMOVED, 0);
+        }
+        Files.delete(path);
+        return true;
     }
 
     /** One of leia's jars, embedded in {@code leia.jar}. */

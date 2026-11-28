@@ -598,6 +598,147 @@ class RuntimeWindowTest {
         assertThat(narrow).contains("␣ check", "Esc close");
     }
 
+    /** As leia plans them, with what {@code runtimes/} holds that no runtime lists (ADR 0133). */
+    private void planWithUnused(List<RuntimeFolders.Known> runtimes, List<RuntimeFolders.Known> present)
+            throws Exception {
+        window.planned(install, install.plan(runtimes), install.plan(present).runtimes(), install.unused(), List.of());
+    }
+
+    private void down(int times) {
+        for (int i = 0; i < times; i++) {
+            window.handleKey(key(KeyCode.DOWN));
+        }
+    }
+
+    @Test
+    void proposesTheUnusedFilesCheckedAndSpaceUnchecksOne() throws Exception {
+        Files.writeString(runtimes.resolve("lucene7/lucene-old-1.0.jar"), "old");
+        Files.writeString(runtimes.resolve("lucene10/x.jar123.part"), "half");
+        Path old = Files.createDirectories(runtimes.resolve("lucene8"));
+        Files.writeString(old.resolve("leia-lucene8.jar"), "a");
+        Files.writeString(old.resolve("lucene-core-8.jar"), "bb");
+        planWithUnused(MISSING, PRESENT);
+
+        assertThat(screen())
+                .contains("[x] lucene10/x.jar123.part")
+                .contains("[x] lucene7/lucene-old-1.0.jar")
+                .contains("[x] lucene8/ · 2 files, 3 B")
+                .contains("to remove: 4 files, 10 B")
+                .contains("⏎ download/remove");
+
+        // The offered runtimes and the present ones come first.
+        down(MISSING.size() + PRESENT.size() + 1);
+        window.handleKey(key(' '));
+
+        assertThat(screen())
+                .contains("[x] lucene10/x.jar123.part")
+                .contains("[ ] lucene7/lucene-old-1.0.jar")
+                .contains("to remove: 3 files, 7 B");
+        assertThat(Files.exists(runtimes.resolve("lucene7/lucene-old-1.0.jar"))).isTrue();
+    }
+
+    @Test
+    void enterWithOnlyRemovalsAndNothingToDownloadStartsAJob() throws Exception {
+        Files.writeString(runtimes.resolve("lucene7/lucene-old-1.0.jar"), "old");
+        Path old = Files.createDirectories(runtimes.resolve("lucene8"));
+        Files.writeString(old.resolve("leia-lucene8.jar"), "a");
+        window.planned(
+                install,
+                install.plan(List.of()),
+                install.plan(RuntimeFolders.KNOWN).runtimes(),
+                install.unused(),
+                List.of());
+        assertThat(screen())
+                .contains("there is nothing to download", "[x] lucene8/")
+                .doesNotContain("Nothing checked");
+
+        CompletableFuture<RuntimeInstall.Outcome> running = enter();
+        assertThat(screen()).contains("Removing");
+        RuntimeInstall.Outcome outcome = running.get(30, TimeUnit.SECONDS);
+
+        assertThat(window.finished(outcome)).isFalse();
+        assertThat(runtimes.resolve("lucene7/lucene-old-1.0.jar")).doesNotExist();
+        assertThat(old).doesNotExist();
+        assertThat(screen())
+                .contains("Removed 2 files, 4 B from " + runtimes)
+                .doesNotContain("Loading the new runtimes");
+        assertThat(window.handleKey(key(KeyCode.ENTER))).isInstanceOf(RuntimeWindow.Close.class);
+    }
+
+    @Test
+    void removesTogetherWithTheDownloadAndKeepsWhatWasUnchecked() throws Exception {
+        Path stale = Files.writeString(runtimes.resolve("lucene7/lucene-old-1.0.jar"), "old");
+        Path left = Files.writeString(runtimes.resolve("lucene10/x.jar123.part"), "half");
+        planWithUnused(MISSING, PRESENT);
+        window.handleKey(key('a'));
+        // Cursor on the first unused row: n unchecks that section only.
+        down(MISSING.size() + PRESENT.size());
+        window.handleKey(key('n'));
+        window.handleKey(key(KeyCode.DOWN));
+        window.handleKey(key(' '));
+        assertThat(screen()).contains("Checked: 2 runtimes").contains("to remove: 1 file, 3 B");
+
+        RuntimeInstall.Outcome outcome = enter().get(30, TimeUnit.SECONDS);
+
+        assertThat(window.finished(outcome)).isTrue();
+        assertThat(stale).doesNotExist();
+        assertThat(left).exists();
+        assertThat(runtimes.resolve("lucene9/lucene-core-9.12.3.jar")).isRegularFile();
+        assertThat(screen()).contains("lucene9: installed", "Removed 1 file, 3 B");
+    }
+
+    @Test
+    void showsTheFilesOfAFolderRowInItsDetails() throws Exception {
+        Path old = Files.createDirectories(runtimes.resolve("lucene8"));
+        Files.writeString(old.resolve("leia-lucene8.jar"), "a");
+        Files.writeString(old.resolve("lucene-core-8.jar"), "bb");
+        planWithUnused(MISSING, PRESENT);
+        down(MISSING.size() + PRESENT.size());
+
+        assertThat(screen())
+                .contains(" lucene8/ ")
+                .contains(old.toString())
+                .contains("no runtime of this leia is called lucene8")
+                .contains("leia-lucene8.jar", "lucene-core-8.jar");
+    }
+
+    @Test
+    void namesTheFilesRemovedAndTheFailures() throws Exception {
+        Path gone = Files.writeString(runtimes.resolve("lucene7/a-old.jar"), "old");
+        Files.writeString(runtimes.resolve("lucene7/b-old.jar"), "old");
+        planWithUnused(List.of(), RuntimeFolders.KNOWN);
+        // Since the plan, one of them became a directory.
+        Files.delete(gone);
+        Files.createDirectory(gone);
+
+        RuntimeInstall.Outcome outcome = enter().get(30, TimeUnit.SECONDS);
+        window.finished(outcome);
+
+        assertThat(screen())
+                .contains("Removed 1 file, 3 B from " + runtimes)
+                .contains(gone + " isn't a file any longer");
+    }
+
+    @Test
+    void doesNotCheckTheFolderOfANewerLeiasRuntime() throws Exception {
+        Path newer = Files.createDirectories(runtimes.resolve("lucene99"));
+        Files.writeString(newer.resolve("leia-lucene99.jar"), "a");
+        window.planned(
+                install,
+                install.plan(List.of()),
+                install.plan(RuntimeFolders.KNOWN).runtimes(),
+                install.unused(),
+                List.of());
+
+        assertThat(screen()).contains("[ ] lucene99/");
+        assertThat(window.handleKey(key(KeyCode.ENTER))).isInstanceOf(RuntimeWindow.Nothing.class);
+        assertThat(screen()).contains("nothing checked to remove");
+        down(RuntimeFolders.KNOWN.size());
+        window.handleKey(key(' '));
+        assertThat(screen()).contains("[x] lucene99/");
+        assertThat(window.handleKey(key(KeyCode.ENTER))).isInstanceOf(RuntimeWindow.Install.class);
+    }
+
     /** Waits until {@code done}. */
     private static void await(BooleanSupplier done) throws InterruptedException {
         long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();

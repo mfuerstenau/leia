@@ -896,8 +896,21 @@ public final class App {
             RuntimeInstall.Plan plan,
             List<RuntimeInstall.RuntimePlan> present,
             List<String> mirrorProblems) {
+        runtimesPlanned(install, plan, present, List.of(), mirrorProblems);
+    }
+
+    /**
+     * {@link #runtimesPlanned}, with the unused files of {@code runtimes/} that the window proposes
+     * to remove (ADR 0133).
+     */
+    public void runtimesPlanned(
+            RuntimeInstall install,
+            RuntimeInstall.Plan plan,
+            List<RuntimeInstall.RuntimePlan> present,
+            List<RuntimeInstall.Unused> unused,
+            List<String> mirrorProblems) {
         if (runtimeWindow != null) {
-            runtimeWindow.planned(install, plan, present, mirrorProblems);
+            runtimeWindow.planned(install, plan, present, unused, mirrorProblems);
         }
     }
 

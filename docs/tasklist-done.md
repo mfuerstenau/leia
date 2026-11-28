@@ -503,6 +503,7 @@ Goal: the runtimes are downloaded from within leia's UI, and `--download-runtime
 - [x] The download window: `m` chooses the first mirror, saved to `mirror`; a failed download shows the mirrors with why each failed, ⏎ retries, `u` takes an own URL, Esc stops the download.
 - [x] Tests against local repositories (`MirrorFallbackTest`, `MirrorsTest`, `RuntimeWindowTest`, `RuntimeDownloadPilotTest`), `CliTest`, `MainTest`, `PlatformTest`; `AGENTS.md`, `Cli`'s help and both READMEs.
 - [x] Local caches (ADR 0125): a Lucene jar that Maven's local repository or Gradle's cache has, with the listed size and SHA-256, is copied instead of downloaded, checked again at copy time, else downloaded; `-Dleia.download.local=false` turns it off.
+- [x] Unused runtime files proposed in the window of `D` (ADR 0133): `RuntimeInstall.unused()` finds the unlisted jars and `.part` files of each known runtime's folder, loaded ones included (keeping the adapter, the embedded list and the on-disk adapter's list), and unknown folders that hold only jars with a `leia-*.jar`; the window lists them checked after the runtimes (a newer `lucene<N>` folder unchecked), and ⏎ runs `RuntimeInstall.remove` after the install (`InstallJob.of(…, remove)`, `Snapshot.removed`). `install(…, removeStale)` leaves stale jars to it in the window; `--download-runtimes` still removes them unattended. Tests: `RuntimeInstallTest`, `InstallJobTest`, `RuntimeServiceTest`, `RuntimeWindowTest`.
 
 ## Headless client and app modules — done
 

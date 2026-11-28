@@ -54,6 +54,21 @@ class RuntimeServiceTest {
     }
 
     @Test
+    void plansTheUnusedFilesOfTheRuntimesFolder() throws Exception {
+        RuntimeService service = service(RuntimeServiceTest.class.getClassLoader(), null);
+        Path old = Files.createDirectories(tmp.resolve("runtimes/lucene8"));
+        Files.writeString(old.resolve("leia-lucene8.jar"), "a");
+        Path folder = Files.createDirectories(tmp.resolve("runtimes/lucene7"));
+        Path stale = Files.writeString(folder.resolve("lucene-core-7.7.0.jar"), "old");
+
+        RuntimeService.Plans plans = service.plan(List.of(known("lucene9")), List.of(known("lucene7")))
+                .get(30, TimeUnit.SECONDS);
+
+        assertThat(plans.unused()).extracting(RuntimeInstall.Unused::path).containsExactlyInAnyOrder(old, stale);
+        assertThat(stale).exists();
+    }
+
+    @Test
     void aPlanThatFailsSaysWhy() throws Exception {
         try (URLClassLoader empty = new URLClassLoader(new URL[0], null)) {
             RuntimeService service = service(empty, null);

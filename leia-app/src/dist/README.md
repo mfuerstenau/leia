@@ -44,7 +44,10 @@ Lucene and leia's small adapter jar for it. The zip has none, so install them on
    `n` none, `m` chooses the mirror; `Enter` downloads, `Esc` cancels. leia loads them without a
    restart, except Lucene 10's when extension jars are loaded (the window says so). A jar that
    fails shows the mirrors, with why it failed: `Enter` retries from the one at the cursor, `u`
-   takes a URL of your own, `Esc` stops the download.
+   takes a URL of your own, `Esc` stops the download. The window also lists, checked, the jars,
+   unfinished downloads and folders in `runtimes/` that no runtime of this leia uses, such as those
+   of an older leia; `Enter` removes the checked ones, with the download or alone, and `Space`
+   leaves one in place. A `lucene<N>` folder newer than this leia's runtimes starts unchecked.
 2. **Unattended:**
 
    ```sh

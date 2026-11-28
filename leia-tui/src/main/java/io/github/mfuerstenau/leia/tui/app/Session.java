@@ -610,7 +610,8 @@ public final class Session {
             if (error == null) {
                 // Only read: the present runtimes' plans never reach the install (ADR 0081).
                 reply(runner, app -> {
-                    app.runtimesPlanned(install, planned.plan(), planned.present(), service.mirrorProblems());
+                    app.runtimesPlanned(
+                            install, planned.plan(), planned.present(), planned.unused(), service.mirrorProblems());
                     return Optional.empty();
                 });
                 return;
