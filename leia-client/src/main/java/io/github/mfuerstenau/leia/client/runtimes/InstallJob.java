@@ -116,6 +116,8 @@ public final class InstallJob {
      * @param done the bytes downloaded so far
      * @param question what the install waits for, in {@link State#WAITING_FOR_MIRROR}; else null
      * @param outcome how it ended, once {@link State#DONE}; else null
+     * @param removed what the unused files' removal did, once {@link State#DONE} and the job was
+     *     given some to remove (ADR 0133); else null
      */
     public record Snapshot(
             State state,
@@ -125,7 +127,8 @@ public final class InstallJob {
             long total,
             long done,
             @Nullable Question question,
-            RuntimeInstall.@Nullable Outcome outcome) {
+            RuntimeInstall.@Nullable Outcome outcome,
+            RuntimeInstall.@Nullable Removed removed) {
 
         public Snapshot {
             runtimes = List.copyOf(runtimes);
@@ -145,6 +148,8 @@ public final class InstallJob {
     private final Set<RuntimeFolders.Known> chosen;
     private final RuntimeInstall.Listener also;
     private final @Nullable MirrorChooser chooser;
+    private final List<RuntimeInstall.Unused> remove;
+    private final boolean removeStale;
     private final AtomicBoolean cancelled = new AtomicBoolean();
     private final CompletableFuture<RuntimeInstall.Outcome> done = new CompletableFuture<>();
     private final Progress progress;
@@ -153,13 +158,18 @@ public final class InstallJob {
     private State state = State.READY;
     private @Nullable Question question;
     private @Nullable CompletableFuture<MirrorChooser.Choice> answer;
+    private RuntimeInstall.@Nullable Removed removed;
 
     private InstallJob(
             RuntimeInstall install,
             RuntimeInstall.Plan plan,
             Set<RuntimeFolders.Known> chosen,
             RuntimeInstall.Listener also,
-            @Nullable MirrorChooser chooser) {
+            @Nullable MirrorChooser chooser,
+            @Nullable List<RuntimeInstall.Unused> remove) {
+        this.remove = remove == null ? List.of() : List.copyOf(remove);
+        // With a list to remove, the install leaves the unlisted jars to it (ADR 0133).
+        this.removeStale = remove == null;
         this.install = install;
         this.plan = plan;
         this.chosen = Set.copyOf(chosen);
@@ -177,7 +187,7 @@ public final class InstallJob {
      * Snapshot#question}, and waits for {@link #choose}.
      */
     public static InstallJob of(RuntimeInstall install, RuntimeInstall.Plan plan, Set<RuntimeFolders.Known> chosen) {
-        return new InstallJob(install, plan, chosen, new RuntimeInstall.Listener() {}, null);
+        return new InstallJob(install, plan, chosen, new RuntimeInstall.Listener() {}, null, null);
     }
 
     /**
@@ -190,7 +200,20 @@ public final class InstallJob {
             Set<RuntimeFolders.Known> chosen,
             RuntimeInstall.Listener also,
             MirrorChooser chooser) {
-        return new InstallJob(install, plan, chosen, also, chooser);
+        return new InstallJob(install, plan, chosen, also, chooser, null);
+    }
+
+    /**
+     * {@link #of(RuntimeInstall, RuntimeInstall.Plan, Set)}, which then removes {@code remove}, what
+     * {@link RuntimeInstall#unused} found, unless it is cancelled (ADR 0133). The install itself
+     * removes no jar then: what is stale is for {@code remove} to name.
+     */
+    public static InstallJob of(
+            RuntimeInstall install,
+            RuntimeInstall.Plan plan,
+            Set<RuntimeFolders.Known> chosen,
+            List<RuntimeInstall.Unused> remove) {
+        return new InstallJob(install, plan, chosen, new RuntimeInstall.Listener() {}, null, remove);
     }
 
     /** The install this job runs. */
@@ -218,7 +241,7 @@ public final class InstallJob {
     /** How far the install is. */
     public Snapshot snapshot() {
         synchronized (this) {
-            return progress.snapshot(state, cancelled.get(), question, done.getNow(null));
+            return progress.snapshot(state, cancelled.get(), question, done.getNow(null), removed);
         }
     }
 
@@ -281,12 +304,27 @@ public final class InstallJob {
         RuntimeInstall.Outcome outcome;
         try {
             outcome = install.install(
-                    plan, chosen, new Both(progress, also), cancelled::get, chooser != null ? chooser : this::ask);
+                    plan,
+                    chosen,
+                    new Both(progress, also),
+                    cancelled::get,
+                    chooser != null ? chooser : this::ask,
+                    removeStale);
         } catch (RuntimeException e) {
             LOG.log(Level.WARNING, "The runtimes' install failed", e);
             outcome = failedOutcome(chosen, e);
         }
+        RuntimeInstall.Removed result = null;
+        if (!remove.isEmpty() && !cancelled.get()) {
+            try {
+                result = install.remove(remove, new Both(progress, also));
+            } catch (RuntimeException e) {
+                LOG.log(Level.WARNING, "The removal of unused files failed", e);
+                result = new RuntimeInstall.Removed(List.of(), List.of("cannot remove: " + e));
+            }
+        }
         synchronized (this) {
+            removed = result;
             progress.finish();
             state = State.DONE;
             question = null;
@@ -429,7 +467,11 @@ public final class InstallJob {
         }
 
         synchronized Snapshot snapshot(
-                State state, boolean cancelled, @Nullable Question question, RuntimeInstall.@Nullable Outcome outcome) {
+                State state,
+                boolean cancelled,
+                @Nullable Question question,
+                RuntimeInstall.@Nullable Outcome outcome,
+                RuntimeInstall.@Nullable Removed removed) {
             List<RuntimeProgress> copies = new ArrayList<>();
             for (RuntimeInstall.RuntimePlan runtime : runtimes) {
                 String folder = runtime.known().folder();
@@ -441,7 +483,7 @@ public final class InstallJob {
                                 .map(Jar::copy)
                                 .toList()));
             }
-            return new Snapshot(state, cancelled, copies, jarCount, total, done, question, outcome);
+            return new Snapshot(state, cancelled, copies, jarCount, total, done, question, outcome, removed);
         }
 
         @Override

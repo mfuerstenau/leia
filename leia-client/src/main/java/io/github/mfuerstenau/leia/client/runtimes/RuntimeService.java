@@ -19,11 +19,14 @@ public final class RuntimeService {
      *
      * @param plan the plan of the runtimes to offer
      * @param present the plans of the runtimes that are there already, which are only shown
+     * @param unused what {@code runtimes} holds that no runtime lists, to propose to remove (ADR 0133)
      */
-    public record Plans(RuntimeInstall.Plan plan, List<RuntimeInstall.RuntimePlan> present) {
+    public record Plans(
+            RuntimeInstall.Plan plan, List<RuntimeInstall.RuntimePlan> present, List<RuntimeInstall.Unused> unused) {
 
         public Plans {
             present = List.copyOf(present);
+            unused = List.copyOf(unused);
         }
     }
 
@@ -56,7 +59,7 @@ public final class RuntimeService {
         Thread.ofPlatform().daemon().name("leia-runtime-plan").start(() -> {
             try {
                 plans.complete(
-                        new Plans(current.plan(runtimes), current.plan(present).runtimes()));
+                        new Plans(current.plan(runtimes), current.plan(present).runtimes(), current.unused()));
             } catch (RuntimeInstall.InstallException | RuntimeException e) {
                 plans.completeExceptionally(e);
             }
@@ -67,6 +70,15 @@ public final class RuntimeService {
     /** An install of {@code chosen} of {@code plan}, not started yet, that asks after a failed download. */
     public InstallJob job(RuntimeInstall.Plan plan, Set<RuntimeFolders.Known> chosen) {
         return InstallJob.of(install.get(), plan, chosen);
+    }
+
+    /**
+     * {@link #job(RuntimeInstall.Plan, Set)}, which then removes {@code remove}, of {@link
+     * Plans#unused} (ADR 0133).
+     */
+    public InstallJob job(
+            RuntimeInstall.Plan plan, Set<RuntimeFolders.Known> chosen, List<RuntimeInstall.Unused> remove) {
+        return InstallJob.of(install.get(), plan, chosen, remove);
     }
 
     /** {@code mirror} is the first from now on, and saved for next time (ADR 0124). */

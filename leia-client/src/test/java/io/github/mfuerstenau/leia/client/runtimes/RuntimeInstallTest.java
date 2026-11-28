@@ -375,6 +375,239 @@ class RuntimeInstallTest {
         }
     }
 
+    @Test
+    void findsTheUnlistedJarsAndPartsOfACompleteFolder() throws Exception {
+        installLucene9();
+        Path stale = Files.writeString(runtimes.resolve("lucene9/lucene-core-9.12.2.jar"), "old");
+        Path part = Files.writeString(runtimes.resolve("lucene9/lucene-core-9.12.3.jar123.part"), "half");
+
+        List<RuntimeInstall.Unused> unused = install().unused();
+
+        assertThat(unused).extracting(RuntimeInstall.Unused::path).containsExactlyInAnyOrder(stale, part);
+        assertThat(unused).allSatisfy(each -> {
+            assertThat(each.folder()).isEqualTo("lucene9");
+            assertThat(each.proposed()).isTrue();
+            assertThat(each.files()).isEqualTo(1);
+        });
+        RuntimeInstall.Unused jar = unusedAt(unused, stale);
+        assertThat(jar.kind()).isEqualTo(RuntimeInstall.Unused.Kind.JAR);
+        assertThat(jar.size()).isEqualTo(3);
+        assertThat(jar.reason()).contains("not in the list of leia-lucene9.jar");
+        assertThat(unusedAt(unused, part).kind()).isEqualTo(RuntimeInstall.Unused.Kind.PART);
+        // It only reads.
+        assertThat(stale).hasContent("old");
+    }
+
+    @Test
+    void findsNothingUnusedInACleanFolderOrWithoutRuntimes() throws Exception {
+        assertThat(install().unused()).isEmpty();
+        assertThat(runtimes).doesNotExist();
+
+        installLucene9();
+
+        assertThat(install().unused()).isEmpty();
+    }
+
+    @Test
+    void keepsTheAdapterTheListedJarsAndThoseOfTheAdaptersOnDisk() throws Exception {
+        installLucene9();
+        Path folder = runtimes.resolve("lucene9");
+        // An older leia's adapter, which names a Lucene jar that the new list doesn't.
+        Path adapter = folder.resolve("leia-lucene9.jar");
+        byte[] current = Files.readAllBytes(adapter);
+        Path older = Files.writeString(folder.resolve("lucene-core-9.12.2.jar"), "still open");
+        Path unlisted = Files.writeString(folder.resolve("lucene-x.jar"), "x");
+        writeAdapter(adapter, "lucene-core-9.12.2.jar 00 10 org/x/y.jar");
+
+        assertThat(install().unused()).extracting(RuntimeInstall.Unused::path).containsExactly(unlisted);
+
+        // The listed jars and the adapter stay unused-free whatever the disk's adapter says.
+        Files.write(adapter, current);
+        assertThat(install().unused())
+                .extracting(RuntimeInstall.Unused::path)
+                .containsExactlyInAnyOrder(older, unlisted);
+        for (RuntimeFolders.ListedJar listed : listed(known("lucene9"))) {
+            assertThat(install().unused()).noneMatch(each -> each.path().endsWith(listed.name()));
+        }
+    }
+
+    @Test
+    void findsAFolderOfAnOlderLeiaAsOneRow() throws Exception {
+        Path old = Files.createDirectories(runtimes.resolve("lucene8"));
+        Files.writeString(old.resolve("leia-lucene8.jar"), "adapter");
+        Files.writeString(old.resolve("lucene-core-8.11.jar"), "core!");
+        Files.writeString(old.resolve("lucene-x.jar123.part"), "p");
+
+        List<RuntimeInstall.Unused> unused = install().unused();
+
+        assertThat(unused).singleElement().satisfies(each -> {
+            assertThat(each.path()).isEqualTo(old);
+            assertThat(each.kind()).isEqualTo(RuntimeInstall.Unused.Kind.FOLDER);
+            assertThat(each.folder()).isEqualTo("lucene8");
+            assertThat(each.files()).isEqualTo(3);
+            assertThat(each.size()).isEqualTo("adapter".length() + "core!".length() + 1);
+            assertThat(each.names())
+                    .containsExactly("leia-lucene8.jar", "lucene-core-8.11.jar", "lucene-x.jar123.part");
+            assertThat(each.reason()).contains("no runtime of this leia is called lucene8");
+            assertThat(each.proposed()).isTrue();
+        });
+    }
+
+    @Test
+    void leavesAFolderAloneThatIsNotOnlyJarsOfLeiasAdapterShape() throws Exception {
+        Path withDirectory = Files.createDirectories(runtimes.resolve("lucene8"));
+        Files.writeString(withDirectory.resolve("leia-lucene8.jar"), "a");
+        Files.createDirectories(withDirectory.resolve("sub"));
+        Path withOtherFile = Files.createDirectories(runtimes.resolve("lucene6"));
+        Files.writeString(withOtherFile.resolve("leia-lucene6.jar"), "a");
+        Files.writeString(withOtherFile.resolve("notes.txt"), "mine");
+        Path withoutAdapter = Files.createDirectories(runtimes.resolve("backup"));
+        Files.writeString(withoutAdapter.resolve("lucene-core.jar"), "a");
+        Files.createDirectories(runtimes.resolve("empty"));
+        Files.writeString(runtimes.resolve("loose.jar"), "a");
+
+        assertThat(install().unused()).isEmpty();
+    }
+
+    @Test
+    void doesNotProposeAFolderOfANewerLeiasRuntime() throws Exception {
+        Path newer = Files.createDirectories(runtimes.resolve("lucene99"));
+        Files.writeString(newer.resolve("leia-lucene99.jar"), "a");
+        Path older = Files.createDirectories(runtimes.resolve("lucene8"));
+        Files.writeString(older.resolve("leia-lucene8.jar"), "a");
+
+        List<RuntimeInstall.Unused> unused = install().unused();
+
+        assertThat(unused).hasSize(2);
+        assertThat(unusedAt(unused, newer).proposed()).isFalse();
+        assertThat(unusedAt(unused, older).proposed()).isTrue();
+    }
+
+    @Test
+    void removesExactlyWhatItIsGiven() throws Exception {
+        installLucene9();
+        Path stale = Files.writeString(runtimes.resolve("lucene9/lucene-core-9.12.2.jar"), "old");
+        Path part = Files.writeString(runtimes.resolve("lucene9/x.part"), "half");
+        Path old = Files.createDirectories(runtimes.resolve("lucene8"));
+        Files.writeString(old.resolve("leia-lucene8.jar"), "a");
+        Files.writeString(old.resolve("lucene-core-8.jar"), "b");
+        List<RuntimeInstall.Unused> unused = install().unused();
+        assertThat(unused).hasSize(3);
+        Map<String, String> lucene9 = snapshot(runtimes.resolve("lucene9"));
+
+        RuntimeInstall.Removed removed = install()
+                .remove(
+                        unused.stream()
+                                .filter(each -> !each.path().equals(part))
+                                .toList(),
+                        listener());
+
+        assertThat(removed.failures()).isEmpty();
+        assertThat(removed.removed()).extracting(RuntimeInstall.Unused::path).containsExactlyInAnyOrder(stale, old);
+        assertThat(removed.fileCount()).isEqualTo(3);
+        assertThat(removed.bytes()).isEqualTo(3 + 1 + 1);
+        assertThat(stale).doesNotExist();
+        assertThat(old).doesNotExist();
+        assertThat(part).exists();
+        lucene9.remove("lucene-core-9.12.2.jar");
+        assertThat(snapshot(runtimes.resolve("lucene9"))).containsAllEntriesOf(lucene9);
+        assertThat(output())
+                .contains("lucene9/lucene-core-9.12.2.jar: removed")
+                .contains("lucene8/leia-lucene8.jar: removed", "lucene8/lucene-core-8.jar: removed");
+    }
+
+    @Test
+    void reportsAFailureAndGoesOn() throws Exception {
+        installLucene9();
+        Path stale = Files.writeString(runtimes.resolve("lucene9/a-stale.jar"), "old");
+        Path other = Files.writeString(runtimes.resolve("lucene9/b-stale.jar"), "old");
+        List<RuntimeInstall.Unused> unused = install().unused();
+        // The first was replaced by a directory since it was found.
+        Files.delete(stale);
+        Files.createDirectory(stale);
+
+        RuntimeInstall.Removed removed = install().remove(unused, listener());
+
+        assertThat(removed.removed()).extracting(RuntimeInstall.Unused::path).containsExactly(other);
+        assertThat(removed.failures()).singleElement().asString().contains(stale.toString());
+        assertThat(stale).isDirectory();
+        assertThat(other).doesNotExist();
+    }
+
+    @Test
+    void refusesWhatIsNotBelowTheRuntimesFolderOrNoLongerQualifies() throws Exception {
+        Path outside = Files.writeString(tmp.resolve("outside.jar"), "mine");
+        Path old = Files.createDirectories(runtimes.resolve("lucene8"));
+        Files.writeString(old.resolve("leia-lucene8.jar"), "a");
+        RuntimeInstall.Unused found = install().unused().getFirst();
+        // Since then the folder got a file that is not a jar.
+        Path note = Files.writeString(old.resolve("notes.txt"), "mine");
+
+        RuntimeInstall.Removed removed = install()
+                .remove(
+                        List.of(
+                                found,
+                                new RuntimeInstall.Unused(
+                                        outside,
+                                        "lucene9",
+                                        RuntimeInstall.Unused.Kind.JAR,
+                                        4,
+                                        1,
+                                        List.of("outside.jar"),
+                                        "x")),
+                        listener());
+
+        assertThat(removed.removed()).isEmpty();
+        assertThat(removed.failures()).hasSize(2);
+        assertThat(outside).exists();
+        assertThat(note).exists();
+        assertThat(old.resolve("leia-lucene8.jar")).exists();
+    }
+
+    @Test
+    void installWithoutRemovingStaleLeavesTheUnlistedJars() throws Exception {
+        installLucene9();
+        Path stale = Files.writeString(runtimes.resolve("lucene9/lucene-core-9.12.2.jar"), "old");
+        Files.delete(runtimes.resolve("lucene9/lucene-core-9.12.3.jar"));
+        RuntimeInstall install = install();
+        RuntimeInstall.Plan plan = install.plan(List.of(known("lucene9")));
+
+        RuntimeInstall.Outcome outcome = install.install(
+                plan, Set.of(known("lucene9")), listener(), () -> false, MirrorChooser.fallback(), false);
+
+        assertThat(outcome.status()).isZero();
+        assertThat(runtimes.resolve("lucene9/lucene-core-9.12.3.jar")).isRegularFile();
+        assertThat(stale).exists();
+        assertThat(output()).doesNotContain("removed");
+        assertThat(install.unused()).extracting(RuntimeInstall.Unused::path).containsExactly(stale);
+
+        // The ordinary install still removes it.
+        install.install(plan, Set.of(known("lucene9")), listener(), () -> false);
+        assertThat(stale).doesNotExist();
+    }
+
+    private void installLucene9() {
+        assertThat(RuntimeDownload.run(install(), List.of("lucene9"), print(out), print(err)))
+                .isZero();
+        out.reset();
+    }
+
+    private static RuntimeInstall.Unused unusedAt(List<RuntimeInstall.Unused> unused, Path path) {
+        return unused.stream()
+                .filter(each -> each.path().equals(path))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    /** An adapter jar whose list is {@code lines}. */
+    private static void writeAdapter(Path adapter, String lines) throws IOException {
+        try (var jar = new java.util.jar.JarOutputStream(Files.newOutputStream(adapter))) {
+            jar.putNextEntry(new java.util.jar.JarEntry(RuntimeFolders.LIST));
+            jar.write(lines.getBytes(StandardCharsets.UTF_8));
+            jar.closeEntry();
+        }
+    }
+
     /** The own jar of {@code known}'s installed folder whose name starts with {@code prefix}. */
     private Path ownJar(RuntimeFolders.Known known, String prefix) throws IOException {
         try (Stream<Path> files = Files.list(runtimes.resolve(known.folder()))) {

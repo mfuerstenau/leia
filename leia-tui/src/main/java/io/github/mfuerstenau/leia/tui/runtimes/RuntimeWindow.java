@@ -30,6 +30,7 @@ import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
 import io.github.mfuerstenau.leia.tui.widgets.Panels;
 import io.github.mfuerstenau.leia.tui.widgets.Selection;
 import java.net.URI;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -51,7 +52,12 @@ import org.jspecify.annotations.Nullable;
  * <p>The runtimes that are there already, loaded, to be loaded on a restart, or refused, are listed
  * too, checked and greyed out, for their jars' URLs and SHA-256s (ADR 0081). They can't be chosen:
  * their plans are kept apart from the install's {@link RuntimeInstall.Plan}, so that no install
- * ever writes their folders, whose jars may be open.
+ * ever writes their listed jars, which may be open.
+ *
+ * <p>After them come the {@link RuntimeInstall.Unused unused files}: the jars and unfinished
+ * downloads that no runtime lists, and folders of runtimes that leia doesn't know, checked, but for
+ * a newer leia's. No class loader holds them, so Enter removes the checked ones, together with the
+ * download or alone (ADR 0133).
  *
  * <p>The plan and the install run on threads of their own; the window draws the install's {@link
  * InstallJob#snapshot snapshots}, and answers and cancels it through its {@link InstallJob} (ADR
@@ -71,6 +77,9 @@ public final class RuntimeWindow {
             "␣ check   a all   n none   ↑↓ move   [/] details   m mirror   ⏎ download   Esc close";
     private static final String VIEW_KEYS = "↑↓ move   [/] details   Esc close";
     private static final String NOTHING_CHECKED = "Nothing checked: Space checks a runtime; Esc closes";
+    private static final String NOTHING_CHECKED_TO_REMOVE = "Nothing checked: Space checks a row; Esc closes";
+    private static final String NOTHING_TO_DOWNLOAD_NOTHING_CHECKED =
+            "Nothing to download, and nothing checked to remove; Space checks a row; Esc closes";
     private static final String[] SPINNER = Spinner.dots().frames();
 
     private enum Phase {
@@ -110,6 +119,8 @@ public final class RuntimeWindow {
     private RuntimeInstall.@Nullable Plan plan;
     private List<RuntimeInstall.RuntimePlan> offered = List.of();
     private List<RuntimeInstall.RuntimePlan> present = List.of();
+    private List<RuntimeInstall.Unused> unused = List.of();
+    private final Set<Path> removing = new LinkedHashSet<>();
     private @Nullable String planError;
     private int cursor;
     private int detailsScroll;
@@ -145,6 +156,22 @@ public final class RuntimeWindow {
             RuntimeInstall.Plan plan,
             List<RuntimeInstall.RuntimePlan> present,
             List<String> mirrorProblems) {
+        planned(install, plan, present, List.of(), mirrorProblems);
+    }
+
+    /**
+     * {@link #planned(RuntimeInstall, RuntimeInstall.Plan, List, List)}, with the files that no
+     * runtime lists, which the window proposes to remove (ADR 0133).
+     */
+    public void planned(
+            RuntimeInstall install,
+            RuntimeInstall.Plan plan,
+            List<RuntimeInstall.RuntimePlan> present,
+            List<RuntimeInstall.Unused> unused,
+            List<String> mirrorProblems) {
+        this.unused = List.copyOf(unused);
+        removing.clear();
+        this.unused.stream().filter(RuntimeInstall.Unused::proposed).forEach(each -> removing.add(each.path()));
         this.mirrorProblems = List.copyOf(mirrorProblems);
         this.install = install;
         this.plan = plan;
@@ -359,9 +386,17 @@ public final class RuntimeWindow {
         if (key.isChar(' ') && cursor < rowCount()) {
             toggle();
         } else if (key.isChar('a')) {
-            offered.forEach(runtime -> checked.add(runtime.known()));
+            if (inUnused()) {
+                unused.forEach(each -> removing.add(each.path()));
+            } else {
+                offered.forEach(runtime -> checked.add(runtime.known()));
+            }
         } else if (key.isChar('n')) {
-            checked.clear();
+            if (inUnused()) {
+                removing.clear();
+            } else {
+                checked.clear();
+            }
         } else {
             scrollOrMove(key);
         }
@@ -369,11 +404,25 @@ public final class RuntimeWindow {
     }
 
     private Event startChosen() {
-        if (checked.isEmpty() && refreshed().isEmpty()) {
-            hint = offered.isEmpty() ? "Nothing to download; Esc closes" : NOTHING_CHECKED;
+        if (checked.isEmpty() && refreshed().isEmpty() && removing.isEmpty()) {
+            if (unused.isEmpty()) {
+                hint = offered.isEmpty() ? "Nothing to download; Esc closes" : NOTHING_CHECKED;
+            } else {
+                hint = offered.isEmpty() ? NOTHING_TO_DOWNLOAD_NOTHING_CHECKED : NOTHING_CHECKED_TO_REMOVE;
+            }
             return new Nothing();
         }
         return start();
+    }
+
+    /** Whether the cursor is in the section of the unused files. */
+    private boolean inUnused() {
+        return cursor >= offered.size() + present.size() && cursor < rowCount();
+    }
+
+    /** The unused files that are checked, in the list's order. */
+    private List<RuntimeInstall.Unused> removable() {
+        return unused.stream().filter(each -> removing.contains(each.path())).toList();
     }
 
     /** Checks or unchecks the runtime at the cursor; a present one has nothing to download. */
@@ -382,6 +431,13 @@ public final class RuntimeWindow {
             RuntimeFolders.Known known = offered.get(cursor).known();
             if (!checked.remove(known)) {
                 checked.add(known);
+            }
+            return;
+        }
+        if (inUnused()) {
+            Path path = unused.get(cursor - offered.size() - present.size()).path();
+            if (!removing.remove(path)) {
+                removing.add(path);
             }
             return;
         }
@@ -404,9 +460,9 @@ public final class RuntimeWindow {
         }
     }
 
-    /** The rows of the list: the offered runtimes, then the present ones. */
+    /** The rows of the list: the offered runtimes, the present ones, then the unused files. */
     private int rowCount() {
-        return offered.size() + present.size();
+        return offered.size() + present.size() + unused.size();
     }
 
     /** How a present runtime's row and hint name its state. */
@@ -429,9 +485,13 @@ public final class RuntimeWindow {
                 .toList();
     }
 
-    /** Starts the install of the checked runtimes, and of those that need no download. */
+    /**
+     * Starts the install of the checked runtimes, and of those that need no download, and then the
+     * removal of the checked unused files.
+     */
     private Install start() {
-        job = InstallJob.of(Objects.requireNonNull(install), Objects.requireNonNull(plan), Set.copyOf(checked));
+        job = InstallJob.of(
+                Objects.requireNonNull(install), Objects.requireNonNull(plan), Set.copyOf(checked), removable());
         phase = Phase.INSTALLING;
         return new Install(job);
     }
@@ -474,7 +534,7 @@ public final class RuntimeWindow {
         if (phase == Phase.CHOOSE && picker != null) {
             picker.render(frame, rows.get(2), " Mirror to download from ");
         } else if (phase == Phase.CHOOSE) {
-            if (!Objects.requireNonNull(plan).runtimes().isEmpty() || !present.isEmpty()) {
+            if (!Objects.requireNonNull(plan).runtimes().isEmpty() || !present.isEmpty() || !unused.isEmpty()) {
                 renderChoose(frame, rows.get(2));
             }
         } else if (phase == Phase.RETRY) {
@@ -514,9 +574,15 @@ public final class RuntimeWindow {
                 List.of(Line.from(Span.styled(
                         Objects.requireNonNull(job).snapshot().cancelled()
                                 ? "Cancelling…"
-                                : "Downloading "
-                                        + TextFormat.count(job.snapshot().jarCount(), "jar") + " into "
-                                        + Objects.requireNonNull(install).runtimesDir(),
+                                : job.snapshot().jarCount() == 0 && !removable().isEmpty()
+                                        ? "Removing " + removalTotal() + " from "
+                                                + Objects.requireNonNull(install)
+                                                        .runtimesDir()
+                                        : "Downloading "
+                                                + TextFormat.count(
+                                                        job.snapshot().jarCount(), "jar") + " into "
+                                                + Objects.requireNonNull(install)
+                                                        .runtimesDir(),
                         Palette.current().heading())));
             default -> doneHeader();
         };
@@ -524,7 +590,13 @@ public final class RuntimeWindow {
 
     private List<Line> chooseHeader() {
         if (Objects.requireNonNull(plan).runtimes().isEmpty()) {
-            return List.of(Line.from("Every runtime is loaded or complete; there is nothing to download."));
+            List<Line> nothing = new ArrayList<>();
+            nothing.add(Line.from("Every runtime is loaded or complete; there is nothing to download."));
+            if (!unused.isEmpty()) {
+                nothing.add(Line.from(Span.styled(
+                        "To remove: " + removalTotal(), Palette.current().heading())));
+            }
+            return nothing;
         }
         List<Line> header = new ArrayList<>();
         header.add(Line.from(Objects.requireNonNull(install).source()
@@ -542,7 +614,9 @@ public final class RuntimeWindow {
                                     .map(runtime -> runtime.known().folder())
                                     .toList())));
         }
-        header.add(Line.from(Span.styled(checkedTotal(), Palette.current().heading())));
+        header.add(Line.from(Span.styled(
+                checkedTotal() + (unused.isEmpty() ? "" : "; to remove: " + removalTotal()),
+                Palette.current().heading())));
         return header;
     }
 
@@ -556,6 +630,17 @@ public final class RuntimeWindow {
                     line.contains(": failed: ")
                             ? Line.from(Span.styled(line, Palette.current().error()))
                             : Line.from(line));
+        }
+        RuntimeInstall.Removed removed = Objects.requireNonNull(job).snapshot().removed();
+        if (removed != null) {
+            if (!removed.removed().isEmpty()) {
+                header.add(Line.from("Removed " + TextFormat.count(removed.fileCount(), "file") + ", "
+                        + TextFormat.size(removed.bytes()) + " from "
+                        + Objects.requireNonNull(install).runtimesDir()));
+            }
+            removed.failures()
+                    .forEach(failure -> header.add(
+                            Line.from(Span.styled(failure, Palette.current().error()))));
         }
         if (phase == Phase.LOADING) {
             header.add(Line.from(SPINNER[ticks % SPINNER.length] + " Loading the new runtimes…"));
@@ -576,11 +661,7 @@ public final class RuntimeWindow {
                 Optional.ofNullable(hint)
                         .ifPresent(text -> footer.add(Line.from(
                                 Span.styled(" " + text, Palette.current().warning()))));
-                String keys = CHOOSE_KEYS;
-                if (Objects.requireNonNull(plan).runtimes().isEmpty()) {
-                    keys = present.isEmpty() ? CLOSE_KEYS : VIEW_KEYS;
-                }
-                footer.addAll(KeyLegend.lines(keys, width));
+                footer.addAll(KeyLegend.lines(chooseKeys(), width));
                 yield footer;
             }
             case INSTALLING -> KeyLegend.lines("Esc cancel", width);
@@ -588,6 +669,25 @@ public final class RuntimeWindow {
                 KeyLegend.lines(Objects.requireNonNull(picker).keys() + (picker.typing() ? "" : "   Esc stop"), width);
             default -> KeyLegend.lines("⏎/Esc close", width);
         };
+    }
+
+    /** The keys of the list: what Enter does depends on whether there is a download and files to remove. */
+    private String chooseKeys() {
+        boolean download = !Objects.requireNonNull(plan).runtimes().isEmpty();
+        if (unused.isEmpty()) {
+            return download ? CHOOSE_KEYS : present.isEmpty() ? CLOSE_KEYS : VIEW_KEYS;
+        }
+        return "␣ check   a all   n none   ↑↓ move   [/] details" + (download ? "   m mirror" : "")
+                + (download ? "   ⏎ download/remove" : "   ⏎ remove") + "   Esc close";
+    }
+
+    /** The files and bytes of the checked unused files, such as {@code 2 files, 5 B}. */
+    private String removalTotal() {
+        List<RuntimeInstall.Unused> chosen = removable();
+        return TextFormat.count(
+                        chosen.stream().mapToInt(RuntimeInstall.Unused::files).sum(), "file") + ", "
+                + TextFormat.size(
+                        chosen.stream().mapToLong(RuntimeInstall.Unused::size).sum());
     }
 
     /** The jars and bytes of the checked runtimes. */
@@ -628,11 +728,19 @@ public final class RuntimeWindow {
             texts.add("[x] " + runtime.known().name() + " · indexes of "
                     + majors(runtime.known().indexMajors()) + " · " + state);
         }
+        for (RuntimeInstall.Unused each : unused) {
+            texts.add((removing.contains(each.path()) ? "[x] " : "[ ] ")
+                    + each.label() + " · "
+                    + (each.kind() == RuntimeInstall.Unused.Kind.FOLDER
+                            ? TextFormat.count(each.files(), "file") + ", "
+                            : "")
+                    + TextFormat.size(each.size()));
+        }
         return texts;
     }
 
     private void renderChoose(Frame frame, Rect area) {
-        Block listBlock = Panels.panel(" Runtimes ", true);
+        Block listBlock = Panels.panel(unused.isEmpty() ? " Runtimes " : " Runtimes and unused files ", true);
         List<String> texts = runtimeTexts();
         int listWidth = texts.stream().mapToInt(CharWidth::of).max().orElse(0) + 2;
         List<Rect> parts = area.width() >= WIDE
@@ -645,7 +753,9 @@ public final class RuntimeWindow {
         List<Line> rows = new ArrayList<>();
         for (int i = 0; i < texts.size(); i++) {
             // A present runtime's row is greyed out: it can't be chosen.
-            Style style = i < offered.size() ? Style.EMPTY : Palette.current().muted();
+            Style style = i < offered.size() || i >= offered.size() + present.size()
+                    ? Style.EMPTY
+                    : Palette.current().muted();
             rows.add(Line.from(Span.styled(
                     texts.get(i), i == cursor ? Panels.highlight(true).patch(style) : style)));
         }
@@ -658,6 +768,10 @@ public final class RuntimeWindow {
                         .build(),
                 parts.get(0));
         if (rowCount() == 0) {
+            return;
+        }
+        if (inUnused()) {
+            renderUnused(frame, parts.get(1), unused.get(cursor - offered.size() - present.size()));
             return;
         }
         boolean isOffered = cursor < offered.size();
@@ -677,6 +791,35 @@ public final class RuntimeWindow {
                         .scroll(detailsScroll)
                         .build(),
                 parts.get(1));
+    }
+
+    /** The details of an unused row: its path, size and why it is unused, and a folder's files. */
+    private void renderUnused(Frame frame, Rect area, RuntimeInstall.Unused each) {
+        Block block = Panels.panel(" " + each.label() + " ", false);
+        List<Line> lines = new ArrayList<>();
+        lines.add(Line.from(each.path().toString()));
+        lines.add(Line.from(TextFormat.count(each.files(), "file") + ", " + TextFormat.size(each.size())));
+        lines.add(Line.from(each.reason() + "."));
+        if (!each.proposed()) {
+            lines.add(Line.styled(
+                    "Unchecked: probably a newer leia's runtime, which it would need again.",
+                    Palette.current().warning()));
+        }
+        if (each.kind() == RuntimeInstall.Unused.Kind.FOLDER) {
+            lines.add(Line.empty());
+            lines.add(Line.from(Span.styled("Files:", Palette.current().heading())));
+            each.names().forEach(name -> lines.add(Line.from("  " + name)));
+        }
+        List<Line> wrapped = Panels.wrap(lines, Math.max(block.inner(area).width(), 1));
+        int maxScroll = Math.max(wrapped.size() - block.inner(area).height(), 0);
+        detailsScroll = Math.min(detailsScroll, maxScroll);
+        frame.renderWidget(
+                Paragraph.builder()
+                        .text(Text.from(wrapped))
+                        .block(block)
+                        .scroll(detailsScroll)
+                        .build(),
+                area);
     }
 
     /** What {@code runtime} downloads from where, what it keeps, and what comes from leia.jar. */
