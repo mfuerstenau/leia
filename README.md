@@ -88,7 +88,7 @@ A **read-only Lucene index inspector** for the terminal, as an alternative to
 | `lucene5` | 5.5.5 | 4.x, 5.x |
 | `lucene7` | 7.7.3 | 6.x, 7.x |
 | `lucene9` | 9.12.3 | 8.x, also once 9.x wrote to them |
-| `lucene10` | 10.5.2 | 9.x, 10.x, and an unknown version |
+| `lucene10` | 10.6.0 | 9.x, 10.x, and an unknown version |
 
 The newest commit decides which runtime opens an index. What each one can do:
 [`docs/runtimes.md`](docs/runtimes.md).
@@ -185,7 +185,7 @@ Every screen gives these keys one meaning:
 
 Lucene's other analysis modules and their dependencies:
 
-| Module | Jars (Lucene 10.5.2) |
+| Module | Jars (Lucene 10.6.0) |
 |---|---|
 | ICU | `org.apache.lucene:lucene-analysis-icu`, `com.ibm.icu:icu4j:77.1` |
 | Japanese | `org.apache.lucene:lucene-analysis-kuromoji` |
@@ -193,7 +193,7 @@ Lucene's other analysis modules and their dependencies:
 | Chinese | `org.apache.lucene:lucene-analysis-smartcn` |
 | Polish | `org.apache.lucene:lucene-analysis-stempel` |
 | Polish and Ukrainian dictionaries | `org.apache.lucene:lucene-analysis-morfologik`, `org.carrot2:morfologik-stemming`, `org.carrot2:morfologik-fsa`, `org.carrot2:morfologik-polish` (2.1.9), `ua.net.nlp:morfologik-ukrainian-search:4.9.1` |
-| OpenNLP | `org.apache.lucene:lucene-analysis-opennlp`, `org.apache.opennlp:opennlp-tools:2.5.3`, `org.slf4j:slf4j-api:2.0.16`; the models are files in the config directory |
+| OpenNLP | `org.apache.lucene:lucene-analysis-opennlp`, `org.apache.opennlp:opennlp-tools:2.5.10`, `org.slf4j:slf4j-api:2.0.18`; the models are files in the config directory |
 | Phonetic | `org.apache.lucene:lucene-analysis-phonetic`, `commons-codec:commons-codec:1.17.2` |
 
 From a build, `./gradlew :leia-server:analysisModules` puts each in a folder of its own:

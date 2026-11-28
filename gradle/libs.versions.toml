@@ -1,5 +1,5 @@
 [versions]
-lucene = "10.5.2"
+lucene = "10.6.0"
 # Older Lucene versions, only for writing test indexes (leia-core/build.gradle.kts and, for 8.x,
 # leia-lucene9/build.gradle.kts)
 lucene8 = "8.11.4"

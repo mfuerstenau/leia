@@ -35,8 +35,11 @@ public final class SegmentsHeader {
     private static final int VERSION_53 = 6;
     /** {@code VERSION_70}: the first format with the created major. */
     private static final int VERSION_70 = 7;
-    /** {@code VERSION_86}: the newest format, of 8.6 to 10.x. */
-    private static final int VERSION_86 = 10;
+    /**
+     * {@code VERSION_10_6}: the newest format, of 10.6 on. 8.6 to 10.5 write 10, which differs only
+     * after the fields this reads.
+     */
+    private static final int VERSION_10_6 = 11;
 
     /** The length of the id that follows the header since 5.0. */
     private static final int ID_LENGTH = 16;
@@ -69,7 +72,7 @@ public final class SegmentsHeader {
             return Optional.empty();
         }
         int format = in.readInt();
-        if (format < 0 || format > VERSION_86) {
+        if (format < 0 || format > VERSION_10_6) {
             return Optional.empty();
         }
         if (format < VERSION_50) {

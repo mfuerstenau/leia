@@ -226,7 +226,8 @@ class IndexCheckTest {
         assertThat(result.error()).isNull();
         assertThat(result.clean()).isFalse();
         assertThat(result.missingSegments()).isTrue();
-        assertThat(lines).anyMatch(line -> line.startsWith("ERROR: could not read latest commit point"));
+        assertThat(lines)
+                .anyMatch(line -> line.startsWith("ERROR: could not read") && line.contains("latest commit point"));
     }
 
     @Test
