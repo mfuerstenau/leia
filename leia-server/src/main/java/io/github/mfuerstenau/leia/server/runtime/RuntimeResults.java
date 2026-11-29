@@ -1,6 +1,7 @@
 package io.github.mfuerstenau.leia.server.runtime;
 
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
+import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.analysis.StartAutoStopWordsParams;
 import io.github.mfuerstenau.leia.protocol.check.IndexCheck;
 import io.github.mfuerstenau.leia.protocol.check.SegmentCheck;
@@ -100,7 +101,6 @@ import io.github.mfuerstenau.leia.runtime.StandardSearch;
 import io.github.mfuerstenau.leia.runtime.Terms;
 import io.github.mfuerstenau.leia.runtime.support.Optionals;
 import io.github.mfuerstenau.leia.server.ByteStrings;
-import io.github.mfuerstenau.leia.server.RpcException;
 import io.github.mfuerstenau.leia.server.analysis.AutoStopWords;
 import io.github.mfuerstenau.leia.server.analysis.StartAutoStopWordsHandler;
 import io.github.mfuerstenau.leia.server.document.GetDocumentHandler;

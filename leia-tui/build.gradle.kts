@@ -3,18 +3,16 @@ import io.github.mfuerstenau.leia.buildlogic.registerTestLucene10Folder
 import io.github.mfuerstenau.leia.buildlogic.registerTestRuntimes
 import io.github.mfuerstenau.leia.buildlogic.runtimeFolders
 
-// The TUI (ADR 0034): the screens, on TamboUI, over leia-client and the backend (ADR 0126). leia-app
-// starts it, and builds leia.jar.
+// The TUI (ADR 0034): the screens, on TamboUI, over leia-client, the facade, alone (ADR 0126, ADR
+// 0136). leia-app starts it with the backend, and builds leia.jar.
 plugins {
     id("leia.java-library-conventions")
 }
 
 dependencies {
-    // The backend, called in-process (ADR 0034). Neither core nor Lucene is on the classpath: Lucene
-    // 10 comes from runtimes/lucene10 like every other runtime (ADR 0072, ADR 0073).
-    implementation(project(":leia-server"))
-    implementation(project(":leia-protocol"))
-    // What every frontend shares: the values' decoding and more (ADR 0126).
+    // The facade (ADR 0136): what every frontend shares, and through its api leia-protocol's Backend
+    // and records and leia-catalog. Neither leia-server nor core nor Lucene: leia-app hands the backend
+    // in, and Lucene 10 comes from runtimes/lucene10 like every other runtime (ADR 0072, ADR 0073).
     implementation(project(":leia-client"))
     // @Nullable and @NullMarked (ADR 0127): annotations only.
     compileOnly(libs.jspecify)
@@ -28,6 +26,8 @@ dependencies {
     // Tried first, with JLine as the fallback (ADR 0034 §1); leia-app puts it into leia.jar.
     testRuntimeOnly(libs.tamboui.panama.backend)
 
+    // The real backend, which the Pilot tests start as leia-app does.
+    testImplementation(project(":leia-server"))
     // FakeRepository, for the Pilot tests of the download window.
     testImplementation(testFixtures(project(":leia-client")))
     // The Pilot tests write the indexes they open, as leia-server's tests do.

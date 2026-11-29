@@ -1,12 +1,12 @@
 package io.github.mfuerstenau.leia.server.convert;
 
 import io.github.mfuerstenau.leia.protocol.Methods;
+import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.RpcMethod;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPlan;
 import io.github.mfuerstenau.leia.protocol.convert.PlanConvertParams;
 import io.github.mfuerstenau.leia.protocol.convert.PlanConvertResult;
 import io.github.mfuerstenau.leia.server.MethodHandler;
-import io.github.mfuerstenau.leia.server.RpcException;
 import io.github.mfuerstenau.leia.server.index.CurrentIndex;
 import io.github.mfuerstenau.leia.server.runtime.Runtimes;
 import jakarta.inject.Inject;

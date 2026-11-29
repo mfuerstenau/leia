@@ -1,8 +1,8 @@
 package io.github.mfuerstenau.leia.server.points;
 
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
+import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.points.PointValue;
-import io.github.mfuerstenau.leia.server.RpcException;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HexFormat;

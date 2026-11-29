@@ -5,7 +5,7 @@ import static io.github.mfuerstenau.leia.client.runtimes.FakeRepository.known;
 import static io.github.mfuerstenau.leia.client.runtimes.FakeRepository.lucene;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.mfuerstenau.leia.server.runtime.RuntimeFolders;
+import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
@@ -48,7 +48,7 @@ class LocalCachesTest {
 
     @Test
     void findsAJarInMavensLocalRepository() throws Exception {
-        RuntimeFolders.ListedJar core = core7();
+        RuntimeCatalog.ListedJar core = core7();
         Path file = putMaven(home.resolve(".m2/repository"), core);
 
         LocalCaches caches = LocalCaches.detect(NONE, NONE, home);
@@ -60,7 +60,7 @@ class LocalCachesTest {
 
     @Test
     void findsTheCopyThatMatchesAmongGradlesHashFolders() throws Exception {
-        RuntimeFolders.ListedJar core = core7();
+        RuntimeCatalog.ListedJar core = core7();
         Path version = Files.createDirectories(
                 home.resolve(".gradle/caches/modules-2/files-2.1/org.apache.lucene/lucene-core/7.7.3"));
         Files.createDirectories(version.resolve("0000wrong"));
@@ -133,7 +133,7 @@ class LocalCachesTest {
 
     @Test
     void ignoresACopyOfAnotherSizeOrHash() throws Exception {
-        RuntimeFolders.ListedJar core = core7();
+        RuntimeCatalog.ListedJar core = core7();
         Path file = putMaven(home.resolve(".m2/repository"), core);
         LocalCaches caches = LocalCaches.detect(NONE, NONE, home);
 
@@ -145,7 +145,7 @@ class LocalCachesTest {
 
     @Test
     void copiesTheJarsACacheHasAndDownloadsNone() throws Exception {
-        for (RuntimeFolders.ListedJar jar : lucene(known("lucene7"))) {
+        for (RuntimeCatalog.ListedJar jar : lucene(known("lucene7"))) {
             putMaven(home.resolve(".m2/repository"), jar);
         }
         RuntimeInstall install = install();
@@ -167,7 +167,7 @@ class LocalCachesTest {
 
     @Test
     void downloadsAJarWhoseCopyChangedAfterThePlan() throws Exception {
-        RuntimeFolders.ListedJar core = core7();
+        RuntimeCatalog.ListedJar core = core7();
         Path file = putMaven(home.resolve(".m2/repository"), core);
         RuntimeInstall install = install();
         RuntimeInstall.Plan plan = install.plan(List.of(known("lucene7")));
@@ -176,7 +176,7 @@ class LocalCachesTest {
                 .satisfies(download -> assertThat(download.jar()).isEqualTo(core));
         assertThat(plan.runtimes().getFirst().downloadSize())
                 .isEqualTo(lucene(known("lucene7")).stream()
-                                .mapToLong(RuntimeFolders.ListedJar::size)
+                                .mapToLong(RuntimeCatalog.ListedJar::size)
                                 .sum()
                         - core.size());
         Files.write(file, new byte[(int) core.size()]);
@@ -201,7 +201,7 @@ class LocalCachesTest {
     }
 
     private void assertInstalled() throws IOException {
-        for (RuntimeFolders.ListedJar jar : lucene(known("lucene7"))) {
+        for (RuntimeCatalog.ListedJar jar : lucene(known("lucene7"))) {
             assertThat(Files.mismatch(
                             home.resolve("runtimes/lucene7").resolve(jar.name()),
                             built(known("lucene7")).resolve(jar.name())))
@@ -214,14 +214,14 @@ class LocalCachesTest {
     }
 
     /** Puts {@code jar} of lucene7 into a Maven repository at {@code root}. */
-    private static Path putMaven(Path root, RuntimeFolders.ListedJar jar) throws IOException {
+    private static Path putMaven(Path root, RuntimeCatalog.ListedJar jar) throws IOException {
         Path file = root.resolve(jar.mavenPath());
         Files.createDirectories(file.getParent());
         Files.copy(built(known("lucene7")).resolve(jar.name()), file);
         return file;
     }
 
-    private static RuntimeFolders.ListedJar core7() throws IOException {
+    private static RuntimeCatalog.ListedJar core7() throws IOException {
         return lucene(known("lucene7")).stream()
                 .filter(jar -> jar.name().equals("lucene-core-7.7.3.jar"))
                 .findFirst()

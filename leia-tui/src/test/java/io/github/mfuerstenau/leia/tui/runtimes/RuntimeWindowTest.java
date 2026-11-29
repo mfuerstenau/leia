@@ -6,6 +6,7 @@ import static io.github.mfuerstenau.leia.tui.TestScreens.key;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.tamboui.tui.event.KeyCode;
+import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
 import io.github.mfuerstenau.leia.client.runtimes.FakeRepository;
 import io.github.mfuerstenau.leia.client.runtimes.InstallJob;
 import io.github.mfuerstenau.leia.client.runtimes.LocalCaches;
@@ -15,7 +16,6 @@ import io.github.mfuerstenau.leia.client.runtimes.RuntimeInstall;
 import io.github.mfuerstenau.leia.protocol.jars.LoadRuntimesResult;
 import io.github.mfuerstenau.leia.protocol.jars.RuntimeFolder;
 import io.github.mfuerstenau.leia.protocol.jars.RuntimeState;
-import io.github.mfuerstenau.leia.server.runtime.RuntimeFolders;
 import io.github.mfuerstenau.leia.tui.TestScreens;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -56,8 +56,8 @@ class RuntimeWindowTest {
         repository = new FakeRepository();
         runtimes = tmp.resolve("runtimes");
         install = new RuntimeInstall(runtimes, repository.base(), RuntimeWindowTest.class.getClassLoader());
-        RuntimeInstall.Plan all = install.plan(RuntimeFolders.KNOWN);
-        assertThat(install.install(all, Set.copyOf(RuntimeFolders.KNOWN), new RuntimeInstall.Listener() {}, () -> false)
+        RuntimeInstall.Plan all = install.plan(RuntimeCatalog.KNOWN);
+        assertThat(install.install(all, Set.copyOf(RuntimeCatalog.KNOWN), new RuntimeInstall.Listener() {}, () -> false)
                         .status())
                 .isZero();
         deleteFolder("lucene9");
@@ -74,8 +74,8 @@ class RuntimeWindowTest {
             new RuntimeFolder("lucene5", List.of(4, 5), RuntimeState.MISSING, null, null),
             new RuntimeFolder("lucene3", List.of(2, 3), RuntimeState.REFUSED, null, "its API is 0"));
 
-    private static final List<RuntimeFolders.Known> MISSING = List.of(known("lucene9"), known("lucene5"));
-    private static final List<RuntimeFolders.Known> PRESENT =
+    private static final List<RuntimeCatalog.Known> MISSING = List.of(known("lucene9"), known("lucene5"));
+    private static final List<RuntimeCatalog.Known> PRESENT =
             List.of(known("lucene10"), known("lucene7"), known("lucene3"));
 
     @AfterEach
@@ -83,12 +83,12 @@ class RuntimeWindowTest {
         repository.close();
     }
 
-    private void plan(List<RuntimeFolders.Known> runtimes) throws Exception {
+    private void plan(List<RuntimeCatalog.Known> runtimes) throws Exception {
         plan(runtimes, List.of());
     }
 
     /** As leia plans them: {@code present} only to be shown. */
-    private void plan(List<RuntimeFolders.Known> runtimes, List<RuntimeFolders.Known> present) throws Exception {
+    private void plan(List<RuntimeCatalog.Known> runtimes, List<RuntimeCatalog.Known> present) throws Exception {
         window.planned(install, install.plan(runtimes), install.plan(present).runtimes());
     }
 
@@ -133,7 +133,7 @@ class RuntimeWindowTest {
 
     @Test
     void offersOnlyWhatNeedsDownloadsNoneChecked() throws Exception {
-        plan(RuntimeFolders.KNOWN);
+        plan(RuntimeCatalog.KNOWN);
 
         assertThat(screen())
                 .contains("[ ] Lucene 9 · indexes of 8 · ")
@@ -203,7 +203,7 @@ class RuntimeWindowTest {
     @Test
     void showsTheJarsOfAPresentRuntime() throws Exception {
         plan(MISSING, PRESENT);
-        RuntimeFolders.ListedJar jar = lucene(known("lucene7")).getFirst();
+        RuntimeCatalog.ListedJar jar = lucene(known("lucene7")).getFirst();
 
         window.handleKey(key(KeyCode.DOWN));
         window.handleKey(key(KeyCode.DOWN));
@@ -239,7 +239,7 @@ class RuntimeWindowTest {
 
     @Test
     void checksAndCountsTheRuntimes() throws Exception {
-        plan(RuntimeFolders.KNOWN);
+        plan(RuntimeCatalog.KNOWN);
         int lucene9 = lucene(known("lucene9")).size();
         int lucene5 = lucene(known("lucene5")).size();
 
@@ -258,7 +258,7 @@ class RuntimeWindowTest {
 
     @Test
     void showsTheDetailsOfTheHighlightedRuntime() throws Exception {
-        plan(RuntimeFolders.KNOWN);
+        plan(RuntimeCatalog.KNOWN);
         RuntimeInstall.Download first = install.plan(List.of(known("lucene5")))
                 .runtimes()
                 .getFirst()
@@ -296,7 +296,7 @@ class RuntimeWindowTest {
 
     @Test
     void installsTheCheckedRuntimesThenShowsWhatWasLoaded() throws Exception {
-        plan(RuntimeFolders.KNOWN);
+        plan(RuntimeCatalog.KNOWN);
         window.handleKey(key(' '));
 
         RuntimeInstall.Outcome outcome = enter().get();
@@ -359,7 +359,7 @@ class RuntimeWindowTest {
                 runtimes,
                 List.of(new Mirror(repository.base(), "Local", Mirror.Origin.OPTION), eu),
                 RuntimeWindowTest.class.getClassLoader());
-        plan(RuntimeFolders.KNOWN);
+        plan(RuntimeCatalog.KNOWN);
         // The header wraps: its pieces are checked one by one.
         assertThat(screen()).contains("from Local", "(" + repository.base() + ") (--download-url)", "m mirror");
 
@@ -382,7 +382,7 @@ class RuntimeWindowTest {
 
     @Test
     void refusesAnOwnUrlThatIsNotHttps() throws Exception {
-        plan(RuntimeFolders.KNOWN);
+        plan(RuntimeCatalog.KNOWN);
         window.handleKey(key('m'));
         window.handleKey(key('u'));
         assertThat(screen()).contains(" Mirror URL ", "https://", "⏎ use");
@@ -404,7 +404,7 @@ class RuntimeWindowTest {
 
     @Test
     void escapeLeavesTheMirrorsAsTheyWere() throws Exception {
-        plan(RuntimeFolders.KNOWN);
+        plan(RuntimeCatalog.KNOWN);
         window.handleKey(key('m'));
 
         assertThat(window.handleKey(key(KeyCode.ESCAPE))).isInstanceOf(RuntimeWindow.Nothing.class);
@@ -416,7 +416,7 @@ class RuntimeWindowTest {
     void namesTheMirrorsThatWereLeftOut() throws Exception {
         window.planned(
                 install,
-                install.plan(RuntimeFolders.KNOWN),
+                install.plan(RuntimeCatalog.KNOWN),
                 List.of(),
                 List.of("/home/u/.config/leia/mirrors, line 2: 'http://x/' is http"));
 
@@ -525,7 +525,7 @@ class RuntimeWindowTest {
 
     @Test
     void copiesAJarThatALocalCacheHas() throws Exception {
-        RuntimeFolders.ListedJar core = lucene(known("lucene9")).stream()
+        RuntimeCatalog.ListedJar core = lucene(known("lucene9")).stream()
                 .filter(jar -> jar.name().equals("lucene-core-9.12.3.jar"))
                 .findFirst()
                 .orElseThrow();
@@ -560,7 +560,7 @@ class RuntimeWindowTest {
 
     @Test
     void closesWithoutDownloading() throws Exception {
-        plan(RuntimeFolders.KNOWN);
+        plan(RuntimeCatalog.KNOWN);
         window.handleKey(key(' '));
 
         assertThat(window.handleKey(key(KeyCode.ESCAPE))).isInstanceOf(RuntimeWindow.Close.class);
@@ -579,7 +579,7 @@ class RuntimeWindowTest {
 
     @Test
     void fitsANarrowTerminal() throws Exception {
-        plan(RuntimeFolders.KNOWN);
+        plan(RuntimeCatalog.KNOWN);
         window.handleKey(key(KeyCode.DOWN));
         window.handleKey(key(' '));
         window.handleKey(key(KeyCode.UP));
@@ -599,7 +599,7 @@ class RuntimeWindowTest {
     }
 
     /** As leia plans them, with what {@code runtimes/} holds that no runtime lists (ADR 0133). */
-    private void planWithUnused(List<RuntimeFolders.Known> runtimes, List<RuntimeFolders.Known> present)
+    private void planWithUnused(List<RuntimeCatalog.Known> runtimes, List<RuntimeCatalog.Known> present)
             throws Exception {
         window.planned(install, install.plan(runtimes), install.plan(present).runtimes(), install.unused(), List.of());
     }
@@ -645,7 +645,7 @@ class RuntimeWindowTest {
         window.planned(
                 install,
                 install.plan(List.of()),
-                install.plan(RuntimeFolders.KNOWN).runtimes(),
+                install.plan(RuntimeCatalog.KNOWN).runtimes(),
                 install.unused(),
                 List.of());
         assertThat(screen())
@@ -706,7 +706,7 @@ class RuntimeWindowTest {
     void namesTheFilesRemovedAndTheFailures() throws Exception {
         Path gone = Files.writeString(runtimes.resolve("lucene7/a-old.jar"), "old");
         Files.writeString(runtimes.resolve("lucene7/b-old.jar"), "old");
-        planWithUnused(List.of(), RuntimeFolders.KNOWN);
+        planWithUnused(List.of(), RuntimeCatalog.KNOWN);
         // Since the plan, one of them became a directory.
         Files.delete(gone);
         Files.createDirectory(gone);
@@ -726,14 +726,14 @@ class RuntimeWindowTest {
         window.planned(
                 install,
                 install.plan(List.of()),
-                install.plan(RuntimeFolders.KNOWN).runtimes(),
+                install.plan(RuntimeCatalog.KNOWN).runtimes(),
                 install.unused(),
                 List.of());
 
         assertThat(screen()).contains("[ ] lucene99/");
         assertThat(window.handleKey(key(KeyCode.ENTER))).isInstanceOf(RuntimeWindow.Nothing.class);
         assertThat(screen()).contains("nothing checked to remove");
-        down(RuntimeFolders.KNOWN.size());
+        down(RuntimeCatalog.KNOWN.size());
         window.handleKey(key(' '));
         assertThat(screen()).contains("[x] lucene99/");
         assertThat(window.handleKey(key(KeyCode.ENTER))).isInstanceOf(RuntimeWindow.Install.class);

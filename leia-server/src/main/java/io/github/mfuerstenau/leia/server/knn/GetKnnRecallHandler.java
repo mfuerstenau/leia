@@ -1,12 +1,12 @@
 package io.github.mfuerstenau.leia.server.knn;
 
 import io.github.mfuerstenau.leia.protocol.Methods;
+import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.RpcMethod;
 import io.github.mfuerstenau.leia.protocol.job.JobParams;
 import io.github.mfuerstenau.leia.protocol.knn.GetKnnRecallResult;
 import io.github.mfuerstenau.leia.protocol.knn.KnnRecallResult;
 import io.github.mfuerstenau.leia.server.MethodHandler;
-import io.github.mfuerstenau.leia.server.RpcException;
 import io.github.mfuerstenau.leia.server.job.Jobs;
 import jakarta.inject.Inject;
 

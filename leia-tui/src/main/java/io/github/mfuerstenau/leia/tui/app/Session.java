@@ -10,8 +10,10 @@ import io.github.mfuerstenau.leia.client.export.ExportJob;
 import io.github.mfuerstenau.leia.client.runtimes.InstallJob;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeInstall;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeService;
+import io.github.mfuerstenau.leia.protocol.Backend;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
+import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.analysis.GetAnalysisComponentsParams;
 import io.github.mfuerstenau.leia.protocol.check.GetCheckIndexParams;
 import io.github.mfuerstenau.leia.protocol.check.GetCheckTargetsParams;
@@ -47,8 +49,6 @@ import io.github.mfuerstenau.leia.protocol.terms.GetPositionsParams;
 import io.github.mfuerstenau.leia.protocol.terms.GetPostingsParams;
 import io.github.mfuerstenau.leia.protocol.terms.GetTermsParams;
 import io.github.mfuerstenau.leia.protocol.terms.StartFieldTermScanParams;
-import io.github.mfuerstenau.leia.server.LeiaBackend;
-import io.github.mfuerstenau.leia.server.RpcException;
 import io.github.mfuerstenau.leia.tui.Optionals;
 import io.github.mfuerstenau.leia.tui.Osc52;
 import io.github.mfuerstenau.leia.tui.documents.Documents;
@@ -76,7 +76,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Runs leia's {@link App} on a {@link TuiRunner}: hands it the keys, makes the calls of its {@link
- * Action}s on the {@link LeiaBackend}, and reports their outcome back on the UI thread (ADR 0034
+ * Action}s on the {@link Backend}, and reports their outcome back on the UI thread (ADR 0034
  * §3). The app is only ever touched on the UI thread: the backend's futures complete on the backend
  * thread, so each outcome comes back as a {@link Reply}.
  */
@@ -117,7 +117,7 @@ public final class Session {
     private int firstPolls;
 
     private final App ui;
-    private final LeiaBackend backend;
+    private final Backend backend;
 
     /** Exports documents through the backend (ADR 0126). */
     private final DocumentExporter exporter;
@@ -142,7 +142,7 @@ public final class Session {
     /** The polls whose call hasn't come back yet, so that a slow one isn't sent again: on the UI thread. */
     private final Set<Poll> polling = new HashSet<>();
 
-    public Session(App app, LeiaBackend backend) {
+    public Session(App app, Backend backend) {
         this(app, backend, null);
     }
 
@@ -150,7 +150,7 @@ public final class Session {
      * @param runtimes plans and installs the runtimes that the window of {@code D} downloads (ADR 0080,
      *     ADR 0126)
      */
-    public Session(App app, LeiaBackend backend, @Nullable RuntimeService runtimes) {
+    public Session(App app, Backend backend, @Nullable RuntimeService runtimes) {
         this.ui = app;
         this.backend = backend;
         this.exporter = new DocumentExporter(DocumentExporter.Calls.of(backend));

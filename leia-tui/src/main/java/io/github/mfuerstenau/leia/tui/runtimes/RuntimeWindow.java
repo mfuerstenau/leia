@@ -15,6 +15,7 @@ import dev.tamboui.widgets.block.Block;
 import dev.tamboui.widgets.gauge.LineGauge;
 import dev.tamboui.widgets.paragraph.Paragraph;
 import dev.tamboui.widgets.spinner.Spinner;
+import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
 import io.github.mfuerstenau.leia.client.runtimes.InstallJob;
 import io.github.mfuerstenau.leia.client.runtimes.LocalCaches;
 import io.github.mfuerstenau.leia.client.runtimes.Mirror;
@@ -23,7 +24,6 @@ import io.github.mfuerstenau.leia.client.runtimes.RuntimeInstall;
 import io.github.mfuerstenau.leia.protocol.jars.LoadRuntimesResult;
 import io.github.mfuerstenau.leia.protocol.jars.RuntimeFolder;
 import io.github.mfuerstenau.leia.protocol.jars.RuntimeState;
-import io.github.mfuerstenau.leia.server.runtime.RuntimeFolders;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
@@ -111,7 +111,7 @@ public final class RuntimeWindow {
     /** The user chose the mirror to download from first, now and next time (ADR 0124). */
     public record UseMirror(Mirror mirror) implements Event {}
 
-    private final Set<RuntimeFolders.Known> checked = new LinkedHashSet<>();
+    private final Set<RuntimeCatalog.Known> checked = new LinkedHashSet<>();
     private final Map<String, RuntimeFolder> states = new LinkedHashMap<>();
 
     private Phase phase = Phase.PLANNING;
@@ -428,7 +428,7 @@ public final class RuntimeWindow {
     /** Checks or unchecks the runtime at the cursor; a present one has nothing to download. */
     private void toggle() {
         if (cursor < offered.size()) {
-            RuntimeFolders.Known known = offered.get(cursor).known();
+            RuntimeCatalog.Known known = offered.get(cursor).known();
             if (!checked.remove(known)) {
                 checked.add(known);
             }
@@ -892,7 +892,7 @@ public final class RuntimeWindow {
                 "Lucene jars in runtimes/" + folder + ":", Palette.current().heading())));
         Set<String> mismatched = new LinkedHashSet<>();
         runtime.downloads().forEach(download -> mismatched.add(download.jar().name()));
-        for (RuntimeFolders.ListedJar jar : runtime.listed()) {
+        for (RuntimeCatalog.ListedJar jar : runtime.listed()) {
             String mavenPath = jar.mavenPath();
             if (mavenPath == null) {
                 continue;

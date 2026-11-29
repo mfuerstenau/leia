@@ -33,6 +33,7 @@ dependencies {
     implementation(project(":leia-client"))
     implementation(project(":leia-server"))
     implementation(project(":leia-protocol"))
+    implementation(project(":leia-catalog"))
     // Tried first, with JLine as the fallback (ADR 0034 §1).
     runtimeOnly(platform(libs.tamboui.bom))
     runtimeOnly(libs.tamboui.panama.backend)
@@ -48,7 +49,7 @@ application {
 
 // The runtimes' folders, as leiaFolder puts them into runtimes/ beside leia.jar (ADR 0073), one per
 // runtime module. A new runtime is one more entry in RUNTIME_MODULES of build-logic, and in the
-// runtime catalog META-INF/leia/runtimes.json of leia-server (ADR 0078).
+// runtime catalog META-INF/leia/runtimes.json of leia-catalog (ADR 0078).
 val runtimeFolders = runtimeFolders()
 
 // leia's own jars of each runtime's folder, which leia.jar embeds under leia-runtimes/<folder>/ for

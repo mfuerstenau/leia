@@ -1,11 +1,11 @@
 package io.github.mfuerstenau.leia.server.knn;
 
 import io.github.mfuerstenau.leia.protocol.Methods;
+import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.RpcMethod;
 import io.github.mfuerstenau.leia.protocol.knn.GetKnnGraphParams;
 import io.github.mfuerstenau.leia.protocol.knn.GetKnnGraphResult;
 import io.github.mfuerstenau.leia.server.MethodHandler;
-import io.github.mfuerstenau.leia.server.RpcException;
 import io.github.mfuerstenau.leia.server.index.CurrentIndex;
 import io.github.mfuerstenau.leia.server.runtime.RuntimeKnnGraph;
 import jakarta.inject.Inject;

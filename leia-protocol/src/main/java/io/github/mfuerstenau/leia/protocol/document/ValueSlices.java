@@ -1,4 +1,4 @@
-package io.github.mfuerstenau.leia.server.document;
+package io.github.mfuerstenau.leia.protocol.document;
 
 /**
  * Where the slice of a stored value ends (ADR 0117). A slice never splits a surrogate pair, nor a

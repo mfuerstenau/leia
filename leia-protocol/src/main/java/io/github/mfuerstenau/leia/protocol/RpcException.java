@@ -1,6 +1,5 @@
-package io.github.mfuerstenau.leia.server;
+package io.github.mfuerstenau.leia.protocol;
 
-import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import java.io.Serial;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;

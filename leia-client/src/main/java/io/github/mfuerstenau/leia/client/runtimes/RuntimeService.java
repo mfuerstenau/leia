@@ -1,6 +1,6 @@
 package io.github.mfuerstenau.leia.client.runtimes;
 
-import io.github.mfuerstenau.leia.server.runtime.RuntimeFolders;
+import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
@@ -53,7 +53,7 @@ public final class RuntimeService {
      * Writes and downloads nothing. Completes exceptionally with the {@link
      * RuntimeInstall.InstallException} that says why it can't.
      */
-    public CompletableFuture<Plans> plan(List<RuntimeFolders.Known> runtimes, List<RuntimeFolders.Known> present) {
+    public CompletableFuture<Plans> plan(List<RuntimeCatalog.Known> runtimes, List<RuntimeCatalog.Known> present) {
         RuntimeInstall current = install.get();
         CompletableFuture<Plans> plans = new CompletableFuture<>();
         Thread.ofPlatform().daemon().name("leia-runtime-plan").start(() -> {
@@ -68,7 +68,7 @@ public final class RuntimeService {
     }
 
     /** An install of {@code chosen} of {@code plan}, not started yet, that asks after a failed download. */
-    public InstallJob job(RuntimeInstall.Plan plan, Set<RuntimeFolders.Known> chosen) {
+    public InstallJob job(RuntimeInstall.Plan plan, Set<RuntimeCatalog.Known> chosen) {
         return InstallJob.of(install.get(), plan, chosen);
     }
 
@@ -77,7 +77,7 @@ public final class RuntimeService {
      * Plans#unused} (ADR 0133).
      */
     public InstallJob job(
-            RuntimeInstall.Plan plan, Set<RuntimeFolders.Known> chosen, List<RuntimeInstall.Unused> remove) {
+            RuntimeInstall.Plan plan, Set<RuntimeCatalog.Known> chosen, List<RuntimeInstall.Unused> remove) {
         return InstallJob.of(install.get(), plan, chosen, remove);
     }
 

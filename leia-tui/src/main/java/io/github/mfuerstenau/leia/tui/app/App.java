@@ -21,6 +21,7 @@ import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.widgets.block.Block;
 import dev.tamboui.widgets.paragraph.Paragraph;
+import io.github.mfuerstenau.leia.catalog.RuntimeCatalog.Known;
 import io.github.mfuerstenau.leia.client.export.DocumentExporter;
 import io.github.mfuerstenau.leia.client.export.ExportJob;
 import io.github.mfuerstenau.leia.client.history.History;
@@ -86,7 +87,6 @@ import io.github.mfuerstenau.leia.protocol.terms.GetFieldTermScanResult;
 import io.github.mfuerstenau.leia.protocol.terms.GetPostingsResult;
 import io.github.mfuerstenau.leia.protocol.terms.GetTermsResult;
 import io.github.mfuerstenau.leia.protocol.version.VersionResult;
-import io.github.mfuerstenau.leia.server.runtime.RuntimeFolders.Known;
 import io.github.mfuerstenau.leia.tui.Optionals;
 import io.github.mfuerstenau.leia.tui.about.AboutWindow;
 import io.github.mfuerstenau.leia.tui.about.RuntimeLines;
@@ -1004,10 +1004,10 @@ public final class App {
                         || runtime.state() == RuntimeState.REFUSED)
                 .map(RuntimeFolder::folder)
                 .toList();
-        List<Known> known = io.github.mfuerstenau.leia.server.runtime.RuntimeFolders.KNOWN.stream()
+        List<Known> known = io.github.mfuerstenau.leia.catalog.RuntimeCatalog.KNOWN.stream()
                 .filter(runtime -> needing.contains(runtime.folder()))
                 .toList();
-        List<Known> present = io.github.mfuerstenau.leia.server.runtime.RuntimeFolders.KNOWN.stream()
+        List<Known> present = io.github.mfuerstenau.leia.catalog.RuntimeCatalog.KNOWN.stream()
                 .filter(runtime -> there.contains(runtime.folder()))
                 .toList();
         runtimeWindow = new RuntimeWindow(states);

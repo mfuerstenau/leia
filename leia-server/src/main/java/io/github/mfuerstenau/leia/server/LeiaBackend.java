@@ -1,12 +1,14 @@
 package io.github.mfuerstenau.leia.server;
 
+import io.github.mfuerstenau.leia.catalog.RuntimesDir;
+import io.github.mfuerstenau.leia.protocol.Backend;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
+import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.RpcMethod;
 import io.github.mfuerstenau.leia.server.jars.JarChain;
 import io.github.mfuerstenau.leia.server.jars.JarException;
 import io.github.mfuerstenau.leia.server.runtime.RuntimeFolders;
 import io.github.mfuerstenau.leia.server.runtime.Runtimes;
-import io.github.mfuerstenau.leia.server.runtime.RuntimesDir;
 import io.github.mfuerstenau.leia.server.runtime.ServerException;
 import io.github.mfuerstenau.leia.server.runtime.ServerRuntimes;
 import io.github.mfuerstenau.leia.server.stored.StoredFieldsCache;
@@ -30,7 +32,7 @@ import org.jspecify.annotations.Nullable;
  * The server's methods, called in-process by the UI (ADR 0034): Every {@link #call} runs on one
  * backend thread, in the order of the calls, so the UI thread never waits for Lucene.
  */
-public final class LeiaBackend implements AutoCloseable {
+public final class LeiaBackend implements Backend, AutoCloseable {
 
     private static final Logger LOG = Logger.getLogger(LeiaBackend.class.getName());
 
@@ -155,6 +157,7 @@ public final class LeiaBackend implements AutoCloseable {
      * {@link Error} fails it as it is. After {@link #close}, it fails with an {@link
      * IllegalStateException}.
      */
+    @Override
     public <P, R> CompletableFuture<R> call(RpcMethod<P, R> method, P params) {
         Objects.requireNonNull(params, "params");
         MethodHandler<P, R> handler = handlers.get(method);

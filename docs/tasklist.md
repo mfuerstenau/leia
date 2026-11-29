@@ -55,6 +55,20 @@ Goal: a copy of an index of any Lucene that leia reads, written once by a newer 
 - [x] Docs: `runtimes.md`, the README's section, options and key, the CLI contract and architecture in `AGENTS.md`
 - [ ] Later: an open path with several indexes, mirrored below the target folder
 
+## Layers and the UI seam (ADR 0136)
+
+Goal: the modules are layered and checked by the build, and the frontends talk to `leia-client` alone, so that a second GUI (Rust with egui, in a repository of its own, over `leia --rpc`) needs no logic of its own beyond drawing, input and view state. Branch `feature/layered-architecture-update`.
+
+- [x] Stage 1, the module boundaries: `Backend` and `RpcException` in `leia-protocol`, `ValueSlices` there too, the new `leia-catalog` (`RuntimeCatalog`, `RuntimesDir`), `leia-client` without `leia-server`, `leia-tui` and `leia-mcp` on `leia-client` alone, `layerCheck` over the table `LAYERS` of build-logic's `Layers.kt`, ADR 0136
+- [ ] Stage 2.1: one job poller in `…client.jobs` (the cadence of 10 polls at 10 ms, then 100 ms, and the dedup of slow polls), for the TUI's `Session` and MCP's `Jobs`; the error texts (`describe`, `withJarHint`) in `…client.errors`
+- [ ] Stage 2.2: the query syntaxes and settings in `…client.query` (`DocValuesSyntax`, `KnnSyntax`, `ParserSettings`, `ScoringSettings`, `LikeSettings`, `AnalyzerSettings`, `AnalysisSettings`), shared with MCP's `Queries`
+- [ ] Stage 2.3: a model per screen in `…client.<screen>` that holds the state and decides the requests, the TUI screen keeping drawing and keys: terms, documents (`DocFilter`, `Reconstruction`), search, analysis, then the rest
+- [ ] Stage 2.4: `ScreensOnlyTest` refuses `…protocol.*Params` built in `leia-tui` outside the `Session` adapter
+- [ ] Stage 3.1: the client's services as protocol methods (`…protocol.app.*`: install, export, history, value formats), with handlers in `leia-client`, and `AppBackend`, which routes the server's methods to `LeiaBackend` and the client's to its own handlers, never on the backend thread
+- [ ] Stage 3.2: `leia-rpc`, a frontend: `leia --rpc` serves `AppBackend` as newline-delimited JSON-RPC 2.0 on stdio, one request per method of `Methods`; with `--jar`, `--server`, `--no-default-jars` and `--directory`, not with `--mcp`, `--convert` or the download options
+- [ ] Stage 3.3: the schema export of every method, its params, results and error codes, with a golden copy; Stage 3.4: contract tests that every method's records round-trip through JSON
+- [ ] Stage 4 (a repository of its own): `leia-egui`, its serde types generated from the schema, spawning `leia --rpc`; first the overview
+
 ## MCP mode
 
 Goal: the tools cost an agent few tokens, then they answer why a query matches or not. Measured on the demo index (compact JSON, the text item): a default `search` of 10 hits is 45.6 KB (about 13k tokens), with `fields: [id, title]` 2.5 KB; `get_document` 6.2 KB, `index_info` 5.7 KB, `reconstruct_fields` of every field 7.3 KB; `tools/list` 5 KB of descriptions and input schemas. The first five checks and changes are done (ADR 0103); the output size comes first, in this order; each change updates `tools.json`.

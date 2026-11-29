@@ -1,9 +1,9 @@
 package io.github.mfuerstenau.leia.server.terms;
 
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
+import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.server.ByteStrings;
-import io.github.mfuerstenau.leia.server.RpcException;
 
 /** Checks of the params that the term and postings methods share. */
 public final class TermParams {

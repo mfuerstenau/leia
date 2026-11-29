@@ -15,7 +15,7 @@ public interface Call {
     Session session();
 
     /**
-     * Calls {@code method} through {@code LeiaBackend.call} and waits for its result.
+     * Calls {@code method} through {@code Backend.call} and waits for its result.
      *
      * @throws ToolException for an expected failure of the backend
      */

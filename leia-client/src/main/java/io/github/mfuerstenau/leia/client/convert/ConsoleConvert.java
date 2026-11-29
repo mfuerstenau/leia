@@ -1,7 +1,9 @@
 package io.github.mfuerstenau.leia.client.convert;
 
+import io.github.mfuerstenau.leia.protocol.Backend;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
+import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertChange;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPhase;
@@ -16,8 +18,6 @@ import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
 import io.github.mfuerstenau.leia.protocol.index.OpenIndexParams;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
 import io.github.mfuerstenau.leia.protocol.job.JobParams;
-import io.github.mfuerstenau.leia.server.LeiaBackend;
-import io.github.mfuerstenau.leia.server.RpcException;
 import java.io.PrintStream;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -33,7 +33,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * What {@code leia --convert <DIR> --to <FOLDER> INDEX_PATH} does (ADR 0134): opens the index,
  * prints the plan of a copy by the runtime of {@code FOLDER}, writes it as the backend's job and
- * prints where it is, segment by segment and phase by phase. Through {@link LeiaBackend} as every
+ * prints where it is, segment by segment and phase by phase. Through {@link Backend} as every
  * frontend (AGENTS.md, hard rule 2). An interrupt, such as Ctrl+C, cancels the job, which removes
  * what it wrote.
  */
@@ -70,7 +70,7 @@ public final class ConsoleConvert {
      * @return the exit status: 0 once the copy is written; 2 for a runtime that can't write this index
      *     or a folder or path that is refused; 1 for any other failure
      */
-    public static int run(LeiaBackend backend, Request request, PrintStream out, PrintStream err) {
+    public static int run(Backend backend, Request request, PrintStream out, PrintStream err) {
         try {
             call(backend.call(
                     Methods.OPEN_INDEX,
@@ -137,7 +137,7 @@ public final class ConsoleConvert {
     }
 
     /** Polls the job until it is done, printing each segment and phase as it starts. */
-    private static ConvertResult follow(LeiaBackend backend, long jobId, PrintStream out)
+    private static ConvertResult follow(Backend backend, long jobId, PrintStream out)
             throws RpcException, InterruptedException {
         String shown = "";
         while (true) {
@@ -158,7 +158,7 @@ public final class ConsoleConvert {
         }
     }
 
-    private static void cancel(LeiaBackend backend, long jobId) {
+    private static void cancel(Backend backend, long jobId) {
         try {
             backend.call(Methods.CANCEL_JOB, new JobParams(jobId)).get(CALL_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
         } catch (ExecutionException | TimeoutException e) {

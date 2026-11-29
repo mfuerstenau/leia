@@ -1,7 +1,7 @@
 package io.github.mfuerstenau.leia.mcp;
 
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
-import io.github.mfuerstenau.leia.server.RpcException;
+import io.github.mfuerstenau.leia.protocol.RpcException;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 

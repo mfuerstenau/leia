@@ -1,6 +1,7 @@
 package io.github.mfuerstenau.leia.server;
 
 import io.github.mfuerstenau.leia.lucene10.Lucene10Runtime;
+import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.index.Feature;
 import io.github.mfuerstenau.leia.runtime.DirectoryKind;
 import io.github.mfuerstenau.leia.runtime.LuceneRuntime;

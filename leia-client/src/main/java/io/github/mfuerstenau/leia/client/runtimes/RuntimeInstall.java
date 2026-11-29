@@ -1,7 +1,7 @@
 package io.github.mfuerstenau.leia.client.runtimes;
 
+import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
 import io.github.mfuerstenau.leia.client.values.Units;
-import io.github.mfuerstenau.leia.server.runtime.RuntimeFolders;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -56,7 +56,7 @@ import org.jspecify.annotations.Nullable;
  * {@code leia --download-runtimes} (ADR 0073): installs runtimes' folders into the runtimes folder,
  * beside {@code leia.jar} or in the user's data folder (ADR 0098). leia's own jars, the adapter and
  * for Lucene 10 leia-core's, come from {@code leia.jar}, which embeds them under {@value
- * RuntimeFolders#EMBEDDED}; Lucene's come from Maven Central, as the adapter's list names them, each
+ * RuntimeCatalog#EMBEDDED}; Lucene's come from Maven Central, as the adapter's list names them, each
  * checked against the list's SHA-256 and size.
  *
  * <p>It works in two steps (ADR 0079). {@link #plan} reads what {@code leia.jar} has and what is
@@ -90,7 +90,7 @@ public final class RuntimeInstall {
     /**
      * @param runtimesDir the runtimes folder (ADR 0098)
      * @param mirrors the mirrors the Lucene jars are downloaded from, in order (ADR 0124); not empty
-     * @param resources the class loader that sees {@value RuntimeFolders#EMBEDDED}
+     * @param resources the class loader that sees {@value RuntimeCatalog#EMBEDDED}
      */
     public RuntimeInstall(Path runtimesDir, List<Mirror> mirrors, ClassLoader resources) {
         this(runtimesDir, mirrors, resources, LocalCaches.none());
@@ -215,10 +215,10 @@ public final class RuntimeInstall {
      * @param local a copy in a local cache that matches, which is copied instead (ADR 0125); null if
      *     no cache has one
      */
-    public record Download(String folder, RuntimeFolders.ListedJar jar, URI uri, LocalCaches.@Nullable Local local) {
+    public record Download(String folder, RuntimeCatalog.ListedJar jar, URI uri, LocalCaches.@Nullable Local local) {
 
         /** A jar that no local cache has. */
-        public Download(String folder, RuntimeFolders.ListedJar jar, URI uri) {
+        public Download(String folder, RuntimeCatalog.ListedJar jar, URI uri) {
             this(folder, jar, uri, null);
         }
     }
@@ -235,11 +235,11 @@ public final class RuntimeInstall {
     // Never compared, hashed or used as a key (ADR 0088)
     @SuppressWarnings("java:S6218")
     public record RuntimePlan(
-            RuntimeFolders.Known known,
+            RuntimeCatalog.Known known,
             byte[] adapter,
-            List<RuntimeFolders.ListedJar> listed,
+            List<RuntimeCatalog.ListedJar> listed,
             List<Download> downloads,
-            List<RuntimeFolders.ListedJar> kept) {
+            List<RuntimeCatalog.ListedJar> kept) {
 
         public RuntimePlan {
             listed = List.copyOf(listed);
@@ -303,7 +303,7 @@ public final class RuntimeInstall {
     }
 
     /** How each runtime that {@link #install} took on ended, in the plan's order. */
-    public record Outcome(Map<RuntimeFolders.Known, Result> results) {
+    public record Outcome(Map<RuntimeCatalog.Known, Result> results) {
 
         public Outcome {
             results = Collections.unmodifiableMap(new LinkedHashMap<>(results));
@@ -442,22 +442,22 @@ public final class RuntimeInstall {
      *
      * @throws InstallException if {@code leia.jar} lacks a runtime's jars, or a jar can't be read
      */
-    public Plan plan(List<RuntimeFolders.Known> runtimes) throws InstallException {
+    public Plan plan(List<RuntimeCatalog.Known> runtimes) throws InstallException {
         List<RuntimePlan> plans = new ArrayList<>();
-        for (RuntimeFolders.Known known : runtimes) {
+        for (RuntimeCatalog.Known known : runtimes) {
             plans.add(plan(known));
         }
         return new Plan(plans);
     }
 
-    private RuntimePlan plan(RuntimeFolders.Known known) throws InstallException {
+    private RuntimePlan plan(RuntimeCatalog.Known known) throws InstallException {
         String folderName = known.folder();
         byte[] adapter = resource(folderName, known.adapterJar());
-        List<RuntimeFolders.ListedJar> listed = list(folderName, known.adapterJar(), adapter);
+        List<RuntimeCatalog.ListedJar> listed = list(folderName, known.adapterJar(), adapter);
         Path folder = runtimesDir.resolve(folderName);
         List<Download> downloads = new ArrayList<>();
-        List<RuntimeFolders.ListedJar> kept = new ArrayList<>();
-        for (RuntimeFolders.ListedJar jar : listed) {
+        List<RuntimeCatalog.ListedJar> kept = new ArrayList<>();
+        for (RuntimeCatalog.ListedJar jar : listed) {
             String mavenPath = jar.mavenPath();
             if (mavenPath == null) {
                 continue;
@@ -477,7 +477,7 @@ public final class RuntimeInstall {
     }
 
     /** What will be downloaded for {@code chosen}, with where from and what each jar is checked against. */
-    public void printListing(Plan plan, Set<RuntimeFolders.Known> chosen, PrintStream out) {
+    public void printListing(Plan plan, Set<RuntimeCatalog.Known> chosen, PrintStream out) {
         List<RuntimePlan> runtimes = plan.runtimes().stream()
                 .filter(runtime -> chosen.contains(runtime.known()))
                 .toList();
@@ -563,7 +563,7 @@ public final class RuntimeInstall {
      *
      * @return how each runtime it took on ended, in the plan's order
      */
-    public Outcome install(Plan plan, Set<RuntimeFolders.Known> chosen, Listener listener, BooleanSupplier cancelled) {
+    public Outcome install(Plan plan, Set<RuntimeCatalog.Known> chosen, Listener listener, BooleanSupplier cancelled) {
         return install(plan, chosen, listener, cancelled, MirrorChooser.fallback());
     }
 
@@ -574,7 +574,7 @@ public final class RuntimeInstall {
      */
     public Outcome install(
             Plan plan,
-            Set<RuntimeFolders.Known> chosen,
+            Set<RuntimeCatalog.Known> chosen,
             Listener listener,
             BooleanSupplier cancelled,
             MirrorChooser chooser) {
@@ -589,7 +589,7 @@ public final class RuntimeInstall {
      */
     public Outcome install(
             Plan plan,
-            Set<RuntimeFolders.Known> chosen,
+            Set<RuntimeCatalog.Known> chosen,
             Listener listener,
             BooleanSupplier cancelled,
             MirrorChooser chooser,
@@ -600,7 +600,7 @@ public final class RuntimeInstall {
         plan.runtimes().stream()
                 .filter(runtime -> runtime.needsDownload() && chosen.contains(runtime.known()))
                 .forEach(taken::add);
-        Map<RuntimeFolders.Known, Result> results = new LinkedHashMap<>();
+        Map<RuntimeCatalog.Known, Result> results = new LinkedHashMap<>();
         HttpClient.Builder builder =
                 HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).followRedirects(HttpClient.Redirect.NORMAL);
         // -Djava.net.useSystemProxies=true makes it the system's.
@@ -635,7 +635,7 @@ public final class RuntimeInstall {
         } finally {
             watchdog.shutdownNow();
         }
-        Map<RuntimeFolders.Known, Result> ordered = new LinkedHashMap<>();
+        Map<RuntimeCatalog.Known, Result> ordered = new LinkedHashMap<>();
         plan.runtimes().stream()
                 .map(RuntimePlan::known)
                 .filter(results::containsKey)
@@ -677,7 +677,7 @@ public final class RuntimeInstall {
     private void install(Run run, RuntimePlan runtime) throws InstallException, CancelledException, AbortedException {
         Listener listener = run.listener;
         BooleanSupplier cancelled = run.cancelled;
-        RuntimeFolders.Known known = runtime.known();
+        RuntimeCatalog.Known known = runtime.known();
         String folderName = known.folder();
         Path folder = runtimesDir.resolve(folderName);
         try {
@@ -690,7 +690,7 @@ public final class RuntimeInstall {
         writeOwn(folder, known.adapterJar(), runtime.adapter(), listener);
         Map<String, Download> downloads = new LinkedHashMap<>();
         runtime.downloads().forEach(download -> downloads.put(download.jar().name(), download));
-        for (RuntimeFolders.ListedJar jar : runtime.listed()) {
+        for (RuntimeCatalog.ListedJar jar : runtime.listed()) {
             if (cancelled.getAsBoolean()) {
                 throw new CancelledException();
             }
@@ -719,18 +719,18 @@ public final class RuntimeInstall {
      * backend refuses as outdated. Creates no folder, downloads nothing and removes nothing; a Lucene
      * jar that the new list names and that isn't there leaves the runtime incomplete, for {@code D}.
      *
-     * @return the runtimes that failed, with why, in the order of {@link RuntimeFolders#KNOWN}
+     * @return the runtimes that failed, with why, in the order of {@link RuntimeCatalog#KNOWN}
      */
-    public Map<RuntimeFolders.Known, String> refreshOwnJars(Listener listener) {
-        Map<RuntimeFolders.Known, String> failed = new LinkedHashMap<>();
-        for (RuntimeFolders.Known known : RuntimeFolders.KNOWN) {
+    public Map<RuntimeCatalog.Known, String> refreshOwnJars(Listener listener) {
+        Map<RuntimeCatalog.Known, String> failed = new LinkedHashMap<>();
+        for (RuntimeCatalog.Known known : RuntimeCatalog.KNOWN) {
             Path folder = runtimesDir.resolve(known.folder());
             if (!Files.isRegularFile(folder.resolve(known.adapterJar()))) {
                 continue;
             }
             try {
                 byte[] adapter = resource(known.folder(), known.adapterJar());
-                for (RuntimeFolders.ListedJar jar : list(known.folder(), known.adapterJar(), adapter)) {
+                for (RuntimeCatalog.ListedJar jar : list(known.folder(), known.adapterJar(), adapter)) {
                     if (jar.mavenPath() == null) {
                         writeOwn(folder, jar.name(), resource(known.folder(), jar.name()), listener);
                     }
@@ -782,7 +782,7 @@ public final class RuntimeInstall {
             if (kind != Kind.FOLDER) {
                 return true;
             }
-            Matcher newest = RUNTIME_FOLDER.matcher(RuntimeFolders.LATEST.folder());
+            Matcher newest = RUNTIME_FOLDER.matcher(RuntimeCatalog.LATEST.folder());
             Matcher mine = RUNTIME_FOLDER.matcher(folder);
             if (!newest.matches() || !mine.matches()) {
                 return true;
@@ -845,7 +845,7 @@ public final class RuntimeInstall {
         }
         List<Unused> found = new ArrayList<>();
         Set<String> known = new HashSet<>();
-        for (RuntimeFolders.Known runtime : RuntimeFolders.KNOWN) {
+        for (RuntimeCatalog.Known runtime : RuntimeCatalog.KNOWN) {
             known.add(runtime.folder());
             Path folder = runtimesDir.resolve(runtime.folder());
             if (Files.isDirectory(folder, LinkOption.NOFOLLOW_LINKS)) {
@@ -872,7 +872,7 @@ public final class RuntimeInstall {
         return found;
     }
 
-    private void unusedFiles(RuntimeFolders.Known runtime, Path folder, List<Unused> found) {
+    private void unusedFiles(RuntimeCatalog.Known runtime, Path folder, List<Unused> found) {
         Set<String> keep = new HashSet<>();
         keep.add(runtime.adapterJar());
         try {
@@ -924,7 +924,7 @@ public final class RuntimeInstall {
     /** The folder as one row if it qualifies, else null. */
     private @Nullable Unused unusedFolder(Path entry) {
         String name = entry.getFileName().toString();
-        if (RuntimeFolders.KNOWN.stream().anyMatch(known -> known.folder().equals(name))) {
+        if (RuntimeCatalog.KNOWN.stream().anyMatch(known -> known.folder().equals(name))) {
             return null;
         }
         if (!Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
@@ -1057,7 +1057,7 @@ public final class RuntimeInstall {
 
     /** One of leia's jars, embedded in {@code leia.jar}. */
     private byte[] resource(String folder, String jar) throws InstallException {
-        String name = RuntimeFolders.EMBEDDED + folder + "/" + jar;
+        String name = RuntimeCatalog.EMBEDDED + folder + "/" + jar;
         try (InputStream in = resourceLoader.getResourceAsStream(name)) {
             if (in == null) {
                 throw new InstallException(
@@ -1070,18 +1070,18 @@ public final class RuntimeInstall {
     }
 
     /** The list in an adapter jar. */
-    private static List<RuntimeFolders.ListedJar> list(String folder, String name, byte[] adapter)
+    private static List<RuntimeCatalog.ListedJar> list(String folder, String name, byte[] adapter)
             throws InstallException {
         try (JarInputStream jar = new JarInputStream(new ByteArrayInputStream(adapter))) {
             for (JarEntry entry = jar.getNextJarEntry(); entry != null; entry = jar.getNextJarEntry()) {
-                if (entry.getName().equals(RuntimeFolders.LIST)) {
-                    return RuntimeFolders.listedJars(jar);
+                if (entry.getName().equals(RuntimeCatalog.LIST)) {
+                    return RuntimeCatalog.listedJars(jar);
                 }
             }
         } catch (IOException e) {
             throw new InstallException("cannot read the list of " + folder + "/" + name + ": " + e.getMessage());
         }
-        throw new InstallException(folder + "/" + name + " in leia.jar has no " + RuntimeFolders.LIST);
+        throw new InstallException(folder + "/" + name + " in leia.jar has no " + RuntimeCatalog.LIST);
     }
 
     /** Writes one of leia's jars, unless it is there already. */
@@ -1110,7 +1110,7 @@ public final class RuntimeInstall {
      *
      * @return whether it was copied; if not, the jar is downloaded instead
      */
-    private boolean copyLocal(Run run, Path folder, RuntimeFolders.ListedJar jar, LocalCaches.Local local)
+    private boolean copyLocal(Run run, Path folder, RuntimeCatalog.ListedJar jar, LocalCaches.Local local)
             throws InstallException, CancelledException {
         String folderName = folder.getFileName().toString();
         Path part = null;
@@ -1150,7 +1150,7 @@ public final class RuntimeInstall {
      * Downloads a Lucene jar from the mirror the install goes on with; when that fails, asks the
      * chooser, and retries from the mirror it names until one works, or it gives up (ADR 0124).
      */
-    private void fetch(Run run, Path folder, RuntimeFolders.ListedJar jar, String mavenPath)
+    private void fetch(Run run, Path folder, RuntimeCatalog.ListedJar jar, String mavenPath)
             throws InstallException, CancelledException, AbortedException {
         String folderName = folder.getFileName().toString();
         Set<URI> tried = new LinkedHashSet<>();
@@ -1203,7 +1203,7 @@ public final class RuntimeInstall {
      * a cancel after each buffer, and then leaves nothing behind. A mirror that sends no byte for
      * {@link #mirrorTimeout} has timed out.
      */
-    private void download(Run run, Path folder, RuntimeFolders.ListedJar jar, Mirror mirror, URI uri)
+    private void download(Run run, Path folder, RuntimeCatalog.ListedJar jar, Mirror mirror, URI uri)
             throws InstallException, CancelledException, DownloadFailed {
         Path target = folder.resolve(jar.name());
         String folderName = folder.getFileName().toString();

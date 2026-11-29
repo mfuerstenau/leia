@@ -3,7 +3,7 @@ package io.github.mfuerstenau.leia.tui.app;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
-import io.github.mfuerstenau.leia.server.RpcException;
+import io.github.mfuerstenau.leia.protocol.RpcException;
 import org.junit.jupiter.api.Test;
 
 class SessionTest {

@@ -2,6 +2,8 @@ package io.github.mfuerstenau.leia.server.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
+import io.github.mfuerstenau.leia.catalog.RuntimesDir;
 import io.github.mfuerstenau.leia.runtime.LuceneRuntime;
 import java.io.IOException;
 import java.io.InputStream;
@@ -23,8 +25,8 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class RuntimeFoldersTest {
 
-    private static final RuntimeFolders.Known LUCENE9 = RuntimeFolders.KNOWN.get(1);
-    private static final RuntimeFolders.Known LUCENE3 = RuntimeFolders.KNOWN.getLast();
+    private static final RuntimeCatalog.Known LUCENE9 = RuntimeCatalog.KNOWN.get(1);
+    private static final RuntimeCatalog.Known LUCENE3 = RuntimeCatalog.KNOWN.getLast();
 
     @TempDir
     Path tmp;
@@ -46,7 +48,7 @@ class RuntimeFoldersTest {
         Path folder = Files.createDirectories(tmp.resolve("lucene9"));
         Path testFolder = Path.of(System.getProperty("leia.test.runtimes")).resolve("lucene9");
         Files.copy(testFolder.resolve("leia-lucene9.jar"), folder.resolve("leia-lucene9.jar"));
-        List<String> listed = RuntimeFolders.listedJars(folder.resolve("leia-lucene9.jar"));
+        List<String> listed = RuntimeCatalog.listedJars(folder.resolve("leia-lucene9.jar"));
         assertThat(listed).anySatisfy(jar -> assertThat(jar).startsWith("lucene-core-9."));
         // All but the last.
         for (String jar : listed.subList(0, listed.size() - 1)) {
@@ -83,14 +85,14 @@ class RuntimeFoldersTest {
         assertThat(RuntimeFolders.loadFolder(folder, LUCENE3, new ArrayList<>()))
                 .isInstanceOfSatisfying(
                         RuntimeFolders.State.Refused.class,
-                        refused -> assertThat(refused.reason()).startsWith("cannot read " + RuntimeFolders.LIST));
+                        refused -> assertThat(refused.reason()).startsWith("cannot read " + RuntimeCatalog.LIST));
     }
 
     @Test
     void refusesAnAdapterThatIsNotTheOneLeiaJarEmbedsAsOutdated() throws IOException {
         Path folder = Files.createDirectories(tmp.resolve("lucene3"));
         adapter(folder.resolve("leia-lucene3.jar"), true);
-        Path embedded = Files.createDirectories(tmp.resolve("embedded/" + RuntimeFolders.EMBEDDED + "lucene3"));
+        Path embedded = Files.createDirectories(tmp.resolve("embedded/" + RuntimeCatalog.EMBEDDED + "lucene3"));
         adapter(embedded.resolve("leia-lucene3.jar"), false);
         List<LuceneRuntime> loaded = new ArrayList<>();
 
@@ -109,7 +111,7 @@ class RuntimeFoldersTest {
     void loadsAnAdapterThatIsTheOneLeiaJarEmbedsOrWithoutOne() throws IOException {
         Path folder = Files.createDirectories(tmp.resolve("lucene3"));
         adapter(folder.resolve("leia-lucene3.jar"), true);
-        Path embedded = Files.createDirectories(tmp.resolve("embedded/" + RuntimeFolders.EMBEDDED + "lucene3"));
+        Path embedded = Files.createDirectories(tmp.resolve("embedded/" + RuntimeCatalog.EMBEDDED + "lucene3"));
         Files.copy(folder.resolve("leia-lucene3.jar"), embedded.resolve("leia-lucene3.jar"));
 
         // Past the comparison, to the runtime's own refusal.
@@ -162,7 +164,7 @@ class RuntimeFoldersTest {
         copyLucene9(first.resolve("lucene9"));
         copyLucene9(tmp.resolve("second/lucene9"));
         // The adapter that leia.jar embeds is the copy in the second folder; the first is another leia's.
-        Path embedded = Files.createDirectories(tmp.resolve("embedded/" + RuntimeFolders.EMBEDDED + "lucene9"));
+        Path embedded = Files.createDirectories(tmp.resolve("embedded/" + RuntimeCatalog.EMBEDDED + "lucene9"));
         Files.copy(tmp.resolve("second/lucene9/leia-lucene9.jar"), embedded.resolve("leia-lucene9.jar"));
         Files.write(first.resolve("lucene9/leia-lucene9.jar"), new byte[] {1});
         List<LuceneRuntime> loaded = new ArrayList<>();
@@ -180,7 +182,7 @@ class RuntimeFoldersTest {
     void reportsTheFirstStateThatIsNotMissingWhenNoFolderLoads() throws IOException {
         Path first = Files.createDirectories(tmp.resolve("first"));
         copyLucene9(tmp.resolve("second/lucene9"));
-        List<String> listed = RuntimeFolders.listedJars(tmp.resolve("second/lucene9/leia-lucene9.jar"));
+        List<String> listed = RuntimeCatalog.listedJars(tmp.resolve("second/lucene9/leia-lucene9.jar"));
         Files.delete(tmp.resolve("second/lucene9/" + listed.getLast()));
 
         RuntimeFolders.Found found = RuntimeFolders.lookUp(
@@ -196,9 +198,9 @@ class RuntimeFoldersTest {
     @Test
     void refusesATamperedJarInASystemFolderButNotInAUserFolder() throws IOException {
         copyLucene9(tmp.resolve("system/lucene9"));
-        Path embedded = Files.createDirectories(tmp.resolve("embedded/" + RuntimeFolders.EMBEDDED + "lucene9"));
+        Path embedded = Files.createDirectories(tmp.resolve("embedded/" + RuntimeCatalog.EMBEDDED + "lucene9"));
         Files.copy(tmp.resolve("system/lucene9/leia-lucene9.jar"), embedded.resolve("leia-lucene9.jar"));
-        String core = RuntimeFolders.listedJars(tmp.resolve("system/lucene9/leia-lucene9.jar")).stream()
+        String core = RuntimeCatalog.listedJars(tmp.resolve("system/lucene9/leia-lucene9.jar")).stream()
                 .filter(jar -> jar.startsWith("lucene-core-"))
                 .findFirst()
                 .orElseThrow();
@@ -221,7 +223,7 @@ class RuntimeFoldersTest {
     @Test
     void trustsAGenuineSystemFolder() throws IOException {
         copyLucene9(tmp.resolve("system/lucene9"));
-        Path embedded = Files.createDirectories(tmp.resolve("embedded/" + RuntimeFolders.EMBEDDED + "lucene9"));
+        Path embedded = Files.createDirectories(tmp.resolve("embedded/" + RuntimeCatalog.EMBEDDED + "lucene9"));
         Files.copy(tmp.resolve("system/lucene9/leia-lucene9.jar"), embedded.resolve("leia-lucene9.jar"));
 
         try (URLClassLoader resources = embedded(tmp.resolve("embedded"))) {
@@ -268,7 +270,7 @@ class RuntimeFoldersTest {
             out.write((FutureRuntime.class.getName() + "\n").getBytes(StandardCharsets.UTF_8));
             out.closeEntry();
             if (list) {
-                out.putNextEntry(new JarEntry(RuntimeFolders.LIST));
+                out.putNextEntry(new JarEntry(RuntimeCatalog.LIST));
                 out.write("# nothing beside it\n".getBytes(StandardCharsets.UTF_8));
                 out.closeEntry();
             }

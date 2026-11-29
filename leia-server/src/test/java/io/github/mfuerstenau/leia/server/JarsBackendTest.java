@@ -5,8 +5,10 @@ import static io.github.mfuerstenau.leia.server.RealBackend.testIndex;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
+import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.analysis.AnalysisComponent;
 import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeParams;
 import io.github.mfuerstenau.leia.protocol.analysis.Analyzer;
@@ -199,7 +201,7 @@ class JarsBackendTest {
             // Each loaded runtime reads the majors that the catalog gives its folder (ADR 0078).
             List<LuceneRuntime> loaded = new ArrayList<>(RuntimeFolders.runtimes());
             loaded.addAll(Runtimes.load(JarChain.classLoader()).runtimes());
-            for (RuntimeFolders.Known known : RuntimeFolders.KNOWN) {
+            for (RuntimeCatalog.Known known : RuntimeCatalog.KNOWN) {
                 assertThat(loaded)
                         .as(known.folder())
                         .filteredOn(runtime -> runtime.indexMajors()

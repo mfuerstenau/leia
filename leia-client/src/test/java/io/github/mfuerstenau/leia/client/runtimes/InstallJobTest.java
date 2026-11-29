@@ -5,12 +5,12 @@ import static io.github.mfuerstenau.leia.client.runtimes.FakeRepository.lucene;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
 import io.github.mfuerstenau.leia.client.runtimes.InstallJob.JarProgress;
 import io.github.mfuerstenau.leia.client.runtimes.InstallJob.JarState;
 import io.github.mfuerstenau.leia.client.runtimes.InstallJob.RuntimeProgress;
 import io.github.mfuerstenau.leia.client.runtimes.InstallJob.Snapshot;
 import io.github.mfuerstenau.leia.client.runtimes.InstallJob.State;
-import io.github.mfuerstenau.leia.server.runtime.RuntimeFolders;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -72,7 +72,7 @@ class InstallJobTest {
             assertThat(runtime.jars())
                     .extracting(JarProgress::name)
                     .containsExactlyElementsOf(lucene(known("lucene9")).stream()
-                            .map(RuntimeFolders.ListedJar::name)
+                            .map(RuntimeCatalog.ListedJar::name)
                             .toList());
             assertThat(runtime.jars()).allMatch(jar -> jar.state() == JarState.WAITING && jar.bytes() == 0);
         });
@@ -124,7 +124,7 @@ class InstallJobTest {
 
     @Test
     void asksWhichMirrorToRetryFromAndGoesOnWithTheOneChosen() throws Exception {
-        RuntimeFolders.ListedJar missing = lucene(known("lucene7")).getFirst();
+        RuntimeCatalog.ListedJar missing = lucene(known("lucene7")).getFirst();
         first.served.remove(missing.mavenPath());
         Mirror chosen = mirror(second, "Second");
         RuntimeInstall install = install(mirror(first, "First"), chosen);

@@ -1,4 +1,4 @@
-package io.github.mfuerstenau.leia.server.runtime;
+package io.github.mfuerstenau.leia.catalog;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -14,14 +14,14 @@ class RuntimeCatalogTest {
     @Test
     void readsTheCatalogNewestFirst() {
         assertThat(RuntimeCatalog.load(RuntimeCatalogTest.class.getClassLoader()))
-                .isEqualTo(RuntimeFolders.KNOWN)
+                .isEqualTo(RuntimeCatalog.KNOWN)
                 .containsExactly(
-                        new RuntimeFolders.Known("lucene10", "Lucene 10", List.of(9, 10)),
-                        new RuntimeFolders.Known("lucene9", "Lucene 9", List.of(8)),
-                        new RuntimeFolders.Known("lucene7", "Lucene 7", List.of(6, 7)),
-                        new RuntimeFolders.Known("lucene5", "Lucene 5", List.of(4, 5)),
-                        new RuntimeFolders.Known("lucene3", "Lucene 3", List.of(2, 3)));
-        assertThat(RuntimeFolders.LATEST.folder()).isEqualTo("lucene10");
+                        new RuntimeCatalog.Known("lucene10", "Lucene 10", List.of(9, 10)),
+                        new RuntimeCatalog.Known("lucene9", "Lucene 9", List.of(8)),
+                        new RuntimeCatalog.Known("lucene7", "Lucene 7", List.of(6, 7)),
+                        new RuntimeCatalog.Known("lucene5", "Lucene 5", List.of(4, 5)),
+                        new RuntimeCatalog.Known("lucene3", "Lucene 3", List.of(2, 3)));
+        assertThat(RuntimeCatalog.LATEST.folder()).isEqualTo("lucene10");
     }
 
     @Test
@@ -30,7 +30,7 @@ class RuntimeCatalogTest {
                         \t{"runtimes" : [ {"folder":"lucene\\u0039","name":"Lucene \\"9\\" \\\\ \\/ \\n",
                          "indexMajors":[ 8 ] } ] }\r
                         """))
-                .containsExactly(new RuntimeFolders.Known("lucene9", "Lucene \"9\" \\ / \n", List.of(8)));
+                .containsExactly(new RuntimeCatalog.Known("lucene9", "Lucene \"9\" \\ / \n", List.of(8)));
     }
 
     @ParameterizedTest

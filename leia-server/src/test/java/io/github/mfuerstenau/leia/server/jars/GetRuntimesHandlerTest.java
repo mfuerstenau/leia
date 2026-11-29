@@ -2,6 +2,7 @@ package io.github.mfuerstenau.leia.server.jars;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
 import io.github.mfuerstenau.leia.protocol.jars.RuntimeFolder;
 import io.github.mfuerstenau.leia.protocol.jars.RuntimeState;
 import io.github.mfuerstenau.leia.server.runtime.RuntimeFolders;
@@ -13,7 +14,7 @@ import org.junit.jupiter.api.Test;
 /** How {@code getRuntimes} and {@code loadRuntimes} say a runtime's state (ADR 0073, ADR 0080). */
 class GetRuntimesHandlerTest {
 
-    private static final RuntimeFolders.Known LUCENE10 = RuntimeFolders.LATEST;
+    private static final RuntimeCatalog.Known LUCENE10 = RuntimeCatalog.LATEST;
 
     private static RuntimeFolder folder(@Nullable String version, RuntimeFolders.State state) {
         return GetRuntimesHandler.folder(new Runtimes.KnownState(LUCENE10, version, state));

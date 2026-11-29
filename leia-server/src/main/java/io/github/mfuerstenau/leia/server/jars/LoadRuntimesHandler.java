@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.server.jars;
 
+import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.RpcMethod;
 import io.github.mfuerstenau.leia.protocol.jars.LoadRuntimesParams;
@@ -31,20 +32,20 @@ public final class LoadRuntimesHandler implements MethodHandler<LoadRuntimesPara
 
     @Override
     public LoadRuntimesResult handle(LoadRuntimesParams params) {
-        List<RuntimeFolders.Known> before = loaded();
+        List<RuntimeCatalog.Known> before = loaded();
         RuntimeFolders.reload();
         // Lucene 10's folder may have become the chain's first link; job threads inherit this loader. A
         // server's stays while its index is open (ADR 0090).
         ServerRuntimes.chainAsContextLoader();
         List<String> fresh = loaded().stream()
                 .filter(known -> !before.contains(known))
-                .map(RuntimeFolders.Known::folder)
+                .map(RuntimeCatalog.Known::folder)
                 .toList();
         return new LoadRuntimesResult(fresh, GetRuntimesHandler.folders(runtimes));
     }
 
-    private static List<RuntimeFolders.Known> loaded() {
-        return RuntimeFolders.KNOWN.stream()
+    private static List<RuntimeCatalog.Known> loaded() {
+        return RuntimeCatalog.KNOWN.stream()
                 .filter(known -> RuntimeFolders.state(known) instanceof RuntimeFolders.State.Loaded)
                 .toList();
     }

@@ -2,7 +2,7 @@ package io.github.mfuerstenau.leia.mcp.tools;
 
 import io.github.mfuerstenau.leia.mcp.ToolError;
 import io.github.mfuerstenau.leia.mcp.ToolException;
-import io.github.mfuerstenau.leia.server.document.ValueSlices;
+import io.github.mfuerstenau.leia.protocol.document.ValueSlices;
 import org.jspecify.annotations.Nullable;
 
 /**

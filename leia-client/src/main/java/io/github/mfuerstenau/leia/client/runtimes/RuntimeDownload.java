@@ -1,6 +1,6 @@
 package io.github.mfuerstenau.leia.client.runtimes;
 
-import io.github.mfuerstenau.leia.server.runtime.RuntimeFolders;
+import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
 import java.io.PrintStream;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -31,7 +31,7 @@ public final class RuntimeDownload {
      */
     public static int run(
             RuntimeInstall install, List<String> folders, PrintStream out, PrintStream err, MirrorChooser chooser) {
-        List<RuntimeFolders.Known> runtimes = RuntimeFolders.KNOWN.stream()
+        List<RuntimeCatalog.Known> runtimes = RuntimeCatalog.KNOWN.stream()
                 .filter(known -> folders.contains(known.folder()))
                 .toList();
         RuntimeInstall.Plan plan;
@@ -41,7 +41,7 @@ public final class RuntimeDownload {
             err.println("leia: " + e.getMessage());
             return 1;
         }
-        Set<RuntimeFolders.Known> needing = new LinkedHashSet<>();
+        Set<RuntimeCatalog.Known> needing = new LinkedHashSet<>();
         plan.needingDownload().forEach(runtime -> needing.add(runtime.known()));
         if (needing.isEmpty()) {
             out.println("Every Lucene jar is there and matches; nothing to download.");

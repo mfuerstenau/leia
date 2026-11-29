@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.tui.app;
 
+import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
 import io.github.mfuerstenau.leia.client.export.DocumentExporter;
 import io.github.mfuerstenau.leia.client.runtimes.InstallJob;
 import io.github.mfuerstenau.leia.client.runtimes.Mirror;
@@ -20,7 +21,6 @@ import io.github.mfuerstenau.leia.protocol.search.StartSearchParams;
 import io.github.mfuerstenau.leia.protocol.search.StartStoredScanParams;
 import io.github.mfuerstenau.leia.protocol.terms.PostingsFilter;
 import io.github.mfuerstenau.leia.protocol.terms.StartExportTermsParams;
-import io.github.mfuerstenau.leia.server.runtime.RuntimeFolders;
 import io.github.mfuerstenau.leia.tui.documents.DocFilter.FilterStep;
 import io.github.mfuerstenau.leia.tui.documents.Documents;
 import java.util.List;
@@ -322,7 +322,7 @@ public sealed interface Action {
      * {@code present} ones, which are only shown and never installed, and report back with {@link
      * App#runtimesPlanned} or {@link App#runtimesPlanFailed} (ADR 0080, ADR 0081).
      */
-    record PlanRuntimes(List<RuntimeFolders.Known> runtimes, List<RuntimeFolders.Known> present) implements Action {}
+    record PlanRuntimes(List<RuntimeCatalog.Known> runtimes, List<RuntimeCatalog.Known> present) implements Action {}
 
     /**
      * Start {@code job}, the install of the runtimes the window chose (ADR 0080, ADR 0126), and

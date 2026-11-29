@@ -1,4 +1,4 @@
-package io.github.mfuerstenau.leia.server.runtime;
+package io.github.mfuerstenau.leia.catalog;
 
 import java.nio.file.Path;
 

@@ -9,13 +9,13 @@ import io.github.mfuerstenau.leia.client.platform.DefaultJars;
 import io.github.mfuerstenau.leia.client.platform.Platform;
 import io.github.mfuerstenau.leia.client.platform.RuntimesDirs;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeService;
+import io.github.mfuerstenau.leia.protocol.Backend;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
 import io.github.mfuerstenau.leia.protocol.jars.GetRuntimesParams;
 import io.github.mfuerstenau.leia.protocol.version.VersionParams;
 import io.github.mfuerstenau.leia.protocol.version.VersionResult;
-import io.github.mfuerstenau.leia.server.LeiaBackend;
 import io.github.mfuerstenau.leia.tui.app.Action;
 import io.github.mfuerstenau.leia.tui.app.App;
 import io.github.mfuerstenau.leia.tui.app.Session;
@@ -62,7 +62,7 @@ public final class Tui {
             DefaultJars defaultJars,
             Themes themes,
             @Nullable Theme theme,
-            LeiaBackend backend,
+            Backend backend,
             LeiaLog.Opened log,
             @Nullable RuntimeService runtimes,
             Instant started) {}
@@ -106,7 +106,7 @@ public final class Tui {
             Start start, PrintStream out, PrintStream err, boolean exitAfterFirstFrame, TuiConfig.Builder terminal)
             throws Exception {
         Platform platform = start.platform();
-        LeiaBackend backend = start.backend();
+        Backend backend = start.backend();
         PrintStream log = start.log().stream();
         VersionResult version =
                 backend.call(Methods.VERSION, new VersionParams()).get();

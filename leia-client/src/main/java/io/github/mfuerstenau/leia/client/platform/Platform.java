@@ -1,6 +1,6 @@
 package io.github.mfuerstenau.leia.client.platform;
 
-import io.github.mfuerstenau.leia.server.runtime.RuntimesDir;
+import io.github.mfuerstenau.leia.catalog.RuntimesDir;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.file.FileSystemNotFoundException;

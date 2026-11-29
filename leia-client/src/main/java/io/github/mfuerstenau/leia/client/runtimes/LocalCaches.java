@@ -1,6 +1,6 @@
 package io.github.mfuerstenau.leia.client.runtimes;
 
-import io.github.mfuerstenau.leia.server.runtime.RuntimeFolders;
+import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.DirectoryStream;
@@ -188,7 +188,7 @@ public final class LocalCaches {
      * The first copy of {@code jar}, at {@code mavenPath}, in the caches that has its size and
      * SHA-256. Reads the copies; empty if none matches.
      */
-    public Optional<Local> find(String mavenPath, RuntimeFolders.ListedJar jar) {
+    public Optional<Local> find(String mavenPath, RuntimeCatalog.ListedJar jar) {
         for (Cache cache : caches) {
             for (Path candidate : candidates(cache, mavenPath)) {
                 if (matches(candidate, jar)) {
@@ -200,7 +200,7 @@ public final class LocalCaches {
     }
 
     /** Whether {@code file} is a regular file with {@code jar}'s size and SHA-256. */
-    static boolean matches(Path file, RuntimeFolders.ListedJar jar) {
+    static boolean matches(Path file, RuntimeCatalog.ListedJar jar) {
         try {
             if (!Files.isRegularFile(file) || Files.size(file) != jar.size()) {
                 return false;

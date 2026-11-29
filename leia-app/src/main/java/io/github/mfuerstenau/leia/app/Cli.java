@@ -1,10 +1,10 @@
 package io.github.mfuerstenau.leia.app;
 
+import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
 import io.github.mfuerstenau.leia.client.runtimes.Mirrors;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertSegments;
 import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
-import io.github.mfuerstenau.leia.server.runtime.RuntimeFolders;
 import java.io.Serial;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
@@ -418,8 +418,8 @@ record Cli(
         }
 
         private static String runtime(String value) throws UsageException {
-            List<String> known = RuntimeFolders.KNOWN.stream()
-                    .map(RuntimeFolders.Known::folder)
+            List<String> known = RuntimeCatalog.KNOWN.stream()
+                    .map(RuntimeCatalog.Known::folder)
                     .toList();
             if (!known.contains(value)) {
                 throw new UsageException("invalid value '" + value + "' for --runtime <FOLDER>: possible values are "
@@ -430,8 +430,8 @@ record Cli(
 
         /** A runtime that can write a copy: every one leia knows but Lucene 3's. */
         private static String writer(String value) throws UsageException {
-            List<String> writers = RuntimeFolders.KNOWN.stream()
-                    .map(RuntimeFolders.Known::folder)
+            List<String> writers = RuntimeCatalog.KNOWN.stream()
+                    .map(RuntimeCatalog.Known::folder)
                     .filter(folder -> !folder.equals("lucene3"))
                     .toList();
             if (!writers.contains(value)) {

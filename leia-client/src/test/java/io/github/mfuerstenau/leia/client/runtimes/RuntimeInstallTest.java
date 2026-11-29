@@ -8,7 +8,7 @@ import static io.github.mfuerstenau.leia.client.runtimes.FakeRepository.lucene;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
-import io.github.mfuerstenau.leia.server.runtime.RuntimeFolders;
+import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
@@ -60,10 +60,10 @@ class RuntimeInstallTest {
     void installsEveryRuntimeAndKeepsWhatMatches() throws Exception {
         assertThat(yes()).isZero();
 
-        for (RuntimeFolders.Known known : RuntimeFolders.KNOWN) {
+        for (RuntimeCatalog.Known known : RuntimeCatalog.KNOWN) {
             Path folder = runtimes.resolve(known.folder());
             assertThat(folder.resolve(known.adapterJar())).isRegularFile();
-            for (RuntimeFolders.ListedJar jar : listed(known)) {
+            for (RuntimeCatalog.ListedJar jar : listed(known)) {
                 assertThat(Files.mismatch(
                                 folder.resolve(jar.name()), built(known).resolve(jar.name())))
                         .as(jar.name())
@@ -111,7 +111,7 @@ class RuntimeInstallTest {
 
     @Test
     void listsWhereEachJarComesFrom() throws Exception {
-        RuntimeFolders.ListedJar core = lucene(known("lucene9")).stream()
+        RuntimeCatalog.ListedJar core = lucene(known("lucene9")).stream()
                 .filter(jar -> jar.name().equals("lucene-core-9.12.3.jar"))
                 .findFirst()
                 .orElseThrow();
@@ -137,7 +137,7 @@ class RuntimeInstallTest {
         assertThat(runtimes.resolve("lucene9/lucene-core-9.12.3.jar")).doesNotExist();
         assertNoPart(runtimes.resolve("lucene9"));
         for (String other : List.of("lucene10", "lucene7", "lucene5", "lucene3")) {
-            for (RuntimeFolders.ListedJar jar : listed(known(other))) {
+            for (RuntimeCatalog.ListedJar jar : listed(known(other))) {
                 assertThat(runtimes.resolve(other).resolve(jar.name())).isRegularFile();
             }
         }
@@ -167,10 +167,10 @@ class RuntimeInstallTest {
 
     @Test
     void leiaJarEmbedsAFolderForEveryKnownRuntime() {
-        for (RuntimeFolders.Known known : RuntimeFolders.KNOWN) {
+        for (RuntimeCatalog.Known known : RuntimeCatalog.KNOWN) {
             assertThat(RuntimeInstallTest.class
                             .getClassLoader()
-                            .getResource(RuntimeFolders.EMBEDDED + known.folder() + "/" + known.adapterJar()))
+                            .getResource(RuntimeCatalog.EMBEDDED + known.folder() + "/" + known.adapterJar()))
                     .as(known.folder())
                     .isNotNull();
         }
@@ -178,17 +178,17 @@ class RuntimeInstallTest {
 
     @Test
     void plansWithoutWritingOrDownloading() throws Exception {
-        RuntimeInstall.Plan plan = install().plan(RuntimeFolders.KNOWN);
+        RuntimeInstall.Plan plan = install().plan(RuntimeCatalog.KNOWN);
 
         assertThat(plan.runtimes())
                 .extracting(RuntimeInstall.RuntimePlan::known)
-                .isEqualTo(RuntimeFolders.KNOWN);
-        assertThat(plan.needingDownload()).hasSize(RuntimeFolders.KNOWN.size());
+                .isEqualTo(RuntimeCatalog.KNOWN);
+        assertThat(plan.needingDownload()).hasSize(RuntimeCatalog.KNOWN.size());
         RuntimeInstall.RuntimePlan lucene9 = plan.runtimes().get(1);
         assertThat(lucene9.downloads())
                 .extracting(download -> download.jar().name())
                 .containsExactlyElementsOf(lucene(known("lucene9")).stream()
-                        .map(RuntimeFolders.ListedJar::name)
+                        .map(RuntimeCatalog.ListedJar::name)
                         .toList());
         assertThat(lucene9.ownJars()).containsExactly("leia-lucene9.jar");
         assertThat(plan.runtimes().getFirst().ownJars()).first().isEqualTo("leia-lucene10.jar");
@@ -209,7 +209,7 @@ class RuntimeInstallTest {
         Files.delete(core9);
         Map<String, String> before = snapshot(lucene5);
         RuntimeInstall install = install();
-        RuntimeInstall.Plan plan = install.plan(RuntimeFolders.KNOWN);
+        RuntimeInstall.Plan plan = install.plan(RuntimeCatalog.KNOWN);
         assertThat(plan.needingDownload())
                 .extracting(runtime -> runtime.known().folder())
                 .containsExactly("lucene9", "lucene5");
@@ -219,7 +219,7 @@ class RuntimeInstallTest {
         assertThat(outcome.status()).isZero();
         // Complete runtimes are refreshed without being chosen; lucene5 isn't touched.
         assertThat(outcome.results().keySet())
-                .extracting(RuntimeFolders.Known::folder)
+                .extracting(RuntimeCatalog.Known::folder)
                 .containsExactly("lucene10", "lucene9", "lucene7", "lucene3");
         assertThat(snapshot(lucene5)).isEqualTo(before);
         assertThat(core9).isRegularFile();
@@ -317,7 +317,7 @@ class RuntimeInstallTest {
 
         assertThat(install().refreshOwnJars(listener())).isEmpty();
 
-        for (RuntimeFolders.Known known : List.of(known("lucene10"), known("lucene9"))) {
+        for (RuntimeCatalog.Known known : List.of(known("lucene10"), known("lucene9"))) {
             for (String own :
                     install().plan(List.of(known)).runtimes().getFirst().ownJars()) {
                 assertThat(Files.mismatch(
@@ -364,7 +364,7 @@ class RuntimeInstallTest {
         try {
             assumeFalse(Files.isWritable(lucene9), "a folder that root can still write");
 
-            Map<RuntimeFolders.Known, String> failed = install().refreshOwnJars(listener());
+            Map<RuntimeCatalog.Known, String> failed = install().refreshOwnJars(listener());
 
             assertThat(failed).containsOnlyKeys(known("lucene9"));
             assertThat(failed.get(known("lucene9"))).contains("cannot write " + lucene9.resolve("leia-lucene9.jar"));
@@ -426,7 +426,7 @@ class RuntimeInstallTest {
         assertThat(install().unused())
                 .extracting(RuntimeInstall.Unused::path)
                 .containsExactlyInAnyOrder(older, unlisted);
-        for (RuntimeFolders.ListedJar listed : listed(known("lucene9"))) {
+        for (RuntimeCatalog.ListedJar listed : listed(known("lucene9"))) {
             assertThat(install().unused()).noneMatch(each -> each.path().endsWith(listed.name()));
         }
     }
@@ -602,14 +602,14 @@ class RuntimeInstallTest {
     /** An adapter jar whose list is {@code lines}. */
     private static void writeAdapter(Path adapter, String lines) throws IOException {
         try (var jar = new java.util.jar.JarOutputStream(Files.newOutputStream(adapter))) {
-            jar.putNextEntry(new java.util.jar.JarEntry(RuntimeFolders.LIST));
+            jar.putNextEntry(new java.util.jar.JarEntry(RuntimeCatalog.LIST));
             jar.write(lines.getBytes(StandardCharsets.UTF_8));
             jar.closeEntry();
         }
     }
 
     /** The own jar of {@code known}'s installed folder whose name starts with {@code prefix}. */
-    private Path ownJar(RuntimeFolders.Known known, String prefix) throws IOException {
+    private Path ownJar(RuntimeCatalog.Known known, String prefix) throws IOException {
         try (Stream<Path> files = Files.list(runtimes.resolve(known.folder()))) {
             return files.filter(file -> file.getFileName().toString().startsWith(prefix))
                     .findFirst()
@@ -621,7 +621,7 @@ class RuntimeInstallTest {
     private int yes() {
         return RuntimeDownload.run(
                 install(),
-                RuntimeFolders.KNOWN.stream().map(RuntimeFolders.Known::folder).toList(),
+                RuntimeCatalog.KNOWN.stream().map(RuntimeCatalog.Known::folder).toList(),
                 print(out),
                 print(err));
     }
