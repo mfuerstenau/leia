@@ -208,7 +208,9 @@ to.
 leia --convert /data/products-lucene10 --to lucene10 /data/products
 ```
 
-`W` on the overview does the same, and shows the plan first. What the copy holds and loses:
+`W` on the overview does the same, and shows the plan first. You type the folder as in the open
+prompt, with `Tab` to complete it; it starts as `<index>-<runtime>` beside the index. What the copy
+holds and loses:
 
 - the postings with their positions, offsets and payloads, the norms, the doc values, the points,
   the KNN vectors, the stored fields and the term vectors, as the index has them;

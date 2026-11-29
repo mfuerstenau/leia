@@ -16,12 +16,18 @@ import io.github.mfuerstenau.leia.protocol.convert.GetConvertResult;
 import io.github.mfuerstenau.leia.protocol.convert.PlanConvertResult;
 import io.github.mfuerstenau.leia.protocol.convert.StartConvertParams;
 import io.github.mfuerstenau.leia.tui.TestScreens;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class ConvertWindowTest {
+
+    @TempDir
+    Path tmp;
 
     private static final ConvertTarget LUCENE10 = new ConvertTarget("lucene10", "10.6.0", 10);
     private static final ConvertTarget LUCENE9 = new ConvertTarget("lucene9", "9.12.3", 9);
@@ -140,6 +146,78 @@ class ConvertWindowTest {
 
         assertThat(window.busy()).isFalse();
         assertThat(screen(window)).contains("The folder isn't empty", "Enter write");
+    }
+
+    private static void type(ConvertWindow window, String text) {
+        text.chars().forEach(c -> window.handleKey(key((char) c)));
+    }
+
+    private static StartConvertParams startParams(ConvertWindow.Event event) {
+        assertThat(event).isInstanceOf(ConvertWindow.Start.class);
+        return ((ConvertWindow.Start) event).params();
+    }
+
+    @Test
+    void theFolderIsTypedWithTheKeysOfAShell() {
+        ConvertWindow window = planned();
+
+        // Ctrl+W deletes the last component, Ctrl+U the whole line.
+        window.handleKey(ctrl('w'));
+        assertThat(screen(window)).contains("Into       /data/").doesNotContain("index-lucene10");
+        window.handleKey(ctrl('u'));
+        type(window, "copies/new");
+        window.handleKey(ctrl('a'));
+        type(window, "../");
+
+        assertThat(screen(window)).contains("Into       ../copies/new", "Type the folder");
+        assertThat(startParams(window.handleKey(key(KeyCode.ENTER))).path()).isEqualTo("/copies/new");
+    }
+
+    @Test
+    void aTypedFolderStaysWhenTheRuntimeChanges() {
+        ConvertWindow window = new ConvertWindow("/data/index", Path.of("/home/u"), Path.of("/work"));
+        window.planned(new PlanConvertResult(TARGETS, Optional.empty()));
+        window.handleKey(ctrl('u'));
+        type(window, "~/copy");
+
+        window.handleKey(ctrl('t'));
+        window.planned(new PlanConvertResult(TARGETS, Optional.of(plan(LUCENE9, List.of()))));
+
+        assertThat(screen(window)).contains("Into       ~/copy");
+        assertThat(startParams(window.handleKey(key(KeyCode.ENTER))).path()).isEqualTo("/home/u/copy");
+    }
+
+    @Test
+    void tabListsTheFoldersThatMatchAndEnterChoosesOne() throws IOException {
+        Files.createDirectories(tmp.resolve("copies-a"));
+        Files.createDirectories(tmp.resolve("copies-b"));
+        ConvertWindow window = planned();
+        window.handleKey(ctrl('u'));
+        type(window, tmp + "/co");
+
+        window.handleKey(key(KeyCode.TAB));
+        assertThat(screen(window)).contains("copies-a", "copies-b", "Enter choose");
+        window.handleKey(key(KeyCode.DOWN));
+        // Enter takes the name from the list; it doesn't start the copy.
+        assertThat(window.handleKey(key(KeyCode.ENTER))).isEqualTo(new ConvertWindow.Nothing());
+        type(window, "new");
+
+        assertThat(startParams(window.handleKey(key(KeyCode.ENTER))).path())
+                .isEqualTo(tmp.resolve("copies-b/new").toString());
+    }
+
+    @Test
+    void escClosesTheListBeforeTheWindow() throws IOException {
+        Files.createDirectories(tmp.resolve("copies-a"));
+        Files.createDirectories(tmp.resolve("copies-b"));
+        ConvertWindow window = planned();
+        window.handleKey(ctrl('u'));
+        type(window, tmp + "/co");
+        window.handleKey(key(KeyCode.TAB));
+
+        assertThat(window.handleKey(key(KeyCode.ESCAPE))).isEqualTo(new ConvertWindow.Nothing());
+        assertThat(screen(window)).doesNotContain("copies-b");
+        assertThat(window.handleKey(key(KeyCode.ESCAPE))).isEqualTo(new ConvertWindow.Close());
     }
 
     @Test

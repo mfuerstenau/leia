@@ -1,5 +1,7 @@
 package io.github.mfuerstenau.leia.tui.convert;
 
+import dev.tamboui.layout.Constraint;
+import dev.tamboui.layout.Layout;
 import dev.tamboui.layout.Rect;
 import dev.tamboui.style.Style;
 import dev.tamboui.terminal.Frame;
@@ -20,6 +22,7 @@ import io.github.mfuerstenau.leia.protocol.convert.ConvertTarget;
 import io.github.mfuerstenau.leia.protocol.convert.GetConvertResult;
 import io.github.mfuerstenau.leia.protocol.convert.PlanConvertResult;
 import io.github.mfuerstenau.leia.protocol.convert.StartConvertParams;
+import io.github.mfuerstenau.leia.tui.prompt.CompletionList;
 import io.github.mfuerstenau.leia.tui.prompt.LineInput;
 import io.github.mfuerstenau.leia.tui.prompt.PathCompletion;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
@@ -36,13 +39,20 @@ import org.jspecify.annotations.Nullable;
 /**
  * The window of {@code W} on the overview (ADR 0134): a copy of the open index, written once by a
  * newer runtime into a new folder. It asks the backend for the runtimes that can write one and for
- * the plan of the one chosen, shows what the copy loses, and follows the job. The backend checks the
- * folder; the window only resolves the path.
+ * the plan of the one chosen, shows what the copy loses, and follows the job. The folder is typed
+ * as in the open prompt, with the keys of a shell and Tab's list of the names that match; the
+ * backend checks it, and the window only resolves the path.
  */
 public final class ConvertWindow {
 
     /** The popup is at most this wide, borders included. */
     private static final int MAX_WIDTH = 100;
+
+    /** The label before the folder's input. */
+    private static final String INTO = "Into";
+
+    /** The columns of the label, as {@link Panels#labelLine} pads it. */
+    private static final int LABEL_WIDTH = 11;
 
     /** What a key did to the window. */
     public sealed interface Event {}
@@ -78,6 +88,10 @@ public final class ConvertWindow {
     private final @Nullable Path home;
     private final @Nullable Path cwd;
     private final LineInput input;
+
+    /** The names that Tab found, while more than one matched; or null. */
+    private @Nullable CompletionList list;
+
     private State state = State.LOADING;
     private List<ConvertTarget> targets = List.of();
     private int selected;
@@ -210,6 +224,9 @@ public final class ConvertWindow {
     }
 
     private Event formKey(KeyEvent key) {
+        if (listKey(key)) {
+            return new Nothing();
+        }
         switch (key.code()) {
             case ESCAPE -> {
                 return new Close();
@@ -218,38 +235,77 @@ public final class ConvertWindow {
                 return start();
             }
             case TAB -> {
-                PathCompletion.Completion completion = PathCompletion.complete(input.text(), home);
-                input.set(completion.input());
+                complete();
                 return new Nothing();
             }
             case CHAR -> {
                 if (key.hasCtrl()) {
-                    return ctrlKey(key.codePoint());
+                    Optional<Event> choice = ctrlKey(key.codePoint());
+                    if (choice.isPresent()) {
+                        return choice.get();
+                    }
                 }
             }
             default -> {}
         }
         if (input.handleKey(key, PathCompletion::componentStart) == LineInput.Edit.CHANGED) {
             error = null;
+            if (list != null && !list.narrow(input.text())) {
+                list = null;
+            }
         }
         return new Nothing();
     }
 
-    /** Ctrl+T the next runtime, Ctrl+S the segments, Ctrl+N the norms. */
-    private Event ctrlKey(int c) {
+    /** What a key does while Tab's list is open: returns whether the list took it. */
+    private boolean listKey(KeyEvent key) {
+        CompletionList open = list;
+        if (open == null) {
+            return false;
+        }
+        switch (key.code()) {
+            case UP, DOWN, PAGE_UP, PAGE_DOWN -> open.move(key);
+            case ENTER, TAB -> {
+                input.set(open.chosen());
+                list = null;
+                error = null;
+            }
+            case ESCAPE -> list = null;
+            default -> {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Completes the folder as far as the names agree, and lists them if more than one matched. */
+    private void complete() {
+        PathCompletion.Completion completion = PathCompletion.complete(input.text(), home);
+        list = completion.candidates().size() > 1 ? new CompletionList(completion, home, name -> false) : null;
+        if (!completion.input().equals(input.text())) {
+            error = null;
+        }
+        input.set(completion.input());
+    }
+
+    /**
+     * Ctrl+T the next runtime, Ctrl+S the segments, Ctrl+N the norms; empty for the other Ctrl keys,
+     * which edit the folder.
+     */
+    private Optional<Event> ctrlKey(int c) {
         return switch (c) {
-            case 't' -> nextTarget();
+            case 't' -> Optional.of(nextTarget());
             case 's' -> {
                 segments = segments == ConvertSegments.KEEP ? ConvertSegments.ONE : ConvertSegments.KEEP;
-                yield new Nothing();
+                yield Optional.of(new Nothing());
             }
             case 'n' -> {
                 if (plan != null) {
                     norms = norms() == ConvertNorms.COPY ? ConvertNorms.RECOMPUTE : ConvertNorms.COPY;
                 }
-                yield new Nothing();
+                yield Optional.of(new Nothing());
             }
-            default -> new Nothing();
+            default -> Optional.empty();
         };
     }
 
@@ -295,24 +351,52 @@ public final class ConvertWindow {
         }
         state = State.STARTING;
         error = null;
+        list = null;
         return new Start(new StartConvertParams(
                 path.normalize().toString(), target.runtime(), Optional.of(segments), Optional.of(norms())));
     }
 
-    /** Draws the window, centered in {@code area}. */
+    /**
+     * Draws the window, centered in {@code area}. In the form, the folder's input comes first, with
+     * the cursor and Tab's list under it.
+     */
     public void render(Frame frame, Rect area) {
         int width = Math.clamp((long) area.width() - 4, 0, MAX_WIDTH);
         int innerWidth = Math.max(width - 2, 1);
         List<Line> lines = Panels.wrap(lines(), innerWidth);
-        int height = Math.min(lines.size() + 2, area.height());
+        boolean form = state == State.FORM || state == State.STARTING;
+        int inputRows = form ? 1 : 0;
+        CompletionList open = form ? list : null;
+        int listRows = open == null ? 0 : open.rows(area.height() - 2 - inputRows - lines.size());
+        int height = Math.min(inputRows + listRows + lines.size() + 2, area.height());
         Rect popup = Panels.centered(area, width, height);
         Panels.clear(frame, popup);
         Block block = Panels.box().title(" Write a copy in a newer Lucene ").build();
-        frame.renderWidget(
-                Paragraph.builder().text(Text.from(lines)).block(block).build(), popup);
+        Rect inner = block.inner(popup);
+        frame.renderWidget(block, popup);
+        List<Rect> parts = Layout.vertical()
+                .constraints(Constraint.length(inputRows), Constraint.length(listRows), Constraint.fill())
+                .split(inner);
+        if (form) {
+            renderInput(frame, parts.get(0));
+        }
+        if (open != null) {
+            open.render(frame, parts.get(1));
+        }
+        frame.renderWidget(Paragraph.from(Text.from(lines)), parts.get(2));
     }
 
-    /** What the window shows, before wrapping. */
+    /** The folder's input after its label, with the cursor while it can be edited. */
+    private void renderInput(Frame frame, Rect row) {
+        int columns = Math.max(row.width() - LABEL_WIDTH, 1);
+        LineInput.Visible visible = input.visible(columns);
+        frame.renderWidget(Paragraph.from(Panels.labelLine(INTO, visible.text())), row);
+        if (state == State.FORM && row.width() > LABEL_WIDTH) {
+            frame.setCursorPosition(row.x() + LABEL_WIDTH + visible.cursorColumn(), row.y());
+        }
+    }
+
+    /** What the window shows, before wrapping; in the form, what comes after the folder's input. */
     List<Line> lines() {
         List<Line> lines = new ArrayList<>();
         Palette palette = Palette.current();
@@ -374,7 +458,6 @@ public final class ConvertWindow {
     }
 
     private void form(List<Line> lines, Palette palette) {
-        lines.add(Panels.labelLine("Into", input.text()));
         ConvertTarget target = target();
         String runtime = target == null
                 ? "–"
@@ -413,10 +496,15 @@ public final class ConvertWindow {
         }
         lines.add(Line.empty());
         boolean startable = shown != null && shown.errors().isEmpty();
-        lines.add(hint(
-                state == State.STARTING
-                        ? "Starting…"
-                        : (startable ? "Enter write   " : "") + "Tab complete   Esc cancel"));
+        String keys;
+        if (state == State.STARTING) {
+            keys = "Starting…";
+        } else if (list != null) {
+            keys = "Enter choose   ↑↓ move   Esc close";
+        } else {
+            keys = "Type the folder   " + (startable ? "Enter write   " : "") + "Tab complete   Esc cancel";
+        }
+        lines.add(hint(keys));
     }
 
     private static Line hint(String text) {
