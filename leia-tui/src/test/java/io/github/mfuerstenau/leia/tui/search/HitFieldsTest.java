@@ -4,6 +4,7 @@ import static io.github.mfuerstenau.leia.tui.TestScreens.key;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.tamboui.tui.event.KeyCode;
+import io.github.mfuerstenau.leia.client.query.HitFields;
 import io.github.mfuerstenau.leia.tui.widgets.Form;
 import java.util.Collections;
 import java.util.List;

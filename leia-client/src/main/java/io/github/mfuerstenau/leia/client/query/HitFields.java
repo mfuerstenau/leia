@@ -1,7 +1,7 @@
-package io.github.mfuerstenau.leia.tui.search;
+package io.github.mfuerstenau.leia.client.query;
 
+import io.github.mfuerstenau.leia.client.values.ControlChars;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
-import io.github.mfuerstenau.leia.tui.text.TextFormat;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -71,9 +71,8 @@ public record HitFields(List<String> names, List<Boolean> shown) {
             return Optional.of("none");
         }
         if (count <= 3) {
-            return Optional.of(param().orElse(List.of()).stream()
-                    .map(TextFormat::escapeControl)
-                    .collect(Collectors.joining(" · ")));
+            return Optional.of(
+                    param().orElse(List.of()).stream().map(ControlChars::escape).collect(Collectors.joining(" · ")));
         }
         return Optional.of(count + " of " + names.size());
     }

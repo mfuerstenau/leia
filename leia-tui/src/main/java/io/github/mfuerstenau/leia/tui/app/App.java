@@ -31,6 +31,7 @@ import io.github.mfuerstenau.leia.client.log.LogBuffer;
 import io.github.mfuerstenau.leia.client.platform.DefaultJars;
 import io.github.mfuerstenau.leia.client.platform.RuntimesDirs;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeInstall;
+import io.github.mfuerstenau.leia.client.search.SearchModel;
 import io.github.mfuerstenau.leia.client.terms.TermsModel;
 import io.github.mfuerstenau.leia.client.values.Optionals;
 import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeResult;
@@ -282,7 +283,7 @@ public final class App {
             Screen screen,
             TermsModel.@Nullable Mark terms,
             DocumentsModel.@Nullable Mark documents,
-            Search.@Nullable Mark search,
+            SearchModel.@Nullable Mark search,
             Commits.@Nullable Mark commits) {
 
         Back withoutMarks() {
@@ -1153,21 +1154,21 @@ public final class App {
      * Turns what the search screen needs into an action; a document or value to show, or a filter to
      * browse, switches to the documents screen.
      */
-    private Optional<Action> searchAction(Search.Request request) {
+    private Optional<Action> searchAction(SearchModel.Request request) {
         return switch (request) {
-            case Search.Request.Start start ->
+            case SearchModel.Request.Start start ->
                 Optional.of(new Action.StartSearch(start.searchId(), start.params(), start.cancel()));
-            case Search.Request.Explain explain ->
+            case SearchModel.Request.Explain explain ->
                 Optional.of(new Action.StartExplain(explain.explainId(), explain.params(), explain.cancel()));
-            case Search.Request.Highlight highlight ->
+            case SearchModel.Request.Highlight highlight ->
                 Optional.of(new Action.StartHighlight(highlight.highlightId(), highlight.params(), highlight.cancel()));
-            case Search.Request.StoredScan storedScan ->
+            case SearchModel.Request.StoredScan storedScan ->
                 Optional.of(new Action.StartStoredScan(storedScan.scanId(), storedScan.params(), storedScan.cancel()));
-            case Search.Request.Recall recall ->
+            case SearchModel.Request.Recall recall ->
                 Optional.of(new Action.StartKnnRecall(recall.recallId(), recall.params(), recall.cancel()));
-            case Search.Request.Cancel cancel -> Optional.of(new Action.CancelSearch(cancel.jobs()));
-            case Search.Request.Filter filter -> startFilter(filter.label(), filter.params(), filter.startDoc());
-            case Search.Request.Document document -> {
+            case SearchModel.Request.Cancel cancel -> Optional.of(new Action.CancelSearch(cancel.jobs()));
+            case SearchModel.Request.Filter filter -> startFilter(filter.label(), filter.params(), filter.startDoc());
+            case SearchModel.Request.Document document -> {
                 if (documents == null) {
                     yield Optional.<Action>empty();
                 }
@@ -1177,7 +1178,7 @@ public final class App {
                 jump(Screen.DOCUMENTS);
                 yield loadDocument(document.docId());
             }
-            case Search.Request.View view -> {
+            case SearchModel.Request.View view -> {
                 if (documents == null) {
                     yield Optional.<Action>empty();
                 }
@@ -1191,7 +1192,7 @@ public final class App {
                 documents.forgetUnsentMatches();
                 yield action;
             }
-            case Search.Request.Unsupported unsupported -> notSupported(unsupported.what());
+            case SearchModel.Request.Unsupported unsupported -> notSupported(unsupported.what());
         };
     }
 
@@ -2951,7 +2952,7 @@ public final class App {
         if (commits != null && to.commits() != null) {
             commits.restore(to.commits());
         }
-        Optional<Search.Request.Cancel> searchCancel =
+        Optional<SearchModel.Request.Cancel> searchCancel =
                 search != null && to.search() != null ? search.restore(to.search()) : Optional.empty();
         Optional<Action> document = documents != null && to.documents() != null
                 ? documentsAction(documents.restore(to.documents()).orElse(null))

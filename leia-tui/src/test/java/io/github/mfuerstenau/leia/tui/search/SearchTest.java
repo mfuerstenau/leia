@@ -9,6 +9,9 @@ import dev.tamboui.tui.event.KeyEvent;
 import io.github.mfuerstenau.leia.client.documents.DocumentsModel;
 import io.github.mfuerstenau.leia.client.query.AnalysisSettings;
 import io.github.mfuerstenau.leia.client.query.AnalyzerSettings;
+import io.github.mfuerstenau.leia.client.search.SearchModel;
+import io.github.mfuerstenau.leia.client.search.SearchModel.Mode;
+import io.github.mfuerstenau.leia.client.search.SearchModel.Request;
 import io.github.mfuerstenau.leia.client.values.Optionals;
 import io.github.mfuerstenau.leia.protocol.analysis.Analyzer;
 import io.github.mfuerstenau.leia.protocol.analysis.AutoStopWords;
@@ -79,8 +82,6 @@ import io.github.mfuerstenau.leia.protocol.search.TermQuery;
 import io.github.mfuerstenau.leia.protocol.search.TotalHitsRelation;
 import io.github.mfuerstenau.leia.protocol.search.ValueHighlight;
 import io.github.mfuerstenau.leia.tui.TestScreens;
-import io.github.mfuerstenau.leia.tui.search.Search.Mode;
-import io.github.mfuerstenau.leia.tui.search.Search.Request;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -1126,7 +1127,7 @@ class SearchTest {
     void restoreShowsTheMarkedSearchAndCancelsTheNewOne() {
         Search search = searched(3, 3);
         search.step(true);
-        Search.Mark mark = search.mark();
+        SearchModel.Mark mark = search.mark();
 
         // A More-Like-This search replaces it and runs.
         start(search, search.moreLikeThis(1).orElseThrow(), 7);
@@ -1147,7 +1148,7 @@ class SearchTest {
         press(search, '/');
         typed(search, "red");
         start(search, press(search, KeyCode.ENTER).orElseThrow(), 1);
-        Search.Mark mark = search.mark();
+        SearchModel.Mark mark = search.mark();
         // The next search stops the first one.
         start(search, search.moreLikeThis(1).orElseThrow(), 2);
 
@@ -1159,7 +1160,7 @@ class SearchTest {
     @Test
     void restoreOfTheShownSearchChangesNothing() {
         Search search = searched(3, 3);
-        Search.Mark mark = search.mark();
+        SearchModel.Mark mark = search.mark();
         search.step(true);
 
         assertThat(search.restore(mark)).isEmpty();

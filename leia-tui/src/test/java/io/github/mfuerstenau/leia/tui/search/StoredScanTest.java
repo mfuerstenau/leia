@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.tamboui.text.Line;
 import dev.tamboui.text.Span;
+import io.github.mfuerstenau.leia.client.search.StoredScan;
 import io.github.mfuerstenau.leia.protocol.search.GetStoredScanResult;
 import io.github.mfuerstenau.leia.protocol.search.MatchSpan;
 import io.github.mfuerstenau.leia.protocol.search.Snippet;
@@ -66,7 +67,8 @@ class StoredScanTest {
         assertThat(scan.fromHit()).isEqualTo(2);
         assertThat(scan.job()).isEmpty();
         assertThat(scan.matchedValues()).isEqualTo(3);
-        assertThat(scan.detailLines().stream().map(Line::rawContent)).contains("  doc 7 · odd[0]");
+        assertThat(StoredScanPanel.detailLines(scan).stream().map(Line::rawContent))
+                .contains("  doc 7 · odd[0]");
     }
 
     @Test
@@ -79,7 +81,7 @@ class StoredScanTest {
 
         assertThat(scan.job()).isEmpty();
         assertThat(scan.hits()).hasSize(1);
-        assertThat(scan.title(100)).contains("so far · stopped");
+        assertThat(StoredScanPanel.title(scan, 100)).contains("so far · stopped");
         // A late poll changes nothing.
         scan.progress(poll(List.of(hit(2, "a")), null));
         assertThat(scan.hits()).hasSize(1);
@@ -108,7 +110,7 @@ class StoredScanTest {
         assertThat("ä ".getBytes(StandardCharsets.UTF_8)).hasSize(3);
         StoredScanHit hit = hit(1, "a", "ä red\tred", 0, 100, new int[] {3, 6}, new int[] {7, 10}, new int[] {40, 43});
 
-        List<Map.Entry<String, Boolean>> parts = StoredScan.snippetLine(hit).spans().stream()
+        List<Map.Entry<String, Boolean>> parts = StoredScanPanel.snippetLine(hit).spans().stream()
                 .map((Span span) -> Map.entry(
                         span.content(), span.style().equals(Palette.current().match())))
                 .toList();
@@ -126,6 +128,6 @@ class StoredScanTest {
     void aSnippetFromInsideTheValueStartsWithAnEllipsis() {
         StoredScanHit hit = hit(1, "a", "xx red", 10, 16, new int[] {13, 16});
 
-        assertThat(StoredScan.snippetLine(hit).rawContent()).isEqualTo("…xx red");
+        assertThat(StoredScanPanel.snippetLine(hit).rawContent()).isEqualTo("…xx red");
     }
 }

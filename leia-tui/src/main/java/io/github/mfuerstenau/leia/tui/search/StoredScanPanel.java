@@ -9,13 +9,11 @@ import dev.tamboui.layout.Rect;
 import dev.tamboui.terminal.Frame;
 import dev.tamboui.text.Line;
 import dev.tamboui.text.Span;
-import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.widgets.table.Cell;
 import dev.tamboui.widgets.table.Row;
 import dev.tamboui.widgets.table.Table;
 import dev.tamboui.widgets.table.TableState;
-import io.github.mfuerstenau.leia.client.values.Optionals;
-import io.github.mfuerstenau.leia.protocol.search.GetStoredScanResult;
+import io.github.mfuerstenau.leia.client.search.StoredScan;
 import io.github.mfuerstenau.leia.protocol.search.MatchSpan;
 import io.github.mfuerstenau.leia.protocol.search.Snippet;
 import io.github.mfuerstenau.leia.protocol.search.StartStoredScanParams;
@@ -29,184 +27,25 @@ import io.github.mfuerstenau.leia.tui.widgets.Panels;
 import io.github.mfuerstenau.leia.tui.widgets.Selection;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
-import java.util.OptionalInt;
-import java.util.OptionalLong;
 import java.util.stream.Collectors;
-import org.jspecify.annotations.Nullable;
 
 /**
- * The regex scan of the search screen (ADR 0027): a Java regular expression over the stored values
- * of every document, run as a backend job. Its hits are values, not documents: each shows a snippet
- * around its first match, with the matches highlighted. They arrive while the scan runs, so the list
- * grows until it is done or stopped.
+ * How the search screen draws a regex scan (ADR 0027): its hits, each a value with a snippet around
+ * its first match, and the details of the selected one. The scan itself is leia-client's {@link
+ * StoredScan} (ADR 0136).
  */
-public final class StoredScan {
+public final class StoredScanPanel {
 
     /** Marks a deleted document in the hit list. */
     private static final String DELETED_MARK = "✗";
 
-    private final StartStoredScanParams params;
+    private StoredScanPanel() {}
 
-    /** Empty until the backend has started the job. */
-    private @Nullable Long jobId;
-
-    /** Whether the job runs: until its outcome, a failure or a cancel. */
-    private boolean running = true;
-
-    private long scannedDocs;
-    private long matchedValues;
-    private final List<StoredScanHit> hits = new ArrayList<>();
-    private @Nullable StoredScanResult result;
-
-    /** Why the scan could not start, failed, or was stopped; or null. */
-    private @Nullable String error;
-
-    private int selected = -1;
-    private final TableState table = new TableState();
-
-    /** A scan with these params, about to start. */
-    public StoredScan(StartStoredScanParams params) {
-        this.params = params;
-    }
-
-    public StartStoredScanParams params() {
-        return params;
-    }
-
-    public void started(long jobId) {
-        this.jobId = jobId;
-    }
-
-    /** The job to poll, while it runs. */
-    public OptionalLong job() {
-        return running ? Optionals.optionalLong(jobId) : OptionalLong.empty();
-    }
-
-    /** The job, started or not, while it runs: to cancel. */
-    public boolean running() {
-        return running;
-    }
-
-    /** The first hit the next poll asks for: the hits that are in. */
-    public int fromHit() {
-        return hits.size();
-    }
-
-    /** How many values matched so far, or in all. */
-    long matchedValues() {
-        return matchedValues;
-    }
-
-    /** The hits that are in. */
-    List<StoredScanHit> hits() {
-        return hits;
-    }
-
-    /** Adds the hits that came in, and takes the outcome once it is there. */
-    public void progress(GetStoredScanResult poll) {
-        if (!running) {
-            return;
-        }
-        scannedDocs = poll.scannedDocs();
-        matchedValues = poll.matchedValues();
-        hits.addAll(poll.hits());
-        if (selected < 0 && !hits.isEmpty()) {
-            selected = 0;
-        }
-        poll.result().ifPresent(outcome -> {
-            matchedValues = outcome.matchedValues();
-            result = outcome;
-            running = false;
-        });
-    }
-
-    /** Shows why the scan could not start or failed; the hits that are in stay. */
-    public void failed(String error) {
-        running = false;
-        this.error = error;
-    }
-
-    /** Marks a running scan as stopped; the hits that are in stay. */
-    public void cancelled() {
-        if (running) {
-            failed("Stopped.");
-        }
-    }
-
-    public Optional<StoredScanHit> selected() {
-        if (hits.isEmpty() || selected < 0) {
-            return Optional.empty();
-        }
-        return Optional.of(hits.get(Math.min(selected, hits.size() - 1)));
-    }
-
-    /** The selected row, for the tests. */
-    int selectedRow() {
-        return selected;
-    }
-
-    /** Moves the selection with a navigation key; false for any other key. */
-    public boolean moveSelection(KeyEvent key) {
-        OptionalInt row = Selection.moved(Math.max(selected, 0), hits.size(), key);
-        if (row.isEmpty()) {
-            return false;
-        }
-        selected = row.getAsInt();
-        return true;
-    }
-
-    /**
-     * Selects the previous or next hit in another document, for {@code [}/{@code ]} on the documents
-     * screen, and returns its document id.
-     */
-    public OptionalInt step(boolean forward) {
-        if (hits.isEmpty() || selected < 0) {
-            return OptionalInt.empty();
-        }
-        int current = Math.min(selected, hits.size() - 1);
-        int docId = hits.get(current).docId();
-        int row = forward ? nextDocument(current, docId) : previousDocument(current, docId);
-        if (row < 0) {
-            return OptionalInt.empty();
-        }
-        selected = row;
-        return OptionalInt.of(hits.get(row).docId());
-    }
-
-    /** The row of the first hit after {@code current} of another document than {@code docId}; -1 if none. */
-    private int nextDocument(int current, int docId) {
-        for (int i = current + 1; i < hits.size(); i++) {
-            if (hits.get(i).docId() != docId) {
-                return i;
-            }
-        }
-        return -1;
-    }
-
-    /** The row of the first hit of the document before {@code current}'s {@code docId}; -1 if none. */
-    private int previousDocument(int current, int docId) {
-        int before = -1;
-        for (int i = current - 1; i >= 0 && before < 0; i--) {
-            if (hits.get(i).docId() != docId) {
-                before = i;
-            }
-        }
-        if (before < 0) {
-            return -1;
-        }
-        // The first hit of that document.
-        int other = hits.get(before).docId();
-        int row = before;
-        while (row > 0 && hits.get(row - 1).docId() == other) {
-            row--;
-        }
-        return row;
-    }
-
-    public void render(Frame frame, Rect area, boolean focused, int maxDoc) {
-        String title = title(maxDoc);
-        if (hits.isEmpty()) {
+    public static void render(Frame frame, Rect area, boolean focused, int maxDoc, StoredScan scan, TableState table) {
+        StoredScanResult result = scan.result();
+        String error = scan.error();
+        String title = title(scan, maxDoc);
+        if (scan.hits().isEmpty()) {
             Line line;
             if (error != null) {
                 line = Line.styled(error, Palette.current().error());
@@ -218,9 +57,10 @@ public final class StoredScan {
             frame.renderWidget(Panels.wrapped(List.of(line), panel(title, focused), area), area);
             return;
         }
-        int rankWidth = Integer.toString(hits.size()).length();
-        int docWidth = Selection.numberWidth(hits.stream().mapToLong(StoredScanHit::docId));
-        List<String> fields = hits.stream().map(StoredScan::fieldText).toList();
+        int rankWidth = Integer.toString(scan.hits().size()).length();
+        int docWidth = Selection.numberWidth(scan.hits().stream().mapToLong(StoredScanHit::docId));
+        List<String> fields =
+                scan.hits().stream().map(StoredScanPanel::fieldText).toList();
         int fieldWidth = Math.clamp(
                 fields.stream()
                         .mapToInt(field -> field.codePointCount(0, field.length()))
@@ -228,10 +68,10 @@ public final class StoredScan {
                         .orElse(0),
                 5,
                 32);
-        int matchesWidth = Selection.numberWidth(hits.stream().mapToLong(StoredScanHit::matchCount));
+        int matchesWidth = Selection.numberWidth(scan.hits().stream().mapToLong(StoredScanHit::matchCount));
         List<Row> rows = new ArrayList<>();
-        for (int i = 0; i < hits.size(); i++) {
-            StoredScanHit hit = hits.get(i);
+        for (int i = 0; i < scan.hits().size(); i++) {
+            StoredScanHit hit = scan.hits().get(i);
             String doc = Integer.toString(hit.docId());
             rows.add(Row.from(
                     right(Integer.toString(i + 1), rankWidth),
@@ -244,7 +84,7 @@ public final class StoredScan {
                     right(Integer.toString(hit.matchCount()), matchesWidth),
                     Cell.from(snippetLine(hit))));
         }
-        table.select(Math.clamp(selected, 0, hits.size() - 1));
+        table.select(Math.clamp(scan.selectedRow(), 0, scan.hits().size() - 1));
         Table widget = Table.builder()
                 .rows(rows)
                 .header(Row.from(
@@ -269,14 +109,15 @@ public final class StoredScan {
         frame.renderStatefulWidget(widget, area, table);
     }
 
-    String title(int maxDoc) {
-        String values = TextFormat.count(matchedValues, "value");
+    static String title(StoredScan scan, int maxDoc) {
+        StoredScanResult result = scan.result();
+        String values = TextFormat.count(scan.matchedValues(), "value");
         String title;
         if (result != null) {
             title = " " + values + " in " + TextFormat.count(result.matchedDocs(), "doc") + " in " + result.tookMillis()
                     + " ms ";
-        } else if (running) {
-            long percent = maxDoc > 0 ? scannedDocs * 100 / maxDoc : 0;
+        } else if (scan.running()) {
+            long percent = maxDoc > 0 ? scan.scannedDocs() * 100 / maxDoc : 0;
             title = " " + values + " · scanning… " + percent + "% of " + maxDoc + " docs ";
         } else {
             title = " " + values + " so far · stopped ";
@@ -291,21 +132,25 @@ public final class StoredScan {
     }
 
     /** The selected hit, the pattern and the settings, and the outcome. */
-    public List<Line> detailLines() {
+    public static List<Line> detailLines(StoredScan scan) {
+        StoredScanResult result = scan.result();
+        String error = scan.error();
         List<Line> lines = new ArrayList<>();
-        selected().ifPresent(hit -> {
+        scan.selected().ifPresent(hit -> {
             lines.add(Line.from("Doc " + hit.docId() + " · " + fieldText(hit) + " · " + TextFormat.size(hit.length())
                     + " · " + (hit.matchCount() == 1 ? "1 match" : hit.matchCount() + " matches")
                     + (hit.deleted() ? " · deleted" : "")));
             lines.add(Line.styled("⏎ opens the document · v views the value with its matches", Form.muted()));
             lines.add(Line.empty());
         });
-        lines.add(Line.from("Pattern    /" + TextFormat.escapeControl(params.pattern()) + "/"
-                + (params.caseInsensitive() ? "i" : "")));
-        params.fields()
+        lines.add(Line.from(
+                "Pattern    /" + TextFormat.escapeControl(scan.params().pattern()) + "/"
+                        + (scan.params().caseInsensitive() ? "i" : "")));
+        scan.params()
+                .fields()
                 .ifPresent(fields -> lines.add(Line.from("Fields     "
                         + fields.stream().map(TextFormat::escapeControl).collect(Collectors.joining(" · ")))));
-        if (params.includeDeleted()) {
+        if (scan.params().includeDeleted()) {
             lines.add(Line.from("Deleted    scanned too"));
         }
         if (result != null) {
@@ -317,7 +162,7 @@ public final class StoredScan {
                                 + " values are listed; the counts are of all of them.",
                         Form.muted()));
             }
-            lines.addAll(timedOutLines());
+            lines.addAll(timedOutLines(scan));
         }
         if (error != null) {
             lines.add(Line.styled(error, Palette.current().error()));
@@ -326,7 +171,8 @@ public final class StoredScan {
     }
 
     /** The values that took too long to match, if any. */
-    private List<Line> timedOutLines() {
+    private static List<Line> timedOutLines(StoredScan scan) {
+        StoredScanResult result = scan.result();
         if (result == null || result.timedOutValues() == 0) {
             return List.of();
         }

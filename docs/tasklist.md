@@ -65,7 +65,7 @@ Goal: the modules are layered and checked by the build, and the frontends talk t
 - [ ] Stage 2.3: a model per screen in `…client.<screen>` that holds the state and decides the requests, the TUI screen keeping drawing and keys:
   - [x] terms: `…client.terms.TermsModel`, with `PointTree` and `KnnGraphTree`; the TUI's `Terms` keeps the keys, the held keys' replay, the seek prompt, the legends and the scroll
   - [x] documents: `…client.documents.DocumentsModel`, with `DocFilter`, `Reconstruction` and `NumberFormat`; the TUI's `Documents` keeps the viewer, the prompts, the seek line, the focus, the scroll and the drawing
-  - [ ] search
+  - [x] search: `…client.search.SearchModel`, with `StoredScan`, `KnnRecall` and `HitFields` (in `…client.query`); the TUI's `Search` keeps the popups, the line editors (their text is the model's), the keys and the drawing, with `StoredScanPanel` and `KnnRecallPanel`
   - [ ] analysis
   - [ ] the rest
 - [ ] Stage 2.4: `ScreensOnlyTest` refuses `…protocol.*Params` built in `leia-tui` outside the `Session` adapter
