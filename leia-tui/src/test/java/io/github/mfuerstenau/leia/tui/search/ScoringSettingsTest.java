@@ -5,6 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
+import io.github.mfuerstenau.leia.client.query.ScoringSettings;
+import io.github.mfuerstenau.leia.client.query.ScoringSettings.SimilarityKind;
+import io.github.mfuerstenau.leia.client.query.ScoringSettings.Target;
 import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
@@ -20,8 +23,6 @@ import io.github.mfuerstenau.leia.protocol.search.SortMissing;
 import io.github.mfuerstenau.leia.protocol.search.SortSelector;
 import io.github.mfuerstenau.leia.protocol.search.SortType;
 import io.github.mfuerstenau.leia.tui.search.ScoringForm.Row;
-import io.github.mfuerstenau.leia.tui.search.ScoringSettings.SimilarityKind;
-import io.github.mfuerstenau.leia.tui.search.ScoringSettings.Target;
 import io.github.mfuerstenau.leia.tui.widgets.Form;
 import java.util.Arrays;
 import java.util.List;
@@ -96,11 +97,11 @@ class ScoringSettingsTest {
         ScoringForm form = new ScoringForm(settings());
         // k1: 1.20 + 0.05, then typed as 0.9; b: typed 150 stays within 1.00.
         press(form, k(KeyCode.DOWN), k(KeyCode.RIGHT));
-        assertThat(form.draft().k1).isEqualTo(125);
+        assertThat(form.draft().k1()).isEqualTo(125);
         press(form, key('9'), key('0'));
-        assertThat(form.draft().k1).isEqualTo(90);
+        assertThat(form.draft().k1()).isEqualTo(90);
         press(form, k(KeyCode.DOWN), k(KeyCode.BACKSPACE), k(KeyCode.BACKSPACE), key('1'), key('5'), key('0'));
-        assertThat(form.draft().b).isEqualTo(0);
+        assertThat(form.draft().b()).isEqualTo(0);
         press(form, key('4'));
         ScoringSettings settings = applied(form);
         assertThat(settings.similarity().bm25()).hasValue(new Bm25Similarity(0.9f, 0.04f));
@@ -116,7 +117,7 @@ class ScoringSettingsTest {
         press(form, key(' '));
         assertThat(form.draft().similarity().booleanSimilarity()).hasValue(new BooleanSimilarity());
         press(form, key(' '));
-        assertThat(form.draft().kind).isEqualTo(SimilarityKind.BM25);
+        assertThat(form.draft().kind()).isEqualTo(SimilarityKind.BM25);
         press(form, k(KeyCode.LEFT));
         assertThat(applied(form).similarityText()).hasValue("boolean");
     }
@@ -183,10 +184,10 @@ class ScoringSettingsTest {
         press(form, k(KeyCode.END), k(KeyCode.RIGHT));
         // Then by: tags.
         press(form, k(KeyCode.END), k(KeyCode.RIGHT), k(KeyCode.RIGHT));
-        assertThat(form.draft().levels[1]).isNotNull();
+        assertThat(form.draft().levels()[1]).isNotNull();
         // Sort by: back to score.
         press(form, k(KeyCode.HOME), k(KeyCode.DOWN), k(KeyCode.DOWN), k(KeyCode.DOWN), k(KeyCode.LEFT));
-        assertThat(Arrays.asList(form.draft().levels)).containsOnlyNulls();
+        assertThat(Arrays.asList(form.draft().levels())).containsOnlyNulls();
         assertThat(applied(form).sortKeys()).isEmpty();
     }
 
@@ -197,8 +198,8 @@ class ScoringSettingsTest {
                 .containsExactly(new Row.SimilarityRow(), new Row.K1(), new Row.B(), new Row.TargetRow(0));
         // The score, the document id, and back to nothing.
         press(form, k(KeyCode.END), k(KeyCode.RIGHT), k(KeyCode.RIGHT));
-        assertThat(form.draft().levels[0].target()).isEqualTo(new Target.Doc());
+        assertThat(form.draft().levels()[0].target()).isEqualTo(new Target.Doc());
         press(form, k(KeyCode.LEFT), k(KeyCode.LEFT));
-        assertThat(form.draft().levels[0]).isNull();
+        assertThat(form.draft().levels()[0]).isNull();
     }
 }

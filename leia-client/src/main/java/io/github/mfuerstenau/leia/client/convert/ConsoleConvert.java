@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.client.convert;
 
+import io.github.mfuerstenau.leia.client.errors.Errors;
 import io.github.mfuerstenau.leia.protocol.Backend;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
@@ -181,7 +182,8 @@ public final class ConsoleConvert {
         try {
             return call.get(CALL_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
         } catch (ExecutionException e) {
-            if (e.getCause() instanceof RpcException rpc) {
+            RpcException rpc = Errors.expected(e);
+            if (rpc != null) {
                 throw rpc;
             }
             throw new RpcException(ErrorCode.INTERNAL_ERROR, "Internal error: " + e.getCause(), e.getCause());

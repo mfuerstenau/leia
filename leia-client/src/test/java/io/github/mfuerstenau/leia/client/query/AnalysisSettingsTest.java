@@ -1,12 +1,12 @@
-package io.github.mfuerstenau.leia.tui.analysis;
+package io.github.mfuerstenau.leia.client.query;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.mfuerstenau.leia.client.query.AnalyzerSettings.Kind;
 import io.github.mfuerstenau.leia.protocol.analysis.Analyzer;
 import io.github.mfuerstenau.leia.protocol.analysis.AutoStopWords;
 import io.github.mfuerstenau.leia.protocol.analysis.FieldAnalyzer;
 import io.github.mfuerstenau.leia.protocol.analysis.FieldStopWords;
-import io.github.mfuerstenau.leia.tui.analysis.AnalyzerSettings.Kind;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -26,9 +26,9 @@ class AnalysisSettingsTest {
     @Test
     void mapsTheFieldsAndTheStopWords() {
         AnalyzerSettings english = new AnalyzerSettings();
-        english.kind = Kind.PRESET;
+        english.setKind(Kind.PRESET);
         AnalyzerSettings custom = new AnalyzerSettings();
-        custom.kind = Kind.CUSTOM;
+        custom.setKind(Kind.CUSTOM);
         var found = new AutoStopWords(
                 5,
                 List.of(

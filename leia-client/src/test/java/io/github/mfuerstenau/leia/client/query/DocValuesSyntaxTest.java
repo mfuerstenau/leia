@@ -1,13 +1,13 @@
-package io.github.mfuerstenau.leia.tui.search;
+package io.github.mfuerstenau.leia.client.query;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.mfuerstenau.leia.client.query.DocValuesSyntax.Parsed;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.search.DocValuesNumber;
 import io.github.mfuerstenau.leia.protocol.search.DocValuesQuery;
 import io.github.mfuerstenau.leia.protocol.search.DocValuesRange;
-import io.github.mfuerstenau.leia.tui.search.DocValuesSyntax.Parsed;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;

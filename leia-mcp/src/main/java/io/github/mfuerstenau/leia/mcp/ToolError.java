@@ -1,9 +1,8 @@
 package io.github.mfuerstenau.leia.mcp;
 
+import io.github.mfuerstenau.leia.client.errors.Errors;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.RpcException;
-import java.util.concurrent.CompletionException;
-import java.util.concurrent.ExecutionException;
 
 /** Turns the failures of the backend and of bad arguments into a {@link ToolException} (ADR 0100 §3). */
 public final class ToolError {
@@ -29,14 +28,11 @@ public final class ToolError {
      * @throws IllegalStateException for anything else, which becomes a JSON-RPC error
      */
     public static ToolException of(Throwable failure) {
-        Throwable cause = failure;
-        while ((cause instanceof ExecutionException || cause instanceof CompletionException)
-                && cause.getCause() != null) {
-            cause = cause.getCause();
-        }
-        if (cause instanceof RpcException rpc) {
+        RpcException rpc = Errors.expected(failure);
+        if (rpc != null) {
             return of(rpc);
         }
+        Throwable cause = Errors.cause(failure);
         throw new IllegalStateException("Unexpected failure: " + cause, cause);
     }
 

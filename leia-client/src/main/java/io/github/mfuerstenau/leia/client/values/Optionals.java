@@ -1,4 +1,4 @@
-package io.github.mfuerstenau.leia.tui;
+package io.github.mfuerstenau.leia.client.values;
 
 import java.util.OptionalInt;
 import java.util.OptionalLong;

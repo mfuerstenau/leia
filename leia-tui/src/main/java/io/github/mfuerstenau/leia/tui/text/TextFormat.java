@@ -2,6 +2,7 @@ package io.github.mfuerstenau.leia.tui.text;
 
 import dev.tamboui.text.CharWidth;
 import dev.tamboui.text.Span;
+import io.github.mfuerstenau.leia.client.values.ControlChars;
 import io.github.mfuerstenau.leia.client.values.Units;
 import io.github.mfuerstenau.leia.protocol.search.MatchSpan;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
@@ -32,20 +33,7 @@ public final class TextFormat {
 
     /** {@code text} with control characters, line breaks included, escaped as Rust's {@code escape_default} does. */
     public static String escapeControl(String text) {
-        StringBuilder escaped = new StringBuilder(text.length());
-        text.codePoints().forEach(c -> {
-            if (!Character.isISOControl(c)) {
-                escaped.appendCodePoint(c);
-                return;
-            }
-            switch (c) {
-                case '\t' -> escaped.append("\\t");
-                case '\r' -> escaped.append("\\r");
-                case '\n' -> escaped.append("\\n");
-                default -> escaped.append("\\u{").append(Integer.toHexString(c)).append('}');
-            }
-        });
-        return escaped.toString();
+        return ControlChars.escape(text);
     }
 
     /** A byte string from the backend (ADR 0006): its text escaped, or {@code 0x} and the hex if {@code binary}. */

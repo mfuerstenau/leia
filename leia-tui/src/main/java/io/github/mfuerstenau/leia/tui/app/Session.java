@@ -5,11 +5,15 @@ import dev.tamboui.tui.TuiRunner;
 import dev.tamboui.tui.event.Event;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.TickEvent;
+import io.github.mfuerstenau.leia.client.errors.Errors;
 import io.github.mfuerstenau.leia.client.export.DocumentExporter;
 import io.github.mfuerstenau.leia.client.export.ExportJob;
+import io.github.mfuerstenau.leia.client.jobs.JobPoller;
+import io.github.mfuerstenau.leia.client.jobs.PollCadence;
 import io.github.mfuerstenau.leia.client.runtimes.InstallJob;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeInstall;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeService;
+import io.github.mfuerstenau.leia.client.values.Optionals;
 import io.github.mfuerstenau.leia.protocol.Backend;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
@@ -49,19 +53,14 @@ import io.github.mfuerstenau.leia.protocol.terms.GetPositionsParams;
 import io.github.mfuerstenau.leia.protocol.terms.GetPostingsParams;
 import io.github.mfuerstenau.leia.protocol.terms.GetTermsParams;
 import io.github.mfuerstenau.leia.protocol.terms.StartFieldTermScanParams;
-import io.github.mfuerstenau.leia.tui.Optionals;
 import io.github.mfuerstenau.leia.tui.Osc52;
 import io.github.mfuerstenau.leia.tui.documents.Documents;
 import io.github.mfuerstenau.leia.tui.terms.Terms;
 import java.io.IOException;
-import java.time.Duration;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
-import java.util.Set;
-import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -90,14 +89,6 @@ public final class Session {
     /** Something to do with the app on the UI thread, and the action that follows, if any. */
     public record Reply(Function<App, Optional<Action>> apply) implements Event {}
 
-    /**
-     * How many polls of a new job come at {@link #FIRST_POLL_INTERVAL}, before the 100 ms tick: most
-     * searches take a few milliseconds (Rust's {@code FIRST_POLLS}).
-     */
-    private static final int FIRST_POLLS = 10;
-
-    private static final Duration FIRST_POLL_INTERVAL = Duration.ofMillis(10);
-
     /** A first poll of the jobs, from the timer; one of an older round is ignored. */
     private record FirstPoll(long round) implements Event {}
 
@@ -108,13 +99,11 @@ public final class Session {
         return thread;
     });
 
-    /** The jobs polled after the last event, to see a new one: on the UI thread. */
-    private List<Poll> polled = List.of();
-
-    /** The round of first polls, new with each change of the jobs, and how many are left of it. */
-    private long round;
-
-    private int firstPolls;
+    /**
+     * The rounds of first polls, new with each change of the jobs, and the polls whose call hasn't
+     * come back yet, so that a slow one isn't sent again: on the UI thread (ADR 0136).
+     */
+    private final JobPoller<Poll> poller = new JobPoller<>();
 
     private final App ui;
     private final Backend backend;
@@ -138,9 +127,6 @@ public final class Session {
 
     /** What made leia quit, if not the user: set on the UI thread. */
     private @Nullable Throwable failure;
-
-    /** The polls whose call hasn't come back yet, so that a slow one isn't sent again: on the UI thread. */
-    private final Set<Poll> polling = new HashSet<>();
 
     public Session(App app, Backend backend) {
         this(app, backend, null);
@@ -183,8 +169,7 @@ public final class Session {
     /** Handles an event on the UI thread; returns whether to redraw. */
     public boolean handle(Event event, TuiRunner runner) {
         if (event instanceof FirstPoll first) {
-            if (first.round() == round && firstPolls > 0) {
-                firstPolls--;
+            if (poller.firstPollDue(first.round())) {
                 poll(runner);
                 scheduleFirstPoll(runner);
             }
@@ -197,7 +182,7 @@ public final class Session {
 
     /**
      * Polls a job that has just started, or a set of jobs that changed, every 10 ms for the first
-     * {@link #FIRST_POLLS} polls, as the Rust TUI did; the tick polls every 100 ms after that (ADR
+     * {@link PollCadence#FIRST_POLLS} polls, as the Rust TUI did; the tick polls every 100 ms after that (ADR
      * 0034 §10). A regex scan's next hit and a check's next output line don't count as a change.
      */
     private void startFirstPolls(TuiRunner runner) {
@@ -210,19 +195,15 @@ public final class Session {
                         default -> poll;
                     });
         }
-        if (polls.equals(polled)) {
-            return;
+        if (poller.watch(polls)) {
+            scheduleFirstPoll(runner);
         }
-        polled = polls;
-        round++;
-        firstPolls = polls.isEmpty() ? 0 : FIRST_POLLS;
-        scheduleFirstPoll(runner);
     }
 
     private void scheduleFirstPoll(TuiRunner runner) {
-        if (firstPolls > 0) {
-            FirstPoll next = new FirstPoll(round);
-            timer.schedule(() -> runner.dispatch(next), FIRST_POLL_INTERVAL.toMillis(), TimeUnit.MILLISECONDS);
+        if (poller.firstPollsLeft()) {
+            FirstPoll next = new FirstPoll(poller.round());
+            timer.schedule(() -> runner.dispatch(next), PollCadence.FIRST_INTERVAL.toMillis(), TimeUnit.MILLISECONDS);
         }
     }
 
@@ -549,7 +530,7 @@ public final class Session {
                             return Optional.empty();
                         });
                     } else if (rpc != null) {
-                        String message = describe(rpc);
+                        String message = Errors.describe(rpc);
                         reply(runner, app -> {
                             app.componentsFailed(message);
                             return Optional.empty();
@@ -581,7 +562,7 @@ public final class Session {
             }
             RpcException rpc = rpcException(error, runner);
             if (rpc != null) {
-                String message = describe(rpc);
+                String message = Errors.describe(rpc);
                 reply(runner, app -> {
                     app.documentFailed(load.docId(), message);
                     return Optional.empty();
@@ -600,7 +581,7 @@ public final class Session {
             }
             RpcException rpc = rpcException(error, runner);
             if (rpc != null) {
-                String message = describe(rpc);
+                String message = Errors.describe(rpc);
                 reply(runner, app -> {
                     app.addJarsFailed(message);
                     return Optional.empty();
@@ -630,8 +611,7 @@ public final class Session {
                 });
                 return;
             }
-            Throwable cause =
-                    error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
+            Throwable cause = Errors.cause(error);
             LOG.log(Level.WARNING, "Cannot plan the runtimes' download", cause);
             String message = cause.getMessage() != null ? cause.getMessage() : cause.toString();
             reply(runner, app -> {
@@ -691,7 +671,7 @@ public final class Session {
             }
             RpcException rpc = rpcException(error, runner);
             if (rpc != null) {
-                String message = describe(rpc);
+                String message = Errors.describe(rpc);
                 reply(runner, app -> {
                     app.filterFailed(locate.serial(), message);
                     return app.documentLoaded(document);
@@ -712,7 +692,7 @@ public final class Session {
             if (done.state() == ExportJob.State.FAILED && cause != null) {
                 RpcException rpc = rpcException(cause, runner);
                 if (rpc != null) {
-                    String message = describe(rpc);
+                    String message = Errors.describe(rpc);
                     reply(runner, changing(app -> app.exportFailed(start.exportId(), message)));
                 }
                 return;
@@ -756,7 +736,7 @@ public final class Session {
             }
             RpcException rpc = rpcException(error, runner);
             if (rpc != null) {
-                deliver.accept(failed.apply(describe(rpc)));
+                deliver.accept(failed.apply(Errors.describe(rpc)));
             }
         });
     }
@@ -785,7 +765,7 @@ public final class Session {
             }
             RpcException rpc = rpcException(error, runner);
             if (rpc != null) {
-                String message = describe(rpc);
+                String message = Errors.describe(rpc);
                 reply(runner, app -> {
                     failed.apply(app).accept(message);
                     return Optional.empty();
@@ -836,7 +816,7 @@ public final class Session {
     /** Fetches the progress or the outcome of each running job that isn't being fetched already. */
     private void poll(TuiRunner runner) {
         for (Poll poll : ui.polls()) {
-            if (!polling.add(poll)) {
+            if (!poller.send(poll)) {
                 continue;
             }
             switch (poll) {
@@ -949,7 +929,7 @@ public final class Session {
     /** Reports what {@code poll} brought back, and lets it be sent again. */
     private void polled(TuiRunner runner, Poll poll, Function<App, Optional<Action>> apply) {
         reply(runner, app -> {
-            polling.remove(poll);
+            poller.returned(poll);
             return apply.apply(app);
         });
     }
@@ -970,7 +950,7 @@ public final class Session {
                     boolean noReaderHelps = rpc.code() == ErrorCode.CORRUPT_INDEX
                             || rpc.code() == ErrorCode.MISSING_CODEC
                             || rpc.code() == ErrorCode.MISSING_RUNTIME;
-                    String message = describe(withJarHint(rpc));
+                    String message = Errors.describe(withJarHint(rpc));
                     reply(runner, app -> {
                         app.openFailed(message, noReaderHelps);
                         return Optional.empty();
@@ -1008,7 +988,7 @@ public final class Session {
             if (error != null) {
                 RpcException rpc = rpcException(error, runner);
                 if (rpc != null) {
-                    String message = describe(withJarHint(rpc));
+                    String message = Errors.describe(withJarHint(rpc));
                     reply(runner, app -> {
                         app.reopenFailed(message);
                         return Optional.empty();
@@ -1044,7 +1024,7 @@ public final class Session {
         if (rpc == null) {
             return;
         }
-        String message = "cannot read the index statistics: " + describe(rpc);
+        String message = "cannot read the index statistics: " + Errors.describe(rpc);
         backend.call(Methods.CLOSE_INDEX, new CloseIndexParams()).whenComplete((closed, error) -> {
             if (error != null) {
                 fail(error, runner);
@@ -1063,17 +1043,16 @@ public final class Session {
      * null after anything else, which ends leia.
      */
     private @Nullable RpcException rpcException(Throwable error, TuiRunner runner) {
-        Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
-        if (cause instanceof RpcException rpc) {
-            return rpc;
+        RpcException rpc = Errors.expected(error);
+        if (rpc == null) {
+            fail(error, runner);
         }
-        fail(cause, runner);
-        return null;
+        return rpc;
     }
 
     /** Ends leia after something that shouldn't happen; {@code Main} says so once the terminal is back. */
     private void fail(Throwable error, TuiRunner runner) {
-        Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
+        Throwable cause = Errors.cause(error);
         LOG.log(Level.SEVERE, "Unexpected failure", cause);
         reply(runner, app -> {
             failure = cause;
@@ -1083,12 +1062,6 @@ public final class Session {
 
     private static void reply(TuiRunner runner, Function<App, Optional<Action>> apply) {
         runner.dispatch(new Reply(apply));
-    }
-
-    /** How an expected failure is shown: its message, then its code. */
-    static String describe(RpcException error) {
-        return error.getMessage() + " (" + error.code().name() + " "
-                + error.code().code() + ")";
     }
 
     /**
@@ -1105,9 +1078,6 @@ public final class Session {
             case MISSING_RUNTIME -> "; close the index (c) and press D on the start screen to download it";
             default -> null;
         };
-        if (hint == null) {
-            return error;
-        }
-        return new RpcException(error.code(), error.getMessage() + hint, error);
+        return Errors.withHint(error, hint);
     }
 }

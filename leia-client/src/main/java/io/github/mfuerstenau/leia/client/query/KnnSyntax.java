@@ -1,4 +1,4 @@
-package io.github.mfuerstenau.leia.tui.search;
+package io.github.mfuerstenau.leia.client.query;
 
 import io.github.mfuerstenau.leia.protocol.document.KnnVector;
 import io.github.mfuerstenau.leia.protocol.index.VectorEncoding;

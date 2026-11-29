@@ -1,5 +1,6 @@
-package io.github.mfuerstenau.leia.tui.search;
+package io.github.mfuerstenau.leia.client.query;
 
+import io.github.mfuerstenau.leia.client.values.ControlChars;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
 import io.github.mfuerstenau.leia.protocol.search.DateResolution;
@@ -7,7 +8,6 @@ import io.github.mfuerstenau.leia.protocol.search.FieldDateResolution;
 import io.github.mfuerstenau.leia.protocol.search.ParserOptions;
 import io.github.mfuerstenau.leia.protocol.search.PointField;
 import io.github.mfuerstenau.leia.protocol.search.PointType;
-import io.github.mfuerstenau.leia.tui.text.TextFormat;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -26,46 +26,127 @@ import org.jspecify.annotations.Nullable;
 public final class ParserSettings {
 
     /** The edit distance of fuzzy terms that give none: Lucene's largest. */
-    static final int MAX_FUZZY_EDITS = 2;
+    public static final int MAX_FUZZY_EDITS = 2;
 
     /**
      * A point field and the type its values are read as; a null type leaves the field to text.
      *
      * @param bytes 4 or 8
      */
-    record PointSetting(String field, int bytes, @Nullable PointType pointType) {}
+    public record PointSetting(
+            String field, int bytes, @Nullable PointType pointType) {}
 
-    boolean allowLeadingWildcard;
-    int phraseSlop;
-    int fuzzyPrefixLength;
-    boolean enablePositionIncrements = true;
-
-    @Nullable
-    DateResolution dateResolution;
+    private boolean allowLeadingWildcard;
+    private int phraseSlop;
+    private int fuzzyPrefixLength;
+    private boolean enablePositionIncrements = true;
 
     @Nullable
-    String locale;
+    private DateResolution dateResolution;
 
     @Nullable
-    String timeZone;
+    private String locale;
+
+    @Nullable
+    private String timeZone;
 
     /** The resolutions of single fields, which win over {@link #dateResolution}. */
-    final Map<String, DateResolution> fieldDateResolutions = new HashMap<>();
+    private final Map<String, DateResolution> fieldDateResolutions = new HashMap<>();
 
     /** Classic only. */
-    int fuzzyMaxEdits = MAX_FUZZY_EDITS;
+    private int fuzzyMaxEdits = MAX_FUZZY_EDITS;
 
     /** Classic only. */
-    boolean splitOnWhitespace;
+    private boolean splitOnWhitespace;
 
     /** Classic only; needs {@link #splitOnWhitespace}. */
-    boolean autoGeneratePhraseQueries;
+    private boolean autoGeneratePhraseQueries;
 
     /** The indexed fields, in the index's order: the ones a date resolution of their own fits. */
-    final List<String> dateFields;
+    private final List<String> dateFields;
 
     /** The one-dimensional point fields of the index, for the standard parser. */
-    final List<PointSetting> points;
+    private final List<PointSetting> points;
+
+    public boolean allowLeadingWildcard() {
+        return allowLeadingWildcard;
+    }
+
+    public void setAllowLeadingWildcard(boolean allowLeadingWildcard) {
+        this.allowLeadingWildcard = allowLeadingWildcard;
+    }
+
+    public int phraseSlop() {
+        return phraseSlop;
+    }
+
+    public void setPhraseSlop(int phraseSlop) {
+        this.phraseSlop = phraseSlop;
+    }
+
+    public int fuzzyPrefixLength() {
+        return fuzzyPrefixLength;
+    }
+
+    public void setFuzzyPrefixLength(int fuzzyPrefixLength) {
+        this.fuzzyPrefixLength = fuzzyPrefixLength;
+    }
+
+    public boolean enablePositionIncrements() {
+        return enablePositionIncrements;
+    }
+
+    public void setEnablePositionIncrements(boolean enablePositionIncrements) {
+        this.enablePositionIncrements = enablePositionIncrements;
+    }
+
+    public @Nullable DateResolution dateResolution() {
+        return dateResolution;
+    }
+
+    public void setDateResolution(@Nullable DateResolution dateResolution) {
+        this.dateResolution = dateResolution;
+    }
+
+    public @Nullable String locale() {
+        return locale;
+    }
+
+    public void setLocale(@Nullable String locale) {
+        this.locale = locale;
+    }
+
+    public @Nullable String timeZone() {
+        return timeZone;
+    }
+
+    public void setTimeZone(@Nullable String timeZone) {
+        this.timeZone = timeZone;
+    }
+
+    public Map<String, DateResolution> fieldDateResolutions() {
+        return fieldDateResolutions;
+    }
+
+    public void setFuzzyMaxEdits(int fuzzyMaxEdits) {
+        this.fuzzyMaxEdits = fuzzyMaxEdits;
+    }
+
+    public void setSplitOnWhitespace(boolean splitOnWhitespace) {
+        this.splitOnWhitespace = splitOnWhitespace;
+    }
+
+    public void setAutoGeneratePhraseQueries(boolean autoGeneratePhraseQueries) {
+        this.autoGeneratePhraseQueries = autoGeneratePhraseQueries;
+    }
+
+    public List<String> dateFields() {
+        return dateFields;
+    }
+
+    public List<PointSetting> points() {
+        return points;
+    }
 
     private ParserSettings(List<String> dateFields, List<PointSetting> points) {
         this.dateFields = List.copyOf(dateFields);
@@ -96,7 +177,7 @@ public final class ParserSettings {
     }
 
     /** A copy that can be changed without changing this one. */
-    ParserSettings copy() {
+    public ParserSettings copy() {
         ParserSettings copy = new ParserSettings(dateFields, points);
         copy.allowLeadingWildcard = allowLeadingWildcard;
         copy.phraseSlop = phraseSlop;
@@ -177,13 +258,13 @@ public final class ParserSettings {
         }
         options()
                 .fieldDateResolutions()
-                .forEach(field -> changed.add("dates " + TextFormat.escapeControl(field.field()) + ":"
+                .forEach(field -> changed.add("dates " + ControlChars.escape(field.field()) + ":"
                         + field.resolution().name()));
         if (locale != null) {
-            changed.add("locale " + TextFormat.escapeControl(locale));
+            changed.add("locale " + ControlChars.escape(locale));
         }
         if (timeZone != null) {
-            changed.add("zone " + TextFormat.escapeControl(timeZone));
+            changed.add("zone " + ControlChars.escape(timeZone));
         }
         return changed;
     }
@@ -194,11 +275,11 @@ public final class ParserSettings {
             return "no one-dimensional point fields";
         }
         return points.stream()
-                .map(point -> TextFormat.escapeControl(point.field()) + " " + typeName(point.pointType()))
+                .map(point -> ControlChars.escape(point.field()) + " " + typeName(point.pointType()))
                 .collect(Collectors.joining(" · "));
     }
 
-    static String typeName(@Nullable PointType pointType) {
+    public static String typeName(@Nullable PointType pointType) {
         return pointType == null ? "text" : pointType.name();
     }
 

@@ -7,6 +7,7 @@ import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.widgets.block.Block;
 import dev.tamboui.widgets.paragraph.Paragraph;
+import io.github.mfuerstenau.leia.client.query.LikeSettings;
 import io.github.mfuerstenau.leia.protocol.search.MoreLikeThisQuery;
 import io.github.mfuerstenau.leia.tui.prompt.LineInput;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
@@ -76,7 +77,7 @@ public final class LikeForm {
     }
 
     private int rowCount() {
-        return Row.FIELD.ordinal() + draft.names.size();
+        return Row.FIELD.ordinal() + draft.names().size();
     }
 
     private Row row(int index) {
@@ -115,7 +116,7 @@ public final class LikeForm {
             case CHAR -> charKey(key.codePoint(), row, index, last);
             default -> {}
         }
-        if (draft.chosen.contains(true)) {
+        if (draft.chosen().contains(true)) {
             noField = false;
         }
         return new Form.Event.None<>();
@@ -127,7 +128,7 @@ public final class LikeForm {
             case ESCAPE -> editing = null;
             case ENTER -> {
                 if (editing != null) {
-                    draft.stopWords = LikeSettings.splitStopWords(editing.text());
+                    draft.setStopWords(LikeSettings.splitStopWords(editing.text()));
                 }
                 editing = null;
             }
@@ -141,14 +142,14 @@ public final class LikeForm {
 
     /** The settings, if a field is chosen. */
     private Form.Event<LikeSettings> apply() {
-        if (!draft.chosen.contains(true)) {
+        if (!draft.chosen().contains(true)) {
             noField = true;
             return new Form.Event.None<>();
         }
         LikeSettings settings = draft.copy();
-        settings.maxQueryTerms = Math.max(settings.maxQueryTerms, 1);
-        if (settings.maxWordLen > 0) {
-            settings.maxWordLen = Math.max(settings.maxWordLen, settings.minWordLen);
+        settings.setMaxQueryTerms(Math.max(settings.maxQueryTerms(), 1));
+        if (settings.maxWordLen() > 0) {
+            settings.setMaxWordLen(Math.max(settings.maxWordLen(), settings.minWordLen()));
         }
         return new Form.Event.Apply<>(settings);
     }
@@ -156,7 +157,7 @@ public final class LikeForm {
     /** Clears the stop words; Backspace drops a number's last digit. */
     private void delete(Row row, boolean backspace) {
         if (row == Row.STOP_WORDS) {
-            draft.stopWords = List.of();
+            draft.setStopWords(List.of());
         } else if (backspace && isNumber(row)) {
             setNumber(row, number(row) / 10);
         }
@@ -170,11 +171,11 @@ public final class LikeForm {
             case 'G' -> selected = last;
             case 'h', '-' -> change(row, index, -1);
             case 'l', '+', ' ' -> change(row, index, 1);
-            case 'a' -> Collections.fill(draft.chosen, true);
-            case 'n' -> Collections.fill(draft.chosen, false);
+            case 'a' -> Collections.fill(draft.chosen(), true);
+            case 'n' -> Collections.fill(draft.chosen(), false);
             case 'd' -> {
                 if (row == Row.STOP_WORDS) {
-                    draft.stopWords = List.of();
+                    draft.setStopWords(List.of());
                 }
             }
             default -> {
@@ -191,12 +192,12 @@ public final class LikeForm {
 
     private int number(Row row) {
         return switch (row) {
-            case MIN_TERM_FREQ -> draft.minTermFreq;
-            case MIN_DOC_FREQ -> draft.minDocFreq;
-            case MAX_DOC_FREQ -> draft.maxDocFreq;
-            case MAX_QUERY_TERMS -> draft.maxQueryTerms;
-            case MIN_WORD_LEN -> draft.minWordLen;
-            case MAX_WORD_LEN -> draft.maxWordLen;
+            case MIN_TERM_FREQ -> draft.minTermFreq();
+            case MIN_DOC_FREQ -> draft.minDocFreq();
+            case MAX_DOC_FREQ -> draft.maxDocFreq();
+            case MAX_QUERY_TERMS -> draft.maxQueryTerms();
+            case MIN_WORD_LEN -> draft.minWordLen();
+            case MAX_WORD_LEN -> draft.maxWordLen();
             default -> throw new IllegalArgumentException(row.name());
         };
     }
@@ -211,12 +212,12 @@ public final class LikeForm {
 
     private void setNumber(Row row, int value) {
         switch (row) {
-            case MIN_TERM_FREQ -> draft.minTermFreq = value;
-            case MIN_DOC_FREQ -> draft.minDocFreq = value;
-            case MAX_DOC_FREQ -> draft.maxDocFreq = value;
-            case MAX_QUERY_TERMS -> draft.maxQueryTerms = value;
-            case MIN_WORD_LEN -> draft.minWordLen = value;
-            case MAX_WORD_LEN -> draft.maxWordLen = value;
+            case MIN_TERM_FREQ -> draft.setMinTermFreq(value);
+            case MIN_DOC_FREQ -> draft.setMinDocFreq(value);
+            case MAX_DOC_FREQ -> draft.setMaxDocFreq(value);
+            case MAX_QUERY_TERMS -> draft.setMaxQueryTerms(value);
+            case MIN_WORD_LEN -> draft.setMinWordLen(value);
+            case MAX_WORD_LEN -> draft.setMaxWordLen(value);
             default -> throw new IllegalArgumentException(row.name());
         }
     }
@@ -229,16 +230,16 @@ public final class LikeForm {
             return;
         }
         switch (row) {
-            case BOOST -> draft.boost = !draft.boost;
+            case BOOST -> draft.setBoost(!draft.boost());
             case STOP_WORDS -> {
                 if (step > 0) {
-                    editing = new LineInput(String.join(" ", draft.stopWords));
+                    editing = new LineInput(String.join(" ", draft.stopWords()));
                 }
             }
             case FIELD -> {
                 int field = index - Row.FIELD.ordinal();
-                if (field < draft.chosen.size()) {
-                    draft.chosen.set(field, !draft.chosen.get(field));
+                if (field < draft.chosen().size()) {
+                    draft.chosen().set(field, !draft.chosen().get(field));
                 }
             }
             default -> {}
@@ -295,26 +296,26 @@ public final class LikeForm {
             case MIN_WORD_LEN -> "Min word length";
             case MAX_WORD_LEN -> "Max word length";
             case STOP_WORDS -> "Stop words";
-            default -> "  " + TextFormat.escapeControl(draft.names.get(i - Row.FIELD.ordinal()));
+            default -> "  " + TextFormat.escapeControl(draft.names().get(i - Row.FIELD.ordinal()));
         };
     }
 
     private String value(Row row, int i) {
         return switch (row) {
-            case MIN_TERM_FREQ -> Integer.toString(draft.minTermFreq);
-            case MIN_DOC_FREQ -> Integer.toString(draft.minDocFreq);
-            case MAX_DOC_FREQ -> limit(draft.maxDocFreq);
-            case MAX_QUERY_TERMS -> Integer.toString(draft.maxQueryTerms);
-            case BOOST -> draft.boost ? "yes" : "no";
-            case MIN_WORD_LEN -> limit(draft.minWordLen);
-            case MAX_WORD_LEN -> limit(draft.maxWordLen);
+            case MIN_TERM_FREQ -> Integer.toString(draft.minTermFreq());
+            case MIN_DOC_FREQ -> Integer.toString(draft.minDocFreq());
+            case MAX_DOC_FREQ -> limit(draft.maxDocFreq());
+            case MAX_QUERY_TERMS -> Integer.toString(draft.maxQueryTerms());
+            case BOOST -> draft.boost() ? "yes" : "no";
+            case MIN_WORD_LEN -> limit(draft.minWordLen());
+            case MAX_WORD_LEN -> limit(draft.maxWordLen());
             case STOP_WORDS ->
-                draft.stopWords.isEmpty()
+                draft.stopWords().isEmpty()
                         ? "none"
                         : STOP_WORDS_PREFIX
-                                .matcher(LikeSettings.stopWordsText(draft.stopWords))
+                                .matcher(LikeSettings.stopWordsText(draft.stopWords()))
                                 .replaceFirst("");
-            default -> draft.chosen.get(i - Row.FIELD.ordinal()).booleanValue() ? "[x]" : "[ ]";
+            default -> draft.chosen().get(i - Row.FIELD.ordinal()).booleanValue() ? "[x]" : "[ ]";
         };
     }
 

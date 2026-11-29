@@ -1,12 +1,12 @@
 package io.github.mfuerstenau.leia.tui.analysis;
 
-import static io.github.mfuerstenau.leia.tui.analysis.AnalyzerSettings.cycled;
-import static io.github.mfuerstenau.leia.tui.analysis.AnalyzerSettings.packageOf;
-import static io.github.mfuerstenau.leia.tui.analysis.AnalyzerSettings.quoted;
-import static io.github.mfuerstenau.leia.tui.analysis.AnalyzerSettings.shingleSizeText;
-import static io.github.mfuerstenau.leia.tui.analysis.AnalyzerSettings.simpleName;
-import static io.github.mfuerstenau.leia.tui.analysis.AnalyzerSettings.unigramsText;
-import static io.github.mfuerstenau.leia.tui.analysis.AnalyzerSettings.wordSetText;
+import static io.github.mfuerstenau.leia.client.query.AnalyzerSettings.cycled;
+import static io.github.mfuerstenau.leia.client.query.AnalyzerSettings.packageOf;
+import static io.github.mfuerstenau.leia.client.query.AnalyzerSettings.quoted;
+import static io.github.mfuerstenau.leia.client.query.AnalyzerSettings.shingleSizeText;
+import static io.github.mfuerstenau.leia.client.query.AnalyzerSettings.simpleName;
+import static io.github.mfuerstenau.leia.client.query.AnalyzerSettings.unigramsText;
+import static io.github.mfuerstenau.leia.client.query.AnalyzerSettings.wordSetText;
 
 import dev.tamboui.layout.Rect;
 import dev.tamboui.style.Style;
@@ -17,6 +17,10 @@ import dev.tamboui.text.Text;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.widgets.block.Block;
 import dev.tamboui.widgets.paragraph.Paragraph;
+import io.github.mfuerstenau.leia.client.query.AnalyzerSettings;
+import io.github.mfuerstenau.leia.client.query.AnalyzerSettings.Language;
+import io.github.mfuerstenau.leia.client.query.AnalyzerSettings.WordSetKind;
+import io.github.mfuerstenau.leia.client.values.Optionals;
 import io.github.mfuerstenau.leia.protocol.analysis.AnalysisComponent;
 import io.github.mfuerstenau.leia.protocol.analysis.AvailableAnalyzer;
 import io.github.mfuerstenau.leia.protocol.analysis.AvailableComponent;
@@ -34,9 +38,6 @@ import io.github.mfuerstenau.leia.protocol.analysis.LimitTokenCount;
 import io.github.mfuerstenau.leia.protocol.analysis.PresetOption;
 import io.github.mfuerstenau.leia.protocol.analysis.Shingles;
 import io.github.mfuerstenau.leia.protocol.analysis.WordSetSupport;
-import io.github.mfuerstenau.leia.tui.Optionals;
-import io.github.mfuerstenau.leia.tui.analysis.AnalyzerSettings.Language;
-import io.github.mfuerstenau.leia.tui.analysis.AnalyzerSettings.WordSetKind;
 import io.github.mfuerstenau.leia.tui.prompt.LineInput;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
@@ -303,7 +304,7 @@ public final class AnalyzerForm {
     List<Row> rows() {
         List<Row> rows = new ArrayList<>();
         rows.add(new Row.KindRow());
-        switch (draft.kind) {
+        switch (draft.kind()) {
             case STANDARD -> {}
             case PRESET -> {
                 rows.add(new Row.Preset());
@@ -342,13 +343,13 @@ public final class AnalyzerForm {
             case CUSTOM -> chainRows(rows);
         }
         rows.add(new Row.ShinglesRow());
-        if (draft.shingles != null) {
+        if (draft.shingles() != null) {
             for (ShingleField field : ShingleField.values()) {
                 rows.add(new Row.Shingle(field));
             }
         }
         rows.add(new Row.TokenLimit());
-        if (draft.limitTokenCount != null) {
+        if (draft.limitTokenCount() != null) {
             for (LimitField field : LimitField.values()) {
                 rows.add(new Row.Limit(field));
             }
@@ -359,7 +360,7 @@ public final class AnalyzerForm {
     private void chainRows(List<Row> rows) {
         rows.add(new Row.ConfigDir());
         for (Section section : Section.values()) {
-            List<AnalysisComponent> list = section == Section.TOKENIZER ? List.of(draft.tokenizer) : list(section);
+            List<AnalysisComponent> list = section == Section.TOKENIZER ? List.of(draft.tokenizer()) : list(section);
             for (int index = 0; index < list.size(); index++) {
                 rows.add(new Row.Component(section, index));
                 for (int param = 0; param < list.get(index).params().size(); param++) {
@@ -376,7 +377,7 @@ public final class AnalyzerForm {
     private Optional<AvailableAnalyzer> listedPreset() {
         return Optional.ofNullable(components)
                 .flatMap(loaded -> loaded.analyzers().stream()
-                        .filter(analyzer -> analyzer.className().equals(draft.preset))
+                        .filter(analyzer -> analyzer.className().equals(draft.preset()))
                         .findFirst());
     }
 
@@ -397,10 +398,10 @@ public final class AnalyzerForm {
             return preset.get().options().contains(option);
         }
         return switch (option) {
-            case JAPANESE -> draft.preset.equals(AnalyzerSettings.JAPANESE_ANALYZER);
-            case KOREAN -> draft.preset.equals(AnalyzerSettings.KOREAN_ANALYZER);
-            case JAPANESE_COMPLETION -> draft.preset.equals(AnalyzerSettings.JAPANESE_COMPLETION_ANALYZER);
-            case COLLATION -> simpleName(draft.preset).contains("Collation");
+            case JAPANESE -> draft.preset().equals(AnalyzerSettings.JAPANESE_ANALYZER);
+            case KOREAN -> draft.preset().equals(AnalyzerSettings.KOREAN_ANALYZER);
+            case JAPANESE_COMPLETION -> draft.preset().equals(AnalyzerSettings.JAPANESE_COMPLETION_ANALYZER);
+            case COLLATION -> simpleName(draft.preset()).contains("Collation");
             case MAX_TOKEN_LENGTH, STEM_OVERRIDE -> true;
         };
     }
@@ -414,12 +415,12 @@ public final class AnalyzerForm {
 
     /** The list of char filters or token filters; never the tokenizer's. */
     private List<AnalysisComponent> list(Section section) {
-        return section == Section.CHAR_FILTERS ? draft.charFilters : draft.tokenFilters;
+        return section == Section.CHAR_FILTERS ? draft.charFilters() : draft.tokenFilters();
     }
 
     private Optional<AnalysisComponent> component(Section section, int index) {
         if (section == Section.TOKENIZER) {
-            return Optional.of(draft.tokenizer);
+            return Optional.of(draft.tokenizer());
         }
         List<AnalysisComponent> list = list(section);
         return index < list.size() ? Optional.of(list.get(index)) : Optional.empty();
@@ -427,7 +428,7 @@ public final class AnalyzerForm {
 
     private void setComponent(Section section, int index, AnalysisComponent component) {
         if (section == Section.TOKENIZER) {
-            draft.tokenizer = component;
+            draft.setTokenizer(component);
         } else {
             list(section).set(index, component);
         }
@@ -508,7 +509,7 @@ public final class AnalyzerForm {
     private void change(Row row, boolean forward) {
         switch (row) {
             case Row.KindRow _ -> {
-                draft.kind = draft.kind.cycled(forward);
+                draft.setKind(draft.kind().cycled(forward));
                 error = null;
             }
             case Row.Preset _ -> picker = new Picker(Pick.PRESET);
@@ -529,17 +530,17 @@ public final class AnalyzerForm {
             case Row.UserDictionary(Language language) -> editText(new TextTarget.UserDictionary(language));
             case Row.StopTags(Language language) -> editText(new TextTarget.StopTags(language));
             case Row.JapaneseModeRow _ -> {
-                JapaneseOptions japanese = draft.japanese;
+                JapaneseOptions japanese = draft.japanese();
                 JapaneseMode mode = cycled(
                         japanese.mode().orElse(null),
                         forward,
                         Arrays.asList(null, JapaneseMode.NORMAL, JapaneseMode.SEARCH, JapaneseMode.EXTENDED));
-                draft.japanese =
-                        new JapaneseOptions(japanese.userDictionary(), Optional.ofNullable(mode), japanese.stopTags());
+                draft.setJapanese(
+                        new JapaneseOptions(japanese.userDictionary(), Optional.ofNullable(mode), japanese.stopTags()));
                 error = null;
             }
             case Row.DecompoundMode _ -> {
-                KoreanOptions korean = draft.korean;
+                KoreanOptions korean = draft.korean();
                 KoreanDecompoundMode mode = cycled(
                         korean.decompoundMode().orElse(null),
                         forward,
@@ -548,27 +549,27 @@ public final class AnalyzerForm {
                                 KoreanDecompoundMode.NONE,
                                 KoreanDecompoundMode.DISCARD,
                                 KoreanDecompoundMode.MIXED));
-                draft.korean = new KoreanOptions(
+                draft.setKorean(new KoreanOptions(
                         korean.userDictionary(),
                         Optional.ofNullable(mode),
                         korean.stopTags(),
-                        korean.outputUnknownUnigrams());
+                        korean.outputUnknownUnigrams()));
                 error = null;
             }
             case Row.UnknownWords _ -> {
-                KoreanOptions korean = draft.korean;
+                KoreanOptions korean = draft.korean();
                 Boolean split =
                         cycled(korean.outputUnknownUnigrams().orElse(null), forward, Arrays.asList(null, true, false));
-                draft.korean = new KoreanOptions(
+                draft.setKorean(new KoreanOptions(
                         korean.userDictionary(),
                         korean.decompoundMode(),
                         korean.stopTags(),
-                        Optional.ofNullable(split));
+                        Optional.ofNullable(split)));
                 error = null;
             }
             case Row.CollationLocale _ -> editText(new TextTarget.CollationLocale());
             case Row.Strength _ -> {
-                Collation collation = draft.collation;
+                Collation collation = draft.collation();
                 CollationStrength strength = cycled(
                         collation.strength().orElse(null),
                         forward,
@@ -579,12 +580,12 @@ public final class AnalyzerForm {
                                 CollationStrength.TERTIARY,
                                 CollationStrength.QUATERNARY,
                                 CollationStrength.IDENTICAL));
-                draft.collation =
-                        new Collation(collation.locale(), Optional.ofNullable(strength), collation.decomposition());
+                draft.setCollation(
+                        new Collation(collation.locale(), Optional.ofNullable(strength), collation.decomposition()));
                 error = null;
             }
             case Row.Decomposition _ -> {
-                Collation collation = draft.collation;
+                Collation collation = draft.collation();
                 CollationDecomposition decomposition = cycled(
                         collation.decomposition().orElse(null),
                         forward,
@@ -593,22 +594,22 @@ public final class AnalyzerForm {
                                 CollationDecomposition.NO,
                                 CollationDecomposition.CANONICAL,
                                 CollationDecomposition.FULL));
-                draft.collation =
-                        new Collation(collation.locale(), collation.strength(), Optional.ofNullable(decomposition));
+                draft.setCollation(
+                        new Collation(collation.locale(), collation.strength(), Optional.ofNullable(decomposition)));
                 error = null;
             }
             case Row.CompletionMode _ -> {
-                JapaneseCompletionOptions completion = draft.japaneseCompletion;
+                JapaneseCompletionOptions completion = draft.japaneseCompletion();
                 JapaneseCompletionMode mode = cycled(
                         completion.mode().orElse(null),
                         forward,
                         Arrays.asList(null, JapaneseCompletionMode.INDEX, JapaneseCompletionMode.QUERY));
-                draft.japaneseCompletion =
-                        new JapaneseCompletionOptions(completion.userDictionary(), Optional.ofNullable(mode));
+                draft.setJapaneseCompletion(
+                        new JapaneseCompletionOptions(completion.userDictionary(), Optional.ofNullable(mode)));
                 error = null;
             }
             case Row.ShinglesRow _ -> {
-                draft.shingles = draft.shingles != null ? null : DEFAULT_SHINGLES;
+                draft.setShingles(draft.shingles() != null ? null : DEFAULT_SHINGLES);
                 error = null;
             }
             case Row.Shingle(ShingleField field) -> {
@@ -617,36 +618,36 @@ public final class AnalyzerForm {
                     case SEPARATOR -> editText(new TextTarget.ShingleSeparator());
                     case FILLER -> editText(new TextTarget.ShingleFiller());
                     case UNIGRAMS -> {
-                        if (draft.shingles != null) {
-                            Shingles s = draft.shingles;
+                        if (draft.shingles() != null) {
+                            Shingles s = draft.shingles();
                             // Always, never, or only without shingles.
                             String unigrams = cycled(
                                     unigramsKey(s.outputUnigrams(), s.outputUnigramsIfNoShingles()),
                                     forward,
                                     List.of("always", "never", "without"));
-                            draft.shingles = new Shingles(
+                            draft.setShingles(new Shingles(
                                     s.minShingleSize(),
                                     s.maxShingleSize(),
                                     s.tokenSeparator(),
                                     unigrams.equals("always"),
                                     unigrams.equals("without"),
-                                    s.fillerToken());
+                                    s.fillerToken()));
                             error = null;
                         }
                     }
                 }
             }
             case Row.TokenLimit _ -> {
-                draft.limitTokenCount =
-                        draft.limitTokenCount != null ? null : new LimitTokenCount(DEFAULT_MAX_TOKEN_COUNT, false);
+                draft.setLimitTokenCount(
+                        draft.limitTokenCount() != null ? null : new LimitTokenCount(DEFAULT_MAX_TOKEN_COUNT, false));
                 error = null;
             }
             case Row.Limit(LimitField field) -> {
                 if (field == LimitField.MAX_TOKENS) {
                     editText(new TextTarget.MaxTokenCount());
-                } else if (draft.limitTokenCount != null) {
-                    LimitTokenCount limit = draft.limitTokenCount;
-                    draft.limitTokenCount = new LimitTokenCount(limit.maxTokenCount(), !limit.consumeAllTokens());
+                } else if (draft.limitTokenCount() != null) {
+                    LimitTokenCount limit = draft.limitTokenCount();
+                    draft.setLimitTokenCount(new LimitTokenCount(limit.maxTokenCount(), !limit.consumeAllTokens()));
                     error = null;
                 }
             }
@@ -679,7 +680,7 @@ public final class AnalyzerForm {
 
     private void editText(TextTarget target) {
         String text = switch (target) {
-            case TextTarget.ConfigDir _ -> Objects.requireNonNullElse(draft.configDir, "");
+            case TextTarget.ConfigDir _ -> Objects.requireNonNullElse(draft.configDir(), "");
             case TextTarget.WordSet(WordSetKind kind) ->
                 AnalyzerSettings.wordSetInput(draft.wordSet(kind).orElse(null));
             case TextTarget.Param(Section section, int index, String key) ->
@@ -690,30 +691,34 @@ public final class AnalyzerForm {
                                         .map(c -> c.params().getOrDefault(key, ""))
                                         .orElse("");
             case TextTarget.MaxTokenLength _ ->
-                draft.maxTokenLength != null ? Integer.toString(draft.maxTokenLength) : "";
-            case TextTarget.StemOverride _ -> AnalyzerSettings.stemDictionaryInput(draft.stemOverride);
+                draft.maxTokenLength() != null ? Integer.toString(draft.maxTokenLength()) : "";
+            case TextTarget.StemOverride _ -> AnalyzerSettings.stemDictionaryInput(draft.stemOverride());
             case TextTarget.UserDictionary(Language language) ->
                 draft.userDictionary(language).orElse("");
             case TextTarget.StopTags(Language language) ->
                 AnalyzerSettings.wordSetInput(draft.stopTags(language).orElse(null));
-            case TextTarget.CollationLocale _ -> draft.collation.locale();
+            case TextTarget.CollationLocale _ -> draft.collation().locale();
             case TextTarget.ShingleSize _ ->
-                Optional.ofNullable(draft.shingles)
+                Optional.ofNullable(draft.shingles())
                         .map(s -> s.minShingleSize() == s.maxShingleSize()
                                 ? Integer.toString(s.minShingleSize())
                                 : s.minShingleSize() + "-" + s.maxShingleSize())
                         .orElse("");
-            case TextTarget.ShingleSeparator _ -> draft.shingles == null ? "" : draft.shingles.tokenSeparator();
-            case TextTarget.ShingleFiller _ -> draft.shingles == null ? "" : draft.shingles.fillerToken();
+            case TextTarget.ShingleSeparator _ ->
+                draft.shingles() == null ? "" : draft.shingles().tokenSeparator();
+            case TextTarget.ShingleFiller _ ->
+                draft.shingles() == null ? "" : draft.shingles().fillerToken();
             case TextTarget.MaxTokenCount _ ->
-                draft.limitTokenCount == null ? "" : Integer.toString(draft.limitTokenCount.maxTokenCount());
+                draft.limitTokenCount() == null
+                        ? ""
+                        : Integer.toString(draft.limitTokenCount().maxTokenCount());
         };
         textEdit = new TextEdit(target, text);
     }
 
     private void delete(Row row) {
         switch (row) {
-            case Row.ConfigDir _ -> draft.configDir = null;
+            case Row.ConfigDir _ -> draft.setConfigDir(null);
             case Row.WordSet(WordSetKind kind) -> draft.setWordSet(kind, null);
             case Row.Component(Section section, int index) -> {
                 if (section == Section.TOKENIZER) {
@@ -739,93 +744,101 @@ public final class AnalyzerForm {
                 }
                 clampSelected();
             }
-            case Row.MaxTokenLength _ -> draft.maxTokenLength = null;
-            case Row.StemOverride _ -> draft.stemOverride = null;
+            case Row.MaxTokenLength _ -> draft.setMaxTokenLength(null);
+            case Row.StemOverride _ -> draft.setStemOverride(null);
             case Row.UserDictionary(Language language) -> draft.setUserDictionary(language, null);
             case Row.StopTags(Language language) -> draft.setStopTags(language, null);
             case Row.JapaneseModeRow _ ->
-                draft.japanese = new JapaneseOptions(
-                        draft.japanese.userDictionary(), Optional.empty(), draft.japanese.stopTags());
-            case Row.DecompoundMode _ ->
-                draft.korean = new KoreanOptions(
-                        draft.korean.userDictionary(),
+                draft.setJapanese(new JapaneseOptions(
+                        draft.japanese().userDictionary(),
                         Optional.empty(),
-                        draft.korean.stopTags(),
-                        draft.korean.outputUnknownUnigrams());
+                        draft.japanese().stopTags()));
+            case Row.DecompoundMode _ ->
+                draft.setKorean(new KoreanOptions(
+                        draft.korean().userDictionary(),
+                        Optional.empty(),
+                        draft.korean().stopTags(),
+                        draft.korean().outputUnknownUnigrams()));
             case Row.UnknownWords _ ->
-                draft.korean = new KoreanOptions(
-                        draft.korean.userDictionary(),
-                        draft.korean.decompoundMode(),
-                        draft.korean.stopTags(),
-                        Optional.empty());
+                draft.setKorean(new KoreanOptions(
+                        draft.korean().userDictionary(),
+                        draft.korean().decompoundMode(),
+                        draft.korean().stopTags(),
+                        Optional.empty()));
             case Row.CollationLocale _ ->
-                draft.collation = new Collation("", draft.collation.strength(), draft.collation.decomposition());
+                draft.setCollation(new Collation(
+                        "", draft.collation().strength(), draft.collation().decomposition()));
             case Row.Strength _ ->
-                draft.collation =
-                        new Collation(draft.collation.locale(), Optional.empty(), draft.collation.decomposition());
+                draft.setCollation(new Collation(
+                        draft.collation().locale(),
+                        Optional.empty(),
+                        draft.collation().decomposition()));
             case Row.Decomposition _ ->
-                draft.collation = new Collation(draft.collation.locale(), draft.collation.strength(), Optional.empty());
+                draft.setCollation(new Collation(
+                        draft.collation().locale(), draft.collation().strength(), Optional.empty()));
             case Row.CompletionMode _ ->
-                draft.japaneseCompletion =
-                        new JapaneseCompletionOptions(draft.japaneseCompletion.userDictionary(), Optional.empty());
+                draft.setJapaneseCompletion(
+                        new JapaneseCompletionOptions(draft.japaneseCompletion().userDictionary(), Optional.empty()));
             case Row.ShinglesRow _ -> {
-                draft.shingles = null;
+                draft.setShingles(null);
                 clampSelected();
             }
             case Row.Shingle(ShingleField field) -> {
                 // Back to Lucene's default.
-                if (draft.shingles == null) {
+                if (draft.shingles() == null) {
                     return;
                 }
-                Shingles s = draft.shingles;
+                Shingles s = draft.shingles();
                 Shingles d = DEFAULT_SHINGLES;
-                draft.shingles = switch (field) {
-                    case SIZE ->
-                        new Shingles(
-                                d.minShingleSize(),
-                                d.maxShingleSize(),
-                                s.tokenSeparator(),
-                                s.outputUnigrams(),
-                                s.outputUnigramsIfNoShingles(),
-                                s.fillerToken());
-                    case SEPARATOR ->
-                        new Shingles(
-                                s.minShingleSize(),
-                                s.maxShingleSize(),
-                                d.tokenSeparator(),
-                                s.outputUnigrams(),
-                                s.outputUnigramsIfNoShingles(),
-                                s.fillerToken());
-                    case UNIGRAMS ->
-                        new Shingles(
-                                s.minShingleSize(),
-                                s.maxShingleSize(),
-                                s.tokenSeparator(),
-                                d.outputUnigrams(),
-                                d.outputUnigramsIfNoShingles(),
-                                s.fillerToken());
-                    case FILLER ->
-                        new Shingles(
-                                s.minShingleSize(),
-                                s.maxShingleSize(),
-                                s.tokenSeparator(),
-                                s.outputUnigrams(),
-                                s.outputUnigramsIfNoShingles(),
-                                d.fillerToken());
-                };
+                draft.setShingles(
+                        switch (field) {
+                            case SIZE ->
+                                new Shingles(
+                                        d.minShingleSize(),
+                                        d.maxShingleSize(),
+                                        s.tokenSeparator(),
+                                        s.outputUnigrams(),
+                                        s.outputUnigramsIfNoShingles(),
+                                        s.fillerToken());
+                            case SEPARATOR ->
+                                new Shingles(
+                                        s.minShingleSize(),
+                                        s.maxShingleSize(),
+                                        d.tokenSeparator(),
+                                        s.outputUnigrams(),
+                                        s.outputUnigramsIfNoShingles(),
+                                        s.fillerToken());
+                            case UNIGRAMS ->
+                                new Shingles(
+                                        s.minShingleSize(),
+                                        s.maxShingleSize(),
+                                        s.tokenSeparator(),
+                                        d.outputUnigrams(),
+                                        d.outputUnigramsIfNoShingles(),
+                                        s.fillerToken());
+                            case FILLER ->
+                                new Shingles(
+                                        s.minShingleSize(),
+                                        s.maxShingleSize(),
+                                        s.tokenSeparator(),
+                                        s.outputUnigrams(),
+                                        s.outputUnigramsIfNoShingles(),
+                                        d.fillerToken());
+                        });
             }
             case Row.TokenLimit _ -> {
-                draft.limitTokenCount = null;
+                draft.setLimitTokenCount(null);
                 clampSelected();
             }
             case Row.Limit(LimitField field) -> {
-                if (draft.limitTokenCount == null) {
+                if (draft.limitTokenCount() == null) {
                     return;
                 }
-                LimitTokenCount limit = draft.limitTokenCount;
-                draft.limitTokenCount = field == LimitField.MAX_TOKENS
-                        ? new LimitTokenCount(DEFAULT_MAX_TOKEN_COUNT, limit.consumeAllTokens())
-                        : new LimitTokenCount(limit.maxTokenCount(), false);
+                LimitTokenCount limit = draft.limitTokenCount();
+                draft.setLimitTokenCount(
+                        field == LimitField.MAX_TOKENS
+                                ? new LimitTokenCount(DEFAULT_MAX_TOKEN_COUNT, limit.consumeAllTokens())
+                                : new LimitTokenCount(limit.maxTokenCount(), false));
             }
             case Row.KindRow _, Row.Preset _, Row.Add _ -> {
                 return;
@@ -909,7 +922,7 @@ public final class AnalyzerForm {
                     put(Objects.requireNonNull(pick.section()), Objects.requireNonNull(pick.target()), name);
                     return;
                 }
-                draft.preset = name;
+                draft.setPreset(name);
                 // A set or an option that the new preset doesn't take would fail.
                 for (WordSetKind kind : WordSetKind.values()) {
                     if (support(kind).orElse(null) == WordSetSupport.NONE) {
@@ -917,22 +930,22 @@ public final class AnalyzerForm {
                     }
                 }
                 if (!takes(PresetOption.MAX_TOKEN_LENGTH)) {
-                    draft.maxTokenLength = null;
+                    draft.setMaxTokenLength(null);
                 }
                 if (!takes(PresetOption.STEM_OVERRIDE)) {
-                    draft.stemOverride = null;
+                    draft.setStemOverride(null);
                 }
                 if (!takes(PresetOption.JAPANESE)) {
-                    draft.japanese = AnalyzerSettings.noJapanese();
+                    draft.setJapanese(AnalyzerSettings.noJapanese());
                 }
                 if (!takes(PresetOption.KOREAN)) {
-                    draft.korean = AnalyzerSettings.noKorean();
+                    draft.setKorean(AnalyzerSettings.noKorean());
                 }
                 if (!takes(PresetOption.COLLATION)) {
-                    draft.collation = AnalyzerSettings.noCollation();
+                    draft.setCollation(AnalyzerSettings.noCollation());
                 }
                 if (!takes(PresetOption.JAPANESE_COMPLETION)) {
-                    draft.japaneseCompletion = AnalyzerSettings.noJapaneseCompletion();
+                    draft.setJapaneseCompletion(AnalyzerSettings.noJapaneseCompletion());
                 }
                 error = null;
             }
@@ -949,7 +962,7 @@ public final class AnalyzerForm {
         AnalysisComponent component = AnalyzerSettings.component(name);
         int index;
         if (section == Section.TOKENIZER) {
-            draft.tokenizer = component;
+            draft.setTokenizer(component);
             index = 0;
         } else if (!target.insert()) {
             index = target.index();
@@ -996,23 +1009,24 @@ public final class AnalyzerForm {
     private void takeText(TextTarget target, String typed) {
         String text = typed.strip();
         switch (target) {
-            case TextTarget.ConfigDir _ -> draft.configDir = text.isEmpty() ? null : text;
+            case TextTarget.ConfigDir _ -> draft.setConfigDir(text.isEmpty() ? null : text);
             case TextTarget.WordSet(WordSetKind kind) ->
                 draft.setWordSet(kind, AnalyzerSettings.parseWordSet(text).orElse(null));
             case TextTarget.MaxTokenLength _ ->
-                draft.maxTokenLength = Optionals.orNull(AnalyzerSettings.parseNumber(text, 1, MAX_TOKEN_LENGTH));
+                draft.setMaxTokenLength(Optionals.orNull(AnalyzerSettings.parseNumber(text, 1, MAX_TOKEN_LENGTH)));
             case TextTarget.StemOverride _ ->
-                draft.stemOverride = AnalyzerSettings.parseStemDictionary(text).orElse(null);
+                draft.setStemOverride(AnalyzerSettings.parseStemDictionary(text).orElse(null));
             case TextTarget.UserDictionary(Language language) ->
                 draft.setUserDictionary(language, text.isEmpty() ? null : text);
             case TextTarget.StopTags(Language language) ->
                 draft.setStopTags(language, AnalyzerSettings.parseWordSet(text).orElse(null));
             case TextTarget.CollationLocale _ ->
-                draft.collation = new Collation(text, draft.collation.strength(), draft.collation.decomposition());
+                draft.setCollation(new Collation(
+                        text, draft.collation().strength(), draft.collation().decomposition()));
             case TextTarget.ShingleSize _ -> {
                 int[] size = AnalyzerSettings.parseShingleSize(text)
                         .orElse(new int[] {DEFAULT_SHINGLES.minShingleSize(), DEFAULT_SHINGLES.maxShingleSize()});
-                draft.shingles = Optional.ofNullable(draft.shingles)
+                draft.setShingles(Optional.ofNullable(draft.shingles())
                         .map(s -> new Shingles(
                                 size[0],
                                 size[1],
@@ -1020,10 +1034,10 @@ public final class AnalyzerForm {
                                 s.outputUnigrams(),
                                 s.outputUnigramsIfNoShingles(),
                                 s.fillerToken()))
-                        .orElse(null);
+                        .orElse(null));
             }
             case TextTarget.ShingleSeparator _ ->
-                draft.shingles = Optional.ofNullable(draft.shingles)
+                draft.setShingles(Optional.ofNullable(draft.shingles())
                         .map(s -> new Shingles(
                                 s.minShingleSize(),
                                 s.maxShingleSize(),
@@ -1031,9 +1045,9 @@ public final class AnalyzerForm {
                                 s.outputUnigrams(),
                                 s.outputUnigramsIfNoShingles(),
                                 s.fillerToken()))
-                        .orElse(null);
+                        .orElse(null));
             case TextTarget.ShingleFiller _ ->
-                draft.shingles = Optional.ofNullable(draft.shingles)
+                draft.setShingles(Optional.ofNullable(draft.shingles())
                         .map(s -> new Shingles(
                                 s.minShingleSize(),
                                 s.maxShingleSize(),
@@ -1041,13 +1055,13 @@ public final class AnalyzerForm {
                                 s.outputUnigrams(),
                                 s.outputUnigramsIfNoShingles(),
                                 typed))
-                        .orElse(null);
+                        .orElse(null));
             case TextTarget.MaxTokenCount _ -> {
                 OptionalInt count = AnalyzerSettings.parseNumber(text, 1, Integer.MAX_VALUE);
-                draft.limitTokenCount = Optional.ofNullable(draft.limitTokenCount)
+                draft.setLimitTokenCount(Optional.ofNullable(draft.limitTokenCount())
                         .map(limit ->
                                 new LimitTokenCount(count.orElse(DEFAULT_MAX_TOKEN_COUNT), limit.consumeAllTokens()))
-                        .orElse(null);
+                        .orElse(null));
             }
             case TextTarget.Param(Section section, int index, String old) -> takeParam(section, index, old, text);
         }
@@ -1091,7 +1105,7 @@ public final class AnalyzerForm {
         if (textEdit != null) {
             return " ⏎ take   Esc back   ←→ Ctrl+A/E/K/W edit   " + KeyLegend.CLEAR;
         }
-        return switch (draft.kind) {
+        return switch (draft.kind()) {
             case CUSTOM ->
                 " ␣ change   a add filter   p add parameter   d delete   K/J move   ⏎ apply   Esc cancel   ↑↓";
             case PRESET -> " ␣ change   d default   ←→ standard/preset/custom   ⏎ apply   Esc cancel   ↑↓";
@@ -1125,7 +1139,7 @@ public final class AnalyzerForm {
             lines.add(i == shownRow ? line.patchStyle(Palette.current().selection()) : line);
         }
         List<String> notes = new ArrayList<>(
-                switch (draft.kind) {
+                switch (draft.kind()) {
                     case STANDARD ->
                         List.of(
                                 "Lucene's StandardAnalyzer: the standard tokenizer, then lowercase.",
@@ -1185,13 +1199,13 @@ public final class AnalyzerForm {
 
     private Line rowLine(Row row) {
         return switch (row) {
-            case Row.KindRow _ -> Line.from("Analyzer        " + draft.kind.name);
+            case Row.KindRow _ -> Line.from("Analyzer        " + draft.kind().label());
             case Row.Preset _ ->
                 Line.from(
-                        Span.raw("Class           " + TextFormat.escapeControl(simpleName(draft.preset)) + "  "),
-                        Span.styled(TextFormat.escapeControl(packageOf(draft.preset)), Form.muted()));
+                        Span.raw("Class           " + TextFormat.escapeControl(simpleName(draft.preset())) + "  "),
+                        Span.styled(TextFormat.escapeControl(packageOf(draft.preset())), Form.muted()));
             case Row.WordSet(WordSetKind kind) -> {
-                String label = Form.padded(kind.label, LABEL);
+                String label = Form.padded(kind.label(), LABEL);
                 if (draft.wordSet(kind).isPresent()) {
                     yield Line.from(label + wordSetText(draft.wordSet(kind).get()));
                 }
@@ -1210,12 +1224,12 @@ public final class AnalyzerForm {
             case Row.MaxTokenLength _ ->
                 valueLine(
                         "Token length",
-                        draft.maxTokenLength != null ? Integer.toString(draft.maxTokenLength) : null,
+                        draft.maxTokenLength() != null ? Integer.toString(draft.maxTokenLength()) : null,
                         "default: the analyzer's own");
             case Row.StemOverride _ ->
                 valueLine(
                         "Stem overrides",
-                        draft.stemOverride == null ? null : AnalyzerSettings.stemDictionaryText(draft.stemOverride),
+                        draft.stemOverride() == null ? null : AnalyzerSettings.stemDictionaryText(draft.stemOverride()),
                         "default: the analyzer's own");
             case Row.UserDictionary(Language language) ->
                 valueLine(
@@ -1227,7 +1241,7 @@ public final class AnalyzerForm {
             case Row.JapaneseModeRow _ ->
                 valueLine(
                         "Mode",
-                        draft.japanese
+                        draft.japanese()
                                 .mode()
                                 .map(AnalyzerSettings::japaneseModeName)
                                 .orElse(null),
@@ -1235,7 +1249,7 @@ public final class AnalyzerForm {
             case Row.DecompoundMode _ ->
                 valueLine(
                         "Decompound",
-                        draft.korean
+                        draft.korean()
                                 .decompoundMode()
                                 .map(AnalyzerSettings::decompoundModeName)
                                 .orElse(null),
@@ -1250,7 +1264,7 @@ public final class AnalyzerForm {
             case Row.UnknownWords _ ->
                 valueLine(
                         "Unknown words",
-                        draft.korean
+                        draft.korean()
                                 .outputUnknownUnigrams()
                                 .map(AnalyzerSettings::unknownWordsText)
                                 .orElse(null),
@@ -1258,12 +1272,14 @@ public final class AnalyzerForm {
             case Row.CollationLocale _ ->
                 valueLine(
                         "Locale",
-                        draft.collation.locale().isEmpty() ? null : TextFormat.escapeControl(draft.collation.locale()),
+                        draft.collation().locale().isEmpty()
+                                ? null
+                                : TextFormat.escapeControl(draft.collation().locale()),
                         "root");
             case Row.Strength _ ->
                 valueLine(
                         "Strength",
-                        draft.collation
+                        draft.collation()
                                 .strength()
                                 .map(AnalyzerSettings::strengthName)
                                 .orElse(null),
@@ -1271,7 +1287,7 @@ public final class AnalyzerForm {
             case Row.Decomposition _ ->
                 valueLine(
                         "Decomposition",
-                        draft.collation
+                        draft.collation()
                                 .decomposition()
                                 .map(AnalyzerSettings::decompositionName)
                                 .orElse(null),
@@ -1279,17 +1295,17 @@ public final class AnalyzerForm {
             case Row.CompletionMode _ ->
                 valueLine(
                         "Mode",
-                        draft.japaneseCompletion
+                        draft.japaneseCompletion()
                                 .mode()
                                 .map(AnalyzerSettings::completionModeName)
                                 .orElse(null),
                         "default: index");
-            case Row.ShinglesRow _ -> valueLine("Shingles", draft.shingles != null ? "on" : null, "off");
+            case Row.ShinglesRow _ -> valueLine("Shingles", draft.shingles() != null ? "on" : null, "off");
             case Row.Shingle(ShingleField field) -> {
-                if (draft.shingles == null) {
+                if (draft.shingles() == null) {
                     yield Line.empty();
                 }
-                Shingles s = draft.shingles;
+                Shingles s = draft.shingles();
                 yield switch (field) {
                     case SIZE -> valueLine("  size", shingleSizeText(s), "");
                     case SEPARATOR -> valueLine("  separator", quoted(s.tokenSeparator()), "");
@@ -1297,19 +1313,19 @@ public final class AnalyzerForm {
                     case FILLER -> valueLine("  filler", quoted(s.fillerToken()), "");
                 };
             }
-            case Row.TokenLimit _ -> valueLine("Token limit", draft.limitTokenCount != null ? "on" : null, "off");
+            case Row.TokenLimit _ -> valueLine("Token limit", draft.limitTokenCount() != null ? "on" : null, "off");
             case Row.Limit(LimitField field) -> {
-                if (draft.limitTokenCount == null) {
+                if (draft.limitTokenCount() == null) {
                     yield Line.empty();
                 }
-                LimitTokenCount limit = draft.limitTokenCount;
+                LimitTokenCount limit = draft.limitTokenCount();
                 yield field == LimitField.MAX_TOKENS
                         ? valueLine("  max tokens", Integer.toString(limit.maxTokenCount()), "")
                         : valueLine("  consume all", limit.consumeAllTokens() ? "yes" : "no", "");
             }
             case Row.ConfigDir _ ->
-                draft.configDir != null
-                        ? Line.from("Config dir      " + TextFormat.escapeControl(draft.configDir))
+                draft.configDir() != null
+                        ? Line.from("Config dir      " + TextFormat.escapeControl(draft.configDir()))
                         : Line.from(
                                 Span.raw("Config dir      "),
                                 Span.styled("none: resources from the classpath", Form.muted()));

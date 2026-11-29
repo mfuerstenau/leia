@@ -1,11 +1,11 @@
-package io.github.mfuerstenau.leia.tui.search;
+package io.github.mfuerstenau.leia.client.query;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.mfuerstenau.leia.client.query.KnnSyntax.Target;
 import io.github.mfuerstenau.leia.protocol.document.KnnVector;
 import io.github.mfuerstenau.leia.protocol.index.VectorEncoding;
-import io.github.mfuerstenau.leia.tui.search.KnnSyntax.Target;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

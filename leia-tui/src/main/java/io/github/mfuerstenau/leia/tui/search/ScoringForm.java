@@ -4,13 +4,14 @@ import dev.tamboui.layout.Rect;
 import dev.tamboui.terminal.Frame;
 import dev.tamboui.text.Line;
 import dev.tamboui.tui.event.KeyEvent;
+import io.github.mfuerstenau.leia.client.query.ScoringSettings;
+import io.github.mfuerstenau.leia.client.query.ScoringSettings.SimilarityKind;
+import io.github.mfuerstenau.leia.client.query.ScoringSettings.SortLevel;
+import io.github.mfuerstenau.leia.client.query.ScoringSettings.SortableField;
+import io.github.mfuerstenau.leia.client.query.ScoringSettings.Target;
 import io.github.mfuerstenau.leia.protocol.search.SortMissing;
 import io.github.mfuerstenau.leia.protocol.search.SortSelector;
 import io.github.mfuerstenau.leia.protocol.search.SortType;
-import io.github.mfuerstenau.leia.tui.search.ScoringSettings.SimilarityKind;
-import io.github.mfuerstenau.leia.tui.search.ScoringSettings.SortLevel;
-import io.github.mfuerstenau.leia.tui.search.ScoringSettings.SortableField;
-import io.github.mfuerstenau.leia.tui.search.ScoringSettings.Target;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
 import io.github.mfuerstenau.leia.tui.widgets.Form;
 import java.util.ArrayList;
@@ -67,18 +68,18 @@ public final class ScoringForm {
     List<Row> rows() {
         List<Row> rows = new ArrayList<>();
         rows.add(new Row.SimilarityRow());
-        if (draft.kind == SimilarityKind.BM25) {
+        if (draft.kind() == SimilarityKind.BM25) {
             rows.add(new Row.K1());
             rows.add(new Row.B());
         }
         for (int level = 0; level < ScoringSettings.MAX_LEVELS; level++) {
             rows.add(new Row.TargetRow(level));
-            SortLevel sort = draft.levels[level];
+            SortLevel sort = draft.levels()[level];
             if (sort == null) {
                 break;
             }
             if (sort.target() instanceof Target.Field field) {
-                SortableField sortable = draft.fields.get(field.index());
+                SortableField sortable = draft.fields().get(field.index());
                 if (sortable.numeric()) {
                     rows.add(new Row.Type(level));
                 }
@@ -112,9 +113,9 @@ public final class ScoringForm {
             case RIGHT -> change(row, 1);
             case BACKSPACE -> {
                 if (row instanceof Row.K1) {
-                    draft.k1 /= 10;
+                    draft.setK1(draft.k1() / 10);
                 } else if (row instanceof Row.B) {
-                    draft.b /= 10;
+                    draft.setB(draft.b() / 10);
                 }
             }
             case CHAR -> {
@@ -129,9 +130,9 @@ public final class ScoringForm {
                     default -> {
                         if (c >= '0' && c <= '9') {
                             if (row instanceof Row.K1) {
-                                draft.k1 = Form.typeDigit(draft.k1, (char) c, MAX_K1);
+                                draft.setK1(Form.typeDigit(draft.k1(), (char) c, MAX_K1));
                             } else if (row instanceof Row.B) {
-                                draft.b = Form.typeDigit(draft.b, (char) c, MAX_B);
+                                draft.setB(Form.typeDigit(draft.b(), (char) c, MAX_B));
                             }
                         }
                     }
@@ -145,32 +146,32 @@ public final class ScoringForm {
     /** Steps a number by {@code step} hundredths times 5, or cycles a choice. */
     private void change(Row row, int step) {
         switch (row) {
-            case Row.K1 _ -> draft.k1 = Math.clamp(draft.k1 + 5L * step, 0, MAX_K1);
-            case Row.B _ -> draft.b = Math.clamp(draft.b + 5L * step, 0, MAX_B);
-            case Row.SimilarityRow _ -> draft.kind = cycled(List.of(SimilarityKind.values()), draft.kind, step);
+            case Row.K1 _ -> draft.setK1(Math.clamp(draft.k1() + 5L * step, 0, MAX_K1));
+            case Row.B _ -> draft.setB(Math.clamp(draft.b() + 5L * step, 0, MAX_B));
+            case Row.SimilarityRow _ -> draft.setKind(cycled(List.of(SimilarityKind.values()), draft.kind(), step));
             case Row.TargetRow(int level) -> changeTarget(level, step);
             case Row.Type(int level) -> changeType(level, step);
             case Row.Selector(int level) -> {
-                SortLevel sort = draft.levels[level];
+                SortLevel sort = draft.levels()[level];
                 if (sort != null && sort.target() instanceof Target.Field field) {
                     SortSelector selector =
-                            cycled(draft.fields.get(field.index()).selectors(), sort.selector(), step);
-                    draft.levels[level] =
+                            cycled(draft.fields().get(field.index()).selectors(), sort.selector(), step);
+                    draft.levels()[level] =
                             new SortLevel(sort.target(), sort.sortType(), sort.reverse(), selector, sort.missing());
                 }
             }
             case Row.Missing(int level) -> {
-                SortLevel sort = draft.levels[level];
+                SortLevel sort = draft.levels()[level];
                 if (sort != null) {
                     SortMissing missing = cycled(List.of(SortMissing.values()), sort.missing(), step);
-                    draft.levels[level] =
+                    draft.levels()[level] =
                             new SortLevel(sort.target(), sort.sortType(), sort.reverse(), sort.selector(), missing);
                 }
             }
             case Row.Order(int level) -> {
-                SortLevel sort = draft.levels[level];
+                SortLevel sort = draft.levels()[level];
                 if (sort != null) {
-                    draft.levels[level] = new SortLevel(
+                    draft.levels()[level] = new SortLevel(
                             sort.target(), sort.sortType(), !sort.reverse(), sort.selector(), sort.missing());
                 }
             }
@@ -184,32 +185,32 @@ public final class ScoringForm {
     private void changeTarget(int level, int step) {
         List<@Nullable Target> choices =
                 new ArrayList<@Nullable Target>(Arrays.asList(null, new Target.Score(), new Target.Doc()));
-        for (int field = 0; field < draft.fields.size(); field++) {
+        for (int field = 0; field < draft.fields().size(); field++) {
             choices.add(new Target.Field(field));
         }
-        SortLevel current = draft.levels[level];
+        SortLevel current = draft.levels()[level];
         @Nullable Target target = cycled(choices, current == null ? null : current.target(), step);
         if (target == null) {
-            Arrays.fill(draft.levels, level, ScoringSettings.MAX_LEVELS, null);
+            Arrays.fill(draft.levels(), level, ScoringSettings.MAX_LEVELS, null);
             return;
         }
         SortType type = target instanceof Target.Field field
-                        && !draft.fields.get(field.index()).numeric()
+                        && !draft.fields().get(field.index()).numeric()
                 ? SortType.STRING
                 : SortType.LONG;
-        draft.levels[level] = new SortLevel(
+        draft.levels()[level] = new SortLevel(
                 target, type, current != null && current.reverse(), SortSelector.MIN, SortMissing.DEFAULT);
     }
 
     /** The type a field of numbers is read as. */
     private void changeType(int level, int step) {
-        SortLevel sort = draft.levels[level];
+        SortLevel sort = draft.levels()[level];
         if (sort != null
                 && sort.target() instanceof Target.Field field
-                && draft.fields.get(field.index()).numeric()) {
+                && draft.fields().get(field.index()).numeric()) {
             SortType type = cycled(
                     List.of(SortType.INT, SortType.LONG, SortType.FLOAT, SortType.DOUBLE), sort.sortType(), step);
-            draft.levels[level] = new SortLevel(sort.target(), type, sort.reverse(), sort.selector(), sort.missing());
+            draft.levels()[level] = new SortLevel(sort.target(), type, sort.reverse(), sort.selector(), sort.missing());
         }
     }
 
@@ -241,7 +242,7 @@ public final class ScoringForm {
             }
             lines.add(Form.row(label(row), value(row), i == shown));
         }
-        if (draft.fields.isEmpty()) {
+        if (draft.fields().isEmpty()) {
             lines.add(Line.empty());
             lines.add(Line.styled("No field has doc values: score or document id only", Form.muted()));
         } else if (sortsByNumbers()) {
@@ -267,40 +268,40 @@ public final class ScoringForm {
     private String value(Row row) {
         return switch (row) {
             case Row.SimilarityRow _ ->
-                switch (draft.kind) {
+                switch (draft.kind()) {
                     case BM25 -> "BM25";
                     case CLASSIC -> "classic TF-IDF";
                     case BOOLEAN -> "boolean";
                 };
-            case Row.K1 _ -> ScoringSettings.hundredths(draft.k1);
-            case Row.B _ -> ScoringSettings.hundredths(draft.b);
+            case Row.K1 _ -> ScoringSettings.hundredths(draft.k1());
+            case Row.B _ -> ScoringSettings.hundredths(draft.b());
             case Row.TargetRow(int level) -> targetValue(level);
             case Row.Type(int level) ->
-                draft.levels[level] == null
+                draft.levels()[level] == null
                         ? ""
-                        : draft.levels[level].sortType().name();
+                        : draft.levels()[level].sortType().name();
             case Row.Selector(int level) ->
-                draft.levels[level] == null
+                draft.levels()[level] == null
                         ? ""
-                        : draft.levels[level].selector().name();
+                        : draft.levels()[level].selector().name();
             case Row.Missing(int level) -> missingValue(level);
             case Row.Order(int level) -> orderValue(level);
         };
     }
 
     private String targetValue(int level) {
-        SortLevel sort = draft.levels[level];
+        SortLevel sort = draft.levels()[level];
         return switch (sort == null ? null : sort.target()) {
             case null -> level == 0 ? "best score (default)" : "nothing";
             case Target.Score _ -> "score";
             case Target.Doc _ -> "document id";
             case Target.Field field ->
-                TextFormat.escapeControl(draft.fields.get(field.index()).name());
+                TextFormat.escapeControl(draft.fields().get(field.index()).name());
         };
     }
 
     private String missingValue(int level) {
-        SortMissing missing = draft.levels[level] == null ? SortMissing.DEFAULT : draft.levels[level].missing();
+        SortMissing missing = draft.levels()[level] == null ? SortMissing.DEFAULT : draft.levels()[level].missing();
         return switch (missing) {
             case FIRST -> "first";
             case LAST -> "last";
@@ -309,7 +310,7 @@ public final class ScoringForm {
     }
 
     private String orderValue(int level) {
-        SortLevel sort = draft.levels[level];
+        SortLevel sort = draft.levels()[level];
         if (sort != null && sort.target() instanceof Target.Score) {
             return sort.reverse() ? "worst first" : "best first";
         }
@@ -318,9 +319,9 @@ public final class ScoringForm {
 
     /** Whether a level sorts by a field of numbers, whose type the index doesn't say. */
     private boolean sortsByNumbers() {
-        return Arrays.stream(draft.levels)
+        return Arrays.stream(draft.levels())
                 .anyMatch(sort -> sort != null
                         && sort.target() instanceof Target.Field field
-                        && draft.fields.get(field.index()).numeric());
+                        && draft.fields().get(field.index()).numeric());
     }
 }

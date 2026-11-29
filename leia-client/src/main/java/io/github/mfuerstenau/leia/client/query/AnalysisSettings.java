@@ -1,10 +1,10 @@
-package io.github.mfuerstenau.leia.tui.analysis;
+package io.github.mfuerstenau.leia.client.query;
 
+import io.github.mfuerstenau.leia.client.values.ControlChars;
 import io.github.mfuerstenau.leia.protocol.analysis.Analyzer;
 import io.github.mfuerstenau.leia.protocol.analysis.AutoStopWords;
 import io.github.mfuerstenau.leia.protocol.analysis.FieldAnalyzer;
 import io.github.mfuerstenau.leia.protocol.analysis.FieldStopWords;
-import io.github.mfuerstenau.leia.tui.text.TextFormat;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -142,7 +142,7 @@ public record AnalysisSettings(
     }
 
     /** {@code  · 14 auto stop words in 2 fields}, and whether they are from before a reopen; blank for none. */
-    String stopWordsText() {
+    public String stopWordsText() {
         List<FieldStopWords> withWords = fieldsWithStopWords();
         if (withWords.isEmpty()) {
             return "";
@@ -153,14 +153,14 @@ public record AnalysisSettings(
     }
 
     /** The fields with an analyzer of their own, each with it, one per line. */
-    List<String> fieldLines() {
+    public List<String> fieldLines() {
         return fields.entrySet().stream()
-                .map(entry -> TextFormat.escapeControl(entry.getKey()) + ": "
+                .map(entry -> ControlChars.escape(entry.getKey()) + ": "
                         + entry.getValue().text())
                 .toList();
     }
 
-    static String count(int count, String noun) {
+    public static String count(int count, String noun) {
         return count + " " + noun + (count == 1 ? "" : "s");
     }
 

@@ -1,5 +1,7 @@
-package io.github.mfuerstenau.leia.tui.analysis;
+package io.github.mfuerstenau.leia.client.query;
 
+import io.github.mfuerstenau.leia.client.values.ControlChars;
+import io.github.mfuerstenau.leia.client.values.Optionals;
 import io.github.mfuerstenau.leia.protocol.analysis.AnalysisComponent;
 import io.github.mfuerstenau.leia.protocol.analysis.Analyzer;
 import io.github.mfuerstenau.leia.protocol.analysis.Collation;
@@ -18,8 +20,6 @@ import io.github.mfuerstenau.leia.protocol.analysis.Shingles;
 import io.github.mfuerstenau.leia.protocol.analysis.StandardAnalyzer;
 import io.github.mfuerstenau.leia.protocol.analysis.StemDictionary;
 import io.github.mfuerstenau.leia.protocol.analysis.WordSet;
-import io.github.mfuerstenau.leia.tui.Optionals;
-import io.github.mfuerstenau.leia.tui.text.TextFormat;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -45,30 +45,36 @@ import org.jspecify.annotations.Nullable;
 public final class AnalyzerSettings {
 
     /** The preset that the popup starts with. */
-    static final String DEFAULT_PRESET = "org.apache.lucene.analysis.en.EnglishAnalyzer";
+    public static final String DEFAULT_PRESET = "org.apache.lucene.analysis.en.EnglishAnalyzer";
 
     /** Kuromoji's and Nori's analyzers, which take options of their own (ADR 0023). */
-    static final String JAPANESE_ANALYZER = "org.apache.lucene.analysis.ja.JapaneseAnalyzer";
+    public static final String JAPANESE_ANALYZER = "org.apache.lucene.analysis.ja.JapaneseAnalyzer";
 
-    static final String KOREAN_ANALYZER = "org.apache.lucene.analysis.ko.KoreanAnalyzer";
+    public static final String KOREAN_ANALYZER = "org.apache.lucene.analysis.ko.KoreanAnalyzer";
 
     /** Kuromoji's completion analyzer, which takes options of its own (ADR 0038). */
-    static final String JAPANESE_COMPLETION_ANALYZER = "org.apache.lucene.analysis.ja.JapaneseCompletionAnalyzer";
+    public static final String JAPANESE_COMPLETION_ANALYZER =
+            "org.apache.lucene.analysis.ja.JapaneseCompletionAnalyzer";
 
     /** Which alternative of the analyzer is chosen. */
-    enum Kind {
+    public enum Kind {
         STANDARD("standard"),
         PRESET("preset"),
         CUSTOM("custom");
 
-        final String name;
+        private final String name;
 
         Kind(String name) {
             this.name = name;
         }
 
+        /** How the kind is shown, such as {@code standard}. */
+        public String label() {
+            return name;
+        }
+
         /** The next kind, or the previous one. */
-        Kind cycled(boolean forward) {
+        public Kind cycled(boolean forward) {
             return switch (this) {
                 case STANDARD -> forward ? PRESET : CUSTOM;
                 case PRESET -> forward ? CUSTOM : STANDARD;
@@ -78,16 +84,26 @@ public final class AnalyzerSettings {
     }
 
     /** A preset's word set (ADR 0017). */
-    enum WordSetKind {
+    public enum WordSetKind {
         STOPWORDS("Stop words", "stop words"),
         STEM_EXCLUSION("Stem exclusions", "stem exclusions");
 
-        final String label;
-        final String noun;
+        private final String label;
+        private final String noun;
 
         WordSetKind(String label, String noun) {
             this.label = label;
             this.noun = noun;
+        }
+
+        /** Its label in a form, such as {@code Stop words}. */
+        public String label() {
+            return label;
+        }
+
+        /** Its name in a sentence, such as {@code stop words}. */
+        public String noun() {
+            return noun;
         }
     }
 
@@ -95,60 +111,188 @@ public final class AnalyzerSettings {
      * Kuromoji's or Nori's analyzer, for the options that they share (ADR 0023): Kuromoji's
      * completion analyzer has a user dictionary but no stop tags (ADR 0038).
      */
-    enum Language {
+    public enum Language {
         JAPANESE,
         KOREAN,
         JAPANESE_COMPLETION
     }
 
-    Kind kind = Kind.STANDARD;
+    private Kind kind = Kind.STANDARD;
 
     /** The preset's class name. */
-    String preset = DEFAULT_PRESET;
+    private String preset = DEFAULT_PRESET;
 
     /** The preset's stop words; null for its default ones. */
     @Nullable
-    WordSet stopwords;
+    private WordSet stopwords;
 
     /** The preset's stem exclusions; null for none. */
     @Nullable
-    WordSet stemExclusion;
+    private WordSet stemExclusion;
 
     /** The preset's longest token; null for its default. */
     @Nullable
-    Integer maxTokenLength;
+    private Integer maxTokenLength;
 
     /** The preset's stem overrides; null for its default ones. */
     @Nullable
-    StemDictionary stemOverride;
+    private StemDictionary stemOverride;
 
     /** {@code JapaneseAnalyzer}'s options; sent only when one is set. */
-    JapaneseOptions japanese = noJapanese();
+    private JapaneseOptions japanese = noJapanese();
 
     /** {@code KoreanAnalyzer}'s options; sent only when one is set. */
-    KoreanOptions korean = noKorean();
+    private KoreanOptions korean = noKorean();
 
     /** A collation analyzer's collator; sent only when one is set (ADR 0038). */
-    Collation collation = noCollation();
+    private Collation collation = noCollation();
 
     /** {@code JapaneseCompletionAnalyzer}'s options; sent only when one is set (ADR 0038). */
-    JapaneseCompletionOptions japaneseCompletion = noJapaneseCompletion();
+    private JapaneseCompletionOptions japaneseCompletion = noJapaneseCompletion();
 
     /** The custom chain: by default what the standard analyzer does, the standard tokenizer, then lowercase. */
-    List<AnalysisComponent> charFilters = new ArrayList<>();
+    private List<AnalysisComponent> charFilters = new ArrayList<>();
 
-    AnalysisComponent tokenizer = component("standard");
-    List<AnalysisComponent> tokenFilters = new ArrayList<>(List.of(component("lowercase")));
+    private AnalysisComponent tokenizer = component("standard");
+    private List<AnalysisComponent> tokenFilters = new ArrayList<>(List.of(component("lowercase")));
 
     @Nullable
-    String configDir;
+    private String configDir;
 
     /** The wrappers of any kind; null for none. */
     @Nullable
-    Shingles shingles;
+    private Shingles shingles;
 
     @Nullable
-    LimitTokenCount limitTokenCount;
+    private LimitTokenCount limitTokenCount;
+
+    public Kind kind() {
+        return kind;
+    }
+
+    public void setKind(Kind kind) {
+        this.kind = kind;
+    }
+
+    public String preset() {
+        return preset;
+    }
+
+    public void setPreset(String preset) {
+        this.preset = preset;
+    }
+
+    public @Nullable WordSet stopwords() {
+        return stopwords;
+    }
+
+    public void setStopwords(@Nullable WordSet stopwords) {
+        this.stopwords = stopwords;
+    }
+
+    public @Nullable WordSet stemExclusion() {
+        return stemExclusion;
+    }
+
+    public void setStemExclusion(@Nullable WordSet stemExclusion) {
+        this.stemExclusion = stemExclusion;
+    }
+
+    public @Nullable Integer maxTokenLength() {
+        return maxTokenLength;
+    }
+
+    public void setMaxTokenLength(@Nullable Integer maxTokenLength) {
+        this.maxTokenLength = maxTokenLength;
+    }
+
+    public @Nullable StemDictionary stemOverride() {
+        return stemOverride;
+    }
+
+    public void setStemOverride(@Nullable StemDictionary stemOverride) {
+        this.stemOverride = stemOverride;
+    }
+
+    public JapaneseOptions japanese() {
+        return japanese;
+    }
+
+    public void setJapanese(JapaneseOptions japanese) {
+        this.japanese = japanese;
+    }
+
+    public KoreanOptions korean() {
+        return korean;
+    }
+
+    public void setKorean(KoreanOptions korean) {
+        this.korean = korean;
+    }
+
+    public Collation collation() {
+        return collation;
+    }
+
+    public void setCollation(Collation collation) {
+        this.collation = collation;
+    }
+
+    public JapaneseCompletionOptions japaneseCompletion() {
+        return japaneseCompletion;
+    }
+
+    public void setJapaneseCompletion(JapaneseCompletionOptions japaneseCompletion) {
+        this.japaneseCompletion = japaneseCompletion;
+    }
+
+    public List<AnalysisComponent> charFilters() {
+        return charFilters;
+    }
+
+    public void setCharFilters(List<AnalysisComponent> charFilters) {
+        this.charFilters = charFilters;
+    }
+
+    public AnalysisComponent tokenizer() {
+        return tokenizer;
+    }
+
+    public void setTokenizer(AnalysisComponent tokenizer) {
+        this.tokenizer = tokenizer;
+    }
+
+    public List<AnalysisComponent> tokenFilters() {
+        return tokenFilters;
+    }
+
+    public void setTokenFilters(List<AnalysisComponent> tokenFilters) {
+        this.tokenFilters = tokenFilters;
+    }
+
+    public @Nullable String configDir() {
+        return configDir;
+    }
+
+    public void setConfigDir(@Nullable String configDir) {
+        this.configDir = configDir;
+    }
+
+    public @Nullable Shingles shingles() {
+        return shingles;
+    }
+
+    public void setShingles(@Nullable Shingles shingles) {
+        this.shingles = shingles;
+    }
+
+    public @Nullable LimitTokenCount limitTokenCount() {
+        return limitTokenCount;
+    }
+
+    public void setLimitTokenCount(@Nullable LimitTokenCount limitTokenCount) {
+        this.limitTokenCount = limitTokenCount;
+    }
 
     /** The standard analyzer; {@code EnglishAnalyzer} as the preset; the standard chain as the custom one. */
     public AnalyzerSettings() {
@@ -177,20 +321,20 @@ public final class AnalyzerSettings {
         return copy;
     }
 
-    static JapaneseOptions noJapanese() {
+    public static JapaneseOptions noJapanese() {
         return new JapaneseOptions(Optional.empty(), Optional.empty(), Optional.empty());
     }
 
-    static KoreanOptions noKorean() {
+    public static KoreanOptions noKorean() {
         return new KoreanOptions(Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     /** The root locale with the collator's defaults, which the backend uses when none is sent. */
-    static Collation noCollation() {
+    public static Collation noCollation() {
         return new Collation("", Optional.empty(), Optional.empty());
     }
 
-    static JapaneseCompletionOptions noJapaneseCompletion() {
+    public static JapaneseCompletionOptions noJapaneseCompletion() {
         return new JapaneseCompletionOptions(Optional.empty(), Optional.empty());
     }
 
@@ -231,7 +375,7 @@ public final class AnalyzerSettings {
         return new AnalyzerSettings().analyzer();
     }
 
-    CustomAnalyzer chain() {
+    public CustomAnalyzer chain() {
         return new CustomAnalyzer(
                 List.copyOf(charFilters), tokenizer, List.copyOf(tokenFilters), Optional.ofNullable(configDir));
     }
@@ -245,11 +389,11 @@ public final class AnalyzerSettings {
         return kind == Kind.CUSTOM;
     }
 
-    Optional<WordSet> wordSet(WordSetKind which) {
+    public Optional<WordSet> wordSet(WordSetKind which) {
         return Optional.ofNullable(which == WordSetKind.STOPWORDS ? stopwords : stemExclusion);
     }
 
-    void setWordSet(WordSetKind which, @Nullable WordSet set) {
+    public void setWordSet(WordSetKind which, @Nullable WordSet set) {
         if (which == WordSetKind.STOPWORDS) {
             stopwords = set;
         } else {
@@ -257,7 +401,7 @@ public final class AnalyzerSettings {
         }
     }
 
-    Optional<String> userDictionary(Language language) {
+    public Optional<String> userDictionary(Language language) {
         return switch (language) {
             case JAPANESE -> japanese.userDictionary();
             case KOREAN -> korean.userDictionary();
@@ -265,7 +409,7 @@ public final class AnalyzerSettings {
         };
     }
 
-    void setUserDictionary(Language language, @Nullable String userDictionary) {
+    public void setUserDictionary(Language language, @Nullable String userDictionary) {
         Optional<String> path = Optional.ofNullable(userDictionary);
         switch (language) {
             case JAPANESE -> japanese = new JapaneseOptions(path, japanese.mode(), japanese.stopTags());
@@ -278,7 +422,7 @@ public final class AnalyzerSettings {
     }
 
     /** The stop tags; always empty for the completion analyzer, which has none. */
-    Optional<WordSet> stopTags(Language language) {
+    public Optional<WordSet> stopTags(Language language) {
         return switch (language) {
             case JAPANESE -> japanese.stopTags();
             case KOREAN -> korean.stopTags();
@@ -286,7 +430,7 @@ public final class AnalyzerSettings {
         };
     }
 
-    void setStopTags(Language language, @Nullable WordSet stopTags) {
+    public void setStopTags(Language language, @Nullable WordSet stopTags) {
         Optional<WordSet> tags = Optional.ofNullable(stopTags);
         switch (language) {
             case JAPANESE -> japanese = new JapaneseOptions(japanese.userDictionary(), japanese.mode(), tags);
@@ -320,7 +464,7 @@ public final class AnalyzerSettings {
     }
 
     private String presetText() {
-        StringBuilder text = new StringBuilder(TextFormat.escapeControl(simpleName(preset)));
+        StringBuilder text = new StringBuilder(ControlChars.escape(simpleName(preset)));
         for (WordSetKind which : WordSetKind.values()) {
             wordSet(which)
                     .ifPresent(set ->
@@ -334,7 +478,7 @@ public final class AnalyzerSettings {
         }
         for (Language language : Language.values()) {
             userDictionary(language)
-                    .ifPresent(path -> text.append(" · user dictionary ").append(TextFormat.escapeControl(path)));
+                    .ifPresent(path -> text.append(" · user dictionary ").append(ControlChars.escape(path)));
             switch (language) {
                 case JAPANESE ->
                     japanese.mode().ifPresent(mode -> text.append(" · mode ").append(japaneseModeName(mode)));
@@ -366,7 +510,7 @@ public final class AnalyzerSettings {
                 .flatMap(s -> s)
                 .map(AnalyzerSettings::componentText)
                 .collect(Collectors.joining(" › "));
-        return configDir == null ? text : text + " · config " + TextFormat.escapeControl(configDir);
+        return configDir == null ? text : text + " · config " + ControlChars.escape(configDir);
     }
 
     @Override
@@ -399,26 +543,26 @@ public final class AnalyzerSettings {
 
     // The texts and parsers of the values, shared with the form.
 
-    static WordSet words(List<String> words) {
+    public static WordSet words(List<String> words) {
         return new WordSet(Optional.of(List.copyOf(words)), Optional.empty());
     }
 
-    static WordSet wordFile(String path) {
+    public static WordSet wordFile(String path) {
         return new WordSet(Optional.empty(), Optional.of(path));
     }
 
     /** The words, separated by commas; {@code none} for no words; or {@code file} and the path. */
-    static String wordSetText(WordSet set) {
+    public static String wordSetText(WordSet set) {
         Optional<List<String>> listed = set.words();
         if (listed.isPresent()) {
             List<String> words = listed.get();
-            return words.isEmpty() ? "none" : TextFormat.escapeControl(String.join(", ", words));
+            return words.isEmpty() ? "none" : ControlChars.escape(String.join(", ", words));
         }
-        return set.file().map(file -> "file " + TextFormat.escapeControl(file)).orElse("");
+        return set.file().map(file -> "file " + ControlChars.escape(file)).orElse("");
     }
 
     /** The text that edits a word set: the words, {@code -} for no words, {@code @} and the path for a file, or blank for none. */
-    static String wordSetInput(@Nullable WordSet set) {
+    public static String wordSetInput(@Nullable WordSet set) {
         if (set == null) {
             return "";
         }
@@ -456,7 +600,7 @@ public final class AnalyzerSettings {
      *
      * @throws IllegalArgumentException with the message to show
      */
-    static Optional<WordSet> parseWordSet(String typed) {
+    public static Optional<WordSet> parseWordSet(String typed) {
         String text = typed.strip();
         if (text.isEmpty()) {
             return Optional.empty();
@@ -475,7 +619,7 @@ public final class AnalyzerSettings {
     }
 
     /** The overrides as {@code word → stem}, separated by commas; {@code none} for none; or {@code file} and the path. */
-    static String stemDictionaryText(StemDictionary dictionary) {
+    public static String stemDictionaryText(StemDictionary dictionary) {
         Optional<Map<String, String>> listed = dictionary.entries();
         if (listed.isPresent()) {
             Map<String, String> entries = listed.get();
@@ -484,18 +628,18 @@ public final class AnalyzerSettings {
             }
             return new TreeMap<>(entries)
                     .entrySet().stream()
-                            .map(entry -> TextFormat.escapeControl(entry.getKey()) + " → "
-                                    + TextFormat.escapeControl(entry.getValue()))
+                            .map(entry ->
+                                    ControlChars.escape(entry.getKey()) + " → " + ControlChars.escape(entry.getValue()))
                             .collect(Collectors.joining(", "));
         }
         return dictionary
                 .file()
-                .map(file -> "file " + TextFormat.escapeControl(file))
+                .map(file -> "file " + ControlChars.escape(file))
                 .orElse("");
     }
 
     /** The text that edits stem overrides: {@code word=stem} pairs, {@code -} for none, {@code @} and the path for a file, or blank for the default. */
-    static String stemDictionaryInput(@Nullable StemDictionary dictionary) {
+    public static String stemDictionaryInput(@Nullable StemDictionary dictionary) {
         if (dictionary == null) {
             return "";
         }
@@ -519,7 +663,7 @@ public final class AnalyzerSettings {
      *
      * @throws IllegalArgumentException with the message to show
      */
-    static Optional<StemDictionary> parseStemDictionary(String typed) {
+    public static Optional<StemDictionary> parseStemDictionary(String typed) {
         String text = typed.strip();
         if (text.isEmpty()) {
             return Optional.empty();
@@ -550,7 +694,7 @@ public final class AnalyzerSettings {
      *
      * @throws IllegalArgumentException with the message to show
      */
-    static OptionalInt parseNumber(String text, int min, int max) {
+    public static OptionalInt parseNumber(String text, int min, int max) {
         if (text.isEmpty()) {
             return OptionalInt.empty();
         }
@@ -571,7 +715,7 @@ public final class AnalyzerSettings {
      *
      * @throws IllegalArgumentException with the message to show
      */
-    static Optional<int[]> parseShingleSize(String text) {
+    public static Optional<int[]> parseShingleSize(String text) {
         if (text.isEmpty()) {
             return Optional.empty();
         }
@@ -600,14 +744,14 @@ public final class AnalyzerSettings {
     }
 
     /** {@code 2}, or {@code 2–3} for a range. */
-    static String shingleSizeText(Shingles shingles) {
+    public static String shingleSizeText(Shingles shingles) {
         return shingles.minShingleSize() == shingles.maxShingleSize()
                 ? Integer.toString(shingles.minShingleSize())
                 : shingles.minShingleSize() + "–" + shingles.maxShingleSize();
     }
 
     /** When the shingles keep the tokens themselves. */
-    static String unigramsText(Shingles shingles) {
+    public static String unigramsText(Shingles shingles) {
         if (shingles.outputUnigrams()) {
             return "yes";
         }
@@ -615,11 +759,11 @@ public final class AnalyzerSettings {
     }
 
     /** A text as typed, in quotes, so that blanks show. */
-    static String quoted(String text) {
-        return "\"" + TextFormat.escapeControl(text) + "\"";
+    public static String quoted(String text) {
+        return "\"" + ControlChars.escape(text) + "\"";
     }
 
-    static String japaneseModeName(JapaneseMode mode) {
+    public static String japaneseModeName(JapaneseMode mode) {
         return switch (mode) {
             case NORMAL -> "normal";
             case SEARCH -> "search";
@@ -627,7 +771,7 @@ public final class AnalyzerSettings {
         };
     }
 
-    static String decompoundModeName(KoreanDecompoundMode mode) {
+    public static String decompoundModeName(KoreanDecompoundMode mode) {
         return switch (mode) {
             case NONE -> "none";
             case DISCARD -> "discard";
@@ -635,7 +779,7 @@ public final class AnalyzerSettings {
         };
     }
 
-    static String completionModeName(JapaneseCompletionMode mode) {
+    public static String completionModeName(JapaneseCompletionMode mode) {
         return switch (mode) {
             case INDEX -> "index";
             case QUERY -> "query";
@@ -643,11 +787,11 @@ public final class AnalyzerSettings {
     }
 
     /** The language tag, or {@code root} for the root locale. */
-    static String localeText(String locale) {
-        return locale.isEmpty() ? "root" : TextFormat.escapeControl(locale);
+    public static String localeText(String locale) {
+        return locale.isEmpty() ? "root" : ControlChars.escape(locale);
     }
 
-    static String strengthName(CollationStrength strength) {
+    public static String strengthName(CollationStrength strength) {
         return switch (strength) {
             case PRIMARY -> "primary";
             case SECONDARY -> "secondary";
@@ -657,7 +801,7 @@ public final class AnalyzerSettings {
         };
     }
 
-    static String decompositionName(CollationDecomposition decomposition) {
+    public static String decompositionName(CollationDecomposition decomposition) {
         return switch (decomposition) {
             case NO -> "none";
             case CANONICAL -> "canonical";
@@ -665,41 +809,41 @@ public final class AnalyzerSettings {
         };
     }
 
-    static String unknownWordsText(boolean split) {
+    public static String unknownWordsText(boolean split) {
         return split ? "split into unigrams" : "kept whole";
     }
 
     /** The class name without its package. */
-    static String simpleName(String className) {
+    public static String simpleName(String className) {
         return className.substring(className.lastIndexOf('.') + 1);
     }
 
     /** The package of a class name; empty for none. */
-    static String packageOf(String className) {
+    public static String packageOf(String className) {
         int dot = className.lastIndexOf('.');
         return dot < 0 ? "" : className.substring(0, dot);
     }
 
-    static AnalysisComponent component(String name) {
+    public static AnalysisComponent component(String name) {
         return new AnalysisComponent(name, new TreeMap<>());
     }
 
     /** {@code name}, or {@code name(key=value, …)} with its parameters. */
-    static String componentText(AnalysisComponent component) {
-        String name = TextFormat.escapeControl(component.name());
+    public static String componentText(AnalysisComponent component) {
+        String name = ControlChars.escape(component.name());
         if (component.params().isEmpty()) {
             return name;
         }
         return name
                 + new TreeMap<>(component.params())
                         .entrySet().stream()
-                                .map(entry -> TextFormat.escapeControl(entry.getKey()) + "="
-                                        + TextFormat.escapeControl(entry.getValue()))
+                                .map(entry -> ControlChars.escape(entry.getKey()) + "="
+                                        + ControlChars.escape(entry.getValue()))
                                 .collect(Collectors.joining(", ", "(", ")"));
     }
 
     /** The value after {@code current} in {@code values}, or the one before it, round and round. */
-    static <T extends @Nullable Object> T cycled(T current, boolean forward, List<T> values) {
+    public static <T extends @Nullable Object> T cycled(T current, boolean forward, List<T> values) {
         int index = Math.max(values.indexOf(current), 0);
         int len = values.size();
         return values.get(forward ? (index + 1) % len : (index + len - 1) % len);

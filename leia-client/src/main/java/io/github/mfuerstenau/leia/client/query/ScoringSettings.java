@@ -1,5 +1,6 @@
-package io.github.mfuerstenau.leia.tui.search;
+package io.github.mfuerstenau.leia.client.query;
 
+import io.github.mfuerstenau.leia.client.values.ControlChars;
 import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.search.Bm25Similarity;
@@ -13,7 +14,6 @@ import io.github.mfuerstenau.leia.protocol.search.SortKey;
 import io.github.mfuerstenau.leia.protocol.search.SortMissing;
 import io.github.mfuerstenau.leia.protocol.search.SortSelector;
 import io.github.mfuerstenau.leia.protocol.search.SortType;
-import io.github.mfuerstenau.leia.tui.text.TextFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -29,14 +29,14 @@ import java.util.Optional;
 public final class ScoringSettings {
 
     /** How many sort levels the popup offers, as Luke does. */
-    static final int MAX_LEVELS = 2;
+    public static final int MAX_LEVELS = 2;
 
     /** BM25's defaults in hundredths. */
-    static final int DEFAULT_K1 = 120;
+    public static final int DEFAULT_K1 = 120;
 
-    static final int DEFAULT_B = 75;
+    public static final int DEFAULT_B = 75;
 
-    enum SimilarityKind {
+    public enum SimilarityKind {
         BM25,
         CLASSIC,
         BOOLEAN
@@ -47,15 +47,15 @@ public final class ScoringSettings {
      *
      * @param docValues numeric, sorted numeric, sorted or sorted set
      */
-    record SortableField(String name, DocValuesType docValues) {
+    public record SortableField(String name, DocValuesType docValues) {
 
         /** Numeric or sorted numeric doc values; otherwise sorted or sorted set. */
-        boolean numeric() {
+        public boolean numeric() {
             return docValues == DocValuesType.NUMERIC || docValues == DocValuesType.SORTED_NUMERIC;
         }
 
         /** The selectors its doc values take: only {@code MIN} for single-valued ones. */
-        List<SortSelector> selectors() {
+        public List<SortSelector> selectors() {
             return switch (docValues) {
                 case SORTED_NUMERIC -> List.of(SortSelector.MIN, SortSelector.MAX);
                 case SORTED_SET -> List.of(SortSelector.values());
@@ -65,7 +65,7 @@ public final class ScoringSettings {
     }
 
     /** What a sort level sorts by. */
-    sealed interface Target {
+    public sealed interface Target {
         record Score() implements Target {}
 
         record Doc() implements Target {}
@@ -75,18 +75,51 @@ public final class ScoringSettings {
     }
 
     /** One sort level: what it sorts by and, for a field, how to read it. */
-    record SortLevel(Target target, SortType sortType, boolean reverse, SortSelector selector, SortMissing missing) {}
+    public record SortLevel(
+            Target target, SortType sortType, boolean reverse, SortSelector selector, SortMissing missing) {}
 
-    SimilarityKind kind = SimilarityKind.BM25;
+    private SimilarityKind kind = SimilarityKind.BM25;
 
     /** BM25's {@code k1} and {@code b} in hundredths, so that the popup edits them as whole numbers. */
-    int k1 = DEFAULT_K1;
+    private int k1 = DEFAULT_K1;
 
-    int b = DEFAULT_B;
-    final List<SortableField> fields;
+    private int b = DEFAULT_B;
+    private final List<SortableField> fields;
 
     /** The sort levels; null for none. The second level only with the first. */
-    final SortLevel[] levels = new SortLevel[MAX_LEVELS];
+    private final SortLevel[] levels = new SortLevel[MAX_LEVELS];
+
+    public SimilarityKind kind() {
+        return kind;
+    }
+
+    public void setKind(SimilarityKind kind) {
+        this.kind = kind;
+    }
+
+    public int k1() {
+        return k1;
+    }
+
+    public void setK1(int k1) {
+        this.k1 = k1;
+    }
+
+    public int b() {
+        return b;
+    }
+
+    public void setB(int b) {
+        this.b = b;
+    }
+
+    public List<SortableField> fields() {
+        return fields;
+    }
+
+    public SortLevel[] levels() {
+        return levels;
+    }
 
     private ScoringSettings(List<SortableField> fields) {
         this.fields = fields;
@@ -102,7 +135,7 @@ public final class ScoringSettings {
     }
 
     /** A copy that can be changed without changing this one. */
-    ScoringSettings copy() {
+    public ScoringSettings copy() {
         ScoringSettings copy = new ScoringSettings(fields);
         copy.kind = kind;
         copy.k1 = k1;
@@ -115,7 +148,7 @@ public final class ScoringSettings {
      * A copy with the first sort level reversed, as {@code S} on the search screen asks for (ADR
      * 0120); without a sort, the score with the worst hits first.
      */
-    ScoringSettings withFirstLevelReversed() {
+    public ScoringSettings withFirstLevelReversed() {
         ScoringSettings copy = copy();
         SortLevel first = levels[0];
         copy.levels[0] = first == null
@@ -199,7 +232,7 @@ public final class ScoringSettings {
     /** A level that sorts by a field: its name, and what isn't the default of its type, selector and missing values. */
     private String fieldText(SortLevel level, Target.Field field, String arrow) {
         List<String> parts = new ArrayList<>();
-        parts.add(TextFormat.escapeControl(fields.get(field.index()).name()));
+        parts.add(ControlChars.escape(fields.get(field.index()).name()));
         if (level.sortType() != SortType.STRING && level.sortType() != SortType.LONG) {
             parts.add(level.sortType().name());
         }
@@ -216,7 +249,7 @@ public final class ScoringSettings {
     }
 
     /** Hundredths as a decimal with two places: {@code 120} is {@code 1.20}. */
-    static String hundredths(int n) {
+    public static String hundredths(int n) {
         return n / 100 + "." + String.format("%02d", n % 100);
     }
 

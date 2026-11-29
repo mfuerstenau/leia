@@ -1,10 +1,10 @@
-package io.github.mfuerstenau.leia.tui.search;
+package io.github.mfuerstenau.leia.client.query;
 
+import io.github.mfuerstenau.leia.client.values.ControlChars;
 import io.github.mfuerstenau.leia.protocol.analysis.Analyzer;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
 import io.github.mfuerstenau.leia.protocol.search.MoreLikeThisQuery;
-import io.github.mfuerstenau.leia.tui.text.TextFormat;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -20,10 +20,10 @@ import java.util.stream.Collectors;
 public final class LikeSettings {
 
     /** Lucene's defaults. */
-    static final int DEFAULT_MIN_TERM_FREQ = 2;
+    public static final int DEFAULT_MIN_TERM_FREQ = 2;
 
-    static final int DEFAULT_MIN_DOC_FREQ = 5;
-    static final int DEFAULT_MAX_QUERY_TERMS = 25;
+    public static final int DEFAULT_MIN_DOC_FREQ = 5;
+    public static final int DEFAULT_MAX_QUERY_TERMS = 25;
 
     /** Where the terms of a More-Like-This query come from. */
     public sealed interface LikeSource {
@@ -35,25 +35,97 @@ public final class LikeSettings {
     }
 
     /** The indexed fields, in field number order. */
-    final List<String> names;
+    private final List<String> names;
 
-    final List<Boolean> chosen;
-    int minTermFreq = DEFAULT_MIN_TERM_FREQ;
-    int minDocFreq = DEFAULT_MIN_DOC_FREQ;
-
-    /** 0 for no limit. */
-    int maxDocFreq;
-
-    int maxQueryTerms = DEFAULT_MAX_QUERY_TERMS;
-    boolean boost;
+    private final List<Boolean> chosen;
+    private int minTermFreq = DEFAULT_MIN_TERM_FREQ;
+    private int minDocFreq = DEFAULT_MIN_DOC_FREQ;
 
     /** 0 for no limit. */
-    int minWordLen;
+    private int maxDocFreq;
+
+    private int maxQueryTerms = DEFAULT_MAX_QUERY_TERMS;
+    private boolean boost;
 
     /** 0 for no limit. */
-    int maxWordLen;
+    private int minWordLen;
 
-    List<String> stopWords = List.of();
+    /** 0 for no limit. */
+    private int maxWordLen;
+
+    private List<String> stopWords = List.of();
+
+    public List<String> names() {
+        return names;
+    }
+
+    public List<Boolean> chosen() {
+        return chosen;
+    }
+
+    public int minTermFreq() {
+        return minTermFreq;
+    }
+
+    public void setMinTermFreq(int minTermFreq) {
+        this.minTermFreq = minTermFreq;
+    }
+
+    public int minDocFreq() {
+        return minDocFreq;
+    }
+
+    public void setMinDocFreq(int minDocFreq) {
+        this.minDocFreq = minDocFreq;
+    }
+
+    public int maxDocFreq() {
+        return maxDocFreq;
+    }
+
+    public void setMaxDocFreq(int maxDocFreq) {
+        this.maxDocFreq = maxDocFreq;
+    }
+
+    public int maxQueryTerms() {
+        return maxQueryTerms;
+    }
+
+    public void setMaxQueryTerms(int maxQueryTerms) {
+        this.maxQueryTerms = maxQueryTerms;
+    }
+
+    public boolean boost() {
+        return boost;
+    }
+
+    public void setBoost(boolean boost) {
+        this.boost = boost;
+    }
+
+    public int minWordLen() {
+        return minWordLen;
+    }
+
+    public void setMinWordLen(int minWordLen) {
+        this.minWordLen = minWordLen;
+    }
+
+    public int maxWordLen() {
+        return maxWordLen;
+    }
+
+    public void setMaxWordLen(int maxWordLen) {
+        this.maxWordLen = maxWordLen;
+    }
+
+    public List<String> stopWords() {
+        return stopWords;
+    }
+
+    public void setStopWords(List<String> stopWords) {
+        this.stopWords = stopWords;
+    }
 
     private LikeSettings(List<String> names, List<Boolean> chosen) {
         this.names = List.copyOf(names);
@@ -79,7 +151,7 @@ public final class LikeSettings {
     }
 
     /** A copy that can be changed without changing this one. */
-    LikeSettings copy() {
+    public LikeSettings copy() {
         LikeSettings copy = new LikeSettings(names, chosen);
         copy.minTermFreq = minTermFreq;
         copy.minDocFreq = minDocFreq;
@@ -129,7 +201,7 @@ public final class LikeSettings {
     /** The chosen fields, such as {@code fields title · body}, or how many of them there are. */
     public String fieldsText() {
         List<String> fields = fields();
-        String shown = fields.stream().map(TextFormat::escapeControl).collect(Collectors.joining(" · "));
+        String shown = fields.stream().map(ControlChars::escape).collect(Collectors.joining(" · "));
         return switch (fields.size()) {
             case 0 -> "no field";
             case 1 -> "field " + shown;
@@ -163,15 +235,15 @@ public final class LikeSettings {
     }
 
     /** The stop words, such as {@code stop words a with}, or how many there are. */
-    static String stopWordsText(List<String> words) {
+    public static String stopWordsText(List<String> words) {
         if (words.size() <= 4) {
-            return "stop words " + words.stream().map(TextFormat::escapeControl).collect(Collectors.joining(" "));
+            return "stop words " + words.stream().map(ControlChars::escape).collect(Collectors.joining(" "));
         }
         return words.size() + " stop words";
     }
 
     /** The stop words typed in a line, split on whitespace and commas, each once. */
-    static List<String> splitStopWords(String line) {
+    public static List<String> splitStopWords(String line) {
         List<String> words = new ArrayList<>();
         for (String word : line.split("[\\s\\p{Z},]+", -1)) {
             if (!word.isEmpty() && !words.contains(word)) {
