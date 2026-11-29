@@ -1,0 +1,300 @@
+package io.github.mfuerstenau.leia.client.terms;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.github.mfuerstenau.leia.client.terms.TermsModel.Column;
+import io.github.mfuerstenau.leia.client.terms.TermsModel.Request;
+import io.github.mfuerstenau.leia.client.terms.TermsModel.TermHit;
+import io.github.mfuerstenau.leia.protocol.document.BytesValue;
+import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
+import io.github.mfuerstenau.leia.protocol.index.Feature;
+import io.github.mfuerstenau.leia.protocol.index.IndexField;
+import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
+import io.github.mfuerstenau.leia.protocol.index.TermStats;
+import io.github.mfuerstenau.leia.protocol.points.GetPointTreeResult;
+import io.github.mfuerstenau.leia.protocol.terms.GetPostingsResult;
+import io.github.mfuerstenau.leia.protocol.terms.GetTermsResult;
+import io.github.mfuerstenau.leia.protocol.terms.Posting;
+import io.github.mfuerstenau.leia.protocol.terms.PostingsFilter;
+import io.github.mfuerstenau.leia.protocol.terms.TermEntry;
+import java.util.List;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.Set;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The terms screen's model (ADR 0136): it takes the replies, decides what to fetch next, and drops a
+ * reply that no longer fits what it shows. Keys and drawing are the frontend's.
+ */
+class TermsModelTest {
+
+    private static IndexField field(String name, int number, IndexOptions indexOptions, int pointDimensions) {
+        return new IndexField(
+                name,
+                number,
+                indexOptions,
+                false,
+                false,
+                false,
+                DocValuesType.NONE,
+                pointDimensions,
+                pointDimensions == 0 ? 0 : 8,
+                0,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.of(new TermStats(1, 1, 1)));
+    }
+
+    /** {@code id} and {@code body} have postings, {@code rank} has none, {@code price} has points. */
+    private static TermsModel model() {
+        return new TermsModel(List.of(
+                field("id", 0, IndexOptions.DOCS, 0),
+                field("rank", 1, IndexOptions.NONE, 0),
+                field("body", 2, IndexOptions.DOCS_AND_FREQS_AND_POSITIONS, 0),
+                field("price", 3, IndexOptions.NONE, 1)));
+    }
+
+    private static BytesValue text(String value) {
+        return new BytesValue(value, false);
+    }
+
+    private static GetTermsResult page(List<String> terms, @Nullable String next) {
+        return new GetTermsResult(
+                terms.stream().map(term -> new TermEntry(term, false, 3, 6L)).toList(),
+                Optional.ofNullable(next).map(TermsModelTest::text));
+    }
+
+    private static GetPostingsResult postings(List<Integer> docIds, @Nullable Integer nextDoc) {
+        return new GetPostingsResult(
+                5,
+                10,
+                docIds.stream().map(doc -> new Posting(doc, false, 2, null)).toList(),
+                nextDoc == null ? OptionalInt.empty() : OptionalInt.of(nextDoc));
+    }
+
+    private static Request.LoadTerms terms(String field, @Nullable String from, boolean more) {
+        return new Request.LoadTerms(field, from == null ? null : text(from), more);
+    }
+
+    private static Request.LoadPostings postingsOf(String field, String term, int fromDoc, boolean more) {
+        return new Request.LoadPostings(field, text(term), fromDoc, more, null);
+    }
+
+    /** The terms of {@code id}, a, b, c and more from d, and the postings of a, 1 and 4 and more from 7. */
+    private static TermsModel loaded() {
+        TermsModel model = model();
+        assertThat(model.initialRequest()).hasValue(terms("id", null, false));
+        assertThat(model.termsLoaded(terms("id", null, false), page(List.of("a", "b", "c"), "d")))
+                .hasValue(postingsOf("id", "a", 0, false));
+        assertThat(model.postingsLoaded(postingsOf("id", "a", 0, false), postings(List.of(1, 4), 7)))
+                .isEmpty();
+        return model;
+    }
+
+    @Test
+    void listsAFieldRowPerKindOfData() {
+        assertThat(model().fields())
+                .extracting(row -> row.field().name() + " " + row.kind())
+                .containsExactly("id TERMS", "body TERMS", "price POINTS");
+    }
+
+    @Test
+    void fetchesTheFirstTermsThenThePostingsOfTheFirstTerm() {
+        TermsModel model = loaded();
+
+        assertThat(model.loading()).isFalse();
+        assertThat(model.terms()).isNotNull();
+        assertThat(model.terms().entries()).extracting(TermEntry::term).containsExactly("a", "b", "c");
+        assertThat(model.postings().postings()).extracting(Posting::docId).containsExactly(1, 4);
+        assertThat(model.postings().docFreq()).isEqualTo(5);
+    }
+
+    @Test
+    void aFetchUnderWayIsNotAskedForAgain() {
+        TermsModel model = model();
+
+        assertThat(model.initialRequest()).isPresent();
+        assertThat(model.initialRequest()).isEmpty();
+        assertThat(model.loading()).isTrue();
+    }
+
+    @Test
+    void theNextPageOfTermsComesOnceTheLastTermIsSelected() {
+        TermsModel model = loaded();
+
+        assertThat(model.selectTerm(1)).hasValue(postingsOf("id", "b", 0, false));
+        model.postingsLoaded(postingsOf("id", "b", 0, false), postings(List.of(2), null));
+        assertThat(model.selectTerm(2)).hasValue(terms("id", "d", true));
+        assertThat(model.termsLoaded(terms("id", "d", true), page(List.of("d"), null)))
+                .hasValue(postingsOf("id", "c", 0, false));
+
+        assertThat(model.terms().entries()).hasSize(4);
+        assertThat(model.terms().next()).isNull();
+    }
+
+    @Test
+    void theNextPageOfPostingsComesOnceTheLastPostingIsSelected() {
+        TermsModel model = loaded();
+
+        assertThat(model.selectPosting(1)).hasValue(postingsOf("id", "a", 7, true));
+        model.postingsLoaded(postingsOf("id", "a", 7, true), postings(List.of(7, 9), null));
+
+        assertThat(model.postings().postings()).extracting(Posting::docId).containsExactly(1, 4, 7, 9);
+    }
+
+    @Test
+    void dropsThePostingsOfATermNoLongerSelected() {
+        TermsModel model = loaded();
+        Optional<Request> ofB = model.selectTerm(1);
+        Optional<Request> ofC = model.selectTerm(2);
+
+        assertThat(ofB).hasValue(postingsOf("id", "b", 0, false));
+        assertThat(ofC).hasValue(terms("id", "d", true));
+        assertThat(model.postingsLoaded(postingsOf("id", "b", 0, false), postings(List.of(2), null)))
+                .isEmpty();
+        assertThat(model.postings().term()).isEqualTo(text("a"));
+    }
+
+    @Test
+    void dropsAFirstPageOfTermsThatIsNoLongerWanted() {
+        TermsModel model = loaded();
+        model.selectField(1);
+
+        assertThat(model.seek("x")).hasValue(terms("body", "x", false));
+        assertThat(model.seek("xy")).hasValue(terms("body", "xy", false));
+        assertThat(model.termsLoaded(terms("body", "x", false), page(List.of("x"), null)))
+                .isEmpty();
+        assertThat(model.termsLoaded(terms("body", "xy", false), page(List.of("xy"), null)))
+                .hasValue(postingsOf("body", "xy", 0, false));
+        assertThat(model.terms().from()).isEqualTo(text("xy"));
+    }
+
+    @Test
+    void anEmptySeekStartsFromTheFirstTerm() {
+        TermsModel model = loaded();
+
+        assertThat(model.seek("")).hasValue(terms("id", null, false));
+    }
+
+    @Test
+    void aFailedPageEndsThePagingOfItsList() {
+        TermsModel model = loaded();
+        model.selectTerm(2);
+
+        assertThat(model.termsFailed(terms("id", "d", true), "boom")).hasValue(postingsOf("id", "c", 0, false));
+        assertThat(model.terms().error()).isEqualTo("boom");
+        model.postingsLoaded(postingsOf("id", "c", 0, false), postings(List.of(3), null));
+        assertThat(model.selectTerm(2)).isEmpty();
+    }
+
+    @Test
+    void stepsToTheNextPostingFetchingItsPageFirst() {
+        TermsModel model = loaded();
+
+        assertThat(model.step(true)).hasValue(new Request.Document(new TermHit("id", text("a"), 4, 1, 5, 2)));
+        assertThat(model.step(true)).hasValue(postingsOf("id", "a", 7, true));
+        assertThat(model.postingsLoaded(postingsOf("id", "a", 7, true), postings(List.of(7), null)))
+                .hasValue(new Request.Document(new TermHit("id", text("a"), 7, 2, 5, 2)));
+        assertThat(model.step(false)).hasValue(new Request.Document(new TermHit("id", text("a"), 4, 1, 5, 2)));
+    }
+
+    @Test
+    void theFilterReadsThePostingsAgainAndShowsOnlyItsOnes() {
+        TermsModel model = loaded();
+        model.setFilter(42L);
+
+        assertThat(model.filtered()).isTrue();
+        assertThat(model.toggleOnlyFiltered())
+                .hasValue(new Request.LoadPostings("id", text("a"), 0, false, new PostingsFilter(42L, true)));
+        assertThat(model.onlyFiltered()).isTrue();
+
+        model.setFilter(null);
+        assertThat(model.onlyFiltered()).isFalse();
+        assertThat(model.toggleOnlyFiltered()).isEmpty();
+    }
+
+    @Test
+    void exportsAndSearchesTheSelectedField() {
+        TermsModel model = loaded();
+
+        assertThat(model.exportTerms()).hasValue(new Request.Export("id"));
+        assertThat(model.searchedTerm()).hasValue(new Request.Search("id", text("a")));
+        assertThat(model.openPosting()).hasValue(new Request.Document(new TermHit("id", text("a"), 1, 0, 5, 2)));
+    }
+
+    @Test
+    void movesTheFocusAcrossTheColumns() {
+        TermsModel model = model();
+
+        model.focusRight(false);
+        assertThat(model.focus()).isEqualTo(Column.TERMS);
+        model.focusRight(false);
+        model.focusRight(false);
+        assertThat(model.focus()).isEqualTo(Column.POSTINGS);
+        model.focusRight(true);
+        assertThat(model.focus()).isEqualTo(Column.FIELDS);
+        model.focusLeft(true);
+        assertThat(model.focus()).isEqualTo(Column.POSTINGS);
+    }
+
+    @Test
+    void aPointFieldFetchesItsTreeAndWaitsForItPastTheFieldsColumn() {
+        TermsModel model = loaded();
+
+        assertThat(model.selectField(2)).hasValue(new Request.LoadPointTree("price", 1));
+        assertThat(model.showsPoints()).isTrue();
+        assertThat(model.awaitingTree()).isFalse();
+        model.focusRight(false);
+        assertThat(model.awaitingTree()).isTrue();
+
+        model.pointTreeLoaded(
+                new Request.LoadPointTree("price", 1),
+                new GetPointTreeResult("price", 1, 1, 8, 0, 0, Optional.empty(), Optional.empty(), List.of()));
+        assertThat(model.awaitingTree()).isFalse();
+        assertThat(model.pointTree()).isNotNull();
+        assertThat(model.pointTree().field()).isEqualTo("price");
+    }
+
+    @Test
+    void showsAnotherScreensTermWithTheFocusOnItsPostings() {
+        TermsModel model = loaded();
+
+        assertThat(model.browse("body", text("m"))).hasValue(terms("body", "m", false));
+        assertThat(model.focus()).isEqualTo(Column.POSTINGS);
+        assertThat(model.show("nope", null, false)).isEmpty();
+    }
+
+    @Test
+    void comesBackToAMark() {
+        TermsModel model = loaded();
+        TermsModel.Mark mark = model.mark();
+        model.selectField(1);
+
+        model.restore(mark);
+
+        assertThat(model.fieldRow()).isZero();
+        assertThat(model.terms().field()).isEqualTo("id");
+        assertThat(model.initialRequest()).isEmpty();
+    }
+
+    @Test
+    void aReopenKeepsTheFieldAndFetchesItsTermsAgain() {
+        TermsModel model = loaded();
+        model.selectField(1);
+
+        TermsModel reopened =
+                model.reopened(List.of(field("body", 0, IndexOptions.DOCS, 0), field("id", 1, IndexOptions.DOCS, 0)));
+
+        assertThat(reopened.selectedRow().orElseThrow().field().name()).isEqualTo("body");
+        assertThat(reopened.initialRequest()).hasValue(terms("body", null, false));
+    }
+
+    @Test
+    void offersWhatTheFeaturesAllow() {
+        TermsModel model = model().withFeatures(Set.of(Feature.TERMS, Feature.POSTINGS));
+
+        assertThat(model.features()).doesNotContain(Feature.EXPORT_TERMS);
+    }
+}

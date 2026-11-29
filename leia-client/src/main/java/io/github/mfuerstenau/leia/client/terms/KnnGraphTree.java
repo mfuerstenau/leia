@@ -1,6 +1,5 @@
-package io.github.mfuerstenau.leia.tui.terms;
+package io.github.mfuerstenau.leia.client.terms;
 
-import dev.tamboui.widgets.table.TableState;
 import io.github.mfuerstenau.leia.protocol.knn.GetKnnGraphNodeResult;
 import io.github.mfuerstenau.leia.protocol.knn.GetKnnGraphNodesResult;
 import io.github.mfuerstenau.leia.protocol.knn.GetKnnGraphResult;
@@ -10,20 +9,21 @@ import io.github.mfuerstenau.leia.protocol.knn.KnnGraphNode;
 import io.github.mfuerstenau.leia.protocol.knn.KnnGraphSegment;
 import io.github.mfuerstenau.leia.protocol.knn.KnnGraphShape;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The HNSW graphs of a KNN vector field on the terms screen (ADR 0085): a row per segment and, below
+ * The HNSW graphs of a KNN vector field on the terms screen, as its model holds it (ADR 0136, ADR 0085): a row per segment and, below
  * an expanded one, its entry node and its levels, top first, each of which expands to its nodes,
  * fetched a page at a time. On the right, the neighbours of the node last opened, by level; a walk
  * from neighbour to neighbour keeps the nodes it went through, for {@code <} to go back.
  */
-final class KnnGraphTree {
+public final class KnnGraphTree {
 
     /** A segment's graph. */
-    static final class Segment {
+    public static final class Segment {
 
         final KnnGraphSegment info;
 
@@ -43,10 +43,22 @@ final class KnnGraphTree {
             });
             this.levels = List.copyOf(topFirst);
         }
+
+        public KnnGraphSegment info() {
+            return info;
+        }
+
+        public List<Level> levels() {
+            return levels;
+        }
+
+        public boolean expanded() {
+            return expanded;
+        }
     }
 
     /** A level of a segment's graph, and its nodes as far as they are fetched. */
-    static final class Level {
+    public static final class Level {
 
         final int segment;
         final int number;
@@ -67,11 +79,11 @@ final class KnnGraphTree {
             this.total = total;
         }
 
-        boolean fetched() {
+        public boolean fetched() {
             return !nodes.isEmpty() || total == 0;
         }
 
-        boolean more() {
+        public boolean more() {
             return nodes.size() < total && error == null;
         }
 
@@ -81,10 +93,38 @@ final class KnnGraphTree {
             nodes.addAll(result.nodes());
             expanded = true;
         }
+
+        public int segment() {
+            return segment;
+        }
+
+        public int number() {
+            return number;
+        }
+
+        public int total() {
+            return total;
+        }
+
+        public List<KnnGraphNode> nodes() {
+            return Collections.unmodifiableList(nodes);
+        }
+
+        public boolean expanded() {
+            return expanded;
+        }
+
+        public boolean loading() {
+            return loading;
+        }
+
+        public @Nullable String error() {
+            return error;
+        }
     }
 
     /** A row of the middle column. */
-    sealed interface Item {
+    public sealed interface Item {
 
         /** A segment, which expands to its entry node and levels. */
         record SegmentItem(Segment segment) implements Item {}
@@ -103,21 +143,19 @@ final class KnnGraphTree {
     }
 
     /** A node whose neighbours are shown, and the selected one among them. */
-    static final class Shown {
+    public static final class Shown {
 
         final GetKnnGraphNodeResult node;
 
         /** The selected neighbour, an index into {@link #neighbours()}. */
         int selected;
 
-        final TableState table = new TableState();
-
         Shown(GetKnnGraphNodeResult node) {
             this.node = node;
         }
 
         /** The neighbours of every level, top level first, as the right column lists them. */
-        List<KnnGraphNeighbour> neighbours() {
+        public List<KnnGraphNeighbour> neighbours() {
             List<KnnGraphNeighbour> all = new ArrayList<>();
             for (KnnGraphLevel level : node.levels()) {
                 all.addAll(level.neighbours());
@@ -125,9 +163,17 @@ final class KnnGraphTree {
             return all;
         }
 
-        Optional<KnnGraphNeighbour> selectedNeighbour() {
+        public Optional<KnnGraphNeighbour> selectedNeighbour() {
             List<KnnGraphNeighbour> all = neighbours();
             return selected < all.size() ? Optional.of(all.get(selected)) : Optional.empty();
+        }
+
+        public GetKnnGraphNodeResult node() {
+            return node;
+        }
+
+        public int selected() {
+            return selected;
         }
     }
 
@@ -145,8 +191,6 @@ final class KnnGraphTree {
 
     /** The selected visible row. */
     int selected;
-
-    final TableState table = new TableState();
 
     /** The nodes walked through, the last one shown; empty before one is opened. */
     final List<Shown> path = new ArrayList<>();
@@ -172,7 +216,7 @@ final class KnnGraphTree {
     }
 
     /** The rows shown: the segments, each followed by what of it is expanded. */
-    List<Item> visible() {
+    public List<Item> visible() {
         List<Item> rows = new ArrayList<>();
         for (Segment segment : segments) {
             rows.add(new Item.SegmentItem(segment));
@@ -194,13 +238,13 @@ final class KnnGraphTree {
         return rows;
     }
 
-    Optional<Item> selectedItem() {
+    public Optional<Item> selectedItem() {
         List<Item> rows = visible();
         return selected < rows.size() ? Optional.of(rows.get(selected)) : Optional.empty();
     }
 
     /** Level {@code level} of segment {@code segment}'s graph. */
-    Optional<Level> level(int segment, int level) {
+    public Optional<Level> level(int segment, int level) {
         return segments.stream()
                 .filter(s -> s.info.segment() == segment)
                 .flatMap(s -> s.levels.stream())
@@ -209,7 +253,44 @@ final class KnnGraphTree {
     }
 
     /** The node whose neighbours are shown. */
-    Optional<Shown> shown() {
+    public Optional<Shown> shown() {
         return path.isEmpty() ? Optional.empty() : Optional.of(path.getLast());
+    }
+
+    public long serial() {
+        return serial;
+    }
+
+    public String field() {
+        return field;
+    }
+
+    public @Nullable GetKnnGraphResult graph() {
+        return graph;
+    }
+
+    public @Nullable String error() {
+        return error;
+    }
+
+    public List<Segment> segments() {
+        return segments;
+    }
+
+    /** Keeps the selected row among the visible ones, after a collapse took some away. */
+    public void clampSelection() {
+        selected = Math.min(selected, visible().size() - 1);
+    }
+
+    public int selected() {
+        return selected;
+    }
+
+    public List<Shown> path() {
+        return Collections.unmodifiableList(path);
+    }
+
+    public @Nullable String nodeError() {
+        return nodeError;
     }
 }

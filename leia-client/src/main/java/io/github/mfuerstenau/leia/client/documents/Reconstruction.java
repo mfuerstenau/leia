@@ -1,11 +1,12 @@
-package io.github.mfuerstenau.leia.tui.documents;
+package io.github.mfuerstenau.leia.client.documents;
 
 import io.github.mfuerstenau.leia.client.values.PositionedTokens;
 import io.github.mfuerstenau.leia.client.values.PositionedTokens.Token;
+import io.github.mfuerstenau.leia.client.values.Texts;
+import io.github.mfuerstenau.leia.client.values.Units;
 import io.github.mfuerstenau.leia.protocol.document.ReconstructSource;
 import io.github.mfuerstenau.leia.protocol.document.ReconstructedField;
 import io.github.mfuerstenau.leia.protocol.document.TermVectorTerm;
-import io.github.mfuerstenau.leia.tui.text.TextFormat;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -62,10 +63,10 @@ public sealed interface Reconstruction {
                 if (terms) {
                     String source =
                             done.field().source() == ReconstructSource.TERM_VECTOR ? "the term vector" : "the postings";
-                    parts.add(TextFormat.count(done.field().terms().size(), "term") + ", from " + source);
+                    parts.add(Units.count(done.field().terms().size(), "term") + ", from " + source);
                 }
                 if (points) {
-                    parts.add(TextFormat.count(done.field().points().size(), "point"));
+                    parts.add(Units.count(done.field().points().size(), "point"));
                 }
                 yield String.join(" · ", parts);
             }
@@ -95,7 +96,7 @@ public sealed interface Reconstruction {
         if (tokens.isEmpty()) {
             return Optional.empty();
         }
-        Function<Token, String> text = token -> TextFormat.bytesText(token.term(), token.binary());
+        Function<Token, String> text = token -> Texts.bytesText(token.term(), token.binary());
         tokens.sort(Comparator.comparingInt(Token::position)
                 .thenComparingInt(token -> Objects.requireNonNullElse(token.startOffset(), 0))
                 .thenComparing(text));

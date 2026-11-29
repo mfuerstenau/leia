@@ -1,15 +1,14 @@
-package io.github.mfuerstenau.leia.tui.documents;
+package io.github.mfuerstenau.leia.client.documents;
 
-import static io.github.mfuerstenau.leia.tui.TestFilters.filterParams;
+import static io.github.mfuerstenau.leia.client.documents.TestFilters.filterParams;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.mfuerstenau.leia.client.documents.DocFilter.Built;
+import io.github.mfuerstenau.leia.client.documents.DocFilter.FilterStep;
+import io.github.mfuerstenau.leia.client.documents.DocFilter.Stepped;
 import io.github.mfuerstenau.leia.protocol.filter.FilterMatch;
 import io.github.mfuerstenau.leia.protocol.filter.FilterResult;
 import io.github.mfuerstenau.leia.protocol.filter.GetFilterResult;
-import io.github.mfuerstenau.leia.tui.TestFilters;
-import io.github.mfuerstenau.leia.tui.documents.DocFilter.Built;
-import io.github.mfuerstenau.leia.tui.documents.DocFilter.FilterStep;
-import io.github.mfuerstenau.leia.tui.documents.DocFilter.Stepped;
 import java.util.Optional;
 import java.util.OptionalLong;
 import org.junit.jupiter.api.Test;

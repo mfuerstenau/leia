@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
+import io.github.mfuerstenau.leia.client.documents.DocumentsModel;
 import io.github.mfuerstenau.leia.client.query.AnalysisSettings;
 import io.github.mfuerstenau.leia.client.query.AnalyzerSettings;
 import io.github.mfuerstenau.leia.client.values.Optionals;
@@ -78,7 +79,6 @@ import io.github.mfuerstenau.leia.protocol.search.TermQuery;
 import io.github.mfuerstenau.leia.protocol.search.TotalHitsRelation;
 import io.github.mfuerstenau.leia.protocol.search.ValueHighlight;
 import io.github.mfuerstenau.leia.tui.TestScreens;
-import io.github.mfuerstenau.leia.tui.documents.Documents;
 import io.github.mfuerstenau.leia.tui.search.Search.Mode;
 import io.github.mfuerstenau.leia.tui.search.Search.Request;
 import java.util.ArrayList;
@@ -1538,7 +1538,7 @@ class SearchTest {
         assertThat(search.running()).isFalse();
         // The documents screen marks the matches of a hit it opens with the same query and options.
         assertThat(search.matchesQuery())
-                .hasValue(new Documents.MatchQuery(
+                .hasValue(new DocumentsModel.MatchQuery(
                         start.params().query(), start.params().highlight().orElseThrow()));
     }
 

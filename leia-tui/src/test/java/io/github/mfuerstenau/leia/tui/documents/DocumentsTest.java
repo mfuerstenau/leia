@@ -1,12 +1,17 @@
 package io.github.mfuerstenau.leia.tui.documents;
 
-import static io.github.mfuerstenau.leia.tui.TestFilters.filterParams;
+import static io.github.mfuerstenau.leia.client.documents.TestFilters.filterParams;
 import static io.github.mfuerstenau.leia.tui.TestScreens.ctrl;
 import static io.github.mfuerstenau.leia.tui.TestScreens.key;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.tamboui.tui.event.KeyCode;
+import io.github.mfuerstenau.leia.client.documents.DocFilter.FilterStep;
+import io.github.mfuerstenau.leia.client.documents.DocumentsModel;
+import io.github.mfuerstenau.leia.client.documents.DocumentsModel.Request;
+import io.github.mfuerstenau.leia.client.documents.TestFilters;
 import io.github.mfuerstenau.leia.client.query.AnalysisSettings;
+import io.github.mfuerstenau.leia.client.terms.TermsModel.TermHit;
 import io.github.mfuerstenau.leia.client.values.Optionals;
 import io.github.mfuerstenau.leia.client.values.PointFormat;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
@@ -44,12 +49,8 @@ import io.github.mfuerstenau.leia.protocol.search.SearchQuery;
 import io.github.mfuerstenau.leia.protocol.search.StartHighlightParams;
 import io.github.mfuerstenau.leia.protocol.search.TermQuery;
 import io.github.mfuerstenau.leia.protocol.search.ValueHighlight;
-import io.github.mfuerstenau.leia.tui.TestFilters;
 import io.github.mfuerstenau.leia.tui.TestScreens;
-import io.github.mfuerstenau.leia.tui.documents.DocFilter.FilterStep;
-import io.github.mfuerstenau.leia.tui.documents.Documents.Request;
 import io.github.mfuerstenau.leia.tui.points.PointFormats;
-import io.github.mfuerstenau.leia.tui.terms.Terms.TermHit;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.GoMenu;
 import io.github.mfuerstenau.leia.tui.widgets.Jump;
@@ -682,7 +683,7 @@ class DocumentsTest {
         assertThat(Documents.normText(124, 2)).isEqualTo("124 → length 1 at boost 1");
         assertThat(Documents.normText(125, 4)).isEqualTo("125");
 
-        Documents documents = documents().withIndexes(List.of(new Documents.IndexStart(0, "lucene4", 4)));
+        Documents documents = documents().withIndexes(List.of(new DocumentsModel.IndexStart(0, "lucene4", 4)));
         documents.loaded(document(0));
         documents.handleKey(key(KeyCode.DOWN));
         // Byte 3 is far below 1/√Integer.MAX_VALUE: no length gives it.
@@ -794,7 +795,7 @@ class DocumentsTest {
     @Test
     void marksTheMatchesOfASearchHit() {
         Documents documents = documents();
-        Documents.MatchQuery query = new Documents.MatchQuery(
+        DocumentsModel.MatchQuery query = new DocumentsModel.MatchQuery(
                 new SearchQuery(
                         Optional.empty(),
                         Optional.empty(),
@@ -805,7 +806,7 @@ class DocumentsTest {
                 new HighlightOptions(3, true, new AnalysisSettings().analyzer()));
         documents.showSearchHit(0, query);
         List<Long> cancel = new ArrayList<>();
-        Documents.MatchesStart start = documents.matchesFor(0, cancel).orElseThrow();
+        DocumentsModel.MatchesStart start = documents.matchesFor(0, cancel).orElseThrow();
         assertThat(start.params())
                 .isEqualTo(new StartHighlightParams(query.query(), 0, Optional.empty(), query.options()));
         assertThat(cancel).isEmpty();
@@ -1044,8 +1045,8 @@ class DocumentsTest {
                         "#2 of 0–4   body:red  2 of 3  [ ] steps",
                         "Term        red ×2, doc 2 of 3 ([ ])",
                         "  0 [0–3], 2");
-        assertThat(documents.handleKey(key('['))).hasValue(new Request.Step(Documents.Walk.TERM_DOCS, false));
-        assertThat(documents.handleKey(key(']'))).hasValue(new Request.Step(Documents.Walk.TERM_DOCS, true));
+        assertThat(documents.handleKey(key('['))).hasValue(new Request.Step(DocumentsModel.Walk.TERM_DOCS, false));
+        assertThat(documents.handleKey(key(']'))).hasValue(new Request.Step(DocumentsModel.Walk.TERM_DOCS, true));
 
         // Another document has no positions of the term.
         documents.loaded(document(3));
@@ -1126,7 +1127,7 @@ class DocumentsTest {
         assertThat(documents.handleKey(key(KeyCode.ENTER))).isEqualTo(step(9, 1, true, FilterStep.NEAREST));
 
         // A document shown some other way is located.
-        assertThat(documents.filterToLocate(4)).contains(new Documents.Locate(1, 9));
+        assertThat(documents.filterToLocate(4)).contains(new DocumentsModel.Locate(1, 9));
 
         assertThat(documents.handleKey(key('b'))).contains(new Request.ClearFilter(null, 9L));
         assertThat(documents.filtered()).isFalse();
@@ -1222,20 +1223,22 @@ class DocumentsTest {
     /** Two index directories: {@code a} with the segments _0 (0–1) and _1 (2), {@code b} with _0 (3–4). */
     private static Documents segmented() {
         return documents()
-                .withIndexes(List.of(new Documents.IndexStart(0, "a", 10), new Documents.IndexStart(3, "b", 10)))
+                .withIndexes(
+                        List.of(new DocumentsModel.IndexStart(0, "a", 10), new DocumentsModel.IndexStart(3, "b", 10)))
                 .withSegments(List.of(
-                        new Documents.SegmentStart(0, "_0", 0, 2, 2),
-                        new Documents.SegmentStart(0, "_1", 2, 1, 1),
-                        new Documents.SegmentStart(1, "_0", 3, 2, 1)));
+                        new DocumentsModel.SegmentStart(0, "_0", 0, 2, 2),
+                        new DocumentsModel.SegmentStart(0, "_1", 2, 1, 1),
+                        new DocumentsModel.SegmentStart(1, "_0", 3, 2, 1)));
     }
 
     @Test
     void showsTheSegmentOfADocument() {
         Documents documents = segmented();
-        assertThat(documents.segmentOf(2)).hasValue(new Documents.SegmentStart(0, "_1", 2, 1, 1));
-        assertThat(documents.segmentOf(4).map(Documents.SegmentStart::index)).hasValue(1);
+        assertThat(documents.segmentOf(2)).hasValue(new DocumentsModel.SegmentStart(0, "_1", 2, 1, 1));
+        assertThat(documents.segmentOf(4).map(DocumentsModel.SegmentStart::index))
+                .hasValue(1);
         assertThat(documents.segmentOf(5)).isEmpty();
-        assertThat(documents.segment(1, "_0").map(Documents.SegmentStart::docBase))
+        assertThat(documents.segment(1, "_0").map(DocumentsModel.SegmentStart::docBase))
                 .hasValue(3);
         assertThat(documents.segment(1, "_1")).isEmpty();
 
@@ -1412,7 +1415,7 @@ class DocumentsTest {
         assertThat(render(documents, 100, 20)).contains("left segment _0");
 
         // The commits screen pins the segment it opens.
-        Documents.SegmentStart segment = documents.segment(1, "_0").orElseThrow();
+        DocumentsModel.SegmentStart segment = documents.segment(1, "_0").orElseThrow();
         assertThat(documents.showSegment(segment)).isEqualTo(new Request.Document(3));
         assertThat(documents.walk()).isEmpty();
         documents.loaded(document(3));
@@ -1475,15 +1478,15 @@ class DocumentsTest {
                 List.of(schema("id", 0)),
                 4,
                 List.of(
-                        new Documents.SegmentStart(0, "_1", 0, 1, 1),
-                        new Documents.SegmentStart(0, "_2", 1, 1, 1),
-                        new Documents.SegmentStart(1, "_0", 2, 2, 2)));
+                        new DocumentsModel.SegmentStart(0, "_1", 0, 1, 1),
+                        new DocumentsModel.SegmentStart(0, "_2", 1, 1, 1),
+                        new DocumentsModel.SegmentStart(1, "_0", 2, 2, 2)));
         assertThat(kept.initialRequest()).isEqualTo(load(0));
         kept.loaded(document(0));
         assertThat(render(kept, 100, 20)).contains("segment _1 ", "_1 #0 of 0–0");
 
-        Documents dropped =
-                documents.reopened(List.of(schema("id", 0)), 2, List.of(new Documents.SegmentStart(0, "_3", 0, 2, 2)));
+        Documents dropped = documents.reopened(
+                List.of(schema("id", 0)), 2, List.of(new DocumentsModel.SegmentStart(0, "_3", 0, 2, 2)));
         assertThat(render(dropped, 100, 20)).contains("segment _1 is gone");
         assertThat(dropped.handleKey(key(KeyCode.LEFT))).isEqualTo(load(0));
     }

@@ -3,6 +3,7 @@ package io.github.mfuerstenau.leia.tui.text;
 import dev.tamboui.text.CharWidth;
 import dev.tamboui.text.Span;
 import io.github.mfuerstenau.leia.client.values.ControlChars;
+import io.github.mfuerstenau.leia.client.values.Texts;
 import io.github.mfuerstenau.leia.client.values.Units;
 import io.github.mfuerstenau.leia.protocol.search.MatchSpan;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
@@ -38,15 +39,12 @@ public final class TextFormat {
 
     /** A byte string from the backend (ADR 0006): its text escaped, or {@code 0x} and the hex if {@code binary}. */
     public static String bytesText(String value, boolean binary) {
-        return binary ? "0x" + value : escapeControl(value);
+        return Texts.bytesText(value, binary);
     }
 
     /** At most the first {@code max} characters of {@code text}, and {@code …} if it is longer. */
     public static String firstChars(String text, int max) {
-        if (text.codePointCount(0, text.length()) <= max) {
-            return text;
-        }
-        return text.substring(0, text.offsetByCodePoints(0, max)) + "…";
+        return Texts.firstChars(text, max);
     }
 
     /**

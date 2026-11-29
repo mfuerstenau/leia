@@ -1,4 +1,4 @@
-package io.github.mfuerstenau.leia.tui.documents;
+package io.github.mfuerstenau.leia.client.documents;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

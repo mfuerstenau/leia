@@ -62,7 +62,12 @@ Goal: the modules are layered and checked by the build, and the frontends talk t
 - [x] Stage 1, the module boundaries: `Backend` and `RpcException` in `leia-protocol`, `ValueSlices` there too, the new `leia-catalog` (`RuntimeCatalog`, `RuntimesDir`), `leia-client` without `leia-server`, `leia-tui` and `leia-mcp` on `leia-client` alone, `layerCheck` over the table `LAYERS` of build-logic's `Layers.kt`, ADR 0136
 - [x] Stage 2.1: one job poller in `…client.jobs` (the cadence of 10 polls at 10 ms, then 100 ms, and the dedup of slow polls), for the TUI's `Session` and MCP's `Jobs`; the error texts (`describe`, `withJarHint`) in `…client.errors`
 - [x] Stage 2.2: the query syntaxes and settings in `…client.query` (`DocValuesSyntax`, `KnnSyntax`, `ParserSettings`, `ScoringSettings`, `LikeSettings`, `AnalyzerSettings`, `AnalysisSettings`), shared with MCP's `Queries`
-- [ ] Stage 2.3: a model per screen in `…client.<screen>` that holds the state and decides the requests, the TUI screen keeping drawing and keys: terms, documents (`DocFilter`, `Reconstruction`), search, analysis, then the rest
+- [ ] Stage 2.3: a model per screen in `…client.<screen>` that holds the state and decides the requests, the TUI screen keeping drawing and keys:
+  - [x] terms: `…client.terms.TermsModel`, with `PointTree` and `KnnGraphTree`; the TUI's `Terms` keeps the keys, the held keys' replay, the seek prompt, the legends and the scroll
+  - [x] documents: `…client.documents.DocumentsModel`, with `DocFilter`, `Reconstruction` and `NumberFormat`; the TUI's `Documents` keeps the viewer, the prompts, the seek line, the focus, the scroll and the drawing
+  - [ ] search
+  - [ ] analysis
+  - [ ] the rest
 - [ ] Stage 2.4: `ScreensOnlyTest` refuses `…protocol.*Params` built in `leia-tui` outside the `Session` adapter
 - [ ] Stage 3.1: the client's services as protocol methods (`…protocol.app.*`: install, export, history, value formats), with handlers in `leia-client`, and `AppBackend`, which routes the server's methods to `LeiaBackend` and the client's to its own handlers, never on the backend thread
 - [ ] Stage 3.2: `leia-rpc`, a frontend: `leia --rpc` serves `AppBackend` as newline-delimited JSON-RPC 2.0 on stdio, one request per method of `Methods`; with `--jar`, `--server`, `--no-default-jars` and `--directory`, not with `--mcp`, `--convert` or the download options

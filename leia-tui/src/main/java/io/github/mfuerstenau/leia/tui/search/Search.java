@@ -24,6 +24,7 @@ import dev.tamboui.widgets.table.Cell;
 import dev.tamboui.widgets.table.Row;
 import dev.tamboui.widgets.table.Table;
 import dev.tamboui.widgets.table.TableState;
+import io.github.mfuerstenau.leia.client.documents.DocumentsModel;
 import io.github.mfuerstenau.leia.client.query.AnalysisSettings;
 import io.github.mfuerstenau.leia.client.query.DocValuesSyntax;
 import io.github.mfuerstenau.leia.client.query.KnnSyntax;
@@ -76,7 +77,6 @@ import io.github.mfuerstenau.leia.protocol.search.StoredScanHit;
 import io.github.mfuerstenau.leia.protocol.search.TermQuery;
 import io.github.mfuerstenau.leia.protocol.search.TotalHitsRelation;
 import io.github.mfuerstenau.leia.protocol.search.ValueHighlight;
-import io.github.mfuerstenau.leia.tui.documents.Documents;
 import io.github.mfuerstenau.leia.tui.overview.Overview;
 import io.github.mfuerstenau.leia.tui.prompt.LineInput;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
@@ -1427,12 +1427,14 @@ public final class Search {
      * matches in a hit it opens (ADR 0043); absent while highlighting is off, for queries without
      * terms, and for the regex scan.
      */
-    public Optional<Documents.MatchQuery> matchesQuery() {
+    public Optional<DocumentsModel.MatchQuery> matchesQuery() {
         Submitted current = submitted;
         if (current == null || mode == Mode.REGEX) {
             return Optional.empty();
         }
-        return current.params.highlight().map(options -> new Documents.MatchQuery(current.params.query(), options));
+        return current.params
+                .highlight()
+                .map(options -> new DocumentsModel.MatchQuery(current.params.query(), options));
     }
 
     /**

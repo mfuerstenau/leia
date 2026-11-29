@@ -1,11 +1,12 @@
-package io.github.mfuerstenau.leia.tui.documents;
+package io.github.mfuerstenau.leia.client.documents;
 
+import io.github.mfuerstenau.leia.client.values.ControlChars;
 import io.github.mfuerstenau.leia.client.values.Optionals;
+import io.github.mfuerstenau.leia.client.values.Texts;
 import io.github.mfuerstenau.leia.protocol.filter.FilterMatch;
 import io.github.mfuerstenau.leia.protocol.filter.FilterResult;
 import io.github.mfuerstenau.leia.protocol.filter.GetFilterResult;
 import io.github.mfuerstenau.leia.protocol.filter.StartFilterParams;
-import io.github.mfuerstenau.leia.tui.text.TextFormat;
 import java.util.Optional;
 import java.util.OptionalLong;
 import org.jspecify.annotations.Nullable;
@@ -225,7 +226,7 @@ public final class DocFilter {
 
     public Title title(int docId, int maxDoc) {
         String deleted = params.includeDeleted() ? ", deleted too" : "";
-        String shown = TextFormat.firstChars(TextFormat.escapeControl(label), 40);
+        String shown = Texts.firstChars(ControlChars.escape(label), 40);
         String text;
         boolean error = false;
         String timedOut = "";
@@ -237,7 +238,7 @@ public final class DocFilter {
             case State.Ready ready when ready.matchCount() == 0 -> text = "no matches";
             case State.Ready ready -> text = matchesText(ready, docId);
             case State.Failed failed -> {
-                text = TextFormat.firstChars(failed.error(), 80);
+                text = Texts.firstChars(failed.error(), 80);
                 error = true;
             }
         }

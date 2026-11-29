@@ -22,6 +22,8 @@ import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.widgets.block.Block;
 import dev.tamboui.widgets.paragraph.Paragraph;
 import io.github.mfuerstenau.leia.catalog.RuntimeCatalog.Known;
+import io.github.mfuerstenau.leia.client.documents.DocFilter.FilterStep;
+import io.github.mfuerstenau.leia.client.documents.DocumentsModel;
 import io.github.mfuerstenau.leia.client.export.DocumentExporter;
 import io.github.mfuerstenau.leia.client.export.ExportJob;
 import io.github.mfuerstenau.leia.client.history.History;
@@ -29,6 +31,7 @@ import io.github.mfuerstenau.leia.client.log.LogBuffer;
 import io.github.mfuerstenau.leia.client.platform.DefaultJars;
 import io.github.mfuerstenau.leia.client.platform.RuntimesDirs;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeInstall;
+import io.github.mfuerstenau.leia.client.terms.TermsModel;
 import io.github.mfuerstenau.leia.client.values.Optionals;
 import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeResult;
 import io.github.mfuerstenau.leia.protocol.analysis.GetAnalysisComponentsResult;
@@ -95,7 +98,6 @@ import io.github.mfuerstenau.leia.tui.analysis.AutoStopWordsForm;
 import io.github.mfuerstenau.leia.tui.check.Check;
 import io.github.mfuerstenau.leia.tui.commits.Commits;
 import io.github.mfuerstenau.leia.tui.convert.ConvertWindow;
-import io.github.mfuerstenau.leia.tui.documents.DocFilter.FilterStep;
 import io.github.mfuerstenau.leia.tui.documents.Documents;
 import io.github.mfuerstenau.leia.tui.documents.Viewer;
 import io.github.mfuerstenau.leia.tui.jars.JarsPopup;
@@ -278,8 +280,8 @@ public final class App {
      */
     private record Back(
             Screen screen,
-            Terms.@Nullable Mark terms,
-            Documents.@Nullable Mark documents,
+            TermsModel.@Nullable Mark terms,
+            DocumentsModel.@Nullable Mark documents,
             Search.@Nullable Mark search,
             Commits.@Nullable Mark commits) {
 
@@ -657,10 +659,10 @@ public final class App {
     /** The documents screen of {@code stats}, which says which index directory a document is in. */
     private Documents newDocuments(GetIndexStatsResult stats, Opened opened) {
         List<String> names = indexNames(opened);
-        List<Documents.IndexStart> starts = new ArrayList<>();
+        List<DocumentsModel.IndexStart> starts = new ArrayList<>();
         for (int i = 0; i < Math.min(names.size(), stats.indexes().size()); i++) {
             IndexCommitStats index = stats.indexes().get(i);
-            starts.add(new Documents.IndexStart(index.docBase(), names.get(i), index.createdVersionMajor()));
+            starts.add(new DocumentsModel.IndexStart(index.docBase(), names.get(i), index.createdVersionMajor()));
         }
         return new Documents(stats.fields(), stats.maxDoc())
                 .withIndexes(starts)
@@ -670,11 +672,11 @@ public final class App {
     }
 
     /** The open reader's segments of every index directory, in document order (ADR 0051). */
-    private static List<Documents.SegmentStart> segmentStarts(GetIndexStatsResult stats) {
-        List<Documents.SegmentStart> segments = new ArrayList<>();
+    private static List<DocumentsModel.SegmentStart> segmentStarts(GetIndexStatsResult stats) {
+        List<DocumentsModel.SegmentStart> segments = new ArrayList<>();
         for (int i = 0; i < stats.indexes().size(); i++) {
             for (ReaderSegment segment : stats.indexes().get(i).segments()) {
-                segments.add(new Documents.SegmentStart(
+                segments.add(new DocumentsModel.SegmentStart(
                         i, segment.name(), segment.docBase(), segment.maxDoc(), segment.numDocs()));
             }
         }
@@ -1044,7 +1046,7 @@ public final class App {
                 if (documents == null) {
                     yield Optional.<Action>empty();
                 }
-                Optional<Documents.SegmentStart> segment = documents.segment(show.index(), show.segment());
+                Optional<DocumentsModel.SegmentStart> segment = documents.segment(show.index(), show.segment());
                 if (segment.isEmpty()) {
                     // A segment of an older commit, merged away since.
                     notice = new Notice.NotOpened(show.segment());
@@ -1085,14 +1087,14 @@ public final class App {
      * Turns what the terms screen needs into an action; a document to show switches to the documents
      * screen, and an export opens its prompt.
      */
-    private Optional<Action> termsAction(Terms.Request request) {
+    private Optional<Action> termsAction(TermsModel.Request request) {
         return switch (request) {
-            case Terms.Request.LoadTerms load ->
+            case TermsModel.Request.LoadTerms load ->
                 Optional.of(new Action.LoadTerms(load.field(), load.from(), load.more()));
-            case Terms.Request.LoadPostings load ->
+            case TermsModel.Request.LoadPostings load ->
                 Optional.of(
                         new Action.LoadPostings(load.field(), load.term(), load.fromDoc(), load.more(), load.filter()));
-            case Terms.Request.Document document -> {
+            case TermsModel.Request.Document document -> {
                 if (documents == null) {
                     yield Optional.<Action>empty();
                 }
@@ -1100,10 +1102,11 @@ public final class App {
                 jump(Screen.DOCUMENTS);
                 yield loadDocument(document.hit().docId());
             }
-            case Terms.Request.LoadPointTree load -> Optional.of(new Action.LoadPointTree(load.field(), load.serial()));
-            case Terms.Request.LoadPointCell load ->
+            case TermsModel.Request.LoadPointTree load ->
+                Optional.of(new Action.LoadPointTree(load.field(), load.serial()));
+            case TermsModel.Request.LoadPointCell load ->
                 Optional.of(new Action.LoadPointCell(load.field(), load.serial(), load.segment(), load.path()));
-            case Terms.Request.PointDocument document -> {
+            case TermsModel.Request.PointDocument document -> {
                 if (documents == null) {
                     yield Optional.<Action>empty();
                 }
@@ -1111,14 +1114,15 @@ public final class App {
                 jump(Screen.DOCUMENTS);
                 yield loadDocument(document.docId());
             }
-            case Terms.Request.LoadKnnGraph load -> Optional.of(new Action.LoadKnnGraph(load.field(), load.serial()));
-            case Terms.Request.LoadKnnNodes load ->
+            case TermsModel.Request.LoadKnnGraph load ->
+                Optional.of(new Action.LoadKnnGraph(load.field(), load.serial()));
+            case TermsModel.Request.LoadKnnNodes load ->
                 Optional.of(new Action.LoadKnnNodes(
                         load.field(), load.serial(), load.segment(), load.level(), load.offset()));
-            case Terms.Request.LoadKnnNode load ->
+            case TermsModel.Request.LoadKnnNode load ->
                 Optional.of(new Action.LoadKnnNode(
                         load.field(), load.serial(), load.segment(), load.ord(), load.docId(), load.walk()));
-            case Terms.Request.VectorDocument document -> {
+            case TermsModel.Request.VectorDocument document -> {
                 if (documents == null) {
                     yield Optional.<Action>empty();
                 }
@@ -1126,14 +1130,14 @@ public final class App {
                 jump(Screen.DOCUMENTS);
                 yield loadDocument(document.docId());
             }
-            case Terms.Request.Search searched -> {
+            case TermsModel.Request.Search searched -> {
                 if (search == null) {
                     yield Optional.<Action>empty();
                 }
                 jump(Screen.SEARCH);
                 yield search.termQuery(searched.field(), searched.term()).flatMap(this::searchAction);
             }
-            case Terms.Request.Export asked -> {
+            case TermsModel.Request.Export asked -> {
                 if (export != null) {
                     notice = new Notice.ExportRunning();
                 } else {
@@ -1141,7 +1145,7 @@ public final class App {
                 }
                 yield Optional.<Action>empty();
             }
-            case Terms.Request.Unsupported unsupported -> notSupported(unsupported.what());
+            case TermsModel.Request.Unsupported unsupported -> notSupported(unsupported.what());
         };
     }
 
@@ -1300,8 +1304,8 @@ public final class App {
     private Optional<Action> loadDocument(int docId) {
         List<Long> cancel = new ArrayList<>();
         Objects.requireNonNull(documents).stopRebuild().ifPresent(cancel::add);
-        Optional<Documents.MatchesStart> matches = documents.matchesFor(docId, cancel);
-        Optional<Documents.Locate> locate = documents.filterToLocate(docId);
+        Optional<DocumentsModel.MatchesStart> matches = documents.matchesFor(docId, cancel);
+        Optional<DocumentsModel.Locate> locate = documents.filterToLocate(docId);
         documents.want(docId);
         documentFetches++;
         return Optional.of(
@@ -1329,8 +1333,10 @@ public final class App {
         if (documents == null) {
             return Optional.empty();
         }
-        return documentsAction(
-                documents.filterToRebuild().map(Documents.Request.class::cast).orElse(null));
+        return documentsAction(documents
+                .filterToRebuild()
+                .map(DocumentsModel.Request.class::cast)
+                .orElse(null));
     }
 
     /** Hands the filter of the documents screen, once it is built, to the terms screen, which marks its postings with it (ADR 0032). */
@@ -1341,39 +1347,39 @@ public final class App {
     }
 
     /** Turns what the documents screen needs into an action; a search or an analysis switches to that screen. */
-    private Optional<Action> documentsAction(Documents.@Nullable Request request) {
+    private Optional<Action> documentsAction(DocumentsModel.@Nullable Request request) {
         // A key or a step may have built, failed or cleared the filter.
         syncTermsFilter();
         if (request == null || documents == null) {
             return Optional.empty();
         }
         return switch (request) {
-            case Documents.Request.Document document -> loadDocument(document.docId());
-            case Documents.Request.TermVector load -> {
+            case DocumentsModel.Request.Document document -> loadDocument(document.docId());
+            case DocumentsModel.Request.TermVector load -> {
                 documentFetches++;
                 yield Optional.of(new Action.LoadTermVector(load.docId(), load.field()));
             }
-            case Documents.Request.Positions load -> {
+            case DocumentsModel.Request.Positions load -> {
                 documentFetches++;
                 yield Optional.of(new Action.LoadPositions(load.docId(), load.field(), load.term()));
             }
-            case Documents.Request.StoredValue load -> {
+            case DocumentsModel.Request.StoredValue load -> {
                 documentFetches++;
                 yield Optional.of(new Action.LoadStoredValue(load.docId(), load.field(), load.index()));
             }
-            case Documents.Request.Copy copy -> Optional.of(new Action.Copy(copy.text()));
-            case Documents.Request.Reconstruct rebuild ->
+            case DocumentsModel.Request.Copy copy -> Optional.of(new Action.Copy(copy.text()));
+            case DocumentsModel.Request.Reconstruct rebuild ->
                 Optional.of(new Action.StartReconstruct(rebuild.docId(), rebuild.field(), rebuild.cancel()));
-            case Documents.Request.StartFilter start ->
+            case DocumentsModel.Request.StartFilter start ->
                 Optional.of(new Action.StartFilter(start.serial(), start.params(), start.cancel(), start.release()));
-            case Documents.Request.StepFilter step -> {
+            case DocumentsModel.Request.StepFilter step -> {
                 documentFetches++;
                 yield Optional.of(new Action.StepFilter(step.serial(), step.params(), step.step()));
             }
-            case Documents.Request.ClearFilter clear ->
+            case DocumentsModel.Request.ClearFilter clear ->
                 Optional.of(new Action.ClearFilter(clear.cancel(), clear.release()));
-            case Documents.Request.Unsupported unsupported -> notSupported(unsupported.what());
-            case Documents.Request.Export asked -> {
+            case DocumentsModel.Request.Unsupported unsupported -> notSupported(unsupported.what());
+            case DocumentsModel.Request.Export asked -> {
                 if (export != null) {
                     notice = new Notice.ExportRunning();
                 } else {
@@ -1386,32 +1392,32 @@ public final class App {
                 }
                 yield Optional.empty();
             }
-            case Documents.Request.Step step
-            when step.walk() == Documents.Walk.TERM_DOCS ->
+            case DocumentsModel.Request.Step step
+            when step.walk() == DocumentsModel.Walk.TERM_DOCS ->
                 terms == null ? Optional.empty() : terms.step(step.forward()).flatMap(this::termsAction);
-            case Documents.Request.Analyze analyze -> {
+            case DocumentsModel.Request.Analyze analyze -> {
                 jump(Screen.ANALYSIS);
                 yield analysisAction(
                         analysis.analyzeValue("doc " + analyze.docId() + " · " + analyze.field(), analyze.text())
                                 .orElse(null));
             }
-            case Documents.Request.Step step ->
+            case DocumentsModel.Request.Step step ->
                 search == null ? Optional.empty() : search.step(step.forward()).flatMap(this::searchAction);
-            case Documents.Request.MoreLikeThis like -> {
+            case DocumentsModel.Request.MoreLikeThis like -> {
                 if (search == null) {
                     yield Optional.<Action>empty();
                 }
                 jump(Screen.SEARCH);
                 yield search.moreLikeThis(like.docId()).flatMap(this::searchAction);
             }
-            case Documents.Request.SearchKnn knn -> {
+            case DocumentsModel.Request.SearchKnn knn -> {
                 if (search == null) {
                     yield Optional.<Action>empty();
                 }
                 jump(Screen.SEARCH);
                 yield search.knnQuery(knn.field(), knn.docId()).flatMap(this::searchAction);
             }
-            case Documents.Request.SearchDocValues values -> {
+            case DocumentsModel.Request.SearchDocValues values -> {
                 if (search == null) {
                     yield Optional.<Action>empty();
                 }
@@ -1419,32 +1425,32 @@ public final class App {
                 yield search.docValuesQuery(values.field(), values.number(), values.hex(), values.values())
                         .flatMap(this::searchAction);
             }
-            case Documents.Request.ShowCommit show -> {
+            case DocumentsModel.Request.ShowCommit show -> {
                 if (commits == null) {
                     yield Optional.<Action>empty();
                 }
                 jump(Screen.COMMITS);
                 yield commits.showSegment(show.index(), show.segment()).flatMap(this::commitsAction);
             }
-            case Documents.Request.BrowseTerms browse -> {
+            case DocumentsModel.Request.BrowseTerms browse -> {
                 if (terms == null) {
                     yield Optional.<Action>empty();
                 }
                 jump(Screen.TERMS);
                 yield terms.show(browse.field(), browse.term(), browse.points()).flatMap(this::termsAction);
             }
-            case Documents.Request.BrowseGraph browse -> {
+            case DocumentsModel.Request.BrowseGraph browse -> {
                 if (terms == null) {
                     yield Optional.<Action>empty();
                 }
                 jump(Screen.TERMS);
                 yield terms.showNode(browse.field(), browse.docId()).flatMap(this::termsAction);
             }
-            case Documents.Request.GoTo _ -> {
+            case DocumentsModel.Request.GoTo _ -> {
                 goMenu = new GoMenu(documents.jumps());
                 yield Optional.empty();
             }
-            case Documents.Request.Help _ -> {
+            case DocumentsModel.Request.Help _ -> {
                 openKeys();
                 yield Optional.empty();
             }
@@ -1458,7 +1464,7 @@ public final class App {
             return Optional.empty();
         }
         // A ←/→ through the filter pressed while this one was fetched goes on from it.
-        Optional<Documents.Request> next = documents.queuedStep();
+        Optional<DocumentsModel.Request> next = documents.queuedStep();
         if (next.isEmpty()) {
             next = documents.positionsRequest();
         }
@@ -1779,12 +1785,13 @@ public final class App {
         }
     }
 
-    private static Terms.Request.LoadTerms request(Action.LoadTerms load) {
-        return new Terms.Request.LoadTerms(load.field(), load.from(), load.more());
+    private static TermsModel.Request.LoadTerms request(Action.LoadTerms load) {
+        return new TermsModel.Request.LoadTerms(load.field(), load.from(), load.more());
     }
 
-    private static Terms.Request.LoadPostings request(Action.LoadPostings load) {
-        return new Terms.Request.LoadPostings(load.field(), load.term(), load.fromDoc(), load.more(), load.filter());
+    private static TermsModel.Request.LoadPostings request(Action.LoadPostings load) {
+        return new TermsModel.Request.LoadPostings(
+                load.field(), load.term(), load.fromDoc(), load.more(), load.filter());
     }
 
     /** Shows a page of terms. Returns what the terms screen needs next. */
@@ -1811,14 +1818,14 @@ public final class App {
     public Optional<Action> pointTreeLoaded(Action.LoadPointTree load, GetPointTreeResult result) {
         return terms == null
                 ? Optional.empty()
-                : terms.pointTreeLoaded(new Terms.Request.LoadPointTree(load.field(), load.serial()), result)
+                : terms.pointTreeLoaded(new TermsModel.Request.LoadPointTree(load.field(), load.serial()), result)
                         .flatMap(this::termsAction);
     }
 
     public Optional<Action> pointTreeFailed(Action.LoadPointTree load, String error) {
         return terms == null
                 ? Optional.empty()
-                : terms.pointTreeFailed(new Terms.Request.LoadPointTree(load.field(), load.serial()), error)
+                : terms.pointTreeFailed(new TermsModel.Request.LoadPointTree(load.field(), load.serial()), error)
                         .flatMap(this::termsAction);
     }
 
@@ -1837,8 +1844,8 @@ public final class App {
         return Optional.empty();
     }
 
-    private static Terms.Request.LoadPointCell request(Action.LoadPointCell load) {
-        return new Terms.Request.LoadPointCell(load.field(), load.serial(), load.segment(), load.path());
+    private static TermsModel.Request.LoadPointCell request(Action.LoadPointCell load) {
+        return new TermsModel.Request.LoadPointCell(load.field(), load.serial(), load.segment(), load.path());
     }
 
     /**
@@ -1848,14 +1855,14 @@ public final class App {
     public Optional<Action> knnGraphLoaded(Action.LoadKnnGraph load, GetKnnGraphResult result) {
         return terms == null
                 ? Optional.empty()
-                : terms.knnGraphLoaded(new Terms.Request.LoadKnnGraph(load.field(), load.serial()), result)
+                : terms.knnGraphLoaded(new TermsModel.Request.LoadKnnGraph(load.field(), load.serial()), result)
                         .flatMap(this::termsAction);
     }
 
     public Optional<Action> knnGraphFailed(Action.LoadKnnGraph load, String error) {
         return terms == null
                 ? Optional.empty()
-                : terms.knnGraphFailed(new Terms.Request.LoadKnnGraph(load.field(), load.serial()), error)
+                : terms.knnGraphFailed(new TermsModel.Request.LoadKnnGraph(load.field(), load.serial()), error)
                         .flatMap(this::termsAction);
     }
 
@@ -1889,12 +1896,13 @@ public final class App {
         return Optional.empty();
     }
 
-    private static Terms.Request.LoadKnnNodes request(Action.LoadKnnNodes load) {
-        return new Terms.Request.LoadKnnNodes(load.field(), load.serial(), load.segment(), load.level(), load.offset());
+    private static TermsModel.Request.LoadKnnNodes request(Action.LoadKnnNodes load) {
+        return new TermsModel.Request.LoadKnnNodes(
+                load.field(), load.serial(), load.segment(), load.level(), load.offset());
     }
 
-    private static Terms.Request.LoadKnnNode request(Action.LoadKnnNode load) {
-        return new Terms.Request.LoadKnnNode(
+    private static TermsModel.Request.LoadKnnNode request(Action.LoadKnnNode load) {
+        return new TermsModel.Request.LoadKnnNode(
                 load.field(), load.serial(), load.segment(), load.ord(), load.docId(), load.walk());
     }
 
@@ -2904,12 +2912,12 @@ public final class App {
     /** Keeps where the shown screen is, for Backspace to go back to. */
     private void pushBack() {
         Documents leaving = screen == Screen.DOCUMENTS ? documents : null;
-        Optional<Documents.Walk> walk = leaving == null ? Optional.empty() : leaving.walk();
+        Optional<DocumentsModel.Walk> walk = leaving == null ? Optional.empty() : leaving.walk();
         boolean leavesTerms = screen == Screen.TERMS
-                || walk.filter(Documents.Walk.TERM_DOCS::equals).isPresent();
+                || walk.filter(DocumentsModel.Walk.TERM_DOCS::equals).isPresent();
         // A search hit's [/] step the search screen, as a term's document's step the terms screen.
         boolean leavesSearch = screen == Screen.SEARCH
-                || walk.filter(Documents.Walk.SEARCH_HITS::equals).isPresent();
+                || walk.filter(DocumentsModel.Walk.SEARCH_HITS::equals).isPresent();
         back.push(new Back(
                 screen,
                 leavesTerms && terms != null ? terms.mark() : null,

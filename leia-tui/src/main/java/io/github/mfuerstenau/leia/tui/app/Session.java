@@ -5,6 +5,7 @@ import dev.tamboui.tui.TuiRunner;
 import dev.tamboui.tui.event.Event;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.TickEvent;
+import io.github.mfuerstenau.leia.client.documents.DocumentsModel;
 import io.github.mfuerstenau.leia.client.errors.Errors;
 import io.github.mfuerstenau.leia.client.export.DocumentExporter;
 import io.github.mfuerstenau.leia.client.export.ExportJob;
@@ -54,7 +55,6 @@ import io.github.mfuerstenau.leia.protocol.terms.GetPostingsParams;
 import io.github.mfuerstenau.leia.protocol.terms.GetTermsParams;
 import io.github.mfuerstenau.leia.protocol.terms.StartFieldTermScanParams;
 import io.github.mfuerstenau.leia.tui.Osc52;
-import io.github.mfuerstenau.leia.tui.documents.Documents;
 import io.github.mfuerstenau.leia.tui.terms.Terms;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -542,7 +542,7 @@ public final class Session {
     /** Loads a document, and starts finding its matches if asked to. */
     private void loadDocument(Action.LoadDocument load, TuiRunner runner) {
         cancelJobs(load.cancel(), runner);
-        Documents.MatchesStart matches = load.matches();
+        DocumentsModel.MatchesStart matches = load.matches();
         if (matches != null) {
             startJob(
                     backend.call(Methods.START_HIGHLIGHT, matches.params()),
@@ -550,7 +550,7 @@ public final class Session {
                     app -> jobId -> app.documentMatchesStarted(matches.matchesId(), jobId),
                     app -> message -> app.documentMatchesFailed(matches.matchesId(), message));
         }
-        Documents.Locate locate = load.locate();
+        DocumentsModel.Locate locate = load.locate();
         backend.call(Methods.GET_DOCUMENT, new GetDocumentParams(load.docId())).whenComplete((result, error) -> {
             if (error == null) {
                 if (locate != null) {
@@ -659,7 +659,7 @@ public final class Session {
      * Finds out whether the loaded {@code document} matches the filter of {@code locate}, then shows
      * it: both in one reply, so the title knows which match it is when the document shows.
      */
-    private void locate(Documents.Locate locate, GetDocumentResult document, TuiRunner runner) {
+    private void locate(DocumentsModel.Locate locate, GetDocumentResult document, TuiRunner runner) {
         StepFilterParams params = new StepFilterParams(locate.filterId(), document.docId(), true);
         backend.call(Methods.STEP_FILTER, params).whenComplete((result, error) -> {
             if (error == null) {

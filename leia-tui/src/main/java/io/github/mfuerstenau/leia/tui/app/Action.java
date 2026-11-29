@@ -1,6 +1,8 @@
 package io.github.mfuerstenau.leia.tui.app;
 
 import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
+import io.github.mfuerstenau.leia.client.documents.DocFilter.FilterStep;
+import io.github.mfuerstenau.leia.client.documents.DocumentsModel;
 import io.github.mfuerstenau.leia.client.export.DocumentExporter;
 import io.github.mfuerstenau.leia.client.runtimes.InstallJob;
 import io.github.mfuerstenau.leia.client.runtimes.Mirror;
@@ -21,8 +23,6 @@ import io.github.mfuerstenau.leia.protocol.search.StartSearchParams;
 import io.github.mfuerstenau.leia.protocol.search.StartStoredScanParams;
 import io.github.mfuerstenau.leia.protocol.terms.PostingsFilter;
 import io.github.mfuerstenau.leia.protocol.terms.StartExportTermsParams;
-import io.github.mfuerstenau.leia.tui.documents.DocFilter.FilterStep;
-import io.github.mfuerstenau.leia.tui.documents.Documents;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -148,7 +148,10 @@ public sealed interface Action {
      * App#documentMatchesFailed} (ADR 0043).
      */
     record LoadDocument(
-            int docId, List<Long> cancel, Documents.@Nullable Locate locate, Documents.@Nullable MatchesStart matches)
+            int docId,
+            List<Long> cancel,
+            DocumentsModel.@Nullable Locate locate,
+            DocumentsModel.@Nullable MatchesStart matches)
             implements Action {}
 
     /**

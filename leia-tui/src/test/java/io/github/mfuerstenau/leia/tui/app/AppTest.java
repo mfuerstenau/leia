@@ -1,7 +1,7 @@
 package io.github.mfuerstenau.leia.tui.app;
 
-import static io.github.mfuerstenau.leia.tui.TestFilters.built;
-import static io.github.mfuerstenau.leia.tui.TestFilters.filterParams;
+import static io.github.mfuerstenau.leia.client.documents.TestFilters.built;
+import static io.github.mfuerstenau.leia.client.documents.TestFilters.filterParams;
 import static io.github.mfuerstenau.leia.tui.TestScreens.ctrl;
 import static io.github.mfuerstenau.leia.tui.TestScreens.key;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -10,6 +10,8 @@ import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.KeyModifiers;
 import io.github.mfuerstenau.leia.catalog.RuntimeCatalog.Known;
+import io.github.mfuerstenau.leia.client.documents.DocFilter.FilterStep;
+import io.github.mfuerstenau.leia.client.documents.DocumentsModel;
 import io.github.mfuerstenau.leia.client.export.DocumentExporter;
 import io.github.mfuerstenau.leia.client.export.ExportJob;
 import io.github.mfuerstenau.leia.client.export.FakeExportCalls;
@@ -116,8 +118,6 @@ import io.github.mfuerstenau.leia.protocol.terms.TopTerm;
 import io.github.mfuerstenau.leia.protocol.version.JavaRuntime;
 import io.github.mfuerstenau.leia.protocol.version.VersionResult;
 import io.github.mfuerstenau.leia.tui.TestScreens;
-import io.github.mfuerstenau.leia.tui.documents.DocFilter.FilterStep;
-import io.github.mfuerstenau.leia.tui.documents.Documents;
 import io.github.mfuerstenau.leia.tui.overview.Overview;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -416,7 +416,7 @@ class AppTest {
 
         Action.LoadDocument open =
                 loadWithMatches(app.handleKey(key(KeyCode.ENTER)).orElseThrow(), 2);
-        Documents.MatchesStart matches = open.matches();
+        DocumentsModel.MatchesStart matches = open.matches();
         assertThat(matches.params().field()).isEmpty();
         app.documentLoaded(document(2));
         assertThat(app.documentMatchesStarted(matches.matchesId(), 4)).isEmpty();
@@ -2781,7 +2781,7 @@ class AppTest {
         app.handleKey(key(KeyCode.ENTER));
         app.handleKey(key(KeyCode.ENTER));
         assertThat(app.handleKey(key(KeyCode.ENTER)))
-                .hasValue(new Action.LoadDocument(0, List.of(), new Documents.Locate(2, 5), null));
+                .hasValue(new Action.LoadDocument(0, List.of(), new DocumentsModel.Locate(2, 5), null));
         StepFilterParams located = new StepFilterParams(5, 0, true);
         app.filterLocated(2, located, new FilterMatch(2, 1));
         app.documentLoaded(document(0));

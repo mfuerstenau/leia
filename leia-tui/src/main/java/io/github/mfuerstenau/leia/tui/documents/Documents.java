@@ -26,8 +26,23 @@ import dev.tamboui.widgets.table.Cell;
 import dev.tamboui.widgets.table.Row;
 import dev.tamboui.widgets.table.Table;
 import dev.tamboui.widgets.table.TableState;
+import io.github.mfuerstenau.leia.client.documents.DocFilter;
+import io.github.mfuerstenau.leia.client.documents.DocFilter.FilterStep;
+import io.github.mfuerstenau.leia.client.documents.DocumentsModel;
+import io.github.mfuerstenau.leia.client.documents.DocumentsModel.IndexStart;
+import io.github.mfuerstenau.leia.client.documents.DocumentsModel.Locate;
+import io.github.mfuerstenau.leia.client.documents.DocumentsModel.Mark;
+import io.github.mfuerstenau.leia.client.documents.DocumentsModel.MatchQuery;
+import io.github.mfuerstenau.leia.client.documents.DocumentsModel.MatchesStart;
+import io.github.mfuerstenau.leia.client.documents.DocumentsModel.Positions;
+import io.github.mfuerstenau.leia.client.documents.DocumentsModel.Request;
+import io.github.mfuerstenau.leia.client.documents.DocumentsModel.SegmentStart;
+import io.github.mfuerstenau.leia.client.documents.DocumentsModel.TermVector;
+import io.github.mfuerstenau.leia.client.documents.DocumentsModel.Walk;
+import io.github.mfuerstenau.leia.client.documents.NumberFormat;
+import io.github.mfuerstenau.leia.client.documents.Reconstruction;
+import io.github.mfuerstenau.leia.client.terms.TermsModel.TermHit;
 import io.github.mfuerstenau.leia.client.values.FieldFlags;
-import io.github.mfuerstenau.leia.client.values.Optionals;
 import io.github.mfuerstenau.leia.client.values.PointFormat;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.document.DocValues;
@@ -35,8 +50,6 @@ import io.github.mfuerstenau.leia.protocol.document.DocumentField;
 import io.github.mfuerstenau.leia.protocol.document.GetDocumentResult;
 import io.github.mfuerstenau.leia.protocol.document.GetReconstructResult;
 import io.github.mfuerstenau.leia.protocol.document.KnnVector;
-import io.github.mfuerstenau.leia.protocol.document.ReconstructResult;
-import io.github.mfuerstenau.leia.protocol.document.StoredType;
 import io.github.mfuerstenau.leia.protocol.document.StoredValue;
 import io.github.mfuerstenau.leia.protocol.document.TermPosition;
 import io.github.mfuerstenau.leia.protocol.document.TermVectorTerm;
@@ -49,21 +62,15 @@ import io.github.mfuerstenau.leia.protocol.index.Feature;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
 import io.github.mfuerstenau.leia.protocol.points.PointValue;
-import io.github.mfuerstenau.leia.protocol.search.DocValuesNumber;
-import io.github.mfuerstenau.leia.protocol.search.DocumentHighlight;
 import io.github.mfuerstenau.leia.protocol.search.FieldMatches;
 import io.github.mfuerstenau.leia.protocol.search.GetHighlightResult;
 import io.github.mfuerstenau.leia.protocol.search.HighlightOptions;
 import io.github.mfuerstenau.leia.protocol.search.MatchSpan;
-import io.github.mfuerstenau.leia.protocol.search.SearchQuery;
-import io.github.mfuerstenau.leia.protocol.search.StartHighlightParams;
 import io.github.mfuerstenau.leia.protocol.search.ValueHighlight;
-import io.github.mfuerstenau.leia.tui.documents.DocFilter.FilterStep;
 import io.github.mfuerstenau.leia.tui.overview.Overview;
 import io.github.mfuerstenau.leia.tui.points.PointFormats;
 import io.github.mfuerstenau.leia.tui.prompt.LineInput;
 import io.github.mfuerstenau.leia.tui.search.Search;
-import io.github.mfuerstenau.leia.tui.terms.Terms.TermHit;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.GoMenu;
@@ -71,12 +78,7 @@ import io.github.mfuerstenau.leia.tui.widgets.Jump;
 import io.github.mfuerstenau.leia.tui.widgets.Keys;
 import io.github.mfuerstenau.leia.tui.widgets.Panels;
 import io.github.mfuerstenau.leia.tui.widgets.Selection;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.Deque;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -85,7 +87,6 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -99,14 +100,9 @@ import org.jspecify.annotations.Nullable;
  * 0029). Through a {@link DocFilter}, ←/→ step through the documents that match a query only (ADR
  * 0031).
  *
- * <p>A rebuild belongs to its document and field, and stops as soon as another document is asked
- * for; a job that starts for a rebuild no longer wanted is cancelled, and progress of any job but the
- * running one is dropped. Likewise, the filter's calls carry its serial.
- *
- * <p>The Rust TUI got each reply before the next key; here a document can come after another one
- * was asked for. So the screen remembers the document it asked for last ({@link #want}), and drops
- * the others: they would use up the field to select and the value to view that belong to it. Term
- * vectors, positions and whole stored values are checked against the shown document.
+ * <p>What it shows and what it fetches is leia-client's {@link DocumentsModel} (ADR 0136): the
+ * document asked for last, its rows, the filter, the rebuilds and the matches. This class turns the
+ * keys into the model's operations, holds the viewer, the prompts and the scroll, and draws it.
  */
 // A screen that wires its own forms and popups (ADR 0088)
 @SuppressWarnings("java:S6539")
@@ -145,224 +141,10 @@ public final class Documents {
     /** A space and {@code ▲} or {@code ▼} after the title of the sorted column. */
     private static final int SORT_MARKER_WIDTH = 2;
 
-    /** Which documents {@code [}/{@code ]} step through. */
-    public enum Walk {
-        /** The documents of the term of the {@link TermHit}, from the terms screen. */
-        TERM_DOCS,
-        /** The hits of the search screen. */
-        SEARCH_HITS
-    }
-
-    /** What the caller has to fetch for the documents screen. */
-    public sealed interface Request {
-
-        /** The document with this id, reported back with {@link #loaded} or {@link #failed}. */
-        record Document(int docId) implements Request {}
-
-        /**
-         * The term vector of a field of the shown document, reported back with {@link
-         * #termVectorLoaded} or {@link #termVectorFailed}.
-         */
-        record TermVector(int docId, String field) implements Request {}
-
-        /**
-         * Where the term of the {@link TermHit} occurs in its document, reported back with {@link
-         * #positionsLoaded} or {@link #positionsFailed}.
-         */
-        record Positions(int docId, String field, BytesValue term) implements Request {}
-
-        /** The previous or next document of the {@link Walk}. */
-        record Step(Walk walk, boolean forward) implements Request {}
-
-        /**
-         * A stored value whole, which {@code getDocument} cut, reported back with {@link
-         * #storedValueLoaded} or {@link #storedValueFailed}.
-         */
-        record StoredValue(int docId, String field, int index) implements Request {}
-
-        /** Put this text on the clipboard. */
-        record Copy(String text) implements Request {}
-
-        /** Search for documents like this one on the search screen (ADR 0013). */
-        record MoreLikeThis(int docId) implements Request {}
-
-        /** Analyze a value of the document on the analysis screen (ADR 0014). */
-        record Analyze(int docId, String field, String text) implements Request {}
-
-        /**
-         * Search the documents with any of these doc values of the field on the search screen (ADR
-         * 0033): numbers as text in {@code number}, bytes as text, or as hex if {@code hex}.
-         */
-        record SearchDocValues(String field, DocValuesNumber number, boolean hex, List<String> values)
-                implements Request {}
-
-        /** Search the documents nearest to this one's vector in the field on the search screen (ADR 0040). */
-        record SearchKnn(String field, int docId) implements Request {}
-
-        /**
-         * Cancel the jobs in {@code cancel}, then rebuild the terms a field of the document was
-         * indexed with (ADR 0029), reported back with {@link #reconstructStarted} or {@link
-         * #reconstructStartFailed}; the job with {@link #reconstructProgress} or {@link
-         * #reconstructFailed}.
-         */
-        record Reconstruct(int docId, String field, List<Long> cancel) implements Request {}
-
-        /**
-         * Cancel the job {@code cancel} and release the filter {@code release} of the filter this one
-         * replaces, then build filter {@code serial} (ADR 0031), reported back with {@link
-         * #filterStarted} or {@link #filterFailed}; the job with {@link #filterProgress} or {@link
-         * #filterFailed}.
-         */
-        record StartFilter(
-                long serial,
-                StartFilterParams params,
-                @Nullable Long cancel,
-                @Nullable Long release) implements Request {}
-
-        /**
-         * Find a match of filter {@code serial}, reported back with {@link #filterStepped} or {@link
-         * #filterFailed}.
-         */
-        record StepFilter(long serial, StepFilterParams params, FilterStep step) implements Request {}
-
-        /** Forget the filter: cancel the job that builds it, or release the filter the backend keeps. */
-        record ClearFilter(@Nullable Long cancel, @Nullable Long release) implements Request {}
-
-        /** Ask where to export this document to as JSON (ADR 0030). */
-        record Export(int docId) implements Request {}
-
-        /** A key that the index lacks a feature for (ADR 0044); {@code what} names it. Nothing changed. */
-        record Unsupported(String what) implements Request {}
-
-        /**
-         * Show the segment {@code segment} of the index directory at {@code index} in its opened
-         * commit on the commits screen (ADR 0052).
-         */
-        record ShowCommit(int index, String segment) implements Request {}
-
-        /**
-         * Show {@code field} on the terms screen (ADR 0052): with {@code points} its BKD tree, with a
-         * term its terms from there on, and otherwise its terms from the first one.
-         */
-        record BrowseTerms(String field, @Nullable BytesValue term, boolean points) implements Request {}
-
-        /** Show the HNSW graph node of this document's vector in {@code field} on the terms screen (ADR 0085). */
-        record BrowseGraph(String field, int docId) implements Request {}
-
-        /** {@code g} in the viewer: open the go-to menu with {@link #jumps()} (ADR 0120). */
-        record GoTo() implements Request {}
-
-        /** {@code ?} in the viewer: open the key list with the viewer's keys. */
-        record Help() implements Request {}
-    }
-
-    /** The filter to locate a document in once it is loaded: its serial and the backend's id. */
-    public record Locate(long serial, long filterId) {}
-
-    /** A search's query and how it highlights, to mark its matches in a hit opened from it (ADR 0043). */
-    public record MatchQuery(SearchQuery query, HighlightOptions options) {}
-
-    /**
-     * Find the matches {@code matchesId} with a document's load, reported back with {@link
-     * #matchesStarted} or {@link #matchesFailed}; the job with {@link #matchesProgress}.
-     */
-    public record MatchesStart(long matchesId, StartHighlightParams params) {}
-
-    /** The matches of a search in the hit it opened (ADR 0043). */
-    private static final class Matches {
-        final long id;
-        final int docId;
-        final MatchQuery query;
-
-        /** Whether the load of the document asked for them. */
-        boolean sent;
-
-        /** Null until the backend has started the job. */
-        @Nullable
-        Long jobId;
-
-        /** Per field with a text value, once they are in; null before. */
-        @Nullable
-        Map<String, FieldMatches> fields;
-
-        /** Why they could not be found; or null. */
-        @Nullable
-        String error;
-
-        Matches(long id, int docId, MatchQuery query) {
-            this.id = id;
-            this.docId = docId;
-            this.query = query;
-        }
-
-        boolean running() {
-            return sent && fields == null && error == null;
-        }
-    }
-
-    /** The term vector of a field of the shown document. */
-    private sealed interface TermVector {
-        record Loaded(List<TermVectorTerm> terms) implements TermVector {}
-
-        record Failed(String error) implements TermVector {}
-    }
-
-    /** Where the hit's term occurs in its document. */
-    private sealed interface Positions {
-        record Loaded(List<TermPosition> positions) implements Positions {}
-
-        record Failed(String error) implements Positions {}
-    }
-
-    /** A stored value to view with its matches once its document is in (ADR 0027). */
-    private record PendingView(int docId, String field, int index, List<MatchSpan> spans, int matchCount) {}
-
-    /**
-     * An index directory: the document id it starts at, its name as shown, and the major Lucene
-     * version that created it, which says how its norms are encoded.
-     */
-    public record IndexStart(int docBase, String name, int createdVersionMajor) {}
-
-    /**
-     * A segment of the open reader (ADR 0051): the position of its index directory among those
-     * opened, its name, the document id it starts at in the opened path, and its documents, deleted
-     * ones included, and live ones.
-     */
-    public record SegmentStart(int index, String name, int docBase, int maxDoc, int numDocs) {
-
-        /** The document id after its last document. */
-        int end() {
-            return docBase + maxDoc;
-        }
-
-        boolean contains(int docId) {
-            return docId >= docBase && docId < end();
-        }
-
-        DocFilter.Range range() {
-            return new DocFilter.Range(name, docBase, end());
-        }
-    }
-
     /** What the navigation keys move. */
     private enum Focus {
         FIELDS,
         DETAILS
-    }
-
-    /** What the field table is sorted by. */
-    private enum SortKey {
-        NUMBER,
-        NAME;
-
-        SortKey next() {
-            return this == NUMBER ? NAME : NUMBER;
-        }
-
-        /** The column whose header shows the sort. */
-        int column() {
-            return this == NUMBER ? 0 : 1;
-        }
     }
 
     /** The go-to-document prompt. */
@@ -374,64 +156,9 @@ public final class Documents {
         String error;
     }
 
-    /** How each field of the index is indexed, by name, from {@code getIndexStats}. */
-    private final Map<String, IndexField> schema;
-
-    private final int maxDoc;
-
-    /** The document shown, or the one that failed to load. */
-    private int docId;
-
-    /** Or null. */
-    private @Nullable GetDocumentResult document;
-
-    /** Why {@link #docId} could not be read; or null. */
-    private @Nullable String error;
-
-    /** The document asked for last; a reply for another one is dropped. Null before. */
-    private @Nullable Integer wanted;
-
-    /**
-     * The serial of the filter that a ←/→ step goes through, until the document it finds is shown;
-     * null if no step is under way. The keys pressed meanwhile wait in {@link #queuedSteps}, so that
-     * each one steps on from the match before it, as in the Rust TUI, where a step blocked the keys.
-     */
-    private @Nullable Long steppingFilter;
-
-    /** The ←/→ steps through the filter pressed while one is under way: true for forward. */
-    private final Deque<Boolean> queuedSteps = new ArrayDeque<>();
-
-    /** The rows of the field table, as indexes into {@code document.fields()}. */
-    private final List<Integer> rows = new ArrayList<>();
-
-    /** The selected row; -1 without rows. */
-    private int row = -1;
+    private final DocumentsModel model;
 
     private final TableState table = new TableState();
-
-    /** Whether fields in which the document has nothing are left out. */
-    private boolean hideEmpty;
-
-    private SortKey sort = SortKey.NUMBER;
-
-    private boolean descending;
-
-    private NumberFormat numbers = NumberFormat.LONG;
-
-    /** The format of each point field, shared with the terms screen (ADR 0041). */
-    private PointFormats pointFormats = new PointFormats();
-
-    /** Term vectors of the shown document, by field name. */
-    private final Map<String, TermVector> termVectors = new HashMap<>();
-
-    /** The rebuilt fields of the shown document, by field name; at most one is active. */
-    private final Map<String, Reconstruction> reconstructions = new HashMap<>();
-
-    /** The filter that ←/→ step through (ADR 0031); or null. */
-    private @Nullable DocFilter filter;
-
-    /** The serial of the next filter. */
-    private long nextFilterSerial = 1;
 
     private Focus focus = Focus.FIELDS;
 
@@ -444,66 +171,21 @@ public final class Documents {
     /** The text typed into the field seek while it is open; null otherwise. */
     private @Nullable LineInput seek;
 
-    /** The term and document that the terms screen opened; or null. */
-    private @Nullable TermHit hit;
-
-    /** Whether the search screen opened the document, so {@code [}/{@code ]} step through its hits. */
-    private boolean searchHits;
-
-    /** Where the hit's term occurs in its document, once fetched; or null. */
-    private @Nullable Positions positions;
-
-    /** The field to select once the next document is in; or null. */
-    private @Nullable String selectField;
+    /** The format of each point field, shared with the terms screen (ADR 0041). */
+    private PointFormats pointFormats = new PointFormats();
 
     /** The values of the selected field, viewed over the whole screen; or null. */
     private @Nullable Viewer viewer;
 
-    /** The value the viewer opens on once its document is in; or null. */
-    private @Nullable PendingView pendingView;
-
-    /** The matches of the search hit shown, or last shown; or null. */
-    private @Nullable Matches matches;
-
-    private long nextMatchesId = 1;
-
-    /** The jobs of matches dropped while they ran, to cancel with the next load. */
-    private final List<Long> matchesToCancel = new ArrayList<>();
-
     /** The delimiters the viewer last split values at, for the next viewer. */
     private Viewer.Delimiters delimiters = Viewer.Delimiters.DEFAULT;
 
-    /**
-     * The index directories, where each starts, its name as shown and its version, in order (ADR
-     * 0021).
-     */
-    private List<IndexStart> indexes = List.of();
-
-    /** The open reader's segments of every index directory, in document order (ADR 0051). */
-    private List<SegmentStart> segments = List.of();
-
-    /** The segment that ←/→ stay in (ADR 0051); or null. */
-    private @Nullable SegmentStart pinned;
-
-    /**
-     * Said about the last key until the next one, such as that ← is at the pin's first document, or
-     * that a field has no terms; or null.
-     */
-    private @Nullable String note;
-
-    /**
-     * The segment that {@code <}/{@code >} step to the first match of while that step is under way:
-     * the step stays in it, and its first document is shown if it has no match; or null.
-     */
-    private @Nullable SegmentStart segmentJump;
-
-    /** What the index can do (ADR 0044): the keys it lacks a feature for are refused and left out of the legend. */
-    private Set<Feature> features = Feature.all();
-
     public Documents(List<IndexField> fields, int maxDoc) {
-        this.schema = fields.stream()
-                .collect(Collectors.toMap(IndexField::name, Function.identity(), (a, b) -> a, HashMap::new));
-        this.maxDoc = maxDoc;
+        this(new DocumentsModel(fields, maxDoc));
+    }
+
+    private Documents(DocumentsModel model) {
+        this.model = model;
     }
 
     /**
@@ -511,7 +193,7 @@ public final class Documents {
      * name and its version, in order. With one, no name is shown.
      */
     public Documents withIndexes(List<IndexStart> indexes) {
-        this.indexes = List.copyOf(indexes);
+        model.withIndexes(indexes);
         return this;
     }
 
@@ -520,7 +202,7 @@ public final class Documents {
      * 0051): {@code segments} in document order.
      */
     public Documents withSegments(List<SegmentStart> segments) {
-        this.segments = List.copyOf(segments);
+        model.withSegments(segments);
         return this;
     }
 
@@ -532,81 +214,32 @@ public final class Documents {
 
     /** Offers only the keys that {@code features} allow (ADR 0044). */
     public Documents withFeatures(Set<Feature> features) {
-        this.features = Set.copyOf(features);
+        model.withFeatures(features);
         return this;
     }
 
     private boolean supports(Feature... needed) {
-        return features.containsAll(List.of(needed));
-    }
-
-    /** Whether {@code g n} can search the nearest vectors, with the classic search (ADR 0049). */
-    private boolean nearest() {
-        return supports(Feature.KNN_VECTORS) && supports(Feature.CLASSIC_SEARCH);
-    }
-
-    /** Whether {@code g s} can search a doc value (ADR 0066). */
-    private boolean searchesValues() {
-        return supports(Feature.DOC_VALUES) && supports(Feature.DOC_VALUES_SEARCH);
-    }
-
-    /** Whether {@code g m} can find similar documents (ADR 0066). */
-    private boolean findsSimilar() {
-        return supports(Feature.MORE_LIKE_THIS);
+        return model.supports(needed);
     }
 
     /** What the index says about the field {@code name}; empty if it doesn't know it. */
     public Optional<IndexField> field(String name) {
-        return Optional.ofNullable(schema.get(name));
+        return model.field(name);
     }
 
     /** The name of the index directory that {@code docId} is in, with several of them. */
     public Optional<String> indexOf(int docId) {
-        return indexes.size() > 1 ? indexStart(docId).map(IndexStart::name) : Optional.empty();
-    }
-
-    /**
-     * The major Lucene version that created the index {@code docId} is in; with no indexes listed,
-     * one with today's norms.
-     */
-    int createdVersionMajorOf(int docId) {
-        return indexStart(docId).map(IndexStart::createdVersionMajor).orElse(LENGTH_NORMS_SINCE);
-    }
-
-    private Optional<IndexStart> indexStart(int docId) {
-        IndexStart in = null;
-        for (IndexStart index : indexes) {
-            if (index.docBase() > docId) {
-                break;
-            }
-            in = index;
-        }
-        return Optional.ofNullable(in);
+        return model.indexOf(docId);
     }
 
     /** The segment of the open reader that {@code docId} is in, if the segments are known. */
     Optional<SegmentStart> segmentOf(int docId) {
-        int low = 0;
-        int high = segments.size() - 1;
-        while (low <= high) {
-            int mid = (low + high) >>> 1;
-            SegmentStart segment = segments.get(mid);
-            if (docId < segment.docBase()) {
-                high = mid - 1;
-            } else if (docId >= segment.end()) {
-                low = mid + 1;
-            } else {
-                return Optional.of(segment);
-            }
-        }
-        return Optional.empty();
+        return model.segmentOf(docId);
     }
 
     /** The segment {@code name} of the index directory at {@code index}, if the open reader has it. */
     public Optional<SegmentStart> segment(int index, String name) {
-        return segments.stream()
-                .filter(segment -> segment.index() == index && segment.name().equals(name))
-                .findFirst();
+        return model.segment(index, name);
     }
 
     /**
@@ -614,29 +247,7 @@ public final class Documents {
      * search hits. Returns its first document to fetch.
      */
     public Request showSegment(SegmentStart segment) {
-        hit = null;
-        searchHits = false;
-        positions = null;
-        dropMatches();
-        pinned = segment;
-        clearNotes();
-        return new Request.Document(segment.docBase());
-    }
-
-    /** Forgets what was said about the last move: another screen shows a document, or a filter starts. */
-    private void clearNotes() {
-        note = null;
-        if (filter != null) {
-            filter.clearNote();
-        }
-    }
-
-    /** Unpins the segment if {@code docId} is outside it, and says so. */
-    private void leaveSegment(int docId) {
-        if (pinned != null && !pinned.contains(docId)) {
-            note = "left segment " + pinned.name();
-            pinned = null;
-        }
+        return model.showSegment(segment);
     }
 
     /**
@@ -647,51 +258,20 @@ public final class Documents {
      * pinned, with the same document of it shown; one merged away is dropped (ADR 0051).
      */
     public Documents reopened(List<IndexField> fields, int maxDoc, List<SegmentStart> segments) {
-        Documents documents = new Documents(fields, maxDoc);
-        documents.indexes = indexes;
-        documents.segments = List.copyOf(segments);
-        documents.features = features;
-        documents.docId = Math.clamp(docId, 0, Math.max(maxDoc - 1, 0));
-        if (pinned != null) {
-            Optional<SegmentStart> same = documents.segment(pinned.index(), pinned.name());
-            if (same.isPresent()) {
-                documents.pinned = same.get();
-                documents.docId = same.get().docBase()
-                        + Math.clamp(
-                                (long) docId - pinned.docBase(), 0, same.get().maxDoc() - 1);
-            } else {
-                documents.note = "segment " + pinned.name() + " is gone";
-            }
-        }
-        documents.selectField = selectedField().map(DocumentField::name).orElse(null);
-        documents.hideEmpty = hideEmpty;
-        documents.sort = sort;
-        documents.descending = descending;
-        documents.numbers = numbers;
+        Documents documents = new Documents(model.reopened(fields, maxDoc, segments));
         documents.pointFormats = pointFormats;
         documents.delimiters = delimiters;
-        documents.nextFilterSerial = nextFilterSerial;
-        if (filter != null) {
-            documents.filter = filter.rebuild(documents.nextFilterSerial++);
-        }
         return documents;
     }
 
     /** The first document to fetch when the screen is shown, if nothing was fetched yet. */
     public Optional<Request> initialRequest() {
-        return document == null && error == null && maxDoc > 0 && wanted == null
-                ? Optional.of(new Request.Document(docId))
-                : Optional.empty();
+        return model.initialRequest();
     }
 
     /** {@code docId} is fetched: a reply for any other document is dropped from now on. */
     public void want(int docId) {
-        wanted = docId;
-    }
-
-    /** Whether a reply for {@code docId} is the one wanted. */
-    private boolean isWanted(int docId) {
-        return wanted == null || wanted == docId;
+        model.want(docId);
     }
 
     /**
@@ -699,12 +279,7 @@ public final class Documents {
      * term occurs in it.
      */
     public void showHit(TermHit hit) {
-        selectField = hit.field();
-        this.hit = hit;
-        searchHits = false;
-        positions = null;
-        dropMatches();
-        clearNotes();
+        model.showHit(hit);
     }
 
     /**
@@ -712,12 +287,7 @@ public final class Documents {
      * 0041), or a vector (ADR 0085), which is selected once the document is in.
      */
     public void showPoint(String field) {
-        selectField = field;
-        hit = null;
-        searchHits = false;
-        positions = null;
-        dropMatches();
-        clearNotes();
+        model.showPoint(field);
     }
 
     /**
@@ -726,36 +296,12 @@ public final class Documents {
      * it (ADR 0043), unless they are in already.
      */
     public void showSearchHit(int docId, @Nullable MatchQuery query) {
-        hit = null;
-        searchHits = true;
-        positions = null;
-        clearNotes();
-        boolean same = matches != null
-                && matches.docId == docId
-                && query != null
-                && matches.query.equals(query)
-                && matches.error == null;
-        if (!same) {
-            dropMatches();
-            if (query != null) {
-                matches = new Matches(nextMatchesId++, docId, query);
-            }
-        }
-    }
-
-    /** Forgets the matches, and stops their job with the next load if it runs. */
-    private void dropMatches() {
-        if (matches != null && matches.running() && matches.jobId != null) {
-            matchesToCancel.add(matches.jobId);
-        }
-        matches = null;
+        model.showSearchHit(docId, query);
     }
 
     /** Forgets the matches that {@link #showSearchHit} asked for if no load fetched them: the document was shown already. */
     public void forgetUnsentMatches() {
-        if (matches != null && !matches.sent) {
-            matches = null;
-        }
+        model.forgetUnsentMatches();
     }
 
     /**
@@ -763,69 +309,26 @@ public final class Documents {
      * adds the jobs of dropped matches to {@code cancel}.
      */
     public Optional<MatchesStart> matchesFor(int docId, List<Long> cancel) {
-        cancel.addAll(matchesToCancel);
-        matchesToCancel.clear();
-        if (matches == null || matches.sent || matches.docId != docId) {
-            return Optional.empty();
-        }
-        matches.sent = true;
-        return Optional.of(new MatchesStart(
-                matches.id,
-                new StartHighlightParams(matches.query.query(), docId, Optional.empty(), matches.query.options())));
-    }
-
-    private boolean findsMatches(long matchesId) {
-        return matches != null && matches.id == matchesId && matches.running();
+        return model.matchesFor(docId, cancel);
     }
 
     /** The job of matches {@code matchesId} has started. Returns the job to cancel if they were dropped. */
     public OptionalLong matchesStarted(long matchesId, long jobId) {
-        if (!findsMatches(matchesId)) {
-            return OptionalLong.of(jobId);
-        }
-        Objects.requireNonNull(matches).jobId = jobId;
-        return OptionalLong.empty();
+        return model.matchesStarted(matchesId, jobId);
     }
 
     /** The matches job to poll, while it runs: the matches' id and the job id. */
     public Optional<long[]> matchesJob() {
-        return matches != null && matches.running() && matches.jobId != null
-                ? Optional.of(new long[] {matches.id, matches.jobId})
-                : Optional.empty();
+        return model.matchesJob();
     }
 
     /** Takes the matches {@code matchesId} once they are in. */
     public void matchesProgress(long matchesId, GetHighlightResult result) {
-        Optional<DocumentHighlight> highlight = result.highlight();
-        if (!findsMatches(matchesId) || highlight.isEmpty()) {
-            return;
-        }
-        Map<String, FieldMatches> fields = new HashMap<>();
-        for (FieldMatches field : highlight.get().fields()) {
-            fields.put(field.field(), field);
-        }
-        Objects.requireNonNull(matches).fields = fields;
+        model.matchesProgress(matchesId, result);
     }
 
     public void matchesFailed(long matchesId, String error) {
-        if (findsMatches(matchesId)) {
-            Objects.requireNonNull(matches).error = error;
-        }
-    }
-
-    /** The matches of the shown document, if it is the hit they were found in. */
-    private Optional<Matches> shownMatches() {
-        return matches != null && matches.sent && document != null && shows(matches.docId)
-                ? Optional.of(matches)
-                : Optional.empty();
-    }
-
-    /** The matches in {@code field} of the shown document, if it has any. */
-    private Optional<FieldMatches> matchesIn(String field) {
-        return shownMatches()
-                .filter(shown -> shown.fields != null)
-                .map(shown -> Objects.requireNonNull(shown.fields).get(field))
-                .filter(found -> !found.values().isEmpty());
+        model.matchesFailed(matchesId, error);
     }
 
     /**
@@ -834,15 +337,8 @@ public final class Documents {
      * the document to fetch, or the whole value if it is cut.
      */
     public Optional<Request> viewMatches(int docId, String field, int index, List<MatchSpan> spans, int matchCount) {
-        selectField = field;
-        pendingView = new PendingView(docId, field, index, spans, matchCount);
-        if (!shows(docId)) {
-            return Optional.of(new Request.Document(docId));
-        }
-        String select = selectField;
-        selectField = null;
-        updateRows(select);
-        return openPendingView();
+        Optional<Request> load = model.viewMatches(docId, field, index, spans, matchCount);
+        return load.isPresent() ? load : openPendingView();
     }
 
     /**
@@ -850,18 +346,15 @@ public final class Documents {
      * document. Returns the fetch of the whole value, if it is cut.
      */
     public Optional<Request> openPendingView() {
-        PendingView pending = pendingView;
-        pendingView = null;
-        if (pending == null || !shows(pending.docId())) {
+        Optional<DocumentsModel.PendingView> taken = model.takePendingView();
+        Optional<DocumentField> selected = model.selectedField();
+        if (taken.isEmpty() || selected.isEmpty()) {
             return Optional.empty();
         }
-        Optional<DocumentField> selected = selectedField();
-        if (selected.isEmpty() || !selected.get().name().equals(pending.field())) {
-            return Optional.empty();
-        }
+        DocumentsModel.PendingView pending = taken.get();
         List<Viewer.Value> values = viewerValues(selected.get());
         closeViewer();
-        viewer = Viewer.withMatches(
+        Viewer opened = Viewer.withMatches(
                 pending.docId(),
                 pending.field(),
                 values,
@@ -869,36 +362,13 @@ public final class Documents {
                 pending.index(),
                 pending.spans(),
                 pending.matchCount());
-        return viewer.fetch().flatMap(Documents::viewerRequest);
-    }
-
-    /**
-     * What a jump leaves the screen at, for Backspace to show again (ADR 0053): the document, the
-     * term hit or search hits that {@code [}/{@code ]} step through, the pinned segment, the selected
-     * field, and the matches if they were found.
-     */
-    public static final class Mark {
-        private final int docId;
-        private final @Nullable TermHit hit;
-        private final boolean searchHits;
-        private final @Nullable SegmentStart pinned;
-        private final @Nullable String field;
-        private final @Nullable Matches matches;
-
-        private Mark(Documents of) {
-            this.docId = of.wanted != null ? of.wanted : of.docId;
-            this.hit = of.hit;
-            this.searchHits = of.searchHits;
-            this.pinned = of.pinned;
-            this.field = of.selectedField().map(DocumentField::name).orElse(null);
-            // Running matches are stopped by the next jump's dropMatches: they are found again, or not at all.
-            this.matches = of.matches != null && of.matches.fields != null ? of.matches : null;
-        }
+        viewer = opened;
+        return opened.fetch().flatMap(Documents::viewerRequest);
     }
 
     /** Where the screen is, for {@link #restore} to come back to (ADR 0053). */
     public Mark mark() {
-        return new Mark(this);
+        return model.mark();
     }
 
     /**
@@ -906,33 +376,12 @@ public final class Documents {
      * pin, nothing changes; otherwise returns the document to fetch, which shows the hit again.
      */
     public Optional<Request> restore(Mark mark) {
-        boolean unchanged = document != null
-                && docId == mark.docId
-                && (wanted != null ? wanted : docId) == mark.docId
-                && Objects.equals(hit, mark.hit)
-                && searchHits == mark.searchHits
-                && Objects.equals(pinned, mark.pinned);
-        if (unchanged) {
-            return Optional.empty();
-        }
-        hit = mark.hit;
-        searchHits = mark.searchHits;
-        pinned = mark.pinned;
-        positions = null;
-        dropMatches();
-        matches = mark.matches;
-        clearNotes();
-        queuedSteps.clear();
-        selectField = mark.field;
-        return Optional.of(new Request.Document(mark.docId));
+        return model.restore(mark);
     }
 
     /** What {@code [}/{@code ]} step through, if anything. */
     public Optional<Walk> walk() {
-        if (hit != null) {
-            return Optional.of(Walk.TERM_DOCS);
-        }
-        return searchHits ? Optional.of(Walk.SEARCH_HITS) : Optional.empty();
+        return model.walk();
     }
 
     /**
@@ -941,39 +390,32 @@ public final class Documents {
      * of the filter it replaces.
      */
     public Request.StartFilter startFilter(String label, StartFilterParams params, int startDoc) {
-        clearNotes();
-        DocFilter old = filter;
-        filter = new DocFilter(nextFilterSerial++, label, params, startDoc);
-        return new Request.StartFilter(
-                filter.serial(),
-                params,
-                old != null ? Optionals.orNull(old.jobId()) : null,
-                old != null ? Optionals.orNull(old.filterId()) : null);
+        return model.startFilter(label, params, startDoc);
     }
 
     /** Whether ←/→ step through a filter, or would once it is built. */
     public boolean filtered() {
-        return filter != null;
+        return model.filtered();
     }
 
     /** The filter the backend keeps, once it is built. */
     public OptionalLong filterId() {
-        return filter != null ? filter.filterId() : OptionalLong.empty();
+        return model.filterId();
     }
 
     /** The job that builds the filter, while it runs. */
     public OptionalLong filterJob() {
-        return filter != null ? filter.jobId() : OptionalLong.empty();
+        return model.filterJob();
     }
 
     /** The serial of the filter, if there is one. */
     public OptionalLong filterSerial() {
-        return filter != null ? OptionalLong.of(filter.serial()) : OptionalLong.empty();
+        return model.filterSerial();
     }
 
     /** Whether the filter is being built. */
     public boolean filterBuilding() {
-        return filter != null && filter.building();
+        return model.filterBuilding();
     }
 
     /**
@@ -981,10 +423,7 @@ public final class Documents {
      * whether the document matches.
      */
     public Optional<Locate> filterToLocate(int docId) {
-        if (filter == null || !filter.needsLocating(docId)) {
-            return Optional.empty();
-        }
-        return Optional.of(new Locate(filter.serial(), filter.filterId().getAsLong()));
+        return model.filterToLocate(docId);
     }
 
     /**
@@ -992,13 +431,7 @@ public final class Documents {
      * was replaced or cleared meanwhile, the job is to be cancelled.
      */
     public boolean filterStarted(long serial, long jobId) {
-        if (!isFilter(serial)
-                || !Objects.requireNonNull(filter).building()
-                || filter.jobId().isPresent()) {
-            return false;
-        }
-        filter.started(jobId);
-        return true;
+        return model.filterStarted(serial, jobId);
     }
 
     /**
@@ -1007,25 +440,12 @@ public final class Documents {
      * locates the shown document in it.
      */
     public Optional<Request> filterProgress(long serial, GetFilterResult result) {
-        if (!isFilter(serial)) {
-            return Optional.empty();
-        }
-        return Objects.requireNonNull(filter)
-                .progress(result)
-                .map(built -> new Request.StepFilter(
-                        serial,
-                        new StepFilterParams(
-                                built.filterId(), built.step() == FilterStep.LOCATE ? docId : built.startDoc(), true),
-                        built.step()));
+        return model.filterProgress(serial, result);
     }
 
     /** What to build the filter from again after a reopen (ADR 0032), until it is started. */
     public Optional<Request.StartFilter> filterToRebuild() {
-        DocFilter current = filter;
-        if (current == null) {
-            return Optional.empty();
-        }
-        return current.toRebuild().map(params -> new Request.StartFilter(current.serial(), params, null, null));
+        return model.filterToRebuild();
     }
 
     /**
@@ -1033,11 +453,7 @@ public final class Documents {
      * clears it, and ←/→ step through every document again.
      */
     public void filterFailed(long serial, String error) {
-        if (isFilter(serial)) {
-            Objects.requireNonNull(filter).failed(error);
-            steppingFilter = null;
-            queuedSteps.clear();
-        }
+        model.filterFailed(serial, error);
     }
 
     /**
@@ -1046,129 +462,30 @@ public final class Documents {
      */
     public Optional<Request> filterStepped(
             long serial, StepFilterParams params, FilterStep step, @Nullable FilterMatch found) {
-        if (!isFilter(serial)
-                || !Objects.requireNonNull(filter).filterId().equals(OptionalLong.of(params.filterId()))) {
-            return Optional.empty();
-        }
-        // The step of < or > stays in the segment it goes to, any other one in the pinned segment.
-        SegmentStart jump = step == FilterStep.MOVE ? segmentJump : null;
-        if (step == FilterStep.MOVE) {
-            segmentJump = null;
-        }
-        SegmentStart start = jump != null ? jump : pinned;
-        DocFilter.Range within = start != null && step != FilterStep.LOCATE ? start.range() : null;
-        return switch (filter.stepped(params.fromDoc(), params.forward(), step, found, within)) {
-            case DocFilter.Stepped.Show show -> Optional.of(new Request.Document(show.docId()));
-            case DocFilter.Stepped.LookBack back ->
-                Optional.of(new Request.StepFilter(
-                        serial, new StepFilterParams(params.filterId(), back.docId(), false), FilterStep.MOVE));
-            case DocFilter.Stepped.Nothing _ -> {
-                steppingFilter = null;
-                if (jump != null) {
-                    // The segment has no match: its first document is shown all the same.
-                    yield Optional.of(new Request.Document(jump.docBase()));
-                }
-                yield queuedStep();
-            }
-        };
-    }
-
-    /** A ←/→ step through the filter, or queued behind the one under way. */
-    private Optional<Request> moveThroughFilter(boolean forward) {
-        if (filter != null && steppingFilter != null && steppingFilter == filter.serial()) {
-            queuedSteps.add(forward);
-            return Optional.empty();
-        }
-        // Steps left from a filter that is gone.
-        queuedSteps.clear();
-        return stepThroughFilter(forward);
-    }
-
-    private Optional<Request> stepThroughFilter(boolean forward) {
-        Optional<Request> step = filterStep(forward ? docId + 1 : docId - 1, forward, FilterStep.MOVE);
-        steppingFilter =
-                step.isPresent() ? Long.valueOf(Objects.requireNonNull(filter).serial()) : null;
-        return step;
+        return model.filterStepped(serial, params, step, found);
     }
 
     /** The next queued ←/→ step through the filter, once the one before is done. */
     public Optional<Request> queuedStep() {
-        if (filter != null && steppingFilter != null && steppingFilter == filter.serial()) {
-            return Optional.empty();
-        }
-        Boolean forward = queuedSteps.poll();
-        if (forward == null || !stepsThroughFilter()) {
-            queuedSteps.clear();
-            return Optional.empty();
-        }
-        return stepThroughFilter(forward);
+        return model.queuedStep();
     }
 
     /** Forgets the filter. Returns what clears it in the backend, if there is a filter. */
     public Optional<Request> clearFilter() {
-        if (filter == null) {
-            return Optional.empty();
-        }
-        DocFilter old = filter;
-        filter = null;
-        return Optional.of(new Request.ClearFilter(Optionals.orNull(old.jobId()), Optionals.orNull(old.filterId())));
-    }
-
-    private boolean isFilter(long serial) {
-        return filter != null && filter.serial() == serial;
-    }
-
-    /**
-     * Whether ←/→ and {@code i} go through the filter: it is built or being built. Without one, or
-     * with a failed one, they go through every document.
-     */
-    private boolean stepsThroughFilter() {
-        return filter != null && (filter.building() || filter.filterId().isPresent());
-    }
-
-    /**
-     * What ←/→ and {@code i} do with a filter that {@link #stepsThroughFilter}: step to a match of a
-     * built one from {@code fromDoc}; nothing while it is built.
-     */
-    private Optional<Request> filterStep(int fromDoc, boolean forward, FilterStep step) {
-        OptionalLong filterId = Objects.requireNonNull(filter).filterId();
-        if (filterId.isEmpty()) {
-            return Optional.empty();
-        }
-        return Optional.of(new Request.StepFilter(
-                filter.serial(), new StepFilterParams(filterId.getAsLong(), fromDoc, forward), step));
+        return model.clearFilter();
     }
 
     /** The positions to fetch, if the shown document is the hit's and they are not in yet. */
     public Optional<Request> positionsRequest() {
-        if (hit == null || !shows(hit.docId()) || positions != null || !supports(Feature.POSITIONS)) {
-            return Optional.empty();
-        }
-        return Optional.of(new Request.Positions(hit.docId(), hit.field(), hit.term()));
+        return model.positionsRequest();
     }
 
     public void positionsLoaded(int docId, String field, BytesValue term, List<TermPosition> positions) {
-        if (isHit(docId, field, term)) {
-            this.positions = new Positions.Loaded(positions);
-        }
+        model.positionsLoaded(docId, field, term, positions);
     }
 
     public void positionsFailed(int docId, String field, BytesValue term, String error) {
-        if (isHit(docId, field, term)) {
-            positions = new Positions.Failed(error);
-        }
-    }
-
-    private boolean isHit(int docId, String field, BytesValue term) {
-        return hit != null
-                && hit.docId() == docId
-                && hit.field().equals(field)
-                && hit.term().equals(term);
-    }
-
-    /** The hit, if the shown document is its document. */
-    private Optional<TermHit> shownHit() {
-        return hit != null && shows(hit.docId()) ? Optional.of(hit) : Optional.empty();
+        model.positionsFailed(docId, field, term, error);
     }
 
     /**
@@ -1176,74 +493,38 @@ public final class Documents {
      * new document shows it. Returns whether it is shown.
      */
     public boolean loaded(GetDocumentResult document) {
-        if (!isWanted(document.docId())) {
+        if (!model.loaded(document)) {
             return false;
         }
-        String selected = selectField != null
-                ? selectField
-                : selectedField().map(DocumentField::name).orElse(null);
-        selectField = null;
-        docId = document.docId();
-        leaveSegment(docId);
-        steppingFilter = null;
-        this.document = document;
-        error = null;
         closeViewer();
-        termVectors.clear();
-        reconstructions.clear();
         detailsScroll = 0;
-        updateRows(selected);
         return true;
     }
 
     /** Shows why {@code docId} could not be read, unless another document is wanted. */
     public void failed(int docId, String error) {
-        if (!isWanted(docId)) {
-            return;
+        if (model.failed(docId, error)) {
+            closeViewer();
+            detailsScroll = 0;
         }
-        this.docId = docId;
-        leaveSegment(docId);
-        document = null;
-        this.error = error;
-        steppingFilter = null;
-        queuedSteps.clear();
-        closeViewer();
-        termVectors.clear();
-        reconstructions.clear();
-        rows.clear();
-        row = -1;
-        detailsScroll = 0;
     }
 
     public void termVectorLoaded(int docId, String field, List<TermVectorTerm> terms) {
-        if (shows(docId)) {
-            termVectors.put(field, new TermVector.Loaded(terms));
-        }
+        model.termVectorLoaded(docId, field, terms);
     }
 
     public void termVectorFailed(int docId, String field, String error) {
-        if (shows(docId)) {
-            termVectors.put(field, new TermVector.Failed(error));
-        }
-    }
-
-    /** The rebuild that is asked for or running, with its field; or null. */
-    private Map.@Nullable Entry<String, Reconstruction> activeReconstruction() {
-        return reconstructions.entrySet().stream()
-                .filter(entry -> entry.getValue().active())
-                .findFirst()
-                .orElse(null);
+        model.termVectorFailed(docId, field, error);
     }
 
     /** The rebuild job, while one runs. */
     public OptionalLong reconstructJob() {
-        Map.Entry<String, Reconstruction> active = activeReconstruction();
-        return active != null ? active.getValue().job() : OptionalLong.empty();
+        return model.reconstructJob();
     }
 
     /** Whether a rebuild is asked for or runs. */
     public boolean rebuilding() {
-        return activeReconstruction() != null;
+        return model.rebuilding();
     }
 
     /**
@@ -1252,31 +533,7 @@ public final class Documents {
      * once it has.
      */
     public OptionalLong stopRebuild() {
-        OptionalLong job = reconstructJob();
-        reconstructions.values().removeIf(Reconstruction::active);
-        return job;
-    }
-
-    /**
-     * Rebuilds the selected field, if it has postings or points and is not rebuilt yet; a rebuild of
-     * another field stops.
-     */
-    private Optional<Request> reconstruct() {
-        Optional<DocumentField> selected = selectedField();
-        if (selected.isEmpty()) {
-            return Optional.empty();
-        }
-        String field = selected.get().name();
-        IndexField index = schema.get(field);
-        boolean indexed = index != null && rebuildable(index);
-        Reconstruction rebuilt = reconstructions.get(field);
-        if (!indexed || (rebuilt != null && !(rebuilt instanceof Reconstruction.Failed))) {
-            return Optional.empty();
-        }
-        List<Long> cancel = new ArrayList<>();
-        stopRebuild().ifPresent(cancel::add);
-        reconstructions.put(field, new Reconstruction.Starting());
-        return Optional.of(new Request.Reconstruct(docId, field, List.copyOf(cancel)));
+        return model.stopRebuild();
     }
 
     /**
@@ -1284,50 +541,22 @@ public final class Documents {
      * still wanted: if it was stopped meanwhile, the job is to be cancelled.
      */
     public boolean reconstructStarted(int docId, String field, long jobId) {
-        if (!shows(docId) || !(reconstructions.get(field) instanceof Reconstruction.Starting)) {
-            return false;
-        }
-        reconstructions.put(field, new Reconstruction.Running(jobId, 0, null));
-        return true;
+        return model.reconstructStarted(docId, field, jobId);
     }
 
     /** Shows why the rebuild of {@code field} of {@code docId} couldn't start, if it is still wanted. */
     public void reconstructStartFailed(int docId, String field, String error) {
-        if (shows(docId) && reconstructions.get(field) instanceof Reconstruction.Starting) {
-            reconstructions.put(field, new Reconstruction.Failed(error));
-        }
-    }
-
-    /** Whether a field has postings or points to rebuild. */
-    private static boolean rebuildable(IndexField field) {
-        return field.indexOptions() != IndexOptions.NONE || field.pointDimensionCount() > 0;
+        model.reconstructStartFailed(docId, field, error);
     }
 
     /** Shows the progress of rebuild job {@code jobId}, or the rebuilt field, if it is the running one. */
     public void reconstructProgress(long jobId, GetReconstructResult result) {
-        Map.Entry<String, Reconstruction> active = activeReconstruction();
-        if (active == null || active.getValue().job().orElse(-1) != jobId) {
-            return;
-        }
-        Reconstruction next;
-        Optional<ReconstructResult> rebuilt = result.result();
-        if (rebuilt.isPresent()) {
-            next = rebuilt.get().fields().stream()
-                    .findFirst()
-                    .<Reconstruction>map(Reconstruction.Done::new)
-                    .orElse(new Reconstruction.Failed("the server rebuilt no field"));
-        } else {
-            next = new Reconstruction.Running(jobId, result.scanned(), Optionals.orNull(result.total()));
-        }
-        active.setValue(next);
+        model.reconstructProgress(jobId, result);
     }
 
     /** Shows why rebuild job {@code jobId} failed, if it is the running one. */
     public void reconstructFailed(long jobId, String error) {
-        Map.Entry<String, Reconstruction> active = activeReconstruction();
-        if (active != null && active.getValue().job().orElse(-1) == jobId) {
-            active.setValue(new Reconstruction.Failed(error));
-        }
+        model.reconstructFailed(jobId, error);
     }
 
     public void storedValueLoaded(int docId, String field, int index, StoredValue value) {
@@ -1342,74 +571,9 @@ public final class Documents {
         }
     }
 
-    private boolean shows(int docId) {
-        return document != null && document.docId() == docId;
-    }
-
-    /** Fills the rows from the document, and selects the field {@code selected} if it is among them. */
-    private void updateRows(@Nullable String selected) {
-        rows.clear();
-        row = -1;
-        if (document == null) {
-            return;
-        }
-        // The hit's field has the term, even if nothing else is in it.
-        String hitField = shownHit().map(TermHit::field).orElse(null);
-        List<DocumentField> fields = document.fields();
-        for (int i = 0; i < fields.size(); i++) {
-            DocumentField field = fields.get(i);
-            if (!hideEmpty || !isEmpty(field) || field.name().equals(hitField)) {
-                rows.add(i);
-            }
-        }
-        if (rows.isEmpty()) {
-            return;
-        }
-        rows.sort(rowOrder(fields));
-        row = 0;
-        for (int i = 0; i < rows.size(); i++) {
-            if (fields.get(rows.get(i)).name().equals(selected)) {
-                row = i;
-                break;
-            }
-        }
-    }
-
-    /** The order of the rows by the sort chosen, the document's own order breaking ties. */
-    private Comparator<Integer> rowOrder(List<DocumentField> fields) {
-        Comparator<Integer> byKey = switch (sort) {
-            case NUMBER ->
-                (a, b) -> {
-                    OptionalInt numberA = fieldNumber(fields.get(a));
-                    OptionalInt numberB = fieldNumber(fields.get(b));
-                    if (numberA.isPresent() && numberB.isPresent()) {
-                        int ordering = Integer.compare(numberA.getAsInt(), numberB.getAsInt());
-                        return descending ? -ordering : ordering;
-                    }
-                    // A field the schema doesn't know comes last in either direction.
-                    return Boolean.compare(numberA.isEmpty(), numberB.isEmpty());
-                };
-            case NAME -> {
-                Comparator<Integer> byName =
-                        Comparator.comparing(i -> fields.get(i).name());
-                yield descending ? Collections.reverseOrder(byName) : byName;
-            }
-        };
-        return byKey.thenComparingInt(Integer::intValue);
-    }
-
-    /** The field's number in the index, if the schema knows the field. */
-    private OptionalInt fieldNumber(DocumentField field) {
-        IndexField indexed = schema.get(field.name());
-        return indexed == null ? OptionalInt.empty() : OptionalInt.of(indexed.number());
-    }
-
     /** The field under the selection. */
     Optional<DocumentField> selectedField() {
-        if (document == null || row < 0) {
-            return Optional.empty();
-        }
-        return Optional.of(document.fields().get(rows.get(row)));
+        return model.selectedField();
     }
 
     /** Whether the go-to-document prompt, the field seek or the viewer takes the keys, Esc included. */
@@ -1440,35 +604,15 @@ public final class Documents {
         if (input.handleKey(key, LineInput::wordStart) != LineInput.Edit.CHANGED) {
             return;
         }
-        OptionalInt match = seekMatch();
-        if (match.isPresent()) {
-            if (match.getAsInt() != row) {
-                detailsScroll = 0;
-            }
-            row = match.getAsInt();
+        OptionalInt match = model.seekRow(input.text());
+        if (match.isPresent() && model.selectRow(match.getAsInt())) {
+            detailsScroll = 0;
         }
     }
 
     /** The row that the field seek's text finds, if it finds one. An empty text finds nothing. */
     private OptionalInt seekMatch() {
-        if (seek == null || seek.text().isEmpty() || document == null) {
-            return OptionalInt.empty();
-        }
-        String text = seek.text().toLowerCase(Locale.ROOT);
-        List<String> names = rows.stream()
-                .map(i -> document.fields().get(i).name().toLowerCase(Locale.ROOT))
-                .toList();
-        for (int i = 0; i < names.size(); i++) {
-            if (names.get(i).startsWith(text)) {
-                return OptionalInt.of(i);
-            }
-        }
-        for (int i = 0; i < names.size(); i++) {
-            if (names.get(i).contains(text)) {
-                return OptionalInt.of(i);
-            }
-        }
-        return OptionalInt.empty();
+        return seek == null ? OptionalInt.empty() : model.seekRow(seek.text());
     }
 
     /** The viewer, if it is open. */
@@ -1486,7 +630,7 @@ public final class Documents {
 
     /** Opens the viewer on the selected field's stored values and doc values, if it has any. */
     private Optional<Request> view() {
-        Optional<DocumentField> field = selectedField();
+        Optional<DocumentField> field = model.selectedField();
         if (field.isEmpty()) {
             return Optional.empty();
         }
@@ -1494,17 +638,18 @@ public final class Documents {
         if (values.isEmpty()) {
             return Optional.empty();
         }
-        Optional<FieldMatches> found = matchesIn(field.get().name());
-        viewer = found.isPresent()
+        Optional<FieldMatches> found = model.matchesIn(field.get().name());
+        Viewer opened = found.isPresent()
                 ? Viewer.withMatches(
-                        docId,
+                        model.docId(),
                         field.get().name(),
                         values,
                         delimiters,
                         found.get().values().getFirst().valueIndex(),
                         found.get().values())
-                : new Viewer(docId, field.get().name(), values, delimiters);
-        return viewer.fetch().flatMap(Documents::viewerRequest);
+                : new Viewer(model.docId(), field.get().name(), values, delimiters);
+        viewer = opened;
+        return opened.fetch().flatMap(Documents::viewerRequest);
     }
 
     /** A field's stored values and doc values, as the viewer shows them. */
@@ -1513,6 +658,7 @@ public final class Documents {
         for (int i = 0; i < field.stored().size(); i++) {
             values.add(Viewer.Value.stored(i, field.stored().get(i)));
         }
+        NumberFormat numbers = model.numbers();
         field.docValues().ifPresent(docValues -> {
             String kind = Overview.docValues(docValues.type());
             for (long number : docValues.numbers()) {
@@ -1524,61 +670,6 @@ public final class Documents {
         });
         field.vector().ifPresent(vector -> values.add(Viewer.Value.vector(vector)));
         return values;
-    }
-
-    /**
-     * The selected field's doc values, for a search for the documents that share any of them (ADR
-     * 0033): numbers in the shown format, bytes as text unless one of them is not UTF-8.
-     */
-    private Optional<Request> searchDocValues() {
-        Optional<DocumentField> field = selectedField();
-        if (field.isEmpty()) {
-            return Optional.empty();
-        }
-        String name = field.get().name();
-        Optional<DocValues> fieldDocValues = field.get().docValues();
-        if (fieldDocValues.isEmpty()) {
-            return Optional.empty();
-        }
-        DocValues docValues = fieldDocValues.get();
-        boolean hex = docValues.values().stream().anyMatch(BytesValue::binary);
-        List<String> values = new ArrayList<>();
-        for (long number : docValues.numbers()) {
-            // Rust's names for the infinities, as Java's parser reads them.
-            values.add(
-                    switch (numbers.format(number)) {
-                        case "inf" -> "Infinity";
-                        case "-inf" -> "-Infinity";
-                        case String text -> text;
-                    });
-        }
-        for (BytesValue value : docValues.values()) {
-            values.add(
-                    hex && !value.binary()
-                            ? TextFormat.hex(value.value().getBytes(java.nio.charset.StandardCharsets.UTF_8))
-                            : value.value());
-        }
-        // Rust's dedup: repeats that follow each other.
-        List<String> deduped = new ArrayList<>();
-        for (String value : values) {
-            if (deduped.isEmpty() || !deduped.getLast().equals(value)) {
-                deduped.add(value);
-            }
-        }
-        if (deduped.isEmpty()) {
-            return Optional.empty();
-        }
-        return Optional.of(new Request.SearchDocValues(name, numbers.docValuesNumber(), hex, deduped));
-    }
-
-    /** The selected field's first stored text, for the analysis screen; the viewer analyzes any other value. */
-    private Optional<Request> analyze() {
-        return selectedField()
-                .flatMap(field -> field.stored().stream()
-                        .filter(value -> value.type() == StoredType.STRING
-                                || (value.type() == StoredType.BINARY && !value.binary()))
-                        .findFirst()
-                        .map(value -> new Request.Analyze(docId, field.name(), value.value())));
     }
 
     /**
@@ -1602,29 +693,28 @@ public final class Documents {
         if (prompt != null) {
             return docIdPromptKey(key);
         }
-        clearNotes();
+        model.clearNotes();
         KeyCode code = key.code();
         // A key pressed before the last step's document is in goes on from that document.
-        int from = wanted != null ? wanted : docId;
         if (code == KeyCode.LEFT) {
-            return previous(from);
+            return model.previous();
         }
         if (code == KeyCode.RIGHT) {
-            return next(from);
+            return model.next();
         }
         Optional<String> unsupported = unsupported(key);
         if (unsupported.isPresent()) {
             return unsupported.map(Request.Unsupported::new);
         }
         if (code == KeyCode.ENTER) {
-            return termVector();
+            return model.termVectorRequest();
         }
         if (code == KeyCode.TAB) {
             focus = focus == Focus.FIELDS ? Focus.DETAILS : Focus.FIELDS;
             return Optional.empty();
         }
         if (code == KeyCode.CHAR) {
-            Optional<Optional<Request>> handled = charKey(key, from);
+            Optional<Optional<Request>> handled = charKey(key);
             if (handled.isPresent()) {
                 return handled.get();
             }
@@ -1650,123 +740,75 @@ public final class Documents {
         if (open == null) {
             return Optional.empty();
         }
-        OptionalInt chosen = promptKey(open, key, maxDoc);
+        OptionalInt chosen = promptKey(open, key, model.maxDoc());
         if (chosen.isEmpty()) {
             return Optional.empty();
         }
         prompt = null;
-        // i goes anywhere: a document outside the pinned segment unpins it.
-        leaveSegment(chosen.getAsInt());
-        return stepsThroughFilter()
-                ? filterStep(chosen.getAsInt(), true, FilterStep.NEAREST)
-                : Optional.of(new Request.Document(chosen.getAsInt()));
-    }
-
-    /** The document before {@code from}: the previous match while a filter steps, in the pinned segment. */
-    private Optional<Request> previous(int from) {
-        if (stepsThroughFilter()) {
-            return moveThroughFilter(false);
-        }
-        if (pinned != null && from - 1 < pinned.docBase()) {
-            note = "first document of " + pinned.name();
-            return Optional.empty();
-        }
-        return from > 0 ? Optional.of(new Request.Document(from - 1)) : Optional.empty();
-    }
-
-    /** The document after {@code from}: the next match while a filter steps, in the pinned segment. */
-    private Optional<Request> next(int from) {
-        if (stepsThroughFilter()) {
-            return moveThroughFilter(true);
-        }
-        if (pinned != null && from + 1 >= pinned.end()) {
-            note = "last document of " + pinned.name();
-            return Optional.empty();
-        }
-        return from < maxDoc - 1 ? Optional.of(new Request.Document(from + 1)) : Optional.empty();
-    }
-
-    /** The term vector of the selected field, unless it has none or it is loaded. */
-    private Optional<Request> termVector() {
-        Optional<DocumentField> field = selectedField();
-        if (field.isEmpty()
-                || !field.get().hasTermVector()
-                || termVectors.containsKey(field.get().name())) {
-            return Optional.empty();
-        }
-        return Optional.of(new Request.TermVector(docId, field.get().name()));
+        return model.goTo(chosen.getAsInt());
     }
 
     /** A letter's command; empty for a key that moves the selection. */
     // Long cases that each end in a return read better as statements than with yield
     @SuppressWarnings("RefactorSwitch")
-    private Optional<Optional<Request>> charKey(KeyEvent key, int from) {
+    private Optional<Optional<Request>> charKey(KeyEvent key) {
         switch (key.codePoint()) {
             case 'i' -> {
-                if (maxDoc > 0) {
+                if (model.maxDoc() > 0) {
                     prompt = new DocIdPrompt();
                 }
                 return Optional.of(Optional.empty());
             }
             case 'P' -> {
-                if (pinned != null) {
-                    pinned = null;
-                } else {
-                    pinned = segmentOf(from).orElse(null);
-                }
+                model.togglePin();
                 return Optional.of(Optional.empty());
             }
             case '<', '>' -> {
-                return Optional.of(jumpSegment(key.codePoint() == '>', from));
+                return Optional.of(model.jumpSegment(key.codePoint() == '>'));
             }
             case '/' -> {
-                if (!rows.isEmpty()) {
+                if (!model.rows().isEmpty()) {
                     seek = new LineInput("");
                     focus = Focus.FIELDS;
                 }
                 return Optional.of(Optional.empty());
             }
             case '[', ']' -> {
-                boolean forward = key.codePoint() == ']';
-                return Optional.of(walk().map(walk -> new Request.Step(walk, forward)));
+                return Optional.of(model.step(key.codePoint() == ']'));
             }
             case 'v' -> {
                 return Optional.of(view());
             }
             case 'I' -> {
-                return Optional.of(reconstruct());
+                return Optional.of(model.reconstruct());
             }
             case 'b' -> {
-                return Optional.of(clearFilter());
+                return Optional.of(model.clearFilter());
             }
             case 'n' -> {
-                numbers = numbers.next();
+                model.cycleNumbers();
                 return Optional.of(Optional.empty());
             }
             case 't' -> {
-                selectedField()
-                        .map(field -> schema.get(field.name()))
+                model.selectedField()
+                        .flatMap(field -> model.field(field.name()))
                         .filter(field -> field.pointDimensionCount() > 0)
                         .ifPresent(pointFormats::cycle);
                 return Optional.of(Optional.empty());
             }
             case 'E' -> {
-                return Optional.of(Optional.ofNullable(document).map(doc -> new Request.Export(doc.docId())));
+                return Optional.of(model.export());
             }
             case 'e' -> {
-                hideEmpty = !hideEmpty;
-                updateRows(selectedField().map(DocumentField::name).orElse(null));
+                model.toggleHideEmpty();
                 return Optional.of(Optional.empty());
             }
             case 's' -> {
-                sort = sort.next();
-                descending = false;
-                updateRows(selectedField().map(DocumentField::name).orElse(null));
+                model.cycleSort();
                 return Optional.of(Optional.empty());
             }
             case 'S' -> {
-                descending = !descending;
-                updateRows(selectedField().map(DocumentField::name).orElse(null));
+                model.toggleDescending();
                 return Optional.of(Optional.empty());
             }
             default -> {
@@ -1779,74 +821,12 @@ public final class Documents {
     private void moveKey(KeyEvent key) {
         if (focus == Focus.DETAILS) {
             scrollDetails(key);
-        } else if (!rows.isEmpty()) {
-            OptionalInt moved = Selection.moved(row, rows.size(), key);
-            if (moved.isPresent() && moved.getAsInt() != row) {
-                row = moved.getAsInt();
+        } else if (!model.rows().isEmpty()) {
+            OptionalInt moved = Selection.moved(model.row(), model.rows().size(), key);
+            if (moved.isPresent() && model.selectRow(moved.getAsInt())) {
                 detailsScroll = 0;
             }
         }
-    }
-
-    /**
-     * {@code g t}: the selected field on the terms screen (ADR 0052), at the hit's term if the terms
-     * screen opened the document from that field; its points if it has no terms; or a note if it has
-     * neither.
-     */
-    private Optional<Request> browseTerms() {
-        Optional<DocumentField> selected = selectedField();
-        if (selected.isEmpty()) {
-            return Optional.empty();
-        }
-        String name = selected.get().name();
-        Optional<IndexField> field = Optional.ofNullable(schema.get(name));
-        if (field.filter(f -> f.indexOptions() != IndexOptions.NONE).isPresent()) {
-            BytesValue term = hit != null && hit.field().equals(name) ? hit.term() : null;
-            return Optional.of(new Request.BrowseTerms(name, term, false));
-        }
-        if (field.filter(f -> f.pointDimensionCount() > 0).isPresent()) {
-            return Optional.of(new Request.BrowseTerms(name, null, true));
-        }
-        if (field.filter(f -> f.vectorDimension() > 0).isPresent()) {
-            if (!supports(Feature.KNN_GRAPH)) {
-                note = "HNSW graph not supported";
-                return Optional.empty();
-            }
-            if (selected.get().vector().isEmpty()) {
-                note = "no vector in " + TextFormat.escapeControl(name);
-                return Optional.empty();
-            }
-            return Optional.of(new Request.BrowseGraph(name, docId));
-        }
-        note = TextFormat.escapeControl(name) + " has no terms";
-        return Optional.empty();
-    }
-
-    /**
-     * {@code <}/{@code >}: the first document of the previous or next segment from {@code from}'s,
-     * or with a filter, its first match. The pin moves along.
-     */
-    private Optional<Request> jumpSegment(boolean forward, int from) {
-        Optional<SegmentStart> current = pinned != null ? Optional.of(pinned) : segmentOf(from);
-        if (current.isEmpty()) {
-            return Optional.empty();
-        }
-        int at = segments.indexOf(current.get()) + (forward ? 1 : -1);
-        if (at < 0 || at >= segments.size()) {
-            note = forward ? "no next segment" : "no previous segment";
-            return Optional.empty();
-        }
-        SegmentStart target = segments.get(at);
-        if (pinned != null) {
-            pinned = target;
-        }
-        if (stepsThroughFilter() && Objects.requireNonNull(filter).filterId().isPresent()) {
-            queuedSteps.clear();
-            segmentJump = target;
-            steppingFilter = filter.serial();
-            return filterStep(target.docBase(), true, FilterStep.MOVE);
-        }
-        return Optional.of(new Request.Document(target.docBase()));
     }
 
     /** What {@code key} is called if the index lacks a feature it needs (ADR 0044); empty otherwise. */
@@ -1871,10 +851,10 @@ public final class Documents {
     private Optional<String> unsupported(Jump jump) {
         boolean has = switch (jump) {
             case TERMS -> supports(Feature.TERMS);
-            case SEARCH -> searchesValues();
+            case SEARCH -> model.searchesValues();
             case COMMIT -> supports(Feature.COMMITS);
-            case SIMILAR -> findsSimilar();
-            case NEAREST -> nearest();
+            case SIMILAR -> model.findsSimilar();
+            case NEAREST -> model.nearest();
             case ANALYSIS, DOCUMENT -> true;
         };
         if (has) {
@@ -1899,10 +879,10 @@ public final class Documents {
             return viewer.jumps();
         }
         List<GoMenu.Target> jumps = new ArrayList<>();
-        Optional<DocumentField> selected = selectedField();
+        Optional<DocumentField> selected = model.selectedField();
         String name =
                 selected.map(field -> TextFormat.escapeControl(field.name())).orElse("");
-        Optional<IndexField> field = selected.map(DocumentField::name).map(schema::get);
+        Optional<IndexField> field = selected.map(DocumentField::name).flatMap(model::field);
         if (supports(Feature.TERMS) && field.isPresent()) {
             IndexField indexed = field.get();
             if (indexed.indexOptions() != IndexOptions.NONE) {
@@ -1915,21 +895,21 @@ public final class Documents {
                 jumps.add(new GoMenu.Target(Jump.TERMS, "graph node of " + name));
             }
         }
-        if (searchesValues() && selected.flatMap(DocumentField::docValues).isPresent()) {
+        if (model.searchesValues() && selected.flatMap(DocumentField::docValues).isPresent()) {
             jumps.add(new GoMenu.Target(Jump.SEARCH, "search the doc values of " + name));
         }
-        if (analyze().isPresent()) {
+        if (model.analyze().isPresent()) {
             jumps.add(new GoMenu.Target(Jump.ANALYSIS, "analyze " + name));
         }
-        Optional<SegmentStart> segment = segmentOf(wanted != null ? wanted : docId);
+        Optional<SegmentStart> segment = model.segmentOf(model.current());
         if (supports(Feature.COMMITS) && segment.isPresent()) {
             jumps.add(new GoMenu.Target(
                     Jump.COMMIT, "commit of segment " + segment.get().name()));
         }
-        if (findsSimilar() && maxDoc > 0) {
+        if (model.findsSimilar() && model.maxDoc() > 0) {
             jumps.add(new GoMenu.Target(Jump.SIMILAR, "documents like this one"));
         }
-        if (nearest() && selected.flatMap(DocumentField::vector).isPresent()) {
+        if (model.nearest() && selected.flatMap(DocumentField::vector).isPresent()) {
             jumps.add(new GoMenu.Target(Jump.NEAREST, "nearest to the vector of " + name));
         }
         return jumps;
@@ -1943,23 +923,18 @@ public final class Documents {
         if (viewer != null) {
             return viewer.jump(jump).flatMap(Documents::viewerRequest);
         }
-        clearNotes();
+        model.clearNotes();
         Optional<String> unsupported = unsupported(jump);
         if (unsupported.isPresent()) {
             return unsupported.map(Request.Unsupported::new);
         }
         return switch (jump) {
-            case TERMS -> browseTerms();
-            case SEARCH -> searchDocValues();
-            case ANALYSIS -> analyze();
-            case COMMIT ->
-                segmentOf(wanted != null ? wanted : docId)
-                        .map(segment -> new Request.ShowCommit(segment.index(), segment.name()));
-            case SIMILAR -> maxDoc > 0 ? Optional.of(new Request.MoreLikeThis(docId)) : Optional.empty();
-            case NEAREST ->
-                selectedField()
-                        .filter(field -> field.vector().isPresent())
-                        .map(field -> new Request.SearchKnn(field.name(), docId));
+            case TERMS -> model.browseTerms();
+            case SEARCH -> model.searchDocValues();
+            case ANALYSIS -> model.analyze();
+            case COMMIT -> model.showCommit();
+            case SIMILAR -> model.moreLikeThis();
+            case NEAREST -> model.searchKnn();
             case DOCUMENT -> Optional.empty();
         };
     }
@@ -1967,23 +942,24 @@ public final class Documents {
     /** The screen's keys (ADR 0120): those the index has the features for (ADR 0044). */
     public Keys keys() {
         Keys.Builder keys = Keys.builder();
-        if (filtered()) {
+        if (model.filtered()) {
             keys.key(MOVE, "←→", "match");
         } else {
             keys.key(MOVE, "←→", "doc");
         }
-        walk().ifPresent(walk -> keys.key(MOVE, "[ ]", walk == Walk.TERM_DOCS ? "term docs" : "hits"));
+        model.walk().ifPresent(walk -> keys.key(MOVE, "[ ]", walk == Walk.TERM_DOCS ? "term docs" : "hits"));
+        boolean segments = !model.segments().isEmpty();
         keys.key(MOVE, "i", "go to doc")
-                .moreIf(!segments.isEmpty(), MOVE, "< >", "segment")
-                .moreIf(!segments.isEmpty(), MOVE, "P", pinned != null ? "unpin segment" : "pin segment")
+                .moreIf(segments, MOVE, "< >", "segment")
+                .moreIf(segments, MOVE, "P", model.pinned() != null ? "unpin segment" : "pin segment")
                 .key(FIND, "/", "seek field")
                 .keyIf(supports(Feature.TERM_VECTORS), SHOW, "⏎", "term vector")
                 .keyIf(supports(Feature.STORED_VALUES), SHOW, "v", "view")
                 .more(SHOW, "n", "number format")
                 .moreIf(supports(Feature.POINTS), SHOW, "t", "point format")
-                .more(SHOW, "e", hideEmpty ? "show empty fields" : "hide empty fields")
+                .more(SHOW, "e", model.hideEmpty() ? "show empty fields" : "hide empty fields")
                 .key(SORT, "s/S", "sort")
-                .keyIf(filtered(), DO, "b", "unfilter")
+                .keyIf(model.filtered(), DO, "b", "unfilter")
                 .moreIf(supports(Feature.RECONSTRUCT), DO, "I", "indexed terms")
                 .keyIf(supports(Feature.STORED_VALUES), DO, "E", "export");
         return keys.build();
@@ -2077,7 +1053,7 @@ public final class Documents {
         renderFields(frame, panels.get(0));
         renderDetails(frame, panels.get(1));
         if (prompt != null) {
-            renderPrompt(frame, area, prompt, maxDoc);
+            renderPrompt(frame, area, prompt, model.maxDoc());
         }
         if (viewer != null) {
             viewer.render(frame, area);
@@ -2086,6 +1062,9 @@ public final class Documents {
 
     /** The title of the document's panel, with what the filter says: in red if it failed. */
     private Line title() {
+        SegmentStart pinned = model.pinned();
+        String note = model.note();
+        DocFilter filter = model.filter();
         List<Span> spans = new ArrayList<>();
         spans.add(Span.raw(" Document "));
         String segment = Stream.of(pinned != null ? "segment " + pinned.name() : null, note)
@@ -2097,7 +1076,7 @@ public final class Documents {
                     Palette.current().heading().patch(Palette.current().accent())));
         }
         if (filter != null) {
-            DocFilter.Title title = filter.title(docId, maxDoc);
+            DocFilter.Title title = filter.title(model.docId(), model.maxDoc());
             Style style = Palette.current()
                     .heading()
                     .patch(
@@ -2110,6 +1089,11 @@ public final class Documents {
     }
 
     private Line header() {
+        int docId = model.docId();
+        int maxDoc = model.maxDoc();
+        GetDocumentResult document = model.document();
+        String error = model.error();
+        TermHit hit = model.hit();
         if (maxDoc == 0) {
             return Line.from("The index has no documents.");
         }
@@ -2139,13 +1123,14 @@ public final class Documents {
                                             hit.term().value(), hit.term().binary()),
                                     40)
                             + "  " + (hit.index() + 1) + " of " + hit.docFreq() + "  [ ] steps",
-                    shows(hit.docId()) ? Style.EMPTY : Palette.current().muted()));
+                    model.shows(hit.docId()) ? Style.EMPTY : Palette.current().muted()));
         }
         return Line.from(spans);
     }
 
     private void renderFields(Frame frame, Rect area) {
         boolean focused = focus == Focus.FIELDS;
+        GetDocumentResult document = model.document();
         if (document == null) {
             frame.renderWidget(panel(" Fields ", focused), area);
             return;
@@ -2153,28 +1138,28 @@ public final class Documents {
         List<String[]> cells = new ArrayList<>();
         List<Boolean> empty = new ArrayList<>();
         List<Boolean> matched = new ArrayList<>();
-        for (int i : rows) {
+        for (int i : model.rows()) {
             DocumentField field = document.fields().get(i);
             empty.add(isEmpty(field));
-            matched.add(matchesIn(field.name()).isPresent());
+            matched.add(model.matchesIn(field.name()).isPresent());
             cells.add(new String[] {
-                fieldNumber(field).isPresent()
-                        ? Integer.toString(fieldNumber(field).getAsInt())
+                model.fieldNumber(field).isPresent()
+                        ? Integer.toString(model.fieldNumber(field).getAsInt())
                         : "-",
                 TextFormat.escapeControl(field.name()),
-                flags(schema.get(field.name()), field),
+                flags(model.field(field.name()).orElse(null), field),
                 field.norm().isPresent() ? Long.toString(field.norm().getAsLong()) : "-",
-                valueSummary(field, numbers)
+                valueSummary(field, model.numbers())
             });
         }
         String[] titles = {"#", "Field", FLAGS_LABEL, "Norm", "Value"};
         int[] widths = columnWidths(titles, cells);
         Row header = Row.from(
-                        sort.column() == 0
-                                ? right(Panels.sortedTitle(titles[0], descending), widths[0])
+                        model.sort().column() == 0
+                                ? right(Panels.sortedTitle(titles[0], model.descending()), widths[0])
                                 : right(titles[0], widths[0]),
-                        sort.column() == 1
-                                ? Cell.from(Panels.sortedTitle(titles[1], descending))
+                        model.sort().column() == 1
+                                ? Cell.from(Panels.sortedTitle(titles[1], model.descending()))
                                 : Cell.from(titles[1]),
                         Cell.from(FLAGS_LABEL),
                         right("Norm", widths[3]),
@@ -2199,8 +1184,8 @@ public final class Documents {
                             : tableRow);
         }
         String title = fieldsTitle();
-        if (row >= 0) {
-            table.select(row);
+        if (model.row() >= 0) {
+            table.select(model.row());
         } else {
             table.clearSelection();
         }
@@ -2240,8 +1225,8 @@ public final class Documents {
 
     /** How many fields there are, how many are shown, and the seek. */
     private String fieldsTitle() {
-        int shown = rows.size();
-        int total = Objects.requireNonNull(document).fields().size();
+        int shown = model.rows().size();
+        int total = Objects.requireNonNull(model.document()).fields().size();
         String count =
                 (shown == total ? Integer.toString(total) : shown + " of " + total + ", e shows all") + matchesTitle();
         if (seek == null) {
@@ -2264,20 +1249,21 @@ public final class Documents {
         }
         DocumentField field = selected.get();
         String title = " " + TextFormat.firstChars(TextFormat.escapeControl(field.name()), 40) + " ";
-        Optional<TermHit> fieldHit = shownHit().filter(shown -> shown.field().equals(field.name()));
+        Optional<TermHit> fieldHit =
+                model.shownHit().filter(shown -> shown.field().equals(field.name()));
         List<Line> lines = detailLines(
-                schema.get(field.name()),
+                model.field(field.name()).orElse(null),
                 field,
                 fieldHit.orElse(null),
                 matchesLine(field.name()).orElse(null),
-                matchesIn(field.name()).orElse(null),
-                positions,
-                termVectors.get(field.name()),
-                reconstructions.get(field.name()),
-                numbers,
+                model.matchesIn(field.name()).orElse(null),
+                model.positions(),
+                model.termVector(field.name()),
+                model.reconstruction(field.name()),
+                model.numbers(),
                 pointFormats,
-                features,
-                createdVersionMajorOf(docId));
+                model.features(),
+                model.createdVersionMajorOf(model.docId()));
         // TamboUI scrolls no further than to show the last line at the bottom, so the scroll stops
         // there too: the next key after End moves.
         Block block = panel(title, focused);
@@ -2295,17 +1281,18 @@ public final class Documents {
 
     /** What the fields table's title says about the matches of the search hit shown (ADR 0043). */
     private String matchesTitle() {
-        Optional<Matches> shown = shownMatches();
+        Optional<DocumentsModel.Matches> shown = model.shownMatches();
         if (shown.isEmpty()) {
             return "";
         }
-        if (shown.get().error != null) {
+        if (shown.get().error() != null) {
             return ", cannot find the matches";
         }
-        if (shown.get().fields == null) {
+        Map<String, FieldMatches> found = shown.get().fields();
+        if (found == null) {
             return ", finding matches…";
         }
-        long fields = shown.get().fields.values().stream()
+        long fields = found.values().stream()
                 .filter(field -> !field.values().isEmpty())
                 .count();
         return ", matches in " + fields;
@@ -2316,11 +1303,12 @@ public final class Documents {
      * where their offsets came from, or why they could not be found; empty if the field has none.
      */
     private Optional<String> matchesLine(String field) {
-        Optional<Matches> shown = shownMatches();
-        if (shown.isPresent() && shown.get().error != null) {
-            return Optional.of("cannot find them: " + shown.get().error);
+        Optional<DocumentsModel.Matches> shown = model.shownMatches();
+        String error = shown.map(DocumentsModel.Matches::error).orElse(null);
+        if (error != null) {
+            return Optional.of("cannot find them: " + error);
         }
-        return matchesIn(field).map(found -> {
+        return model.matchesIn(field).map(found -> {
             int count =
                     found.values().stream().mapToInt(ValueHighlight::matchCount).sum();
             return count + " in " + TextFormat.count(found.values().size(), "value") + ", offsets from "
@@ -2516,7 +1504,7 @@ public final class Documents {
         lines.add(Line.empty());
         lines.addAll(termVectorLines(field, termVector, features));
 
-        if (features.contains(Feature.RECONSTRUCT) && schema != null && rebuildable(schema)) {
+        if (features.contains(Feature.RECONSTRUCT) && schema != null && DocumentsModel.rebuildable(schema)) {
             lines.add(Line.empty());
             lines.addAll(reconstructionLines(reconstruction, schema, pointFormats));
         }
@@ -2777,7 +1765,7 @@ public final class Documents {
     }
 
     /** The first major Lucene version whose similarities encode the field length itself. */
-    static final int LENGTH_NORMS_SINCE = 7;
+    static final int LENGTH_NORMS_SINCE = DocumentsModel.LENGTH_NORMS_SINCE;
 
     /**
      * The norm, and the field length it stands for if Lucene's similarities wrote it in an index

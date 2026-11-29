@@ -5,6 +5,9 @@ import static io.github.mfuerstenau.leia.tui.TestScreens.key;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.tamboui.tui.event.KeyCode;
+import io.github.mfuerstenau.leia.client.terms.TermsModel;
+import io.github.mfuerstenau.leia.client.terms.TermsModel.Request;
+import io.github.mfuerstenau.leia.client.terms.TermsModel.TermHit;
 import io.github.mfuerstenau.leia.client.values.PointFormat;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
@@ -35,8 +38,6 @@ import io.github.mfuerstenau.leia.protocol.terms.PostingsFilter;
 import io.github.mfuerstenau.leia.protocol.terms.TermEntry;
 import io.github.mfuerstenau.leia.tui.TestScreens;
 import io.github.mfuerstenau.leia.tui.points.PointFormats;
-import io.github.mfuerstenau.leia.tui.terms.Terms.Request;
-import io.github.mfuerstenau.leia.tui.terms.Terms.TermHit;
 import io.github.mfuerstenau.leia.tui.widgets.GoMenu;
 import io.github.mfuerstenau.leia.tui.widgets.Jump;
 import java.util.ArrayList;
@@ -608,7 +609,7 @@ class TermsTest {
         terms.handleKey(key(KeyCode.RIGHT));
         terms.handleKey(key(KeyCode.DOWN));
         terms.postingsLoaded(postingsRequest("id", "b", 0, false), postings(List.of(2, 9), null));
-        Terms.Mark mark = terms.mark();
+        TermsModel.Mark mark = terms.mark();
 
         assertThat(terms.show("body", null, false)).hasValue(termsRequest("body", null, false));
         terms.termsLoaded(termsRequest("body", null, false), page(List.of("x", "y"), null));

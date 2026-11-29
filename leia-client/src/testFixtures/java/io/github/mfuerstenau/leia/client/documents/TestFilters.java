@@ -1,4 +1,4 @@
-package io.github.mfuerstenau.leia.tui;
+package io.github.mfuerstenau.leia.client.documents;
 
 import io.github.mfuerstenau.leia.protocol.filter.FilterPattern;
 import io.github.mfuerstenau.leia.protocol.filter.FilterResult;

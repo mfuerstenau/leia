@@ -1,4 +1,4 @@
-package io.github.mfuerstenau.leia.tui.documents;
+package io.github.mfuerstenau.leia.client.documents;
 
 import io.github.mfuerstenau.leia.client.values.DocValuesNumbers;
 import io.github.mfuerstenau.leia.protocol.search.DocValuesNumber;
@@ -18,7 +18,7 @@ public enum NumberFormat {
     /** {@code NumericUtils.floatToSortableInt}. */
     SORTABLE_FLOAT;
 
-    NumberFormat next() {
+    public NumberFormat next() {
         return switch (this) {
             case LONG -> DOUBLE;
             case DOUBLE -> SORTABLE_DOUBLE;
@@ -29,7 +29,7 @@ public enum NumberFormat {
     }
 
     /** The same encoding on the wire, for a doc values query. */
-    DocValuesNumber docValuesNumber() {
+    public DocValuesNumber docValuesNumber() {
         return switch (this) {
             case LONG -> DocValuesNumber.LONG;
             case DOUBLE -> DocValuesNumber.DOUBLE;
@@ -39,7 +39,7 @@ public enum NumberFormat {
         };
     }
 
-    String label() {
+    public String label() {
         return switch (this) {
             case LONG -> "long";
             case DOUBLE -> "double bits";

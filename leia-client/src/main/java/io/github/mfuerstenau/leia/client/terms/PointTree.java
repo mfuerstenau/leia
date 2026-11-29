@@ -1,6 +1,5 @@
-package io.github.mfuerstenau.leia.tui.terms;
+package io.github.mfuerstenau.leia.client.terms;
 
-import dev.tamboui.widgets.table.TableState;
 import io.github.mfuerstenau.leia.protocol.points.GetPointCellResult;
 import io.github.mfuerstenau.leia.protocol.points.GetPointTreeResult;
 import io.github.mfuerstenau.leia.protocol.points.LeafPoint;
@@ -8,18 +7,19 @@ import io.github.mfuerstenau.leia.protocol.points.PointCell;
 import io.github.mfuerstenau.leia.protocol.points.PointSegment;
 import io.github.mfuerstenau.leia.protocol.points.PointValue;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A point field's BKD tree on the terms screen (ADR 0041): a row per segment, and below an expanded
+ * A point field's BKD tree on the terms screen, as its model holds it (ADR 0136, ADR 0041): a row per segment, and below an expanded
  * one its cells, fetched a level at a time; and the points of the leaf last opened.
  */
-final class PointTree {
+public final class PointTree {
 
     /** A segment's root cell, or a cell below it. */
-    static final class Node {
+    public static final class Node {
 
         final int segment;
 
@@ -73,7 +73,7 @@ final class PointTree {
             this.leaf = leaf;
         }
 
-        int depth() {
+        public int depth() {
             return path.size();
         }
 
@@ -96,6 +96,58 @@ final class PointTree {
             children = List.copyOf(nodes);
             expanded = true;
         }
+
+        public int segment() {
+            return segment;
+        }
+
+        public List<Integer> path() {
+            return Collections.unmodifiableList(path);
+        }
+
+        public @Nullable String name() {
+            return name;
+        }
+
+        public PointValue min() {
+            return min;
+        }
+
+        public PointValue max() {
+            return max;
+        }
+
+        public long size() {
+            return size;
+        }
+
+        public @Nullable Boolean leaf() {
+            return leaf;
+        }
+
+        public @Nullable List<Node> children() {
+            return children;
+        }
+
+        public @Nullable List<LeafPoint> points() {
+            return points;
+        }
+
+        public boolean pointsCut() {
+            return pointsCut;
+        }
+
+        public boolean expanded() {
+            return expanded;
+        }
+
+        public boolean loading() {
+            return loading;
+        }
+
+        public @Nullable String error() {
+            return error;
+        }
     }
 
     /** The serial of the {@code getPointTree} call this tree came from; replies for another are dropped. */
@@ -113,14 +165,11 @@ final class PointTree {
     /** The selected visible row. */
     int selected;
 
-    final TableState table = new TableState();
-
     /** The leaf whose points are shown; null before one is opened. */
     @Nullable
     Node leaf;
 
     int pointSelected;
-    final TableState pointTable = new TableState();
 
     PointTree(long serial, String field, GetPointTreeResult tree) {
         this.serial = serial;
@@ -150,7 +199,7 @@ final class PointTree {
     }
 
     /** The rows shown: the segments, each followed by its cells as far as it is expanded. */
-    List<Node> visible() {
+    public List<Node> visible() {
         List<Node> rows = new ArrayList<>();
         for (Node segment : segments) {
             addVisible(segment, rows);
@@ -167,13 +216,13 @@ final class PointTree {
         }
     }
 
-    Optional<Node> selectedNode() {
+    public Optional<Node> selectedNode() {
         List<Node> rows = visible();
         return selected < rows.size() ? Optional.of(rows.get(selected)) : Optional.empty();
     }
 
     /** The node of a segment at a path, if it is in the tree as far as fetched. */
-    Optional<Node> find(int segment, List<Integer> path) {
+    public Optional<Node> find(int segment, List<Integer> path) {
         Node node =
                 segments.stream().filter(s -> s.segment == segment).findFirst().orElse(null);
         for (int i = 0; node != null && i < path.size(); i++) {
@@ -184,7 +233,7 @@ final class PointTree {
     }
 
     /** The selected point of the shown leaf. */
-    Optional<LeafPoint> selectedPoint() {
+    public Optional<LeafPoint> selectedPoint() {
         Node shown = leaf;
         List<LeafPoint> points = shown == null ? null : shown.points;
         return points != null && pointSelected < points.size()
@@ -196,5 +245,42 @@ final class PointTree {
     void showLeaf(Node node) {
         leaf = node;
         pointSelected = 0;
+    }
+
+    public long serial() {
+        return serial;
+    }
+
+    public String field() {
+        return field;
+    }
+
+    public @Nullable GetPointTreeResult tree() {
+        return tree;
+    }
+
+    public @Nullable String error() {
+        return error;
+    }
+
+    public List<Node> segments() {
+        return segments;
+    }
+
+    /** Keeps the selected row among the visible ones, after a collapse took some away. */
+    public void clampSelection() {
+        selected = Math.min(selected, visible().size() - 1);
+    }
+
+    public int selected() {
+        return selected;
+    }
+
+    public @Nullable Node leaf() {
+        return leaf;
+    }
+
+    public int pointSelected() {
+        return pointSelected;
     }
 }
