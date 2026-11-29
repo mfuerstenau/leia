@@ -10,6 +10,7 @@ import dev.tamboui.text.Span;
 import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.KeyModifiers;
+import io.github.mfuerstenau.leia.client.commits.CommitsModel;
 import io.github.mfuerstenau.leia.client.values.Optionals;
 import io.github.mfuerstenau.leia.protocol.commits.CodecFormats;
 import io.github.mfuerstenau.leia.protocol.commits.Commit;
@@ -154,12 +155,12 @@ class CommitsTest {
         return new GetCommitsResult(List.of(commits), List.of());
     }
 
-    private static Optional<Commits.Request> loadList(int index) {
-        return Optional.of(new Commits.Request.LoadList(index));
+    private static Optional<CommitsModel.Request> loadList(int index) {
+        return Optional.of(new CommitsModel.Request.LoadList(index));
     }
 
-    private static Optional<Commits.Request> loadCommit(int index, long generation) {
-        return Optional.of(new Commits.Request.LoadCommit(index, generation));
+    private static Optional<CommitsModel.Request> loadCommit(int index, long generation) {
+        return Optional.of(new CommitsModel.Request.LoadCommit(index, generation));
     }
 
     private static final KeyEvent BACK_TAB = KeyEvent.ofKey(KeyCode.TAB, KeyModifiers.SHIFT);
@@ -274,7 +275,7 @@ class CommitsTest {
         commits.handleKey(key(KeyCode.ENTER));
         commits.handleKey(key(KeyCode.DOWN));
         assertThat(commits.keys().text()).contains("⏎ documents");
-        assertThat(commits.handleKey(key(KeyCode.ENTER))).contains(new Commits.Request.ShowDocuments(0, "_1"));
+        assertThat(commits.handleKey(key(KeyCode.ENTER))).contains(new CommitsModel.Request.ShowDocuments(0, "_1"));
 
         // Without a reader, there are no documents to show.
         Commits withoutReader = new Commits(List.of("index"), false);
@@ -296,7 +297,7 @@ class CommitsTest {
         assertThat(commits.showSegment(0, "_1")).isEmpty();
         assertThat(render(commits, 140, 40)).contains("Segments of segments_4").contains("Segment _1");
         assertThat(commits.keys().text()).contains("⏎ documents");
-        assertThat(commits.handleKey(key(KeyCode.ENTER))).contains(new Commits.Request.ShowDocuments(0, "_1"));
+        assertThat(commits.handleKey(key(KeyCode.ENTER))).contains(new CommitsModel.Request.ShowDocuments(0, "_1"));
     }
 
     @Test
@@ -336,7 +337,7 @@ class CommitsTest {
 
         commits.restore(mark);
         assertThat(render(commits, 140, 40)).contains("Segment _0").doesNotContain("Segment _1");
-        assertThat(commits.handleKey(key(KeyCode.ENTER))).contains(new Commits.Request.ShowDocuments(0, "_0"));
+        assertThat(commits.handleKey(key(KeyCode.ENTER))).contains(new CommitsModel.Request.ShowDocuments(0, "_0"));
     }
 
     /** The first lines of the details of a segment that Lucene {@code version} wrote. */
@@ -386,15 +387,6 @@ class CommitsTest {
                 .contains("Generations: deletes 1 · field infos – · doc values – · overlays 2 fields, 4 layers");
         assertThat(segmentHead("10.6.0", 1, 1))
                 .contains("Generations: deletes 1 · field infos – · doc values – · overlays 1 field, 1 layer");
-    }
-
-    @Test
-    void comparesLuceneVersions() {
-        assertThat(Commits.atLeast("9.10.0", 9, 10)).isTrue();
-        assertThat(Commits.atLeast("9.9.2", 9, 10)).isFalse();
-        assertThat(Commits.atLeast("10.0.0", 9, 10)).isTrue();
-        assertThat(Commits.atLeast("2.x", 6, 2)).isFalse();
-        assertThat(Commits.atLeast("unknown", 6, 2)).isTrue();
     }
 
     @Test

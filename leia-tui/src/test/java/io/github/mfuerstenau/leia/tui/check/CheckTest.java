@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.tamboui.style.Style;
 import dev.tamboui.tui.event.KeyCode;
+import io.github.mfuerstenau.leia.client.check.CheckModel;
+import io.github.mfuerstenau.leia.client.check.CheckModel.Request;
 import io.github.mfuerstenau.leia.protocol.check.CheckIndexResult;
 import io.github.mfuerstenau.leia.protocol.check.CheckTarget;
 import io.github.mfuerstenau.leia.protocol.check.CheckTargetIndex;
@@ -94,7 +96,7 @@ class CheckTest {
 
     /** Enter on {@code check}: the id of the check it starts. */
     private static long start(Check check) {
-        return ((Check.Request.Start) check.handleKey(key(KeyCode.ENTER)).orElseThrow()).checkId();
+        return ((Request.Start) check.handleKey(key(KeyCode.ENTER)).orElseThrow()).checkId();
     }
 
     /** Lucene 3.6 has no levels (ADR 0045): no l, and the check starts without one. */
@@ -103,15 +105,15 @@ class CheckTest {
         Check check = new Check("/data", false, false);
         assertThat(check.keys().text()).isEqualTo(" ⏎ check all   Space mark   a mark all   r list again");
         assertThat(TestScreens.allKeys(check.keys())).doesNotContain("l level");
-        assertThat(check.handleKey(key('l'))).contains(new Check.Request.Unsupported("Level"));
-        assertThat(check.handleKey(key(KeyCode.ENTER))).contains(new Check.Request.Start(1, null, null, null));
+        assertThat(check.handleKey(key('l'))).contains(new Request.Unsupported("Level"));
+        assertThat(check.handleKey(key(KeyCode.ENTER))).contains(new Request.Start(1, null, null, null));
     }
 
     @Test
     void enterStartsACheckAtTheChosenLevel() {
         Check check = new Check("/data", true, false);
         assertThat(check.handleKey(key('l'))).isEmpty();
-        assertThat(check.handleKey(key(KeyCode.ENTER))).contains(new Check.Request.Start(1, 2, null, null));
+        assertThat(check.handleKey(key(KeyCode.ENTER))).contains(new Request.Start(1, 2, null, null));
         assertThat(check.running()).isTrue();
         assertThat(check.job()).isEmpty();
         // No second check while one runs, and the level stays.
@@ -131,7 +133,8 @@ class CheckTest {
         assertThat(TestScreens.allKeys(check.keys())).contains("l level");
         for (int level : new int[] {2, 3, 1}) {
             check.handleKey(key('l'));
-            assertThat(render(check, 80, 20)).contains("Check (level " + level + ", " + Check.levelName(level) + ")");
+            assertThat(render(check, 80, 20))
+                    .contains("Check (level " + level + ", " + CheckModel.levelName(level) + ")");
         }
     }
 
@@ -278,7 +281,6 @@ class CheckTest {
 
     @Test
     void outputLinesShowTabsAsSpacesAndMarkErrors() {
-        assertThat(Check.outputText("\tat x\u0007")).isEqualTo("    at x");
         assertThat(Check.outputStyle("ERROR: x")).isEqualTo(Style.EMPTY.red());
         assertThat(Check.outputStyle("    test: open reader.........FAILED")).isEqualTo(Style.EMPTY.red());
         assertThat(Check.outputStyle("WARNING: y")).isEqualTo(Style.EMPTY.yellow());
@@ -299,31 +301,31 @@ class CheckTest {
     /** A check of two indexes, {@code /data/a} with three segments and the skipped {@code /data/b} with one. */
     private static Check loaded() {
         Check check = new Check("/data", true, true, 6);
-        assertThat(check.initialRequest()).contains(new Check.Request.LoadTargets());
+        assertThat(check.initialRequest()).contains(new Request.LoadTargets());
         check.targetsLoaded(new GetCheckTargetsResult(
                 List.of(target("/data/a", false, "_0", "_1", "_2"), target("/data/b", true, "_0"))));
         return check;
     }
 
     private static @Nullable List<CheckTarget> only(Check check) {
-        return ((Check.Request.Start) check.handleKey(key(KeyCode.ENTER)).orElseThrow()).only();
+        return ((Request.Start) check.handleKey(key(KeyCode.ENTER)).orElseThrow()).only();
     }
 
     @Test
     void theTargetsAreFetchedOnceAndOnRequest() {
         Check check = new Check("/data", true, true, 6);
-        assertThat(check.initialRequest()).contains(new Check.Request.LoadTargets());
+        assertThat(check.initialRequest()).contains(new Request.LoadTargets());
         assertThat(check.initialRequest()).isEmpty();
         assertThat(render(check, 80, 40)).contains("Listing the segments…");
         check.targetsFailed("boom");
         assertThat(render(check, 80, 40)).contains("Cannot list the segments: boom");
 
-        assertThat(check.handleKey(key('r'))).contains(new Check.Request.LoadTargets());
+        assertThat(check.handleKey(key('r'))).contains(new Request.LoadTargets());
         check.targetsLoaded(new GetCheckTargetsResult(List.of(target("/data/a", false, "_0"))));
         assertThat(render(check, 80, 40)).contains("[ ] a  segments_3, 1 segment", "[ ] _0  10 docs, 2.0 KiB");
         // A reopen fetches them again.
         check.stoppedByReopen();
-        assertThat(check.initialRequest()).contains(new Check.Request.LoadTargets());
+        assertThat(check.initialRequest()).contains(new Request.LoadTargets());
     }
 
     @Test
@@ -423,23 +425,21 @@ class CheckTest {
             assertThat(render(check, 100, 40)).contains("· " + TextFormat.count(threads, "thread") + ")");
         }
         assertThat(render(check, 100, 40)).contains("Check (level 1, checksums · 1 thread)");
-        assertThat(check.handleKey(key(KeyCode.ENTER))).contains(new Check.Request.Start(1, 1, 1, null));
+        assertThat(check.handleKey(key(KeyCode.ENTER))).contains(new Request.Start(1, 1, 1, null));
         // The title follows the keys after a check, as it does before one.
         check.cancel();
         check.handleKey(key('t'));
         assertThat(render(check, 100, 40)).contains("· 2 threads)");
         check.handleKey(key('l'));
         assertThat(render(check, 100, 40)).contains("Check (level 2, integrity · 2 threads)");
-        assertThat(Check.nextThreads(1, 1)).isEqualTo(1);
-        assertThat(Check.nextThreads(8, 8)).isEqualTo(1);
     }
 
     @Test
     void aCheckWithoutThreadsHasNoT() {
         Check check = new Check("/data", true, false, 6);
         assertThat(TestScreens.allKeys(check.keys())).doesNotContain("t threads");
-        assertThat(check.handleKey(key('t'))).contains(new Check.Request.Unsupported("Threads"));
-        assertThat(check.handleKey(key(KeyCode.ENTER))).contains(new Check.Request.Start(1, 1, null, null));
+        assertThat(check.handleKey(key('t'))).contains(new Request.Unsupported("Threads"));
+        assertThat(check.handleKey(key(KeyCode.ENTER))).contains(new Request.Start(1, 1, null, null));
     }
 
     @Test
@@ -500,7 +500,7 @@ class CheckTest {
     void aCheckStartedBeforeTheTargetsLoadedStillRuns() {
         Check check = new Check("/data", true, true, 6);
         check.initialRequest();
-        assertThat(check.handleKey(key(KeyCode.ENTER))).contains(new Check.Request.Start(1, 1, 6, null));
+        assertThat(check.handleKey(key(KeyCode.ENTER))).contains(new Request.Start(1, 1, 6, null));
         // The outcome shows as before, with no list to merge it into.
         check.progress(1, progress(List.of(), new CheckIndexResult(List.of(broken("/data/b")), 50)));
         assertThat(render(check, 100, 40))

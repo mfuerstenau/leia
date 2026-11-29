@@ -6,12 +6,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
+import io.github.mfuerstenau.leia.client.export.ExportModel;
+import io.github.mfuerstenau.leia.client.export.ExportModel.Request;
+import io.github.mfuerstenau.leia.client.export.ExportModel.Target;
 import io.github.mfuerstenau.leia.protocol.terms.StartExportTermsParams;
 import io.github.mfuerstenau.leia.protocol.terms.TermDelimiter;
 import io.github.mfuerstenau.leia.protocol.terms.TermExportFormat;
 import io.github.mfuerstenau.leia.tui.TestScreens;
-import io.github.mfuerstenau.leia.tui.prompt.ExportPrompt.ExportRequest;
-import io.github.mfuerstenau.leia.tui.prompt.ExportPrompt.ExportTarget;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -46,13 +47,13 @@ class ExportPromptTest {
         assertThat(screen).contains("Export document 7 as JSON").contains("Tab terms and points: on");
 
         assertThat(prompt.handleKey(key(KeyCode.ENTER)))
-                .isEqualTo(new ExportPrompt.Submit(new ExportRequest.Document(
-                        7, true, new ExportTarget.File(dir.resolve("doc-7.json").toString(), false))));
+                .isEqualTo(new ExportPrompt.Submit(new Request.Document(
+                        7, true, new Target.File(dir.resolve("doc-7.json").toString(), false))));
 
         prompt.handleKey(key(KeyCode.TAB));
         assertThat(render(prompt)).contains("Tab terms and points: off");
         assertThat(prompt.handleKey(ctrl('y')))
-                .isEqualTo(new ExportPrompt.Submit(new ExportRequest.Document(7, false, new ExportTarget.Clipboard())));
+                .isEqualTo(new ExportPrompt.Submit(new Request.Document(7, false, new Target.Clipboard())));
     }
 
     @Test
@@ -62,7 +63,7 @@ class ExportPromptTest {
 
         prompt.handleKey(key(KeyCode.TAB));
         assertThat(prompt.handleKey(ctrl('y')))
-                .isEqualTo(new ExportPrompt.Submit(new ExportRequest.Document(7, false, new ExportTarget.Clipboard())));
+                .isEqualTo(new ExportPrompt.Submit(new Request.Document(7, false, new Target.Clipboard())));
     }
 
     @Test
@@ -73,8 +74,8 @@ class ExportPromptTest {
         typed(prompt, "~/d.json");
 
         assertThat(prompt.handleKey(key(KeyCode.ENTER)))
-                .isEqualTo(new ExportPrompt.Submit(new ExportRequest.Document(
-                        1, true, new ExportTarget.File(home.resolve("d.json").toString(), false))));
+                .isEqualTo(new ExportPrompt.Submit(new Request.Document(
+                        1, true, new Target.File(home.resolve("d.json").toString(), false))));
         clear(prompt);
         typed(prompt, "out/d.json");
         assertThat(prompt.handleKey(key(KeyCode.ENTER))).isEqualTo(new ExportPrompt.Nothing());
@@ -92,8 +93,7 @@ class ExportPromptTest {
         String path = dir.resolve("d.json").toString();
         assertThat(prompt.error()).contains("File exists: " + path + ". ⏎ again overwrites it.");
         assertThat(prompt.handleKey(key(KeyCode.ENTER)))
-                .isEqualTo(new ExportPrompt.Submit(
-                        new ExportRequest.Document(1, true, new ExportTarget.File(path, true))));
+                .isEqualTo(new ExportPrompt.Submit(new Request.Document(1, true, new Target.File(path, true))));
 
         // Editing the path asks again.
         typed(prompt, "x");
@@ -126,8 +126,8 @@ class ExportPromptTest {
 
     @Test
     void namesTheTermsFileAfterTheFieldAndTheTime() {
-        assertThat(ExportPrompt.defaultFile("body", 1_791_369_000_000L)).isEqualTo("terms_body_20261007T103000Z.out");
-        assertThat(ExportPrompt.defaultFile("a/b c", 0)).isEqualTo("terms_a_b_c_19700101T000000Z.out");
+        assertThat(ExportModel.defaultFile("body", 1_791_369_000_000L)).isEqualTo("terms_body_20261007T103000Z.out");
+        assertThat(ExportModel.defaultFile("a/b c", 0)).isEqualTo("terms_a_b_c_19700101T000000Z.out");
     }
 
     @Test
@@ -142,7 +142,7 @@ class ExportPromptTest {
         assertThat(render(prompt)).contains("Tab delimiter: comma");
 
         assertThat(prompt.handleKey(key(KeyCode.ENTER)))
-                .isEqualTo(new ExportPrompt.Submit(new ExportRequest.Terms(new StartExportTermsParams(
+                .isEqualTo(new ExportPrompt.Submit(new Request.Terms(new StartExportTermsParams(
                         "body",
                         dir.resolve("out/t.txt").toString(),
                         Optional.of(TermDelimiter.COMMA),
@@ -154,7 +154,7 @@ class ExportPromptTest {
         prompt.handleKey(key(KeyCode.TAB));
         prompt.handleKey(key(KeyCode.TAB));
         ExportPrompt.Submit submit = (ExportPrompt.Submit) prompt.handleKey(key(KeyCode.ENTER));
-        StartExportTermsParams params = ((ExportRequest.Terms) submit.request()).params();
+        StartExportTermsParams params = ((Request.Terms) submit.request()).params();
         assertThat(params.path()).isEqualTo(home.resolve("t.txt").toString());
         assertThat(params.delimiter()).contains(TermDelimiter.TAB);
     }
@@ -170,7 +170,7 @@ class ExportPromptTest {
         assertThat(render(prompt)).contains("Ctrl+F format: full");
         assertThat(prompt.input()).isEqualTo("t.out");
         ExportPrompt.Submit submit = (ExportPrompt.Submit) prompt.handleKey(key(KeyCode.ENTER));
-        assertThat(((ExportRequest.Terms) submit.request()).params().format()).contains(TermExportFormat.FULL);
+        assertThat(((Request.Terms) submit.request()).params().format()).contains(TermExportFormat.FULL);
 
         prompt.handleKey(ctrl('f'));
         assertThat(render(prompt)).contains("Ctrl+F format: Luke");
@@ -186,8 +186,7 @@ class ExportPromptTest {
         assertThat(prompt.handleKey(key(KeyCode.ENTER))).isEqualTo(new ExportPrompt.Nothing());
         assertThat(prompt.error()).contains("File exists: " + dir.resolve("t.out") + ". ⏎ again overwrites it.");
         ExportPrompt.Submit submit = (ExportPrompt.Submit) prompt.handleKey(key(KeyCode.ENTER));
-        assertThat(((ExportRequest.Terms) submit.request()).params().overwrite())
-                .contains(true);
+        assertThat(((Request.Terms) submit.request()).params().overwrite()).contains(true);
 
         // Editing the path asks again.
         typed(prompt, "x");

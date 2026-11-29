@@ -21,19 +21,26 @@ import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.widgets.block.Block;
 import dev.tamboui.widgets.paragraph.Paragraph;
-import io.github.mfuerstenau.leia.catalog.RuntimeCatalog.Known;
 import io.github.mfuerstenau.leia.client.analysis.AnalysisModel;
+import io.github.mfuerstenau.leia.client.check.CheckModel;
+import io.github.mfuerstenau.leia.client.commits.CommitsModel;
 import io.github.mfuerstenau.leia.client.documents.DocFilter.FilterStep;
 import io.github.mfuerstenau.leia.client.documents.DocumentsModel;
 import io.github.mfuerstenau.leia.client.export.DocumentExporter;
 import io.github.mfuerstenau.leia.client.export.ExportJob;
+import io.github.mfuerstenau.leia.client.export.ExportModel;
+import io.github.mfuerstenau.leia.client.export.ExportModel.Target;
 import io.github.mfuerstenau.leia.client.history.History;
 import io.github.mfuerstenau.leia.client.log.LogBuffer;
+import io.github.mfuerstenau.leia.client.overview.OverviewModel;
 import io.github.mfuerstenau.leia.client.platform.DefaultJars;
+import io.github.mfuerstenau.leia.client.platform.PathCompletion;
 import io.github.mfuerstenau.leia.client.platform.RuntimesDirs;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeInstall;
+import io.github.mfuerstenau.leia.client.runtimes.RuntimesModel;
 import io.github.mfuerstenau.leia.client.search.SearchModel;
 import io.github.mfuerstenau.leia.client.terms.TermsModel;
+import io.github.mfuerstenau.leia.client.values.IndexFormat;
 import io.github.mfuerstenau.leia.client.values.Optionals;
 import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeResult;
 import io.github.mfuerstenau.leia.protocol.analysis.GetAnalysisComponentsResult;
@@ -48,8 +55,6 @@ import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.document.GetDocumentResult;
 import io.github.mfuerstenau.leia.protocol.document.GetReconstructResult;
 import io.github.mfuerstenau.leia.protocol.document.GetStoredFieldsScanResult;
-import io.github.mfuerstenau.leia.protocol.document.StoredField;
-import io.github.mfuerstenau.leia.protocol.document.StoredFields;
 import io.github.mfuerstenau.leia.protocol.document.StoredValue;
 import io.github.mfuerstenau.leia.protocol.document.TermPosition;
 import io.github.mfuerstenau.leia.protocol.document.TermVectorTerm;
@@ -75,7 +80,6 @@ import io.github.mfuerstenau.leia.protocol.jars.AddJarsResult;
 import io.github.mfuerstenau.leia.protocol.jars.GetRuntimesResult;
 import io.github.mfuerstenau.leia.protocol.jars.LoadRuntimesResult;
 import io.github.mfuerstenau.leia.protocol.jars.RuntimeFolder;
-import io.github.mfuerstenau.leia.protocol.jars.RuntimeState;
 import io.github.mfuerstenau.leia.protocol.knn.GetKnnGraphNodeResult;
 import io.github.mfuerstenau.leia.protocol.knn.GetKnnGraphNodesResult;
 import io.github.mfuerstenau.leia.protocol.knn.GetKnnGraphResult;
@@ -87,7 +91,6 @@ import io.github.mfuerstenau.leia.protocol.search.GetHighlightResult;
 import io.github.mfuerstenau.leia.protocol.search.GetSearchResult;
 import io.github.mfuerstenau.leia.protocol.search.GetStoredScanResult;
 import io.github.mfuerstenau.leia.protocol.terms.ExportTermsResult;
-import io.github.mfuerstenau.leia.protocol.terms.FieldTerms;
 import io.github.mfuerstenau.leia.protocol.terms.GetExportTermsResult;
 import io.github.mfuerstenau.leia.protocol.terms.GetFieldTermScanResult;
 import io.github.mfuerstenau.leia.protocol.terms.GetPostingsResult;
@@ -104,13 +107,9 @@ import io.github.mfuerstenau.leia.tui.documents.Documents;
 import io.github.mfuerstenau.leia.tui.documents.Viewer;
 import io.github.mfuerstenau.leia.tui.jars.JarsPopup;
 import io.github.mfuerstenau.leia.tui.log.LogWindow;
-import io.github.mfuerstenau.leia.tui.overview.FieldScan;
 import io.github.mfuerstenau.leia.tui.overview.Overview;
-import io.github.mfuerstenau.leia.tui.overview.StoredFieldsState;
 import io.github.mfuerstenau.leia.tui.points.PointFormats;
 import io.github.mfuerstenau.leia.tui.prompt.ExportPrompt;
-import io.github.mfuerstenau.leia.tui.prompt.ExportPrompt.ExportTarget;
-import io.github.mfuerstenau.leia.tui.prompt.PathCompletion;
 import io.github.mfuerstenau.leia.tui.prompt.PathPrompt;
 import io.github.mfuerstenau.leia.tui.runtimes.RuntimeWindow;
 import io.github.mfuerstenau.leia.tui.search.Search;
@@ -227,30 +226,7 @@ public final class App {
     /** Document fetches (documents, stored values, term vectors, positions) whose reply is still to come. */
     private int documentFetches;
 
-    /**
-     * The term scan that runs in the backend, or null. There is at most one; the others wait in the
-     * queue.
-     *
-     * @param jobId null until the backend has started the job
-     */
-    private record RunningScan(
-            long id, String field, int topN, @Nullable Long jobId) {}
-
-    private @Nullable RunningScan scan;
-
-    /**
-     * The scan of the stored fields on the overview (ADR 0113), under an id of the term scans'.
-     *
-     * @param jobId null until the backend has started the job
-     */
-    private record RunningStoredFields(long id, @Nullable Long jobId) {}
-
-    private @Nullable RunningStoredFields storedFieldsScan;
-
-    /** Fields whose scan waits for the running one. */
-    private final ArrayDeque<String> queue = new ArrayDeque<>();
-
-    /** The id of the next scan. */
+    /** The id of the next scan, of the term scans and the stored fields scan of every overview alike. */
     private long nextScanId = 1;
 
     /** How many top terms a scan asks for; kept when another index is opened. */
@@ -493,8 +469,7 @@ public final class App {
             String luceneRuntime,
             @Nullable String server) {
         history.add(stats.path());
-        overview = new Overview(stats, topN).withSkipped(skipped);
-        forgetScans();
+        overview = new Overview(new OverviewModel(stats, skipped, topN, this::scanId));
         opened = new Opened(
                 stats.path(),
                 false,
@@ -563,7 +538,6 @@ public final class App {
         terms = null;
         documents = null;
         search = null;
-        forgetScans();
         opened = new Opened(
                 result.path(),
                 true,
@@ -627,11 +601,10 @@ public final class App {
         search = search != null
                 ? search.reopened(stats.fields(), stats.maxDoc(), sameFields).withFeatures(features)
                 : newSearch(stats);
-        overview = overview.reopened(stats, topN);
+        overview = overview.reopened(stats);
         terms = terms != null
                 ? terms.reopened(stats.fields()).withFeatures(features)
                 : new Terms(stats.fields()).withPointFormats(pointFormats).withFeatures(opened.features());
-        forgetScans();
         commits = new Commits(indexNames(opened), true);
         documents = documents != null
                 ? documents
@@ -730,7 +703,6 @@ public final class App {
         terms = null;
         documents = null;
         search = null;
-        forgetScans();
         forgetExport();
         back.clear();
         busy = false;
@@ -739,7 +711,7 @@ public final class App {
     /** The index directories as the screens show them: below the opened path (Rust's {@code index_names}). */
     private static List<String> indexNames(Opened opened) {
         return opened.indexes().stream()
-                .map(index -> Overview.relative(opened.path(), index))
+                .map(index -> IndexFormat.relative(opened.path(), index))
                 .toList();
     }
 
@@ -764,12 +736,12 @@ public final class App {
     }
 
     /** Turns what the check screen needs into an action. */
-    private Optional<Action> checkAction(Check.Request request) {
+    private Optional<Action> checkAction(CheckModel.Request request) {
         return switch (request) {
-            case Check.Request.Start start ->
+            case CheckModel.Request.Start start ->
                 Optional.of(new Action.StartCheck(start.checkId(), start.level(), start.threads(), start.only()));
-            case Check.Request.LoadTargets _ -> Optional.of(new Action.LoadCheckTargets());
-            case Check.Request.Unsupported unsupported -> {
+            case CheckModel.Request.LoadTargets _ -> Optional.of(new Action.LoadCheckTargets());
+            case CheckModel.Request.Unsupported unsupported -> {
                 // Not reason(): an index without a reader may lack levels too.
                 notice = new Notice.NotSupported(unsupported.what(), "not for " + oldLucene());
                 yield Optional.empty();
@@ -998,25 +970,9 @@ public final class App {
             return Optional.empty();
         }
         List<RuntimeFolder> states = runtimes == null ? List.of() : runtimes.runtimes();
-        List<String> needing = states.stream()
-                .filter(runtime ->
-                        runtime.state() == RuntimeState.MISSING || runtime.state() == RuntimeState.INCOMPLETE)
-                .map(RuntimeFolder::folder)
-                .toList();
-        List<String> there = states.stream()
-                .filter(runtime -> runtime.state() == RuntimeState.LOADED
-                        || runtime.state() == RuntimeState.RESTART
-                        || runtime.state() == RuntimeState.REFUSED)
-                .map(RuntimeFolder::folder)
-                .toList();
-        List<Known> known = io.github.mfuerstenau.leia.catalog.RuntimeCatalog.KNOWN.stream()
-                .filter(runtime -> needing.contains(runtime.folder()))
-                .toList();
-        List<Known> present = io.github.mfuerstenau.leia.catalog.RuntimeCatalog.KNOWN.stream()
-                .filter(runtime -> there.contains(runtime.folder()))
-                .toList();
+        RuntimesModel.Split split = RuntimesModel.split(states);
         runtimeWindow = new RuntimeWindow(states);
-        return Optional.of(new Action.PlanRuntimes(known, present));
+        return Optional.of(new Action.PlanRuntimes(split.toDownload(), split.there()));
     }
 
     /**
@@ -1040,12 +996,12 @@ public final class App {
      * Turns what the commits screen needs into an action; a segment's documents switch to the
      * documents screen, pinned to the segment (ADR 0051), if the open reader has it.
      */
-    private Optional<Action> commitsAction(Commits.Request request) {
+    private Optional<Action> commitsAction(CommitsModel.Request request) {
         return switch (request) {
-            case Commits.Request.LoadList list -> Optional.of(new Action.LoadCommits(list.index()));
-            case Commits.Request.LoadCommit commit ->
+            case CommitsModel.Request.LoadList list -> Optional.of(new Action.LoadCommits(list.index()));
+            case CommitsModel.Request.LoadCommit commit ->
                 Optional.of(new Action.LoadCommit(commit.index(), commit.generation()));
-            case Commits.Request.ShowDocuments show -> {
+            case CommitsModel.Request.ShowDocuments show -> {
                 if (documents == null) {
                     yield Optional.<Action>empty();
                 }
@@ -1645,15 +1601,15 @@ public final class App {
     }
 
     /** Starts the export the prompt asks for: the prompt says "Exporting…" until it has started. */
-    private Optional<Action> startExport(ExportPrompt.ExportRequest request) {
+    private Optional<Action> startExport(ExportModel.Request request) {
         return switch (request) {
-            case ExportPrompt.ExportRequest.Terms termsRequest -> {
+            case ExportModel.Request.Terms termsRequest -> {
                 Objects.requireNonNull(exportPrompt).setBusy();
                 long id = nextExportId++;
                 export = new TermsExport(id, termsRequest.params().field(), null, 0);
                 yield Optional.of(new Action.StartExportTerms(id, termsRequest.params()));
             }
-            case ExportPrompt.ExportRequest.Document document -> {
+            case ExportModel.Request.Document document -> {
                 Objects.requireNonNull(exportPrompt).setBusy();
                 long id = nextExportId++;
                 export = new DocumentExporting(id, document.docId(), null);
@@ -1663,13 +1619,13 @@ public final class App {
     }
 
     /** What leia-client is to export for {@code document}, and where to (ADR 0126). */
-    private DocumentExporter.Request exportRequest(ExportPrompt.ExportRequest.Document document) {
+    private DocumentExporter.Request exportRequest(ExportModel.Request.Document document) {
         Documents shown = Objects.requireNonNull(documents);
         Opened open = Objects.requireNonNull(opened);
         DocumentExporter.Target target = switch (document.target()) {
-            case ExportTarget.File file ->
+            case Target.File file ->
                 new DocumentExporter.Target.File(Path.of(file.path()), file.overwrite(), indexDirs());
-            case ExportTarget.Clipboard _ -> new DocumentExporter.Target.Text();
+            case Target.Clipboard _ -> new DocumentExporter.Target.Text();
         };
         return new DocumentExporter.Request(
                 document.docId(),
@@ -1693,7 +1649,7 @@ public final class App {
 
     /** The file as it would be typed: below the working directory, relative to it. */
     private String shownPath(String path) {
-        return cwd == null ? path : Overview.relative(cwd.toString(), path);
+        return cwd == null ? path : IndexFormat.relative(cwd.toString(), path);
     }
 
     private void forgetExport() {
@@ -1915,15 +1871,14 @@ public final class App {
         }
     }
 
-    private void forgetScans() {
-        scan = null;
-        queue.clear();
-        storedFieldsScan = null;
+    /** The id of the next scan, unique across the overviews of the session. */
+    private long scanId() {
+        return nextScanId++;
     }
 
     /** Whether a term scan runs or waits. */
     boolean scanning() {
-        return scan != null;
+        return overview != null && overview.model().scanning();
     }
 
     /** Whether the commits screen waits for a fetch. */
@@ -1942,11 +1897,9 @@ public final class App {
      */
     public List<Poll> polls() {
         List<Poll> polls = new ArrayList<>();
-        if (scan != null && scan.jobId() != null) {
-            polls.add(new Poll.Scan(scan.id(), scan.jobId()));
-        }
-        if (storedFieldsScan != null && storedFieldsScan.jobId() != null) {
-            polls.add(new Poll.StoredFields(storedFieldsScan.id(), storedFieldsScan.jobId()));
+        if (overview != null) {
+            overview.model().scanJob().ifPresent(job -> polls.add(new Poll.Scan(job[0], job[1])));
+            overview.model().storedFieldsJob().ifPresent(job -> polls.add(new Poll.StoredFields(job[0], job[1])));
         }
         if (documents != null) {
             documents.reconstructJob().ifPresent(jobId -> polls.add(new Poll.Reconstruct(jobId)));
@@ -2019,16 +1972,26 @@ public final class App {
         }
     }
 
+    /** What the overview's model asks for, as an action. */
+    private static Optional<Action> overviewAction(OverviewModel.Request request) {
+        return Optional.of(
+                switch (request) {
+                    case OverviewModel.Request.StartScan start ->
+                        new Action.StartScan(start.id(), start.field(), start.topN());
+                    case OverviewModel.Request.StartStoredFields start -> new Action.StartStoredFieldsScan(start.id());
+                    case OverviewModel.Request.Cancel cancel -> new Action.CancelScan(cancel.jobId());
+                });
+    }
+
     /**
      * The job of scan {@code scanId} has started. If that scan was cancelled or forgotten meanwhile,
      * returns the action that cancels the job.
      */
     public Optional<Action> scanStarted(long scanId, long jobId) {
-        if (scan == null || scan.id() != scanId) {
+        if (overview == null) {
             return Optional.of(new Action.CancelScan(jobId));
         }
-        scan = new RunningScan(scan.id(), scan.field(), scan.topN(), jobId);
-        return Optional.empty();
+        return overview.model().scanStarted(scanId, jobId).flatMap(App::overviewAction);
     }
 
     /**
@@ -2036,45 +1999,16 @@ public final class App {
      * this one is done.
      */
     public Optional<Action> scanProgress(long scanId, GetFieldTermScanResult result) {
-        if (scan == null || scan.id() != scanId || overview == null) {
-            return Optional.empty();
-        }
-        Optional<FieldTerms> scanned = result.terms();
-        if (scanned.isPresent()) {
-            overview.setScan(scan.field(), FieldScan.done(scanned.get(), scan.topN()));
-            scan = null;
-            return startNextScan();
-        }
-        overview.setScan(scan.field(), new FieldScan.Running(result.termsScanned()));
-        return Optional.empty();
+        return overview == null
+                ? Optional.empty()
+                : overview.model().scanProgress(scanId, result).flatMap(App::overviewAction);
     }
 
     /** Shows why scan {@code scanId} failed. Returns the next scan to start. */
     public Optional<Action> scanFailed(long scanId, String error) {
-        if (scan == null || scan.id() != scanId) {
-            return Optional.empty();
-        }
-        if (overview != null) {
-            overview.setScan(scan.field(), new FieldScan.Failed(error));
-        }
-        scan = null;
-        return startNextScan();
-    }
-
-    /**
-     * Forgets the running scan and the queued ones. Returns the action that cancels the running job,
-     * if it has started; otherwise {@link #scanStarted} cancels it once it has.
-     */
-    private Optional<Action> cancelScans() {
-        Long jobId = Objects.requireNonNull(scan).jobId();
-        if (overview != null) {
-            overview.setScan(scan.field(), null);
-            for (String field : queue) {
-                overview.setScan(field, null);
-            }
-        }
-        forgetScans();
-        return jobId == null ? Optional.empty() : Optional.of(new Action.CancelScan(jobId));
+        return overview == null
+                ? Optional.empty()
+                : overview.model().scanFailed(scanId, error).flatMap(App::overviewAction);
     }
 
     /** Starts the scan of the stored fields, unless it runs (ADR 0113). */
@@ -2083,12 +2017,7 @@ public final class App {
             notice = new Notice.NotSupported("Stored fields", reason());
             return Optional.empty();
         }
-        if (storedFieldsScan != null) {
-            return Optional.empty();
-        }
-        storedFieldsScan = new RunningStoredFields(nextScanId++, null);
-        Objects.requireNonNull(overview).setStoredFields(new StoredFieldsState.Running(0));
-        return Optional.of(new Action.StartStoredFieldsScan(storedFieldsScan.id()));
+        return Objects.requireNonNull(overview).model().requestStoredFields().flatMap(App::overviewAction);
     }
 
     /**
@@ -2106,9 +2035,7 @@ public final class App {
             return Optional.empty();
         }
         String name = field.get().name();
-        if (overview.storedFields().orElse(null) instanceof StoredFieldsState.Done done
-                && done.fields().fields().stream()
-                        .noneMatch(stored -> stored.name().equals(name))) {
+        if (overview.model().storesNothing(name)) {
             notice = new Notice.NotStored(name);
             return Optional.empty();
         }
@@ -2123,11 +2050,10 @@ public final class App {
      * forgotten meanwhile, returns the action that cancels the job.
      */
     public Optional<Action> storedFieldsStarted(long scanId, long jobId) {
-        if (storedFieldsScan == null || storedFieldsScan.id() != scanId) {
+        if (overview == null) {
             return Optional.of(new Action.CancelScan(jobId));
         }
-        storedFieldsScan = new RunningStoredFields(scanId, jobId);
-        return Optional.empty();
+        return overview.model().storedFieldsStarted(scanId, jobId).flatMap(App::overviewAction);
     }
 
     /**
@@ -2135,44 +2061,18 @@ public final class App {
      * then offers as the fields per hit.
      */
     public Optional<Action> storedFieldsProgress(long scanId, GetStoredFieldsScanResult result) {
-        if (storedFieldsScan == null || storedFieldsScan.id() != scanId || overview == null) {
-            return Optional.empty();
+        if (overview != null && overview.model().storedFieldsProgress(scanId, result) && search != null) {
+            search.storedFieldsKnown(overview.model().storedFieldNames());
         }
-        Optional<StoredFields> fields = result.fields();
-        if (fields.isPresent()) {
-            overview.setStoredFields(new StoredFieldsState.Done(fields.get()));
-            storedFieldsScan = null;
-            if (search != null) {
-                search.storedFieldsKnown(
-                        fields.get().fields().stream().map(StoredField::name).toList());
-            }
-            return Optional.empty();
-        }
-        overview.setStoredFields(new StoredFieldsState.Running(result.docsScanned()));
         return Optional.empty();
     }
 
     /** Shows why stored fields scan {@code scanId} failed. */
     public Optional<Action> storedFieldsFailed(long scanId, String error) {
-        if (storedFieldsScan == null || storedFieldsScan.id() != scanId) {
-            return Optional.empty();
+        if (overview != null && overview.model().storedFieldsFailed(scanId, error)) {
+            notice = new Notice.StoredFieldsFailed(error);
         }
-        if (overview != null) {
-            overview.setStoredFields(new StoredFieldsState.Failed(error));
-        }
-        storedFieldsScan = null;
-        notice = new Notice.StoredFieldsFailed(error);
         return Optional.empty();
-    }
-
-    /** Forgets the stored fields scan. Returns the action that cancels its job, if it has started. */
-    private Optional<Action> cancelStoredFields() {
-        Long jobId = Objects.requireNonNull(storedFieldsScan).jobId();
-        if (overview != null) {
-            overview.setStoredFields(null);
-        }
-        storedFieldsScan = null;
-        return jobId == null ? Optional.empty() : Optional.of(new Action.CancelScan(jobId));
     }
 
     /** Queues the scans of {@code fields}, and returns the scan to start if none runs. */
@@ -2181,23 +2081,7 @@ public final class App {
             notice = new Notice.NotSupported("Top terms", reason());
             return Optional.empty();
         }
-        for (String field : fields) {
-            Objects.requireNonNull(overview).setScan(field, new FieldScan.Queued());
-            queue.addLast(field);
-        }
-        return scan != null ? Optional.empty() : startNextScan();
-    }
-
-    private Optional<Action> startNextScan() {
-        String field = queue.pollFirst();
-        if (field == null) {
-            return Optional.empty();
-        }
-        if (overview != null) {
-            overview.setScan(field, new FieldScan.Running(0));
-        }
-        scan = new RunningScan(nextScanId++, field, topN, null);
-        return Optional.of(new Action.StartScan(scan.id(), field, topN));
+        return Objects.requireNonNull(overview).model().requestScans(fields).flatMap(App::overviewAction);
     }
 
     /** What the overview does with a key that isn't one of the app's. */
@@ -2218,8 +2102,7 @@ public final class App {
             return filterByStoredField(key.isChar('B'));
         }
         if (key.isChar('+') || key.isChar('=') || key.isChar('-')) {
-            topN = Overview.stepTopTerms(topN, !key.isChar('-'));
-            Objects.requireNonNull(overview).setTopN(topN);
+            topN = Objects.requireNonNull(overview).model().stepTopN(!key.isChar('-'));
             return Optional.empty();
         }
         Objects.requireNonNull(overview).handleKey(key);
@@ -2243,7 +2126,7 @@ public final class App {
 
     /** {@code g t} and {@code g s} on the overview: the selected top term's docs, or a search for it. */
     private Optional<Action> overviewJump(Jump to) {
-        Optional<Overview.FieldTerm> top = Objects.requireNonNull(overview).selectedTopTerm();
+        Optional<OverviewModel.FieldTerm> top = Objects.requireNonNull(overview).selectedTopTerm();
         if (top.isEmpty()) {
             return Optional.empty();
         }
@@ -2265,10 +2148,10 @@ public final class App {
 
     /** Enter on the overview: the docs of the selected top term, or else a scan of the selected field. */
     private Optional<Action> overviewEnter() {
-        Optional<Overview.FieldTerm> top = Objects.requireNonNull(overview).selectedTopTerm();
+        Optional<OverviewModel.FieldTerm> top = Objects.requireNonNull(overview).selectedTopTerm();
         if (top.isEmpty()) {
             return overview.selectedField()
-                    .filter(overview::needsScan)
+                    .filter(overview.model()::needsScan)
                     .flatMap(field -> requestScans(List.of(field.name())));
         }
         if (!Objects.requireNonNull(opened).supports(Feature.TERMS)) {
@@ -2638,11 +2521,8 @@ public final class App {
      * there are none.
      */
     private Optional<Action> escapeKey() {
-        if (scan != null) {
-            return cancelScans();
-        }
-        if (storedFieldsScan != null) {
-            return cancelStoredFields();
+        if (overview != null && overview.model().busy()) {
+            return overview.model().cancel().flatMap(App::overviewAction);
         }
         if (export != null) {
             return cancelExport();
@@ -3131,7 +3011,7 @@ public final class App {
     /** What Esc stops, in the order {@link #escapeKey} stops it; none if nothing runs. */
     private Keys stopKeys() {
         String stops = null;
-        if (scan != null || storedFieldsScan != null) {
+        if (overview != null && overview.model().busy()) {
             stops = "cancel scan";
         } else if (export != null) {
             stops = "cancel export";
@@ -3181,7 +3061,7 @@ public final class App {
     /** The overview's keys: those of the selected top term, or else of the selected field. */
     private Keys overviewKeys() {
         Keys.Builder keys = Keys.builder().key(SORT, "s/S", "sort");
-        if (scan != null || storedFieldsScan != null) {
+        if (overview != null && overview.model().busy()) {
             return keys.build();
         }
         if (Objects.requireNonNull(overview).selectedTopTerm().isPresent()) {
@@ -3239,7 +3119,7 @@ public final class App {
         if (opened.indexes().size() > 1) {
             lines.add(labelLine("Indexes", Integer.toString(opened.indexes().size())));
             for (String index : opened.indexes()) {
-                lines.add(Line.from("  " + Overview.relative(opened.path(), index)));
+                lines.add(Line.from("  " + IndexFormat.relative(opened.path(), index)));
             }
         }
         frame.renderWidget(wrapped(lines, " Index ", body), body);

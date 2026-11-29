@@ -1,9 +1,9 @@
-package io.github.mfuerstenau.leia.tui.prompt;
+package io.github.mfuerstenau.leia.client.platform;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.mfuerstenau.leia.tui.prompt.PathCompletion.Candidate;
-import io.github.mfuerstenau.leia.tui.prompt.PathCompletion.Completion;
+import io.github.mfuerstenau.leia.client.platform.PathCompletion.Candidate;
+import io.github.mfuerstenau.leia.client.platform.PathCompletion.Completion;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;

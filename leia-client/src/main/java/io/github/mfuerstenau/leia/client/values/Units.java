@@ -1,11 +1,23 @@
 package io.github.mfuerstenau.leia.client.values;
 
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
-/** Counts and sizes as leia words them, in every frontend alike. */
+/** Counts, sizes and times as leia words them, in every frontend alike. */
 public final class Units {
 
+    private static final DateTimeFormatter UTC_TIME = DateTimeFormatter.ofPattern(
+                    "uuuu-MM-dd HH:mm:ss 'UTC'", Locale.ROOT)
+            .withZone(ZoneOffset.UTC);
+
     private Units() {}
+
+    /** Milliseconds since the epoch as {@code 2001-09-09 01:46:40 UTC}. */
+    public static String utcTime(long millis) {
+        return UTC_TIME.format(Instant.ofEpochMilli(millis));
+    }
 
     /** {@code n} and the noun, in the plural unless {@code n} is 1. */
     public static String count(long n, String noun) {

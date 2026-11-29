@@ -12,13 +12,13 @@ import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.widgets.block.Block;
 import dev.tamboui.widgets.paragraph.Paragraph;
 import io.github.mfuerstenau.leia.client.log.LogBuffer;
+import io.github.mfuerstenau.leia.client.log.LogModel;
 import io.github.mfuerstenau.leia.tui.Osc52;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
 import io.github.mfuerstenau.leia.tui.widgets.Panels;
 import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -33,18 +33,10 @@ import org.jspecify.annotations.Nullable;
  */
 public final class LogWindow {
 
-    /** The levels {@code +} and {@code -} step through, least verbose first. */
-    static final List<Level> LEVELS =
-            List.of(Level.SEVERE, Level.WARNING, Level.INFO, Level.CONFIG, Level.FINE, Level.FINER, Level.FINEST);
-
     /** How far ← and → scroll sideways. */
     private static final int COLUMN_STEP = 20;
 
-    /** What continues a record on the lines below its first. */
-    private static final String INDENT = "    ";
-
     private static final String KEYS = "↑↓←→ scroll   g/G start/end   -/+ level   y copy   Esc close";
-    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm:ss.SSS");
 
     /** What a key did to the window. */
     public sealed interface Event {}
@@ -61,9 +53,8 @@ public final class LogWindow {
     /** A line of the window: a record's first line, or one that continues it. */
     record Row(String text, Style style) {}
 
+    private final LogModel model;
     private final LogBuffer buffer;
-    private final ZoneId zone;
-    private Level filter;
 
     /** The first row shown. */
     private int scroll;
@@ -80,11 +71,9 @@ public final class LogWindow {
     /** What the last copy did, until the next key. */
     private @Nullable String message;
 
-    /** The serial and filter that {@link #shown} and {@link #rowsShown} were built for. */
-    private long cachedSerial = -1;
+    /** The model's lines that {@link #rowsShown} were built from. */
+    private @Nullable List<LogModel.Line> rowsFor;
 
-    private @Nullable Level cachedFilter;
-    private List<LogBuffer.Entry> shown = List.of();
     private List<Row> rowsShown = List.of();
 
     /** The serial of the buffer that the last frame showed. */
@@ -96,22 +85,13 @@ public final class LogWindow {
     }
 
     LogWindow(LogBuffer buffer, Level filter, ZoneId zone) {
+        this.model = new LogModel(buffer, filter, zone);
         this.buffer = buffer;
-        this.zone = zone;
-        this.filter = nearest(filter);
-    }
-
-    /** The first of {@link #LEVELS} that shows {@code level}'s records, or FINEST for one below it. */
-    static Level nearest(Level level) {
-        return LEVELS.stream()
-                .filter(step -> step.intValue() <= level.intValue())
-                .findFirst()
-                .orElse(Level.FINEST);
     }
 
     /** The level shown, which the app keeps for the next window. */
     public Level filter() {
-        return filter;
+        return model.filter();
     }
 
     /** Whether records came since the last frame, so that it is drawn again. */
@@ -139,8 +119,8 @@ public final class LogWindow {
                     case 'k' -> scrollTo(scroll - 1);
                     case 'g' -> scrollTo(0);
                     case 'G' -> scrollTo(Integer.MAX_VALUE);
-                    case '-' -> step(1);
-                    case '+', '=' -> step(-1);
+                    case '-' -> model.step(1);
+                    case '+', '=' -> model.step(-1);
                     case 'y' -> {
                         return copy();
                     }
@@ -163,20 +143,13 @@ public final class LogWindow {
         return Math.max(rows().size() - rows, 0);
     }
 
-    /** One level more verbose for {@code by} 1, one less for -1, and the log follows. */
-    private void step(int by) {
-        int at = LEVELS.indexOf(filter);
-        filter = LEVELS.get(Math.clamp((long) at + by, 0, LEVELS.size() - 1));
-        buffer.logFrom(filter);
-    }
-
     private Event copy() {
         List<LogBuffer.Entry> entries = entries();
         if (entries.isEmpty()) {
             message = "Nothing to copy.";
             return new Nothing();
         }
-        String text = copyText(entries);
+        String text = model.copyText(entries);
         int length = TextFormat.utf8Length(text);
         String caveat = length > Osc52.LARGE_COPY ? "; terminals may drop copies this large" : "";
         message = "Copied " + TextFormat.count(entries.size(), "record") + ", " + TextFormat.size(length) + " (OSC 52)"
@@ -184,66 +157,23 @@ public final class LogWindow {
         return new Copy(text);
     }
 
-    /** {@code entries} as {@code leia.log}'s default format writes them, with the loggers' full names. */
-    String copyText(List<LogBuffer.Entry> entries) {
-        StringBuilder text = new StringBuilder();
-        for (LogBuffer.Entry entry : entries) {
-            text.append(head(entry, entry.logger())).append(entry.message()).append('\n');
-            String trace = entry.trace();
-            if (trace != null) {
-                text.append(trace);
-                if (!trace.endsWith("\n")) {
-                    text.append('\n');
-                }
-            }
-        }
-        return text.toString();
-    }
-
-    /** The time, the level and the logger, as the default format writes them before the message. */
-    private String head(LogBuffer.Entry entry, String logger) {
-        return TIME.format(entry.instant().atZone(zone)) + " "
-                + String.format("%-7s", entry.level().getLocalizedName()) + " [" + logger + "] ";
-    }
-
     /** The records at or above the filter, oldest first. */
     List<LogBuffer.Entry> entries() {
-        refresh();
-        return shown;
+        return model.entries();
     }
 
     /** The rows of the records at or above the filter. */
+    // The model builds a new list whenever its lines change, so the same list means the same lines.
+    @SuppressWarnings("ReferenceEquality")
     List<Row> rows() {
-        refresh();
+        List<LogModel.Line> lines = model.lines();
+        if (lines != rowsFor) {
+            rowsFor = lines;
+            rowsShown = lines.stream()
+                    .map(line -> new Row(line.text(), style(line.level())))
+                    .toList();
+        }
         return rowsShown;
-    }
-
-    private void refresh() {
-        long serial = buffer.serial();
-        if (serial == cachedSerial && filter.equals(cachedFilter)) {
-            return;
-        }
-        cachedSerial = serial;
-        cachedFilter = filter;
-        shown = buffer.entries().stream()
-                .filter(entry -> entry.level().intValue() >= filter.intValue())
-                .toList();
-        List<Row> built = new ArrayList<>();
-        for (LogBuffer.Entry entry : shown) {
-            Style style = style(entry.level());
-            String logger = entry.logger().substring(entry.logger().lastIndexOf('.') + 1);
-            List<String> lines = new ArrayList<>(entry.message().lines().toList());
-            String trace = entry.trace();
-            if (trace != null) {
-                lines.addAll(trace.lines().toList());
-            }
-            String head = head(entry, logger);
-            for (int i = 0; i < Math.max(lines.size(), 1); i++) {
-                String line = i < lines.size() ? lines.get(i).replace("\t", INDENT) : "";
-                built.add(new Row(i == 0 ? head + line : INDENT + line, style));
-            }
-        }
-        rowsShown = List.copyOf(built);
     }
 
     /** SEVERE in red, WARNING in yellow, and FINE and below dim. */
@@ -260,7 +190,7 @@ public final class LogWindow {
     /** The window's title, for the rows that the last frame showed. */
     String title() {
         List<Row> all = rows();
-        StringBuilder title = new StringBuilder(" Log: " + filter.getName() + " and above");
+        StringBuilder title = new StringBuilder(" Log: " + model.filter().getName() + " and above");
         if (all.isEmpty()) {
             title.append(", no records");
         } else {
@@ -276,7 +206,7 @@ public final class LogWindow {
             title.append(" (").append(TextFormat.count(dropped, "older record")).append(" dropped)");
         }
         Level logged = buffer.logged();
-        if (logged.intValue() != filter.intValue()) {
+        if (logged.intValue() != model.filter().intValue()) {
             title.append(", logging at ").append(logged.getName());
         }
         return title.append(' ').toString();
@@ -319,7 +249,7 @@ public final class LogWindow {
         List<Line> lines = new ArrayList<>();
         if (all.isEmpty()) {
             lines.add(Line.from(Span.styled(
-                    "No records at " + filter.getName() + " and above yet",
+                    "No records at " + model.filter().getName() + " and above yet",
                     Palette.current().muted())));
         }
         for (Row row : all.subList(scroll, Math.min(scroll + rows, all.size()))) {

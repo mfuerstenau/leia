@@ -1,4 +1,4 @@
-package io.github.mfuerstenau.leia.tui.prompt;
+package io.github.mfuerstenau.leia.client.platform;
 
 import java.io.File;
 import java.io.IOException;

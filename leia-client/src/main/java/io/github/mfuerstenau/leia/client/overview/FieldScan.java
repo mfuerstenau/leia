@@ -1,6 +1,5 @@
-package io.github.mfuerstenau.leia.tui.overview;
+package io.github.mfuerstenau.leia.client.overview;
 
-import dev.tamboui.widgets.table.TableState;
 import io.github.mfuerstenau.leia.protocol.terms.FieldTerms;
 
 /** Where a field's term scan is. */
@@ -13,20 +12,11 @@ public sealed interface FieldScan {
 
     /**
      * @param topN the number of top terms the scan asked for
-     * @param table the selection in the top terms
+     * @param selected the selected row of the top terms
      */
-    record Done(FieldTerms terms, int topN, TableState table) implements FieldScan {}
+    record Done(FieldTerms terms, int topN, int selected) implements FieldScan {}
 
     record Failed(String error) implements FieldScan {}
-
-    /** A finished scan, with the first top term selected if there is one. */
-    static Done done(FieldTerms terms, int topN) {
-        TableState table = new TableState();
-        if (!terms.topTerms().isEmpty()) {
-            table.select(0);
-        }
-        return new Done(terms, topN, table);
-    }
 
     /**
      * Whether a scan that asked for {@code asked} top terms has the top {@code topN}: it asked for as

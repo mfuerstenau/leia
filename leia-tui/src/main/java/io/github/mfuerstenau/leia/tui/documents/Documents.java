@@ -43,6 +43,7 @@ import io.github.mfuerstenau.leia.client.documents.NumberFormat;
 import io.github.mfuerstenau.leia.client.documents.Reconstruction;
 import io.github.mfuerstenau.leia.client.terms.TermsModel.TermHit;
 import io.github.mfuerstenau.leia.client.values.FieldFlags;
+import io.github.mfuerstenau.leia.client.values.IndexFormat;
 import io.github.mfuerstenau.leia.client.values.PointFormat;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.document.DocValues;
@@ -67,7 +68,6 @@ import io.github.mfuerstenau.leia.protocol.search.GetHighlightResult;
 import io.github.mfuerstenau.leia.protocol.search.HighlightOptions;
 import io.github.mfuerstenau.leia.protocol.search.MatchSpan;
 import io.github.mfuerstenau.leia.protocol.search.ValueHighlight;
-import io.github.mfuerstenau.leia.tui.overview.Overview;
 import io.github.mfuerstenau.leia.tui.points.PointFormats;
 import io.github.mfuerstenau.leia.tui.prompt.LineInput;
 import io.github.mfuerstenau.leia.tui.search.Search;
@@ -660,7 +660,7 @@ public final class Documents {
         }
         NumberFormat numbers = model.numbers();
         field.docValues().ifPresent(docValues -> {
-            String kind = Overview.docValues(docValues.type());
+            String kind = IndexFormat.docValues(docValues.type());
             for (long number : docValues.numbers()) {
                 values.add(Viewer.Value.docValueNumber(kind, number, numbers.format(number)));
             }
@@ -1516,7 +1516,7 @@ public final class Documents {
         List<Line> lines = new ArrayList<>();
         List<String> indexed = new ArrayList<>();
         indexed.add(
-                index.indexOptions() == IndexOptions.NONE ? "not indexed" : Overview.postings(index.indexOptions()));
+                index.indexOptions() == IndexOptions.NONE ? "not indexed" : IndexFormat.postings(index.indexOptions()));
         if (index.hasPayloads()) {
             indexed.add("payloads");
         }
@@ -1529,7 +1529,7 @@ public final class Documents {
             other.add("term vectors");
         }
         if (index.docValuesType() != DocValuesType.NONE) {
-            other.add(Overview.docValues(index.docValuesType()) + " doc values");
+            other.add(IndexFormat.docValues(index.docValuesType()) + " doc values");
         }
         if (index.pointDimensionCount() > 0) {
             other.add("points " + index.pointDimensionCount() + "×" + index.pointNumBytes() + "B");
@@ -1537,10 +1537,10 @@ public final class Documents {
         if (index.vectorDimension() > 0) {
             other.add("vectors " + index.vectorDimension() + "d"
                     + index.vectorEncoding()
-                            .map(e -> " " + Overview.vectorEncoding(e))
+                            .map(e -> " " + IndexFormat.vectorEncoding(e))
                             .orElse("")
                     + index.vectorSimilarity()
-                            .map(s -> " " + Overview.vectorSimilarity(s))
+                            .map(s -> " " + IndexFormat.vectorSimilarity(s))
                             .orElse(""));
         }
         if (!other.isEmpty()) {
@@ -1605,7 +1605,7 @@ public final class Documents {
         }
         List<Line> lines = new ArrayList<>();
         DocValues values = docValues.get();
-        String heading = Overview.docValues(values.type());
+        String heading = IndexFormat.docValues(values.type());
         if (!values.numbers().isEmpty()) {
             heading += AS + numbers.label() + " (n)";
         }
@@ -1631,7 +1631,7 @@ public final class Documents {
         KnnVector vector = knnVector.get();
         lines.add(labelled(
                 "Vector",
-                vector.dimension() + "d " + Overview.vectorEncoding(vector.encoding()) + ", length "
+                vector.dimension() + "d " + IndexFormat.vectorEncoding(vector.encoding()) + ", length "
                         + String.format(Locale.ROOT, "%.6g", vectorLength(vector))
                         + ", N finds the nearest, T its graph node"));
         lines.addAll(vectorLines(vector));

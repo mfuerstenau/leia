@@ -5,6 +5,7 @@ import static io.github.mfuerstenau.leia.tui.TestScreens.key;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.tamboui.tui.event.KeyCode;
+import io.github.mfuerstenau.leia.client.convert.ConvertModel;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertChange;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPhase;
@@ -60,8 +61,8 @@ class ConvertWindowTest {
 
     @Test
     void theDefaultFolderIsBesideTheIndexNamedAfterTheRuntime() {
-        assertThat(ConvertWindow.defaultFolder("/data/index", "lucene10")).isEqualTo("/data/index-lucene10");
-        assertThat(ConvertWindow.defaultFolder("/data/index/", "lucene9")).isEqualTo("/data/index-lucene9");
+        assertThat(ConvertModel.defaultFolder("/data/index", "lucene10")).isEqualTo("/data/index-lucene10");
+        assertThat(ConvertModel.defaultFolder("/data/index/", "lucene9")).isEqualTo("/data/index-lucene9");
     }
 
     @Test

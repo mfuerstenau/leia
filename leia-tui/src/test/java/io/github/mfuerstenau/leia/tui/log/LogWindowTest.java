@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.tamboui.style.Style;
 import dev.tamboui.tui.event.KeyCode;
 import io.github.mfuerstenau.leia.client.log.LogBuffer;
+import io.github.mfuerstenau.leia.client.log.LogModel;
 import io.github.mfuerstenau.leia.tui.TestScreens;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -79,9 +80,9 @@ class LogWindowTest {
 
     @Test
     void aLevelBetweenTheStepsShowsAsTheNextVerboseStep() {
-        assertThat(LogWindow.nearest(Level.ALL)).isEqualTo(Level.FINEST);
-        assertThat(LogWindow.nearest(Level.OFF)).isEqualTo(Level.SEVERE);
-        assertThat(LogWindow.nearest(Level.parse("850"))).isEqualTo(Level.INFO);
+        assertThat(LogModel.nearest(Level.ALL)).isEqualTo(Level.FINEST);
+        assertThat(LogModel.nearest(Level.OFF)).isEqualTo(Level.SEVERE);
+        assertThat(LogModel.nearest(Level.parse("850"))).isEqualTo(Level.INFO);
     }
 
     @Test

@@ -7,7 +7,6 @@ import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertChange;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
-import io.github.mfuerstenau.leia.protocol.convert.ConvertPhase;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPlan;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertResult;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertSegments;
@@ -102,9 +101,7 @@ public final class ConsoleConvert {
             Runtime.getRuntime().addShutdownHook(cancel);
             try {
                 ConvertResult result = follow(backend, jobId, out);
-                out.println("Wrote " + count(result.documents(), "document") + " in "
-                        + count(result.segments(), "segment") + " with Lucene " + result.luceneVersion() + " to "
-                        + result.path());
+                out.println(ConvertText.written(result));
                 return 0;
             } finally {
                 removeHook(cancel);
@@ -123,14 +120,10 @@ public final class ConsoleConvert {
         ConvertTarget target = plan.target();
         out.println("Copy of " + request.index() + " with Lucene " + target.luceneVersion() + " (" + target.runtime()
                 + ") to " + request.target());
-        out.println("  " + count(plan.documents(), "document") + " in " + count(plan.segments(), "segment")
-                + (plan.deletedDocuments() > 0 ? "; " + count(plan.deletedDocuments(), "deleted one") + " dropped" : "")
-                + "; norms "
-                + (Objects.requireNonNullElse(request.norms(), plan.norms()) == ConvertNorms.COPY
-                        ? "copied"
-                        : "computed anew"));
+        out.println("  " + ConvertText.planSummary(plan) + "; norms "
+                + ConvertText.norms(Objects.requireNonNullElse(request.norms(), plan.norms())));
         for (ConvertChange change : plan.changes()) {
-            out.println("  change: " + change.field() + ": " + change.change());
+            out.println("  change: " + ConvertText.change(change));
         }
         for (String warning : plan.warnings()) {
             out.println("  warning: " + warning);
@@ -143,10 +136,9 @@ public final class ConsoleConvert {
         String shown = "";
         while (true) {
             GetConvertResult polled = call(backend.call(Methods.GET_CONVERT, new JobParams(jobId)));
-            Optional<ConvertPhase> phase = polled.phase();
+            Optional<String> phase = ConvertText.segmentPhase(polled);
             if (phase.isPresent()) {
-                String now = "  segment " + (polled.segment() + 1) + " of " + polled.segments() + ": "
-                        + phase.get().name().toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
+                String now = "  " + phase.get();
                 if (!now.equals(shown)) {
                     out.println(now);
                     shown = now;
@@ -190,9 +182,5 @@ public final class ConsoleConvert {
         } catch (TimeoutException e) {
             throw new RpcException(ErrorCode.INTERNAL_ERROR, "The backend didn't answer in time", e);
         }
-    }
-
-    private static String count(long n, String noun) {
-        return n + " " + noun + (n == 1 ? "" : "s");
     }
 }

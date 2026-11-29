@@ -7,9 +7,6 @@ import io.github.mfuerstenau.leia.client.values.Texts;
 import io.github.mfuerstenau.leia.client.values.Units;
 import io.github.mfuerstenau.leia.protocol.search.MatchSpan;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
-import java.time.Instant;
-import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
@@ -161,13 +158,9 @@ public final class TextFormat {
         return text;
     }
 
-    private static final DateTimeFormatter UTC_TIME = DateTimeFormatter.ofPattern(
-                    "uuuu-MM-dd HH:mm:ss 'UTC'", Locale.ROOT)
-            .withZone(ZoneOffset.UTC);
-
     /** Milliseconds since the epoch as {@code 2001-09-09 01:46:40 UTC}. */
     public static String utcTime(long millis) {
-        return UTC_TIME.format(Instant.ofEpochMilli(millis));
+        return Units.utcTime(millis);
     }
 
     /**

@@ -1,4 +1,4 @@
-package io.github.mfuerstenau.leia.tui.overview;
+package io.github.mfuerstenau.leia.client.overview;
 
 import io.github.mfuerstenau.leia.protocol.document.StoredFields;
 

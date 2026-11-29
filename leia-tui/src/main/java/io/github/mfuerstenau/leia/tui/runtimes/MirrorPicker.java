@@ -13,6 +13,7 @@ import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.widgets.block.Block;
 import dev.tamboui.widgets.paragraph.Paragraph;
 import io.github.mfuerstenau.leia.client.runtimes.Mirror;
+import io.github.mfuerstenau.leia.client.runtimes.MirrorChooser;
 import io.github.mfuerstenau.leia.client.runtimes.Mirrors;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeInstall;
 import io.github.mfuerstenau.leia.tui.prompt.LineInput;
@@ -75,11 +76,7 @@ final class MirrorPicker {
 
     /** A picker with the cursor on the first mirror that hasn't failed. */
     static MirrorPicker afterFailures(List<Mirror> mirrors, Map<URI, String> failed) {
-        int first = 0;
-        while (first < mirrors.size() && failed.containsKey(mirrors.get(first).uri())) {
-            first++;
-        }
-        return new MirrorPicker(mirrors, failed, first < mirrors.size() ? first : 0);
+        return new MirrorPicker(mirrors, failed, Math.max(MirrorChooser.firstUntried(mirrors, failed.keySet()), 0));
     }
 
     /** Whether a URL is typed now. */

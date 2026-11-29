@@ -34,6 +34,7 @@ import io.github.mfuerstenau.leia.client.search.SearchModel.Mark;
 import io.github.mfuerstenau.leia.client.search.SearchModel.Mode;
 import io.github.mfuerstenau.leia.client.search.SearchModel.Request;
 import io.github.mfuerstenau.leia.client.search.StoredScan;
+import io.github.mfuerstenau.leia.client.values.IndexFormat;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.document.StoredValue;
 import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
@@ -57,7 +58,6 @@ import io.github.mfuerstenau.leia.protocol.search.QueryOperator;
 import io.github.mfuerstenau.leia.protocol.search.SortValue;
 import io.github.mfuerstenau.leia.protocol.search.StartSearchParams;
 import io.github.mfuerstenau.leia.protocol.search.TotalHitsRelation;
-import io.github.mfuerstenau.leia.tui.overview.Overview;
 import io.github.mfuerstenau.leia.tui.prompt.LineInput;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
@@ -984,10 +984,10 @@ public final class Search {
     private static String vectorText(IndexField field) {
         return TextFormat.escapeControl(field.name()) + " (" + field.vectorDimension() + "d"
                 + field.vectorEncoding()
-                        .map(e -> " " + Overview.vectorEncoding(e))
+                        .map(e -> " " + IndexFormat.vectorEncoding(e))
                         .orElse("")
                 + field.vectorSimilarity()
-                        .map(s -> ", " + Overview.vectorSimilarity(s))
+                        .map(s -> ", " + IndexFormat.vectorSimilarity(s))
                         .orElse("") + ")";
     }
 
