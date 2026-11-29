@@ -133,7 +133,10 @@ class ConvertWindowTest {
 
         assertThat(window.busy()).isFalse();
         assertThat(screen(window))
-                .contains("Wrote 10 documents in 2 segments with Lucene 10.6.0 to /data/index-lucene10");
+                .contains(
+                        "Wrote 10 documents in 2 segments with Lucene 10.6.0 to /data/index-lucene10",
+                        "Enter open the copy   Esc close");
+        assertThat(window.handleKey(key(KeyCode.ENTER))).isEqualTo(new ConvertWindow.Open("/data/index-lucene10"));
         assertThat(window.handleKey(key(KeyCode.ESCAPE))).isEqualTo(new ConvertWindow.Close());
     }
 

@@ -2502,6 +2502,12 @@ public final class App {
                 convertWindow = null;
                 yield Optional.empty();
             }
+            case ConvertWindow.Open open -> {
+                // As o would: the open prompt shows the copy being opened, and its error if it fails.
+                convertWindow = null;
+                opening(open.path(), OpenMode.READER);
+                yield Optional.of(new Action.Open(open.path(), directory, OpenMode.READER));
+            }
             case ConvertWindow.Nothing _ -> Optional.empty();
         };
     }

@@ -293,7 +293,7 @@ claude mcp add leia -- /path/to/leia --mcp --mcp-pin /path/to/index
 | `c` | close the open index |
 | `R` | reopen the index, if another process committed to it since |
 | `X` | list the loaded jars and add more; `Tab` completes directories and jars |
-| `W` | on the overview: write a copy of the index in a newer Lucene; `Ctrl+T` the runtime, `Ctrl+S` the segments, `Ctrl+N` the norms |
+| `W` | on the overview: write a copy of the index in a newer Lucene; `Ctrl+T` the runtime, `Ctrl+S` the segments, `Ctrl+N` the norms; once written, `Enter` opens the copy |
 | `D` | on the start screen: download the runtimes |
 | `T` | on the start screen: the next theme, remembered |
 | `L` | show the log; `-`/`+` change its level, `y` copies it |

@@ -29,6 +29,12 @@ import io.github.mfuerstenau.leia.protocol.commits.Commit;
 import io.github.mfuerstenau.leia.protocol.commits.GetCommitResult;
 import io.github.mfuerstenau.leia.protocol.commits.GetCommitsResult;
 import io.github.mfuerstenau.leia.protocol.commits.Segment;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertPlan;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertResult;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertTarget;
+import io.github.mfuerstenau.leia.protocol.convert.GetConvertResult;
+import io.github.mfuerstenau.leia.protocol.convert.PlanConvertResult;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.document.DocValues;
 import io.github.mfuerstenau.leia.protocol.document.DocumentField;
@@ -1027,6 +1033,27 @@ class AppTest {
         assertThat(app.handleKey(key(KeyCode.ESCAPE))).isEmpty();
         assertThat(render(app)).doesNotContain("Open index");
         assertThat(app.hasIndex()).isTrue();
+    }
+
+    @Test
+    void opensTheCopyOnceItIsWritten() {
+        App app = appWithFields();
+        ConvertTarget lucene10 = new ConvertTarget("lucene10", "10.6.0", 10);
+        ConvertPlan plan = new ConvertPlan(lucene10, 1, 0, 0, ConvertNorms.COPY, List.of(), List.of(), List.of());
+        assertThat(app.handleKey(key('W'))).hasValue(new Action.PlanConvert(null));
+        app.convertPlanned(new PlanConvertResult(List.of(lucene10), Optional.of(plan)));
+        assertThat(app.handleKey(key(KeyCode.ENTER)))
+                .hasValueSatisfying(action -> assertThat(action).isInstanceOf(Action.StartConvert.class));
+        app.convertStarted(7);
+        app.convertProgress(new GetConvertResult(
+                0,
+                1,
+                Optional.empty(),
+                0,
+                Optional.of(new ConvertResult("/data/idx-lucene10", "10.6.0", 1, 0, List.of()))));
+
+        assertThat(app.handleKey(key(KeyCode.ENTER))).isEqualTo(open("/data/idx-lucene10"));
+        assertThat(render(app)).contains("│/data/idx-lucene10", "Opening…").doesNotContain("Wrote");
     }
 
     @Test

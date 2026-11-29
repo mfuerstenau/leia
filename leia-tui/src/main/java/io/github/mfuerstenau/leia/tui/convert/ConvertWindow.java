@@ -73,6 +73,9 @@ public final class ConvertWindow {
     /** Stop the running copy's job, which removes what it wrote. */
     public record Cancel(long jobId) implements Event {}
 
+    /** Open the copy, written to {@code path}, in place of the index. */
+    public record Open(String path) implements Event {}
+
     private enum State {
         /** Waiting for the runtimes that can write a copy. */
         LOADING,
@@ -201,8 +204,15 @@ public final class ConvertWindow {
 
     public Event handleKey(KeyEvent key) {
         return switch (state) {
-            case LOADING, CANCELLED, DONE ->
+            case LOADING, CANCELLED ->
                 key.code() == KeyCode.ENTER || key.code() == KeyCode.ESCAPE ? new Close() : new Nothing();
+            case DONE -> {
+                if (key.code() == KeyCode.ENTER) {
+                    ConvertResult done = result;
+                    yield done == null ? new Close() : new Open(done.path());
+                }
+                yield key.code() == KeyCode.ESCAPE ? new Close() : new Nothing();
+            }
             case STARTING -> new Nothing();
             case RUNNING -> {
                 if (key.code() == KeyCode.ESCAPE && jobId != null) {
@@ -424,7 +434,7 @@ public final class ConvertWindow {
                             palette.success()));
                 }
                 lines.add(Line.empty());
-                lines.add(hint("Esc close"));
+                lines.add(hint(done != null ? "Enter open the copy   Esc close" : "Esc close"));
             }
             case FAILED -> {
                 lines.add(Line.styled(error == null ? "The copy failed." : error, palette.error()));
