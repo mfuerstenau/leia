@@ -6,11 +6,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.commits.GetCommitParams;
 import io.github.mfuerstenau.leia.protocol.commits.GetCommitsParams;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertResult;
+import io.github.mfuerstenau.leia.protocol.convert.GetConvertResult;
+import io.github.mfuerstenau.leia.protocol.convert.StartConvertParams;
+import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsParams;
 import io.github.mfuerstenau.leia.protocol.index.OpenIndexParams;
 import io.github.mfuerstenau.leia.protocol.index.OpenIndexResult;
+import java.nio.file.Path;
 import java.util.OptionalInt;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * A fake server on Lucene 10.2 (ADR 0090), read with leia's Lucene 10 adapter and leia-core, in a
@@ -49,6 +55,32 @@ class Server10BackendTest {
                                     new OpenIndexParams(testIndex("lucene8").toString()))
                             .luceneRuntime())
                     .startsWith("9.12");
+        }
+    }
+
+    @Test
+    void writesAnIndexOfTheServersOwnFormatAsAPlainLuceneIndex(@TempDir Path temp) throws Exception {
+        try (RealBackend backend = ServerBackends.readsWithTheServer("10", "10.2.2")) {
+            // Its postings format is the server's: only the server's Lucene reads it (ADR 0090).
+            backend.call(Methods.OPEN_INDEX, new OpenIndexParams(ServerBackends.index("10")));
+            int documents = backend.call(Methods.GET_INDEX_STATS, new GetIndexStatsParams())
+                    .numDocs();
+            Path out = temp.resolve("plain");
+
+            ConvertResult result = backend.job(
+                    Methods.START_CONVERT,
+                    new StartConvertParams(out.toString(), "lucene10"),
+                    Methods.GET_CONVERT,
+                    GetConvertResult::result);
+
+            assertThat(result.documents()).isEqualTo(documents);
+            // leia's own Lucene 10 reads the copy, in its own default formats.
+            OpenIndexResult copy = backend.call(Methods.OPEN_INDEX, new OpenIndexParams(out.toString()));
+            assertThat(copy.luceneRuntime()).isNotEqualTo("10.2.2");
+            assertThat(copy.server()).isEmpty();
+            assertThat(backend.call(Methods.GET_INDEX_STATS, new GetIndexStatsParams())
+                            .numDocs())
+                    .isEqualTo(documents);
         }
     }
 }

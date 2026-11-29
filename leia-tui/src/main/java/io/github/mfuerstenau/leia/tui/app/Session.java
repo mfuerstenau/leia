@@ -18,6 +18,7 @@ import io.github.mfuerstenau.leia.protocol.check.GetCheckTargetsParams;
 import io.github.mfuerstenau.leia.protocol.check.StartCheckIndexParams;
 import io.github.mfuerstenau.leia.protocol.commits.GetCommitParams;
 import io.github.mfuerstenau.leia.protocol.commits.GetCommitsParams;
+import io.github.mfuerstenau.leia.protocol.convert.PlanConvertParams;
 import io.github.mfuerstenau.leia.protocol.document.GetDocumentParams;
 import io.github.mfuerstenau.leia.protocol.document.GetDocumentResult;
 import io.github.mfuerstenau.leia.protocol.document.GetStoredValueParams;
@@ -461,6 +462,19 @@ public final class Session {
                         runner,
                         app -> jobId -> app.exportStarted(start.exportId(), jobId),
                         app -> message -> app.exportFailed(start.exportId(), message));
+            case Action.PlanConvert plan ->
+                complete(
+                        backend.call(Methods.PLAN_CONVERT, new PlanConvertParams(Optional.ofNullable(plan.runtime()))),
+                        runner,
+                        result -> app -> app.convertPlanned(result),
+                        message -> changing(app -> app.convertFailed(message)));
+            case Action.StartConvert start ->
+                startJob(
+                        backend.call(Methods.START_CONVERT, start.params()),
+                        runner,
+                        app -> app::convertStarted,
+                        app -> app::convertFailed);
+            case Action.CancelConvert cancel -> cancelJobs(List.of(cancel.jobId()), runner);
             case Action.StartReconstruct start -> {
                 cancelJobs(start.cancel(), runner);
                 complete(
@@ -914,6 +928,13 @@ public final class Session {
                             runner,
                             result -> changing(app -> app.checkProgress(checking.checkId(), result)),
                             message -> changing(app -> app.checkFailed(checking.checkId(), message)));
+                case Poll.Convert converting ->
+                    fetch(
+                            poll,
+                            backend.call(Methods.GET_CONVERT, new JobParams(converting.jobId())),
+                            runner,
+                            result -> changing(app -> app.convertProgress(result)),
+                            message -> changing(app -> app.convertFailed(message)));
                 case Poll.ExportTerms exporting ->
                     fetch(
                             poll,

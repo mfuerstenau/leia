@@ -17,6 +17,7 @@ import io.github.mfuerstenau.leia.protocol.terms.StartExportTermsParams;
 import io.github.mfuerstenau.leia.protocol.terms.TermDelimiter;
 import io.github.mfuerstenau.leia.protocol.terms.TermExportFormat;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
+import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
 import io.github.mfuerstenau.leia.tui.widgets.Panels;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
@@ -322,7 +323,8 @@ public final class ExportPrompt {
         if (!errorLines.isEmpty()) {
             frame.renderWidget(Paragraph.from(Text.from(errorLines)), parts.get(1));
         }
-        String hint = busy ? "Exporting…" : keys;
+        String hint =
+                busy ? "Exporting…" : KeyLegend.withClear(keys, parts.get(2).width());
         frame.renderWidget(
                 Paragraph.from(Line.from(Span.styled(hint, Palette.current().muted()))), parts.get(2));
     }

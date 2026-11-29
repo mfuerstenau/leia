@@ -28,6 +28,8 @@ dependencies {
     compileOnly(libs.jspecify)
     testImplementation(project(":leia-lucene10"))
     testImplementation(project(":leia-core"))
+    // SourceComparison, which compares an index with its copy through the runtime interface (ADR 0134).
+    testImplementation(testFixtures(project(":leia-runtime")))
 }
 
 tasks.test {

@@ -58,6 +58,14 @@ class PathPromptTest {
     }
 
     @Test
+    void theHintNamesTheClearKeyWhenThePopupIsWideEnough() {
+        PathPrompt prompt = prompt("/data");
+
+        assertThat(render(prompt, 80, 12)).contains("Esc cancel   Ctrl+U clear");
+        assertThat(render(prompt, 40, 12)).contains("Enter open").doesNotContain("Ctrl+U");
+    }
+
+    @Test
     void controlKeysDeleteByComponentAndLine() {
         PathPrompt prompt = prompt("/data/indexes/products/");
 
@@ -72,7 +80,7 @@ class PathPromptTest {
         prompt = prompt("/data/index");
         prompt.handleKey(key(KeyCode.LEFT));
         prompt.handleKey(ctrl('u'));
-        assertThat(prompt.input()).isEqualTo("x");
+        assertThat(prompt.input()).isEmpty();
     }
 
     @Test

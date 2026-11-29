@@ -1,0 +1,206 @@
+package io.github.mfuerstenau.leia.server.convert;
+
+import io.github.mfuerstenau.leia.protocol.ErrorCode;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertChange;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertPlan;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertTarget;
+import io.github.mfuerstenau.leia.runtime.Copy;
+import io.github.mfuerstenau.leia.runtime.LuceneRuntime;
+import io.github.mfuerstenau.leia.runtime.RuntimeIndex;
+import io.github.mfuerstenau.leia.runtime.SegmentSource;
+import io.github.mfuerstenau.leia.runtime.Writer;
+import io.github.mfuerstenau.leia.server.RpcException;
+import io.github.mfuerstenau.leia.server.runtime.OpenRuntime;
+import io.github.mfuerstenau.leia.server.runtime.RuntimeFolders;
+import io.github.mfuerstenau.leia.server.runtime.Runtimes;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * What the converter's handlers share (ADR 0134): the open index as source segments, the runtimes
+ * that can write a copy of it, and the plan of one.
+ */
+final class Conversion {
+
+    private Conversion() {}
+
+    /**
+     * The open index, read for a copy.
+     *
+     * @param newestMajor the major version of its newest segment, which a target must reach
+     * @param createdMajor the major version that created it, which says how its norms are encoded
+     * @param documents the documents a copy has: the live ones, soft-deleted ones included
+     */
+    record Source(
+            OpenRuntime open,
+            List<SegmentSource> segments,
+            int newestMajor,
+            int createdMajor,
+            int documents,
+            int deletedDocuments,
+            Map<String, String> userData) {}
+
+    /** A runtime that can write, and its folder in {@code runtimes/}. */
+    record Target(String folder, LuceneRuntime runtime, Writer writer) {
+
+        ConvertTarget describe() {
+            return new ConvertTarget(folder, writer.luceneVersion(), writer.major());
+        }
+    }
+
+    /**
+     * The open index as source segments.
+     *
+     * @throws RpcException {@code NOT_SUPPORTED} if its runtime can't read segments for a copy, or the
+     *     open path has several indexes
+     */
+    static Source source(OpenRuntime open) throws RpcException {
+        RuntimeIndex index = open.index();
+        Copy copy = index.copy().orElseThrow(open::notSupported);
+        if (index.directories().size() > 1) {
+            throw new RpcException(
+                    ErrorCode.NOT_SUPPORTED,
+                    "Not supported for a path with several indexes: open one index folder to convert it");
+        }
+        try {
+            RuntimeIndex.Stats stats = index.stats();
+            RuntimeIndex.IndexStats commit = stats.indexes().getFirst();
+            List<SegmentSource> segments = new ArrayList<>();
+            for (int i = 0; i < copy.segments(); i++) {
+                segments.add(copy.segment(i));
+            }
+            int newest = commit.segmentVersions().stream()
+                    .mapToInt(Conversion::major)
+                    .max()
+                    .orElse(commit.createdMajor());
+            return new Source(
+                    open,
+                    List.copyOf(segments),
+                    newest,
+                    commit.createdMajor(),
+                    stats.numDocs(),
+                    stats.maxDoc() - stats.numDocs(),
+                    commit.userData());
+        } catch (IOException e) {
+            throw new RpcException(ErrorCode.INDEX_NOT_READABLE, "Cannot read the index: " + e.getMessage(), e);
+        } catch (LinkageError e) {
+            throw notSupported(open, e);
+        }
+    }
+
+    /** The major of a version such as {@code 3.6.2} or {@code 2.x}; 0 if it isn't one. */
+    private static int major(String version) {
+        try {
+            return Integer.parseInt(version.substring(0, Math.max(version.indexOf('.'), 0)));
+        } catch (NumberFormatException _) {
+            return 0;
+        }
+    }
+
+    /** A class of a server's Lucene that lacks what a copy needs (ADR 0090). */
+    static RpcException notSupported(OpenRuntime open, LinkageError e) {
+        return new RpcException(
+                ErrorCode.NOT_SUPPORTED,
+                "Not supported with Lucene " + open.runtime().luceneVersion() + ": " + e,
+                e);
+    }
+
+    /** The runtimes that can write a copy of {@code source}, newest first. */
+    static List<Target> targets(Runtimes runtimes, Source source) {
+        return writers(runtimes).stream()
+                .filter(target -> target.writer().major() >= source.newestMajor())
+                .toList();
+    }
+
+    /** Every loaded runtime of leia's own that can write, newest first; no server's. */
+    private static List<Target> writers(Runtimes runtimes) {
+        List<Target> targets = new ArrayList<>();
+        for (RuntimeFolders.Known known : RuntimeFolders.KNOWN) {
+            Optional<LuceneRuntime> runtime =
+                    runtimes.leiasForMajor(known.indexMajors().getFirst());
+            if (runtime.isPresent()) {
+                runtime.get()
+                        .writer()
+                        .ifPresent(writer -> targets.add(new Target(known.folder(), runtime.get(), writer)));
+            }
+        }
+        return List.copyOf(targets);
+    }
+
+    /**
+     * The runtime of folder {@code folder}, which must be one of {@link #targets}.
+     *
+     * @throws RpcException {@code MISSING_RUNTIME} if it isn't loaded or can't write, {@code
+     *     INVALID_PARAMS} if its Lucene is older than the newest segment
+     */
+    static Target target(Runtimes runtimes, Source source, String folder) throws RpcException {
+        Target target = writers(runtimes).stream()
+                .filter(candidate -> candidate.folder().equals(folder))
+                .findFirst()
+                .orElseThrow(() -> new RpcException(
+                        ErrorCode.MISSING_RUNTIME,
+                        "No runtime " + folder + " that writes is loaded: the copy needs one of "
+                                + writers(runtimes).stream().map(Target::folder).toList()));
+        if (target.writer().major() < source.newestMajor()) {
+            throw new RpcException(
+                    ErrorCode.INVALID_PARAMS,
+                    "Invalid params: Lucene " + target.writer().luceneVersion()
+                            + " is older than the index's newest segment, of Lucene " + source.newestMajor()
+                            + ".x");
+        }
+        return target;
+    }
+
+    /** The norms by default: recomputed for an index created before Lucene 7, copied to Lucene 7 or later. */
+    static Writer.Norms defaultNorms(Source source, Target target) {
+        return source.createdMajor() < 7 && target.writer().major() >= 7 ? Writer.Norms.RECOMPUTE : Writer.Norms.COPY;
+    }
+
+    /** The plan of a copy of {@code source} by {@code target}. */
+    static ConvertPlan plan(Source source, Target target) throws RpcException {
+        Writer.Plan plan;
+        try {
+            plan = target.writer().plan(source.segments());
+        } catch (IOException e) {
+            throw new RpcException(ErrorCode.INDEX_NOT_READABLE, "Cannot read the index: " + e.getMessage(), e);
+        } catch (LinkageError e) {
+            throw notSupported(source.open(), e);
+        }
+        Writer.Norms norms = defaultNorms(source, target);
+        return new ConvertPlan(
+                target.describe(),
+                source.segments().size(),
+                source.documents(),
+                source.deletedDocuments(),
+                ConvertNorms.valueOf(norms.name()),
+                plan.changes().stream()
+                        .map(change -> new ConvertChange(change.field(), change.change()))
+                        .toList(),
+                warnings(source, target, plan, norms),
+                plan.errors());
+    }
+
+    /** What isn't carried over: the writer's warnings, and what any copy of the index loses. */
+    static List<String> warnings(Source source, Target target, Writer.Plan plan, Writer.Norms norms) {
+        List<String> warnings = new ArrayList<>();
+        if (source.deletedDocuments() > 0) {
+            warnings.add(source.deletedDocuments()
+                    + " deleted documents are dropped, so the documents after them get new numbers");
+        }
+        if (norms == Writer.Norms.RECOMPUTE) {
+            warnings.add("Norms are computed anew from each field's length, as Lucene "
+                    + target.writer().luceneVersion() + " does; index-time boosts in the old norms are lost");
+        }
+        if (source.createdMajor() < 6) {
+            warnings.add("Numeric fields of Lucene before 6 are trie-encoded terms, and stay terms, not points");
+        }
+        warnings.add("Per-field formats, such as those of completion fields, become Lucene "
+                + target.writer().luceneVersion() + "'s defaults");
+        warnings.addAll(plan.warnings());
+        return List.copyOf(warnings);
+    }
+}

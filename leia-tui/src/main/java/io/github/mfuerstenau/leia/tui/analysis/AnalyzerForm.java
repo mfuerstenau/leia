@@ -41,6 +41,7 @@ import io.github.mfuerstenau.leia.tui.prompt.LineInput;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.Form;
+import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
 import io.github.mfuerstenau.leia.tui.widgets.Panels;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -1085,10 +1086,10 @@ public final class AnalyzerForm {
     /** The keys for the footer. */
     public String keys() {
         if (picker != null) {
-            return " type to filter   ↑↓ select   ⏎ take   Esc back";
+            return " type to filter   ↑↓ select   ⏎ take   Esc back   " + KeyLegend.CLEAR;
         }
         if (textEdit != null) {
-            return " ⏎ take   Esc back   ←→ Ctrl+A/E/U/K/W edit";
+            return " ⏎ take   Esc back   ←→ Ctrl+A/E/K/W edit   " + KeyLegend.CLEAR;
         }
         return switch (draft.kind) {
             case CUSTOM ->

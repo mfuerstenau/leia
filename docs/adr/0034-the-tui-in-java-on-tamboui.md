@@ -23,7 +23,7 @@ The server already has the seam an in-process UI needs: each method is a `Method
 
 What has to carry over:
 
-- read-only (hard rule 1), and Lucene 9 and 10 indexes (rule 5);
+- read-only (hard rule 1; the converter of ADR 0134 writes only a copy), and Lucene 9 and 10 indexes (rule 5);
 - long work as jobs, cancelled cooperatively and never by `Thread.interrupt`, which breaks `NIOFSDirectory` (rule 7, ADR 0005);
 - `CurrentIndex` touched by one thread only, the request loop (ADR 0005, Consequences);
 - the extension jars and the context class loader (ADR 0016, ADR 0018, ADR 0024);

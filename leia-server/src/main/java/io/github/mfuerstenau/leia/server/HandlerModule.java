@@ -12,6 +12,9 @@ import io.github.mfuerstenau.leia.server.check.GetCheckTargetsHandler;
 import io.github.mfuerstenau.leia.server.check.StartCheckIndexHandler;
 import io.github.mfuerstenau.leia.server.commits.GetCommitHandler;
 import io.github.mfuerstenau.leia.server.commits.GetCommitsHandler;
+import io.github.mfuerstenau.leia.server.convert.GetConvertHandler;
+import io.github.mfuerstenau.leia.server.convert.PlanConvertHandler;
+import io.github.mfuerstenau.leia.server.convert.StartConvertHandler;
 import io.github.mfuerstenau.leia.server.document.GetDocumentHandler;
 import io.github.mfuerstenau.leia.server.document.GetReconstructHandler;
 import io.github.mfuerstenau.leia.server.document.GetStoredValueHandler;
@@ -251,6 +254,18 @@ interface HandlerModule {
     @Binds
     @IntoSet
     MethodHandler<?, ?> getExportTerms(GetExportTermsHandler handler);
+
+    @Binds
+    @IntoSet
+    MethodHandler<?, ?> planConvert(PlanConvertHandler handler);
+
+    @Binds
+    @IntoSet
+    MethodHandler<?, ?> startConvert(StartConvertHandler handler);
+
+    @Binds
+    @IntoSet
+    MethodHandler<?, ?> getConvert(GetConvertHandler handler);
 
     @Binds
     @IntoSet

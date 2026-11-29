@@ -91,6 +91,8 @@ Where the runtimes give the same feature in different ways. The facades of 5.5.5
 | Segment id, codec, formats | – | codec and formats; the id from 5.0 | ✓ | ✓ | ✓ |
 | Soft deletes, index sort, min version | – | – | soft deletes from 7.4, index sort from 6.2, min version from 7.0 | ✓ | ✓ |
 | Formats: points, KNN vectors | – | – | points | both; KNN vectors from 9.0 segments | both |
+| Copy from (ADR 0134) | terms reordered from UTF-16 to UTF-8; norms a byte per document; no term statistics, which the writer counts | doc values read by document, those with `getDocsWithField`; norms that aren't 0 | iterators; points through `intersect` | iterators; points through the `PointTree`, vectors from 9.5 | iterators |
+| Copy to (ADR 0134) | – | doc values and norms read into memory a field at a time; no points, vectors, soft deletes nor index sort; norms anew as `floatToByte315(1/√length)` | an unsorted segment sorted by the merger; no vectors nor parent field | as 10.6.0, without the skip index | `SortingCodecReader` for an unsorted segment; norms anew as `intToByte4(length)` |
 | Rebuild (ADR 0059, ADR 0062) | terms only, no points, no total; fields with payloads from the postings, since its term vectors have none; deleted documents through raw postings | terms only: no points | terms, and points through `PointValues.intersect` | terms, and points through the `PointTree` | as 9.12.3 |
 | Point cell sizes | – | – | computed from the tree's shape (ADR 0048 §5) | from the `PointTree` | from the `PointTree` |
 | Norms, decoded by the created major (ADR 0047, ADR 0048 §3) | `floatToByte315(1/√length)` | `floatToByte315(1/√length)` | 6: `floatToByte315(1/√length)`, 7: the length | the length | the length |

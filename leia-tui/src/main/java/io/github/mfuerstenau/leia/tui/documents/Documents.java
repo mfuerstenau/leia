@@ -61,6 +61,7 @@ import io.github.mfuerstenau.leia.tui.Optionals;
 import io.github.mfuerstenau.leia.tui.documents.DocFilter.FilterStep;
 import io.github.mfuerstenau.leia.tui.overview.Overview;
 import io.github.mfuerstenau.leia.tui.points.PointFormats;
+import io.github.mfuerstenau.leia.tui.prompt.LineInput;
 import io.github.mfuerstenau.leia.tui.search.Search;
 import io.github.mfuerstenau.leia.tui.terms.Terms.TermHit;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
@@ -366,7 +367,7 @@ public final class Documents {
 
     /** The go-to-document prompt. */
     private static final class DocIdPrompt {
-        final StringBuilder input = new StringBuilder();
+        final LineInput input = new LineInput("");
 
         /** Or null. */
         @Nullable
@@ -441,7 +442,7 @@ public final class Documents {
     private @Nullable DocIdPrompt prompt;
 
     /** The text typed into the field seek while it is open; null otherwise. */
-    private @Nullable StringBuilder seek;
+    private @Nullable LineInput seek;
 
     /** The term and document that the terms screen opened; or null. */
     private @Nullable TermHit hit;
@@ -1431,20 +1432,13 @@ public final class Documents {
      * ignoring case, or else the first that contains it. Enter and Esc close it.
      */
     private void seekKey(KeyEvent key) {
-        switch (key.code()) {
-            case ENTER, ESCAPE -> {
-                seek = null;
-                return;
-            }
-            case CHAR -> Objects.requireNonNull(seek).appendCodePoint(key.codePoint());
-            case BACKSPACE -> {
-                if (!Objects.requireNonNull(seek).isEmpty()) {
-                    seek.setLength(seek.offsetByCodePoints(seek.length(), -1));
-                }
-            }
-            default -> {
-                return;
-            }
+        LineInput input = Objects.requireNonNull(seek);
+        if (key.code() == KeyCode.ENTER || key.code() == KeyCode.ESCAPE) {
+            seek = null;
+            return;
+        }
+        if (input.handleKey(key, LineInput::wordStart) != LineInput.Edit.CHANGED) {
+            return;
         }
         OptionalInt match = seekMatch();
         if (match.isPresent()) {
@@ -1457,10 +1451,10 @@ public final class Documents {
 
     /** The row that the field seek's text finds, if it finds one. An empty text finds nothing. */
     private OptionalInt seekMatch() {
-        if (seek == null || seek.isEmpty() || document == null) {
+        if (seek == null || seek.text().isEmpty() || document == null) {
             return OptionalInt.empty();
         }
-        String text = seek.toString().toLowerCase(Locale.ROOT);
+        String text = seek.text().toLowerCase(Locale.ROOT);
         List<String> names = rows.stream()
                 .map(i -> document.fields().get(i).name().toLowerCase(Locale.ROOT))
                 .toList();
@@ -1727,7 +1721,7 @@ public final class Documents {
             }
             case '/' -> {
                 if (!rows.isEmpty()) {
-                    seek = new StringBuilder();
+                    seek = new LineInput("");
                     focus = Focus.FIELDS;
                 }
                 return Optional.of(Optional.empty());
@@ -2022,33 +2016,29 @@ public final class Documents {
 
     /** Edits the prompt. Returns the document id once a valid one is submitted. */
     private static OptionalInt promptKey(DocIdPrompt prompt, KeyEvent key, int maxDoc) {
-        switch (key.code()) {
-            case CHAR -> {
-                int c = key.codePoint();
-                if (c >= '0' && c <= '9' && prompt.input.length() < 10) {
-                    prompt.input.append((char) c);
-                    prompt.error = null;
-                }
+        if (key.code() != KeyCode.ENTER) {
+            // Only digits are typed, and ten at most.
+            String typed = LineInput.typed(key);
+            if (typed != null
+                    && !(typed.codePointAt(0) >= '0'
+                            && typed.codePointAt(0) <= '9'
+                            && prompt.input.text().length() < 10)) {
+                return OptionalInt.empty();
             }
-            case BACKSPACE -> {
-                if (!prompt.input.isEmpty()) {
-                    prompt.input.setLength(prompt.input.length() - 1);
-                }
+            if (prompt.input.handleKey(key, LineInput::wordStart) == LineInput.Edit.CHANGED) {
                 prompt.error = null;
             }
-            case ENTER -> {
-                try {
-                    int docId = Integer.parseInt(prompt.input.toString());
-                    if (docId < maxDoc) {
-                        return OptionalInt.of(docId);
-                    }
-                } catch (NumberFormatException _) {
-                    // Said below.
-                }
-                prompt.error = "Enter a number from 0 to " + (maxDoc - 1) + ".";
-            }
-            default -> {}
+            return OptionalInt.empty();
         }
+        try {
+            int docId = Integer.parseInt(prompt.input.text());
+            if (docId < maxDoc) {
+                return OptionalInt.of(docId);
+            }
+        } catch (NumberFormatException _) {
+            // Said below.
+        }
+        prompt.error = "Enter a number from 0 to " + (maxDoc - 1) + ".";
         return OptionalInt.empty();
     }
 
@@ -2257,10 +2247,12 @@ public final class Documents {
         if (seek == null) {
             return FIELDS_TITLE + count + ", / seeks) ";
         }
-        if (!seek.isEmpty() && seekMatch().isEmpty()) {
-            return FIELDS_TITLE + count + ") /" + TextFormat.escapeControl(seek.toString()) + "▏ no match ";
+        String typed = FIELDS_TITLE + count + ") /" + TextFormat.escapeControl(seek.before()) + "▏"
+                + TextFormat.escapeControl(seek.after());
+        if (!seek.text().isEmpty() && seekMatch().isEmpty()) {
+            return typed + " no match ";
         }
-        return FIELDS_TITLE + count + ") /" + TextFormat.escapeControl(seek.toString()) + "▏ ";
+        return typed + " ";
     }
 
     private void renderDetails(Frame frame, Rect area) {
@@ -2906,7 +2898,7 @@ public final class Documents {
         frame.renderWidget(
                 Paragraph.builder()
                         .text(Text.from(
-                                Line.from(prompt.input + "▏"),
+                                Line.from(prompt.input.before() + "▏" + prompt.input.after()),
                                 Line.styled(message, Palette.current().muted())))
                         .block(Panels.box(" Go to document "))
                         .build(),

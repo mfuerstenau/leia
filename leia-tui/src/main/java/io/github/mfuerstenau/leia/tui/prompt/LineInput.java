@@ -43,6 +43,16 @@ public final class LineInput {
         return text.toString();
     }
 
+    /** The text before the cursor. */
+    public String before() {
+        return text.substring(0, cursor);
+    }
+
+    /** The text after the cursor. */
+    public String after() {
+        return text.substring(cursor);
+    }
+
     /** Replaces the text and puts the cursor at the end. */
     public void set(String text) {
         this.text.setLength(0);
@@ -67,7 +77,7 @@ public final class LineInput {
                 case 'a' -> cursor = 0;
                 case 'e' -> cursor = text.length();
                 case 'u' -> {
-                    return delete(0, cursor);
+                    return delete(0, text.length());
                 }
                 case 'k' -> {
                     return delete(cursor, text.length());

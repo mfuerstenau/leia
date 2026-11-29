@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.lucene10;
 
+import io.github.mfuerstenau.leia.lucene10.convert.Lucene10Writer;
 import io.github.mfuerstenau.leia.runtime.Analysis;
 import io.github.mfuerstenau.leia.runtime.Check;
 import io.github.mfuerstenau.leia.runtime.Commits;
@@ -7,6 +8,7 @@ import io.github.mfuerstenau.leia.runtime.DirectoryKind;
 import io.github.mfuerstenau.leia.runtime.Extensions;
 import io.github.mfuerstenau.leia.runtime.LuceneRuntime;
 import io.github.mfuerstenau.leia.runtime.RuntimeIndex;
+import io.github.mfuerstenau.leia.runtime.Writer;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
@@ -63,5 +65,10 @@ public final class Lucene10Runtime implements LuceneRuntime {
     @Override
     public Optional<Extensions> extensions() {
         return Optional.of(new Lucene10Extensions());
+    }
+
+    @Override
+    public Optional<Writer> writer() {
+        return Optional.of(new Lucene10Writer());
     }
 }

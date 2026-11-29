@@ -6,6 +6,7 @@ import io.github.mfuerstenau.leia.client.runtimes.Mirror;
 import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeParams;
 import io.github.mfuerstenau.leia.protocol.analysis.StartAutoStopWordsParams;
 import io.github.mfuerstenau.leia.protocol.check.CheckTarget;
+import io.github.mfuerstenau.leia.protocol.convert.StartConvertParams;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.filter.StartFilterParams;
 import io.github.mfuerstenau.leia.protocol.filter.StepFilterParams;
@@ -218,6 +219,18 @@ public sealed interface Action {
 
     /** Cancel this export job. The app has forgotten the export already, so nothing is reported back. */
     record CancelExport(long jobId) implements Action {}
+
+    /**
+     * Ask for the runtimes that can write a copy of the open index, and the plan of {@code runtime}'s
+     * if one is given (ADR 0134); report back with {@link App#convertPlanned} or {@link App#convertFailed}.
+     */
+    record PlanConvert(@Nullable String runtime) implements Action {}
+
+    /** Start a copy of the open index, and report back with {@link App#convertStarted} or {@link App#convertFailed}. */
+    record StartConvert(StartConvertParams params) implements Action {}
+
+    /** Cancel the copy's job, which removes what it wrote; nothing is reported back. */
+    record CancelConvert(long jobId) implements Action {}
 
     /**
      * Fetch what custom analyzers can be built from, and report back with {@link

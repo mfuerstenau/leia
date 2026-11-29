@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.tui.terms;
 
+import static io.github.mfuerstenau.leia.tui.TestScreens.ctrl;
 import static io.github.mfuerstenau.leia.tui.TestScreens.key;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -212,6 +213,31 @@ class TermsTest {
                 .isEqualTo(hit("a", 7, 2));
         assertThat(terms.step(true)).isEmpty();
         assertThat(terms.step(false)).isEqualTo(hit("a", 4, 1));
+    }
+
+    @Test
+    void ctrlUClearsTheSeekWhereverTheCursorIs() {
+        Terms terms = loaded();
+        terms.handleKey(key('/'));
+        terms.handleKey(key('q'));
+        terms.handleKey(key('u'));
+        terms.handleKey(key(KeyCode.LEFT));
+        assertThat(render(terms)).contains("id from q▏u");
+
+        // A Ctrl+letter is not typed as the letter.
+        assertThat(terms.handleKey(ctrl('x'))).isEmpty();
+        assertThat(render(terms)).contains("id from q▏u");
+
+        assertThat(terms.handleKey(ctrl('u'))).hasValue(termsRequest("id", null, false));
+        assertThat(render(terms)).contains("id from ▏");
+        assertThat(terms.handleKey(key('a'))).hasValue(termsRequest("id", "a", false));
+
+        // On an empty text it starts from the first term again.
+        terms.termsLoaded(termsRequest("id", null, false), page(List.of("a"), null));
+        terms.termsLoaded(termsRequest("id", "a", false), page(List.of("a"), null));
+        terms.handleKey(key(KeyCode.ENTER));
+        terms.handleKey(key('/'));
+        assertThat(terms.handleKey(ctrl('u'))).hasValue(termsRequest("id", null, false));
     }
 
     @Test

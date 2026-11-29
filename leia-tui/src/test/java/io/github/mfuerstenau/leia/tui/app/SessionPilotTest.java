@@ -138,6 +138,7 @@ class SessionPilotTest {
                 || app.loadingDocuments()
                 || app.documentJobs()
                 || app.exporting()
+                || app.converting()
                 || app.checking()
                 || app.analyzing()
                 || app.searching()
@@ -776,6 +777,44 @@ class SessionPilotTest {
         settle();
         assertThat(screen()).contains("Exported 3 terms to terms.out");
         assertThat(Files.readAllLines(tmp.resolve("terms.out"))).allMatch(line -> line.contains("\t"));
+    }
+
+    @Test
+    void writesACopyOfTheIndexInANewerLucene() throws Exception {
+        Path index = writeIndex(tmp.resolve("index"), 3);
+        openAtStart(index, OpenMode.READER);
+
+        pilot.press('W');
+        settle();
+        assertThat(screen())
+                .contains("Write a copy in a newer Lucene", "index-lucene10", "(lucene10)", "3 documents in 1 segment");
+
+        pilot.press(KeyCode.ENTER);
+        settle();
+        assertThat(screen()).contains("Wrote 3 documents in 1 segment with Lucene");
+        try (var files = Files.list(tmp.resolve("index-lucene10"))) {
+            assertThat(files).anyMatch(file -> file.getFileName().toString().startsWith("segments_"));
+        }
+
+        pilot.press(KeyCode.ESCAPE);
+        settle();
+        assertThat(screen()).doesNotContain("Write a copy in a newer Lucene");
+    }
+
+    @Test
+    void refusesToWriteACopyIntoAFolderWithFiles() throws Exception {
+        Path index = writeIndex(tmp.resolve("index"), 1);
+        Files.createDirectories(tmp.resolve("index-lucene10"));
+        Files.writeString(tmp.resolve("index-lucene10").resolve("mine.txt"), "mine");
+        openAtStart(index, OpenMode.READER);
+
+        pilot.press('W');
+        settle();
+        pilot.press(KeyCode.ENTER);
+        settle();
+
+        assertThat(screen()).contains("The folder isn't empty");
+        assertThat(tmp.resolve("index-lucene10").resolve("mine.txt")).hasContent("mine");
     }
 
     private void type(String text) {

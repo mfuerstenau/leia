@@ -79,6 +79,7 @@ import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.Form;
 import io.github.mfuerstenau.leia.tui.widgets.GoMenu;
 import io.github.mfuerstenau.leia.tui.widgets.Jump;
+import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
 import io.github.mfuerstenau.leia.tui.widgets.Keys;
 import io.github.mfuerstenau.leia.tui.widgets.Panels;
 import io.github.mfuerstenau.leia.tui.widgets.Selection;
@@ -2109,10 +2110,10 @@ public final class Search {
             case null, default -> {}
         }
         if (editing && editLine == EditLine.K) {
-            return Optional.of(" ⏎ set k and search   Esc cancel   digits only");
+            return Optional.of(" ⏎ set k and search   Esc cancel   digits only   " + KeyLegend.CLEAR);
         }
         if (editing) {
-            return Optional.of(" ⏎ search   Esc done   ←→ Ctrl+A/E/U/K/W edit");
+            return Optional.of(" ⏎ search   Esc done   ←→ Ctrl+A/E/K/W edit   " + KeyLegend.CLEAR);
         }
         return Optional.empty();
     }

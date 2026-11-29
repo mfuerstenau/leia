@@ -33,6 +33,7 @@ import io.github.mfuerstenau.leia.tui.prompt.LineInput;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.Form;
+import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
 import io.github.mfuerstenau.leia.tui.widgets.Keys;
 import io.github.mfuerstenau.leia.tui.widgets.Panels;
 import io.github.mfuerstenau.leia.tui.widgets.Selection;
@@ -524,7 +525,7 @@ public final class Analysis {
             return Optional.of(form.keys());
         }
         if (editing) {
-            return Optional.of(" ⏎ analyze   Esc done   ←→ Ctrl+A/E/U/K/W edit");
+            return Optional.of(" ⏎ analyze   Esc done   ←→ Ctrl+A/E/K/W edit   " + KeyLegend.CLEAR);
         }
         return Optional.empty();
     }

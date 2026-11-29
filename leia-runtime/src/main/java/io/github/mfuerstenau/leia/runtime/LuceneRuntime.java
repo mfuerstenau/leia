@@ -17,7 +17,7 @@ import java.util.Set;
 public interface LuceneRuntime {
 
     /** The version of this interface. It changes with every change that breaks a runtime built before. */
-    int API_VERSION = 28;
+    int API_VERSION = 29;
 
     /**
      * The version of this interface the runtime was built against: {@code return API_VERSION;}, which
@@ -57,4 +57,12 @@ public interface LuceneRuntime {
      * empty if no such jar can add to them, as when its Lucene is in a class loader of its own (ADR 0073).
      */
     Optional<Extensions> extensions();
+
+    /**
+     * Writes a new index in its Lucene from another index's segments (ADR 0134); empty if the runtime
+     * can't, as Lucene 3's.
+     */
+    default Optional<Writer> writer() {
+        return Optional.empty();
+    }
 }

@@ -38,6 +38,23 @@ From the read-only checklist in `docs/luke-features.md` §7. Ordered roughly by 
 
 None open.
 
+## Index converter (ADR 0134)
+
+Goal: a copy of an index of any Lucene that leia reads, written once by a newer runtime (lucene5, lucene7, lucene9, lucene10) through a `CodecReader` bridge and `IndexWriter.addIndexes`, into a new folder. The original stays read-only. Branch `feature/index-converter`.
+
+- [x] ADR 0134, the exception in hard rule 1, this lane
+- [x] Runtime interface 29: `Copy`/`SegmentSource` (reader side), `Writer` (writer side), `support.FieldUnion` (the one schema), a JDK-only `FakeSegmentSource` fixture
+- [x] lucene10 as a target: the bridge and the writer (`…lucene10.convert`), tested against `FakeSegmentSource` (each kind of data, deletions, index sort, schema unification, norms, cancel)
+- [x] `Copy` in lucene10 (`Lucene10Copy`): the demo and Lucene 9 indexes → 10, compared document by document (`Lucene10CopyTest`)
+- [x] `Copy` in lucene9 (through `Lucene9Api` from 9.0 on), lucene7, lucene5 and lucene3 (terms reordered from UTF-16 to UTF-8): every test index from 2.4 to 8.x → 10 through the runtimes' class loaders, compared document by document (`ConvertRoundTripTest`)
+- [x] Protocol and server: `planConvert`, `startConvert`, `getConvert` as a job, the target folder check, clean-up on failure and cancel (`…server.convert`, `ConvertBackendTest`)
+- [x] lucene9, lucene7 and lucene5 as targets, each a bridge of its own Lucene's codec API (5.5 by document, through the field in memory)
+- [x] TUI: `W` on the overview, the window of the plan and the job (`ConvertWindow`, `SessionPilotTest`)
+- [x] CLI: `--convert <DIR> --to <FOLDER> [--segments keep|one] [--norms copy|recompute]` (`ConsoleConvert` in leia-client)
+- [x] Cross-loader test: every test index to every eligible target (31), compared and checked; the source files unchanged (`ConvertRoundTripTest`)
+- [x] Docs: `runtimes.md`, the README's section, options and key, the CLI contract and architecture in `AGENTS.md`
+- [ ] Later: an open path with several indexes, mirrored below the target folder
+
 ## MCP mode
 
 Goal: the tools cost an agent few tokens, then they answer why a query matches or not. Measured on the demo index (compact JSON, the text item): a default `search` of 10 hits is 45.6 KB (about 13k tokens), with `fields: [id, title]` 2.5 KB; `get_document` 6.2 KB, `index_info` 5.7 KB, `reconstruct_fields` of every field 7.3 KB; `tools/list` 5 KB of descriptions and input schemas. The first five checks and changes are done (ADR 0103); the output size comes first, in this order; each change updates `tools.json`.

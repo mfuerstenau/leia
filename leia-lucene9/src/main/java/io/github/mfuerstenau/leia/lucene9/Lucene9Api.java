@@ -44,6 +44,9 @@ final class Lucene9Api {
     static final boolean HIGHLIGHTER = hasClass("org.apache.lucene.search.uhighlight.UnifiedHighlighter$Builder")
             && hasConstructor("org.apache.lucene.search.uhighlight.FieldHighlighter", 8);
 
+    /** {@code FieldInfo.isParentField()}, 9.11. */
+    static final boolean PARENT_FIELD = hasMethod("org.apache.lucene.index.FieldInfo", "isParentField");
+
     /** {@code SegmentInfo.getHasBlocks()}, 9.9. */
     static final boolean HAS_BLOCKS = hasMethod("org.apache.lucene.index.SegmentInfo", "getHasBlocks");
 

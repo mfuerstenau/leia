@@ -6,8 +6,10 @@ Lucene.
 
 - **Shows** an index's fields, documents, terms, postings, points, doc values, vectors with their
   HNSW graphs, and commits; searches it, explains scores, analyzes text and checks the index.
-- **Read-only:** never opens an `IndexWriter`, never takes the write lock, never changes, adds or
-  deletes a file in the index directory. Safe to point at a live index.
+- **Read-only:** never opens an `IndexWriter` on an index, never takes its write lock, never
+  changes, adds or deletes a file in the index directory. Safe to point at a live index. The one
+  thing leia writes is a copy in a newer Lucene, in a folder of its own (see [A copy in a newer
+  Lucene](#a-copy-in-a-newer-lucene)).
 - **Lucene 2.1 to 10:** each index is read by the Lucene that can read it (see [Runtimes](#runtimes)).
 
 ## Requirements
@@ -148,6 +150,10 @@ leia [OPTIONS] [INDEX_PATH]
 | `--mcp` | serve `INDEX_PATH` to an MCP client instead of starting the UI (see [MCP mode](#mcp-mode)) |
 | `--mcp-root <PATH>` | with `--mcp`, a folder below which alone the agent opens indexes; repeatable |
 | `--mcp-pin` | with `--mcp` and `INDEX_PATH`, serve only that index |
+| `--convert <DIR>` | write a copy of `INDEX_PATH` into `DIR` with the newer Lucene of `--to`, then exit (see [A copy in a newer Lucene](#a-copy-in-a-newer-lucene)) |
+| `--to <FOLDER>` | with `--convert`: `lucene10`, `lucene9`, `lucene7` or `lucene5` |
+| `--segments <keep\|one>` | with `--convert`: a segment for each (default), or one |
+| `--norms <copy\|recompute>` | with `--convert`: copy the norms, or compute them anew; anew is the default from an index created before Lucene 7 to Lucene 7 or later |
 | `--download-runtimes` | install the runtimes of `--runtime` without asking, then exit |
 | `--runtime <FOLDER>` | with `--download-runtimes`: `lucene10`, `lucene9`, `lucene7`, `lucene5` or `lucene3`; repeatable |
 | `--download-url <URL>` | with `--download-runtimes`: a Maven Central mirror to try first (`https`); repeatable |
@@ -188,6 +194,37 @@ leia --server /usr/share/elasticsearch /var/lib/elasticsearch/indices/<uuid>/0/i
 - On an older minor than leia's runtime is built for, a screen the server can't do says so; below
   Lucene 9.5 (Elasticsearch 8.7) there are no KNN vectors or highlighting.
 - OpenSearch's k-NN plugin is loaded too, so its `knn_vector` shards read; other plugins' formats aren't.
+
+## A copy in a newer Lucene
+
+leia only reads an index, with one exception: it can write a **copy** of it, once, in a newer
+Lucene, into a new folder. Lucene reads only its own major and the one before, and its
+`IndexUpgrader` goes one major at a time; leia reads each segment with the runtime that reads it and
+hands it straight to the `IndexWriter` of the runtime you choose, so an index of Lucene 2.4 becomes
+one of Lucene 10 in one pass, without analyzing anything again. The index itself is never written
+to.
+
+```sh
+leia --convert /data/products-lucene10 --to lucene10 /data/products
+```
+
+`W` on the overview does the same, and shows the plan first. You type the folder as in the open
+prompt, with `Tab` to complete it; it starts as `<index>-<runtime>` beside the index. What the copy
+holds and loses:
+
+- the postings with their positions, offsets and payloads, the norms, the doc values, the points,
+  the KNN vectors, the stored fields and the term vectors, as the index has them;
+- not the deleted documents, so the documents after one get new numbers;
+- the norms of an index created before Lucene 7 are computed anew from each field's length, since
+  their encoding changed, and index-time boosts in them are lost;
+- the numeric fields of Lucene before 6 stay trie-encoded terms;
+- completion fields and other formats of a field of its own become the new Lucene's defaults, and
+  a KNN field's graph is built anew;
+- a field that the segments index differently, with positions in one and without in another, gets
+  what all of them have; the plan lists each such change.
+
+The folder must be new or empty, outside the index's folder, and not hold it. The copy is
+committed once at the end; a copy that fails or is stopped (`Esc`, `Ctrl+C`) leaves nothing.
 
 ## MCP mode
 
@@ -256,6 +293,7 @@ claude mcp add leia -- /path/to/leia --mcp --mcp-pin /path/to/index
 | `c` | close the open index |
 | `R` | reopen the index, if another process committed to it since |
 | `X` | list the loaded jars and add more; `Tab` completes directories and jars |
+| `W` | on the overview: write a copy of the index in a newer Lucene; `Ctrl+T` the runtime, `Ctrl+S` the segments, `Ctrl+N` the norms; once written, `Enter` opens the copy |
 | `D` | on the start screen: download the runtimes |
 | `T` | on the start screen: the next theme, remembered |
 | `L` | show the log; `-`/`+` change its level, `y` copies it |
@@ -281,6 +319,10 @@ ends in `? keys`. Every screen gives these keys one meaning:
 | `b` `B` | browse the documents through a filter, or clear it |
 | `v` `y` `E` `r` | view a value, copy, export, again (read, list or analyze again) |
 | `n` `t` `h` `f` `F` | the number format, the point format, hex, the field |
+
+Every text input edits alike: `←` `→` `Home` `End` move, `Backspace` `Delete` delete, `Ctrl+U`
+clears the whole input, `Ctrl+K` deletes to the end, `Ctrl+W` the word (a path's component) before
+the cursor, and `Ctrl+A` `Ctrl+E` go to the start and the end.
 
 ## Folders
 

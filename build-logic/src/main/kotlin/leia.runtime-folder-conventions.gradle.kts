@@ -19,6 +19,8 @@ dependencies {
     // compileOnly: the interface is leia's, and leia.jar brings it.
     "compileOnly"(project(":leia-runtime"))
     "testImplementation"(project(":leia-runtime"))
+    // FakeSegmentSource, for the tests of a runtime's writer (ADR 0134).
+    "testImplementation"(testFixtures(project(":leia-runtime")))
     // JSpecify's @Nullable on the interface's records (ADR 0127): compile-only, so that it is never in
     // the folder and the adapter's list stays as it is.
     "compileOnly"(libs.findLibrary("jspecify").get())

@@ -20,6 +20,7 @@ import io.github.mfuerstenau.leia.tui.prompt.LineInput;
 import io.github.mfuerstenau.leia.tui.prompt.PathCompletion;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
+import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
 import io.github.mfuerstenau.leia.tui.widgets.Panels;
 import java.io.File;
 import java.nio.file.InvalidPathException;
@@ -286,9 +287,12 @@ public final class JarsPopup {
                 hint += "   " + list.position();
             }
         } else if (maxScroll > 0) {
-            hint = "Enter add   Tab complete   ↑↓ scroll   Esc close";
+            hint = KeyLegend.withClear(
+                    "Enter add   Tab complete   ↑↓ scroll   Esc close",
+                    parts.get(7).width());
         } else {
-            hint = "Enter add   Tab complete   Esc close";
+            hint = KeyLegend.withClear(
+                    "Enter add   Tab complete   Esc close", parts.get(7).width());
         }
         frame.renderWidget(
                 Paragraph.from(Line.from(Span.styled(hint, Palette.current().muted()))), parts.get(7));
