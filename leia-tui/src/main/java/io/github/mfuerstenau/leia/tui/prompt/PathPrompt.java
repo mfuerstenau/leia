@@ -15,6 +15,7 @@ import dev.tamboui.widgets.paragraph.Paragraph;
 import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
+import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
 import io.github.mfuerstenau.leia.tui.widgets.Panels;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -309,9 +310,12 @@ public final class PathPrompt {
                 hint += "   " + list.position();
             }
         } else if (browsing != null || recent.stream().anyMatch(path -> !path.equals(input.text()))) {
-            hint = "Enter open   Tab complete   ↑↓ recent   Esc cancel";
+            hint = KeyLegend.withClear(
+                    "Enter open   Tab complete   ↑↓ recent   Esc cancel",
+                    parts.get(3).width());
         } else {
-            hint = "Enter open   Tab complete   Esc cancel";
+            hint = KeyLegend.withClear(
+                    "Enter open   Tab complete   Esc cancel", parts.get(3).width());
         }
         frame.renderWidget(
                 Paragraph.from(Line.from(Span.styled(hint, Palette.current().muted()))), parts.get(3));

@@ -1,6 +1,7 @@
 package io.github.mfuerstenau.leia.tui.documents;
 
 import static io.github.mfuerstenau.leia.tui.TestFilters.filterParams;
+import static io.github.mfuerstenau.leia.tui.TestScreens.ctrl;
 import static io.github.mfuerstenau.leia.tui.TestScreens.key;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -233,6 +234,41 @@ class DocumentsTest {
         documents.handleKey(key('i'));
         assertThat(documents.handleKey(key(KeyCode.ESCAPE))).isEmpty();
         assertThat(documents.prompting()).isFalse();
+    }
+
+    @Test
+    void ctrlUClearsTheGoToNumber() {
+        Documents documents = documents();
+        documents.loaded(document(0));
+
+        documents.handleKey(key('i'));
+        documents.handleKey(key('1'));
+        documents.handleKey(key('x'));
+        documents.handleKey(key('2'));
+        documents.handleKey(key(KeyCode.LEFT));
+        documents.handleKey(ctrl('u'));
+        documents.handleKey(key('3'));
+
+        assertThat(documents.handleKey(key(KeyCode.ENTER))).isEqualTo(load(3));
+    }
+
+    @Test
+    void ctrlUClearsTheFieldSeek() {
+        Documents documents = documents();
+        documents.loaded(document(0));
+        documents.handleKey(key(KeyCode.TAB));
+        documents.handleKey(key('/'));
+        documents.handleKey(key('R'));
+        documents.handleKey(key('a'));
+        documents.handleKey(key(KeyCode.LEFT));
+        assertThat(render(documents, 100, 20)).contains("Fields (4) /R▏a");
+
+        documents.handleKey(ctrl('x'));
+        assertThat(render(documents, 100, 20)).contains("Fields (4) /R▏a");
+
+        documents.handleKey(ctrl('u'));
+        assertThat(render(documents, 100, 20)).contains("Fields (4) /▏");
+        assertThat(documents.seeking()).isTrue();
     }
 
     @Test

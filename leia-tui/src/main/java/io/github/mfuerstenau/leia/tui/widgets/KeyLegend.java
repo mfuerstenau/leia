@@ -19,13 +19,42 @@ public final class KeyLegend {
     private static final String GAP = "   ";
     private static final Pattern GAPS = Pattern.compile(" {3}");
 
+    /** The entry of a text input's legend that says how to empty it; always the last one. */
+    public static final String CLEAR = "Ctrl+U clear";
+
     private KeyLegend() {}
+
+    /**
+     * {@code keys} without a last entry {@link #CLEAR} that would need one more line of {@code
+     * width} columns than the rest does; otherwise {@code keys} itself.
+     */
+    public static String fitted(String keys, int width) {
+        String stripped = keys.stripTrailing();
+        if (!stripped.endsWith(GAP + CLEAR)) {
+            return keys;
+        }
+        String without = stripped.substring(0, stripped.length() - GAP.length() - CLEAR.length());
+        return layout(keys, width).size() > layout(without, width).size() ? without : keys;
+    }
+
+    /**
+     * A popup's one-line {@code hint} with {@link #CLEAR} after it, if the result still fits {@code
+     * width} columns; else {@code hint}.
+     */
+    public static String withClear(String hint, int width) {
+        String with = hint + GAP + CLEAR;
+        return CharWidth.of(with) <= width ? with : hint;
+    }
 
     /**
      * {@code keys} on as many lines of {@code width} columns as it needs, each line starting with a
      * space. An entry wider than a line gets a line of its own, cut by the terminal.
      */
     public static List<Line> lines(String keys, int width) {
+        return layout(fitted(keys, width), width);
+    }
+
+    private static List<Line> layout(String keys, int width) {
         List<Line> lines = new ArrayList<>();
         StringBuilder line = new StringBuilder();
         int lineWidth = 0;

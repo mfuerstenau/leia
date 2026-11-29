@@ -46,6 +46,7 @@ import io.github.mfuerstenau.leia.protocol.terms.PostingsFilter;
 import io.github.mfuerstenau.leia.protocol.terms.TermEntry;
 import io.github.mfuerstenau.leia.tui.Optionals;
 import io.github.mfuerstenau.leia.tui.points.PointFormats;
+import io.github.mfuerstenau.leia.tui.prompt.LineInput;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.GoMenu;
@@ -346,7 +347,7 @@ public final class Terms {
     private Column focus = Column.FIELDS;
 
     /** The text typed into the seek prompt while it is open; null otherwise. */
-    private @Nullable StringBuilder seek;
+    private @Nullable LineInput seek;
 
     /** The first page of terms asked for last; a reply for another first page is dropped. Null before. */
     private Request.@Nullable LoadTerms wantedFirst;
@@ -1290,7 +1291,7 @@ public final class Terms {
             return nextRequest();
         }
         if (key.isChar('/') && selectedField().isPresent()) {
-            seek = new StringBuilder();
+            seek = new LineInput("");
             focus = Column.TERMS;
             return Optional.empty();
         }
@@ -1484,26 +1485,23 @@ public final class Terms {
     }
 
     private Optional<Request> seekKey(KeyEvent key) {
-        switch (key.code()) {
-            case ENTER, ESCAPE -> {
-                seek = null;
-                return Optional.empty();
-            }
-            case CHAR -> Objects.requireNonNull(seek).appendCodePoint(key.codePoint());
-            case BACKSPACE -> {
-                if (!Objects.requireNonNull(seek).isEmpty()) {
-                    seek.setLength(seek.offsetByCodePoints(seek.length(), -1));
-                }
-            }
-            default -> {
-                return Optional.empty();
-            }
+        LineInput input = Objects.requireNonNull(seek);
+        if (key.code() == KeyCode.ENTER || key.code() == KeyCode.ESCAPE) {
+            seek = null;
+            return Optional.empty();
+        }
+        // Backspace or Ctrl+U on an empty text starts from the first term again.
+        boolean clearsEmpty = input.text().isEmpty()
+                && (key.code() == KeyCode.BACKSPACE
+                        || (key.hasCtrl() && key.code() == KeyCode.CHAR && key.codePoint() == 'u'));
+        if (input.handleKey(key, LineInput::wordStart) != LineInput.Edit.CHANGED && !clearsEmpty) {
+            return Optional.empty();
         }
         Optional<IndexField> field = selectedField();
         if (field.isEmpty()) {
             return Optional.empty();
         }
-        BytesValue from = seek.isEmpty() ? null : new BytesValue(seek.toString(), false);
+        BytesValue from = seek.text().isEmpty() ? null : new BytesValue(seek.text(), false);
         wantedFirst = new Request.LoadTerms(field.get().name(), from, false);
         return send(wantedFirst);
     }
@@ -1662,7 +1660,8 @@ public final class Terms {
         String field = TextFormat.firstChars(TextFormat.escapeControl(terms.field), 30);
         String title;
         if (seek != null) {
-            title = " " + field + " from " + TextFormat.escapeControl(seek.toString()) + "▏ ";
+            title = " " + field + " from " + TextFormat.escapeControl(seek.before()) + "▏"
+                    + TextFormat.escapeControl(seek.after()) + " ";
         } else if (terms.from != null) {
             title = " " + field + " from " + terms.from + " (/ seeks) ";
         } else {

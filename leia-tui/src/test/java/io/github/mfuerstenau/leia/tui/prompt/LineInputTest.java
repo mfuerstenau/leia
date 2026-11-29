@@ -52,6 +52,30 @@ class LineInputTest {
     }
 
     @Test
+    void ctrlUClearsTheWholeLineWhereverTheCursorIs() {
+        LineInput input = new LineInput("title:fox");
+        input.handleKey(key(KeyCode.LEFT), LineInput::wordStart);
+        input.handleKey(key(KeyCode.LEFT), LineInput::wordStart);
+
+        assertThat(input.handleKey(ctrl('u'), LineInput::wordStart)).isEqualTo(Edit.CHANGED);
+        assertThat(input.text()).isEmpty();
+        assertThat(input.handleKey(ctrl('u'), LineInput::wordStart)).isEqualTo(Edit.UNCHANGED);
+
+        input.handleKey(key('x'), LineInput::wordStart);
+        assertThat(input.text()).isEqualTo("x");
+    }
+
+    @Test
+    void splitsTheTextAtTheCursor() {
+        LineInput input = new LineInput("abcd");
+        input.handleKey(key(KeyCode.LEFT), LineInput::wordStart);
+        input.handleKey(key(KeyCode.LEFT), LineInput::wordStart);
+
+        assertThat(input.before()).isEqualTo("ab");
+        assertThat(input.after()).isEqualTo("cd");
+    }
+
+    @Test
     void visibleTextKeepsTheCursorInView() {
         LineInput input = new LineInput("abcdefgh");
         assertThat(input.visible(4)).isEqualTo(new Visible("fgh", 3));

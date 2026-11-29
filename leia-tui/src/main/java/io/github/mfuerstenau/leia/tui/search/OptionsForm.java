@@ -12,6 +12,7 @@ import io.github.mfuerstenau.leia.tui.prompt.LineInput;
 import io.github.mfuerstenau.leia.tui.search.ParserSettings.PointSetting;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
 import io.github.mfuerstenau.leia.tui.widgets.Form;
+import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
 import io.github.mfuerstenau.leia.tui.widgets.Panels;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -309,7 +310,7 @@ public final class OptionsForm {
     /** The keys for the footer while the popup is open. */
     public String keys() {
         return editingRow != null
-                ? " ⏎ take   Esc back   ←→ Ctrl+A/E/U/K/W edit"
+                ? " ⏎ take   Esc back   ←→ Ctrl+A/E/K/W edit   " + KeyLegend.CLEAR
                 : " ⏎ apply   Esc cancel   ↑↓ select   ←→ Space change   0-9 number   d default";
     }
 

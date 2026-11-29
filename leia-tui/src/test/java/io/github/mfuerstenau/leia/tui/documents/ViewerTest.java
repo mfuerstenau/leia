@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.tui.documents;
 
+import static io.github.mfuerstenau.leia.tui.TestScreens.ctrl;
 import static io.github.mfuerstenau.leia.tui.TestScreens.key;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -430,12 +431,25 @@ class ViewerTest {
     }
 
     @Test
+    void ctrlUClearsOnlyTheActiveDelimiterField() {
+        Viewer viewer = viewer(Value.stored(0, text("a=1|b=22")));
+        viewer.handleKey(key('d'));
+        viewer.handleKey(key(KeyCode.TAB));
+        viewer.handleKey(key('='));
+        viewer.handleKey(key(KeyCode.LEFT));
+
+        viewer.handleKey(ctrl('u'));
+
+        assertThat(render(viewer, 80, 12)).contains("Items      ,", "Key/value  ▏");
+    }
+
+    @Test
     void asksForTheDelimitersAndSplitsAtThem() {
         Viewer viewer = viewer(Value.stored(0, text("a=1|b=22")));
         assertThat(viewer.handleKey(key('d'))).isEmpty();
         assertThat(render(viewer, 80, 12)).contains("Delimited", "Items      ,▏");
         assertThat(viewer.promptKeys())
-                .hasValueSatisfying(keys -> assertThat(keys).contains("Tab/↑↓ other delimiter   ⏎ apply   Esc cancel"));
+                .hasValueSatisfying(keys -> assertThat(keys).endsWith("⏎ apply   Esc cancel   Ctrl+U clear"));
 
         // The form takes the keys, q included.
         viewer.handleKey(key(KeyCode.BACKSPACE));

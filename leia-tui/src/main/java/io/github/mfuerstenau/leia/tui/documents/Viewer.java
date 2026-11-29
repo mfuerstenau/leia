@@ -26,10 +26,12 @@ import io.github.mfuerstenau.leia.protocol.search.ValueHighlight;
 import io.github.mfuerstenau.leia.tui.Optionals;
 import io.github.mfuerstenau.leia.tui.Osc52;
 import io.github.mfuerstenau.leia.tui.overview.Overview;
+import io.github.mfuerstenau.leia.tui.prompt.LineInput;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.GoMenu;
 import io.github.mfuerstenau.leia.tui.widgets.Jump;
+import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
 import io.github.mfuerstenau.leia.tui.widgets.Keys;
 import io.github.mfuerstenau.leia.tui.widgets.Panels;
 import java.nio.ByteBuffer;
@@ -557,8 +559,8 @@ public final class Viewer {
     /** The form that asks for the delimiters of the delimited mode. */
     private static final class DelimiterForm {
 
-        final StringBuilder items;
-        final StringBuilder keyValue;
+        final LineInput items;
+        final LineInput keyValue;
 
         /** Whether the key/value delimiter is being edited, not the items delimiter. */
         boolean onKeyValue;
@@ -568,12 +570,12 @@ public final class Viewer {
         String error;
 
         DelimiterForm(Delimiters delimiters) {
-            this.items = new StringBuilder(delimiters.items());
-            this.keyValue = new StringBuilder(delimiters.keyValue());
+            this.items = new LineInput(delimiters.items());
+            this.keyValue = new LineInput(delimiters.keyValue());
         }
 
         Delimiters delimiters() {
-            return new Delimiters(items.toString(), keyValue.toString());
+            return new Delimiters(items.text(), keyValue.text());
         }
     }
 
@@ -724,7 +726,7 @@ public final class Viewer {
     /** The keys of the delimiter form while it is open, which takes every key; empty otherwise. */
     public Optional<String> promptKeys() {
         return form != null
-                ? Optional.of(" type a delimiter   Tab/↑↓ other delimiter   ⏎ apply   Esc cancel")
+                ? Optional.of(" type a delimiter   Tab/↑↓ other delimiter   ⏎ apply   Esc cancel   " + KeyLegend.CLEAR)
                 : Optional.empty();
     }
 
@@ -847,7 +849,7 @@ public final class Viewer {
 
     /** Edits the delimiter form. */
     private void formKey(KeyEvent key) {
-        StringBuilder input = Objects.requireNonNull(form).onKeyValue ? form.keyValue : form.items;
+        LineInput input = Objects.requireNonNull(form).onKeyValue ? form.keyValue : form.items;
         switch (key.code()) {
             case ESCAPE -> form = null;
             case ENTER -> {
@@ -862,17 +864,11 @@ public final class Viewer {
                 }
             }
             case TAB, UP, DOWN -> form.onKeyValue = !form.onKeyValue;
-            case CHAR -> {
-                input.appendCodePoint(key.codePoint());
-                form.error = null;
-            }
-            case BACKSPACE -> {
-                if (!input.isEmpty()) {
-                    input.setLength(input.offsetByCodePoints(input.length(), -1));
+            default -> {
+                if (input.handleKey(key, LineInput::wordStart) == LineInput.Edit.CHANGED) {
+                    form.error = null;
                 }
-                form.error = null;
             }
-            default -> {}
         }
     }
 
@@ -1038,20 +1034,20 @@ public final class Viewer {
         frame.renderWidget(
                 Paragraph.builder()
                         .text(Text.from(
-                                formLine("Items", form.items.toString(), !form.onKeyValue),
-                                formLine("Key/value", form.keyValue.toString(), form.onKeyValue),
+                                formLine("Items", form.items, !form.onKeyValue),
+                                formLine("Key/value", form.keyValue, form.onKeyValue),
                                 Line.from(Span.styled(message, muted()))))
                         .block(Panels.box(" Delimited "))
                         .build(),
                 popup);
     }
 
-    private static Line formLine(String label, String input, boolean active) {
+    private static Line formLine(String label, LineInput input, boolean active) {
         return Line.from(
                 Span.styled(
                         String.format(Locale.ROOT, "%-10s ", label),
                         active ? Palette.current().label() : muted()),
-                Span.raw(input + (active ? "▏" : "")));
+                Span.raw(active ? input.before() + "▏" + input.after() : input.text()));
     }
 
     /** {@code content} in {@code mode}, which must not be hex. */

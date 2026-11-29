@@ -17,6 +17,7 @@ import io.github.mfuerstenau.leia.client.runtimes.Mirrors;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeInstall;
 import io.github.mfuerstenau.leia.tui.prompt.LineInput;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
+import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
 import io.github.mfuerstenau.leia.tui.widgets.Panels;
 import io.github.mfuerstenau.leia.tui.widgets.Selection;
 import java.net.URI;
@@ -39,7 +40,7 @@ final class MirrorPicker {
     static final String LIST_KEYS = "↑↓ move   ⏎ choose   u own URL";
 
     /** The keys while a URL is typed. */
-    static final String TYPING_KEYS = "⏎ use   Esc back";
+    static final String TYPING_KEYS = "⏎ use   Esc back   " + KeyLegend.CLEAR;
 
     private static final String OWN_ROW = "Own URL…";
 

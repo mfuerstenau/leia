@@ -27,6 +27,7 @@ import io.github.mfuerstenau.leia.tui.prompt.LineInput;
 import io.github.mfuerstenau.leia.tui.prompt.PathCompletion;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
+import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
 import io.github.mfuerstenau.leia.tui.widgets.Panels;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
@@ -363,7 +364,7 @@ public final class ConvertWindow {
     public void render(Frame frame, Rect area) {
         int width = Math.clamp((long) area.width() - 4, 0, MAX_WIDTH);
         int innerWidth = Math.max(width - 2, 1);
-        List<Line> lines = Panels.wrap(lines(), innerWidth);
+        List<Line> lines = Panels.wrap(lines(innerWidth), innerWidth);
         boolean form = state == State.FORM || state == State.STARTING;
         int inputRows = form ? 1 : 0;
         CompletionList open = form ? list : null;
@@ -397,12 +398,12 @@ public final class ConvertWindow {
     }
 
     /** What the window shows, before wrapping; in the form, what comes after the folder's input. */
-    List<Line> lines() {
+    List<Line> lines(int width) {
         List<Line> lines = new ArrayList<>();
         Palette palette = Palette.current();
         switch (state) {
             case LOADING -> lines.add(Line.styled("Looking for the runtimes that can write a copy…", palette.muted()));
-            case FORM, STARTING -> form(lines, palette);
+            case FORM, STARTING -> form(lines, palette, width);
             case RUNNING -> {
                 lines.add(Line.from(progressText()));
                 lines.add(Line.empty());
@@ -457,7 +458,7 @@ public final class ConvertWindow {
         };
     }
 
-    private void form(List<Line> lines, Palette palette) {
+    private void form(List<Line> lines, Palette palette, int width) {
         ConvertTarget target = target();
         String runtime = target == null
                 ? "–"
@@ -502,7 +503,8 @@ public final class ConvertWindow {
         } else if (list != null) {
             keys = "Enter choose   ↑↓ move   Esc close";
         } else {
-            keys = "Type the folder   " + (startable ? "Enter write   " : "") + "Tab complete   Esc cancel";
+            keys = KeyLegend.withClear(
+                    "Type the folder   " + (startable ? "Enter write   " : "") + "Tab complete   Esc cancel", width);
         }
         lines.add(hint(keys));
     }

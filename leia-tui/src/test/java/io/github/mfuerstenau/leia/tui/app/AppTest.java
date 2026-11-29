@@ -2358,7 +2358,7 @@ class AppTest {
 
         assertThat(app.handleKey(key('q'))).hasValue(loadTerms("id", "q"));
         assertThat(app.handleKey(key('1'))).hasValue(loadTerms("id", "q1"));
-        assertThat(render(app)).contains("type to seek");
+        assertThat(render(app)).contains("type to seek", "⏎/Esc done   Ctrl+U clear");
         assertThat(app.handleKey(key(KeyCode.ESCAPE))).isEmpty();
         assertThat(render(app)).contains("3 Terms", "/ seek");
         assertThat(app.handleKey(key('q'))).hasValue(new Action.Quit());

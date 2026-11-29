@@ -3064,7 +3064,7 @@ public final class App {
             case SEARCH -> Objects.requireNonNull(search).promptKeys();
             case TERMS ->
                 Objects.requireNonNull(terms).prompting()
-                        ? Optional.of(" type to seek   ⏎/Esc done")
+                        ? Optional.of(" type to seek   ⏎/Esc done   " + KeyLegend.CLEAR)
                         : Optional.empty();
             case DOCUMENTS -> documentsPromptKeys();
             default -> Optional.empty();
@@ -3077,10 +3077,10 @@ public final class App {
             return viewer.get().promptKeys();
         }
         if (documents.seeking()) {
-            return Optional.of(" type to seek a field   ⏎/Esc done");
+            return Optional.of(" type to seek a field   ⏎/Esc done   " + KeyLegend.CLEAR);
         }
         if (documents.goingTo()) {
-            return Optional.of(" type a document id   ⏎ go   Esc cancel");
+            return Optional.of(" type a document id   ⏎ go   Esc cancel   " + KeyLegend.CLEAR);
         }
         return Optional.empty();
     }

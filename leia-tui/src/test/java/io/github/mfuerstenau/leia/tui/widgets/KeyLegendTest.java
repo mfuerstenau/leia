@@ -39,6 +39,38 @@ class KeyLegendTest {
         assertThat(lines(" ", 10)).containsExactly("");
     }
 
+    @Test
+    void theClearKeyIsKeptOnlyWhereItAddsNoLine() {
+        String keys = " ⏎ search   Esc done   Ctrl+U clear";
+
+        assertThat(KeyLegend.fitted(keys, 40)).isEqualTo(keys);
+        assertThat(lines(keys, 40)).containsExactly(keys);
+
+        // At 30 columns it would start a second line, so it goes.
+        assertThat(KeyLegend.fitted(keys, 30)).isEqualTo(" ⏎ search   Esc done");
+        assertThat(lines(keys, 30)).containsExactly(" ⏎ search   Esc done");
+
+        // Without it, or not last, a legend stays as it is.
+        assertThat(KeyLegend.fitted(" ⏎ search   Esc done", 5)).isEqualTo(" ⏎ search   Esc done");
+        assertThat(KeyLegend.fitted(" Ctrl+U clear   Esc done", 5)).isEqualTo(" Ctrl+U clear   Esc done");
+    }
+
+    @Test
+    void theClearKeyStaysWhenTheLegendWrapsAnyway() {
+        // Two lines with it, two without: it shares the last line.
+        assertThat(lines(" q quit   o open   X jars   Ctrl+U clear", 24))
+                .containsExactly(" q quit   o open", " X jars   Ctrl+U clear");
+    }
+
+    @Test
+    void aPopupHintTakesTheClearKeyOnlyIfItFits() {
+        assertThat(KeyLegend.withClear("Enter open   Esc cancel", 40))
+                .isEqualTo("Enter open   Esc cancel   Ctrl+U clear");
+        assertThat(KeyLegend.withClear("Enter open   Esc cancel", 38))
+                .isEqualTo("Enter open   Esc cancel   Ctrl+U clear");
+        assertThat(KeyLegend.withClear("Enter open   Esc cancel", 37)).isEqualTo("Enter open   Esc cancel");
+    }
+
     private static final Keys KEYS = Keys.builder()
             .key(Keys.Group.MOVE, "←→", "doc")
             .key(Keys.Group.MOVE, "i", "go to doc")

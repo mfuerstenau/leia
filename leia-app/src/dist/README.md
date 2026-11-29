@@ -320,6 +320,10 @@ ends in `? keys`. Every screen gives these keys one meaning:
 | `v` `y` `E` `r` | view a value, copy, export, again (read, list or analyze again) |
 | `n` `t` `h` `f` `F` | the number format, the point format, hex, the field |
 
+Every text input edits alike: `←` `→` `Home` `End` move, `Backspace` `Delete` delete, `Ctrl+U`
+clears the whole input, `Ctrl+K` deletes to the end, `Ctrl+W` the word (a path's component) before
+the cursor, and `Ctrl+A` `Ctrl+E` go to the start and the end.
+
 ## Folders
 
 None has to exist; leia creates nothing until it writes.
