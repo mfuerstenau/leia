@@ -16,7 +16,8 @@ import org.junit.jupiter.api.Test;
 /**
  * leia-tui is the screens (ADR 0126): what any frontend needs that isn't drawing or keys is in
  * leia-client, so that another UI uses it as it is. No class of the TUI downloads, hashes, writes
- * JSON, finds the platform's folders or starts a thread of its own for the runtimes' install.
+ * JSON, finds the platform's folders or starts a thread of its own for the runtimes' install; and
+ * none but the {@code Session} adapter builds a call's params: the models decide the requests.
  */
 class ScreensOnlyTest {
 
@@ -39,7 +40,12 @@ class ScreensOnlyTest {
             new Rule(
                     Pattern.compile("\"leia-runtime-(install|plan)\""),
                     "the install's threads: leia-client's InstallJob and RuntimeService",
-                    Set.of()));
+                    Set.of()),
+            new Rule(
+                    Pattern.compile("\\bnew [A-Z]\\w*Params\\("),
+                    "a call's params: leia-client's models decide the requests (ADR 0136)",
+                    // The adapter that turns the actions into calls of the backend.
+                    Set.of("app/Session.java")));
 
     private record Rule(Pattern pattern, String what, Set<String> allowed) {}
 

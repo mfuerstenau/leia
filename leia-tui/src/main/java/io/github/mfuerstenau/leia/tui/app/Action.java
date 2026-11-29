@@ -15,7 +15,6 @@ import io.github.mfuerstenau.leia.protocol.filter.StartFilterParams;
 import io.github.mfuerstenau.leia.protocol.filter.StepFilterParams;
 import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
-import io.github.mfuerstenau.leia.protocol.jars.AddJarsParams;
 import io.github.mfuerstenau.leia.protocol.knn.StartKnnRecallParams;
 import io.github.mfuerstenau.leia.protocol.search.StartExplainParams;
 import io.github.mfuerstenau.leia.protocol.search.StartHighlightParams;
@@ -318,7 +317,12 @@ public sealed interface Action {
      * Add these jars, and report back with {@link App#jarsAdded} or {@link App#addJarsFailed}. The
      * popup shows "Loading…" until the outcome is reported.
      */
-    record AddJars(AddJarsParams params) implements Action {}
+    record AddJars(List<String> paths) implements Action {
+
+        public AddJars {
+            paths = List.copyOf(paths);
+        }
+    }
 
     /**
      * Find out on a thread of its own what these runtimes need downloaded, and read the jars of the

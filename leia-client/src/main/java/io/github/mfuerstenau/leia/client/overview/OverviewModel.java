@@ -5,6 +5,7 @@ import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.document.GetStoredFieldsScanResult;
 import io.github.mfuerstenau.leia.protocol.document.StoredField;
 import io.github.mfuerstenau.leia.protocol.document.StoredFields;
+import io.github.mfuerstenau.leia.protocol.filter.StartFilterParams;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.index.SkippedIndex;
@@ -482,6 +483,14 @@ public final class OverviewModel {
     /** Whether the stored fields scan is done and found no stored value in {@code field}. */
     public boolean storesNothing(String field) {
         return storedFields instanceof StoredFieldsState.Done && !stored.containsKey(field);
+    }
+
+    /**
+     * The filter of the documents with a stored value in {@code field} (ADR 0114), the deleted ones
+     * too if {@code withDeleted}.
+     */
+    public static StartFilterParams storingFilter(String field, boolean withDeleted) {
+        return new StartFilterParams(Optional.empty(), Optional.empty(), Optional.of(field), withDeleted);
     }
 
     /** Starts the scan of the stored fields, unless it runs (ADR 0113). */

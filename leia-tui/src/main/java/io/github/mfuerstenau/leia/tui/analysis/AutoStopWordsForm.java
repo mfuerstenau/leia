@@ -18,8 +18,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.OptionalDouble;
-import java.util.OptionalInt;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -105,9 +103,7 @@ public final class AutoStopWordsForm {
                 names.add(fields.get(i));
             }
         }
-        return percent
-                ? new StartAutoStopWordsParams(names, OptionalInt.empty(), OptionalDouble.of(percentValue / 100.0))
-                : new StartAutoStopWordsParams(names, OptionalInt.of(docFreqValue), OptionalDouble.empty());
+        return AutoStopWordsSearch.params(names, percent, percentValue, docFreqValue);
     }
 
     /** The job of the search has started. */

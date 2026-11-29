@@ -75,7 +75,6 @@ import io.github.mfuerstenau.leia.protocol.index.ReaderInfo;
 import io.github.mfuerstenau.leia.protocol.index.ReaderSegment;
 import io.github.mfuerstenau.leia.protocol.index.ReopenIndexResult;
 import io.github.mfuerstenau.leia.protocol.index.SkippedIndex;
-import io.github.mfuerstenau.leia.protocol.jars.AddJarsParams;
 import io.github.mfuerstenau.leia.protocol.jars.AddJarsResult;
 import io.github.mfuerstenau.leia.protocol.jars.GetRuntimesResult;
 import io.github.mfuerstenau.leia.protocol.jars.LoadRuntimesResult;
@@ -2039,10 +2038,7 @@ public final class App {
             notice = new Notice.NotStored(name);
             return Optional.empty();
         }
-        return startFilter(
-                "stored:" + name,
-                new StartFilterParams(Optional.empty(), Optional.empty(), Optional.of(name), withDeleted),
-                0);
+        return startFilter("stored:" + name, OverviewModel.storingFilter(name, withDeleted), 0);
     }
 
     /**
@@ -2454,8 +2450,7 @@ public final class App {
         return switch (Objects.requireNonNull(jars).handleKey(key)) {
             case JarsPopup.Submit submit -> {
                 jars.setBusy();
-                yield Optional.of(
-                        new Action.AddJars(new AddJarsParams(List.of(PathCompletion.expandHome(submit.path(), home)))));
+                yield Optional.of(new Action.AddJars(List.of(PathCompletion.expandHome(submit.path(), home))));
             }
             case JarsPopup.Close _ -> {
                 jars = null;

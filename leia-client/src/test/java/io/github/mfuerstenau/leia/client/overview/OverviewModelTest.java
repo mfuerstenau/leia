@@ -9,6 +9,7 @@ import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.document.GetStoredFieldsScanResult;
 import io.github.mfuerstenau.leia.protocol.document.StoredField;
 import io.github.mfuerstenau.leia.protocol.document.StoredFields;
+import io.github.mfuerstenau.leia.protocol.filter.StartFilterParams;
 import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
@@ -258,5 +259,11 @@ class OverviewModelTest {
         model.requestScans(List.of("id"));
 
         assertThat(model.changes()).isGreaterThan(before);
+    }
+
+    @Test
+    void theDocumentsStoringAFieldAreAFilter() {
+        assertThat(OverviewModel.storingFilter("body", true))
+                .isEqualTo(new StartFilterParams(Optional.empty(), Optional.empty(), Optional.of("body"), true));
     }
 }

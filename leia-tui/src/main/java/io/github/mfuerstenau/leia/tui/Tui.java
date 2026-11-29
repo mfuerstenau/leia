@@ -10,11 +10,8 @@ import io.github.mfuerstenau.leia.client.platform.Platform;
 import io.github.mfuerstenau.leia.client.platform.RuntimesDirs;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeService;
 import io.github.mfuerstenau.leia.protocol.Backend;
-import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
-import io.github.mfuerstenau.leia.protocol.jars.GetRuntimesParams;
-import io.github.mfuerstenau.leia.protocol.version.VersionParams;
 import io.github.mfuerstenau.leia.protocol.version.VersionResult;
 import io.github.mfuerstenau.leia.tui.app.Action;
 import io.github.mfuerstenau.leia.tui.app.App;
@@ -108,8 +105,7 @@ public final class Tui {
         Platform platform = start.platform();
         Backend backend = start.backend();
         PrintStream log = start.log().stream();
-        VersionResult version =
-                backend.call(Methods.VERSION, new VersionParams()).get();
+        VersionResult version = Session.version(backend);
         History history = platform.historyFile()
                 .map(write -> History.load(platform.historyReadFile().orElse(write), write))
                 .orElseGet(History::inMemory);
@@ -123,8 +119,7 @@ public final class Tui {
                 .withThemes(start.themes(), themeFile)
                 .withRuntimeFolders(start.runtimesDirs())
                 .withLog(start.log().buffer(), platform.logFile().orElse(null));
-        app.runtimesLoaded(
-                backend.call(Methods.GET_RUNTIMES, new GetRuntimesParams()).get());
+        app.runtimesLoaded(Session.runtimes(backend));
         Session session = new Session(app, backend, start.runtimes());
         // The first frame shows the path being opened.
         String indexPath = start.indexPath();

@@ -3,6 +3,10 @@ package io.github.mfuerstenau.leia.client.analysis;
 import io.github.mfuerstenau.leia.client.values.Optionals;
 import io.github.mfuerstenau.leia.protocol.analysis.AutoStopWords;
 import io.github.mfuerstenau.leia.protocol.analysis.GetAutoStopWordsResult;
+import io.github.mfuerstenau.leia.protocol.analysis.StartAutoStopWordsParams;
+import java.util.List;
+import java.util.OptionalDouble;
+import java.util.OptionalInt;
 import java.util.OptionalLong;
 import org.jspecify.annotations.Nullable;
 
@@ -23,6 +27,17 @@ public final class AutoStopWordsSearch {
     private @Nullable AutoStopWords found;
 
     private @Nullable String message;
+
+    /**
+     * The search of {@code fields} for the terms in more than {@code percent} percent of their
+     * documents if {@code byShare}, else in at least {@code docFreq} documents.
+     */
+    public static StartAutoStopWordsParams params(List<String> fields, boolean byShare, int percent, int docFreq) {
+        return byShare
+                ? new StartAutoStopWordsParams(
+                        List.copyOf(fields), OptionalInt.empty(), OptionalDouble.of(percent / 100.0))
+                : new StartAutoStopWordsParams(List.copyOf(fields), OptionalInt.of(docFreq), OptionalDouble.empty());
+    }
 
     /** A search that shows {@code found}, the words found before, until it finds others. */
     AutoStopWordsSearch(@Nullable AutoStopWords found) {

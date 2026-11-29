@@ -39,8 +39,10 @@ import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsParams;
 import io.github.mfuerstenau.leia.protocol.index.OpenIndexParams;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
 import io.github.mfuerstenau.leia.protocol.index.ReopenIndexParams;
+import io.github.mfuerstenau.leia.protocol.jars.AddJarsParams;
 import io.github.mfuerstenau.leia.protocol.jars.GetJarsParams;
 import io.github.mfuerstenau.leia.protocol.jars.GetRuntimesParams;
+import io.github.mfuerstenau.leia.protocol.jars.GetRuntimesResult;
 import io.github.mfuerstenau.leia.protocol.jars.LoadRuntimesParams;
 import io.github.mfuerstenau.leia.protocol.job.JobParams;
 import io.github.mfuerstenau.leia.protocol.job.JobStarted;
@@ -54,6 +56,8 @@ import io.github.mfuerstenau.leia.protocol.terms.GetPositionsParams;
 import io.github.mfuerstenau.leia.protocol.terms.GetPostingsParams;
 import io.github.mfuerstenau.leia.protocol.terms.GetTermsParams;
 import io.github.mfuerstenau.leia.protocol.terms.StartFieldTermScanParams;
+import io.github.mfuerstenau.leia.protocol.version.VersionParams;
+import io.github.mfuerstenau.leia.protocol.version.VersionResult;
 import io.github.mfuerstenau.leia.tui.Osc52;
 import io.github.mfuerstenau.leia.tui.terms.Terms;
 import java.io.IOException;
@@ -62,6 +66,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -571,8 +576,18 @@ public final class Session {
         });
     }
 
+    /** The version of the backend and its Java, which the TUI asks for before it starts. */
+    public static VersionResult version(Backend backend) throws InterruptedException, ExecutionException {
+        return backend.call(Methods.VERSION, new VersionParams()).get();
+    }
+
+    /** The runtimes as the backend loaded them, which the TUI asks for before it starts (ADR 0072). */
+    public static GetRuntimesResult runtimes(Backend backend) throws InterruptedException, ExecutionException {
+        return backend.call(Methods.GET_RUNTIMES, new GetRuntimesParams()).get();
+    }
+
     private void addJars(Action.AddJars add, TuiRunner runner) {
-        backend.call(Methods.ADD_JARS, add.params()).whenComplete((result, error) -> {
+        backend.call(Methods.ADD_JARS, new AddJarsParams(add.paths())).whenComplete((result, error) -> {
             if (error == null) {
                 reply(runner, app -> app.jarsAdded(result));
                 // The jars may hold a runtime (ADR 0072).

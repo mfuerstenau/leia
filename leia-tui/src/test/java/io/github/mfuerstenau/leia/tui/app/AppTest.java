@@ -73,7 +73,6 @@ import io.github.mfuerstenau.leia.protocol.index.SkippedIndex;
 import io.github.mfuerstenau.leia.protocol.index.TermStats;
 import io.github.mfuerstenau.leia.protocol.index.VectorEncoding;
 import io.github.mfuerstenau.leia.protocol.index.VectorSimilarity;
-import io.github.mfuerstenau.leia.protocol.jars.AddJarsParams;
 import io.github.mfuerstenau.leia.protocol.jars.AddJarsResult;
 import io.github.mfuerstenau.leia.protocol.jars.GetRuntimesResult;
 import io.github.mfuerstenau.leia.protocol.jars.JarComponents;
@@ -3230,8 +3229,7 @@ class AppTest {
         "~/kuromoji".chars().forEach(c -> app.handleKey(key((char) c)));
 
         assertThat(app.handleKey(key(KeyCode.ENTER)))
-                .hasValue(new Action.AddJars(
-                        new AddJarsParams(List.of(home.resolve("kuromoji").toString()))));
+                .hasValue(new Action.AddJars(List.of(home.resolve("kuromoji").toString())));
         assertThat(app.jarsWaiting()).isTrue();
         // The analysis components are fetched again only if the jars were loaded.
         assertThat(app.jarsAdded(jarsResult())).isEmpty();

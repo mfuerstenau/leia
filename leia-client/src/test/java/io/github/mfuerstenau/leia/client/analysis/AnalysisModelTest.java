@@ -167,4 +167,12 @@ class AnalysisModelTest {
 
         assertThat(model.autoStopWordsStarted(1, 5)).hasValue(new Request.CancelAutoStopWords(5));
     }
+
+    @Test
+    void theSearchForAutoStopWordsIsByShareOrByDocumentFrequency() {
+        assertThat(AutoStopWordsSearch.params(List.of("body"), true, 40, 1))
+                .isEqualTo(new StartAutoStopWordsParams(List.of("body"), OptionalInt.empty(), OptionalDouble.of(0.4)));
+        assertThat(AutoStopWordsSearch.params(List.of(), false, 40, 7))
+                .isEqualTo(new StartAutoStopWordsParams(List.of(), OptionalInt.of(7), OptionalDouble.empty()));
+    }
 }
