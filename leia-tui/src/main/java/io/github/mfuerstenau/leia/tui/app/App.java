@@ -22,6 +22,7 @@ import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.widgets.block.Block;
 import dev.tamboui.widgets.paragraph.Paragraph;
 import io.github.mfuerstenau.leia.catalog.RuntimeCatalog.Known;
+import io.github.mfuerstenau.leia.client.analysis.AnalysisModel;
 import io.github.mfuerstenau.leia.client.documents.DocFilter.FilterStep;
 import io.github.mfuerstenau.leia.client.documents.DocumentsModel;
 import io.github.mfuerstenau.leia.client.export.DocumentExporter;
@@ -781,24 +782,25 @@ public final class App {
      * screen's analysis, which a key may have changed, such as dropping a field's analyzer or the
      * auto stop words (ADR 0039).
      */
-    private Optional<Action> analysisAction(Analysis.@Nullable Request request) {
+    private Optional<Action> analysisAction(AnalysisModel.@Nullable Request request) {
         syncAnalyzer();
         if (request == null) {
             return Optional.empty();
         }
         return Optional.of(
                 switch (request) {
-                    case Analysis.Request.Components _ -> {
+                    case AnalysisModel.Request.Components _ -> {
                         analysisCalls++;
                         yield new Action.LoadAnalysisComponents();
                     }
-                    case Analysis.Request.Analyze analyze -> {
+                    case AnalysisModel.Request.Analyze analyze -> {
                         analysisCalls++;
                         yield new Action.Analyze(analyze.params());
                     }
-                    case Analysis.Request.StartAutoStopWords start ->
+                    case AnalysisModel.Request.StartAutoStopWords start ->
                         new Action.StartAutoStopWords(start.id(), start.params());
-                    case Analysis.Request.CancelAutoStopWords cancel -> new Action.CancelAutoStopWords(cancel.jobId());
+                    case AnalysisModel.Request.CancelAutoStopWords cancel ->
+                        new Action.CancelAutoStopWords(cancel.jobId());
                 });
     }
 
@@ -875,7 +877,7 @@ public final class App {
         if (result.jars().isEmpty() || !analysis.hasComponents()) {
             return Optional.empty();
         }
-        return analysisAction(new Analysis.Request.Components());
+        return analysisAction(new AnalysisModel.Request.Components());
     }
 
     public void addJarsFailed(String error) {

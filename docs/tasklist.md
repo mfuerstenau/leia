@@ -66,7 +66,7 @@ Goal: the modules are layered and checked by the build, and the frontends talk t
   - [x] terms: `…client.terms.TermsModel`, with `PointTree` and `KnnGraphTree`; the TUI's `Terms` keeps the keys, the held keys' replay, the seek prompt, the legends and the scroll
   - [x] documents: `…client.documents.DocumentsModel`, with `DocFilter`, `Reconstruction` and `NumberFormat`; the TUI's `Documents` keeps the viewer, the prompts, the seek line, the focus, the scroll and the drawing
   - [x] search: `…client.search.SearchModel`, with `StoredScan`, `KnnRecall` and `HitFields` (in `…client.query`); the TUI's `Search` keeps the popups, the line editors (their text is the model's), the keys and the drawing, with `StoredScanPanel` and `KnnRecallPanel`
-  - [ ] analysis
+  - [x] analysis: `…client.analysis.AnalysisModel`, with `AutoStopWordsSearch`; the TUI's `Analysis` keeps the analyzer popup, the auto stop words popup (which draws the search and chooses its settings), the line editor, the focus, the scroll and the drawing
   - [ ] the rest
 - [ ] Stage 2.4: `ScreensOnlyTest` refuses `…protocol.*Params` built in `leia-tui` outside the `Session` adapter
 - [ ] Stage 3.1: the client's services as protocol methods (`…protocol.app.*`: install, export, history, value formats), with handlers in `leia-client`, and `AppBackend`, which routes the server's methods to `LeiaBackend` and the client's to its own handlers, never on the backend thread
