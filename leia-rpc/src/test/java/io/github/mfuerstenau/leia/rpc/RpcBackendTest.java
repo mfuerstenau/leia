@@ -54,7 +54,9 @@ class RpcBackendTest {
     @BeforeEach
     void serve() throws Exception {
         app = AppBackend.start(server, new AppBackend.Services(History.load(tmp.resolve("history"))));
-        rpc = new RpcClient(new RpcServer(app));
+        RpcServer server = new RpcServer(app);
+        app.listen(server);
+        rpc = new RpcClient(server);
     }
 
     @AfterEach
@@ -81,6 +83,50 @@ class RpcBackendTest {
             }
             Thread.sleep(10);
         }
+    }
+
+    @Test
+    void scansTheOverviewAndHearsOfItsProgress() throws Exception {
+        open();
+        JsonNode started = result("startOverview", "{\"topN\":5}");
+        long session = started.path("session").asLong();
+        List<String> fields = StreamSupport.stream(started.path("rows").spliterator(), false)
+                .filter(row -> row.path("needsScan").asBoolean())
+                .map(row -> started.path("stats")
+                        .path("fields")
+                        .get(row.path("field").asInt())
+                        .path("name")
+                        .asString())
+                .toList();
+
+        JsonNode view = result(
+                "scanOverviewFields",
+                "{\"session\":" + session + ",\"fields\":" + Wire.MAPPER.writeValueAsString(fields) + "}");
+        // A frontend fetches the view on each notification that is newer than the view it has.
+        while (view.path("busy").asBoolean()) {
+            JsonNode message = rpc.next();
+            if (message.has("id")) {
+                continue;
+            }
+            assertThat(message.path("method").asString()).isEqualTo("sessionChanged");
+            assertThat(message.path("params").path("session").asLong()).isEqualTo(session);
+            if (message.path("params").path("version").asLong()
+                    > view.path("version").asLong()) {
+                view = result("getOverview", "{\"session\":" + session + "}");
+            }
+        }
+
+        assertThat(view.has("totalTerms")).as(view.toString()).isTrue();
+        assertThat(view.path("topTerms").path("terms").size()).isBetween(1, 5);
+        assertThat(result("closeSession", "{\"session\":" + session + "}")
+                        .path("closed")
+                        .asBoolean())
+                .isTrue();
+        assertThat(rpc.error(++ids, "getOverview", "{\"session\":" + session + "}")
+                        .path("data")
+                        .path("error")
+                        .asString())
+                .isEqualTo("SESSION_NOT_FOUND");
     }
 
     @Test

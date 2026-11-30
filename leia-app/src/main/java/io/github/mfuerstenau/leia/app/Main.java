@@ -338,7 +338,10 @@ public final class Main {
                     AppBackend app = AppBackend.start(
                             started, new AppBackend.Services(History.of(platform), runtimeService(platform)))) {
                 LOG.info("RPC mode: serving on stdin and stdout");
-                return new RpcServer(app).serve(in, out);
+                RpcServer rpc = new RpcServer(app);
+                // The screen sessions' notifications go out as JSON-RPC notifications (ADR 0140).
+                app.listen(rpc);
+                return rpc.serve(in, out);
             }
         } finally {
             System.setOut(stdout);

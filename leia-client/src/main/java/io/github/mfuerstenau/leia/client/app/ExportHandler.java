@@ -7,13 +7,11 @@ import io.github.mfuerstenau.leia.client.export.ExportJob;
 import io.github.mfuerstenau.leia.client.values.IndexFormat;
 import io.github.mfuerstenau.leia.protocol.Backend;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
-import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.app.export.DocumentExportState;
 import io.github.mfuerstenau.leia.protocol.app.export.GetDocumentExportResult;
 import io.github.mfuerstenau.leia.protocol.app.export.StartDocumentExportParams;
 import io.github.mfuerstenau.leia.protocol.index.Feature;
-import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsParams;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
 import io.github.mfuerstenau.leia.protocol.index.IndexCommitStats;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
@@ -25,7 +23,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
-import java.util.concurrent.ExecutionException;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -73,7 +70,7 @@ final class ExportHandler {
                     ErrorCode.NOT_SUPPORTED, "The runtime of " + index.path() + " can't rebuild the indexed terms");
         }
         DocumentExporter.Target target = target(params, index);
-        GetIndexStatsResult stats = stats();
+        GetIndexStatsResult stats = IndexStats.of(server);
         if (params.docId() < 0 || params.docId() >= stats.maxDoc()) {
             throw new RpcException(
                     ErrorCode.DOC_NOT_FOUND,
@@ -175,22 +172,5 @@ final class ExportHandler {
             }
         }
         return IndexFormat.relative(stats.path(), in.path());
-    }
-
-    /** The server's {@code getIndexStats}, waited for on the client's thread, which the server never waits for. */
-    private GetIndexStatsResult stats() throws RpcException {
-        try {
-            return server.call(Methods.GET_INDEX_STATS, new GetIndexStatsParams())
-                    .get();
-        } catch (ExecutionException e) {
-            RpcException expected = Errors.expected(e);
-            if (expected != null) {
-                throw expected;
-            }
-            throw new IllegalStateException("getIndexStats failed", Errors.cause(e));
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new RpcException(ErrorCode.INTERNAL_ERROR, "Interrupted", e);
-        }
     }
 }

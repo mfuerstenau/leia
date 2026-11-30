@@ -1,11 +1,11 @@
 package io.github.mfuerstenau.leia.client.overview;
 
 import io.github.mfuerstenau.leia.client.values.IndexFormat;
+import io.github.mfuerstenau.leia.protocol.app.overview.OverviewSort;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.document.GetStoredFieldsScanResult;
 import io.github.mfuerstenau.leia.protocol.document.StoredField;
 import io.github.mfuerstenau.leia.protocol.document.StoredFields;
-import io.github.mfuerstenau.leia.protocol.filter.StartFilterParams;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.index.SkippedIndex;
@@ -65,32 +65,20 @@ public final class OverviewModel {
         record Cancel(long jobId) implements Request {}
     }
 
-    /** What the field table is sorted by. */
-    public enum SortKey {
-        NUMBER,
-        NAME,
-        /** The unique term count; fields without one come last in either direction. */
-        TERMS,
-        /** The live documents with a stored value; fields without a count come last in either direction. */
-        STORED;
-
-        SortKey next() {
-            return switch (this) {
-                case NUMBER -> NAME;
-                case NAME -> TERMS;
-                case TERMS -> STORED;
-                case STORED -> NUMBER;
-            };
-        }
-
-        /** The direction a key starts in: the largest counts first, everything else ascending. */
-        boolean startsDescending() {
-            return this == TERMS || this == STORED;
-        }
+    /** The sort after {@code sort}, as the TUI's {@code s} cycles them. */
+    public static OverviewSort nextSort(OverviewSort sort) {
+        return switch (sort) {
+            case NUMBER -> OverviewSort.NAME;
+            case NAME -> OverviewSort.TERMS;
+            case TERMS -> OverviewSort.STORED;
+            case STORED -> OverviewSort.NUMBER;
+        };
     }
 
-    /** A term of a field, as the terms and search screens take it. */
-    public record FieldTerm(String field, BytesValue term) {}
+    /** The direction {@code sort} starts in: the largest counts first, everything else ascending. */
+    public static boolean startsDescending(OverviewSort sort) {
+        return sort == OverviewSort.TERMS || sort == OverviewSort.STORED;
+    }
 
     /** A scan that runs in the backend; {@code jobId} is null until the backend has started it. */
     private record Running(
@@ -106,7 +94,7 @@ public final class OverviewModel {
 
     private final LongSupplier ids;
     private int topN;
-    private SortKey sort = SortKey.NUMBER;
+    private OverviewSort sort = OverviewSort.NUMBER;
     private boolean descending;
 
     /** The fields in table order, as indexes into {@code stats.fields()}. */
@@ -199,6 +187,15 @@ public final class OverviewModel {
         return topN;
     }
 
+    /**
+     * Shows {@code topN} top terms, and scans for as many from now on; a frontend checks that it is
+     * from 1 to the server's largest.
+     */
+    public void setTopN(int topN) {
+        this.topN = topN;
+        changes++;
+    }
+
     /** The next number of top terms up or down from {@code topN}, or {@code topN} at either end. */
     public static int stepTopTerms(int topN, boolean up) {
         if (up) {
@@ -217,7 +214,7 @@ public final class OverviewModel {
         return topN;
     }
 
-    public SortKey sort() {
+    public OverviewSort sort() {
         return sort;
     }
 
@@ -225,16 +222,13 @@ public final class OverviewModel {
         return descending;
     }
 
-    /** Sorts by the next column, in the direction it starts in. */
-    public void nextSort() {
-        sort = sort.next();
-        descending = sort.startsDescending();
-        reorder();
-    }
-
-    /** Sorts the other way. */
-    public void flipSort() {
-        descending = !descending;
+    /**
+     * Sorts by {@code sort}, the other way if {@code descending}, or in the direction it starts in if
+     * that is null.
+     */
+    public void sort(OverviewSort sort, @Nullable Boolean descending) {
+        this.sort = sort;
+        this.descending = descending != null ? descending : startsDescending(sort);
         reorder();
     }
 
@@ -299,6 +293,13 @@ public final class OverviewModel {
                 new FieldTerm(selectedField().orElseThrow().name(), new BytesValue(top.term(), top.binary())));
     }
 
+    /** The field named {@code name}. */
+    public Optional<IndexField> field(String name) {
+        return stats.fields().stream()
+                .filter(field -> field.name().equals(name))
+                .findFirst();
+    }
+
     /** The term scan of {@code field}, if one was asked for. */
     public Optional<FieldScan> scan(String field) {
         return Optional.ofNullable(scans.get(field));
@@ -353,11 +354,17 @@ public final class OverviewModel {
                 .toList();
     }
 
-    /** Queues the scans of {@code fields}, and returns the scan to start if none runs. */
+    /**
+     * Queues the scans of {@code fields} that {@linkplain #needsScan need one}, each once, and returns
+     * the scan to start if none runs. A name the index has no field of is left out.
+     */
     public Optional<Request> requestScans(List<String> fields) {
         for (String field : fields) {
-            setScan(field, new FieldScan.Queued());
-            queue.addLast(field);
+            Optional<IndexField> found = field(field);
+            if (found.isPresent() && needsScan(found.get())) {
+                setScan(field, new FieldScan.Queued());
+                queue.addLast(field);
+            }
         }
         return scan != null ? Optional.empty() : startNextScan();
     }
@@ -483,14 +490,6 @@ public final class OverviewModel {
     /** Whether the stored fields scan is done and found no stored value in {@code field}. */
     public boolean storesNothing(String field) {
         return storedFields instanceof StoredFieldsState.Done && !stored.containsKey(field);
-    }
-
-    /**
-     * The filter of the documents with a stored value in {@code field} (ADR 0114), the deleted ones
-     * too if {@code withDeleted}.
-     */
-    public static StartFilterParams storingFilter(String field, boolean withDeleted) {
-        return new StartFilterParams(Optional.empty(), Optional.empty(), Optional.of(field), withDeleted);
     }
 
     /** Starts the scan of the stored fields, unless it runs (ADR 0113). */

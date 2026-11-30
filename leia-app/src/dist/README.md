@@ -303,6 +303,20 @@ runtimes folder with the UI. Answers come when they are done, matched by their `
 long-running method starts a job, which the frontend polls. When stdin ends, leia writes the answers
 still due, stops the jobs and exits. Logs go to `leia.log`.
 
+A screen of the UI is a session on the wire too, so that a frontend draws it without logic of its
+own. `startOverview` answers the overview's first view, with an id; each of its operations, such as
+`scanOverviewFields`, `selectOverviewField` or `sortOverview`, answers the new view, and
+`closeSession` ends it. While its scans run, leia sends a notification, a message without an `id`:
+
+```json
+{"jsonrpc":"2.0","method":"sessionChanged","params":{"session":1,"version":7,"closed":false}}
+```
+
+The frontend then fetches the view with `getOverview`, if it hasn't a newer one; until it does,
+leia sends no other notification for that session. Opening another index or closing it ends the
+session, with `"closed":true`. `rpc.discover` lists the notifications under
+`x-leia-notifications`.
+
 ## Keys
 
 | Key | Action |

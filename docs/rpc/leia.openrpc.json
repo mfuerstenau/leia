@@ -2041,6 +2041,303 @@
         "$ref": "#/components/schemas/UseMirrorParams"
       },
       "x-leia-side": "client"
+    },
+    {
+      "name": "startOverview",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "topN",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "OverviewView",
+        "schema": {
+          "$ref": "#/components/schemas/OverviewView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/StartOverviewParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "getOverview",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "OverviewView",
+        "schema": {
+          "$ref": "#/components/schemas/OverviewView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "selectOverviewField",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "row",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "OverviewView",
+        "schema": {
+          "$ref": "#/components/schemas/OverviewView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/OverviewRowParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "selectOverviewTerm",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "row",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "OverviewView",
+        "schema": {
+          "$ref": "#/components/schemas/OverviewView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/OverviewRowParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "scanOverviewFields",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "fields",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      ],
+      "result": {
+        "name": "OverviewView",
+        "schema": {
+          "$ref": "#/components/schemas/OverviewView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/OverviewScanParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "scanOverviewStoredFields",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "OverviewView",
+        "schema": {
+          "$ref": "#/components/schemas/OverviewView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "setOverviewTopN",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "topN",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "OverviewView",
+        "schema": {
+          "$ref": "#/components/schemas/OverviewView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/OverviewTopNParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "sortOverview",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "sort",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/OverviewSort"
+          }
+        },
+        {
+          "name": "descending",
+          "required": false,
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "OverviewView",
+        "schema": {
+          "$ref": "#/components/schemas/OverviewView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/OverviewSortParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "cancelOverview",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "OverviewView",
+        "schema": {
+          "$ref": "#/components/schemas/OverviewView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "closeSession",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "CloseSessionResult",
+        "schema": {
+          "$ref": "#/components/schemas/CloseSessionResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    }
+  ],
+  "x-leia-notifications": [
+    {
+      "name": "sessionChanged",
+      "params": {
+        "$ref": "#/components/schemas/SessionChanged"
+      },
+      "x-leia-side": "client"
     }
   ],
   "components": {
@@ -2498,6 +2795,18 @@
             "type": "string"
           }
         },
+        "additionalProperties": false
+      },
+      "CloseSessionResult": {
+        "type": "object",
+        "properties": {
+          "closed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "closed"
+        ],
         "additionalProperties": false
       },
       "CodecFormats": {
@@ -5948,6 +6257,250 @@
           "DIRECTORY_ONLY"
         ]
       },
+      "OverviewRow": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "scan": {
+            "$ref": "#/components/schemas/TermScanState"
+          },
+          "termsScanned": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "uniqueTerms": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "error": {
+            "type": "string"
+          },
+          "needsScan": {
+            "type": "boolean"
+          },
+          "storedDocs": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "field",
+          "scan",
+          "needsScan"
+        ],
+        "additionalProperties": false
+      },
+      "OverviewRowParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "row": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "session",
+          "row"
+        ],
+        "additionalProperties": false
+      },
+      "OverviewScanParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "session",
+          "fields"
+        ],
+        "additionalProperties": false
+      },
+      "OverviewSort": {
+        "type": "string",
+        "enum": [
+          "NUMBER",
+          "NAME",
+          "TERMS",
+          "STORED"
+        ]
+      },
+      "OverviewSortParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sort": {
+            "$ref": "#/components/schemas/OverviewSort"
+          },
+          "descending": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "session",
+          "sort"
+        ],
+        "additionalProperties": false
+      },
+      "OverviewStoredFields": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/StoredFieldsScanState"
+          },
+          "docsScanned": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "fields": {
+            "$ref": "#/components/schemas/StoredFields"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "additionalProperties": false
+      },
+      "OverviewTopNParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "topN": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "session",
+          "topN"
+        ],
+        "additionalProperties": false
+      },
+      "OverviewTopTerms": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "uniqueTerms": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "terms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TopTerm"
+            }
+          },
+          "selected": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "field",
+          "uniqueTerms",
+          "terms",
+          "selected"
+        ],
+        "additionalProperties": false
+      },
+      "OverviewView": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/GetIndexStatsResult"
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkippedIndex"
+            }
+          },
+          "topN": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sort": {
+            "$ref": "#/components/schemas/OverviewSort"
+          },
+          "descending": {
+            "type": "boolean"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OverviewRow"
+            }
+          },
+          "selectedRow": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalTerms": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "topTerms": {
+            "$ref": "#/components/schemas/OverviewTopTerms"
+          },
+          "storedFields": {
+            "$ref": "#/components/schemas/OverviewStoredFields"
+          },
+          "scanning": {
+            "type": "boolean"
+          },
+          "busy": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "session",
+          "version",
+          "stats",
+          "skipped",
+          "topN",
+          "sort",
+          "descending",
+          "rows",
+          "scanning",
+          "busy"
+        ],
+        "additionalProperties": false
+      },
       "ParserOptions": {
         "type": "object",
         "properties": {
@@ -6898,6 +7451,41 @@
         ],
         "additionalProperties": false
       },
+      "SessionChanged": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "closed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "session",
+          "version",
+          "closed"
+        ],
+        "additionalProperties": false
+      },
+      "SessionParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "session"
+        ],
+        "additionalProperties": false
+      },
       "Shingles": {
         "type": "object",
         "properties": {
@@ -7315,6 +7903,16 @@
         ],
         "additionalProperties": false
       },
+      "StartOverviewParams": {
+        "type": "object",
+        "properties": {
+          "topN": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
       "StartReconstructParams": {
         "type": "object",
         "properties": {
@@ -7515,6 +8113,14 @@
           "tookMillis"
         ],
         "additionalProperties": false
+      },
+      "StoredFieldsScanState": {
+        "type": "string",
+        "enum": [
+          "RUNNING",
+          "DONE",
+          "FAILED"
+        ]
       },
       "StoredScanHit": {
         "type": "object",
@@ -7723,6 +8329,16 @@
           "term"
         ],
         "additionalProperties": false
+      },
+      "TermScanState": {
+        "type": "string",
+        "enum": [
+          "NOT_SCANNED",
+          "QUEUED",
+          "RUNNING",
+          "DONE",
+          "FAILED"
+        ]
       },
       "TermStats": {
         "type": "object",
@@ -8286,6 +8902,13 @@
         "message": "CANNOT_INSTALL",
         "data": {
           "error": "CANNOT_INSTALL"
+        }
+      },
+      "SESSION_NOT_FOUND": {
+        "code": -32022,
+        "message": "SESSION_NOT_FOUND",
+        "data": {
+          "error": "SESSION_NOT_FOUND"
         }
       },
       "PARSE_ERROR": {

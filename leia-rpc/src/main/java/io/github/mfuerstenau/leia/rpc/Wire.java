@@ -162,6 +162,15 @@ final class Wire {
         return message;
     }
 
+    /** The notification {@code method} with its {@code params}, without an {@code id} (ADR 0140). */
+    static ObjectNode notification(String method, JsonNode params) {
+        ObjectNode message = MAPPER.createObjectNode();
+        message.put("jsonrpc", "2.0");
+        message.put("method", method);
+        message.set("params", params);
+        return message;
+    }
+
     /**
      * The answer to the request {@code id} as an error.
      *

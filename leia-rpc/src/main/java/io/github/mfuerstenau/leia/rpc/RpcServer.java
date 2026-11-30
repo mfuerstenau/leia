@@ -4,8 +4,10 @@ import io.github.mfuerstenau.leia.client.errors.Errors;
 import io.github.mfuerstenau.leia.protocol.Backend;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
+import io.github.mfuerstenau.leia.protocol.NotificationSink;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.RpcMethod;
+import io.github.mfuerstenau.leia.protocol.RpcNotification;
 import io.github.mfuerstenau.leia.protocol.app.AppMethods;
 import io.github.mfuerstenau.leia.protocol.version.VersionParams;
 import java.io.BufferedReader;
@@ -22,6 +24,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
@@ -44,8 +47,12 @@ import tools.jackson.databind.node.NullNode;
  * client's on its own. So answers may come in another order than the requests, matched by their
  * {@code id}. The thread {@code leia-rpc-out} turns the results into JSON and writes them, so that
  * neither the backend's thread nor the client's waits for stdout.
+ *
+ * <p>It is the {@link NotificationSink} of the client's notifications too (ADR 0140): each is
+ * written as a JSON-RPC notification, without an {@code id}, on the same thread, in the order it was
+ * sent with the answers. One that comes before {@link #serve} or after stdin ended is dropped.
  */
-public final class RpcServer {
+public final class RpcServer implements NotificationSink {
 
     private static final Logger LOG = Logger.getLogger(RpcServer.class.getName());
 
@@ -60,6 +67,9 @@ public final class RpcServer {
 
     /** The requests in flight by the JSON of their id, each with the future of its answer's writing. */
     private final Map<String, CompletableFuture<?>> inFlight = new ConcurrentHashMap<>();
+
+    /** stdout while {@link #serve} serves; null before and after. */
+    private volatile @Nullable Output serving;
 
     /** The OpenRPC document, once {@code rpc.discover} has made it. */
     private volatile @Nullable JsonNode document;
@@ -90,6 +100,7 @@ public final class RpcServer {
      */
     public int serve(InputStream in, OutputStream out) throws InterruptedException {
         Output output = new Output(out);
+        serving = output;
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
             String line;
             while ((line = reader.readLine()) != null) {
@@ -110,11 +121,33 @@ public final class RpcServer {
             // Every answer's writing catches its own failure; nothing should come here.
             LOG.log(Level.WARNING, "An answer failed", e);
         }
+        serving = null;
         writer.shutdown();
         if (!writer.awaitTermination(STOP_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)) {
             LOG.warning("The last answers were not written");
         }
         return 0;
+    }
+
+    @Override
+    public <P> void notify(RpcNotification<P> notification, P params) {
+        Output output = serving;
+        if (output == null) {
+            LOG.fine(() -> "Notification " + notification.name() + " dropped: not serving");
+            return;
+        }
+        JsonNode message;
+        try {
+            message = Wire.notification(notification.name(), Wire.MAPPER.valueToTree(params));
+        } catch (JacksonException e) {
+            LOG.log(Level.SEVERE, e, () -> "Cannot write the notification " + notification.name());
+            return;
+        }
+        try {
+            writer.execute(() -> output.send(message));
+        } catch (RejectedExecutionException _) {
+            LOG.fine(() -> "Notification " + notification.name() + " dropped: stdin ended");
+        }
     }
 
     private void receive(String line, Output output) {

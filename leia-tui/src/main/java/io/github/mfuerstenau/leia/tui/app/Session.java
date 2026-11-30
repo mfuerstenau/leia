@@ -5,6 +5,7 @@ import dev.tamboui.tui.TuiRunner;
 import dev.tamboui.tui.event.Event;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.TickEvent;
+import io.github.mfuerstenau.leia.client.app.AppBackend;
 import io.github.mfuerstenau.leia.client.documents.DocumentsModel;
 import io.github.mfuerstenau.leia.client.errors.Errors;
 import io.github.mfuerstenau.leia.client.export.DocumentExporter;
@@ -18,8 +19,20 @@ import io.github.mfuerstenau.leia.client.values.Optionals;
 import io.github.mfuerstenau.leia.protocol.Backend;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
+import io.github.mfuerstenau.leia.protocol.NotificationSink;
 import io.github.mfuerstenau.leia.protocol.RpcException;
+import io.github.mfuerstenau.leia.protocol.RpcNotification;
 import io.github.mfuerstenau.leia.protocol.analysis.GetAnalysisComponentsParams;
+import io.github.mfuerstenau.leia.protocol.app.AppMethods;
+import io.github.mfuerstenau.leia.protocol.app.AppNotifications;
+import io.github.mfuerstenau.leia.protocol.app.overview.OverviewRowParams;
+import io.github.mfuerstenau.leia.protocol.app.overview.OverviewScanParams;
+import io.github.mfuerstenau.leia.protocol.app.overview.OverviewSortParams;
+import io.github.mfuerstenau.leia.protocol.app.overview.OverviewTopNParams;
+import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
+import io.github.mfuerstenau.leia.protocol.app.overview.StartOverviewParams;
+import io.github.mfuerstenau.leia.protocol.app.session.SessionChanged;
+import io.github.mfuerstenau.leia.protocol.app.session.SessionParams;
 import io.github.mfuerstenau.leia.protocol.check.GetCheckIndexParams;
 import io.github.mfuerstenau.leia.protocol.check.GetCheckTargetsParams;
 import io.github.mfuerstenau.leia.protocol.check.StartCheckIndexParams;
@@ -31,11 +44,9 @@ import io.github.mfuerstenau.leia.protocol.document.GetDocumentResult;
 import io.github.mfuerstenau.leia.protocol.document.GetStoredValueParams;
 import io.github.mfuerstenau.leia.protocol.document.GetTermVectorParams;
 import io.github.mfuerstenau.leia.protocol.document.StartReconstructParams;
-import io.github.mfuerstenau.leia.protocol.document.StartStoredFieldsScanParams;
 import io.github.mfuerstenau.leia.protocol.filter.ReleaseFilterParams;
 import io.github.mfuerstenau.leia.protocol.filter.StepFilterParams;
 import io.github.mfuerstenau.leia.protocol.index.CloseIndexParams;
-import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsParams;
 import io.github.mfuerstenau.leia.protocol.index.OpenIndexParams;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
 import io.github.mfuerstenau.leia.protocol.index.ReopenIndexParams;
@@ -55,7 +66,6 @@ import io.github.mfuerstenau.leia.protocol.search.GetStoredScanParams;
 import io.github.mfuerstenau.leia.protocol.terms.GetPositionsParams;
 import io.github.mfuerstenau.leia.protocol.terms.GetPostingsParams;
 import io.github.mfuerstenau.leia.protocol.terms.GetTermsParams;
-import io.github.mfuerstenau.leia.protocol.terms.StartFieldTermScanParams;
 import io.github.mfuerstenau.leia.protocol.version.VersionParams;
 import io.github.mfuerstenau.leia.protocol.version.VersionResult;
 import io.github.mfuerstenau.leia.tui.Osc52;
@@ -111,7 +121,9 @@ public final class Session {
     private final JobPoller<Poll> poller = new JobPoller<>();
 
     private final App ui;
-    private final Backend backend;
+
+    /** The client's methods over the server's (ADR 0137): the overview's screen session among them (ADR 0140). */
+    private final AppBackend backend;
 
     /** Exports documents through the backend (ADR 0126). */
     private final DocumentExporter exporter;
@@ -133,7 +145,7 @@ public final class Session {
     /** What made leia quit, if not the user: set on the UI thread. */
     private @Nullable Throwable failure;
 
-    public Session(App app, Backend backend) {
+    public Session(App app, AppBackend backend) {
         this(app, backend, null);
     }
 
@@ -141,7 +153,7 @@ public final class Session {
      * @param runtimes plans and installs the runtimes that the window of {@code D} downloads (ADR 0080,
      *     ADR 0126)
      */
-    public Session(App app, Backend backend, @Nullable RuntimeService runtimes) {
+    public Session(App app, AppBackend backend, @Nullable RuntimeService runtimes) {
         this.ui = app;
         this.backend = backend;
         this.exporter = new DocumentExporter(DocumentExporter.Calls.of(backend));
@@ -159,6 +171,22 @@ public final class Session {
             running.cancel();
             running.await();
         }
+    }
+
+    /**
+     * Hands the screen sessions' notifications (ADR 0140) to the app on the UI thread of {@code
+     * runner}, from now on.
+     */
+    public void listen(TuiRunner runner) {
+        backend.listen(new NotificationSink() {
+            @Override
+            public <P> void notify(RpcNotification<P> notification, P params) {
+                if (notification.equals(AppNotifications.SESSION_CHANGED)) {
+                    SessionChanged change = (SessionChanged) params;
+                    reply(runner, app -> app.sessionChanged(change));
+                }
+            }
+        });
     }
 
     /** An event that performs {@code action}, for an action that no key started. */
@@ -252,20 +280,48 @@ public final class Session {
                     }
                 });
             case Action.Reopen _ -> reopen(runner);
-            case Action.StartScan start ->
-                complete(
+            case Action.FetchOverview fetch ->
+                backend.call(AppMethods.GET_OVERVIEW, new SessionParams(fetch.session()))
+                        .whenComplete((view, error) -> {
+                            if (error == null) {
+                                reply(runner, app -> app.overviewFetched(view));
+                            } else if (rpcException(error, runner) != null) {
+                                reply(runner, changing(App::overviewFetchFailed));
+                            }
+                        });
+            case Action.SelectOverviewField select ->
+                overviewCall(
                         backend.call(
-                                Methods.START_FIELD_TERM_SCAN,
-                                new StartFieldTermScanParams(start.field(), start.topN())),
-                        runner,
-                        job -> app -> app.scanStarted(start.scanId(), job.jobId()),
-                        message -> app -> app.scanFailed(start.scanId(), message));
-            case Action.StartStoredFieldsScan start ->
-                complete(
-                        backend.call(Methods.START_STORED_FIELDS_SCAN, new StartStoredFieldsScanParams(false)),
-                        runner,
-                        job -> app -> app.storedFieldsStarted(start.scanId(), job.jobId()),
-                        message -> app -> app.storedFieldsFailed(start.scanId(), message));
+                                AppMethods.SELECT_OVERVIEW_FIELD,
+                                new OverviewRowParams(select.session(), select.row())),
+                        runner);
+            case Action.SelectOverviewTerm select ->
+                overviewCall(
+                        backend.call(
+                                AppMethods.SELECT_OVERVIEW_TERM, new OverviewRowParams(select.session(), select.row())),
+                        runner);
+            case Action.ScanOverviewFields scan ->
+                overviewCall(
+                        backend.call(
+                                AppMethods.SCAN_OVERVIEW_FIELDS, new OverviewScanParams(scan.session(), scan.fields())),
+                        runner);
+            case Action.ScanOverviewStoredFields scan ->
+                overviewCall(
+                        backend.call(AppMethods.SCAN_OVERVIEW_STORED_FIELDS, new SessionParams(scan.session())),
+                        runner);
+            case Action.SetOverviewTopN top ->
+                overviewCall(
+                        backend.call(AppMethods.SET_OVERVIEW_TOP_N, new OverviewTopNParams(top.session(), top.topN())),
+                        runner);
+            case Action.SortOverview sort ->
+                overviewCall(
+                        backend.call(
+                                AppMethods.SORT_OVERVIEW,
+                                new OverviewSortParams(
+                                        sort.session(), sort.sort(), Optional.ofNullable(sort.descending()))),
+                        runner);
+            case Action.CancelOverview cancel ->
+                overviewCall(backend.call(AppMethods.CANCEL_OVERVIEW, new SessionParams(cancel.session())), runner);
             case Action.LoadCommits load ->
                 complete(
                         backend.call(Methods.GET_COMMITS, new GetCommitsParams(OptionalInt.of(load.index()))),
@@ -491,7 +547,6 @@ public final class Session {
                                 result.match().orElse(null)),
                         message -> changing(app -> app.filterStepFailed(step.serial(), message)));
             case Action.ClearFilter clear -> clearFilter(clear.cancel(), clear.release(), runner);
-            case Action.CancelScan cancel -> cancelJobs(List.of(cancel.jobId()), runner);
             case Action.StartDocumentExport start -> startDocumentExport(start, runner);
             case Action.CancelExport cancel -> cancelJobs(List.of(cancel.jobId()), runner);
             case Action.LoadJars _ ->
@@ -835,20 +890,6 @@ public final class Session {
                 continue;
             }
             switch (poll) {
-                case Poll.Scan scan ->
-                    fetch(
-                            poll,
-                            backend.call(Methods.GET_FIELD_TERM_SCAN, new JobParams(scan.jobId())),
-                            runner,
-                            result -> app -> app.scanProgress(scan.scanId(), result),
-                            message -> app -> app.scanFailed(scan.scanId(), message));
-                case Poll.StoredFields scanning ->
-                    fetch(
-                            poll,
-                            backend.call(Methods.GET_STORED_FIELDS_SCAN, new JobParams(scanning.jobId())),
-                            runner,
-                            result -> app -> app.storedFieldsProgress(scanning.scanId(), result),
-                            message -> app -> app.storedFieldsFailed(scanning.scanId(), message));
                 case Poll.Reconstruct rebuild ->
                     fetch(
                             poll,
@@ -950,10 +991,31 @@ public final class Session {
     }
 
     /**
-     * Opens the index and, with a reader, fetches its statistics for the overview. An index that
-     * opens but whose statistics can't be read is closed rather than kept open unseen.
+     * The answer of an operation of the overview's screen session (ADR 0140): its view, or why it
+     * failed; nothing to say for a session that ended meanwhile.
+     */
+    private void overviewCall(CompletionStage<OverviewView> call, TuiRunner runner) {
+        call.whenComplete((view, error) -> {
+            if (error == null) {
+                reply(runner, app -> app.overviewAnswered(view));
+                return;
+            }
+            RpcException rpc = rpcException(error, runner);
+            if (rpc != null) {
+                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : Errors.describe(rpc);
+                reply(runner, changing(app -> app.overviewFailed(message)));
+            }
+        });
+    }
+
+    /**
+     * Opens the index and, with a reader, starts the screen session of its overview (ADR 0140),
+     * which takes its statistics. An index that opens but whose statistics can't be read is closed
+     * rather than kept open unseen.
      */
     private void open(Action.Open open, TuiRunner runner) {
+        // On the UI thread, before the calls.
+        int topN = ui.overviewTopN();
         OpenIndexParams params =
                 new OpenIndexParams(open.path(), Optional.of(open.directory()), Optional.of(open.mode()));
         backend.call(Methods.OPEN_INDEX, params).whenComplete((result, error) -> {
@@ -977,28 +1039,32 @@ public final class Session {
                 reply(runner, app -> app.openedWithoutReader(result));
                 return;
             }
-            backend.call(Methods.GET_INDEX_STATS, new GetIndexStatsParams()).whenComplete((stats, statsError) -> {
-                if (statsError == null) {
-                    reply(
-                            runner,
-                            app -> app.opened(
-                                    stats,
-                                    result.skipped(),
-                                    result.features(),
-                                    result.luceneRuntime(),
-                                    result.server().orElse(null)));
-                } else {
-                    closeUnseen(statsError, runner);
-                }
-            });
+            backend.call(AppMethods.START_OVERVIEW, new StartOverviewParams(topN))
+                    .whenComplete((view, statsError) -> {
+                        if (statsError == null) {
+                            reply(
+                                    runner,
+                                    app -> app.opened(
+                                            view,
+                                            result.features(),
+                                            result.luceneRuntime(),
+                                            result.server().orElse(null)));
+                        } else {
+                            closeUnseen(statsError, runner);
+                        }
+                    });
         });
     }
 
     /**
-     * Reopens the index if it changed, and fetches its statistics for the overview (ADR 0019). A
-     * failed reopen leaves the open index open, and only says why.
+     * Reopens the index if it changed, and fetches the view of the overview's session, which took the
+     * new statistics (ADR 0019, ADR 0140). A failed reopen leaves the open index open, and only says
+     * why.
      */
     private void reopen(TuiRunner runner) {
+        // On the UI thread, before the calls.
+        long session = ui.overviewSession().orElse(0);
+        int topN = ui.overviewTopN();
         backend.call(Methods.REOPEN_INDEX, new ReopenIndexParams()).whenComplete((result, error) -> {
             if (error != null) {
                 RpcException rpc = rpcException(error, runner);
@@ -1018,10 +1084,13 @@ public final class Session {
                 });
                 return;
             }
-            backend.call(Methods.GET_INDEX_STATS, new GetIndexStatsParams()).whenComplete((stats, statsError) -> {
+            CompletionStage<OverviewView> overview = session > 0
+                    ? backend.call(AppMethods.GET_OVERVIEW, new SessionParams(session))
+                    : backend.call(AppMethods.START_OVERVIEW, new StartOverviewParams(topN));
+            overview.whenComplete((view, statsError) -> {
                 if (statsError == null) {
                     reply(runner, app -> {
-                        Optional<Action> next = app.reopened(stats, result.features());
+                        Optional<Action> next = app.reopened(view, result.features());
                         // The backend forgot the filter with the old index: build it again (ADR 0032).
                         app.rebuildFilter().ifPresent(rebuild -> perform(rebuild, runner));
                         return next;

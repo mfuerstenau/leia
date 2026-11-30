@@ -6,7 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.RpcMethod;
+import io.github.mfuerstenau.leia.protocol.RpcNotification;
 import io.github.mfuerstenau.leia.protocol.app.AppMethods;
+import io.github.mfuerstenau.leia.protocol.app.AppNotifications;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -86,6 +88,36 @@ class RpcSchemaTest {
         assertThat(method("openIndex").path("x-leia-side").asString()).isEqualTo("server");
         assertThat(method("getHistory").path("x-leia-side").asString()).isEqualTo("client");
         assertThat(method("openIndex").path("paramStructure").asString()).isEqualTo("by-name");
+    }
+
+    @Test
+    void listsTheNotificationsWithTheirParams() {
+        JsonNode notifications = DOCUMENT.path("x-leia-notifications");
+
+        assertThat(StreamSupport.stream(notifications.spliterator(), false)
+                        .map(notification -> notification.path("name").asString())
+                        .toList())
+                .containsExactlyElementsOf(
+                        AppNotifications.ALL.stream().map(RpcNotification::name).toList());
+        assertThat(notifications.get(0).toString())
+                .isEqualTo("{\"name\":\"sessionChanged\","
+                        + "\"params\":{\"$ref\":\"#/components/schemas/SessionChanged\"},\"x-leia-side\":\"client\"}");
+        assertThat(schema("SessionChanged").path("required").toString())
+                .isEqualTo("[\"session\",\"version\",\"closed\"]");
+        assertThat(DOCUMENT.path("components")
+                        .path("errors")
+                        .path("SESSION_NOT_FOUND")
+                        .path("code")
+                        .asInt())
+                .isEqualTo(-32022);
+    }
+
+    @Test
+    void theNotificationsComeAfterTheMethods() {
+        List<String> keys = StreamSupport.stream(DOCUMENT.propertyNames().spliterator(), false)
+                .toList();
+
+        assertThat(keys).containsExactly("openrpc", "info", "methods", "x-leia-notifications", "components");
     }
 
     @Test
@@ -180,7 +212,7 @@ class RpcSchemaTest {
     void refusesATypeItHasNoSchemaFor() {
         RpcMethod<Untyped, Untyped> untyped = new RpcMethod<>("untyped", Untyped.class, Untyped.class);
 
-        assertThatThrownBy(() -> RpcSchema.document("0", List.of(untyped), List.of()))
+        assertThatThrownBy(() -> RpcSchema.document("0", List.of(untyped), List.of(), List.of()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("No schema for class java.lang.Object");
     }
@@ -189,7 +221,7 @@ class RpcSchemaTest {
     void refusesTwoTypesOfOneName() {
         RpcMethod<Both, Both> both = new RpcMethod<>("both", Both.class, Both.class);
 
-        assertThatThrownBy(() -> RpcSchema.document("0", List.of(both), List.of()))
+        assertThatThrownBy(() -> RpcSchema.document("0", List.of(both), List.of(), List.of()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Two types named Named");
     }

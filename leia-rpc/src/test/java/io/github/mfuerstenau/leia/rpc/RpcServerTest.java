@@ -8,7 +8,9 @@ import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.RpcMethod;
 import io.github.mfuerstenau.leia.protocol.app.AppMethods;
+import io.github.mfuerstenau.leia.protocol.app.AppNotifications;
 import io.github.mfuerstenau.leia.protocol.app.history.GetHistoryResult;
+import io.github.mfuerstenau.leia.protocol.app.session.SessionChanged;
 import io.github.mfuerstenau.leia.protocol.job.CancelJobResult;
 import io.github.mfuerstenau.leia.protocol.job.JobParams;
 import io.github.mfuerstenau.leia.protocol.version.JavaRuntime;
@@ -32,6 +34,7 @@ class RpcServerTest {
             new VersionResult("leia", "1.2.3", "abc", "2026-11-30", new JavaRuntime("25", "Temurin", "/opt/jdk"));
 
     private final StubBackend backend = new StubBackend();
+    private final RpcServer server = new RpcServer(backend);
     private RpcClient client;
 
     @AfterEach
@@ -42,7 +45,7 @@ class RpcServerTest {
     }
 
     private RpcClient client() throws Exception {
-        client = new RpcClient(new RpcServer(backend));
+        client = new RpcClient(server);
         return client;
     }
 
@@ -197,6 +200,63 @@ class RpcServerTest {
 
         assertThat(rpc.received()).hasSize(1);
         assertThat(backend.calls).containsExactly("version");
+    }
+
+    @Test
+    void writesANotificationAsALineWithoutAnId() throws Exception {
+        backend.answer(Methods.VERSION, _ -> CompletableFuture.completedFuture(VERSION));
+
+        RpcClient rpc = client();
+        // Once answered, the server serves.
+        rpc.request(1, "version", "{}");
+        server.notify(AppNotifications.SESSION_CHANGED, new SessionChanged(3, 17, false));
+
+        assertThat(rpc.next().toString())
+                .isEqualTo("{\"jsonrpc\":\"2.0\",\"method\":\"sessionChanged\","
+                        + "\"params\":{\"session\":3,\"version\":17,\"closed\":false}}");
+    }
+
+    @Test
+    void dropsANotificationBeforeItServes() throws Exception {
+        backend.answer(Methods.VERSION, _ -> CompletableFuture.completedFuture(VERSION));
+
+        server.notify(AppNotifications.SESSION_CHANGED, new SessionChanged(1, 1, false));
+        RpcClient rpc = client();
+        rpc.request(1, "version", "{}");
+
+        assertThat(rpc.pending(200)).isFalse();
+        assertThat(rpc.received()).hasSize(1);
+    }
+
+    @Test
+    void writesNotificationsAndAnswersInTheOrderTheyWereMade() throws Exception {
+        CompletableFuture<VersionResult> slow = new CompletableFuture<>();
+        backend.answer(Methods.VERSION, _ -> slow);
+        backend.answer(Methods.CANCEL_JOB, _ -> CompletableFuture.completedFuture(new CancelJobResult(true)));
+
+        RpcClient rpc = client();
+        rpc.request(1, "cancelJob", "{\"jobId\":5}");
+        rpc.sendRequest(2, "version", "{}");
+        while (backend.calls.size() < 2) {
+            Thread.onSpinWait();
+        }
+        server.notify(AppNotifications.SESSION_CHANGED, new SessionChanged(1, 1, false));
+        slow.complete(VERSION);
+        server.notify(AppNotifications.SESSION_CHANGED, new SessionChanged(1, 2, false));
+
+        assertThat(rpc.next().path("params").path("version").asInt()).isEqualTo(1);
+        assertThat(rpc.next().path("id").asInt()).isEqualTo(2);
+        assertThat(rpc.next().path("params").path("version").asInt()).isEqualTo(2);
+    }
+
+    @Test
+    void dropsANotificationOnceStdinEnded() throws Exception {
+        RpcClient rpc = client();
+        rpc.end();
+
+        server.notify(AppNotifications.SESSION_CHANGED, new SessionChanged(1, 1, false));
+
+        assertThat(rpc.pending(100)).isFalse();
     }
 
     @Test

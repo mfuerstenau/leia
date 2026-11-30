@@ -15,7 +15,9 @@ import org.jspecify.annotations.Nullable;
 /**
  * The index that is open, as the replies to {@code openIndex}, {@code reopenIndex} and {@code
  * closeIndex} through {@link AppBackend} say (ADR 0137), as the TUI's {@code App} keeps it: what the
- * client's methods need of it that {@code getIndexStats} doesn't say. Thread-safe.
+ * client's methods need of it that {@code getIndexStats} doesn't say. Its {@link Stamp} tells the
+ * screen sessions whether the index they show is still open, or was reopened since (ADR 0140).
+ * Thread-safe.
  */
 final class OpenedIndex {
 
@@ -26,9 +28,9 @@ final class OpenedIndex {
      * @param mode how it was opened
      * @param features what works on it
      * @param indexes the index directories that were opened, in order
-     * @param skipped the index directories that were found but left out
+     * @param skipped the index directories that were found but left out, with why
      */
-    record State(String path, OpenMode mode, Set<Feature> features, List<String> indexes, List<String> skipped) {
+    record State(String path, OpenMode mode, Set<Feature> features, List<String> indexes, List<SkippedIndex> skipped) {
 
         State {
             features = Set.copyOf(features);
@@ -38,43 +40,57 @@ final class OpenedIndex {
 
         /** Every index directory of the open path, opened or skipped: the client never writes there. */
         List<String> indexDirs() {
-            return Stream.concat(indexes.stream(), skipped.stream()).toList();
+            return Stream.concat(indexes.stream(), skipped.stream().map(SkippedIndex::path))
+                    .toList();
         }
     }
 
-    private volatile @Nullable State state;
+    /**
+     * Which index is open, and how often it changed by a reopen.
+     *
+     * @param epoch counts the opens and closes: a screen session of another epoch ended
+     * @param generation counts the reopens that changed the index: a screen session of another
+     *     generation takes the new statistics
+     */
+    record Stamp(long epoch, long generation) {}
+
+    /** The state and its stamp, which change together. */
+    private record Current(@Nullable State state, Stamp stamp) {}
+
+    private volatile Current current = new Current(null, new Stamp(0, 0));
 
     Optional<State> current() {
-        return Optional.ofNullable(state);
+        return Optional.ofNullable(current.state());
     }
 
-    void opened(OpenIndexResult opened) {
-        state = new State(
-                opened.path(),
-                opened.mode(),
-                opened.features(),
-                paths(opened.indexes()),
-                skippedPaths(opened.skipped()));
+    Stamp stamp() {
+        return current.stamp();
     }
 
-    void reopened(ReopenIndexResult reopened) {
-        state = new State(
-                reopened.path(),
-                reopened.mode(),
-                reopened.features(),
-                paths(reopened.indexes()),
-                skippedPaths(reopened.skipped()));
+    synchronized void opened(OpenIndexResult opened) {
+        Stamp stamp = current.stamp();
+        current = new Current(
+                new State(opened.path(), opened.mode(), opened.features(), paths(opened.indexes()), opened.skipped()),
+                new Stamp(stamp.epoch() + 1, 0));
     }
 
-    void closed() {
-        state = null;
+    synchronized void reopened(ReopenIndexResult reopened) {
+        Stamp stamp = current.stamp();
+        current = new Current(
+                new State(
+                        reopened.path(),
+                        reopened.mode(),
+                        reopened.features(),
+                        paths(reopened.indexes()),
+                        reopened.skipped()),
+                reopened.changed() ? new Stamp(stamp.epoch(), stamp.generation() + 1) : stamp);
+    }
+
+    synchronized void closed() {
+        current = new Current(null, new Stamp(current.stamp().epoch() + 1, 0));
     }
 
     private static List<String> paths(List<IndexEntry> indexes) {
         return indexes.stream().map(IndexEntry::path).toList();
-    }
-
-    private static List<String> skippedPaths(List<SkippedIndex> skipped) {
-        return skipped.stream().map(SkippedIndex::path).toList();
     }
 }

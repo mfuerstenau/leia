@@ -142,4 +142,13 @@ class WireTest {
                         .toString())
                 .isEqualTo("{\"jsonrpc\":\"2.0\",\"id\":\"a\",\"result\":{\"jobId\":3}}");
     }
+
+    @Test
+    void writesANotificationWithoutAnId() {
+        JsonNode message = Wire.notification("sessionChanged", json("{\"session\":3,\"version\":17,\"closed\":false}"));
+
+        assertThat(message.toString())
+                .isEqualTo("{\"jsonrpc\":\"2.0\",\"method\":\"sessionChanged\","
+                        + "\"params\":{\"session\":3,\"version\":17,\"closed\":false}}");
+    }
 }

@@ -3,7 +3,9 @@ package io.github.mfuerstenau.leia.rpc;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.RpcMethod;
+import io.github.mfuerstenau.leia.protocol.RpcNotification;
 import io.github.mfuerstenau.leia.protocol.app.AppMethods;
+import io.github.mfuerstenau.leia.protocol.app.AppNotifications;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.RecordComponent;
 import java.lang.reflect.Type;
@@ -22,7 +24,8 @@ import tools.jackson.databind.node.ObjectNode;
 /**
  * The OpenRPC document of leia's methods (ADR 0139): every method of {@link Methods} and {@link
  * AppMethods} with its params and result, the records and enums as JSON Schemas in {@code
- * components.schemas}, and the error codes in {@code components.errors}. It describes the binding of
+ * components.schemas}, and the error codes in {@code components.errors}; the client's notifications
+ * (ADR 0140) in the extension {@code x-leia-notifications}, as OpenRPC has no place for them. It describes the binding of
  * {@link Wire} (ADR 0138 §3): a component that isn't optional is required, and a float that isn't
  * finite is a string.
  */
@@ -61,17 +64,25 @@ final class RpcSchema {
 
     private RpcSchema() {}
 
-    /** The document of every method of {@link Methods} and {@link AppMethods}, for leia {@code version}. */
+    /**
+     * The document of every method of {@link Methods} and {@link AppMethods}, and every notification
+     * of {@link AppNotifications}, for leia {@code version}.
+     */
     static ObjectNode document(String version) {
-        return document(version, Methods.ALL, AppMethods.ALL);
+        return document(version, Methods.ALL, AppMethods.ALL, AppNotifications.ALL);
     }
 
     /**
-     * The document of {@code server}'s and {@code client}'s methods, in that order.
+     * The document of {@code server}'s and {@code client}'s methods, in that order, and of the
+     * client's {@code notifications}.
      *
      * @throws IllegalArgumentException for a type that has no schema, or two types of one simple name
      */
-    static ObjectNode document(String version, List<RpcMethod<?, ?>> server, List<RpcMethod<?, ?>> client) {
+    static ObjectNode document(
+            String version,
+            List<RpcMethod<?, ?>> server,
+            List<RpcMethod<?, ?>> client,
+            List<RpcNotification<?>> notifications) {
         RpcSchema schema = new RpcSchema();
         ObjectNode document = NODES.objectNode();
         document.put("openrpc", OPENRPC);
@@ -81,6 +92,8 @@ final class RpcSchema {
         ArrayNode methods = document.putArray("methods");
         server.forEach(method -> methods.add(schema.method(method, "server")));
         client.forEach(method -> methods.add(schema.method(method, "client")));
+        ArrayNode notified = document.putArray("x-leia-notifications");
+        notifications.forEach(notification -> notified.add(schema.notification(notification)));
         ObjectNode components = document.putObject("components");
         ObjectNode schemas = components.putObject("schemas");
         schema.definitions.forEach(schemas::set);
@@ -105,6 +118,16 @@ final class RpcSchema {
         // The params as one record too, for a generator that makes a type of each (ADR 0139).
         node.set("x-leia-params", schema(method.paramsType()));
         node.put("x-leia-side", side);
+        return node;
+    }
+
+    /** A notification of the client's (ADR 0140): its name and its params record. */
+    private ObjectNode notification(RpcNotification<?> notification) {
+        ObjectNode node = NODES.objectNode();
+        node.put("name", notification.name());
+        components(notification.paramsType());
+        node.set("params", schema(notification.paramsType()));
+        node.put("x-leia-side", "client");
         return node;
     }
 

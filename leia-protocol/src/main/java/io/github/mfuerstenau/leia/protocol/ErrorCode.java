@@ -72,7 +72,12 @@ public enum ErrorCode {
      * The runtimes can't be installed (ADR 0080, ADR 0137): leia doesn't run from {@code leia.jar}, no
      * runtimes folder can be written, or the folder can't be read.
      */
-    CANNOT_INSTALL(-32021);
+    CANNOT_INSTALL(-32021),
+    /**
+     * The client has no screen session of that id for the method's screen (ADR 0140): it is unknown,
+     * was closed, ended when another index was opened, or is a session of another screen.
+     */
+    SESSION_NOT_FOUND(-32022);
 
     private final int code;
 

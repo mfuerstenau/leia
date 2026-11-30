@@ -7,7 +7,9 @@ import dev.tamboui.buffer.Buffer;
 import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.KeyModifiers;
+import io.github.mfuerstenau.leia.client.overview.FieldTerm;
 import io.github.mfuerstenau.leia.client.overview.OverviewModel;
+import io.github.mfuerstenau.leia.client.overview.OverviewViews;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.document.GetStoredFieldsScanResult;
 import io.github.mfuerstenau.leia.protocol.document.StoredField;
@@ -31,8 +33,87 @@ import java.util.Optional;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
-/** The tests of {@code overview.rs}, ported. */
+/**
+ * The tests of {@code overview.rs}, ported: the overview draws the view of its session (ADR 0140),
+ * which a model stands in for here, and turns keys into the session's operations.
+ */
 class OverviewTest {
+
+    /**
+     * An overview over a model in place of its session: each input of a key is applied to the model,
+     * and every read shows the model's view first, as a session's answer would.
+     */
+    private static final class Shown {
+        private final OverviewModel model;
+        private final Overview overview;
+        private long version = 1;
+
+        Shown(OverviewModel model) {
+            this(model, null);
+        }
+
+        private Shown(OverviewModel model, @org.jspecify.annotations.Nullable Overview reopenedFrom) {
+            this.model = model;
+            this.overview = reopenedFrom == null
+                    ? new Overview(OverviewViews.of(model, 1, version))
+                    : reopenedFrom.reopened(OverviewViews.of(model, 1, version));
+        }
+
+        OverviewModel model() {
+            return model;
+        }
+
+        private Overview shown() {
+            overview.show(OverviewViews.of(model, 1, ++version));
+            return overview;
+        }
+
+        /** Whether the key was used. */
+        boolean handleKey(KeyEvent key) {
+            Optional<Overview.Input> input = shown().handleKey(key);
+            input.ifPresent(this::apply);
+            return input.isPresent();
+        }
+
+        private void apply(Overview.Input input) {
+            switch (input) {
+                case Overview.Input.SelectField select -> model.selectRow(select.row());
+                case Overview.Input.SelectTerm select -> model.selectTopTerm(select.row());
+                case Overview.Input.Sort sort -> model.sort(sort.sort(), sort.descending());
+                case Overview.Input.Consumed _ -> {
+                    // The focus moved.
+                }
+            }
+        }
+
+        Optional<IndexField> selectedField() {
+            return shown().selectedField();
+        }
+
+        Optional<FieldTerm> selectedTopTerm() {
+            return shown().selectedTopTerm();
+        }
+
+        List<String> fieldsToScan() {
+            return shown().fieldsToScan();
+        }
+
+        List<IndexField> fields() {
+            return shown().fields();
+        }
+
+        boolean scanningStoredFields() {
+            return shown().scanningStoredFields();
+        }
+
+        Shown reopened(GetIndexStatsResult stats) {
+            return new Shown(model.reopened(stats), shown());
+        }
+
+        void render(dev.tamboui.terminal.Frame frame, dev.tamboui.layout.Rect area) {
+            shown().render(frame, area);
+        }
+    }
 
     private static IndexField field(String name, int number) {
         return new IndexField(
@@ -100,11 +181,12 @@ class OverviewTest {
                 fields);
     }
 
-    private static Overview overview(List<IndexField> fields, int topN) {
-        return new Overview(stats(fields), topN);
+    private static Shown overview(List<IndexField> fields, int topN) {
+        return new Shown(new OverviewModel(
+                stats(fields), List.of(), topN, new java.util.concurrent.atomic.AtomicLong(1)::getAndIncrement));
     }
 
-    private static String render(Overview overview, int width, int height) {
+    private static String render(Shown overview, int width, int height) {
         return TestScreens.render(frame -> overview.render(frame, frame.area()), width, height);
     }
 
@@ -118,7 +200,7 @@ class OverviewTest {
     }
 
     /** The field names in table order. */
-    private static List<String> names(Overview overview) {
+    private static List<String> names(Shown overview) {
         List<String> names = new java.util.ArrayList<>();
         overview.handleKey(key(KeyCode.HOME));
         for (int i = 0; i < overview.fields().size(); i++) {
@@ -128,12 +210,12 @@ class OverviewTest {
         return names;
     }
 
-    private static void done(Overview overview, String field, long uniqueTerms) {
+    private static void done(Shown overview, String field, long uniqueTerms) {
         scanned(overview, terms(field, uniqueTerms, List.of()));
     }
 
     /** Scans a field to its outcome through the model, as the backend would answer. */
-    private static void scanned(Overview overview, FieldTerms terms) {
+    private static void scanned(Shown overview, FieldTerms terms) {
         OverviewModel model = overview.model();
         long id = start(model.requestScans(List.of(terms.field())));
         model.scanStarted(id, id);
@@ -146,7 +228,7 @@ class OverviewTest {
     }
 
     /** Starts the stored fields scan through the model, and reports {@code docsScanned} so far. */
-    private static long storedFieldsRunning(Overview overview, long docsScanned) {
+    private static long storedFieldsRunning(Shown overview, long docsScanned) {
         OverviewModel model = overview.model();
         long id = ((OverviewModel.Request.StartStoredFields)
                         model.requestStoredFields().orElseThrow())
@@ -156,13 +238,13 @@ class OverviewTest {
         return id;
     }
 
-    private static Optional<String> selected(Overview overview) {
+    private static Optional<String> selected(Shown overview) {
         return overview.selectedField().map(IndexField::name);
     }
 
     @Test
     void theSummaryHasNoLogo() {
-        Overview overview = overview(List.of(field("id", 0)), 50);
+        Shown overview = overview(List.of(field("id", 0)), 50);
 
         String screen = render(overview, 140, 40);
         List<String> lines = screen.lines().toList();
@@ -206,7 +288,7 @@ class OverviewTest {
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty());
-        Overview overview = overview(List.of(field("id", 0), body, price), 50);
+        Shown overview = overview(List.of(field("id", 0), body, price), 50);
 
         String screen = render(overview, 120, 20);
 
@@ -225,7 +307,7 @@ class OverviewTest {
 
     @Test
     void movesTheSelectionWithinTheFields() {
-        Overview overview =
+        Shown overview =
                 overview(IntStream.range(0, 30).mapToObj(i -> field("f" + i, i)).toList(), 50);
         assertThat(selected(overview)).hasValue("f0");
 
@@ -270,7 +352,7 @@ class OverviewTest {
 
     @Test
     void handlesAnIndexWithoutFields() {
-        Overview overview = overview(List.of(), 50);
+        Shown overview = overview(List.of(), 50);
 
         assertThat(render(overview, 80, 15)).contains("Fields (0)");
         assertThat(overview.selectedField()).isEmpty();
@@ -280,7 +362,7 @@ class OverviewTest {
 
     @Test
     void showsTermCountAndTopTermsNextToTheFields() {
-        Overview overview = overview(List.of(indexed("body", 0), field("price", 1)), 50);
+        Shown overview = overview(List.of(indexed("body", 0), field("price", 1)), 50);
         scanned(
                 overview,
                 terms("body", 1234, List.of(top("red", false, 7), top("ff0041", true, 2), top("a\nb", false, 1))));
@@ -317,7 +399,7 @@ class OverviewTest {
 
     @Test
     void theTermsColumnShowsTheScan() {
-        Overview overview = overview(
+        Shown overview = overview(
                 List.of(
                         indexed("none", 0),
                         indexed("queued", 1),
@@ -344,7 +426,7 @@ class OverviewTest {
 
     @Test
     void theTermsPanelSaysWhatToDo() {
-        Overview overview = overview(List.of(indexed("body", 0), field("price", 1)), 50);
+        Shown overview = overview(List.of(indexed("body", 0), field("price", 1)), 50);
         assertThat(render(overview, 140, 30)).contains("Enter counts the terms and finds the top 50.");
 
         OverviewModel model = overview.model();
@@ -362,7 +444,7 @@ class OverviewTest {
 
     @Test
     void tabMovesTheFocusToTheTopTerms() {
-        Overview overview = overview(List.of(indexed("body", 0), indexed("id", 1)), 50);
+        Shown overview = overview(List.of(indexed("body", 0), indexed("id", 1)), 50);
         scanned(overview, terms("body", 3, List.of(top("a", false, 3), top("b", false, 2), top("c", false, 1))));
         assertThat(overview.selectedTopTerm()).isEmpty();
 
@@ -371,8 +453,7 @@ class OverviewTest {
         overview.handleKey(key(KeyCode.DOWN));
         overview.handleKey(key(KeyCode.DOWN));
 
-        assertThat(overview.selectedTopTerm())
-                .hasValue(new OverviewModel.FieldTerm("body", new BytesValue("c", false)));
+        assertThat(overview.selectedTopTerm()).hasValue(new FieldTerm("body", new BytesValue("c", false)));
         assertThat(selected(overview)).hasValue("body");
 
         overview.handleKey(key(KeyCode.TAB));
@@ -381,8 +462,7 @@ class OverviewTest {
         assertThat(overview.selectedTopTerm()).isEmpty();
         overview.handleKey(key(KeyCode.UP));
         overview.handleKey(key(KeyCode.TAB));
-        assertThat(overview.selectedTopTerm())
-                .hasValue(new OverviewModel.FieldTerm("body", new BytesValue("c", false)));
+        assertThat(overview.selectedTopTerm()).hasValue(new FieldTerm("body", new BytesValue("c", false)));
 
         // Two panels: Shift+Tab switches back as Tab does (ADR 0120).
         assertThat(overview.handleKey(KeyEvent.ofKey(KeyCode.TAB, KeyModifiers.SHIFT)))
@@ -392,7 +472,7 @@ class OverviewTest {
 
     @Test
     void listsTheFieldsToScan() {
-        Overview overview = overview(
+        Shown overview = overview(
                 List.of(indexed("a", 0), field("b", 1), indexed("c", 2), indexed("d", 3), indexed("e", 4)), 50);
         done(overview, "c", 0);
         // d failed, then e started.
@@ -404,7 +484,7 @@ class OverviewTest {
 
     @Test
     void sortsByNumberNameAndTermCount() {
-        Overview overview = overview(
+        Shown overview = overview(
                 List.of(indexed("c", 0), indexed("a", 1), field("d", 2), indexed("b", 3), indexed("e", 4)), 50);
         done(overview, "c", 5);
         done(overview, "a", 9);
@@ -451,7 +531,7 @@ class OverviewTest {
 
     @Test
     void theStoredColumnShowsTheScanOfTheStoredFields() {
-        Overview overview = overview(List.of(field("id", 0), field("body", 1), field("tag", 2)), 50);
+        Shown overview = overview(List.of(field("id", 0), field("body", 1), field("tag", 2)), 50);
         assertThat(render(overview, 220, 30)).contains("Stored", " Fields (3) ");
 
         long scan = storedFieldsRunning(overview, 2);
@@ -485,7 +565,7 @@ class OverviewTest {
 
     @Test
     void theSelectionStaysOnItsFieldWhenTheRowsMove() {
-        Overview overview = overview(List.of(indexed("b", 0), indexed("a", 1)), 50);
+        Shown overview = overview(List.of(indexed("b", 0), indexed("a", 1)), 50);
         overview.handleKey(key(KeyCode.DOWN));
         assertThat(selected(overview)).hasValue("a");
 
@@ -499,13 +579,13 @@ class OverviewTest {
 
     @Test
     void reopeningKeepsTheSortAndTheSelectedFieldButNotTheScans() {
-        Overview overview = overview(List.of(indexed("b", 0), indexed("a", 1), indexed("c", 2)), 50);
+        Shown overview = overview(List.of(indexed("b", 0), indexed("a", 1), indexed("c", 2)), 50);
         done(overview, "a", 3);
         // Sorted by name, the selection stays on b, in the second row.
         overview.handleKey(key('s'));
         assertThat(selected(overview)).hasValue("b");
 
-        Overview reopened =
+        Shown reopened =
                 overview.reopened(stats(List.of(indexed("c", 0), indexed("b", 1), indexed("a", 2), indexed("d", 3))));
 
         assertThat(selected(reopened)).hasValue("b");
@@ -514,13 +594,13 @@ class OverviewTest {
 
         // A field that is gone leaves the selection on the first row.
         reopened.handleKey(key(KeyCode.DOWN));
-        Overview again = reopened.reopened(stats(List.of(indexed("x", 0), indexed("a", 1))));
+        Shown again = reopened.reopened(stats(List.of(indexed("x", 0), indexed("a", 1))));
         assertThat(selected(again)).hasValue("a");
     }
 
     @Test
     void showsTheShareOfAllTermsOnceEveryFieldIsCounted() {
-        Overview overview = overview(List.of(indexed("body", 0), indexed("id", 1), field("price", 2)), 50);
+        Shown overview = overview(List.of(indexed("body", 0), indexed("id", 1), field("price", 2)), 50);
         done(overview, "body", 3);
         assertThat(row(render(overview, 140, 30), "body")).contains("  3  ?  ");
 
@@ -544,7 +624,7 @@ class OverviewTest {
         List<TopTerm> fifteen = IntStream.range(0, 15)
                 .mapToObj(i -> top("t" + i, false, 100 - i))
                 .toList();
-        Overview overview = overview(List.of(indexed("body", 0), indexed("id", 1)), 20);
+        Shown overview = overview(List.of(indexed("body", 0), indexed("id", 1)), 20);
         scanned(overview, terms("body", 30, fifteen));
         // Every term of the field is in.
         scanned(overview, terms("id", 15, fifteen));
@@ -566,7 +646,7 @@ class OverviewTest {
         String longMessage = "Corrupt index, missing file: /data/products/broken/_0.si "
                 + "(resource=MMapIndexInput(path=\"/data/products/broken/_0.si\")) "
                 + "and the rest of a message that is far too long to be shown whole";
-        Overview overview = new Overview(new OverviewModel(
+        Shown overview = new Shown(new OverviewModel(
                 stats(List.of(field("id", 0))),
                 List.of(
                         new SkippedIndex("/data/products/broken", longMessage),

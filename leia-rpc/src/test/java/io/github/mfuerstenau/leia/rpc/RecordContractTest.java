@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.RpcMethod;
+import io.github.mfuerstenau.leia.protocol.RpcNotification;
 import io.github.mfuerstenau.leia.protocol.app.AppMethods;
+import io.github.mfuerstenau.leia.protocol.app.AppNotifications;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.RecordComponent;
@@ -73,6 +75,26 @@ class RecordContractTest {
         assertThat(result(method, result)).isEqualTo(result);
     }
 
+    static Stream<RpcNotification<?>> notifications() {
+        return AppNotifications.ALL.stream();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("notifications")
+    void theFullestNotificationRoundTripsAsTheSchemaSays(RpcNotification<?> notification) {
+        Object params = new Instances(true).of(notification.paramsType());
+
+        assertThat(notified(notification, params)).isEqualTo(params);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("notifications")
+    void theSmallestNotificationRoundTripsAsTheSchemaSays(RpcNotification<?> notification) {
+        Object params = new Instances(false).of(notification.paramsType());
+
+        assertThat(notified(notification, params)).isEqualTo(params);
+    }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("methods")
     void theServerFindsItByItsName(RpcMethod<?, ?> method) {
@@ -89,6 +111,15 @@ class RecordContractTest {
     private static Object result(RpcMethod<?, ?> method, Object result) {
         JsonNode json = written(method.resultType(), result);
         return Wire.MAPPER.treeToValue(json, method.resultType());
+    }
+
+    /** A notification's {@code params} as {@link Wire#notification} writes them, checked, and read back as a frontend reads them. */
+    private static Object notified(RpcNotification<?> notification, Object params) {
+        JsonNode message = Wire.notification(notification.name(), Wire.MAPPER.valueToTree(params));
+        assertThat(message.has("id")).isFalse();
+        JsonNode json = written(notification.paramsType(), params);
+        assertThat(message.get("params")).isEqualTo(json);
+        return Wire.MAPPER.treeToValue(json, notification.paramsType());
     }
 
     private static JsonNode written(Class<?> type, Object value) {

@@ -5,6 +5,7 @@ import io.github.mfuerstenau.leia.client.runtimes.RuntimeService;
 import io.github.mfuerstenau.leia.protocol.Backend;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
+import io.github.mfuerstenau.leia.protocol.NotificationSink;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.RpcMethod;
 import io.github.mfuerstenau.leia.protocol.app.AppMethods;
@@ -14,14 +15,12 @@ import io.github.mfuerstenau.leia.protocol.index.ReopenIndexResult;
 import io.github.mfuerstenau.leia.protocol.job.CancelJobResult;
 import io.github.mfuerstenau.leia.protocol.job.JobParams;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -37,6 +36,10 @@ import org.jspecify.annotations.Nullable;
  * for the client, so this can't deadlock. {@code
  * cancelJob} stops a client's job, whose id is negative ({@link ClientJobs}), here, and any other on
  * the server.
+ *
+ * <p>It holds the screen sessions (ADR 0140), which run on the client's thread too, and sends their
+ * notifications to the sink that {@link #listen} hands it. After each {@code openIndex}, {@code
+ * reopenIndex} and {@code closeIndex}, they are brought up to the index.
  *
  * <p>It doesn't own the server's {@code Backend}: whoever started that closes it, after this.
  */
@@ -66,7 +69,8 @@ public final class AppBackend implements Backend, AutoCloseable {
     private final Map<RpcMethod<?, ?>, AppHandler<?, ?>> handlers;
     private final ClientJobs jobs;
     private final OpenedIndex opened;
-    private final ExecutorService executor;
+    private final ClientThread thread;
+    private final Sessions sessions;
 
     /**
      * The last call that went on to the server, once this backend has taken its reply: the server
@@ -75,21 +79,32 @@ public final class AppBackend implements Backend, AutoCloseable {
     private volatile CompletableFuture<?> lastServerCall = CompletableFuture.completedFuture(null);
 
     /**
+     * With {@code handlers}, and those of the screen sessions.
+     *
      * @throws IllegalStateException if a method of {@link AppMethods} has no handler
      * @throws IllegalArgumentException if a handler takes a method of the server's
      */
     AppBackend(Backend server, List<AppHandler<?, ?>> handlers, ClientJobs jobs, OpenedIndex opened) {
+        this(server, handlers, jobs, opened, new ClientThread());
+    }
+
+    private AppBackend(
+            Backend server, List<AppHandler<?, ?>> handlers, ClientJobs jobs, OpenedIndex opened, ClientThread thread) {
         this.server = server;
         this.jobs = jobs;
         this.opened = opened;
-        this.handlers =
-                handlers.stream().collect(Collectors.toUnmodifiableMap(AppHandler::method, Function.identity()));
-        List<String> taken = handlers.stream()
+        this.thread = thread;
+        this.sessions = new Sessions(server, thread, opened);
+        List<AppHandler<?, ?>> all = new ArrayList<>(handlers);
+        all.addAll(new OverviewHandler(sessions, opened).handlers());
+        this.handlers = all.stream().collect(Collectors.toUnmodifiableMap(AppHandler::method, Function.identity()));
+        List<String> taken = all.stream()
                 .map(AppHandler::method)
                 .filter(Methods.ALL::contains)
                 .map(RpcMethod::name)
                 .toList();
         if (!taken.isEmpty()) {
+            thread.close();
             throw new IllegalArgumentException("Methods of the server: " + taken);
         }
         List<String> unhandled = AppMethods.ALL.stream()
@@ -97,10 +112,9 @@ public final class AppBackend implements Backend, AutoCloseable {
                 .map(RpcMethod::name)
                 .toList();
         if (!unhandled.isEmpty()) {
+            thread.close();
             throw new IllegalStateException("No handler for " + unhandled);
         }
-        this.executor = Executors.newSingleThreadExecutor(
-                Thread.ofPlatform().name("leia-client").daemon().factory());
     }
 
     /** The client's methods for {@code services}, over the server's {@code server}. */
@@ -131,6 +145,14 @@ public final class AppBackend implements Backend, AutoCloseable {
                 AppHandler.of(AppMethods.USE_MIRROR, install::useMirror));
     }
 
+    /**
+     * Sends the screen sessions' notifications to {@code sink} from now on (ADR 0140): on the
+     * client's thread, so it must not block.
+     */
+    public void listen(NotificationSink sink) {
+        sessions.listen(sink);
+    }
+
     @Override
     public <P, R> CompletableFuture<R> call(RpcMethod<P, R> method, P params) {
         Objects.requireNonNull(params, "params");
@@ -153,24 +175,28 @@ public final class AppBackend implements Backend, AutoCloseable {
     /**
      * {@code call}, after which the open index is as its reply says (ADR 0137): {@code openIndex}
      * and {@code reopenIndex} put it there, {@code closeIndex} takes it away. A failure changes
-     * nothing, as on the server.
+     * nothing, as on the server. Then the screen sessions are brought up to it, on the client's
+     * thread (ADR 0140): a method of a session after the reply finds the index as it says anyway.
      */
     private <R> CompletableFuture<R> tracked(RpcMethod<?, R> method, CompletableFuture<R> call) {
         if (method.equals(Methods.OPEN_INDEX)) {
             return call.thenApply(result -> {
                 opened.opened((OpenIndexResult) result);
+                thread.execute(sessions::syncAll);
                 return result;
             });
         }
         if (method.equals(Methods.REOPEN_INDEX)) {
             return call.thenApply(result -> {
                 opened.reopened((ReopenIndexResult) result);
+                thread.execute(sessions::syncAll);
                 return result;
             });
         }
         if (method.equals(Methods.CLOSE_INDEX)) {
             return call.thenApply(result -> {
                 opened.closed();
+                thread.execute(sessions::syncAll);
                 return result;
             });
         }
@@ -187,7 +213,7 @@ public final class AppBackend implements Backend, AutoCloseable {
         CompletableFuture<R> result = new CompletableFuture<>();
         CompletableFuture<?> before = lastServerCall;
         try {
-            executor.execute(() -> {
+            thread.submit(() -> {
                 // Whether it succeeded or not: only that it is done.
                 before.handle((_, _) -> null).join();
                 complete(method, params, work, result);
@@ -218,13 +244,16 @@ public final class AppBackend implements Backend, AutoCloseable {
         }
     }
 
-    /** Stops the client's jobs and thread; calls after this fail. The server's {@code Backend} stays open. */
+    /**
+     * Stops the client's jobs, the screen sessions and their jobs, and the client's thread; calls
+     * after this fail. The server's {@code Backend} stays open.
+     */
     @Override
     public void close() {
         jobs.cancelAll();
-        executor.shutdown();
+        thread.execute(sessions::closeAll);
         try {
-            if (!executor.awaitTermination(CLOSE_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)) {
+            if (!thread.close(CLOSE_TIMEOUT)) {
                 LOG.warning("The client's thread did not stop in " + CLOSE_TIMEOUT);
             }
         } catch (InterruptedException e) {

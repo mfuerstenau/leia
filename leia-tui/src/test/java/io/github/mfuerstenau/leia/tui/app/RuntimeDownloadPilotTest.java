@@ -11,6 +11,7 @@ import dev.tamboui.tui.event.Event;
 import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.pilot.Pilot;
 import dev.tamboui.tui.pilot.TuiTestRunner;
+import io.github.mfuerstenau.leia.client.app.AppBackend;
 import io.github.mfuerstenau.leia.client.history.History;
 import io.github.mfuerstenau.leia.client.platform.RuntimesDirs;
 import io.github.mfuerstenau.leia.client.runtimes.FakeRepository;
@@ -63,6 +64,7 @@ class RuntimeDownloadPilotTest {
     private FakeRepository repository;
     private Path runtimes;
     private LeiaBackend backend;
+    private AppBackend client;
     private App app;
     private TuiTestRunner test;
     private Pilot pilot;
@@ -81,7 +83,8 @@ class RuntimeDownloadPilotTest {
                 List.of(new RuntimeFolder("lucene5", List.of(4, 5), RuntimeState.MISSING, null, null)), List.of()));
         RuntimeInstall install =
                 new RuntimeInstall(runtimes, repository.base(), RuntimeDownloadPilotTest.class.getClassLoader());
-        run(new Session(app, backend, new RuntimeService(install, MirrorSettings.none())));
+        client = AppBackend.start(backend, new AppBackend.Services(History.inMemory()));
+        run(new Session(app, client, new RuntimeService(install, MirrorSettings.none())));
     }
 
     /** Runs {@code session} in place of the one that runs. */
@@ -97,12 +100,14 @@ class RuntimeDownloadPilotTest {
                         .backend(new TestBackend(WIDTH, HEIGHT))
                         .tickRate(Duration.ofMillis(100))
                         .build());
+        session.listen(test.runner());
         pilot = test.pilot();
     }
 
     @AfterEach
     void stop() {
         test.close();
+        client.close();
         backend.close();
         repository.close();
     }
@@ -139,7 +144,7 @@ class RuntimeDownloadPilotTest {
             Mirror other = new Mirror(second.base(), "Second", Mirror.Origin.OPTION);
             RuntimeInstall install = new RuntimeInstall(
                     runtimes, List.of(local, other), RuntimeDownloadPilotTest.class.getClassLoader());
-            run(new Session(app, backend, new RuntimeService(install, new MirrorSettings(List.of(), saved))));
+            run(new Session(app, client, new RuntimeService(install, new MirrorSettings(List.of(), saved))));
 
             pilot.press('D');
             settle();

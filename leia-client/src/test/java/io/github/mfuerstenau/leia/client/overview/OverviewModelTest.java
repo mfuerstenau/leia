@@ -2,14 +2,12 @@ package io.github.mfuerstenau.leia.client.overview;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.mfuerstenau.leia.client.overview.OverviewModel.FieldTerm;
 import io.github.mfuerstenau.leia.client.overview.OverviewModel.Request;
-import io.github.mfuerstenau.leia.client.overview.OverviewModel.SortKey;
+import io.github.mfuerstenau.leia.protocol.app.overview.OverviewSort;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.document.GetStoredFieldsScanResult;
 import io.github.mfuerstenau.leia.protocol.document.StoredField;
 import io.github.mfuerstenau.leia.protocol.document.StoredFields;
-import io.github.mfuerstenau.leia.protocol.filter.StartFilterParams;
 import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
@@ -158,16 +156,62 @@ class OverviewModelTest {
         model.scanStarted(2, 8);
         model.scanProgress(2, done(terms(5, "b")));
 
-        model.nextSort();
-        assertThat(model.sort()).isEqualTo(SortKey.NAME);
+        model.sort(OverviewSort.NAME, null);
+        assertThat(model.sort()).isEqualTo(OverviewSort.NAME);
         assertThat(names(model)).containsExactly("body", "id", "stored");
-        model.nextSort();
-        assertThat(model.sort()).isEqualTo(SortKey.TERMS);
+        model.sort(OverviewSort.TERMS, null);
+        assertThat(model.sort()).isEqualTo(OverviewSort.TERMS);
         assertThat(model.descending()).isTrue();
         assertThat(names(model)).containsExactly("body", "id", "stored");
-        model.flipSort();
+        model.sort(OverviewSort.TERMS, false);
         assertThat(names(model)).containsExactly("id", "body", "stored");
         assertThat(model.totalTerms()).isEqualTo(7L);
+    }
+
+    @Test
+    void sortsByAKeyInItsOwnDirectionOrTheOneGiven() {
+        OverviewModel model = model();
+
+        model.sort(OverviewSort.NAME, null);
+        assertThat(model.descending()).isFalse();
+        model.sort(OverviewSort.NAME, true);
+        assertThat(model.descending()).isTrue();
+        assertThat(names(model)).containsExactly("stored", "id", "body");
+        model.sort(OverviewSort.STORED, null);
+        assertThat(model.descending()).isTrue();
+        assertThat(OverviewModel.nextSort(OverviewSort.NUMBER)).isEqualTo(OverviewSort.NAME);
+        assertThat(OverviewModel.nextSort(OverviewSort.STORED)).isEqualTo(OverviewSort.NUMBER);
+    }
+
+    @Test
+    void setsTheTopNAndAFieldDoneForFewerNeedsAScanAgain() {
+        OverviewModel model = model();
+        model.requestScans(List.of("id"));
+        model.scanStarted(1, 7);
+        model.scanProgress(1, done(terms(500, "a")));
+        long before = model.changes();
+
+        model.setTopN(200);
+
+        assertThat(model.topN()).isEqualTo(200);
+        assertThat(model.changes()).isGreaterThan(before);
+        assertThat(model.fieldsToScan()).containsExactly("id", "body");
+        model.setTopN(20);
+        assertThat(model.fieldsToScan()).containsExactly("body");
+    }
+
+    @Test
+    void queuesOnlyTheFieldsThatNeedAScanOnce() {
+        OverviewModel model = model();
+
+        assertThat(model.requestScans(List.of("stored", "id", "id", "nope", "body")))
+                .hasValue(new Request.StartScan(1, "id", 50));
+        assertThat(model.scan("stored")).isEmpty();
+        assertThat(model.scan("body")).hasValue(new FieldScan.Queued());
+        assertThat(model.requestScans(List.of("id", "body"))).isEmpty();
+        assertThat(model.scanProgress(1, done(terms(1, "a")))).hasValue(new Request.StartScan(2, "body", 50));
+        // Nothing is queued twice.
+        assertThat(model.scanProgress(2, done(terms(1, "b")))).isEmpty();
     }
 
     @Test
@@ -176,7 +220,7 @@ class OverviewModelTest {
         model.selectRow(1);
         assertThat(model.selectedField().map(IndexField::name)).hasValue("body");
 
-        model.nextSort();
+        model.sort(OverviewSort.NAME, null);
 
         assertThat(model.selectedField().map(IndexField::name)).hasValue("body");
         assertThat(model.selectedRow()).isZero();
@@ -237,13 +281,13 @@ class OverviewModelTest {
     @Test
     void aReopenKeepsTheSortAndTheSelectionButNotTheScans() {
         OverviewModel model = model();
-        model.nextSort();
+        model.sort(OverviewSort.NAME, null);
         model.selectRow(2);
         model.requestScans(List.of("id"));
 
         OverviewModel reopened = model.reopened(stats(field("body", 1, true), field("stored", 2, false)));
 
-        assertThat(reopened.sort()).isEqualTo(SortKey.NAME);
+        assertThat(reopened.sort()).isEqualTo(OverviewSort.NAME);
         assertThat(reopened.selectedField().map(IndexField::name)).hasValue("stored");
         assertThat(reopened.scan("id")).isEmpty();
         assertThat(reopened.busy()).isFalse();
@@ -259,11 +303,5 @@ class OverviewModelTest {
         model.requestScans(List.of("id"));
 
         assertThat(model.changes()).isGreaterThan(before);
-    }
-
-    @Test
-    void theDocumentsStoringAFieldAreAFilter() {
-        assertThat(OverviewModel.storingFilter("body", true))
-                .isEqualTo(new StartFilterParams(Optional.empty(), Optional.empty(), Optional.of("body"), true));
     }
 }

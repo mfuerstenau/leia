@@ -8,6 +8,7 @@ import io.github.mfuerstenau.leia.client.runtimes.InstallJob;
 import io.github.mfuerstenau.leia.client.runtimes.Mirror;
 import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeParams;
 import io.github.mfuerstenau.leia.protocol.analysis.StartAutoStopWordsParams;
+import io.github.mfuerstenau.leia.protocol.app.overview.OverviewSort;
 import io.github.mfuerstenau.leia.protocol.check.CheckTarget;
 import io.github.mfuerstenau.leia.protocol.convert.StartConvertParams;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
@@ -51,19 +52,35 @@ public sealed interface Action {
     record Reopen() implements Action {}
 
     /**
-     * Start the term scan of this field for its top {@code topN} terms, and report back with {@link
-     * App#scanStarted} or {@link App#scanFailed}, under {@code scanId}.
+     * Fetch the view of the overview's screen session (ADR 0140), and report back with {@link
+     * App#overviewFetched} or {@link App#overviewFetchFailed}.
      */
-    record StartScan(long scanId, String field, int topN) implements Action {}
-
-    /** Cancel this scan job. The app has forgotten the scan already, so nothing is reported back. */
-    record CancelScan(long jobId) implements Action {}
+    record FetchOverview(long session) implements Action {}
 
     /**
-     * Start the scan of the stored fields (ADR 0113), and report back with {@link
-     * App#storedFieldsStarted} or {@link App#storedFieldsFailed}, under {@code scanId}.
+     * Select this row of the overview's fields, and report back with {@link App#overviewAnswered} or
+     * {@link App#overviewFailed}, as every operation of the overview's session does.
      */
-    record StartStoredFieldsScan(long scanId) implements Action {}
+    record SelectOverviewField(long session, int row) implements Action {}
+
+    /** Select this row of the selected field's top terms. */
+    record SelectOverviewTerm(long session, int row) implements Action {}
+
+    /** Scan these fields, one at a time. */
+    record ScanOverviewFields(long session, List<String> fields) implements Action {}
+
+    /** Scan the stored fields (ADR 0113). */
+    record ScanOverviewStoredFields(long session) implements Action {}
+
+    /** Show, and scan for, this many top terms. */
+    record SetOverviewTopN(long session, int topN) implements Action {}
+
+    /** Sort the overview's fields by {@code sort}, the other way if {@code descending}, or in its own direction if null. */
+    record SortOverview(
+            long session, OverviewSort sort, @Nullable Boolean descending) implements Action {}
+
+    /** Stop the overview's term scan that runs and forget the queued ones, or else the scan of the stored fields. */
+    record CancelOverview(long session) implements Action {}
 
     /**
      * Fetch the commits of the index directory at this position, and report back with {@link

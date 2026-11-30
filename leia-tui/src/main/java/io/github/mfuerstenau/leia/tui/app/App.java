@@ -32,7 +32,8 @@ import io.github.mfuerstenau.leia.client.export.ExportModel;
 import io.github.mfuerstenau.leia.client.export.ExportModel.Target;
 import io.github.mfuerstenau.leia.client.history.History;
 import io.github.mfuerstenau.leia.client.log.LogBuffer;
-import io.github.mfuerstenau.leia.client.overview.OverviewModel;
+import io.github.mfuerstenau.leia.client.overview.FieldTerm;
+import io.github.mfuerstenau.leia.client.overview.OverviewViews;
 import io.github.mfuerstenau.leia.client.platform.DefaultJars;
 import io.github.mfuerstenau.leia.client.platform.PathCompletion;
 import io.github.mfuerstenau.leia.client.platform.RuntimesDirs;
@@ -45,6 +46,10 @@ import io.github.mfuerstenau.leia.client.values.Optionals;
 import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeResult;
 import io.github.mfuerstenau.leia.protocol.analysis.GetAnalysisComponentsResult;
 import io.github.mfuerstenau.leia.protocol.analysis.GetAutoStopWordsResult;
+import io.github.mfuerstenau.leia.protocol.app.overview.OverviewStoredFields;
+import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
+import io.github.mfuerstenau.leia.protocol.app.overview.StoredFieldsScanState;
+import io.github.mfuerstenau.leia.protocol.app.session.SessionChanged;
 import io.github.mfuerstenau.leia.protocol.check.GetCheckIndexResult;
 import io.github.mfuerstenau.leia.protocol.check.GetCheckTargetsResult;
 import io.github.mfuerstenau.leia.protocol.commits.GetCommitResult;
@@ -54,7 +59,6 @@ import io.github.mfuerstenau.leia.protocol.convert.PlanConvertResult;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.document.GetDocumentResult;
 import io.github.mfuerstenau.leia.protocol.document.GetReconstructResult;
-import io.github.mfuerstenau.leia.protocol.document.GetStoredFieldsScanResult;
 import io.github.mfuerstenau.leia.protocol.document.StoredValue;
 import io.github.mfuerstenau.leia.protocol.document.TermPosition;
 import io.github.mfuerstenau.leia.protocol.document.TermVectorTerm;
@@ -91,7 +95,6 @@ import io.github.mfuerstenau.leia.protocol.search.GetSearchResult;
 import io.github.mfuerstenau.leia.protocol.search.GetStoredScanResult;
 import io.github.mfuerstenau.leia.protocol.terms.ExportTermsResult;
 import io.github.mfuerstenau.leia.protocol.terms.GetExportTermsResult;
-import io.github.mfuerstenau.leia.protocol.terms.GetFieldTermScanResult;
 import io.github.mfuerstenau.leia.protocol.terms.GetPostingsResult;
 import io.github.mfuerstenau.leia.protocol.terms.GetTermsResult;
 import io.github.mfuerstenau.leia.protocol.version.VersionResult;
@@ -225,11 +228,22 @@ public final class App {
     /** Document fetches (documents, stored values, term vectors, positions) whose reply is still to come. */
     private int documentFetches;
 
-    /** The id of the next scan, of the term scans and the stored fields scan of every overview alike. */
-    private long nextScanId = 1;
-
     /** How many top terms a scan asks for; kept when another index is opened. */
     private int topN = Overview.DEFAULT_TOP_TERMS;
+
+    /**
+     * The overview's operations whose answer is still to come (ADR 0140): the overview's keys wait
+     * in {@link #heldOverviewKeys} meanwhile, so that each is taken against the view before it.
+     */
+    private int overviewCalls;
+
+    private final Deque<KeyEvent> heldOverviewKeys = new ArrayDeque<>();
+
+    /** The newest version of the overview's view that a notification announced. */
+    private long overviewWanted;
+
+    /** Whether a fetch of the overview's view is under way. */
+    private boolean overviewFetching;
 
     /** The screen shown; kept when another index is opened. */
     private Screen screen = Screen.OVERVIEW;
@@ -439,36 +453,45 @@ public final class App {
     }
 
     /**
-     * Shows the new index, opened with a reader, and the index directories left out of it. The
-     * backend stopped the jobs of the previous one. Returns what the shown screen has to fetch first.
+     * Shows the new index, opened with a reader, and the index directories left out of it, with an
+     * overview without a session: for the tests, which open an index without a client.
      */
-    public Optional<Action> opened(GetIndexStatsResult stats, List<SkippedIndex> skipped) {
+    Optional<Action> opened(GetIndexStatsResult stats, List<SkippedIndex> skipped) {
         return opened(stats, skipped, Feature.all(), "");
     }
 
-    /**
-     * As {@link #opened(GetIndexStatsResult, List)}, for an index that can do only {@code features}:
-     * one that an old Lucene reads, whose version is {@code luceneRuntime} (ADR 0044). The screens it
-     * can't show are refused, and the overview is shown if the shown screen is one of them.
-     */
-    public Optional<Action> opened(
+    /** As {@link #opened(GetIndexStatsResult, List)}, for an index that can do only {@code features}. */
+    Optional<Action> opened(
             GetIndexStatsResult stats, List<SkippedIndex> skipped, Set<Feature> features, String luceneRuntime) {
         return opened(stats, skipped, features, luceneRuntime, null);
     }
 
-    /**
-     * As {@link #opened(GetIndexStatsResult, List, Set, String)}, for an index that the Lucene of
-     * {@code server}, an Elasticsearch or OpenSearch installation, reads (ADR 0090), which the tab line
-     * names with it.
-     */
-    public Optional<Action> opened(
+    /** As {@link #opened(GetIndexStatsResult, List, Set, String)}, for an index that a server's Lucene reads. */
+    Optional<Action> opened(
             GetIndexStatsResult stats,
             List<SkippedIndex> skipped,
             Set<Feature> features,
             String luceneRuntime,
             @Nullable String server) {
+        return opened(OverviewViews.initial(0, stats, skipped, topN), features, luceneRuntime, server);
+    }
+
+    /**
+     * Shows the new index, opened with a reader, through the first view of its overview's screen
+     * session (ADR 0140), with the index directories left out of it. The backend stopped the jobs of
+     * the previous one, whose session ended. The index can do only {@code features}: one that an old
+     * Lucene reads, whose version is {@code luceneRuntime} (ADR 0044), or the Lucene of {@code
+     * server}, an Elasticsearch or OpenSearch installation (ADR 0090), which the tab line names with
+     * it. The screens it can't show are refused, and the overview is shown if the shown screen is one
+     * of them. Returns what the shown screen has to fetch first.
+     */
+    public Optional<Action> opened(
+            OverviewView view, Set<Feature> features, String luceneRuntime, @Nullable String server) {
+        GetIndexStatsResult stats = view.stats();
+        List<SkippedIndex> skipped = view.skipped();
         history.add(stats.path());
-        overview = new Overview(new OverviewModel(stats, skipped, topN, this::scanId));
+        overview = new Overview(view);
+        forgetOverviewCalls();
         opened = new Opened(
                 stats.path(),
                 false,
@@ -534,6 +557,7 @@ public final class App {
     public Optional<Action> openedWithoutReader(OpenIndexResult result) {
         history.add(result.path());
         overview = null;
+        forgetOverviewCalls();
         terms = null;
         documents = null;
         search = null;
@@ -564,9 +588,31 @@ public final class App {
      * {@code features} allow: on an index that a runtime reads, a new commit can add fields with doc
      * values, points or KNN vectors (ADR 0060). Returns what the shown screen has to fetch first.
      */
-    public Optional<Action> reopened(GetIndexStatsResult stats, Set<Feature> features) {
+    Optional<Action> reopened(GetIndexStatsResult stats, Set<Feature> features) {
         if (overview == null) {
             return opened(stats, List.of());
+        }
+        return reopened(
+                OverviewViews.initial(
+                        overview.session(),
+                        stats,
+                        overview.view().skipped(),
+                        overview.view().topN()),
+                features);
+    }
+
+    /**
+     * Shows the reopened index (ADR 0019) where the user was, through the view of the overview's
+     * session, which took the new statistics, kept its sort and selection and dropped its scans (ADR
+     * 0140). The backend stopped the jobs of the old index, and forgot the filter, which {@link
+     * #rebuildFilter} builds again. The screens offer what {@code features} allow: on an index that a
+     * runtime reads, a new commit can add fields with doc values, points or KNN vectors (ADR 0060).
+     * Returns what the shown screen has to fetch first.
+     */
+    public Optional<Action> reopened(OverviewView view, Set<Feature> features) {
+        GetIndexStatsResult stats = view.stats();
+        if (overview == null) {
+            return opened(view, features, "", null);
         }
         List<IndexCommitStats> indexes = stats.indexes();
         String reopened;
@@ -600,7 +646,8 @@ public final class App {
         search = search != null
                 ? search.reopened(stats.fields(), stats.maxDoc(), sameFields).withFeatures(features)
                 : newSearch(stats);
-        overview = overview.reopened(stats);
+        overview = overview.reopened(view);
+        forgetOverviewCalls();
         terms = terms != null
                 ? terms.reopened(stats.fields()).withFeatures(features)
                 : new Terms(stats.fields()).withPointFormats(pointFormats).withFeatures(opened.features());
@@ -627,7 +674,7 @@ public final class App {
         }
         notice = new Notice.Reopened(reopened);
         busy = false;
-        return initialRequest();
+        return initialRequest().or(this::fetchOverview);
     }
 
     /** The documents screen of {@code stats}, which says which index directory a document is in. */
@@ -697,6 +744,7 @@ public final class App {
         analysis.indexChanged(List.of(), AutoStopWordsForm.NO_INDEX, false);
         opened = null;
         overview = null;
+        forgetOverviewCalls();
         commits = null;
         check = null;
         terms = null;
@@ -1870,14 +1918,29 @@ public final class App {
         }
     }
 
-    /** The id of the next scan, unique across the overviews of the session. */
-    private long scanId() {
-        return nextScanId++;
-    }
-
     /** Whether a term scan runs or waits. */
     boolean scanning() {
-        return overview != null && overview.model().scanning();
+        return overview != null && overview.scanning();
+    }
+
+    /** Whether a scan of the overview runs, of terms or of the stored fields. */
+    boolean overviewBusy() {
+        return overview != null && overview.busy();
+    }
+
+    /** Whether an operation of the overview, or a fetch of its view, waits for its answer. */
+    boolean overviewWaiting() {
+        return overviewCalls > 0 || overviewFetching;
+    }
+
+    /** How many top terms the next overview shows; kept when another index is opened. */
+    public int overviewTopN() {
+        return topN;
+    }
+
+    /** The overview's screen session; empty without an overview. */
+    public OptionalLong overviewSession() {
+        return overview == null ? OptionalLong.empty() : OptionalLong.of(overview.session());
     }
 
     /** Whether the commits screen waits for a fetch. */
@@ -1896,10 +1959,6 @@ public final class App {
      */
     public List<Poll> polls() {
         List<Poll> polls = new ArrayList<>();
-        if (overview != null) {
-            overview.model().scanJob().ifPresent(job -> polls.add(new Poll.Scan(job[0], job[1])));
-            overview.model().storedFieldsJob().ifPresent(job -> polls.add(new Poll.StoredFields(job[0], job[1])));
-        }
         if (documents != null) {
             documents.reconstructJob().ifPresent(jobId -> polls.add(new Poll.Reconstruct(jobId)));
             documents.matchesJob().ifPresent(job -> polls.add(new Poll.DocumentMatches(job[0], job[1])));
@@ -1971,43 +2030,135 @@ public final class App {
         }
     }
 
-    /** What the overview's model asks for, as an action. */
-    private static Optional<Action> overviewAction(OverviewModel.Request request) {
-        return Optional.of(
-                switch (request) {
-                    case OverviewModel.Request.StartScan start ->
-                        new Action.StartScan(start.id(), start.field(), start.topN());
-                    case OverviewModel.Request.StartStoredFields start -> new Action.StartStoredFieldsScan(start.id());
-                    case OverviewModel.Request.Cancel cancel -> new Action.CancelScan(cancel.jobId());
-                });
-    }
-
     /**
-     * The job of scan {@code scanId} has started. If that scan was cancelled or forgotten meanwhile,
-     * returns the action that cancels the job.
+     * An operation of the overview's session answered its view (ADR 0140): shows it, and takes the
+     * keys that waited for it, up to the next operation, which it returns.
      */
-    public Optional<Action> scanStarted(long scanId, long jobId) {
-        if (overview == null) {
-            return Optional.of(new Action.CancelScan(jobId));
+    public Optional<Action> overviewAnswered(OverviewView view) {
+        overviewCalls = Math.max(overviewCalls - 1, 0);
+        showOverview(view);
+        if (overviewCalls == 0) {
+            Optional<Action> next = replayOverviewKeys();
+            if (next.isPresent()) {
+                return next;
+            }
         }
-        return overview.model().scanStarted(scanId, jobId).flatMap(App::overviewAction);
+        return fetchOverview();
     }
 
     /**
-     * Shows the progress of scan {@code scanId}, or its outcome. Returns the next scan to start, once
-     * this one is done.
+     * An operation of the overview's session failed: the keys that waited for it are dropped, and
+     * the error, if any, is a notice; none for a session that ended meanwhile.
      */
-    public Optional<Action> scanProgress(long scanId, GetFieldTermScanResult result) {
-        return overview == null
-                ? Optional.empty()
-                : overview.model().scanProgress(scanId, result).flatMap(App::overviewAction);
+    public void overviewFailed(@Nullable String error) {
+        overviewCalls = Math.max(overviewCalls - 1, 0);
+        heldOverviewKeys.clear();
+        if (error != null) {
+            notice = new Notice.Failed(error);
+        }
     }
 
-    /** Shows why scan {@code scanId} failed. Returns the next scan to start. */
-    public Optional<Action> scanFailed(long scanId, String error) {
-        return overview == null
-                ? Optional.empty()
-                : overview.model().scanFailed(scanId, error).flatMap(App::overviewAction);
+    /** The fetch of the overview's view answered: shows it, and fetches again if a newer one was announced meanwhile. */
+    public Optional<Action> overviewFetched(OverviewView view) {
+        overviewFetching = false;
+        showOverview(view);
+        return fetchOverview();
+    }
+
+    /** The fetch of the overview's view failed, such as for a session that ended meanwhile. */
+    public void overviewFetchFailed() {
+        overviewFetching = false;
+    }
+
+    /**
+     * A screen session's view changed (ADR 0140): the overview's is fetched, unless it has that
+     * version or a fetch is under way. Another session's notification, such as the end of the
+     * previous index's overview, is ignored.
+     */
+    public Optional<Action> sessionChanged(SessionChanged change) {
+        if (overview == null || change.session() != overview.session() || change.closed()) {
+            return Optional.empty();
+        }
+        overviewWanted = Math.max(overviewWanted, change.version());
+        return fetchOverview();
+    }
+
+    /** The fetch of the overview's newest view, unless it is shown, fetched, or a reopen is under way. */
+    private Optional<Action> fetchOverview() {
+        if (overview == null
+                || busy
+                || overviewFetching
+                || overviewWanted <= overview.view().version()) {
+            return Optional.empty();
+        }
+        overviewFetching = true;
+        return Optional.of(new Action.FetchOverview(overview.session()));
+    }
+
+    /**
+     * Shows {@code view}, unless it is of another session or older than the one shown. The search
+     * screen learns of stored fields scanned, and a failed scan of them is a notice.
+     */
+    private void showOverview(OverviewView view) {
+        if (overview == null
+                || view.session() != overview.session()
+                || view.version() <= overview.view().version()) {
+            return;
+        }
+        Optional<StoredFieldsScanState> before = overview.view().storedFields().map(OverviewStoredFields::state);
+        overview.show(view);
+        topN = view.topN();
+        Optional<OverviewStoredFields> stored = view.storedFields();
+        Optional<StoredFieldsScanState> after = stored.map(OverviewStoredFields::state);
+        if (after.equals(before)) {
+            return;
+        }
+        if (after.equals(Optional.of(StoredFieldsScanState.DONE)) && search != null) {
+            search.storedFieldsKnown(OverviewViews.storedFieldNames(view));
+        } else if (after.equals(Optional.of(StoredFieldsScanState.FAILED))) {
+            notice = new Notice.StoredFieldsFailed(
+                    stored.flatMap(OverviewStoredFields::error).orElse(""));
+        }
+    }
+
+    /** Forgets the operations, held keys and fetches of the overview before, as its session went. */
+    private void forgetOverviewCalls() {
+        overviewCalls = 0;
+        heldOverviewKeys.clear();
+        overviewWanted = 0;
+        overviewFetching = false;
+    }
+
+    /** {@code action}, an operation of the overview's session: the overview's keys wait for its answer. */
+    private Optional<Action> overviewCall(Action action) {
+        overviewCalls++;
+        return Optional.of(action);
+    }
+
+    /**
+     * Takes the keys that waited, until one asks for something: Esc as the app takes it, the
+     * overview's own only while the overview is shown.
+     */
+    private Optional<Action> replayOverviewKeys() {
+        while (overviewCalls == 0 && !heldOverviewKeys.isEmpty()) {
+            KeyEvent key = heldOverviewKeys.removeFirst();
+            Optional<Action> next;
+            if (key.code() == KeyCode.ESCAPE) {
+                next = escapeKey();
+            } else if (screen != Screen.OVERVIEW || overview == null) {
+                continue;
+            } else {
+                next = overviewKey(key);
+            }
+            if (next.isPresent()) {
+                if (overviewCalls == 0) {
+                    // Another screen's action: the overview's keys after it are gone.
+                    heldOverviewKeys.clear();
+                }
+                return next;
+            }
+        }
+        return Optional.empty();
     }
 
     /** Starts the scan of the stored fields, unless it runs (ADR 0113). */
@@ -2016,7 +2167,11 @@ public final class App {
             notice = new Notice.NotSupported("Stored fields", reason());
             return Optional.empty();
         }
-        return Objects.requireNonNull(overview).model().requestStoredFields().flatMap(App::overviewAction);
+        Overview shown = Objects.requireNonNull(overview);
+        if (shown.scanningStoredFields()) {
+            return Optional.empty();
+        }
+        return overviewCall(new Action.ScanOverviewStoredFields(shown.session()));
     }
 
     /**
@@ -2034,54 +2189,35 @@ public final class App {
             return Optional.empty();
         }
         String name = field.get().name();
-        if (overview.model().storesNothing(name)) {
+        if (OverviewViews.storesNothing(overview.view(), name)) {
             notice = new Notice.NotStored(name);
             return Optional.empty();
         }
-        return startFilter("stored:" + name, OverviewModel.storingFilter(name, withDeleted), 0);
+        return startFilter("stored:" + name, OverviewViews.storingFilter(name, withDeleted), 0);
     }
 
-    /**
-     * The job of stored fields scan {@code scanId} has started. If that scan was cancelled or
-     * forgotten meanwhile, returns the action that cancels the job.
-     */
-    public Optional<Action> storedFieldsStarted(long scanId, long jobId) {
-        if (overview == null) {
-            return Optional.of(new Action.CancelScan(jobId));
-        }
-        return overview.model().storedFieldsStarted(scanId, jobId).flatMap(App::overviewAction);
-    }
-
-    /**
-     * Shows the progress of stored fields scan {@code scanId}, or its outcome, which the search screen
-     * then offers as the fields per hit.
-     */
-    public Optional<Action> storedFieldsProgress(long scanId, GetStoredFieldsScanResult result) {
-        if (overview != null && overview.model().storedFieldsProgress(scanId, result) && search != null) {
-            search.storedFieldsKnown(overview.model().storedFieldNames());
-        }
-        return Optional.empty();
-    }
-
-    /** Shows why stored fields scan {@code scanId} failed. */
-    public Optional<Action> storedFieldsFailed(long scanId, String error) {
-        if (overview != null && overview.model().storedFieldsFailed(scanId, error)) {
-            notice = new Notice.StoredFieldsFailed(error);
-        }
-        return Optional.empty();
-    }
-
-    /** Queues the scans of {@code fields}, and returns the scan to start if none runs. */
+    /** Scans {@code fields}, one at a time, the others queued; nothing if none needs a scan. */
     private Optional<Action> requestScans(List<String> fields) {
         if (!Objects.requireNonNull(opened).supports(Feature.TOP_TERMS)) {
             notice = new Notice.NotSupported("Top terms", reason());
             return Optional.empty();
         }
-        return Objects.requireNonNull(overview).model().requestScans(fields).flatMap(App::overviewAction);
+        if (fields.isEmpty()) {
+            return Optional.empty();
+        }
+        return overviewCall(
+                new Action.ScanOverviewFields(Objects.requireNonNull(overview).session(), fields));
     }
 
-    /** What the overview does with a key that isn't one of the app's. */
+    /**
+     * What the overview does with a key that isn't one of the app's. While an operation of its
+     * session waits for its answer, the key waits too.
+     */
     private Optional<Action> overviewKey(KeyEvent key) {
+        if (overviewCalls > 0) {
+            heldOverviewKeys.addLast(key);
+            return Optional.empty();
+        }
         if (key.code() == KeyCode.ENTER) {
             return overviewEnter();
         }
@@ -2097,12 +2233,23 @@ public final class App {
         if (key.isChar('b') || key.isChar('B')) {
             return filterByStoredField(key.isChar('B'));
         }
+        Overview shown = Objects.requireNonNull(overview);
         if (key.isChar('+') || key.isChar('=') || key.isChar('-')) {
-            topN = Objects.requireNonNull(overview).model().stepTopN(!key.isChar('-'));
-            return Optional.empty();
+            int stepped = OverviewViews.stepTopN(shown.view().topN(), !key.isChar('-'));
+            return stepped == shown.view().topN()
+                    ? Optional.empty()
+                    : overviewCall(new Action.SetOverviewTopN(shown.session(), stepped));
         }
-        Objects.requireNonNull(overview).handleKey(key);
-        return Optional.empty();
+        long session = shown.session();
+        return switch (shown.handleKey(key).orElse(null)) {
+            case null -> Optional.empty();
+            case Overview.Input.Consumed _ -> Optional.empty();
+            case Overview.Input.SelectField select ->
+                overviewCall(new Action.SelectOverviewField(session, select.row()));
+            case Overview.Input.SelectTerm select -> overviewCall(new Action.SelectOverviewTerm(session, select.row()));
+            case Overview.Input.Sort sort ->
+                overviewCall(new Action.SortOverview(session, sort.sort(), sort.descending()));
+        };
     }
 
     /** The jumps of the {@code g} menu on the overview (ADR 0120): the selected top term's docs and a search for it. */
@@ -2122,7 +2269,7 @@ public final class App {
 
     /** {@code g t} and {@code g s} on the overview: the selected top term's docs, or a search for it. */
     private Optional<Action> overviewJump(Jump to) {
-        Optional<OverviewModel.FieldTerm> top = Objects.requireNonNull(overview).selectedTopTerm();
+        Optional<FieldTerm> top = Objects.requireNonNull(overview).selectedTopTerm();
         if (top.isEmpty()) {
             return Optional.empty();
         }
@@ -2144,11 +2291,12 @@ public final class App {
 
     /** Enter on the overview: the docs of the selected top term, or else a scan of the selected field. */
     private Optional<Action> overviewEnter() {
-        Optional<OverviewModel.FieldTerm> top = Objects.requireNonNull(overview).selectedTopTerm();
+        Optional<FieldTerm> top = Objects.requireNonNull(overview).selectedTopTerm();
         if (top.isEmpty()) {
-            return overview.selectedField()
-                    .filter(overview.model()::needsScan)
-                    .flatMap(field -> requestScans(List.of(field.name())));
+            return overview.selectedNeedsScan()
+                    ? requestScans(
+                            List.of(overview.selectedField().orElseThrow().name()))
+                    : Optional.empty();
         }
         if (!Objects.requireNonNull(opened).supports(Feature.TERMS)) {
             notice = new Notice.NotSupported("Term's docs", reason());
@@ -2513,11 +2661,16 @@ public final class App {
 
     /**
      * Esc stops the scans first, then the export, then the shown screen's jobs, and quits only when
-     * there are none.
+     * there are none. While an operation of the overview's session waits for its answer, such as a
+     * scan asked for, Esc waits too, so that it stops what the answer starts.
      */
     private Optional<Action> escapeKey() {
-        if (overview != null && overview.model().busy()) {
-            return overview.model().cancel().flatMap(App::overviewAction);
+        if (overviewCalls > 0) {
+            heldOverviewKeys.addLast(KeyEvent.ofKey(KeyCode.ESCAPE));
+            return Optional.empty();
+        }
+        if (overview != null && overview.busy()) {
+            return overviewCall(new Action.CancelOverview(overview.session()));
         }
         if (export != null) {
             return cancelExport();
@@ -3006,7 +3159,7 @@ public final class App {
     /** What Esc stops, in the order {@link #escapeKey} stops it; none if nothing runs. */
     private Keys stopKeys() {
         String stops = null;
-        if (overview != null && overview.model().busy()) {
+        if (overview != null && overview.busy()) {
             stops = "cancel scan";
         } else if (export != null) {
             stops = "cancel export";
@@ -3056,7 +3209,7 @@ public final class App {
     /** The overview's keys: those of the selected top term, or else of the selected field. */
     private Keys overviewKeys() {
         Keys.Builder keys = Keys.builder().key(SORT, "s/S", "sort");
-        if (overview != null && overview.model().busy()) {
+        if (overview != null && overview.busy()) {
             return keys.build();
         }
         if (Objects.requireNonNull(overview).selectedTopTerm().isPresent()) {

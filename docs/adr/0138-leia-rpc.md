@@ -36,7 +36,7 @@ MCP mode (ADR 0100) already speaks JSON-RPC 2.0 on stdio, but its messages are M
    - The thread `leia-rpc-out` turns the results into JSON and writes them, so neither of the two threads waits for stdout.
    - An `id` that is still in flight is refused (`-32600`). It is free again once its answer is out.
    - A request can't be cancelled. A job can, with `cancelJob` (ADR 0005, ADR 0137 §3).
-6. **Nothing is pushed.** leia sends answers only, no notifications: a frontend polls a job's `get<Op>`, as the TUI does (`PollCadence`). Events pushed to a frontend are for Stage 3.5, the screen models on the wire.
+6. **Nothing is pushed.** leia sends answers only, no notifications: a frontend polls a job's `get<Op>`, as the TUI does (`PollCadence`). Events pushed to a frontend are for Stage 3.5, the screen models on the wire. *Amended by ADR 0140: the screen sessions' `sessionChanged` is a JSON-RPC notification, without an `id`, written on `leia-rpc-out` in order with the answers; a frontend fetches the view it announces. A job's progress is still polled.*
 7. **The command line:**
    - `--rpc` goes with `--jar`, `--server` and `--no-default-jars`. It goes neither with an `INDEX_PATH` nor with `--directory`, `--mcp`, `--convert`, `--download-runtimes`, `--runtime`, `--download-url`, `--theme` or `--no-reader` (exit 2).
    - Without an `INDEX_PATH`, the client opens an index with `openIndex` and gets its `OpenIndexResult`, which it needs anyway. `AppBackend` learns of the open index only through that reply, and the document export needs it.

@@ -77,7 +77,15 @@ Goal: the modules are layered and checked by the build, and the frontends talk t
   - [x] Docs: hard rule 3, the architecture, `leia-client`'s and `leia-protocol`'s rows in `AGENTS.md`
 - [x] Stage 3.2: `leia-rpc`, a frontend (ADR 0138): `leia --rpc` serves `AppBackend` as newline-delimited JSON-RPC 2.0 on stdio, one request per method of `Methods` and `AppMethods`, answered when done and matched by `id`, an `RpcException` as its `ErrorCode` with the name in `data.error`; with `--jar`, `--server` and `--no-default-jars`, not with `INDEX_PATH`, `--directory`, `--mcp`, `--convert`, the download options, `--theme` or `--no-reader`; the history (`History.of`) and the runtimes' install shared with the TUI; `EveryMethodBindsTest` binds each method's smallest params
 - [x] Stage 3.3: the schema of every method of `Methods` and `AppMethods` as an OpenRPC document (ADR 0139): `RpcSchema`, the records as JSON Schemas, the error codes once, `rpc.discover`, the golden copy `docs/rpc/leia.openrpc.json`; Stage 3.4: `RecordContractTest`, every method's fullest and smallest params and result written, checked against the schema and read back
-- [ ] Stage 3.5: the screen models on the wire (ADR 0137 §6), so that a frontend in another language needs no logic of its own beyond drawing and input; its design (such as a session per screen, with events pushed out) in an ADR of its own
+- [ ] Stage 3.5: the screen models on the wire (ADR 0137 §6, ADR 0140), so that a frontend in another language needs no logic of its own beyond drawing and input: a screen session per screen in `leia-client`, its view with a version, an operation per method that answers the view, and the notification `sessionChanged`, which `--rpc` writes; the TUI's screen moves onto its session with it
+  - [x] The design, ADR 0140; the notifications (`AppNotifications`, `NotificationSink`, `x-leia-notifications` in the schema), `SESSION_NOT_FOUND`, `closeSession`
+  - [x] The overview: `OverviewSession`, `OverviewView` and its nine methods, the TUI's overview on them (`Tui.run` builds an `AppBackend`)
+  - [ ] Terms (`TermsModel`: the paging, seek, the BKD tree and HNSW graphs)
+  - [ ] Documents (`DocumentsModel`: the document, its rows, the filter, the rebuilds)
+  - [ ] Search (`SearchModel`: the searches and their pages, explain, highlight, the regex scan, the recall check)
+  - [ ] Analysis (`AnalysisModel`, with the auto stop words)
+  - [ ] Commits and check (`CommitsModel`, `CheckModel`)
+  - [ ] The windows: convert (`ConvertModel`), the runtimes (`RuntimesModel`), the export and open prompts (`ExportModel`, `OpenModel`), the log (`LogModel`)
 - [ ] Stage 4 (a repository of its own): `leia-egui`, its serde types generated from the schema, spawning `leia --rpc`; first the overview
 
 ## MCP mode

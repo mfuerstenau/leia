@@ -3,6 +3,7 @@ package io.github.mfuerstenau.leia.tui;
 import dev.tamboui.terminal.KeyboardProtocol;
 import dev.tamboui.tui.TuiConfig;
 import dev.tamboui.tui.TuiRunner;
+import io.github.mfuerstenau.leia.client.app.AppBackend;
 import io.github.mfuerstenau.leia.client.history.History;
 import io.github.mfuerstenau.leia.client.log.LeiaLog;
 import io.github.mfuerstenau.leia.client.platform.DefaultJars;
@@ -118,7 +119,26 @@ public final class Tui {
                 .withRuntimeFolders(start.runtimesDirs())
                 .withLog(start.log().buffer(), platform.logFile().orElse(null));
         app.runtimesLoaded(Session.runtimes(backend));
-        Session session = new Session(app, backend, start.runtimes());
+        // The client's methods, the overview's screen session among them (ADR 0140), with the
+        // history the app keeps; it closes before the backend, whose calls it may wait for.
+        try (AppBackend client = AppBackend.start(backend, new AppBackend.Services(history, start.runtimes()))) {
+            return run(start, out, err, exitAfterFirstFrame, terminal, app, client, log);
+        }
+    }
+
+    // It keeps the CLI's own streams (ADR 0088)
+    @SuppressWarnings({"java:S106", "java:S107"})
+    private static int run(
+            Start start,
+            PrintStream out,
+            PrintStream err,
+            boolean exitAfterFirstFrame,
+            TuiConfig.Builder terminal,
+            App app,
+            AppBackend client,
+            PrintStream log)
+            throws Exception {
+        Session session = new Session(app, client, start.runtimes());
         // The first frame shows the path being opened.
         String indexPath = start.indexPath();
         if (indexPath != null) {
@@ -131,6 +151,7 @@ public final class Tui {
         TuiConfig config = config(terminal, log);
         try (TuiRunner runner = TuiRunner.create(config)) {
             terminalReady = Instant.now();
+            session.listen(runner);
             // The terminal has its own streams now; anything else that prints goes to the log
             // instead of over the screen (ADR 0034 §7).
             System.setOut(log);

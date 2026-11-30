@@ -1,0 +1,356 @@
+package io.github.mfuerstenau.leia.client.app;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.github.mfuerstenau.leia.client.history.History;
+import io.github.mfuerstenau.leia.client.session.ScriptedBackend;
+import io.github.mfuerstenau.leia.protocol.ErrorCode;
+import io.github.mfuerstenau.leia.protocol.Methods;
+import io.github.mfuerstenau.leia.protocol.NotificationSink;
+import io.github.mfuerstenau.leia.protocol.RpcException;
+import io.github.mfuerstenau.leia.protocol.RpcNotification;
+import io.github.mfuerstenau.leia.protocol.app.AppMethods;
+import io.github.mfuerstenau.leia.protocol.app.history.GetHistoryParams;
+import io.github.mfuerstenau.leia.protocol.app.overview.OverviewRowParams;
+import io.github.mfuerstenau.leia.protocol.app.overview.OverviewScanParams;
+import io.github.mfuerstenau.leia.protocol.app.overview.OverviewSort;
+import io.github.mfuerstenau.leia.protocol.app.overview.OverviewSortParams;
+import io.github.mfuerstenau.leia.protocol.app.overview.OverviewTopNParams;
+import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
+import io.github.mfuerstenau.leia.protocol.app.overview.StartOverviewParams;
+import io.github.mfuerstenau.leia.protocol.app.overview.TermScanState;
+import io.github.mfuerstenau.leia.protocol.app.session.CloseSessionResult;
+import io.github.mfuerstenau.leia.protocol.app.session.SessionChanged;
+import io.github.mfuerstenau.leia.protocol.app.session.SessionParams;
+import io.github.mfuerstenau.leia.protocol.index.CloseIndexParams;
+import io.github.mfuerstenau.leia.protocol.index.CloseIndexResult;
+import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
+import io.github.mfuerstenau.leia.protocol.index.Feature;
+import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
+import io.github.mfuerstenau.leia.protocol.index.IndexEntry;
+import io.github.mfuerstenau.leia.protocol.index.IndexField;
+import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
+import io.github.mfuerstenau.leia.protocol.index.OpenIndexParams;
+import io.github.mfuerstenau.leia.protocol.index.OpenIndexResult;
+import io.github.mfuerstenau.leia.protocol.index.OpenMode;
+import io.github.mfuerstenau.leia.protocol.index.ReopenIndexParams;
+import io.github.mfuerstenau.leia.protocol.index.ReopenIndexResult;
+import io.github.mfuerstenau.leia.protocol.index.SkippedIndex;
+import io.github.mfuerstenau.leia.protocol.index.TermStats;
+import io.github.mfuerstenau.leia.protocol.job.CancelJobResult;
+import io.github.mfuerstenau.leia.protocol.job.JobParams;
+import io.github.mfuerstenau.leia.protocol.job.JobStarted;
+import io.github.mfuerstenau.leia.protocol.terms.GetFieldTermScanResult;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.Set;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+
+/** The screen sessions behind {@link AppBackend} (ADR 0140): the overview's methods, and how a session lives with the open index. */
+@Timeout(60)
+class AppBackendSessionsTest {
+
+    private static IndexField field(String name, int number) {
+        return new IndexField(
+                name,
+                number,
+                IndexOptions.DOCS,
+                false,
+                false,
+                false,
+                DocValuesType.NONE,
+                0,
+                0,
+                0,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.of(new TermStats(10, 10, 10)));
+    }
+
+    private static GetIndexStatsResult stats(String... fields) {
+        List<IndexField> indexed = new java.util.ArrayList<>();
+        for (int i = 0; i < fields.length; i++) {
+            indexed.add(field(fields[i], i));
+        }
+        return new GetIndexStatsResult("/data", "FSDirectory", 1, 10, 10, List.of(), indexed);
+    }
+
+    private static final List<SkippedIndex> SKIPPED = List.of(new SkippedIndex("/data/b", "broken"));
+
+    private static OpenIndexResult opened(OpenMode mode, Set<Feature> features) {
+        return new OpenIndexResult(
+                "/data",
+                mode,
+                OptionalInt.of(10),
+                OptionalInt.of(10),
+                List.of(new IndexEntry("/data/a", Optional.empty())),
+                SKIPPED,
+                features,
+                "10",
+                Optional.empty());
+    }
+
+    private static ReopenIndexResult reopened(boolean changed) {
+        return new ReopenIndexResult(
+                changed,
+                "/data",
+                OpenMode.READER,
+                OptionalInt.of(10),
+                OptionalInt.of(10),
+                List.of(new IndexEntry("/data/a", Optional.empty())),
+                SKIPPED,
+                Feature.all());
+    }
+
+    private final ScriptedBackend server = new ScriptedBackend();
+    private final AtomicReference<GetIndexStatsResult> stats = new AtomicReference<>(stats("id", "body"));
+    private final BlockingQueue<SessionChanged> changes = new LinkedBlockingQueue<>();
+    private final AppBackend app;
+
+    AppBackendSessionsTest() {
+        server.answer(Methods.GET_INDEX_STATS, _ -> stats.get());
+        server.answer(Methods.CANCEL_JOB, _ -> new CancelJobResult(true));
+        server.answer(Methods.CLOSE_INDEX, _ -> new CloseIndexResult(Optional.of("/data")));
+        app = AppBackend.start(server, new AppBackend.Services(History.inMemory()));
+        app.listen(new NotificationSink() {
+            @Override
+            public <P> void notify(RpcNotification<P> notification, P params) {
+                changes.add((SessionChanged) params);
+            }
+        });
+    }
+
+    @AfterEach
+    void close() {
+        app.close();
+    }
+
+    private static <R> R get(CompletableFuture<R> future) throws Exception {
+        return future.get(10, TimeUnit.SECONDS);
+    }
+
+    private static ErrorCode failure(CompletableFuture<?> future) {
+        ExecutionException failed = org.junit.jupiter.api.Assertions.assertThrows(
+                ExecutionException.class, () -> future.get(10, TimeUnit.SECONDS));
+        assertThat(failed.getCause()).isInstanceOf(RpcException.class);
+        return ((RpcException) failed.getCause()).code();
+    }
+
+    private void open(OpenMode mode, Set<Feature> features) throws Exception {
+        server.answer(Methods.OPEN_INDEX, _ -> opened(mode, features));
+        get(app.call(Methods.OPEN_INDEX, new OpenIndexParams("/data")));
+    }
+
+    private OverviewView start() throws Exception {
+        open(OpenMode.READER, Feature.all());
+        return get(app.call(AppMethods.START_OVERVIEW, new StartOverviewParams()));
+    }
+
+    private SessionChanged nextChange() throws InterruptedException {
+        SessionChanged change = changes.poll(10, TimeUnit.SECONDS);
+        assertThat(change).as("a notification").isNotNull();
+        return change;
+    }
+
+    /** Waits until the client's thread has done what was handed to it before. */
+    private void settle() throws Exception {
+        get(app.call(AppMethods.GET_HISTORY, new GetHistoryParams()));
+    }
+
+    @Test
+    void startOverviewNeedsAnIndexWithAReader() throws Exception {
+        assertThat(failure(app.call(AppMethods.START_OVERVIEW, new StartOverviewParams())))
+                .isEqualTo(ErrorCode.NO_INDEX_OPEN);
+
+        open(OpenMode.DIRECTORY_ONLY, Set.of(Feature.COMMITS));
+
+        assertThat(failure(app.call(AppMethods.START_OVERVIEW, new StartOverviewParams())))
+                .isEqualTo(ErrorCode.NO_READER);
+    }
+
+    @Test
+    void startOverviewAnswersTheFirstViewWithTheSkippedIndexes() throws Exception {
+        OverviewView view = start();
+
+        assertThat(view.session()).isEqualTo(1);
+        assertThat(view.version()).isEqualTo(1);
+        assertThat(view.stats()).isEqualTo(stats.get());
+        assertThat(view.skipped()).isEqualTo(SKIPPED);
+        assertThat(view.topN()).isEqualTo(StartOverviewParams.DEFAULT_TOP_N);
+        assertThat(get(app.call(AppMethods.START_OVERVIEW, new StartOverviewParams(10)))
+                        .session())
+                .isEqualTo(2);
+    }
+
+    @Test
+    void aTopNOutOfRangeIsRefused() throws Exception {
+        open(OpenMode.READER, Feature.all());
+
+        assertThat(failure(app.call(AppMethods.START_OVERVIEW, new StartOverviewParams(0))))
+                .isEqualTo(ErrorCode.INVALID_PARAMS);
+        long session = get(app.call(AppMethods.START_OVERVIEW, new StartOverviewParams()))
+                .session();
+        assertThat(failure(app.call(AppMethods.SET_OVERVIEW_TOP_N, new OverviewTopNParams(session, 1001))))
+                .isEqualTo(ErrorCode.INVALID_PARAMS);
+        assertThat(get(app.call(AppMethods.SET_OVERVIEW_TOP_N, new OverviewTopNParams(session, 100)))
+                        .topN())
+                .isEqualTo(100);
+    }
+
+    @Test
+    void theOperationsAnswerTheirViews() throws Exception {
+        long session = start().session();
+
+        OverviewView selected = get(app.call(AppMethods.SELECT_OVERVIEW_FIELD, new OverviewRowParams(session, 1)));
+        OverviewView sorted = get(app.call(
+                AppMethods.SORT_OVERVIEW, new OverviewSortParams(session, OverviewSort.NAME, Optional.of(true))));
+        OverviewView fetched = get(app.call(AppMethods.GET_OVERVIEW, new SessionParams(session)));
+
+        assertThat(selected.selectedRow()).hasValue(1);
+        assertThat(sorted.sort()).isEqualTo(OverviewSort.NAME);
+        assertThat(sorted.descending()).isTrue();
+        assertThat(fetched).isEqualTo(sorted);
+        assertThat(get(app.call(AppMethods.SELECT_OVERVIEW_TERM, new OverviewRowParams(session, 3))))
+                .isEqualTo(sorted);
+    }
+
+    @Test
+    void anUnknownSessionIsNotFoundAndClosingItAnswersFalse() throws Exception {
+        start();
+
+        assertThat(failure(app.call(AppMethods.GET_OVERVIEW, new SessionParams(9))))
+                .isEqualTo(ErrorCode.SESSION_NOT_FOUND);
+        assertThat(get(app.call(AppMethods.CLOSE_SESSION, new SessionParams(9))))
+                .isEqualTo(new CloseSessionResult(false));
+    }
+
+    @Test
+    void closeSessionEndsItAndStopsItsJobs() throws Exception {
+        server.answer(Methods.START_FIELD_TERM_SCAN, _ -> new JobStarted(7));
+        server.answer(Methods.GET_FIELD_TERM_SCAN, _ -> new GetFieldTermScanResult(0, Optional.empty()));
+        long session = start().session();
+        get(app.call(AppMethods.SCAN_OVERVIEW_FIELDS, new OverviewScanParams(session, List.of("id"))));
+        settle();
+
+        assertThat(get(app.call(AppMethods.CLOSE_SESSION, new SessionParams(session))))
+                .isEqualTo(new CloseSessionResult(true));
+
+        assertThat(server.last(Methods.CANCEL_JOB).params()).isEqualTo(new JobParams(7));
+        assertThat(failure(app.call(AppMethods.GET_OVERVIEW, new SessionParams(session))))
+                .isEqualTo(ErrorCode.SESSION_NOT_FOUND);
+        assertThat(changes).isEmpty();
+    }
+
+    @Test
+    void aScanIsPolledAndItsProgressNotified() throws Exception {
+        server.answer(Methods.START_FIELD_TERM_SCAN, _ -> new JobStarted(7));
+        server.answer(Methods.GET_FIELD_TERM_SCAN, _ -> new GetFieldTermScanResult(5, Optional.empty()));
+        long session = start().session();
+
+        OverviewView scanning =
+                get(app.call(AppMethods.SCAN_OVERVIEW_FIELDS, new OverviewScanParams(session, List.of("id"))));
+        SessionChanged change = nextChange();
+
+        assertThat(scanning.rows().getFirst().scan()).isEqualTo(TermScanState.RUNNING);
+        assertThat(change.session()).isEqualTo(session);
+        assertThat(change.closed()).isFalse();
+        OverviewView fetched = get(app.call(AppMethods.GET_OVERVIEW, new SessionParams(session)));
+        assertThat(fetched.version()).isEqualTo(change.version());
+        assertThat(fetched.rows().getFirst().termsScanned()).hasValue(5);
+    }
+
+    @Test
+    void openingAnotherIndexEndsTheSessionsWithAClosedNotification() throws Exception {
+        long session = start().session();
+
+        open(OpenMode.READER, Feature.all());
+
+        assertThat(nextChange()).isEqualTo(new SessionChanged(session, 1, true));
+        assertThat(failure(app.call(AppMethods.GET_OVERVIEW, new SessionParams(session))))
+                .isEqualTo(ErrorCode.SESSION_NOT_FOUND);
+    }
+
+    @Test
+    void closingTheIndexEndsThem() throws Exception {
+        long session = start().session();
+
+        get(app.call(Methods.CLOSE_INDEX, new CloseIndexParams()));
+
+        assertThat(nextChange()).isEqualTo(new SessionChanged(session, 1, true));
+    }
+
+    @Test
+    void aChangedReopenKeepsTheSessionWithTheNewStatsAndNotifies() throws Exception {
+        long session = start().session();
+        stats.set(stats("id", "body", "new"));
+        server.answer(Methods.REOPEN_INDEX, _ -> reopened(true));
+
+        get(app.call(Methods.REOPEN_INDEX, new ReopenIndexParams()));
+
+        assertThat(nextChange()).isEqualTo(new SessionChanged(session, 2, false));
+        OverviewView view = get(app.call(AppMethods.GET_OVERVIEW, new SessionParams(session)));
+        assertThat(view.stats().fields()).extracting(IndexField::name).containsExactly("id", "body", "new");
+    }
+
+    @Test
+    void aReopenThatChangedNothingChangesNothing() throws Exception {
+        long session = start().session();
+        server.answer(Methods.REOPEN_INDEX, _ -> reopened(false));
+        int statsCalls = server.calls(Methods.GET_INDEX_STATS).size();
+
+        get(app.call(Methods.REOPEN_INDEX, new ReopenIndexParams()));
+        settle();
+
+        assertThat(changes).isEmpty();
+        assertThat(get(app.call(AppMethods.GET_OVERVIEW, new SessionParams(session)))
+                        .version())
+                .isEqualTo(1);
+        assertThat(server.calls(Methods.GET_INDEX_STATS)).hasSize(statsCalls);
+    }
+
+    @Test
+    void withoutTheFeatureScanningIsNotSupported() throws Exception {
+        open(OpenMode.READER, EnumSet.of(Feature.INDEX_STATS));
+        long session = get(app.call(AppMethods.START_OVERVIEW, new StartOverviewParams()))
+                .session();
+
+        assertThat(failure(app.call(AppMethods.SCAN_OVERVIEW_FIELDS, new OverviewScanParams(session, List.of("id")))))
+                .isEqualTo(ErrorCode.NOT_SUPPORTED);
+        assertThat(failure(app.call(AppMethods.SCAN_OVERVIEW_STORED_FIELDS, new SessionParams(session))))
+                .isEqualTo(ErrorCode.NOT_SUPPORTED);
+        assertThat(server.calls(Methods.START_FIELD_TERM_SCAN)).isEmpty();
+    }
+
+    @Test
+    void theSessionsOwnCallsDoNotHoldBackTheClientsMethods() throws Exception {
+        // The scan's start never comes back.
+        long session = start().session();
+        get(app.call(AppMethods.SCAN_OVERVIEW_FIELDS, new OverviewScanParams(session, List.of("id"))));
+
+        assertThat(server.pending(Methods.START_FIELD_TERM_SCAN)).hasSize(1);
+        assertThat(get(app.call(AppMethods.GET_HISTORY, new GetHistoryParams())).paths())
+                .isEmpty();
+    }
+
+    @Test
+    void closeStopsTheSessionsJobs() throws Exception {
+        server.answer(Methods.START_FIELD_TERM_SCAN, _ -> new JobStarted(7));
+        long session = start().session();
+        get(app.call(AppMethods.SCAN_OVERVIEW_FIELDS, new OverviewScanParams(session, List.of("id"))));
+        settle();
+
+        app.close();
+
+        assertThat(server.last(Methods.CANCEL_JOB).params()).isEqualTo(new JobParams(7));
+    }
+}

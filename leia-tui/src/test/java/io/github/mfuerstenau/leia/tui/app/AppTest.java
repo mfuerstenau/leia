@@ -21,9 +21,14 @@ import io.github.mfuerstenau.leia.client.platform.DefaultJars;
 import io.github.mfuerstenau.leia.client.platform.RuntimesDirs;
 import io.github.mfuerstenau.leia.client.query.AnalyzerSettings;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeInstall;
+import io.github.mfuerstenau.leia.protocol.ErrorCode;
+import io.github.mfuerstenau.leia.protocol.Methods;
+import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeParams;
 import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeResult;
 import io.github.mfuerstenau.leia.protocol.analysis.GetAnalysisComponentsResult;
+import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
+import io.github.mfuerstenau.leia.protocol.app.session.SessionChanged;
 import io.github.mfuerstenau.leia.protocol.check.CheckTarget;
 import io.github.mfuerstenau.leia.protocol.check.CheckTargetIndex;
 import io.github.mfuerstenau.leia.protocol.check.CheckTargetSegment;
@@ -44,7 +49,6 @@ import io.github.mfuerstenau.leia.protocol.document.DocValues;
 import io.github.mfuerstenau.leia.protocol.document.DocumentField;
 import io.github.mfuerstenau.leia.protocol.document.GetDocumentResult;
 import io.github.mfuerstenau.leia.protocol.document.GetReconstructResult;
-import io.github.mfuerstenau.leia.protocol.document.GetStoredFieldsScanResult;
 import io.github.mfuerstenau.leia.protocol.document.ReconstructResult;
 import io.github.mfuerstenau.leia.protocol.document.ReconstructSource;
 import io.github.mfuerstenau.leia.protocol.document.ReconstructedField;
@@ -104,12 +108,12 @@ import io.github.mfuerstenau.leia.protocol.search.ValueHighlight;
 import io.github.mfuerstenau.leia.protocol.terms.ExportTermsResult;
 import io.github.mfuerstenau.leia.protocol.terms.FieldTerms;
 import io.github.mfuerstenau.leia.protocol.terms.GetExportTermsResult;
-import io.github.mfuerstenau.leia.protocol.terms.GetFieldTermScanResult;
 import io.github.mfuerstenau.leia.protocol.terms.GetPostingsResult;
 import io.github.mfuerstenau.leia.protocol.terms.GetTermsResult;
 import io.github.mfuerstenau.leia.protocol.terms.Posting;
 import io.github.mfuerstenau.leia.protocol.terms.PostingsFilter;
 import io.github.mfuerstenau.leia.protocol.terms.StartExportTermsParams;
+import io.github.mfuerstenau.leia.protocol.terms.StartFieldTermScanParams;
 import io.github.mfuerstenau.leia.protocol.terms.TermDelimiter;
 import io.github.mfuerstenau.leia.protocol.terms.TermEntry;
 import io.github.mfuerstenau.leia.protocol.terms.TermExportFormat;
@@ -117,7 +121,6 @@ import io.github.mfuerstenau.leia.protocol.terms.TopTerm;
 import io.github.mfuerstenau.leia.protocol.version.JavaRuntime;
 import io.github.mfuerstenau.leia.protocol.version.VersionResult;
 import io.github.mfuerstenau.leia.tui.TestScreens;
-import io.github.mfuerstenau.leia.tui.overview.Overview;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -212,18 +215,6 @@ class AppTest {
         app.opened(
                 withFields(stats("/data/idx"), field("id", 0), field("body", 1), field("rank", 2, false)), List.of());
         return app;
-    }
-
-    private static GetFieldTermScanResult running(long termsScanned) {
-        return new GetFieldTermScanResult(termsScanned, Optional.empty());
-    }
-
-    private static GetFieldTermScanResult done(String field, long uniqueTerms) {
-        return new GetFieldTermScanResult(uniqueTerms, Optional.of(new FieldTerms(field, uniqueTerms, List.of())));
-    }
-
-    private static Optional<Action> start(long scanId, String field) {
-        return Optional.of(new Action.StartScan(scanId, field, Overview.DEFAULT_TOP_TERMS));
     }
 
     private static Optional<Action> open(String path) {
@@ -583,14 +574,13 @@ class AppTest {
 
     @Test
     void goToSearchOnATopTermSearchesForIt() {
-        App app = appWithFields();
-        app.handleKey(key(KeyCode.DOWN));
-        assertThat(app.handleKey(key(KeyCode.ENTER))).isEqualTo(start(1, "body"));
-        app.scanStarted(1, 1);
-        app.scanProgress(
-                1,
-                new GetFieldTermScanResult(
-                        1, Optional.of(new FieldTerms("body", 1, List.of(new TopTerm("ff", true, 1, 1))))));
+        App app = app();
+        OverviewPlay play = played(app);
+        play.key(key(KeyCode.DOWN));
+        assertThat(app.handleKey(key(KeyCode.ENTER))).hasValue(new Action.ScanOverviewFields(1, List.of("body")));
+        app.overviewFailed(null);
+        play.key(key(KeyCode.ENTER));
+        play.scan(terms("body", 1, new TopTerm("ff", true, 1, 1)));
         app.handleKey(key(KeyCode.TAB));
         assertThat(wide(app)).contains("g go to");
 
@@ -1236,6 +1226,11 @@ class AppTest {
      */
     private static App oldLuceneApp(Feature... more) {
         App app = app();
+        app.opened(oldLuceneStats(), List.of(), oldLuceneFeatures(more), "3.6.2");
+        return app;
+    }
+
+    private static GetIndexStatsResult oldLuceneStats() {
         IndexCommitStats index = new IndexCommitStats(
                 "/data/old",
                 0,
@@ -1250,8 +1245,11 @@ class AppTest {
                 Optional.of("2.x"),
                 Map.of(),
                 List.of(new ReaderSegment("_0", 0, 3, 3)));
-        GetIndexStatsResult stats = new GetIndexStatsResult(
+        return new GetIndexStatsResult(
                 "/data/old", "FS", 1, 3, 3, List.of(index), List.of(field("id", 0), field("body", 1)));
+    }
+
+    private static Set<Feature> oldLuceneFeatures(Feature... more) {
         Set<Feature> features = EnumSet.of(
                 Feature.INDEX_STATS,
                 Feature.DOCUMENTS,
@@ -1261,8 +1259,7 @@ class AppTest {
                 Feature.POSTINGS,
                 Feature.CLASSIC_SEARCH);
         features.addAll(List.of(more));
-        app.opened(stats, List.of(), features, "3.6.2");
-        return app;
+        return features;
     }
 
     @Test
@@ -1522,51 +1519,144 @@ class AppTest {
         assertThat(history.paths()).containsExactly("/data/broken", "/data/a");
     }
 
+    /** The app with the fields id, body and rank, over an overview's session that the test plays. */
+    private static OverviewPlay played(App app) {
+        OverviewPlay play = new OverviewPlay(app);
+        play.open(withFields(stats("/data/idx"), field("id", 0), field("body", 1), field("rank", 2, false)));
+        return play;
+    }
+
+    private static FieldTerms terms(String field, long uniqueTerms, TopTerm... top) {
+        return new FieldTerms(field, uniqueTerms, List.of(top));
+    }
+
+    private static OverviewView version(OverviewView view, long version) {
+        return new OverviewView(
+                view.session(),
+                version,
+                view.stats(),
+                view.skipped(),
+                view.topN(),
+                view.sort(),
+                view.descending(),
+                view.rows(),
+                view.selectedRow(),
+                view.totalTerms(),
+                view.topTerms(),
+                view.storedFields(),
+                view.scanning(),
+                view.busy());
+    }
+
     @Test
-    void scansTheSelectedFieldAndPollsIt() {
-        App app = appWithFields();
+    void enterScansTheSelectedFieldThroughTheSessionAndShowsItsProgress() {
+        App app = app();
+        OverviewPlay play = played(app);
 
-        assertThat(app.handleKey(key(KeyCode.ENTER))).isEqualTo(start(1, "id"));
-        assertThat(app.polls()).isEmpty();
-        assertThat(app.scanStarted(1, 7)).isEmpty();
-        assertThat(app.polls()).containsExactly(new Poll.Scan(1, 7));
-
-        assertThat(app.scanProgress(1, running(1024))).isEmpty();
+        Optional<Action> scan = app.handleKey(key(KeyCode.ENTER));
+        assertThat(scan).hasValue(new Action.ScanOverviewFields(1, List.of("id")));
+        assertThat(play.perform(scan)).isEmpty();
+        play.scanStarted();
+        play.scanRunning(1024);
         assertThat(render(app)).contains("1024…", "Esc cancel scan");
         // A running scan is not started again.
         assertThat(app.handleKey(key(KeyCode.ENTER))).isEmpty();
 
-        assertThat(app.scanProgress(1, done("id", 3))).isEmpty();
-        assertThat(app.polls()).isEmpty();
+        play.scanDone(terms("id", 3));
         assertThat(render(app)).contains("id: 3 terms, top 0");
+        assertThat(app.polls()).isEmpty();
     }
 
     @Test
-    void findsTheStoredFieldsAndPollsThem() {
-        App app = appWithFields();
+    void theOverviewsKeysWaitForTheAnswerBeforeThem() {
+        App app = app();
+        OverviewPlay play = played(app);
 
-        assertThat(app.handleKey(key('f'))).hasValue(new Action.StartStoredFieldsScan(1));
-        assertThat(app.polls()).isEmpty();
-        assertThat(app.storedFieldsStarted(1, 7)).isEmpty();
-        assertThat(app.polls()).containsExactly(new Poll.StoredFields(1, 7));
+        Optional<Action> down = app.handleKey(key(KeyCode.DOWN));
+        assertThat(down).hasValue(new Action.SelectOverviewField(1, 1));
+        assertThat(app.handleKey(key(KeyCode.DOWN))).isEmpty();
+        assertThat(app.handleKey(key(KeyCode.DOWN))).isEmpty();
+        assertThat(app.overviewWaiting()).isTrue();
 
-        assertThat(app.storedFieldsProgress(1, new GetStoredFieldsScanResult(2, Optional.empty())))
-                .isEmpty();
-        assertThat(wide(app)).contains("stored fields 2/", "Esc cancel scan");
+        // The answer takes the next key, against the view that it brought.
+        Optional<Action> next = app.overviewAnswered(play.session().selectField(1));
+        assertThat(next).hasValue(new Action.SelectOverviewField(1, 2));
+        play.perform(next);
+
+        assertThat(app.overviewWaiting()).isFalse();
+        assertThat(wide(app)).contains("Terms: rank");
+    }
+
+    @Test
+    void aViewOfAnotherSessionOrAnOlderOneIsDropped() {
+        App app = app();
+        OverviewPlay play = played(app);
+        OverviewView selected = play.session().selectField(2);
+
+        app.overviewFetched(version(selected, 1));
+        assertThat(wide(app)).contains("Terms: id");
+        app.overviewFetched(new OverviewView(
+                9,
+                9,
+                selected.stats(),
+                selected.skipped(),
+                selected.topN(),
+                selected.sort(),
+                selected.descending(),
+                selected.rows(),
+                selected.selectedRow(),
+                selected.totalTerms(),
+                selected.topTerms(),
+                selected.storedFields(),
+                selected.scanning(),
+                selected.busy()));
+        assertThat(wide(app)).contains("Terms: id");
+
+        app.overviewFetched(selected);
+        assertThat(wide(app)).contains("Terms: rank");
+    }
+
+    @Test
+    void aNotificationFetchesTheNewestViewOnce() {
+        App app = app();
+        OverviewPlay play = played(app);
+        OverviewView view = play.session().view();
+
+        assertThat(app.sessionChanged(new SessionChanged(1, 5, false))).hasValue(new Action.FetchOverview(1));
+        // A fetch is under way, and the others aren't the overview's.
+        assertThat(app.sessionChanged(new SessionChanged(1, 6, false))).isEmpty();
+        assertThat(app.sessionChanged(new SessionChanged(2, 9, false))).isEmpty();
+        assertThat(app.sessionChanged(new SessionChanged(1, 9, true))).isEmpty();
+
+        // Version 6 came meanwhile, so it is fetched next.
+        assertThat(app.overviewFetched(version(view, 5))).hasValue(new Action.FetchOverview(1));
+        assertThat(app.overviewFetched(version(view, 6))).isEmpty();
+        assertThat(app.overviewWaiting()).isFalse();
+        assertThat(app.sessionChanged(new SessionChanged(1, 6, false))).isEmpty();
+    }
+
+    @Test
+    void findsTheStoredFieldsThroughTheSession() {
+        App app = app();
+        OverviewPlay play = played(app);
+
+        Optional<Action> scan = app.handleKey(key('f'));
+        assertThat(scan).hasValue(new Action.ScanOverviewStoredFields(1));
+        play.perform(scan);
+        play.storedFieldsStarted();
+        assertThat(wide(app)).contains("stored fields 0/", "Esc cancel scan");
         // A running scan is not started again.
         assertThat(app.handleKey(key('f'))).isEmpty();
 
-        StoredFields found = new StoredFields(List.of(new StoredField("id", 2, 3)), 1, 0, 4);
-        assertThat(app.storedFieldsProgress(1, new GetStoredFieldsScanResult(3, Optional.of(found))))
-                .isEmpty();
-        assertThat(app.polls()).isEmpty();
+        play.storedFieldsDone(new StoredFields(List.of(new StoredField("id", 2, 3)), 1, 0, 4));
         assertThat(wide(app)).contains("1 stored", "f stored fields").doesNotContain("Esc cancel scan");
     }
 
     @Test
     void bBrowsesTheDocumentsThatStoreTheSelectedField() {
         App app = app();
-        app.opened(withDocs(stats("/data/idx"), 3, field("id", 0), field("body", 1)), List.of());
+        OverviewPlay play = new OverviewPlay(app);
+        play.open(withDocs(stats("/data/idx"), 3, field("id", 0), field("body", 1)));
         assertThat(wide(app)).contains("b/B docs storing it");
 
         Optional<Action> live = app.handleKey(key('b'));
@@ -1586,105 +1676,88 @@ class AppTest {
 
         // Once the stored fields are known, a field that no document stores has nothing to browse.
         app.handleKey(key('1'));
-        assertThat(app.handleKey(key('f'))).hasValue(new Action.StartStoredFieldsScan(1));
-        StoredFields found = new StoredFields(List.of(new StoredField("id", 2, 3)), 1, 0, 4);
-        app.storedFieldsProgress(1, new GetStoredFieldsScanResult(3, Optional.of(found)));
-        app.handleKey(key('j'));
+        play.key(key('f'));
+        play.storedFieldsStarted();
+        play.storedFieldsDone(new StoredFields(List.of(new StoredField("id", 2, 3)), 1, 0, 4));
+        play.key(key('j'));
         assertThat(app.handleKey(key('b'))).isEmpty();
         assertThat(wide(app)).contains("No document stores body");
     }
 
     @Test
     void escCancelsTheStoredFieldsScanAndAFailureIsShown() {
-        App app = appWithFields();
-        app.handleKey(key('f'));
-        app.storedFieldsStarted(1, 4);
+        App app = app();
+        OverviewPlay play = played(app);
+        play.key(key('f'));
+        long job = play.storedFieldsStarted();
 
-        assertThat(app.handleKey(key(KeyCode.ESCAPE))).hasValue(new Action.CancelScan(4));
-        assertThat(app.polls()).isEmpty();
-        // The job of the cancelled scan, should it report late, is cancelled.
-        assertThat(app.handleKey(key('f'))).hasValue(new Action.StartStoredFieldsScan(2));
-        assertThat(app.storedFieldsStarted(1, 5)).hasValue(new Action.CancelScan(5));
+        Optional<Action> cancel = app.handleKey(key(KeyCode.ESCAPE));
+        assertThat(cancel).hasValue(new Action.CancelOverview(1));
+        play.perform(cancel);
+        assertThat(play.cancelled()).containsExactly(job);
+        assertThat(wide(app)).doesNotContain("Esc cancel scan");
 
-        assertThat(app.storedFieldsFailed(2, "Cannot read")).isEmpty();
+        play.key(key('f'));
+        play.storedFieldsStarted();
+        play.storedFieldsFailed(new RpcException(ErrorCode.INDEX_NOT_READABLE, "Cannot read"));
         assertThat(wide(app)).contains("Stored fields failed: Cannot read");
     }
 
     @Test
     void scansAllFieldsOneAfterAnother() {
-        App app = appWithFields();
+        App app = app();
+        OverviewPlay play = played(app);
 
-        assertThat(app.handleKey(key('a'))).isEqualTo(start(1, "id"));
-        app.scanStarted(1, 1);
+        Optional<Action> all = app.handleKey(key('a'));
+        assertThat(all).hasValue(new Action.ScanOverviewFields(1, List.of("id", "body")));
+        play.perform(all);
+        play.scanStarted();
         assertThat(render(app)).contains("queued");
 
-        assertThat(app.scanProgress(1, done("id", 3))).isEqualTo(start(2, "body"));
-        app.scanStarted(2, 2);
-        assertThat(app.scanFailed(2, "Cannot read")).isEmpty();
-        assertThat(app.polls()).isEmpty();
+        play.scanDone(terms("id", 3));
+        play.scanStarted();
+        play.scanFailed(new RpcException(ErrorCode.INDEX_NOT_READABLE, "Cannot read"));
         assertThat(wide(app)).contains("failed");
+        assertThat(app.scanning()).isFalse();
 
         // A failed field is scanned again; the others are done or have no postings.
-        assertThat(app.handleKey(key('a'))).isEqualTo(start(3, "body"));
-    }
-
-    @Test
-    void aScanTheBackendRefusesStartsTheNext() {
-        App app = appWithFields();
-        assertThat(app.handleKey(key('a'))).isEqualTo(start(1, "id"));
-
-        assertThat(app.scanFailed(1, "No field 'id'")).isEqualTo(start(2, "body"));
+        assertThat(app.handleKey(key('a'))).hasValue(new Action.ScanOverviewFields(1, List.of("body")));
     }
 
     @Test
     void escCancelsTheScansBeforeItQuits() {
-        App app = appWithFields();
-        app.handleKey(key('a'));
-        app.scanStarted(1, 3);
+        App app = app();
+        OverviewPlay play = played(app);
+        play.key(key('a'));
+        long job = play.scanStarted();
 
-        assertThat(app.handleKey(key(KeyCode.ESCAPE))).hasValue(new Action.CancelScan(3));
+        Optional<Action> cancel = app.handleKey(key(KeyCode.ESCAPE));
+        assertThat(cancel).hasValue(new Action.CancelOverview(1));
+        play.perform(cancel);
 
-        assertThat(app.polls()).isEmpty();
-        String screen = render(app);
-        assertThat(screen).doesNotContain("queued").doesNotContain("…");
+        assertThat(play.cancelled()).containsExactly(job);
+        assertThat(render(app)).doesNotContain("queued").doesNotContain("…");
         assertThat(app.handleKey(key(KeyCode.ESCAPE))).hasValue(new Action.Quit());
     }
 
     @Test
-    void aScanCancelledBeforeItsJobStartedIsCancelledOnceItHas() {
-        App app = appWithFields();
-        app.handleKey(key('a'));
+    void escRightAfterAScanWaitsForItsAnswerAndStopsIt() throws Exception {
+        App app = app();
+        OverviewPlay play = played(app);
+        assertThat(app.handleKey(key('a'))).hasValue(new Action.ScanOverviewFields(1, List.of("id", "body")));
 
         assertThat(app.handleKey(key(KeyCode.ESCAPE))).isEmpty();
-        assertThat(app.scanning()).isFalse();
-        assertThat(app.handleKey(key(KeyCode.ENTER))).isEqualTo(start(2, "id"));
 
-        // The job of the cancelled scan, not of the new one.
-        assertThat(app.scanStarted(1, 5)).hasValue(new Action.CancelScan(5));
-        assertThat(app.scanStarted(2, 6)).isEmpty();
-        assertThat(app.polls()).containsExactly(new Poll.Scan(2, 6));
-    }
-
-    @Test
-    void aReplyForAnotherScanIsIgnored() {
-        App app = appWithFields();
-        app.handleKey(key(KeyCode.ENTER));
-        app.scanStarted(1, 4);
-        app.handleKey(key(KeyCode.ESCAPE));
-        app.handleKey(key(KeyCode.ENTER));
-        app.scanStarted(2, 5);
-
-        assertThat(app.scanProgress(1, done("id", 3))).isEmpty();
-        assertThat(app.scanFailed(1, "Cancelled")).isEmpty();
-
-        assertThat(app.polls()).containsExactly(new Poll.Scan(2, 5));
-        assertThat(render(app)).doesNotContain("id: 3 terms").doesNotContain("failed");
+        // The answer, a scan that runs, takes the Esc that waited for it.
+        Optional<Action> cancel = app.overviewAnswered(play.session().scanFields(List.of("id", "body")));
+        assertThat(cancel).hasValue(new Action.CancelOverview(1));
     }
 
     @Test
     void enterIgnoresAFieldWithoutPostings() {
-        App app = appWithFields();
-        app.handleKey(key(KeyCode.END));
+        App app = app();
+        OverviewPlay play = played(app);
+        play.key(key(KeyCode.END));
 
         assertThat(app.handleKey(key(KeyCode.ENTER))).isEmpty();
         assertThat(app.scanning()).isFalse();
@@ -1692,62 +1765,71 @@ class AppTest {
 
     @Test
     void plusAndMinusChangeTheTopNOfTheNextScans() {
-        App app = appWithFields();
-        app.handleKey(key('-'));
-        assertThat(app.handleKey(key(KeyCode.ENTER))).hasValue(new Action.StartScan(1, "id", 20));
-        app.scanStarted(1, 1);
+        App app = app();
+        OverviewPlay play = played(app);
+        assertThat(app.handleKey(key('-'))).hasValue(new Action.SetOverviewTopN(1, 20));
+        play.perform(Optional.of(new Action.SetOverviewTopN(1, 20)));
+        play.key(key(KeyCode.ENTER));
+        assertThat(play.server.last(Methods.START_FIELD_TERM_SCAN).params())
+                .isEqualTo(new StartFieldTermScanParams("id", 20));
         // id has more terms than the 20 it got.
-        app.scanProgress(1, done("id", 30));
+        play.scan(terms("id", 30));
         assertThat(app.handleKey(key(KeyCode.ENTER))).isEmpty();
 
-        app.handleKey(key('+'));
+        play.key(key('+'));
         assertThat(TestScreens.render(app::render, 140, 30)).contains("id: 30 terms, top 0 (⏎ top 50)");
         // A scan for 20 isn't enough any more.
-        assertThat(app.handleKey(key(KeyCode.ENTER))).isEqualTo(start(2, "id"));
+        assertThat(app.handleKey(key(KeyCode.ENTER))).hasValue(new Action.ScanOverviewFields(1, List.of("id")));
+        app.overviewFailed(null);
 
         // The top N is kept for another index.
-        app.handleKey(key('+'));
-        app.opened(withFields(stats("/data/idx"), field("id", 0)), List.of());
-        assertThat(app.handleKey(key(KeyCode.ENTER))).hasValue(new Action.StartScan(3, "id", 100));
+        play.key(key('+'));
+        assertThat(app.overviewTopN()).isEqualTo(100);
+        play.open(withFields(stats("/data/idx"), field("id", 0)));
+        play.key(key(KeyCode.ENTER));
+        assertThat(play.server.last(Methods.START_FIELD_TERM_SCAN).params())
+                .isEqualTo(new StartFieldTermScanParams("id", 100));
     }
 
     @Test
     void openingAnotherIndexForgetsTheScans() {
-        App app = appWithFields();
-        app.handleKey(key('a'));
-        app.scanStarted(1, 4);
+        App app = app();
+        OverviewPlay play = played(app);
+        play.key(key('a'));
+        play.scanStarted();
 
-        app.opened(stats("/data/other"), List.of());
+        play.open(stats("/data/other"));
 
-        assertThat(app.polls()).isEmpty();
-        assertThat(app.scanProgress(1, done("id", 1))).isEmpty();
+        assertThat(app.scanning()).isFalse();
         assertThat(app.handleKey(key(KeyCode.ESCAPE))).hasValue(new Action.Quit());
     }
 
     @Test
     void reopeningKeepsTheScanOfAnUnchangedIndexAndForgetsItOtherwise() {
-        App app = appWithFields();
-        app.handleKey(key('a'));
-        app.scanStarted(1, 4);
+        App app = app();
+        OverviewPlay play = played(app);
+        play.key(key('a'));
+        play.scanStarted();
         app.handleKey(key('R'));
 
         app.reopenUnchanged(reopenResult(1));
-        assertThat(app.polls()).hasSize(1);
+        assertThat(app.scanning()).isTrue();
 
         app.handleKey(key('R'));
-        app.reopened(stats("/data/idx"), Feature.all());
-        assertThat(app.polls()).isEmpty();
+        play.reopen(stats("/data/idx"), Feature.all());
+        assertThat(app.scanning()).isFalse();
     }
 
     @Test
     void escCancelsAScanFromAnyScreen() {
-        App app = appWithFields();
-        app.handleKey(key('a'));
-        app.scanStarted(1, 2);
+        App app = app();
+        OverviewPlay play = played(app);
+        play.key(key('a'));
+        play.scanStarted();
         app.handleKey(key('4'));
         assertThat(render(app)).contains("Esc cancel scan");
 
-        assertThat(app.handleKey(key(KeyCode.ESCAPE))).hasValue(new Action.CancelScan(2));
+        assertThat(app.handleKey(key(KeyCode.ESCAPE))).hasValue(new Action.CancelOverview(1));
         // The screens that aren't ported take no overview keys.
         assertThat(app.handleKey(key('a'))).isEmpty();
     }
@@ -2257,14 +2339,12 @@ class AppTest {
     /** A runtime searches a term without the rest of search (ADR 0058). */
     @Test
     void anOldLuceneIndexWithTermQueriesSearchesATerm() {
-        App app = oldLuceneApp(Feature.TOP_TERMS, Feature.TERM_SEARCH);
-        app.handleKey(key(KeyCode.DOWN));
-        assertThat(app.handleKey(key(KeyCode.ENTER))).isEqualTo(start(1, "body"));
-        app.scanStarted(1, 1);
-        app.scanProgress(
-                1,
-                new GetFieldTermScanResult(
-                        1, Optional.of(new FieldTerms("body", 1, List.of(new TopTerm("ff", true, 1, 1))))));
+        App app = app();
+        OverviewPlay play = new OverviewPlay(app);
+        play.open(oldLuceneStats(), List.of(), oldLuceneFeatures(Feature.TOP_TERMS, Feature.TERM_SEARCH), "3.6.2");
+        play.key(key(KeyCode.DOWN));
+        play.key(key(KeyCode.ENTER));
+        play.scan(terms("body", 1, new TopTerm("ff", true, 1, 1)));
         app.handleKey(key(KeyCode.TAB));
         assertThat(wide(app)).contains("g go to");
         Action.StartSearch top = (Action.StartSearch) goTo(app, 's').orElseThrow();
@@ -2423,17 +2503,12 @@ class AppTest {
 
     @Test
     void enterOnATopTermBrowsesItsDocuments() {
-        App app = appWithFields();
-        assertThat(app.handleKey(key(KeyCode.ENTER))).isEqualTo(start(1, "id"));
-        app.scanStarted(1, 1);
-        app.scanProgress(
-                1,
-                new GetFieldTermScanResult(
-                        2,
-                        Optional.of(new FieldTerms(
-                                "id", 2, List.of(new TopTerm("1", false, 1, 1), new TopTerm("2", false, 1, 1))))));
+        App app = app();
+        OverviewPlay play = played(app);
+        play.key(key(KeyCode.ENTER));
+        play.scan(terms("id", 2, new TopTerm("1", false, 1, 1), new TopTerm("2", false, 1, 1)));
         app.handleKey(key(KeyCode.TAB));
-        app.handleKey(key(KeyCode.DOWN));
+        play.key(key(KeyCode.DOWN));
         assertThat(render(app)).contains("⏎ term's docs");
 
         assertThat(app.handleKey(key(KeyCode.ENTER))).hasValue(loadTerms("id", "2"));
@@ -2645,17 +2720,13 @@ class AppTest {
 
     @Test
     void enterOnATopTermBrowsesItsDocumentsOnTheDocumentsScreen() {
-        App app = appWithDocuments();
-        app.handleKey(key(KeyCode.ENTER));
-        app.scanStarted(1, 1);
-        app.scanProgress(
-                1,
-                new GetFieldTermScanResult(
-                        2,
-                        Optional.of(new FieldTerms(
-                                "id", 2, List.of(new TopTerm("1", false, 1, 1), new TopTerm("2", false, 1, 1))))));
+        App app = app();
+        OverviewPlay play = new OverviewPlay(app);
+        play.open(withDocs(stats("/data/idx"), 3, field("id", 0)));
+        play.key(key(KeyCode.ENTER));
+        play.scan(terms("id", 2, new TopTerm("1", false, 1, 1), new TopTerm("2", false, 1, 1)));
         app.handleKey(key(KeyCode.TAB));
-        app.handleKey(key(KeyCode.DOWN));
+        play.key(key(KeyCode.DOWN));
 
         assertThat(app.handleKey(key(KeyCode.ENTER))).hasValue(loadTerms("id", "2"));
         assertThat(app.termsLoaded(loadTerms("id", "2"), termPage("2"))).hasValue(loadPostings("id", "2"));

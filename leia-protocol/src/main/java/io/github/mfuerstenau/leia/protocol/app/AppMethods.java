@@ -6,6 +6,12 @@ import io.github.mfuerstenau.leia.protocol.app.export.StartDocumentExportParams;
 import io.github.mfuerstenau.leia.protocol.app.history.AddHistoryParams;
 import io.github.mfuerstenau.leia.protocol.app.history.GetHistoryParams;
 import io.github.mfuerstenau.leia.protocol.app.history.GetHistoryResult;
+import io.github.mfuerstenau.leia.protocol.app.overview.OverviewRowParams;
+import io.github.mfuerstenau.leia.protocol.app.overview.OverviewScanParams;
+import io.github.mfuerstenau.leia.protocol.app.overview.OverviewSortParams;
+import io.github.mfuerstenau.leia.protocol.app.overview.OverviewTopNParams;
+import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
+import io.github.mfuerstenau.leia.protocol.app.overview.StartOverviewParams;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.AnswerInstallParams;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.AnswerInstallResult;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.GetInstallResult;
@@ -14,6 +20,8 @@ import io.github.mfuerstenau.leia.protocol.app.runtimes.PlanRuntimesResult;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.StartInstallParams;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.UseMirrorParams;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.UseMirrorResult;
+import io.github.mfuerstenau.leia.protocol.app.session.CloseSessionResult;
+import io.github.mfuerstenau.leia.protocol.app.session.SessionParams;
 import io.github.mfuerstenau.leia.protocol.app.values.FormatValuesParams;
 import io.github.mfuerstenau.leia.protocol.app.values.FormatValuesResult;
 import io.github.mfuerstenau.leia.protocol.job.JobParams;
@@ -26,6 +34,11 @@ import java.util.Optional;
  * needs a handler in {@code leia-client}'s {@code AppBackend} (AGENTS.md, hard rule 3). A frontend
  * calls them through {@code Backend.call} as it calls the server's. The client's jobs have negative
  * ids, and {@code cancelJob} of {@code Methods} stops them too.
+ *
+ * <p>The screen sessions (ADR 0140) are methods here too: {@code start<Screen>} answers a session's
+ * first view, each operation the view it made, and {@code closeSession} ends it. A method of a
+ * session that the client doesn't know, or of another screen's, fails with {@code SESSION_NOT_FOUND};
+ * a change of the session's own is notified with {@code AppNotifications.SESSION_CHANGED}.
  */
 public final class AppMethods {
 
@@ -119,6 +132,66 @@ public final class AppMethods {
     public static final RpcMethod<UseMirrorParams, UseMirrorResult> USE_MIRROR =
             new RpcMethod<>("useMirror", UseMirrorParams.class, UseMirrorResult.class);
 
+    /**
+     * Starts the overview's screen session over the open index (ADR 0019, ADR 0140), and answers its
+     * first view. Fails with {@code NO_INDEX_OPEN}, {@code NO_READER}, {@code INVALID_PARAMS} for a
+     * top N out of range, or as {@code getIndexStats} does.
+     */
+    public static final RpcMethod<StartOverviewParams, OverviewView> START_OVERVIEW =
+            new RpcMethod<>("startOverview", StartOverviewParams.class, OverviewView.class);
+
+    /** The overview's view now, which the frontend fetches after a {@code sessionChanged}. */
+    public static final RpcMethod<SessionParams, OverviewView> GET_OVERVIEW =
+            new RpcMethod<>("getOverview", SessionParams.class, OverviewView.class);
+
+    /** Selects a row of the overview's fields, or the nearest there is. */
+    public static final RpcMethod<OverviewRowParams, OverviewView> SELECT_OVERVIEW_FIELD =
+            new RpcMethod<>("selectOverviewField", OverviewRowParams.class, OverviewView.class);
+
+    /** Selects a top term of the selected field, or the nearest there is; nothing before its scan is done. */
+    public static final RpcMethod<OverviewRowParams, OverviewView> SELECT_OVERVIEW_TERM =
+            new RpcMethod<>("selectOverviewTerm", OverviewRowParams.class, OverviewView.class);
+
+    /**
+     * Scans the terms of fields, one at a time, the others queued: counts them and finds the top N.
+     * A field that needs no scan is left out. Fails with {@code FIELD_NOT_FOUND}, or {@code
+     * NOT_SUPPORTED} for an index whose runtime can't find top terms.
+     */
+    public static final RpcMethod<OverviewScanParams, OverviewView> SCAN_OVERVIEW_FIELDS =
+            new RpcMethod<>("scanOverviewFields", OverviewScanParams.class, OverviewView.class);
+
+    /**
+     * Scans the stored fields of every document, unless they are being scanned (ADR 0113). Fails with
+     * {@code NOT_SUPPORTED} for an index whose runtime can't.
+     */
+    public static final RpcMethod<SessionParams, OverviewView> SCAN_OVERVIEW_STORED_FIELDS =
+            new RpcMethod<>("scanOverviewStoredFields", SessionParams.class, OverviewView.class);
+
+    /**
+     * Shows as many top terms, and scans for as many from now on. Fails with {@code INVALID_PARAMS}
+     * for a top N out of range.
+     */
+    public static final RpcMethod<OverviewTopNParams, OverviewView> SET_OVERVIEW_TOP_N =
+            new RpcMethod<>("setOverviewTopN", OverviewTopNParams.class, OverviewView.class);
+
+    /** Sorts the overview's fields. */
+    public static final RpcMethod<OverviewSortParams, OverviewView> SORT_OVERVIEW =
+            new RpcMethod<>("sortOverview", OverviewSortParams.class, OverviewView.class);
+
+    /**
+     * Stops the overview's term scan that runs and forgets the queued ones, or, if none runs, stops
+     * the scan of the stored fields.
+     */
+    public static final RpcMethod<SessionParams, OverviewView> CANCEL_OVERVIEW =
+            new RpcMethod<>("cancelOverview", SessionParams.class, OverviewView.class);
+
+    /**
+     * Closes a screen session of any screen, and stops its jobs (ADR 0140). Answers whether there was
+     * one: a session that ended already is no error.
+     */
+    public static final RpcMethod<SessionParams, CloseSessionResult> CLOSE_SESSION =
+            new RpcMethod<>("closeSession", SessionParams.class, CloseSessionResult.class);
+
     public static final List<RpcMethod<?, ?>> ALL = List.of(
             GET_HISTORY,
             ADD_HISTORY,
@@ -129,7 +202,17 @@ public final class AppMethods {
             START_INSTALL,
             GET_INSTALL,
             ANSWER_INSTALL,
-            USE_MIRROR);
+            USE_MIRROR,
+            START_OVERVIEW,
+            GET_OVERVIEW,
+            SELECT_OVERVIEW_FIELD,
+            SELECT_OVERVIEW_TERM,
+            SCAN_OVERVIEW_FIELDS,
+            SCAN_OVERVIEW_STORED_FIELDS,
+            SET_OVERVIEW_TOP_N,
+            SORT_OVERVIEW,
+            CANCEL_OVERVIEW,
+            CLOSE_SESSION);
 
     private AppMethods() {}
 

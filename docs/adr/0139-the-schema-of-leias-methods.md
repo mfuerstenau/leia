@@ -14,6 +14,7 @@
    - `info` has `title` `leia` and leia's `version`;
    - `methods[]` lists every method in the order of the two lists. Each has `paramStructure: "by-name"` and a param per component of its params record, with `required` exactly when the component isn't `Optional*`. The `result` names the result record.
    - Two extensions: `x-leia-params`, the params record as one type, for a generator that makes a type of each, and `x-leia-side`, `server` or `client`.
+   - *Amended by ADR 0140: a third, `x-leia-notifications` at the root, lists the client's notifications, each with its `name`, its params as a `$ref` into `components.schemas`, and `x-leia-side`; `RecordContractTest` writes and reads their params too.*
 2. **The records and enums are JSON Schemas** in `components.schemas`, one definition per type, keyed by its simple name. Definitions are sorted by name, so that a new record changes the document in one place. Two types of one simple name fail the generation. A record holds a `$ref` to the definition of a record or enum, also its own, as `Explanation` does.
 
    | Java | Schema |
