@@ -150,6 +150,7 @@ leia [OPTIONS] [INDEX_PATH]
 | `--mcp` | serve `INDEX_PATH` to an MCP client instead of starting the UI (see [MCP mode](#mcp-mode)) |
 | `--mcp-root <PATH>` | with `--mcp`, a folder below which alone the agent opens indexes; repeatable |
 | `--mcp-pin` | with `--mcp` and `INDEX_PATH`, serve only that index |
+| `--rpc` | serve leia's methods to a frontend in another process instead of starting the UI (see [RPC mode](#rpc-mode)) |
 | `--convert <DIR>` | write a copy of `INDEX_PATH` into `DIR` with the newer Lucene of `--to`, then exit (see [A copy in a newer Lucene](#a-copy-in-a-newer-lucene)) |
 | `--to <FOLDER>` | with `--convert`: `lucene10`, `lucene9`, `lucene7` or `lucene5` |
 | `--segments <keep\|one>` | with `--convert`: a segment for each (default), or one |
@@ -284,6 +285,22 @@ claude mcp add leia -- /path/to/leia --mcp --mcp-pin /path/to/index
 - A document's text is data, not instructions, but can be written to look like them.
 - Name only jars and servers you trust; `--no-default-jars` keeps the default folder out.
 - leia runs as you. To fence it in, use another user, or a container with the indexes mounted read-only.
+
+## RPC mode
+
+`leia --rpc` is for a frontend of leia in another process, such as one written in another language.
+It serves every method that the UI calls on stdin and stdout, as JSON-RPC 2.0 with one message per
+line, and draws nothing:
+
+```sh
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"version"}' | leia --rpc
+```
+
+The frontend opens an index with `openIndex`, so `--rpc` takes no `INDEX_PATH`. It goes with
+`--jar`, `--server` and `--no-default-jars`, and shares the history of the open prompt and the
+runtimes folder with the UI. Answers come when they are done, matched by their `id`. A
+long-running method starts a job, which the frontend polls. When stdin ends, leia writes the answers
+still due, stops the jobs and exits. Logs go to `leia.log`.
 
 ## Keys
 

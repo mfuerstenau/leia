@@ -135,6 +135,41 @@ class AppBackendTest {
     }
 
     @Test
+    void aClientsMethodWaitsForTheServersCallsBeforeIt() throws Exception {
+        CompletableFuture<Object> held = new CompletableFuture<>();
+        server.held = held;
+        List<String> seen = new java.util.concurrent.CopyOnWriteArrayList<>();
+        AppBackend app = app(List.of(AppHandler.of(ECHO, text -> {
+            seen.add(text);
+            return text;
+        })));
+
+        CompletableFuture<VersionResult> before = app.call(Methods.VERSION, new VersionParams());
+        CompletableFuture<String> after = app.call(ECHO, "after");
+        Thread.sleep(100);
+
+        assertThat(after).isNotDone();
+        assertThat(seen).isEmpty();
+        held.complete(RecordingServer.VERSION);
+        assertThat(get(after)).isEqualTo("after");
+        assertThat(before).isCompleted();
+    }
+
+    @Test
+    void aClientsMethodRunsAfterAServersCallThatFailed() throws Exception {
+        CompletableFuture<Object> held = new CompletableFuture<>();
+        server.held = held;
+        AppBackend app = app(List.of(AppHandler.of(ECHO, text -> text)));
+
+        CompletableFuture<VersionResult> before = app.call(Methods.VERSION, new VersionParams());
+        CompletableFuture<String> after = app.call(ECHO, "after");
+        held.completeExceptionally(new RpcException(ErrorCode.NO_INDEX_OPEN, "No index is open"));
+
+        assertThat(get(after)).isEqualTo("after");
+        assertThat(failure(before).code()).isEqualTo(ErrorCode.NO_INDEX_OPEN);
+    }
+
+    @Test
     void anExpectedFailureKeepsItsCode() {
         AppBackend app = app(List.of(AppHandler.of(ECHO, text -> {
             throw new RpcException(ErrorCode.INVALID_PARAMS, "not " + text);
@@ -279,9 +314,17 @@ class AppBackendTest {
 
         final List<String> calls = new java.util.concurrent.CopyOnWriteArrayList<>();
 
+        /** The answer of the next call, which the test completes; null answers at once. */
+        volatile CompletableFuture<Object> held;
+
         @Override
         public <P, R> CompletableFuture<R> call(RpcMethod<P, R> method, P params) {
             calls.add(method.name());
+            CompletableFuture<Object> answer = held;
+            if (answer != null) {
+                held = null;
+                return answer.thenApply(method.resultType()::cast);
+            }
             Object result = method.equals(Methods.VERSION) ? VERSION : new CancelJobResult(true);
             return CompletableFuture.completedFuture(method.resultType().cast(result));
         }

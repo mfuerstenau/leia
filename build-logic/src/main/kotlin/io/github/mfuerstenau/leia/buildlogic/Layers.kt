@@ -42,6 +42,7 @@ val LAYERS: Map<String, Layer> = linkedMapOf(
     ":leia-client" to Layer.FACADE,
     ":leia-tui" to Layer.FRONTEND,
     ":leia-mcp" to Layer.FRONTEND,
+    ":leia-rpc" to Layer.FRONTEND,
     ":leia-app" to Layer.ROOT,
     ":leia-test-servers" to Layer.TEST_ONLY,
 )

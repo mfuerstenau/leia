@@ -31,7 +31,10 @@ import org.jspecify.annotations.Nullable;
 /**
  * The {@link Backend} of a frontend that has the client's methods too (ADR 0137): a method of {@link
  * AppMethods} runs here, on the client's thread {@code leia-client}, in the order of the calls, never
- * on the backend thread; every other method goes on to the server's {@code Backend}. {@code
+ * on the backend thread; every other method goes on to the server's {@code Backend}. A method of
+ * the client's waits for the server's calls made before it, so that, say, a {@code
+ * startDocumentExport} right after an {@code openIndex} finds the index open; the server never waits
+ * for the client, so this can't deadlock. {@code
  * cancelJob} stops a client's job, whose id is negative ({@link ClientJobs}), here, and any other on
  * the server.
  *
@@ -64,6 +67,12 @@ public final class AppBackend implements Backend, AutoCloseable {
     private final ClientJobs jobs;
     private final OpenedIndex opened;
     private final ExecutorService executor;
+
+    /**
+     * The last call that went on to the server, once this backend has taken its reply: the server
+     * runs its calls in order, so the calls before it are done once it is.
+     */
+    private volatile CompletableFuture<?> lastServerCall = CompletableFuture.completedFuture(null);
 
     /**
      * @throws IllegalStateException if a method of {@link AppMethods} has no handler
@@ -131,7 +140,9 @@ public final class AppBackend implements Backend, AutoCloseable {
         }
         AppHandler<?, ?> handler = handlers.get(method);
         if (handler == null) {
-            return tracked(method, server.call(method, params));
+            CompletableFuture<R> call = tracked(method, server.call(method, params));
+            lastServerCall = call;
+            return call;
         }
         // Safe: the handler is keyed by its own method(), which equals method.
         @SuppressWarnings("unchecked")
@@ -174,8 +185,13 @@ public final class AppBackend implements Backend, AutoCloseable {
 
     private <P, R> CompletableFuture<R> run(RpcMethod<P, R> method, P params, Work<R> work) {
         CompletableFuture<R> result = new CompletableFuture<>();
+        CompletableFuture<?> before = lastServerCall;
         try {
-            executor.execute(() -> complete(method, params, work, result));
+            executor.execute(() -> {
+                // Whether it succeeded or not: only that it is done.
+                before.handle((_, _) -> null).join();
+                complete(method, params, work, result);
+            });
         } catch (RejectedExecutionException e) {
             result.completeExceptionally(new IllegalStateException("The client is closed", e));
         }

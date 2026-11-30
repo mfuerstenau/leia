@@ -1,7 +1,9 @@
 package io.github.mfuerstenau.leia.app;
 
 import io.github.mfuerstenau.leia.catalog.RuntimesDir;
+import io.github.mfuerstenau.leia.client.app.AppBackend;
 import io.github.mfuerstenau.leia.client.convert.ConsoleConvert;
+import io.github.mfuerstenau.leia.client.history.History;
 import io.github.mfuerstenau.leia.client.log.LeiaLog;
 import io.github.mfuerstenau.leia.client.platform.DefaultJars;
 import io.github.mfuerstenau.leia.client.platform.Platform;
@@ -21,6 +23,7 @@ import io.github.mfuerstenau.leia.protocol.index.OpenMode;
 import io.github.mfuerstenau.leia.protocol.version.JavaRuntime;
 import io.github.mfuerstenau.leia.protocol.version.VersionParams;
 import io.github.mfuerstenau.leia.protocol.version.VersionResult;
+import io.github.mfuerstenau.leia.rpc.RpcServer;
 import io.github.mfuerstenau.leia.server.LeiaBackend;
 import io.github.mfuerstenau.leia.server.runtime.ServerRuntimes;
 import io.github.mfuerstenau.leia.tui.Tui;
@@ -45,8 +48,9 @@ import org.jspecify.annotations.Nullable;
 /**
  * Starts leia, after {@link Launcher} has checked the Java version: parses the command line, loads
  * the jars and servers into the backend and runs the TUI (ADR 0034), or with {@code --mcp} serves
- * the index to an MCP client on stdin and stdout (ADR 0100). Until the TUI takes the terminal, or
- * the MCP loop starts, problems go to stderr, and exit with a non-zero status; after that,
+ * the index to an MCP client on stdin and stdout (ADR 0100), or with {@code --rpc} leia's methods to
+ * a frontend in another process (ADR 0138). Until the TUI takes the terminal, or the MCP or RPC loop
+ * starts, problems go to stderr, and exit with a non-zero status; after that,
  * everything goes into {@code leia.log} (§7).
  *
  * <p>With {@code -Dleia.exitAfterFirstFrame=true} it quits as soon as the first frame is on
@@ -75,7 +79,7 @@ public final class Main {
     /**
      * Runs leia with the command line {@code args}.
      *
-     * @param in stdin, which only MCP mode reads (ADR 0100)
+     * @param in stdin, which only MCP mode and RPC mode read (ADR 0100, ADR 0138)
      * @return the exit status: 0, 1 for a failure, 2 for a wrong command line
      */
     static int run(String[] args, InputStream in, PrintStream out, PrintStream err, Platform platform)
@@ -143,6 +147,9 @@ public final class Main {
             LOG.info(() -> "leia started with " + List.of(args));
             if (cli.mcp()) {
                 return runMcp(cli, platform, defaultJars, jars, mcpRoots, log, in, out, err);
+            }
+            if (cli.rpc()) {
+                return runRpc(cli, platform, defaultJars, jars, log, in, out, err);
             }
             Cli.Convert convert = cli.convert();
             if (convert != null) {
@@ -296,6 +303,67 @@ public final class Main {
     }
 
     /**
+     * {@code --rpc} (ADR 0138): serves every method of {@code Methods} and {@code AppMethods} on
+     * {@code in} and {@code out}, through an {@link AppBackend} over the backend, with the history
+     * and the runtimes' install the TUI has, until {@code in} ends. As in MCP mode, stdout carries
+     * the protocol only, so {@code System.out} and {@code System.err} go into the log from here on;
+     * {@code err} is the real stderr, for what fails before the loop starts.
+     *
+     * @return the exit status: 1 if the backend can't start
+     */
+    // Separate parts of the start; it keeps the CLI's own streams (ADR 0088)
+    @SuppressWarnings({"java:S106", "java:S107"})
+    private static int runRpc(
+            Cli cli,
+            Platform platform,
+            DefaultJars defaultJars,
+            List<Path> jars,
+            LeiaLog.Opened log,
+            InputStream in,
+            PrintStream out,
+            PrintStream err)
+            throws InterruptedException {
+        PrintStream stdout = System.out;
+        PrintStream stderr = System.err;
+        System.setOut(log.stream());
+        System.setErr(log.stream());
+        try {
+            refreshOwnJars(platform);
+            Optional<LeiaBackend> backend = startBackend(cli, platform, defaultJars, jars, err);
+            if (backend.isEmpty()) {
+                return 1;
+            }
+            // The client's thread stops before the backend's, whose calls it may wait for.
+            try (LeiaBackend started = backend.get();
+                    AppBackend app = AppBackend.start(
+                            started, new AppBackend.Services(History.of(platform), runtimeService(platform)))) {
+                LOG.info("RPC mode: serving on stdin and stdout");
+                return new RpcServer(app).serve(in, out);
+            }
+        } finally {
+            System.setOut(stdout);
+            System.setErr(stderr);
+        }
+    }
+
+    /**
+     * The runtimes' install of the window of {@code D} and of {@code leia --rpc} (ADR 0080, ADR
+     * 0137), with the mirrors to download from; null if leia has no runtimes folder to write, such as
+     * when it doesn't run from {@code leia.jar}.
+     */
+    private static @Nullable RuntimeService runtimeService(Platform platform) {
+        Mirrors.Loaded mirrors = mirrors(platform, List.of());
+        mirrors.problems().forEach(problem -> LOG.warning(() -> "Mirror left out: " + problem));
+        MirrorSettings mirrorSettings = new MirrorSettings(
+                mirrors.problems(), platform.mirrorWriteFile().orElse(null));
+        return platform.runtimesInstallDir()
+                .map(dir -> new RuntimeService(
+                        new RuntimeInstall(dir, mirrors.mirrors(), Main.class.getClassLoader(), localCaches(platform)),
+                        mirrorSettings))
+                .orElse(null);
+    }
+
+    /**
      * Brings leia's own jars in the runtimes folder in line with {@code leia.jar}, before the backend
      * loads them, since the folder outlives an upgrade (ADR 0098). Only from {@code leia.jar}, which
      * embeds them; into the log, as is a failure, whose runtime the backend then refuses as outdated.
@@ -423,15 +491,7 @@ public final class Main {
             PrintStream err,
             Instant started)
             throws Exception {
-        Mirrors.Loaded mirrors = mirrors(platform, List.of());
-        mirrors.problems().forEach(problem -> LOG.warning(() -> "Mirror left out: " + problem));
-        MirrorSettings mirrorSettings = new MirrorSettings(
-                mirrors.problems(), platform.mirrorWriteFile().orElse(null));
-        RuntimeService runtimes = platform.runtimesInstallDir()
-                .map(dir -> new RuntimeService(
-                        new RuntimeInstall(dir, mirrors.mirrors(), Main.class.getClassLoader(), localCaches(platform)),
-                        mirrorSettings))
-                .orElse(null);
+        RuntimeService runtimes = runtimeService(platform);
         return Tui.run(
                 new Tui.Start(
                         platform,

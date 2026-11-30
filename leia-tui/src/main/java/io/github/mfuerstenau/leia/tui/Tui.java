@@ -106,9 +106,7 @@ public final class Tui {
         Backend backend = start.backend();
         PrintStream log = start.log().stream();
         VersionResult version = Session.version(backend);
-        History history = platform.historyFile()
-                .map(write -> History.load(platform.historyReadFile().orElse(write), write))
-                .orElseGet(History::inMemory);
+        History history = History.of(platform);
         ThemeFile themeFile = new ThemeFile(
                 platform.themeFile().or(platform::themeWriteFile).orElse(null),
                 platform.themeWriteFile().orElse(null));

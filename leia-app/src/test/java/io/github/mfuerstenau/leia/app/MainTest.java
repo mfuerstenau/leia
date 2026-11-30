@@ -316,6 +316,45 @@ class MainTest {
         assertThat(Files.readString(logFile)).contains("MCP mode", "stdin ended");
     }
 
+    @Test
+    void speaksOnlyJsonRpcOnStdoutAndEndsWithStdin() throws Exception {
+        String requests = """
+                {"jsonrpc":"2.0","id":1,"method":"version"}
+                {"jsonrpc":"2.0","id":2,"method":"addHistory","params":{"path":"/data/index"}}
+                {"jsonrpc":"2.0","id":3,"method":"getIndexStats"}
+                """;
+
+        int status = Main.run(
+                new String[] {"--rpc"},
+                new ByteArrayInputStream(requests.getBytes(StandardCharsets.UTF_8)),
+                new PrintStream(out, true, StandardCharsets.UTF_8),
+                new PrintStream(err, true, StandardCharsets.UTF_8),
+                platform);
+
+        assertThat(status).isZero();
+        // Each answer when it's done, so not necessarily in the order of the requests.
+        assertThat(out().lines().sorted().toList())
+                .satisfiesExactly(
+                        version ->
+                                assertThat(version).startsWith("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"name\":"),
+                        history -> assertThat(history)
+                                .isEqualTo("{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"paths\":[\"/data/index\"]}}"),
+                        stats -> assertThat(stats)
+                                .startsWith("{\"jsonrpc\":\"2.0\",\"id\":3,\"error\":{\"code\":-32004,"));
+        assertThat(err()).isEmpty();
+        assertThat(Files.readString(logFile)).contains("RPC mode", "stdin ended");
+        // The history the TUI reads too.
+        assertThat(Files.readString(tmp.resolve("state/leia/history"))).contains("/data/index");
+    }
+
+    @Test
+    void refusesRpcModeWithAnIndexPath() throws Exception {
+        assertThat(run("--rpc", tmp.toString())).isEqualTo(2);
+
+        assertThat(err()).contains("--rpc takes no INDEX_PATH");
+        assertThat(out()).isEmpty();
+    }
+
     private int run(String... args) throws Exception {
         return Main.run(
                 args,

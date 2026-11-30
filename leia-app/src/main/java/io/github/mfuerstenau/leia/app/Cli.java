@@ -43,6 +43,9 @@ import org.jspecify.annotations.Nullable;
  *     which alone {@code open_index} opens (ADR 0102)
  * @param mcpPin {@code --mcp-pin}: with {@code --mcp} and {@code INDEX_PATH}, and without {@code
  *     --mcp-root}, serve that index without {@code open_index} (ADR 0102)
+ * @param rpc {@code --rpc}: serve every method of leia, the server's and the client's, as JSON-RPC
+ *     on stdin and stdout to a frontend in another process (ADR 0138); with no {@code INDEX_PATH},
+ *     and none of the options but {@code --jar}, {@code --server} and {@code --no-default-jars}
  * @param convert {@code --convert} with {@code --to}, {@code --segments} and {@code --norms}: write a
  *     copy of {@code INDEX_PATH} with a newer runtime and exit (ADR 0134); null without it
  */
@@ -62,6 +65,7 @@ record Cli(
         boolean mcp,
         List<Path> mcpRoots,
         boolean mcpPin,
+        boolean rpc,
         @Nullable Convert convert) {
 
     /**
@@ -191,6 +195,12 @@ record Cli(
                   --mcp-pin
                       With --mcp and INDEX_PATH, serve only that index: the client gets no
                       open_index
+                  --rpc
+                      Serve leia's methods to a frontend in another process on stdin and stdout
+                      instead of starting the terminal UI: JSON-RPC 2.0, one request per line,
+                      each a method with its params, answered when it is done. The client opens
+                      an index with openIndex, so it takes no INDEX_PATH. Goes with --jar,
+                      --server and --no-default-jars; logs go to leia.log
               -V, --version
                       Print the version and build of leia, and the Java version in use
               -h, --help
@@ -256,6 +266,7 @@ record Cli(
         private boolean mcp;
         private final List<Path> mcpRoots = new ArrayList<>();
         private boolean mcpPin;
+        private boolean rpc;
         private @Nullable Path convert;
         private @Nullable String to;
         private @Nullable ConvertSegments segments;
@@ -293,6 +304,7 @@ record Cli(
                 case "--download-runtimes" -> downloadRuntimes = flag(name, inline);
                 case "--mcp" -> mcp = flag(name, inline);
                 case "--mcp-pin" -> mcpPin = flag(name, inline);
+                case "--rpc" -> rpc = flag(name, inline);
                 case "--mcp-root" -> mcpRoots.add(path(name, value(name, inline, "<PATH>")));
                 case "--jar" -> jars.add(path(name, value(name, inline, "<PATH>")));
                 case "--server" -> servers.add(path(name, value(name, inline, "<PATH>")));
@@ -320,6 +332,20 @@ record Cli(
         }
 
         Cli cli() throws UsageException {
+            if (rpc
+                    && (indexPath != null
+                            || mcp
+                            || convert != null
+                            || downloadRuntimes
+                            || !runtimes.isEmpty()
+                            || !downloadUrls.isEmpty()
+                            || theme != null
+                            || noReader
+                            || directoryGiven)) {
+                throw new UsageException("--rpc takes no INDEX_PATH and none of --mcp, --convert, --download-runtimes,"
+                        + " --runtime, --download-url, --theme, --no-reader, --directory: the client opens an"
+                        + " index with openIndex");
+            }
             if (downloadRuntimes
                     && (indexPath != null
                             || !jars.isEmpty()
@@ -392,6 +418,7 @@ record Cli(
                     mcp,
                     mcpRoots,
                     mcpPin,
+                    rpc,
                     convert == null || to == null ? null : new Convert(convert, to, segments, norms));
         }
 

@@ -3,8 +3,9 @@ import io.github.mfuerstenau.leia.buildlogic.registerRuntimeAdapters
 import io.github.mfuerstenau.leia.buildlogic.runtimeFolder
 import io.github.mfuerstenau.leia.buildlogic.runtimeFolders
 
-// The composition root (ADR 0126): the command line, which starts the TUI or, with --mcp, MCP mode
-// (ADR 0100), and the builds of leia.jar, the folder leia runs from and the distribution.
+// The composition root (ADR 0126): the command line, which starts the TUI, or with --mcp MCP mode
+// (ADR 0100), or with --rpc the methods for a frontend in another process (ADR 0138), and the
+// builds of leia.jar, the folder leia runs from and the distribution.
 plugins {
     id("leia.java-conventions")
     application
@@ -30,6 +31,7 @@ dependencies {
     // other runtime (ADR 0072, ADR 0073).
     implementation(project(":leia-tui"))
     implementation(project(":leia-mcp"))
+    implementation(project(":leia-rpc"))
     implementation(project(":leia-client"))
     implementation(project(":leia-server"))
     implementation(project(":leia-protocol"))

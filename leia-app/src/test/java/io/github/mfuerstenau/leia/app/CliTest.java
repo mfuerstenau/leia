@@ -33,6 +33,7 @@ class CliTest {
                         false,
                         java.util.List.of(),
                         false,
+                        false,
                         null));
     }
 
@@ -53,6 +54,39 @@ class CliTest {
                 });
         assertThat(Cli.parse("--mcp").indexPath()).isNull();
         assertThat(Cli.parse().mcp()).isFalse();
+    }
+
+    @Test
+    void parsesRpcMode() throws Exception {
+        assertThat(Cli.parse("--rpc", "--jar", "icu", "--server", "/opt/es", "--no-default-jars"))
+                .satisfies(cli -> {
+                    assertThat(cli.rpc()).isTrue();
+                    assertThat(cli.indexPath()).isNull();
+                    assertThat(cli.jars()).containsExactly(Path.of("icu"));
+                    assertThat(cli.servers()).containsExactly(Path.of("/opt/es"));
+                });
+        assertThat(Cli.parse().rpc()).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "--rpc /data/index",
+                "--rpc --directory nio",
+                "--rpc --mcp",
+                "--rpc --no-reader",
+                "--rpc --theme nord",
+                "--rpc --convert c --to lucene10",
+                "--rpc --download-runtimes --runtime lucene9",
+                "--rpc --download-url https://maven.example.com/"
+            })
+    void refusesRpcModeWithAnIndexPathOrAnOptionItTakesNot(String arguments) {
+        assertThatThrownBy(() -> Cli.parse(arguments.split(" ")))
+                .isInstanceOf(Cli.UsageException.class)
+                .hasMessage("--rpc takes no INDEX_PATH and none of --mcp, --convert, --download-runtimes,"
+                        + " --runtime, --download-url, --theme, --no-reader, --directory: the client opens an"
+                        + " index with openIndex");
+        assertThatThrownBy(() -> Cli.parse("--rpc=yes")).hasMessage("--rpc takes no value");
     }
 
     @Test
@@ -230,6 +264,7 @@ class CliTest {
                         "--mcp",
                         "--mcp-root <PATH>",
                         "--mcp-pin",
+                        "--rpc",
                         "NO_COLOR",
                         "repo1.maven.org",
                         "SHA-256",
