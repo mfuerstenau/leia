@@ -72,6 +72,21 @@ class RpcServerTest {
     }
 
     @Test
+    void discoversTheMethodsOnceWithTheBackendsVersion() throws Exception {
+        backend.answer(Methods.VERSION, _ -> CompletableFuture.completedFuture(VERSION));
+
+        RpcClient rpc = client();
+        JsonNode document = rpc.result(1, "rpc.discover", "{}");
+        JsonNode again = rpc.result(2, "rpc.discover", "null");
+
+        assertThat(document.path("openrpc").asString()).isEqualTo("1.3.2");
+        assertThat(document.path("info").path("version").asString()).isEqualTo("1.2.3");
+        assertThat(document.path("methods").size()).isEqualTo(Methods.ALL.size() + AppMethods.ALL.size());
+        assertThat(again).isEqualTo(document);
+        assertThat(backend.calls).containsExactly("version");
+    }
+
+    @Test
     void refusesWhatIsntARequest() throws Exception {
         RpcClient rpc = client();
         rpc.send("{not json");

@@ -112,7 +112,7 @@ final class Wire {
                 String at = path.isEmpty() ? component.getName() : path + "." + component.getName();
                 JsonNode value = json.get(component.getName());
                 Type componentType = component.getGenericType();
-                if (OPTIONALS.contains(raw(componentType))) {
+                if (optional(componentType)) {
                     if (value != null && !value.isNull() && componentType instanceof ParameterizedType optional) {
                         missing(optional.getActualTypeArguments()[0], value, at, missing);
                     }
@@ -135,7 +135,17 @@ final class Wire {
         }
     }
 
-    private static Class<?> raw(Type type) {
+    /**
+     * Whether a component of {@code type} is optional: an {@code Optional}, {@code OptionalInt},
+     * {@code OptionalLong} or {@code OptionalDouble}, which the binding and the schema leave out of
+     * what is required (ADR 0138 §3, ADR 0139).
+     */
+    static boolean optional(Type type) {
+        return OPTIONALS.contains(raw(type));
+    }
+
+    /** The class of {@code type}, without its type arguments; {@code Object} for a type variable. */
+    static Class<?> raw(Type type) {
         if (type instanceof Class<?> plain) {
             return plain;
         }

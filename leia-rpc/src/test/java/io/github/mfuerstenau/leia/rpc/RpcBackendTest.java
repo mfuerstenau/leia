@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.mfuerstenau.leia.client.app.AppBackend;
 import io.github.mfuerstenau.leia.client.history.History;
+import io.github.mfuerstenau.leia.protocol.Methods;
+import io.github.mfuerstenau.leia.protocol.app.AppMethods;
 import io.github.mfuerstenau.leia.server.LeiaBackend;
 import java.nio.file.Path;
 import java.util.List;
@@ -95,6 +97,15 @@ class RpcBackendTest {
                         .map(field -> field.path("name").asString())
                         .toList())
                 .contains("id", "title");
+    }
+
+    @Test
+    void discoversTheMethodsWithLeiasVersion() throws Exception {
+        JsonNode version = result("version", "{}");
+        JsonNode document = result("rpc.discover", "{}");
+
+        assertThat(document.path("info").path("version")).isEqualTo(version.path("version"));
+        assertThat(document.path("methods").size()).isEqualTo(Methods.ALL.size() + AppMethods.ALL.size());
     }
 
     @Test

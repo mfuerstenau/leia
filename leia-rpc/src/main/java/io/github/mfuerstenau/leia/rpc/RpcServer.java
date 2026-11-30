@@ -7,6 +7,7 @@ import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.RpcMethod;
 import io.github.mfuerstenau.leia.protocol.app.AppMethods;
+import io.github.mfuerstenau.leia.protocol.version.VersionParams;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
@@ -24,6 +25,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.jspecify.annotations.Nullable;
@@ -34,7 +36,8 @@ import tools.jackson.databind.node.NullNode;
 /**
  * {@code leia --rpc} (ADR 0138): reads JSON-RPC 2.0 requests from stdin, one per line, each a method
  * of {@link Methods} or {@link AppMethods} with its params record, and answers each on stdout with
- * its result record, or an error, once its future completes.
+ * its result record, or an error, once its future completes. {@code rpc.discover}, OpenRPC's own
+ * method, answers the document of those methods (ADR 0139).
  *
  * <p>The reading thread binds a request's params and hands it to the {@link Backend} at once, which
  * never blocks: the server runs its calls in order on its thread, and an {@code AppBackend} the
@@ -46,6 +49,9 @@ public final class RpcServer {
 
     private static final Logger LOG = Logger.getLogger(RpcServer.class.getName());
 
+    /** OpenRPC's method that answers the document of the methods (ADR 0139). */
+    static final String DISCOVER = "rpc.discover";
+
     /** How long the end of stdin waits for the answers in flight. */
     private static final Duration STOP_TIMEOUT = Duration.ofMinutes(1);
 
@@ -54,6 +60,9 @@ public final class RpcServer {
 
     /** The requests in flight by the JSON of their id, each with the future of its answer's writing. */
     private final Map<String, CompletableFuture<?>> inFlight = new ConcurrentHashMap<>();
+
+    /** The OpenRPC document, once {@code rpc.discover} has made it. */
+    private volatile @Nullable JsonNode document;
 
     private final ExecutorService writer = Executors.newSingleThreadExecutor(
             Thread.ofPlatform().daemon().name("leia-rpc-out").factory());
@@ -143,6 +152,11 @@ public final class RpcServer {
 
     private void request(JsonNode id, String name, @Nullable JsonNode params, Output output) {
         LOG.fine(() -> name + " " + id + " " + params);
+        if (name.equals(DISCOVER)) {
+            // OpenRPC's own method, of the wire, not of the backend; it takes no params (ADR 0139).
+            answer(id, name, this::discover, output);
+            return;
+        }
         Optional<RpcMethod<?, ?>> method = methods.apply(name);
         if (method.isEmpty()) {
             output.send(Wire.error(id, Wire.METHOD_NOT_FOUND, "Method not found: " + name, null));
@@ -159,15 +173,23 @@ public final class RpcServer {
             output.send(error(id, ErrorCode.INVALID_PARAMS, e.getMessage()));
             return;
         }
+        answer(id, method.name(), () -> backend.call(method, bound), output);
+    }
+
+    /**
+     * Starts {@code call} unless a request with {@code id} is in flight, and answers it once its
+     * future completes, on the thread {@code leia-rpc-out}.
+     */
+    private void answer(JsonNode id, String name, Supplier<CompletableFuture<?>> call, Output output) {
         String key = id.toString();
         CompletableFuture<Void> answered = new CompletableFuture<>();
         if (inFlight.putIfAbsent(key, answered) != null) {
             output.send(Wire.error(id, Wire.INVALID_REQUEST, "A request with this id is in flight", null));
             return;
         }
-        CompletableFuture<R> result;
+        CompletableFuture<?> result;
         try {
-            result = backend.call(method, bound);
+            result = call.get();
         } catch (RuntimeException e) {
             // Such as a backend that is closed.
             result = CompletableFuture.failedFuture(e);
@@ -176,12 +198,12 @@ public final class RpcServer {
         var _ = result.whenCompleteAsync(
                 (value, failure) -> {
                     try {
-                        JsonNode answer = failure == null ? success(id, method, value) : failure(id, method, failure);
+                        JsonNode answer = failure == null ? success(id, name, value) : failure(id, name, failure);
                         // Freed before the answer goes out: a client that has it may reuse the id at once.
                         inFlight.remove(key, answered);
                         output.send(answer);
                     } catch (RuntimeException e) {
-                        LOG.log(Level.SEVERE, e, () -> "Cannot answer " + method.name() + " " + id);
+                        LOG.log(Level.SEVERE, e, () -> "Cannot answer " + name + " " + id);
                     } finally {
                         inFlight.remove(key, answered);
                         answered.complete(null);
@@ -190,23 +212,39 @@ public final class RpcServer {
                 writer);
     }
 
-    private static JsonNode success(JsonNode id, RpcMethod<?, ?> method, @Nullable Object value) {
+    /**
+     * The OpenRPC document of the methods (ADR 0139), with the version that {@code version} says,
+     * made once.
+     */
+    private CompletableFuture<JsonNode> discover() {
+        JsonNode made = document;
+        if (made != null) {
+            return CompletableFuture.completedFuture(made);
+        }
+        return backend.call(Methods.VERSION, new VersionParams()).thenApply(version -> {
+            JsonNode built = RpcSchema.document(version.version());
+            document = built;
+            return built;
+        });
+    }
+
+    private static JsonNode success(JsonNode id, String name, @Nullable Object value) {
         try {
             return Wire.response(id, Wire.MAPPER.valueToTree(value));
         } catch (JacksonException e) {
-            LOG.log(Level.SEVERE, e, () -> "Cannot write the result of " + method.name());
+            LOG.log(Level.SEVERE, e, () -> "Cannot write the result of " + name);
             return error(id, ErrorCode.INTERNAL_ERROR, "Internal error: cannot write the result: " + e.getMessage());
         }
     }
 
-    private static JsonNode failure(JsonNode id, RpcMethod<?, ?> method, Throwable failure) {
+    private static JsonNode failure(JsonNode id, String name, Throwable failure) {
         RpcException expected = Errors.expected(failure);
         if (expected != null) {
-            LOG.fine(() -> method.name() + " " + id + " failed: " + expected.code() + " " + expected.getMessage());
+            LOG.fine(() -> name + " " + id + " failed: " + expected.code() + " " + expected.getMessage());
             return error(id, expected.code(), expected.getMessage());
         }
         Throwable cause = Errors.cause(failure);
-        LOG.log(Level.SEVERE, cause, () -> method.name() + " " + id + " failed");
+        LOG.log(Level.SEVERE, cause, () -> name + " " + id + " failed");
         return error(id, ErrorCode.INTERNAL_ERROR, "Internal error: " + cause);
     }
 

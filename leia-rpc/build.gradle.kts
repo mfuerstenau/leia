@@ -37,3 +37,13 @@ tasks.test {
         listOf("-Dleia.test.index.demo=" + projectPath.relativize(index.singleFile.toPath()))
     })
 }
+
+tasks.test {
+    // The golden copy of the OpenRPC document (ADR 0139), which the egui repository vendors.
+    val schema = rootProject.file("docs/rpc/leia.openrpc.json")
+    inputs.file(schema).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("rpcSchema")
+    val projectPath = projectDir.toPath()
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        listOf("-Dleia.test.rpc.schema=" + projectPath.relativize(schema.toPath()))
+    })
+}

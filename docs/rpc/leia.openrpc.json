@@ -1,0 +1,8305 @@
+{
+  "openrpc": "1.3.2",
+  "info": {
+    "title": "leia",
+    "version": "0"
+  },
+  "methods": [
+    {
+      "name": "version",
+      "paramStructure": "by-name",
+      "params": [ ],
+      "result": {
+        "name": "VersionResult",
+        "schema": {
+          "$ref": "#/components/schemas/VersionResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/VersionParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "openIndex",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "directoryImpl",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/DirectoryImpl"
+          }
+        },
+        {
+          "name": "mode",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/OpenMode"
+          }
+        }
+      ],
+      "result": {
+        "name": "OpenIndexResult",
+        "schema": {
+          "$ref": "#/components/schemas/OpenIndexResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/OpenIndexParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "reopenIndex",
+      "paramStructure": "by-name",
+      "params": [ ],
+      "result": {
+        "name": "ReopenIndexResult",
+        "schema": {
+          "$ref": "#/components/schemas/ReopenIndexResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/ReopenIndexParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "getIndexStats",
+      "paramStructure": "by-name",
+      "params": [ ],
+      "result": {
+        "name": "GetIndexStatsResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetIndexStatsResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/GetIndexStatsParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "closeIndex",
+      "paramStructure": "by-name",
+      "params": [ ],
+      "result": {
+        "name": "CloseIndexResult",
+        "schema": {
+          "$ref": "#/components/schemas/CloseIndexResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/CloseIndexParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "startFieldTermScan",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "field",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "topN",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "JobStarted",
+        "schema": {
+          "$ref": "#/components/schemas/JobStarted"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/StartFieldTermScanParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "getFieldTermScan",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "jobId",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "GetFieldTermScanResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetFieldTermScanResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/JobParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "cancelJob",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "jobId",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "CancelJobResult",
+        "schema": {
+          "$ref": "#/components/schemas/CancelJobResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/JobParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "getDocument",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "docId",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "GetDocumentResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetDocumentResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/GetDocumentParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "getStoredValue",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "docId",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        {
+          "name": "field",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "index",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        {
+          "name": "offset",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        {
+          "name": "length",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "GetStoredValueResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetStoredValueResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/GetStoredValueParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "getTermVector",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "docId",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        {
+          "name": "field",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "GetTermVectorResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetTermVectorResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/GetTermVectorParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "startReconstruct",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "docId",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        {
+          "name": "fields",
+          "required": false,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      ],
+      "result": {
+        "name": "JobStarted",
+        "schema": {
+          "$ref": "#/components/schemas/JobStarted"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/StartReconstructParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "getReconstruct",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "jobId",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "GetReconstructResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetReconstructResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/JobParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "getTerms",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "field",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "from",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/BytesValue"
+          }
+        },
+        {
+          "name": "limit",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "GetTermsResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetTermsResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/GetTermsParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "getPostings",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "field",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "term",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/BytesValue"
+          }
+        },
+        {
+          "name": "fromDoc",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        {
+          "name": "limit",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        {
+          "name": "filter",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/PostingsFilter"
+          }
+        },
+        {
+          "name": "maxPositions",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "GetPostingsResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetPostingsResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/GetPostingsParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "getPositions",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "docId",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        {
+          "name": "field",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "term",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/BytesValue"
+          }
+        }
+      ],
+      "result": {
+        "name": "GetPositionsResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetPositionsResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/GetPositionsParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "getPointTree",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "field",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "GetPointTreeResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetPointTreeResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/GetPointTreeParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "getPointCell",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "field",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "segment",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        {
+          "name": "path",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        }
+      ],
+      "result": {
+        "name": "GetPointCellResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetPointCellResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/GetPointCellParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "getKnnGraph",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "field",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "GetKnnGraphResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetKnnGraphResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/GetKnnGraphParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "getKnnGraphNodes",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "field",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "segment",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        {
+          "name": "level",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        {
+          "name": "offset",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        {
+          "name": "limit",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "GetKnnGraphNodesResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetKnnGraphNodesResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/GetKnnGraphNodesParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "getKnnGraphNode",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "field",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "segment",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        {
+          "name": "ord",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        {
+          "name": "docId",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "GetKnnGraphNodeResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetKnnGraphNodeResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/GetKnnGraphNodeParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "startKnnRecall",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "query",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/KnnQuery"
+          }
+        },
+        {
+          "name": "sample",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "JobStarted",
+        "schema": {
+          "$ref": "#/components/schemas/JobStarted"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/StartKnnRecallParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "getKnnRecall",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "jobId",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "GetKnnRecallResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetKnnRecallResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/JobParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "getCommits",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "index",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "GetCommitsResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetCommitsResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/GetCommitsParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "getCommit",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "generation",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "index",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "GetCommitResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetCommitResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/GetCommitParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "startSearch",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "query",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/SearchQuery"
+          }
+        },
+        {
+          "name": "similarity",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Similarity"
+          }
+        },
+        {
+          "name": "sort",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SortKey"
+            }
+          }
+        },
+        {
+          "name": "offset",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        {
+          "name": "limit",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        {
+          "name": "exactTotalHits",
+          "required": true,
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "fields",
+          "required": false,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "name": "highlight",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/HighlightOptions"
+          }
+        }
+      ],
+      "result": {
+        "name": "JobStarted",
+        "schema": {
+          "$ref": "#/components/schemas/JobStarted"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/StartSearchParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "getSearch",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "jobId",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "GetSearchResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetSearchResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/JobParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "startExplain",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "query",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/SearchQuery"
+          }
+        },
+        {
+          "name": "similarity",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Similarity"
+          }
+        },
+        {
+          "name": "docId",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "JobStarted",
+        "schema": {
+          "$ref": "#/components/schemas/JobStarted"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/StartExplainParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "getExplain",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "jobId",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "GetExplainResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetExplainResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/JobParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "startHighlight",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "query",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/SearchQuery"
+          }
+        },
+        {
+          "name": "docId",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        {
+          "name": "field",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "options",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/HighlightOptions"
+          }
+        }
+      ],
+      "result": {
+        "name": "JobStarted",
+        "schema": {
+          "$ref": "#/components/schemas/JobStarted"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/StartHighlightParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "getHighlight",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "jobId",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "GetHighlightResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetHighlightResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/JobParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "startStoredScan",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "pattern",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "caseInsensitive",
+          "required": true,
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "fields",
+          "required": false,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "name": "includeDeleted",
+          "required": true,
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "JobStarted",
+        "schema": {
+          "$ref": "#/components/schemas/JobStarted"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/StartStoredScanParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "getStoredScan",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "jobId",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "fromHit",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "GetStoredScanResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetStoredScanResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/GetStoredScanParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "startStoredFieldsScan",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "ignoreCache",
+          "required": true,
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "JobStarted",
+        "schema": {
+          "$ref": "#/components/schemas/JobStarted"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/StartStoredFieldsScanParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "getStoredFieldsScan",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "jobId",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "GetStoredFieldsScanResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetStoredFieldsScanResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/JobParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "startFilter",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "query",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/SearchQuery"
+          }
+        },
+        {
+          "name": "pattern",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/FilterPattern"
+          }
+        },
+        {
+          "name": "storedField",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "includeDeleted",
+          "required": true,
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "JobStarted",
+        "schema": {
+          "$ref": "#/components/schemas/JobStarted"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/StartFilterParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "getFilter",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "jobId",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "GetFilterResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetFilterResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/JobParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "stepFilter",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "filterId",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "fromDoc",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        {
+          "name": "forward",
+          "required": true,
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "StepFilterResult",
+        "schema": {
+          "$ref": "#/components/schemas/StepFilterResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/StepFilterParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "releaseFilter",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "filterId",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "ReleaseFilterResult",
+        "schema": {
+          "$ref": "#/components/schemas/ReleaseFilterResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/ReleaseFilterParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "getAnalysisComponents",
+      "paramStructure": "by-name",
+      "params": [ ],
+      "result": {
+        "name": "GetAnalysisComponentsResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetAnalysisComponentsResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/GetAnalysisComponentsParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "analyze",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "analyzer",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Analyzer"
+          }
+        },
+        {
+          "name": "text",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "field",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "AnalyzeResult",
+        "schema": {
+          "$ref": "#/components/schemas/AnalyzeResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/AnalyzeParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "startAutoStopWords",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "fields",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "name": "maxDocFreq",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        {
+          "name": "maxPercentDocs",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/Float64"
+          }
+        }
+      ],
+      "result": {
+        "name": "JobStarted",
+        "schema": {
+          "$ref": "#/components/schemas/JobStarted"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/StartAutoStopWordsParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "getAutoStopWords",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "jobId",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "GetAutoStopWordsResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetAutoStopWordsResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/JobParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "getCheckTargets",
+      "paramStructure": "by-name",
+      "params": [ ],
+      "result": {
+        "name": "GetCheckTargetsResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetCheckTargetsResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/GetCheckTargetsParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "startCheckIndex",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "level",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        {
+          "name": "threads",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        {
+          "name": "only",
+          "required": false,
+          "schema": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckTarget"
+            }
+          }
+        }
+      ],
+      "result": {
+        "name": "JobStarted",
+        "schema": {
+          "$ref": "#/components/schemas/JobStarted"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/StartCheckIndexParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "getCheckIndex",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "jobId",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "fromLine",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "GetCheckIndexResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetCheckIndexResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/GetCheckIndexParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "startExportTerms",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "field",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "delimiter",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/TermDelimiter"
+          }
+        },
+        {
+          "name": "overwrite",
+          "required": false,
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "format",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/TermExportFormat"
+          }
+        }
+      ],
+      "result": {
+        "name": "JobStarted",
+        "schema": {
+          "$ref": "#/components/schemas/JobStarted"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/StartExportTermsParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "getExportTerms",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "jobId",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "GetExportTermsResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetExportTermsResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/JobParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "planConvert",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "runtime",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "PlanConvertResult",
+        "schema": {
+          "$ref": "#/components/schemas/PlanConvertResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/PlanConvertParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "startConvert",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "runtime",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "segments",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/ConvertSegments"
+          }
+        },
+        {
+          "name": "norms",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/ConvertNorms"
+          }
+        }
+      ],
+      "result": {
+        "name": "JobStarted",
+        "schema": {
+          "$ref": "#/components/schemas/JobStarted"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/StartConvertParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "getConvert",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "jobId",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "GetConvertResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetConvertResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/JobParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "addJars",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "paths",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      ],
+      "result": {
+        "name": "AddJarsResult",
+        "schema": {
+          "$ref": "#/components/schemas/AddJarsResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/AddJarsParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "getJars",
+      "paramStructure": "by-name",
+      "params": [ ],
+      "result": {
+        "name": "GetJarsResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetJarsResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/GetJarsParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "getRuntimes",
+      "paramStructure": "by-name",
+      "params": [ ],
+      "result": {
+        "name": "GetRuntimesResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetRuntimesResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/GetRuntimesParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "loadRuntimes",
+      "paramStructure": "by-name",
+      "params": [ ],
+      "result": {
+        "name": "LoadRuntimesResult",
+        "schema": {
+          "$ref": "#/components/schemas/LoadRuntimesResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/LoadRuntimesParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "getHistory",
+      "paramStructure": "by-name",
+      "params": [ ],
+      "result": {
+        "name": "GetHistoryResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetHistoryResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/GetHistoryParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "addHistory",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "GetHistoryResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetHistoryResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/AddHistoryParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "formatValues",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "numbers",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FormatNumber"
+            }
+          }
+        },
+        {
+          "name": "points",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FormatPoint"
+            }
+          }
+        },
+        {
+          "name": "infer",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InferEncoding"
+            }
+          }
+        }
+      ],
+      "result": {
+        "name": "FormatValuesResult",
+        "schema": {
+          "$ref": "#/components/schemas/FormatValuesResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/FormatValuesParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "startDocumentExport",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "docId",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        {
+          "name": "indexedTerms",
+          "required": true,
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "file",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "overwrite",
+          "required": true,
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "JobStarted",
+        "schema": {
+          "$ref": "#/components/schemas/JobStarted"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/StartDocumentExportParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "getDocumentExport",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "jobId",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "GetDocumentExportResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetDocumentExportResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/JobParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "planRuntimes",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "runtimes",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "name": "present",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      ],
+      "result": {
+        "name": "PlanRuntimesResult",
+        "schema": {
+          "$ref": "#/components/schemas/PlanRuntimesResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/PlanRuntimesParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "startInstall",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "runtimes",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "name": "chosen",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "name": "remove",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      ],
+      "result": {
+        "name": "JobStarted",
+        "schema": {
+          "$ref": "#/components/schemas/JobStarted"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/StartInstallParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "getInstall",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "jobId",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "GetInstallResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetInstallResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/JobParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "answerInstall",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "jobId",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "answer",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/InstallAnswer"
+          }
+        },
+        {
+          "name": "mirror",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "AnswerInstallResult",
+        "schema": {
+          "$ref": "#/components/schemas/AnswerInstallResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/AnswerInstallParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "useMirror",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "uri",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "UseMirrorResult",
+        "schema": {
+          "$ref": "#/components/schemas/UseMirrorResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/UseMirrorParams"
+      },
+      "x-leia-side": "client"
+    }
+  ],
+  "components": {
+    "schemas": {
+      "AddHistoryParams": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "AddJarsParams": {
+        "type": "object",
+        "properties": {
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "paths"
+        ],
+        "additionalProperties": false
+      },
+      "AddJarsResult": {
+        "type": "object",
+        "properties": {
+          "jars": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "alreadyLoaded": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "added": {
+            "$ref": "#/components/schemas/JarComponents"
+          }
+        },
+        "required": [
+          "jars",
+          "alreadyLoaded",
+          "added"
+        ],
+        "additionalProperties": false
+      },
+      "AnalysisComponent": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "params"
+        ],
+        "additionalProperties": false
+      },
+      "AnalyzeParams": {
+        "type": "object",
+        "properties": {
+          "analyzer": {
+            "$ref": "#/components/schemas/Analyzer"
+          },
+          "text": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "analyzer",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "AnalyzeResult": {
+        "type": "object",
+        "properties": {
+          "charFilters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CharFilterStep"
+            }
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TokenStage"
+            }
+          }
+        },
+        "required": [
+          "charFilters",
+          "stages"
+        ],
+        "additionalProperties": false
+      },
+      "Analyzer": {
+        "type": "object",
+        "properties": {
+          "standard": {
+            "$ref": "#/components/schemas/StandardAnalyzer"
+          },
+          "preset": {
+            "$ref": "#/components/schemas/PresetAnalyzer"
+          },
+          "custom": {
+            "$ref": "#/components/schemas/CustomAnalyzer"
+          },
+          "shingles": {
+            "$ref": "#/components/schemas/Shingles"
+          },
+          "limitTokenCount": {
+            "$ref": "#/components/schemas/LimitTokenCount"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldAnalyzer"
+            }
+          },
+          "autoStopWords": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldStopWords"
+            }
+          }
+        },
+        "required": [
+          "fields",
+          "autoStopWords"
+        ],
+        "additionalProperties": false
+      },
+      "AnswerInstallParams": {
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "answer": {
+            "$ref": "#/components/schemas/InstallAnswer"
+          },
+          "mirror": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "jobId",
+          "answer"
+        ],
+        "additionalProperties": false
+      },
+      "AnswerInstallResult": {
+        "type": "object",
+        "properties": { },
+        "additionalProperties": false
+      },
+      "AutoStopWords": {
+        "type": "object",
+        "properties": {
+          "maxDocFreq": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldStopWords"
+            }
+          }
+        },
+        "required": [
+          "maxDocFreq",
+          "fields"
+        ],
+        "additionalProperties": false
+      },
+      "AvailableAnalyzer": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "className": {
+            "type": "string"
+          },
+          "stopwords": {
+            "$ref": "#/components/schemas/WordSetSupport"
+          },
+          "stemExclusion": {
+            "$ref": "#/components/schemas/WordSetSupport"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PresetOption"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "className",
+          "stopwords",
+          "stemExclusion",
+          "options"
+        ],
+        "additionalProperties": false
+      },
+      "AvailableComponent": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "className": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "className"
+        ],
+        "additionalProperties": false
+      },
+      "Bm25Similarity": {
+        "type": "object",
+        "properties": {
+          "k1": {
+            "$ref": "#/components/schemas/Float32"
+          },
+          "b": {
+            "$ref": "#/components/schemas/Float32"
+          }
+        },
+        "required": [
+          "k1",
+          "b"
+        ],
+        "additionalProperties": false
+      },
+      "BooleanSimilarity": {
+        "type": "object",
+        "properties": { },
+        "additionalProperties": false
+      },
+      "BytesValue": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          },
+          "binary": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "value",
+          "binary"
+        ],
+        "additionalProperties": false
+      },
+      "CancelJobResult": {
+        "type": "object",
+        "properties": {
+          "cancelled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "cancelled"
+        ],
+        "additionalProperties": false
+      },
+      "CharFilterStep": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "CheckIndexResult": {
+        "type": "object",
+        "properties": {
+          "indexes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IndexCheck"
+            }
+          },
+          "tookMillis": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "indexes",
+          "tookMillis"
+        ],
+        "additionalProperties": false
+      },
+      "CheckTarget": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "CheckTargetIndex": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "skipped": {
+            "type": "boolean"
+          },
+          "segmentsFile": {
+            "type": "string"
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckTargetSegment"
+            }
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "skipped",
+          "segments"
+        ],
+        "additionalProperties": false
+      },
+      "CheckTargetSegment": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "maxDoc": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "name",
+          "maxDoc"
+        ],
+        "additionalProperties": false
+      },
+      "ClassicQuery": {
+        "type": "object",
+        "properties": {
+          "expression": {
+            "type": "string"
+          },
+          "defaultField": {
+            "type": "string"
+          },
+          "defaultOperator": {
+            "$ref": "#/components/schemas/QueryOperator"
+          },
+          "options": {
+            "$ref": "#/components/schemas/ParserOptions"
+          },
+          "fuzzyMaxEdits": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "splitOnWhitespace": {
+            "type": "boolean"
+          },
+          "autoGeneratePhraseQueries": {
+            "type": "boolean"
+          },
+          "analyzer": {
+            "$ref": "#/components/schemas/Analyzer"
+          }
+        },
+        "required": [
+          "expression",
+          "defaultField",
+          "defaultOperator",
+          "options",
+          "fuzzyMaxEdits",
+          "splitOnWhitespace",
+          "autoGeneratePhraseQueries",
+          "analyzer"
+        ],
+        "additionalProperties": false
+      },
+      "ClassicSimilarity": {
+        "type": "object",
+        "properties": { },
+        "additionalProperties": false
+      },
+      "CloseIndexParams": {
+        "type": "object",
+        "properties": { },
+        "additionalProperties": false
+      },
+      "CloseIndexResult": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CodecFormats": {
+        "type": "object",
+        "properties": {
+          "postings": {
+            "type": "string"
+          },
+          "docValues": {
+            "type": "string"
+          },
+          "storedFields": {
+            "type": "string"
+          },
+          "termVectors": {
+            "type": "string"
+          },
+          "norms": {
+            "type": "string"
+          },
+          "points": {
+            "type": "string"
+          },
+          "knnVectors": {
+            "type": "string"
+          },
+          "fieldInfos": {
+            "type": "string"
+          },
+          "segmentInfo": {
+            "type": "string"
+          },
+          "liveDocs": {
+            "type": "string"
+          },
+          "compound": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "postings",
+          "docValues",
+          "storedFields",
+          "termVectors",
+          "norms",
+          "fieldInfos",
+          "segmentInfo",
+          "liveDocs",
+          "compound"
+        ],
+        "additionalProperties": false
+      },
+      "Collation": {
+        "type": "object",
+        "properties": {
+          "locale": {
+            "type": "string"
+          },
+          "strength": {
+            "$ref": "#/components/schemas/CollationStrength"
+          },
+          "decomposition": {
+            "$ref": "#/components/schemas/CollationDecomposition"
+          }
+        },
+        "required": [
+          "locale"
+        ],
+        "additionalProperties": false
+      },
+      "CollationDecomposition": {
+        "type": "string",
+        "enum": [
+          "NO",
+          "CANONICAL",
+          "FULL"
+        ]
+      },
+      "CollationStrength": {
+        "type": "string",
+        "enum": [
+          "PRIMARY",
+          "SECONDARY",
+          "TERTIARY",
+          "QUATERNARY",
+          "IDENTICAL"
+        ]
+      },
+      "Commit": {
+        "type": "object",
+        "properties": {
+          "generation": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "segmentsFile": {
+            "type": "string"
+          },
+          "current": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "segmentCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxDoc": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "delCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "luceneVersion": {
+            "type": "string"
+          },
+          "userData": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "generation",
+          "segmentsFile",
+          "current",
+          "version",
+          "segmentCount",
+          "maxDoc",
+          "delCount",
+          "luceneVersion",
+          "userData"
+        ],
+        "additionalProperties": false
+      },
+      "CommitFile": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "segment": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "ConvertChange": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "change": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "change"
+        ],
+        "additionalProperties": false
+      },
+      "ConvertNorms": {
+        "type": "string",
+        "enum": [
+          "COPY",
+          "RECOMPUTE"
+        ]
+      },
+      "ConvertPhase": {
+        "type": "string",
+        "enum": [
+          "NORMS",
+          "POSTINGS",
+          "DOC_VALUES",
+          "POINTS",
+          "VECTORS",
+          "STORED_FIELDS",
+          "TERM_VECTORS",
+          "MERGE",
+          "COMMIT"
+        ]
+      },
+      "ConvertPlan": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "$ref": "#/components/schemas/ConvertTarget"
+          },
+          "segments": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "documents": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "deletedDocuments": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "norms": {
+            "$ref": "#/components/schemas/ConvertNorms"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConvertChange"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "target",
+          "segments",
+          "documents",
+          "deletedDocuments",
+          "norms",
+          "changes",
+          "warnings",
+          "errors"
+        ],
+        "additionalProperties": false
+      },
+      "ConvertResult": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "luceneVersion": {
+            "type": "string"
+          },
+          "segments": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "documents": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "path",
+          "luceneVersion",
+          "segments",
+          "documents",
+          "warnings"
+        ],
+        "additionalProperties": false
+      },
+      "ConvertSegments": {
+        "type": "string",
+        "enum": [
+          "KEEP",
+          "ONE"
+        ]
+      },
+      "ConvertTarget": {
+        "type": "object",
+        "properties": {
+          "runtime": {
+            "type": "string"
+          },
+          "luceneVersion": {
+            "type": "string"
+          },
+          "major": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "runtime",
+          "luceneVersion",
+          "major"
+        ],
+        "additionalProperties": false
+      },
+      "CustomAnalyzer": {
+        "type": "object",
+        "properties": {
+          "charFilters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalysisComponent"
+            }
+          },
+          "tokenizer": {
+            "$ref": "#/components/schemas/AnalysisComponent"
+          },
+          "tokenFilters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalysisComponent"
+            }
+          },
+          "configDir": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "charFilters",
+          "tokenizer",
+          "tokenFilters"
+        ],
+        "additionalProperties": false
+      },
+      "DateResolution": {
+        "type": "string",
+        "enum": [
+          "YEAR",
+          "MONTH",
+          "DAY",
+          "HOUR",
+          "MINUTE",
+          "SECOND",
+          "MILLISECOND"
+        ]
+      },
+      "DirectoryImpl": {
+        "type": "string",
+        "enum": [
+          "FS",
+          "MMAP",
+          "NIO"
+        ]
+      },
+      "DocSort": {
+        "type": "object",
+        "properties": {
+          "reverse": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "reverse"
+        ],
+        "additionalProperties": false
+      },
+      "DocValues": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/DocValuesType"
+          },
+          "numbers": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BytesValue"
+            }
+          }
+        },
+        "required": [
+          "type",
+          "numbers",
+          "values"
+        ],
+        "additionalProperties": false
+      },
+      "DocValuesNumber": {
+        "type": "string",
+        "enum": [
+          "LONG",
+          "DOUBLE",
+          "SORTABLE_DOUBLE",
+          "FLOAT",
+          "SORTABLE_FLOAT"
+        ]
+      },
+      "DocValuesQuery": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "number": {
+            "$ref": "#/components/schemas/DocValuesNumber"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BytesValue"
+            }
+          },
+          "range": {
+            "$ref": "#/components/schemas/DocValuesRange"
+          },
+          "prefix": {
+            "$ref": "#/components/schemas/BytesValue"
+          }
+        },
+        "required": [
+          "field"
+        ],
+        "additionalProperties": false
+      },
+      "DocValuesRange": {
+        "type": "object",
+        "properties": {
+          "lower": {
+            "$ref": "#/components/schemas/BytesValue"
+          },
+          "upper": {
+            "$ref": "#/components/schemas/BytesValue"
+          },
+          "includeLower": {
+            "type": "boolean"
+          },
+          "includeUpper": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "includeLower",
+          "includeUpper"
+        ],
+        "additionalProperties": false
+      },
+      "DocValuesType": {
+        "type": "string",
+        "enum": [
+          "NONE",
+          "NUMERIC",
+          "BINARY",
+          "SORTED",
+          "SORTED_NUMERIC",
+          "SORTED_SET"
+        ]
+      },
+      "DocumentExportState": {
+        "type": "string",
+        "enum": [
+          "LOADING",
+          "REBUILDING",
+          "WRITING",
+          "DONE"
+        ]
+      },
+      "DocumentField": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "norm": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "stored": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoredValue"
+            }
+          },
+          "docValues": {
+            "$ref": "#/components/schemas/DocValues"
+          },
+          "hasTermVector": {
+            "type": "boolean"
+          },
+          "vector": {
+            "$ref": "#/components/schemas/KnnVector"
+          }
+        },
+        "required": [
+          "name",
+          "stored",
+          "hasTermVector"
+        ],
+        "additionalProperties": false
+      },
+      "DocumentHighlight": {
+        "type": "object",
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldMatches"
+            }
+          }
+        },
+        "required": [
+          "fields"
+        ],
+        "additionalProperties": false
+      },
+      "Explanation": {
+        "type": "object",
+        "properties": {
+          "match": {
+            "type": "boolean"
+          },
+          "value": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Explanation"
+            }
+          }
+        },
+        "required": [
+          "match",
+          "value",
+          "description",
+          "details"
+        ],
+        "additionalProperties": false
+      },
+      "ExportTermsResult": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "terms": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "path",
+          "terms",
+          "bytes"
+        ],
+        "additionalProperties": false
+      },
+      "Feature": {
+        "type": "string",
+        "enum": [
+          "INDEX_STATS",
+          "TOP_TERMS",
+          "DOCUMENTS",
+          "STORED_VALUES",
+          "TERM_VECTORS",
+          "POSITIONS",
+          "RECONSTRUCT",
+          "FILTER",
+          "TERMS",
+          "POSTINGS",
+          "POINTS",
+          "DOC_VALUES",
+          "KNN_VECTORS",
+          "KNN_GRAPH",
+          "COMMITS",
+          "CLASSIC_SEARCH",
+          "TERM_SEARCH",
+          "SCORING",
+          "DOC_VALUES_SEARCH",
+          "STANDARD_SEARCH",
+          "MORE_LIKE_THIS",
+          "EXPLAIN",
+          "HIGHLIGHT",
+          "STORED_SCAN",
+          "STORED_FIELDS",
+          "CHECK_INDEX",
+          "CHECK_LEVELS",
+          "CHECK_THREADS",
+          "EXPORT_TERMS",
+          "REOPEN",
+          "AUTO_STOP_WORDS"
+        ]
+      },
+      "FieldAnalyzer": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "analyzer": {
+            "$ref": "#/components/schemas/Analyzer"
+          }
+        },
+        "required": [
+          "field",
+          "analyzer"
+        ],
+        "additionalProperties": false
+      },
+      "FieldDateResolution": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "resolution": {
+            "$ref": "#/components/schemas/DateResolution"
+          }
+        },
+        "required": [
+          "field",
+          "resolution"
+        ],
+        "additionalProperties": false
+      },
+      "FieldFormats": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "postings": {
+            "type": "string"
+          },
+          "docValues": {
+            "type": "string"
+          },
+          "knnVectors": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field"
+        ],
+        "additionalProperties": false
+      },
+      "FieldMatches": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "offsetSource": {
+            "$ref": "#/components/schemas/OffsetSource"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ValueHighlight"
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "field",
+          "offsetSource",
+          "values",
+          "truncated"
+        ],
+        "additionalProperties": false
+      },
+      "FieldSort": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/SortType"
+          },
+          "reverse": {
+            "type": "boolean"
+          },
+          "selector": {
+            "$ref": "#/components/schemas/SortSelector"
+          },
+          "missing": {
+            "$ref": "#/components/schemas/SortMissing"
+          }
+        },
+        "required": [
+          "field",
+          "type",
+          "reverse",
+          "selector",
+          "missing"
+        ],
+        "additionalProperties": false
+      },
+      "FieldStopWords": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "words": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "field",
+          "words"
+        ],
+        "additionalProperties": false
+      },
+      "FieldTerms": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "uniqueTerms": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "topTerms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TopTerm"
+            }
+          }
+        },
+        "required": [
+          "field",
+          "uniqueTerms",
+          "topTerms"
+        ],
+        "additionalProperties": false
+      },
+      "FilterMatch": {
+        "type": "object",
+        "properties": {
+          "docId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "index": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "docId",
+          "index"
+        ],
+        "additionalProperties": false
+      },
+      "FilterPattern": {
+        "type": "object",
+        "properties": {
+          "pattern": {
+            "type": "string"
+          },
+          "caseInsensitive": {
+            "type": "boolean"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "pattern",
+          "caseInsensitive"
+        ],
+        "additionalProperties": false
+      },
+      "FilterResult": {
+        "type": "object",
+        "properties": {
+          "filterId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "matchCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "query": {
+            "type": "string"
+          },
+          "rewrittenQuery": {
+            "type": "string"
+          },
+          "tookMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "timedOutValues": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "filterId",
+          "matchCount",
+          "query",
+          "rewrittenQuery",
+          "tookMillis"
+        ],
+        "additionalProperties": false
+      },
+      "Float32": {
+        "oneOf": [
+          {
+            "type": "number",
+            "format": "float"
+          },
+          {
+            "type": "string",
+            "enum": [
+              "NaN",
+              "Infinity",
+              "-Infinity"
+            ]
+          }
+        ]
+      },
+      "Float64": {
+        "oneOf": [
+          {
+            "type": "number",
+            "format": "double"
+          },
+          {
+            "type": "string",
+            "enum": [
+              "NaN",
+              "Infinity",
+              "-Infinity"
+            ]
+          }
+        ]
+      },
+      "FormatNumber": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "encoding": {
+            "$ref": "#/components/schemas/DocValuesNumber"
+          }
+        },
+        "required": [
+          "number",
+          "encoding"
+        ],
+        "additionalProperties": false
+      },
+      "FormatPoint": {
+        "type": "object",
+        "properties": {
+          "point": {
+            "$ref": "#/components/schemas/PointValue"
+          },
+          "encoding": {
+            "$ref": "#/components/schemas/PointEncoding"
+          }
+        },
+        "required": [
+          "point"
+        ],
+        "additionalProperties": false
+      },
+      "FormatValuesParams": {
+        "type": "object",
+        "properties": {
+          "numbers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FormatNumber"
+            }
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FormatPoint"
+            }
+          },
+          "infer": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InferEncoding"
+            }
+          }
+        },
+        "required": [
+          "numbers",
+          "points",
+          "infer"
+        ],
+        "additionalProperties": false
+      },
+      "FormatValuesResult": {
+        "type": "object",
+        "properties": {
+          "numbers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FormattedPoint"
+            }
+          },
+          "inferred": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InferredEncoding"
+            }
+          }
+        },
+        "required": [
+          "numbers",
+          "points",
+          "inferred"
+        ],
+        "additionalProperties": false
+      },
+      "FormattedPoint": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "encoding": {
+            "$ref": "#/components/schemas/PointEncoding"
+          },
+          "encodings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PointEncoding"
+            }
+          }
+        },
+        "required": [
+          "text",
+          "encoding",
+          "encodings"
+        ],
+        "additionalProperties": false
+      },
+      "GetAnalysisComponentsParams": {
+        "type": "object",
+        "properties": { },
+        "additionalProperties": false
+      },
+      "GetAnalysisComponentsResult": {
+        "type": "object",
+        "properties": {
+          "analyzers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AvailableAnalyzer"
+            }
+          },
+          "charFilters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AvailableComponent"
+            }
+          },
+          "tokenizers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AvailableComponent"
+            }
+          },
+          "tokenFilters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AvailableComponent"
+            }
+          }
+        },
+        "required": [
+          "analyzers",
+          "charFilters",
+          "tokenizers",
+          "tokenFilters"
+        ],
+        "additionalProperties": false
+      },
+      "GetAutoStopWordsResult": {
+        "type": "object",
+        "properties": {
+          "termsScanned": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "stopWords": {
+            "$ref": "#/components/schemas/AutoStopWords"
+          }
+        },
+        "required": [
+          "termsScanned"
+        ],
+        "additionalProperties": false
+      },
+      "GetCheckIndexParams": {
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "fromLine": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "jobId",
+          "fromLine"
+        ],
+        "additionalProperties": false
+      },
+      "GetCheckIndexResult": {
+        "type": "object",
+        "properties": {
+          "lineCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "result": {
+            "$ref": "#/components/schemas/CheckIndexResult"
+          }
+        },
+        "required": [
+          "lineCount",
+          "lines"
+        ],
+        "additionalProperties": false
+      },
+      "GetCheckTargetsParams": {
+        "type": "object",
+        "properties": { },
+        "additionalProperties": false
+      },
+      "GetCheckTargetsResult": {
+        "type": "object",
+        "properties": {
+          "indexes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckTargetIndex"
+            }
+          }
+        },
+        "required": [
+          "indexes"
+        ],
+        "additionalProperties": false
+      },
+      "GetCommitParams": {
+        "type": "object",
+        "properties": {
+          "generation": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "index": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "generation"
+        ],
+        "additionalProperties": false
+      },
+      "GetCommitResult": {
+        "type": "object",
+        "properties": {
+          "commit": {
+            "$ref": "#/components/schemas/Commit"
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Segment"
+            }
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CommitFile"
+            }
+          }
+        },
+        "required": [
+          "commit",
+          "segments",
+          "files"
+        ],
+        "additionalProperties": false
+      },
+      "GetCommitsParams": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "GetCommitsResult": {
+        "type": "object",
+        "properties": {
+          "commits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Commit"
+            }
+          },
+          "unreadable": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnreadableCommit"
+            }
+          }
+        },
+        "required": [
+          "commits",
+          "unreadable"
+        ],
+        "additionalProperties": false
+      },
+      "GetConvertResult": {
+        "type": "object",
+        "properties": {
+          "segment": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "segments": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "phase": {
+            "$ref": "#/components/schemas/ConvertPhase"
+          },
+          "done": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "result": {
+            "$ref": "#/components/schemas/ConvertResult"
+          }
+        },
+        "required": [
+          "segment",
+          "segments",
+          "done"
+        ],
+        "additionalProperties": false
+      },
+      "GetDocumentExportResult": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/DocumentExportState"
+          },
+          "scanned": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "text": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "scanned"
+        ],
+        "additionalProperties": false
+      },
+      "GetDocumentParams": {
+        "type": "object",
+        "properties": {
+          "docId": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "docId"
+        ],
+        "additionalProperties": false
+      },
+      "GetDocumentResult": {
+        "type": "object",
+        "properties": {
+          "docId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "deleted": {
+            "type": "boolean"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentField"
+            }
+          }
+        },
+        "required": [
+          "docId",
+          "deleted",
+          "fields"
+        ],
+        "additionalProperties": false
+      },
+      "GetExplainResult": {
+        "type": "object",
+        "properties": {
+          "explanation": {
+            "$ref": "#/components/schemas/Explanation"
+          }
+        },
+        "additionalProperties": false
+      },
+      "GetExportTermsResult": {
+        "type": "object",
+        "properties": {
+          "termsWritten": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "result": {
+            "$ref": "#/components/schemas/ExportTermsResult"
+          }
+        },
+        "required": [
+          "termsWritten"
+        ],
+        "additionalProperties": false
+      },
+      "GetFieldTermScanResult": {
+        "type": "object",
+        "properties": {
+          "termsScanned": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "terms": {
+            "$ref": "#/components/schemas/FieldTerms"
+          }
+        },
+        "required": [
+          "termsScanned"
+        ],
+        "additionalProperties": false
+      },
+      "GetFilterResult": {
+        "type": "object",
+        "properties": {
+          "docsSearched": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "result": {
+            "$ref": "#/components/schemas/FilterResult"
+          }
+        },
+        "required": [
+          "docsSearched"
+        ],
+        "additionalProperties": false
+      },
+      "GetHighlightResult": {
+        "type": "object",
+        "properties": {
+          "highlight": {
+            "$ref": "#/components/schemas/DocumentHighlight"
+          }
+        },
+        "additionalProperties": false
+      },
+      "GetHistoryParams": {
+        "type": "object",
+        "properties": { },
+        "additionalProperties": false
+      },
+      "GetHistoryResult": {
+        "type": "object",
+        "properties": {
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "paths"
+        ],
+        "additionalProperties": false
+      },
+      "GetIndexStatsParams": {
+        "type": "object",
+        "properties": { },
+        "additionalProperties": false
+      },
+      "GetIndexStatsResult": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "directoryImpl": {
+            "type": "string"
+          },
+          "segmentCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "numDocs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxDoc": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "indexes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IndexCommitStats"
+            }
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IndexField"
+            }
+          }
+        },
+        "required": [
+          "path",
+          "directoryImpl",
+          "segmentCount",
+          "numDocs",
+          "maxDoc",
+          "indexes",
+          "fields"
+        ],
+        "additionalProperties": false
+      },
+      "GetInstallResult": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/InstallState"
+          },
+          "runtimes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstallRuntimeProgress"
+            }
+          },
+          "jarCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "done": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "question": {
+            "$ref": "#/components/schemas/InstallQuestion"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/InstallOutcome"
+          }
+        },
+        "required": [
+          "state",
+          "runtimes",
+          "jarCount",
+          "total",
+          "done"
+        ],
+        "additionalProperties": false
+      },
+      "GetJarsParams": {
+        "type": "object",
+        "properties": { },
+        "additionalProperties": false
+      },
+      "GetJarsResult": {
+        "type": "object",
+        "properties": {
+          "jars": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "jars"
+        ],
+        "additionalProperties": false
+      },
+      "GetKnnGraphNodeParams": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "segment": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "ord": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "docId": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "field"
+        ],
+        "additionalProperties": false
+      },
+      "GetKnnGraphNodeResult": {
+        "type": "object",
+        "properties": {
+          "segment": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "node": {
+            "$ref": "#/components/schemas/KnnGraphNode"
+          },
+          "levels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KnnGraphLevel"
+            }
+          }
+        },
+        "required": [
+          "segment",
+          "node",
+          "levels"
+        ],
+        "additionalProperties": false
+      },
+      "GetKnnGraphNodesParams": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "segment": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "level": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "field",
+          "segment",
+          "level",
+          "offset",
+          "limit"
+        ],
+        "additionalProperties": false
+      },
+      "GetKnnGraphNodesResult": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KnnGraphNode"
+            }
+          }
+        },
+        "required": [
+          "total",
+          "nodes"
+        ],
+        "additionalProperties": false
+      },
+      "GetKnnGraphParams": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field"
+        ],
+        "additionalProperties": false
+      },
+      "GetKnnGraphResult": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "dimension": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "encoding": {
+            "$ref": "#/components/schemas/VectorEncoding"
+          },
+          "similarity": {
+            "$ref": "#/components/schemas/VectorSimilarity"
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KnnGraphSegment"
+            }
+          }
+        },
+        "required": [
+          "field",
+          "dimension",
+          "encoding",
+          "similarity",
+          "segments"
+        ],
+        "additionalProperties": false
+      },
+      "GetKnnRecallResult": {
+        "type": "object",
+        "properties": {
+          "targetsChecked": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "recall": {
+            "$ref": "#/components/schemas/KnnRecallResult"
+          }
+        },
+        "required": [
+          "targetsChecked"
+        ],
+        "additionalProperties": false
+      },
+      "GetPointCellParams": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "segment": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "path": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        },
+        "required": [
+          "field",
+          "segment",
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "GetPointCellResult": {
+        "type": "object",
+        "properties": {
+          "cell": {
+            "$ref": "#/components/schemas/PointCell"
+          },
+          "children": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PointCell"
+            }
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeafPoint"
+            }
+          },
+          "pointsCut": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "cell",
+          "children",
+          "points",
+          "pointsCut"
+        ],
+        "additionalProperties": false
+      },
+      "GetPointTreeParams": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field"
+        ],
+        "additionalProperties": false
+      },
+      "GetPointTreeResult": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "dimensions": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "indexDimensions": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "bytesPerDimension": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "docCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "min": {
+            "$ref": "#/components/schemas/PointValue"
+          },
+          "max": {
+            "$ref": "#/components/schemas/PointValue"
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PointSegment"
+            }
+          }
+        },
+        "required": [
+          "field",
+          "dimensions",
+          "indexDimensions",
+          "bytesPerDimension",
+          "size",
+          "docCount",
+          "segments"
+        ],
+        "additionalProperties": false
+      },
+      "GetPositionsParams": {
+        "type": "object",
+        "properties": {
+          "docId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "field": {
+            "type": "string"
+          },
+          "term": {
+            "$ref": "#/components/schemas/BytesValue"
+          }
+        },
+        "required": [
+          "docId",
+          "field",
+          "term"
+        ],
+        "additionalProperties": false
+      },
+      "GetPositionsResult": {
+        "type": "object",
+        "properties": {
+          "positions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TermPosition"
+            }
+          }
+        },
+        "required": [
+          "positions"
+        ],
+        "additionalProperties": false
+      },
+      "GetPostingsParams": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "term": {
+            "$ref": "#/components/schemas/BytesValue"
+          },
+          "fromDoc": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "filter": {
+            "$ref": "#/components/schemas/PostingsFilter"
+          },
+          "maxPositions": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "field",
+          "term",
+          "fromDoc",
+          "limit"
+        ],
+        "additionalProperties": false
+      },
+      "GetPostingsResult": {
+        "type": "object",
+        "properties": {
+          "docFreq": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalTermFreq": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "postings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Posting"
+            }
+          },
+          "nextDoc": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "docFreq",
+          "totalTermFreq",
+          "postings"
+        ],
+        "additionalProperties": false
+      },
+      "GetReconstructResult": {
+        "type": "object",
+        "properties": {
+          "scanned": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "result": {
+            "$ref": "#/components/schemas/ReconstructResult"
+          }
+        },
+        "required": [
+          "scanned"
+        ],
+        "additionalProperties": false
+      },
+      "GetRuntimesParams": {
+        "type": "object",
+        "properties": { },
+        "additionalProperties": false
+      },
+      "GetRuntimesResult": {
+        "type": "object",
+        "properties": {
+          "runtimes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuntimeFolder"
+            }
+          },
+          "servers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServerRuntimeInfo"
+            }
+          }
+        },
+        "required": [
+          "runtimes",
+          "servers"
+        ],
+        "additionalProperties": false
+      },
+      "GetSearchResult": {
+        "type": "object",
+        "properties": {
+          "docsSearched": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "results": {
+            "$ref": "#/components/schemas/SearchResults"
+          }
+        },
+        "required": [
+          "docsSearched"
+        ],
+        "additionalProperties": false
+      },
+      "GetStoredFieldsScanResult": {
+        "type": "object",
+        "properties": {
+          "docsScanned": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "fields": {
+            "$ref": "#/components/schemas/StoredFields"
+          }
+        },
+        "required": [
+          "docsScanned"
+        ],
+        "additionalProperties": false
+      },
+      "GetStoredScanParams": {
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "fromHit": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "jobId",
+          "fromHit"
+        ],
+        "additionalProperties": false
+      },
+      "GetStoredScanResult": {
+        "type": "object",
+        "properties": {
+          "scannedDocs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "matchedValues": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "hitCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "hits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoredScanHit"
+            }
+          },
+          "result": {
+            "$ref": "#/components/schemas/StoredScanResult"
+          }
+        },
+        "required": [
+          "scannedDocs",
+          "matchedValues",
+          "hitCount",
+          "hits"
+        ],
+        "additionalProperties": false
+      },
+      "GetStoredValueParams": {
+        "type": "object",
+        "properties": {
+          "docId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "field": {
+            "type": "string"
+          },
+          "index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "length": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "docId",
+          "field",
+          "index"
+        ],
+        "additionalProperties": false
+      },
+      "GetStoredValueResult": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "$ref": "#/components/schemas/StoredValue"
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalLength": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "value",
+          "offset",
+          "totalLength"
+        ],
+        "additionalProperties": false
+      },
+      "GetTermVectorParams": {
+        "type": "object",
+        "properties": {
+          "docId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "field": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "docId",
+          "field"
+        ],
+        "additionalProperties": false
+      },
+      "GetTermVectorResult": {
+        "type": "object",
+        "properties": {
+          "terms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TermVectorTerm"
+            }
+          }
+        },
+        "required": [
+          "terms"
+        ],
+        "additionalProperties": false
+      },
+      "GetTermsParams": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "from": {
+            "$ref": "#/components/schemas/BytesValue"
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "field",
+          "limit"
+        ],
+        "additionalProperties": false
+      },
+      "GetTermsResult": {
+        "type": "object",
+        "properties": {
+          "terms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TermEntry"
+            }
+          },
+          "next": {
+            "$ref": "#/components/schemas/BytesValue"
+          }
+        },
+        "required": [
+          "terms"
+        ],
+        "additionalProperties": false
+      },
+      "HighlightOptions": {
+        "type": "object",
+        "properties": {
+          "maxPassages": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "requireFieldMatch": {
+            "type": "boolean"
+          },
+          "analyzer": {
+            "$ref": "#/components/schemas/Analyzer"
+          }
+        },
+        "required": [
+          "maxPassages",
+          "requireFieldMatch",
+          "analyzer"
+        ],
+        "additionalProperties": false
+      },
+      "HighlightPassage": {
+        "type": "object",
+        "properties": {
+          "valueIndex": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "snippet": {
+            "$ref": "#/components/schemas/Snippet"
+          },
+          "spans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MatchSpan"
+            }
+          },
+          "score": {
+            "$ref": "#/components/schemas/Float32"
+          }
+        },
+        "required": [
+          "valueIndex",
+          "snippet",
+          "spans",
+          "score"
+        ],
+        "additionalProperties": false
+      },
+      "Hit": {
+        "type": "object",
+        "properties": {
+          "docId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "score": {
+            "$ref": "#/components/schemas/Float32"
+          },
+          "sortValues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SortValue"
+            }
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HitField"
+            }
+          },
+          "highlights": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HitHighlight"
+            }
+          }
+        },
+        "required": [
+          "docId",
+          "score",
+          "sortValues",
+          "fields",
+          "highlights"
+        ],
+        "additionalProperties": false
+      },
+      "HitField": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoredValue"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "values"
+        ],
+        "additionalProperties": false
+      },
+      "HitHighlight": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "offsetSource": {
+            "$ref": "#/components/schemas/OffsetSource"
+          },
+          "passages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HighlightPassage"
+            }
+          }
+        },
+        "required": [
+          "field",
+          "offsetSource",
+          "passages"
+        ],
+        "additionalProperties": false
+      },
+      "IndexCheck": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "skipped": {
+            "type": "boolean"
+          },
+          "clean": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "segmentsFile": {
+            "type": "string"
+          },
+          "missingSegments": {
+            "type": "boolean"
+          },
+          "toolOutOfDate": {
+            "type": "boolean"
+          },
+          "segmentCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "badSegments": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lostDocs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "validCounter": {
+            "type": "boolean"
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SegmentCheck"
+            }
+          },
+          "onlySegments": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "segmentsNotFound": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "path",
+          "skipped",
+          "clean",
+          "missingSegments",
+          "toolOutOfDate",
+          "segmentCount",
+          "badSegments",
+          "lostDocs",
+          "validCounter",
+          "segments",
+          "segmentsNotFound"
+        ],
+        "additionalProperties": false
+      },
+      "IndexCommitStats": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "docBase": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "segmentsFile": {
+            "type": "string"
+          },
+          "generation": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "segmentCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "numDocs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxDoc": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "createdVersionMajor": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "commitLuceneVersion": {
+            "type": "string"
+          },
+          "minSegmentLuceneVersion": {
+            "type": "string"
+          },
+          "userData": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReaderSegment"
+            }
+          }
+        },
+        "required": [
+          "path",
+          "docBase",
+          "segmentsFile",
+          "generation",
+          "version",
+          "segmentCount",
+          "numDocs",
+          "maxDoc",
+          "createdVersionMajor",
+          "commitLuceneVersion",
+          "userData",
+          "segments"
+        ],
+        "additionalProperties": false
+      },
+      "IndexEntry": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "reader": {
+            "$ref": "#/components/schemas/ReaderInfo"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "IndexField": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "indexOptions": {
+            "$ref": "#/components/schemas/IndexOptions"
+          },
+          "hasNorms": {
+            "type": "boolean"
+          },
+          "hasPayloads": {
+            "type": "boolean"
+          },
+          "hasTermVectors": {
+            "type": "boolean"
+          },
+          "docValuesType": {
+            "$ref": "#/components/schemas/DocValuesType"
+          },
+          "pointDimensionCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pointNumBytes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "vectorDimension": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "vectorEncoding": {
+            "$ref": "#/components/schemas/VectorEncoding"
+          },
+          "vectorSimilarity": {
+            "$ref": "#/components/schemas/VectorSimilarity"
+          },
+          "terms": {
+            "$ref": "#/components/schemas/TermStats"
+          }
+        },
+        "required": [
+          "name",
+          "number",
+          "indexOptions",
+          "hasNorms",
+          "hasPayloads",
+          "hasTermVectors",
+          "docValuesType",
+          "pointDimensionCount",
+          "pointNumBytes",
+          "vectorDimension"
+        ],
+        "additionalProperties": false
+      },
+      "IndexOptions": {
+        "type": "string",
+        "enum": [
+          "NONE",
+          "DOCS",
+          "DOCS_AND_FREQS",
+          "DOCS_AND_FREQS_AND_POSITIONS",
+          "DOCS_AND_FREQS_AND_POSITIONS_AND_OFFSETS",
+          "DOCS_AND_CUSTOM_FREQS"
+        ]
+      },
+      "InferEncoding": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/DocValuesType"
+          },
+          "numbers": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "stored": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoredValue"
+            }
+          }
+        },
+        "required": [
+          "type",
+          "numbers",
+          "stored"
+        ],
+        "additionalProperties": false
+      },
+      "InferredEncoding": {
+        "type": "object",
+        "properties": {
+          "encoding": {
+            "$ref": "#/components/schemas/DocValuesNumber"
+          }
+        },
+        "additionalProperties": false
+      },
+      "InstallAnswer": {
+        "type": "string",
+        "enum": [
+          "RETRY",
+          "SKIP",
+          "ABORT"
+        ]
+      },
+      "InstallJarProgress": {
+        "type": "object",
+        "properties": {
+          "folder": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "state": {
+            "$ref": "#/components/schemas/InstallJarState"
+          },
+          "source": {
+            "type": "string"
+          },
+          "failures": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "folder",
+          "name",
+          "size",
+          "bytes",
+          "state",
+          "failures"
+        ],
+        "additionalProperties": false
+      },
+      "InstallJarState": {
+        "type": "string",
+        "enum": [
+          "WAITING",
+          "ACTIVE",
+          "DOWNLOADED",
+          "COPIED",
+          "KEPT",
+          "FAILED",
+          "CANCELLED"
+        ]
+      },
+      "InstallOutcome": {
+        "type": "object",
+        "properties": {
+          "runtimes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstallRuntimeResult"
+            }
+          },
+          "removed": {
+            "$ref": "#/components/schemas/InstallRemoved"
+          }
+        },
+        "required": [
+          "runtimes"
+        ],
+        "additionalProperties": false
+      },
+      "InstallQuestion": {
+        "type": "object",
+        "properties": {
+          "folder": {
+            "type": "string"
+          },
+          "jar": {
+            "type": "string"
+          },
+          "mirror": {
+            "$ref": "#/components/schemas/MirrorInfo"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "mirrors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MirrorInfo"
+            }
+          },
+          "tried": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "folder",
+          "jar",
+          "mirror",
+          "reason",
+          "message",
+          "mirrors",
+          "tried"
+        ],
+        "additionalProperties": false
+      },
+      "InstallRemoved": {
+        "type": "object",
+        "properties": {
+          "removed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "files": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "failures": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "removed",
+          "files",
+          "bytes",
+          "failures"
+        ],
+        "additionalProperties": false
+      },
+      "InstallResultKind": {
+        "type": "string",
+        "enum": [
+          "INSTALLED",
+          "FAILED",
+          "CANCELLED"
+        ]
+      },
+      "InstallRuntimeProgress": {
+        "type": "object",
+        "properties": {
+          "folder": {
+            "type": "string"
+          },
+          "failure": {
+            "type": "string"
+          },
+          "jars": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstallJarProgress"
+            }
+          }
+        },
+        "required": [
+          "folder",
+          "jars"
+        ],
+        "additionalProperties": false
+      },
+      "InstallRuntimeResult": {
+        "type": "object",
+        "properties": {
+          "folder": {
+            "type": "string"
+          },
+          "result": {
+            "$ref": "#/components/schemas/InstallResultKind"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "folder",
+          "result"
+        ],
+        "additionalProperties": false
+      },
+      "InstallState": {
+        "type": "string",
+        "enum": [
+          "RUNNING",
+          "WAITING_FOR_MIRROR",
+          "DONE"
+        ]
+      },
+      "JapaneseCompletionMode": {
+        "type": "string",
+        "enum": [
+          "INDEX",
+          "QUERY"
+        ]
+      },
+      "JapaneseCompletionOptions": {
+        "type": "object",
+        "properties": {
+          "userDictionary": {
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/JapaneseCompletionMode"
+          }
+        },
+        "additionalProperties": false
+      },
+      "JapaneseMode": {
+        "type": "string",
+        "enum": [
+          "NORMAL",
+          "SEARCH",
+          "EXTENDED"
+        ]
+      },
+      "JapaneseOptions": {
+        "type": "object",
+        "properties": {
+          "userDictionary": {
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/JapaneseMode"
+          },
+          "stopTags": {
+            "$ref": "#/components/schemas/WordSet"
+          }
+        },
+        "additionalProperties": false
+      },
+      "JarComponents": {
+        "type": "object",
+        "properties": {
+          "analyzers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "charFilters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tokenizers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tokenFilters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "codecs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "postingsFormats": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "docValuesFormats": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "knnVectorsFormats": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "analyzers",
+          "charFilters",
+          "tokenizers",
+          "tokenFilters",
+          "codecs",
+          "postingsFormats",
+          "docValuesFormats",
+          "knnVectorsFormats"
+        ],
+        "additionalProperties": false
+      },
+      "JavaRuntime": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "vendor": {
+            "type": "string"
+          },
+          "home": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "vendor",
+          "home"
+        ],
+        "additionalProperties": false
+      },
+      "JobParams": {
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "jobId"
+        ],
+        "additionalProperties": false
+      },
+      "JobStarted": {
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "jobId"
+        ],
+        "additionalProperties": false
+      },
+      "KnnGraphLevel": {
+        "type": "object",
+        "properties": {
+          "level": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "neighbours": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KnnGraphNeighbour"
+            }
+          }
+        },
+        "required": [
+          "level",
+          "neighbours"
+        ],
+        "additionalProperties": false
+      },
+      "KnnGraphNeighbour": {
+        "type": "object",
+        "properties": {
+          "node": {
+            "$ref": "#/components/schemas/KnnGraphNode"
+          },
+          "score": {
+            "$ref": "#/components/schemas/Float32"
+          }
+        },
+        "required": [
+          "node",
+          "score"
+        ],
+        "additionalProperties": false
+      },
+      "KnnGraphNode": {
+        "type": "object",
+        "properties": {
+          "ord": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "docId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "deleted": {
+            "type": "boolean"
+          },
+          "topLevel": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "ord",
+          "docId",
+          "deleted",
+          "topLevel"
+        ],
+        "additionalProperties": false
+      },
+      "KnnGraphSegment": {
+        "type": "object",
+        "properties": {
+          "segment": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          },
+          "docBase": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxDoc": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "vectors": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "shape": {
+            "$ref": "#/components/schemas/KnnGraphShape"
+          }
+        },
+        "required": [
+          "segment",
+          "index",
+          "docBase",
+          "maxDoc",
+          "vectors"
+        ],
+        "additionalProperties": false
+      },
+      "KnnGraphShape": {
+        "type": "object",
+        "properties": {
+          "levelSizes": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "entry": {
+            "$ref": "#/components/schemas/KnnGraphNode"
+          },
+          "maxConn": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "levelSizes",
+          "entry"
+        ],
+        "additionalProperties": false
+      },
+      "KnnQuery": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "docId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "vector": {
+            "$ref": "#/components/schemas/KnnVector"
+          },
+          "k": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "exact": {
+            "type": "boolean"
+          },
+          "filter": {
+            "$ref": "#/components/schemas/ClassicQuery"
+          }
+        },
+        "required": [
+          "field",
+          "exact"
+        ],
+        "additionalProperties": false
+      },
+      "KnnRecallMiss": {
+        "type": "object",
+        "properties": {
+          "rank": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "docId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "score": {
+            "$ref": "#/components/schemas/Float32"
+          }
+        },
+        "required": [
+          "rank",
+          "docId",
+          "score"
+        ],
+        "additionalProperties": false
+      },
+      "KnnRecallResult": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "k": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "targets": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "meanRecall": {
+            "$ref": "#/components/schemas/Float64"
+          },
+          "minRecall": {
+            "$ref": "#/components/schemas/Float64"
+          },
+          "perfectTargets": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "meanScoreDrift": {
+            "$ref": "#/components/schemas/Float64"
+          },
+          "maxScoreDrift": {
+            "$ref": "#/components/schemas/Float64"
+          },
+          "worst": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KnnRecallTarget"
+            }
+          }
+        },
+        "required": [
+          "field",
+          "k",
+          "targets",
+          "meanRecall",
+          "minRecall",
+          "perfectTargets",
+          "worst"
+        ],
+        "additionalProperties": false
+      },
+      "KnnRecallTarget": {
+        "type": "object",
+        "properties": {
+          "docId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "recall": {
+            "$ref": "#/components/schemas/Float64"
+          },
+          "missed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KnnRecallMiss"
+            }
+          }
+        },
+        "required": [
+          "recall",
+          "missed"
+        ],
+        "additionalProperties": false
+      },
+      "KnnVector": {
+        "type": "object",
+        "properties": {
+          "encoding": {
+            "$ref": "#/components/schemas/VectorEncoding"
+          },
+          "floats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Float32"
+            }
+          },
+          "bytes": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int8"
+            }
+          }
+        },
+        "required": [
+          "encoding",
+          "floats",
+          "bytes"
+        ],
+        "additionalProperties": false
+      },
+      "KoreanDecompoundMode": {
+        "type": "string",
+        "enum": [
+          "NONE",
+          "DISCARD",
+          "MIXED"
+        ]
+      },
+      "KoreanOptions": {
+        "type": "object",
+        "properties": {
+          "userDictionary": {
+            "type": "string"
+          },
+          "decompoundMode": {
+            "$ref": "#/components/schemas/KoreanDecompoundMode"
+          },
+          "stopTags": {
+            "$ref": "#/components/schemas/WordSet"
+          },
+          "outputUnknownUnigrams": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "LeafPoint": {
+        "type": "object",
+        "properties": {
+          "docId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "deleted": {
+            "type": "boolean"
+          },
+          "value": {
+            "$ref": "#/components/schemas/PointValue"
+          }
+        },
+        "required": [
+          "docId",
+          "deleted",
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "LikeTerm": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "term": {
+            "type": "string"
+          },
+          "tf": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "docFreq": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "idf": {
+            "$ref": "#/components/schemas/Float32"
+          },
+          "score": {
+            "$ref": "#/components/schemas/Float32"
+          }
+        },
+        "required": [
+          "field",
+          "term",
+          "tf",
+          "docFreq",
+          "idf",
+          "score"
+        ],
+        "additionalProperties": false
+      },
+      "LimitTokenCount": {
+        "type": "object",
+        "properties": {
+          "maxTokenCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "consumeAllTokens": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "maxTokenCount",
+          "consumeAllTokens"
+        ],
+        "additionalProperties": false
+      },
+      "LoadRuntimesParams": {
+        "type": "object",
+        "properties": { },
+        "additionalProperties": false
+      },
+      "LoadRuntimesResult": {
+        "type": "object",
+        "properties": {
+          "loaded": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "runtimes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuntimeFolder"
+            }
+          }
+        },
+        "required": [
+          "loaded",
+          "runtimes"
+        ],
+        "additionalProperties": false
+      },
+      "MatchSpan": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "end": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "additionalProperties": false
+      },
+      "MirrorInfo": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/MirrorOrigin"
+          }
+        },
+        "required": [
+          "uri",
+          "name",
+          "origin"
+        ],
+        "additionalProperties": false
+      },
+      "MirrorOrigin": {
+        "type": "string",
+        "enum": [
+          "PROPERTY",
+          "OPTION",
+          "SAVED",
+          "FILE",
+          "BUILT_IN",
+          "TYPED"
+        ]
+      },
+      "MoreLikeThisQuery": {
+        "type": "object",
+        "properties": {
+          "docId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "text": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "minTermFreq": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "minDocFreq": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxDocFreq": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxQueryTerms": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "boost": {
+            "type": "boolean"
+          },
+          "analyzer": {
+            "$ref": "#/components/schemas/Analyzer"
+          },
+          "minWordLen": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxWordLen": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "stopWords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "fields",
+          "minTermFreq",
+          "minDocFreq",
+          "maxQueryTerms",
+          "boost",
+          "analyzer",
+          "minWordLen",
+          "stopWords"
+        ],
+        "additionalProperties": false
+      },
+      "OffsetSource": {
+        "type": "string",
+        "enum": [
+          "POSTINGS",
+          "TERM_VECTORS",
+          "POSTINGS_WITH_TERM_VECTORS",
+          "ANALYSIS",
+          "NONE"
+        ]
+      },
+      "OpenIndexParams": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "directoryImpl": {
+            "$ref": "#/components/schemas/DirectoryImpl"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/OpenMode"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "OpenIndexResult": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/OpenMode"
+          },
+          "numDocs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxDoc": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "indexes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IndexEntry"
+            }
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkippedIndex"
+            }
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Feature"
+            },
+            "uniqueItems": true
+          },
+          "luceneRuntime": {
+            "type": "string"
+          },
+          "server": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "mode",
+          "indexes",
+          "skipped",
+          "features",
+          "luceneRuntime"
+        ],
+        "additionalProperties": false
+      },
+      "OpenMode": {
+        "type": "string",
+        "enum": [
+          "READER",
+          "DIRECTORY_ONLY"
+        ]
+      },
+      "ParserOptions": {
+        "type": "object",
+        "properties": {
+          "allowLeadingWildcard": {
+            "type": "boolean"
+          },
+          "phraseSlop": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "fuzzyPrefixLength": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "enablePositionIncrements": {
+            "type": "boolean"
+          },
+          "dateResolution": {
+            "$ref": "#/components/schemas/DateResolution"
+          },
+          "fieldDateResolutions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldDateResolution"
+            }
+          },
+          "locale": {
+            "type": "string"
+          },
+          "timeZone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "allowLeadingWildcard",
+          "phraseSlop",
+          "fuzzyPrefixLength",
+          "enablePositionIncrements",
+          "fieldDateResolutions"
+        ],
+        "additionalProperties": false
+      },
+      "PlanConvertParams": {
+        "type": "object",
+        "properties": {
+          "runtime": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PlanConvertResult": {
+        "type": "object",
+        "properties": {
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConvertTarget"
+            }
+          },
+          "plan": {
+            "$ref": "#/components/schemas/ConvertPlan"
+          }
+        },
+        "required": [
+          "targets"
+        ],
+        "additionalProperties": false
+      },
+      "PlanRuntimesParams": {
+        "type": "object",
+        "properties": {
+          "runtimes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "present": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "runtimes",
+          "present"
+        ],
+        "additionalProperties": false
+      },
+      "PlanRuntimesResult": {
+        "type": "object",
+        "properties": {
+          "runtimesDir": {
+            "type": "string"
+          },
+          "runtimes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuntimePlanInfo"
+            }
+          },
+          "present": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuntimePlanInfo"
+            }
+          },
+          "unused": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnusedFile"
+            }
+          },
+          "mirrors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MirrorInfo"
+            }
+          },
+          "mirrorProblems": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "runtimesDir",
+          "runtimes",
+          "present",
+          "unused",
+          "mirrors",
+          "mirrorProblems"
+        ],
+        "additionalProperties": false
+      },
+      "PlannedDownload": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "localCopy": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "size",
+          "sha256",
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      "PointCell": {
+        "type": "object",
+        "properties": {
+          "min": {
+            "$ref": "#/components/schemas/PointValue"
+          },
+          "max": {
+            "$ref": "#/components/schemas/PointValue"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "leaf": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "min",
+          "max",
+          "size",
+          "leaf"
+        ],
+        "additionalProperties": false
+      },
+      "PointEncoding": {
+        "type": "string",
+        "enum": [
+          "INT",
+          "LONG",
+          "FLOAT",
+          "DOUBLE",
+          "LAT_LON",
+          "INET",
+          "HEX"
+        ]
+      },
+      "PointField": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/PointType"
+          }
+        },
+        "required": [
+          "field",
+          "type"
+        ],
+        "additionalProperties": false
+      },
+      "PointSegment": {
+        "type": "object",
+        "properties": {
+          "segment": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          },
+          "docBase": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxDoc": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "docCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "min": {
+            "$ref": "#/components/schemas/PointValue"
+          },
+          "max": {
+            "$ref": "#/components/schemas/PointValue"
+          }
+        },
+        "required": [
+          "segment",
+          "index",
+          "docBase",
+          "maxDoc",
+          "size",
+          "docCount",
+          "min",
+          "max"
+        ],
+        "additionalProperties": false
+      },
+      "PointType": {
+        "type": "string",
+        "enum": [
+          "INT",
+          "LONG",
+          "FLOAT",
+          "DOUBLE"
+        ]
+      },
+      "PointValue": {
+        "type": "object",
+        "properties": {
+          "dimensions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "dimensions"
+        ],
+        "additionalProperties": false
+      },
+      "Posting": {
+        "type": "object",
+        "properties": {
+          "docId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "deleted": {
+            "type": "boolean"
+          },
+          "freq": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "inFilter": {
+            "type": "boolean"
+          },
+          "positions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TermPosition"
+            }
+          }
+        },
+        "required": [
+          "docId",
+          "deleted"
+        ],
+        "additionalProperties": false
+      },
+      "PostingsFilter": {
+        "type": "object",
+        "properties": {
+          "filterId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "onlyMatches": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "filterId",
+          "onlyMatches"
+        ],
+        "additionalProperties": false
+      },
+      "PresetAnalyzer": {
+        "type": "object",
+        "properties": {
+          "className": {
+            "type": "string"
+          },
+          "stopwords": {
+            "$ref": "#/components/schemas/WordSet"
+          },
+          "stemExclusion": {
+            "$ref": "#/components/schemas/WordSet"
+          },
+          "maxTokenLength": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "stemOverride": {
+            "$ref": "#/components/schemas/StemDictionary"
+          },
+          "japanese": {
+            "$ref": "#/components/schemas/JapaneseOptions"
+          },
+          "korean": {
+            "$ref": "#/components/schemas/KoreanOptions"
+          },
+          "collation": {
+            "$ref": "#/components/schemas/Collation"
+          },
+          "japaneseCompletion": {
+            "$ref": "#/components/schemas/JapaneseCompletionOptions"
+          }
+        },
+        "required": [
+          "className"
+        ],
+        "additionalProperties": false
+      },
+      "PresetOption": {
+        "type": "string",
+        "enum": [
+          "MAX_TOKEN_LENGTH",
+          "STEM_OVERRIDE",
+          "JAPANESE",
+          "KOREAN",
+          "COLLATION",
+          "JAPANESE_COMPLETION"
+        ]
+      },
+      "QueryOperator": {
+        "type": "string",
+        "enum": [
+          "OR",
+          "AND"
+        ]
+      },
+      "ReaderInfo": {
+        "type": "object",
+        "properties": {
+          "docBase": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "segmentsFile": {
+            "type": "string"
+          },
+          "numDocs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxDoc": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "createdVersionMajor": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "minSegmentLuceneVersion": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "docBase",
+          "segmentsFile",
+          "numDocs",
+          "maxDoc",
+          "createdVersionMajor"
+        ],
+        "additionalProperties": false
+      },
+      "ReaderSegment": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "docBase": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxDoc": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "numDocs": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "name",
+          "docBase",
+          "maxDoc",
+          "numDocs"
+        ],
+        "additionalProperties": false
+      },
+      "ReconstructResult": {
+        "type": "object",
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReconstructedField"
+            }
+          },
+          "tookMillis": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "fields",
+          "tookMillis"
+        ],
+        "additionalProperties": false
+      },
+      "ReconstructSource": {
+        "type": "string",
+        "enum": [
+          "TERM_VECTOR",
+          "POSTINGS"
+        ]
+      },
+      "ReconstructedField": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "indexOptions": {
+            "$ref": "#/components/schemas/IndexOptions"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ReconstructSource"
+          },
+          "terms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TermVectorTerm"
+            }
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PointValue"
+            }
+          }
+        },
+        "required": [
+          "field",
+          "indexOptions",
+          "source",
+          "terms",
+          "points"
+        ],
+        "additionalProperties": false
+      },
+      "ReleaseFilterParams": {
+        "type": "object",
+        "properties": {
+          "filterId": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "filterId"
+        ],
+        "additionalProperties": false
+      },
+      "ReleaseFilterResult": {
+        "type": "object",
+        "properties": {
+          "released": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "released"
+        ],
+        "additionalProperties": false
+      },
+      "ReopenIndexParams": {
+        "type": "object",
+        "properties": { },
+        "additionalProperties": false
+      },
+      "ReopenIndexResult": {
+        "type": "object",
+        "properties": {
+          "changed": {
+            "type": "boolean"
+          },
+          "path": {
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/OpenMode"
+          },
+          "numDocs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxDoc": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "indexes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IndexEntry"
+            }
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkippedIndex"
+            }
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Feature"
+            },
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "changed",
+          "path",
+          "mode",
+          "indexes",
+          "skipped",
+          "features"
+        ],
+        "additionalProperties": false
+      },
+      "RuntimeFolder": {
+        "type": "object",
+        "properties": {
+          "folder": {
+            "type": "string"
+          },
+          "indexMajors": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "state": {
+            "$ref": "#/components/schemas/RuntimeState"
+          },
+          "luceneVersion": {
+            "type": "string"
+          },
+          "problem": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "folder",
+          "indexMajors",
+          "state"
+        ],
+        "additionalProperties": false
+      },
+      "RuntimePlanInfo": {
+        "type": "object",
+        "properties": {
+          "folder": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "indexMajors": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "ownJars": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "downloads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlannedDownload"
+            }
+          },
+          "kept": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "downloadSize": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "folder",
+          "name",
+          "indexMajors",
+          "ownJars",
+          "downloads",
+          "kept",
+          "downloadSize"
+        ],
+        "additionalProperties": false
+      },
+      "RuntimeState": {
+        "type": "string",
+        "enum": [
+          "LOADED",
+          "MISSING",
+          "INCOMPLETE",
+          "REFUSED",
+          "RESTART"
+        ]
+      },
+      "ScoreSort": {
+        "type": "object",
+        "properties": {
+          "reverse": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "reverse"
+        ],
+        "additionalProperties": false
+      },
+      "SearchQuery": {
+        "type": "object",
+        "properties": {
+          "classic": {
+            "$ref": "#/components/schemas/ClassicQuery"
+          },
+          "standard": {
+            "$ref": "#/components/schemas/StandardQuery"
+          },
+          "term": {
+            "$ref": "#/components/schemas/TermQuery"
+          },
+          "moreLikeThis": {
+            "$ref": "#/components/schemas/MoreLikeThisQuery"
+          },
+          "docValues": {
+            "$ref": "#/components/schemas/DocValuesQuery"
+          },
+          "knn": {
+            "$ref": "#/components/schemas/KnnQuery"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SearchResults": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "rewrittenQuery": {
+            "type": "string"
+          },
+          "totalHits": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalHitsRelation": {
+            "$ref": "#/components/schemas/TotalHitsRelation"
+          },
+          "hits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Hit"
+            }
+          },
+          "tookMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "moreLikeThisTerms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LikeTerm"
+            }
+          }
+        },
+        "required": [
+          "query",
+          "rewrittenQuery",
+          "totalHits",
+          "totalHitsRelation",
+          "hits",
+          "tookMillis"
+        ],
+        "additionalProperties": false
+      },
+      "Segment": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "maxDoc": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "docBase": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "delCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "softDelCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "delGen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "fieldInfosGen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "docValuesGen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "overlayFields": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "overlayLayers": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "luceneVersion": {
+            "type": "string"
+          },
+          "minLuceneVersion": {
+            "type": "string"
+          },
+          "codec": {
+            "type": "string"
+          },
+          "formats": {
+            "$ref": "#/components/schemas/CodecFormats"
+          },
+          "fieldFormats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldFormats"
+            }
+          },
+          "fieldInfosError": {
+            "type": "string"
+          },
+          "compound": {
+            "type": "boolean"
+          },
+          "hasBlocks": {
+            "type": "boolean"
+          },
+          "indexSort": {
+            "type": "string"
+          },
+          "sizeInBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "diagnostics": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "attributes": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "maxDoc",
+          "docBase",
+          "delCount",
+          "softDelCount",
+          "overlayFields",
+          "overlayLayers",
+          "luceneVersion",
+          "fieldFormats",
+          "compound",
+          "hasBlocks",
+          "diagnostics",
+          "attributes"
+        ],
+        "additionalProperties": false
+      },
+      "SegmentCheck": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "maxDoc": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "codec": {
+            "type": "string"
+          },
+          "compound": {
+            "type": "boolean"
+          },
+          "files": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "hasDeletions": {
+            "type": "boolean"
+          },
+          "openReaderPassed": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "maxDoc",
+          "compound",
+          "files",
+          "sizeBytes",
+          "hasDeletions",
+          "openReaderPassed"
+        ],
+        "additionalProperties": false
+      },
+      "ServerRuntimeInfo": {
+        "type": "object",
+        "properties": {
+          "home": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "luceneVersion": {
+            "type": "string"
+          },
+          "indexMajors": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        },
+        "required": [
+          "home",
+          "luceneVersion",
+          "indexMajors"
+        ],
+        "additionalProperties": false
+      },
+      "Shingles": {
+        "type": "object",
+        "properties": {
+          "minShingleSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxShingleSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "tokenSeparator": {
+            "type": "string"
+          },
+          "outputUnigrams": {
+            "type": "boolean"
+          },
+          "outputUnigramsIfNoShingles": {
+            "type": "boolean"
+          },
+          "fillerToken": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "minShingleSize",
+          "maxShingleSize",
+          "tokenSeparator",
+          "outputUnigrams",
+          "outputUnigramsIfNoShingles",
+          "fillerToken"
+        ],
+        "additionalProperties": false
+      },
+      "Similarity": {
+        "type": "object",
+        "properties": {
+          "bm25": {
+            "$ref": "#/components/schemas/Bm25Similarity"
+          },
+          "classic": {
+            "$ref": "#/components/schemas/ClassicSimilarity"
+          },
+          "booleanSimilarity": {
+            "$ref": "#/components/schemas/BooleanSimilarity"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SkippedIndex": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "Snippet": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "SortKey": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/FieldSort"
+          },
+          "score": {
+            "$ref": "#/components/schemas/ScoreSort"
+          },
+          "doc": {
+            "$ref": "#/components/schemas/DocSort"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SortMissing": {
+        "type": "string",
+        "enum": [
+          "DEFAULT",
+          "FIRST",
+          "LAST"
+        ]
+      },
+      "SortSelector": {
+        "type": "string",
+        "enum": [
+          "MIN",
+          "MAX",
+          "MIDDLE_MIN",
+          "MIDDLE_MAX"
+        ]
+      },
+      "SortType": {
+        "type": "string",
+        "enum": [
+          "INT",
+          "LONG",
+          "FLOAT",
+          "DOUBLE",
+          "STRING"
+        ]
+      },
+      "SortValue": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "string"
+          },
+          "term": {
+            "$ref": "#/components/schemas/BytesValue"
+          }
+        },
+        "additionalProperties": false
+      },
+      "StandardAnalyzer": {
+        "type": "object",
+        "properties": { },
+        "additionalProperties": false
+      },
+      "StandardQuery": {
+        "type": "object",
+        "properties": {
+          "expression": {
+            "type": "string"
+          },
+          "defaultField": {
+            "type": "string"
+          },
+          "defaultOperator": {
+            "$ref": "#/components/schemas/QueryOperator"
+          },
+          "options": {
+            "$ref": "#/components/schemas/ParserOptions"
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PointField"
+            }
+          },
+          "analyzer": {
+            "$ref": "#/components/schemas/Analyzer"
+          }
+        },
+        "required": [
+          "expression",
+          "defaultField",
+          "defaultOperator",
+          "options",
+          "points",
+          "analyzer"
+        ],
+        "additionalProperties": false
+      },
+      "StartAutoStopWordsParams": {
+        "type": "object",
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "maxDocFreq": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxPercentDocs": {
+            "$ref": "#/components/schemas/Float64"
+          }
+        },
+        "required": [
+          "fields"
+        ],
+        "additionalProperties": false
+      },
+      "StartCheckIndexParams": {
+        "type": "object",
+        "properties": {
+          "level": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "threads": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "only": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckTarget"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "StartConvertParams": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "runtime": {
+            "type": "string"
+          },
+          "segments": {
+            "$ref": "#/components/schemas/ConvertSegments"
+          },
+          "norms": {
+            "$ref": "#/components/schemas/ConvertNorms"
+          }
+        },
+        "required": [
+          "path",
+          "runtime"
+        ],
+        "additionalProperties": false
+      },
+      "StartDocumentExportParams": {
+        "type": "object",
+        "properties": {
+          "docId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "indexedTerms": {
+            "type": "boolean"
+          },
+          "file": {
+            "type": "string"
+          },
+          "overwrite": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "docId",
+          "indexedTerms",
+          "overwrite"
+        ],
+        "additionalProperties": false
+      },
+      "StartExplainParams": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "$ref": "#/components/schemas/SearchQuery"
+          },
+          "similarity": {
+            "$ref": "#/components/schemas/Similarity"
+          },
+          "docId": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "query",
+          "similarity",
+          "docId"
+        ],
+        "additionalProperties": false
+      },
+      "StartExportTermsParams": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "delimiter": {
+            "$ref": "#/components/schemas/TermDelimiter"
+          },
+          "overwrite": {
+            "type": "boolean"
+          },
+          "format": {
+            "$ref": "#/components/schemas/TermExportFormat"
+          }
+        },
+        "required": [
+          "field",
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "StartFieldTermScanParams": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "topN": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "field",
+          "topN"
+        ],
+        "additionalProperties": false
+      },
+      "StartFilterParams": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "$ref": "#/components/schemas/SearchQuery"
+          },
+          "pattern": {
+            "$ref": "#/components/schemas/FilterPattern"
+          },
+          "storedField": {
+            "type": "string"
+          },
+          "includeDeleted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "includeDeleted"
+        ],
+        "additionalProperties": false
+      },
+      "StartHighlightParams": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "$ref": "#/components/schemas/SearchQuery"
+          },
+          "docId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "field": {
+            "type": "string"
+          },
+          "options": {
+            "$ref": "#/components/schemas/HighlightOptions"
+          }
+        },
+        "required": [
+          "query",
+          "docId",
+          "options"
+        ],
+        "additionalProperties": false
+      },
+      "StartInstallParams": {
+        "type": "object",
+        "properties": {
+          "runtimes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "chosen": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "remove": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "runtimes",
+          "chosen",
+          "remove"
+        ],
+        "additionalProperties": false
+      },
+      "StartKnnRecallParams": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "$ref": "#/components/schemas/KnnQuery"
+          },
+          "sample": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
+      },
+      "StartReconstructParams": {
+        "type": "object",
+        "properties": {
+          "docId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "docId"
+        ],
+        "additionalProperties": false
+      },
+      "StartSearchParams": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "$ref": "#/components/schemas/SearchQuery"
+          },
+          "similarity": {
+            "$ref": "#/components/schemas/Similarity"
+          },
+          "sort": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SortKey"
+            }
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "exactTotalHits": {
+            "type": "boolean"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "highlight": {
+            "$ref": "#/components/schemas/HighlightOptions"
+          }
+        },
+        "required": [
+          "query",
+          "similarity",
+          "sort",
+          "offset",
+          "limit",
+          "exactTotalHits"
+        ],
+        "additionalProperties": false
+      },
+      "StartStoredFieldsScanParams": {
+        "type": "object",
+        "properties": {
+          "ignoreCache": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ignoreCache"
+        ],
+        "additionalProperties": false
+      },
+      "StartStoredScanParams": {
+        "type": "object",
+        "properties": {
+          "pattern": {
+            "type": "string"
+          },
+          "caseInsensitive": {
+            "type": "boolean"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "includeDeleted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "pattern",
+          "caseInsensitive",
+          "includeDeleted"
+        ],
+        "additionalProperties": false
+      },
+      "StemDictionary": {
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "file": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "StepFilterParams": {
+        "type": "object",
+        "properties": {
+          "filterId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "fromDoc": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "forward": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "filterId",
+          "fromDoc",
+          "forward"
+        ],
+        "additionalProperties": false
+      },
+      "StepFilterResult": {
+        "type": "object",
+        "properties": {
+          "match": {
+            "$ref": "#/components/schemas/FilterMatch"
+          }
+        },
+        "additionalProperties": false
+      },
+      "StoredField": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "liveDocs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "allDocs": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "name",
+          "liveDocs",
+          "allDocs"
+        ],
+        "additionalProperties": false
+      },
+      "StoredFields": {
+        "type": "object",
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoredField"
+            }
+          },
+          "segments": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cachedSegments": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "tookMillis": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "fields",
+          "segments",
+          "cachedSegments",
+          "tookMillis"
+        ],
+        "additionalProperties": false
+      },
+      "StoredScanHit": {
+        "type": "object",
+        "properties": {
+          "docId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "deleted": {
+            "type": "boolean"
+          },
+          "field": {
+            "type": "string"
+          },
+          "valueIndex": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "length": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "matchCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "spans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MatchSpan"
+            }
+          },
+          "snippet": {
+            "$ref": "#/components/schemas/Snippet"
+          }
+        },
+        "required": [
+          "docId",
+          "deleted",
+          "field",
+          "valueIndex",
+          "length",
+          "matchCount",
+          "spans",
+          "snippet"
+        ],
+        "additionalProperties": false
+      },
+      "StoredScanResult": {
+        "type": "object",
+        "properties": {
+          "scannedDocs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "matchedDocs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "matchedValues": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "hitsTruncated": {
+            "type": "boolean"
+          },
+          "timedOutValues": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "timedOut": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ValueRef"
+            }
+          },
+          "tookMillis": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "scannedDocs",
+          "matchedDocs",
+          "matchedValues",
+          "hitsTruncated",
+          "timedOutValues",
+          "timedOut",
+          "tookMillis"
+        ],
+        "additionalProperties": false
+      },
+      "StoredType": {
+        "type": "string",
+        "enum": [
+          "STRING",
+          "BINARY",
+          "INT",
+          "LONG",
+          "FLOAT",
+          "DOUBLE"
+        ]
+      },
+      "StoredValue": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/StoredType"
+          },
+          "value": {
+            "type": "string"
+          },
+          "binary": {
+            "type": "boolean"
+          },
+          "fullLength": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "fullChars": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "type",
+          "value",
+          "binary"
+        ],
+        "additionalProperties": false
+      },
+      "TermDelimiter": {
+        "type": "string",
+        "enum": [
+          "COMMA",
+          "SPACE",
+          "TAB"
+        ]
+      },
+      "TermEntry": {
+        "type": "object",
+        "properties": {
+          "term": {
+            "type": "string"
+          },
+          "binary": {
+            "type": "boolean"
+          },
+          "docFreq": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalTermFreq": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "term",
+          "binary",
+          "docFreq",
+          "totalTermFreq"
+        ],
+        "additionalProperties": false
+      },
+      "TermExportFormat": {
+        "type": "string",
+        "enum": [
+          "LUKE",
+          "FULL"
+        ]
+      },
+      "TermPosition": {
+        "type": "object",
+        "properties": {
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "startOffset": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "endOffset": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "payload": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TermQuery": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "term": {
+            "$ref": "#/components/schemas/BytesValue"
+          }
+        },
+        "required": [
+          "field",
+          "term"
+        ],
+        "additionalProperties": false
+      },
+      "TermStats": {
+        "type": "object",
+        "properties": {
+          "docCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sumDocFreq": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sumTotalTermFreq": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "docCount",
+          "sumDocFreq",
+          "sumTotalTermFreq"
+        ],
+        "additionalProperties": false
+      },
+      "TermVectorTerm": {
+        "type": "object",
+        "properties": {
+          "term": {
+            "type": "string"
+          },
+          "binary": {
+            "type": "boolean"
+          },
+          "freq": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "positions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TermPosition"
+            }
+          }
+        },
+        "required": [
+          "term",
+          "binary",
+          "freq",
+          "positions"
+        ],
+        "additionalProperties": false
+      },
+      "Token": {
+        "type": "object",
+        "properties": {
+          "term": {
+            "type": "string"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "positionIncrement": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "positionLength": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "startOffset": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "endOffset": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "type": {
+            "type": "string"
+          },
+          "attributes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TokenAttribute"
+            }
+          }
+        },
+        "required": [
+          "term",
+          "position",
+          "positionIncrement",
+          "positionLength",
+          "startOffset",
+          "endOffset",
+          "type",
+          "attributes"
+        ],
+        "additionalProperties": false
+      },
+      "TokenAttribute": {
+        "type": "object",
+        "properties": {
+          "attribute": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "attribute",
+          "key",
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "TokenStage": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "tokens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Token"
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "tokens",
+          "truncated"
+        ],
+        "additionalProperties": false
+      },
+      "TopTerm": {
+        "type": "object",
+        "properties": {
+          "term": {
+            "type": "string"
+          },
+          "binary": {
+            "type": "boolean"
+          },
+          "docFreq": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalTermFreq": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "term",
+          "binary",
+          "docFreq",
+          "totalTermFreq"
+        ],
+        "additionalProperties": false
+      },
+      "TotalHitsRelation": {
+        "type": "string",
+        "enum": [
+          "EQUAL_TO",
+          "GREATER_THAN_OR_EQUAL_TO"
+        ]
+      },
+      "UnreadableCommit": {
+        "type": "object",
+        "properties": {
+          "segmentsFile": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "segmentsFile",
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "UnusedFile": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/UnusedKind"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "files": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string"
+          },
+          "proposed": {
+            "type": "boolean"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "folder",
+          "kind",
+          "size",
+          "files",
+          "names",
+          "reason",
+          "proposed",
+          "label"
+        ],
+        "additionalProperties": false
+      },
+      "UnusedKind": {
+        "type": "string",
+        "enum": [
+          "JAR",
+          "PART",
+          "FOLDER"
+        ]
+      },
+      "UseMirrorParams": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "uri"
+        ],
+        "additionalProperties": false
+      },
+      "UseMirrorResult": {
+        "type": "object",
+        "properties": {
+          "mirrors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MirrorInfo"
+            }
+          }
+        },
+        "required": [
+          "mirrors"
+        ],
+        "additionalProperties": false
+      },
+      "ValueHighlight": {
+        "type": "object",
+        "properties": {
+          "valueIndex": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "matchCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "spans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MatchSpan"
+            }
+          }
+        },
+        "required": [
+          "valueIndex",
+          "matchCount",
+          "spans"
+        ],
+        "additionalProperties": false
+      },
+      "ValueRef": {
+        "type": "object",
+        "properties": {
+          "docId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "field": {
+            "type": "string"
+          },
+          "valueIndex": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "docId",
+          "field",
+          "valueIndex"
+        ],
+        "additionalProperties": false
+      },
+      "VectorEncoding": {
+        "type": "string",
+        "enum": [
+          "BYTE",
+          "FLOAT32"
+        ]
+      },
+      "VectorSimilarity": {
+        "type": "string",
+        "enum": [
+          "EUCLIDEAN",
+          "DOT_PRODUCT",
+          "COSINE",
+          "MAXIMUM_INNER_PRODUCT"
+        ]
+      },
+      "VersionParams": {
+        "type": "object",
+        "properties": { },
+        "additionalProperties": false
+      },
+      "VersionResult": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "commit": {
+            "type": "string"
+          },
+          "commitTime": {
+            "type": "string"
+          },
+          "java": {
+            "$ref": "#/components/schemas/JavaRuntime"
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "commit",
+          "commitTime",
+          "java"
+        ],
+        "additionalProperties": false
+      },
+      "WordSet": {
+        "type": "object",
+        "properties": {
+          "words": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "file": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "WordSetSupport": {
+        "type": "string",
+        "enum": [
+          "NONE",
+          "OPTIONAL",
+          "REQUIRED"
+        ]
+      }
+    },
+    "errors": {
+      "INVALID_PARAMS": {
+        "code": -32602,
+        "message": "INVALID_PARAMS",
+        "data": {
+          "error": "INVALID_PARAMS"
+        }
+      },
+      "INTERNAL_ERROR": {
+        "code": -32603,
+        "message": "INTERNAL_ERROR",
+        "data": {
+          "error": "INTERNAL_ERROR"
+        }
+      },
+      "INDEX_NOT_FOUND": {
+        "code": -32000,
+        "message": "INDEX_NOT_FOUND",
+        "data": {
+          "error": "INDEX_NOT_FOUND"
+        }
+      },
+      "NOT_AN_INDEX": {
+        "code": -32001,
+        "message": "NOT_AN_INDEX",
+        "data": {
+          "error": "NOT_AN_INDEX"
+        }
+      },
+      "UNSUPPORTED_INDEX_FORMAT": {
+        "code": -32002,
+        "message": "UNSUPPORTED_INDEX_FORMAT",
+        "data": {
+          "error": "UNSUPPORTED_INDEX_FORMAT"
+        }
+      },
+      "CORRUPT_INDEX": {
+        "code": -32003,
+        "message": "CORRUPT_INDEX",
+        "data": {
+          "error": "CORRUPT_INDEX"
+        }
+      },
+      "NO_INDEX_OPEN": {
+        "code": -32004,
+        "message": "NO_INDEX_OPEN",
+        "data": {
+          "error": "NO_INDEX_OPEN"
+        }
+      },
+      "INDEX_NOT_READABLE": {
+        "code": -32005,
+        "message": "INDEX_NOT_READABLE",
+        "data": {
+          "error": "INDEX_NOT_READABLE"
+        }
+      },
+      "FIELD_NOT_FOUND": {
+        "code": -32006,
+        "message": "FIELD_NOT_FOUND",
+        "data": {
+          "error": "FIELD_NOT_FOUND"
+        }
+      },
+      "JOB_NOT_FOUND": {
+        "code": -32007,
+        "message": "JOB_NOT_FOUND",
+        "data": {
+          "error": "JOB_NOT_FOUND"
+        }
+      },
+      "DOC_NOT_FOUND": {
+        "code": -32008,
+        "message": "DOC_NOT_FOUND",
+        "data": {
+          "error": "DOC_NOT_FOUND"
+        }
+      },
+      "TERM_NOT_FOUND": {
+        "code": -32009,
+        "message": "TERM_NOT_FOUND",
+        "data": {
+          "error": "TERM_NOT_FOUND"
+        }
+      },
+      "VALUE_NOT_FOUND": {
+        "code": -32010,
+        "message": "VALUE_NOT_FOUND",
+        "data": {
+          "error": "VALUE_NOT_FOUND"
+        }
+      },
+      "COMMIT_NOT_FOUND": {
+        "code": -32011,
+        "message": "COMMIT_NOT_FOUND",
+        "data": {
+          "error": "COMMIT_NOT_FOUND"
+        }
+      },
+      "INVALID_QUERY": {
+        "code": -32012,
+        "message": "INVALID_QUERY",
+        "data": {
+          "error": "INVALID_QUERY"
+        }
+      },
+      "INVALID_ANALYZER": {
+        "code": -32013,
+        "message": "INVALID_ANALYZER",
+        "data": {
+          "error": "INVALID_ANALYZER"
+        }
+      },
+      "MISSING_CODEC": {
+        "code": -32014,
+        "message": "MISSING_CODEC",
+        "data": {
+          "error": "MISSING_CODEC"
+        }
+      },
+      "NO_READER": {
+        "code": -32015,
+        "message": "NO_READER",
+        "data": {
+          "error": "NO_READER"
+        }
+      },
+      "OUTPUT_NOT_WRITABLE": {
+        "code": -32016,
+        "message": "OUTPUT_NOT_WRITABLE",
+        "data": {
+          "error": "OUTPUT_NOT_WRITABLE"
+        }
+      },
+      "INVALID_JAR": {
+        "code": -32017,
+        "message": "INVALID_JAR",
+        "data": {
+          "error": "INVALID_JAR"
+        }
+      },
+      "FILTER_NOT_FOUND": {
+        "code": -32018,
+        "message": "FILTER_NOT_FOUND",
+        "data": {
+          "error": "FILTER_NOT_FOUND"
+        }
+      },
+      "NOT_SUPPORTED": {
+        "code": -32019,
+        "message": "NOT_SUPPORTED",
+        "data": {
+          "error": "NOT_SUPPORTED"
+        }
+      },
+      "MISSING_RUNTIME": {
+        "code": -32020,
+        "message": "MISSING_RUNTIME",
+        "data": {
+          "error": "MISSING_RUNTIME"
+        }
+      },
+      "CANNOT_INSTALL": {
+        "code": -32021,
+        "message": "CANNOT_INSTALL",
+        "data": {
+          "error": "CANNOT_INSTALL"
+        }
+      },
+      "PARSE_ERROR": {
+        "code": -32700,
+        "message": "PARSE_ERROR"
+      },
+      "INVALID_REQUEST": {
+        "code": -32600,
+        "message": "INVALID_REQUEST"
+      },
+      "METHOD_NOT_FOUND": {
+        "code": -32601,
+        "message": "METHOD_NOT_FOUND"
+      }
+    }
+  }
+}

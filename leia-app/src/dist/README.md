@@ -296,7 +296,8 @@ line, and draws nothing:
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"version"}' | leia --rpc
 ```
 
-The frontend opens an index with `openIndex`, so `--rpc` takes no `INDEX_PATH`. It goes with
+`rpc.discover` answers an [OpenRPC](https://open-rpc.org) document of every method and its
+records. The frontend opens an index with `openIndex`, so `--rpc` takes no `INDEX_PATH`. It goes with
 `--jar`, `--server` and `--no-default-jars`, and shares the history of the open prompt and the
 runtimes folder with the UI. Answers come when they are done, matched by their `id`. A
 long-running method starts a job, which the frontend polls. When stdin ends, leia writes the answers
