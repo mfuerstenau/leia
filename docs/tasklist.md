@@ -69,9 +69,15 @@ Goal: the modules are layered and checked by the build, and the frontends talk t
   - [x] analysis: `…client.analysis.AnalysisModel`, with `AutoStopWordsSearch`; the TUI's `Analysis` keeps the analyzer popup, the auto stop words popup (which draws the search and chooses its settings), the line editor, the focus, the scroll and the drawing
   - [x] the rest: commits (`CommitsModel`, `CommitText`), overview (`OverviewModel`, with the term scans' queue and the stored fields scan that were `App`'s), check (`CheckModel`), the window of `W` (`ConvertModel`, and `ConvertText`, shared with `--convert`, whose phases are now worded as in the window), the window of `D` (`RuntimesModel`, and `MirrorChooser.firstUntried`, the one rule of the picker and the fallback), the log window (`LogModel`), the export and open prompts (`ExportModel`, `OpenModel`); `IndexFormat` and `PathCompletion` moved to the client
 - [x] Stage 2.4: `ScreensOnlyTest` refuses `…protocol.*Params` built in `leia-tui` outside the `Session` adapter: the startup calls are `Session.version` and `Session.runtimes`, `Action.AddJars` carries the paths, and the client builds the auto stop words search (`AutoStopWordsSearch.params`) and the filter of the documents storing a field (`OverviewModel.storingFilter`)
-- [ ] Stage 3.1: the client's services as protocol methods (`…protocol.app.*`: install, export, history, value formats), with handlers in `leia-client`, and `AppBackend`, which routes the server's methods to `LeiaBackend` and the client's to its own handlers, never on the backend thread
-- [ ] Stage 3.2: `leia-rpc`, a frontend: `leia --rpc` serves `AppBackend` as newline-delimited JSON-RPC 2.0 on stdio, one request per method of `Methods`; with `--jar`, `--server`, `--no-default-jars` and `--directory`, not with `--mcp`, `--convert` or the download options
-- [ ] Stage 3.3: the schema export of every method, its params, results and error codes, with a golden copy; Stage 3.4: contract tests that every method's records round-trip through JSON
+- [x] Stage 3.1: the client's services as protocol methods (ADR 0137), with handlers in `leia-client`, and `AppBackend`, which routes the server's methods to `LeiaBackend` and the client's to its own handlers, never on the backend thread:
+  - [x] `…protocol.app.AppMethods`, `AppBackend` (the client's thread, negative job ids, `cancelJob` by sign), and the history: `getHistory`, `addHistory`
+  - [x] the values: `formatValues`, doc-values numbers and points as the TUI shows them
+  - [x] the document export: `startDocumentExport`, `getDocumentExport`, the request taken from the server
+  - [x] the runtimes' install: `planRuntimes`, `startInstall`, `getInstall`, `answerInstall`, `useMirror`, and the error code `CANNOT_INSTALL`
+  - [x] Docs: hard rule 3, the architecture, `leia-client`'s and `leia-protocol`'s rows in `AGENTS.md`
+- [ ] Stage 3.2: `leia-rpc`, a frontend: `leia --rpc` serves `AppBackend` as newline-delimited JSON-RPC 2.0 on stdio, one request per method of `Methods` and `AppMethods`; with `--jar`, `--server`, `--no-default-jars` and `--directory`, not with `--mcp`, `--convert` or the download options
+- [ ] Stage 3.3: the schema export of every method of `Methods` and `AppMethods`, its params, results and error codes, with a golden copy; Stage 3.4: contract tests that every method's records round-trip through JSON
+- [ ] Stage 3.5: the screen models on the wire (ADR 0137 §6), so that a frontend in another language needs no logic of its own beyond drawing and input; its design (such as a session per screen, with events pushed out) in an ADR of its own
 - [ ] Stage 4 (a repository of its own): `leia-egui`, its serde types generated from the schema, spawning `leia --rpc`; first the overview
 
 ## MCP mode

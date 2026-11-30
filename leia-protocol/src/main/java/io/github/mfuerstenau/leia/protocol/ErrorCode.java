@@ -67,7 +67,12 @@ public enum ErrorCode {
      * The index was written by a Lucene version that no loaded runtime reads: the runtime's folder in
      * {@code runtimes/} is missing, incomplete or refused (ADR 0044, ADR 0073).
      */
-    MISSING_RUNTIME(-32020);
+    MISSING_RUNTIME(-32020),
+    /**
+     * The runtimes can't be installed (ADR 0080, ADR 0137): leia doesn't run from {@code leia.jar}, no
+     * runtimes folder can be written, or the folder can't be read.
+     */
+    CANNOT_INSTALL(-32021);
 
     private final int code;
 
