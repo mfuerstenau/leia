@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.client.app;
 
+import io.github.mfuerstenau.leia.client.documents.DocumentsSession;
 import io.github.mfuerstenau.leia.client.overview.OverviewSession;
 import io.github.mfuerstenau.leia.client.session.ScreenSession;
 import io.github.mfuerstenau.leia.client.terms.TermsSession;
@@ -8,6 +9,8 @@ import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.NotificationSink;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.RpcNotification;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsView;
+import io.github.mfuerstenau.leia.protocol.app.documents.StartDocumentsParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
 import io.github.mfuerstenau.leia.protocol.app.overview.StartOverviewParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.StartTermsParams;
@@ -112,6 +115,27 @@ final class Sessions {
         return session.start();
     }
 
+    /**
+     * Starts the documents screen of the open index, and answers its first view, which fetches its
+     * first document.
+     *
+     * @throws RpcException {@code NO_INDEX_OPEN}, {@code NO_READER}, {@code INVALID_PARAMS} for a
+     *     document out of range, or as {@code getIndexStats} fails
+     */
+    DocumentsView startDocuments(StartDocumentsParams params) throws RpcException {
+        OpenedIndex.State state = readerState();
+        OpenedIndex.Stamp stamp = opened.stamp();
+        GetIndexStatsResult stats = IndexStats.of(server);
+        Integer docId = params.docId().isPresent() ? params.docId().getAsInt() : null;
+        if (docId != null) {
+            DocumentsSession.checkDocument(docId, stats.maxDoc());
+        }
+        long id = nextId++;
+        DocumentsSession session = new DocumentsSession(id, server, thread, thread, forward, stats, state.features());
+        sessions.put(id, new Entry(session, stamp));
+        return session.start(docId);
+    }
+
     /** @throws RpcException {@code NO_INDEX_OPEN} or {@code NO_READER} unless an index with a reader is open */
     private OpenedIndex.State readerState() throws RpcException {
         OpenedIndex.State state =
@@ -138,6 +162,15 @@ final class Sessions {
      */
     TermsSession terms(long id) throws RpcException {
         return session(id, TermsSession.class, "terms");
+    }
+
+    /**
+     * The documents screen's session {@code id}, as the index is now.
+     *
+     * @throws RpcException {@code SESSION_NOT_FOUND} if there is none, it ended, or it is another screen's
+     */
+    DocumentsSession documents(long id) throws RpcException {
+        return session(id, DocumentsSession.class, "documents");
     }
 
     private <S extends ScreenSession> S session(long id, Class<S> type, String screen) throws RpcException {
@@ -185,7 +218,13 @@ final class Sessions {
         }
         if (now.epoch() == entry.stamp.epoch()) {
             try {
-                entry.session.reopened(IndexStats.of(server));
+                GetIndexStatsResult stats = IndexStats.of(server);
+                var features = opened.current().map(OpenedIndex.State::features);
+                if (features.isPresent()) {
+                    entry.session.reopened(stats, features.get());
+                } else {
+                    entry.session.reopened(stats);
+                }
                 entry.stamp = now;
                 return true;
             } catch (RpcException | RuntimeException e) {

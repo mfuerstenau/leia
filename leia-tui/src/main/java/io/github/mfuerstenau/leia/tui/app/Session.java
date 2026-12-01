@@ -6,7 +6,6 @@ import dev.tamboui.tui.event.Event;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.TickEvent;
 import io.github.mfuerstenau.leia.client.app.AppBackend;
-import io.github.mfuerstenau.leia.client.documents.DocumentsModel;
 import io.github.mfuerstenau.leia.client.errors.Errors;
 import io.github.mfuerstenau.leia.client.export.DocumentExporter;
 import io.github.mfuerstenau.leia.client.export.ExportJob;
@@ -25,6 +24,21 @@ import io.github.mfuerstenau.leia.protocol.RpcNotification;
 import io.github.mfuerstenau.leia.protocol.analysis.GetAnalysisComponentsParams;
 import io.github.mfuerstenau.leia.protocol.app.AppMethods;
 import io.github.mfuerstenau.leia.protocol.app.AppNotifications;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsArrangeParams;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsDocParams;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsFilterParams;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsHitParams;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsMarkParams;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsPinParams;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsPointParams;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsRowParams;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsSearchHitParams;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsSeekParams;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsSegmentParams;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsStepParams;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsView;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsViewMatchesParams;
+import io.github.mfuerstenau.leia.protocol.app.documents.StartDocumentsParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewRowParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewScanParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewSortParams;
@@ -49,15 +63,10 @@ import io.github.mfuerstenau.leia.protocol.check.StartCheckIndexParams;
 import io.github.mfuerstenau.leia.protocol.commits.GetCommitParams;
 import io.github.mfuerstenau.leia.protocol.commits.GetCommitsParams;
 import io.github.mfuerstenau.leia.protocol.convert.PlanConvertParams;
-import io.github.mfuerstenau.leia.protocol.document.GetDocumentParams;
-import io.github.mfuerstenau.leia.protocol.document.GetDocumentResult;
 import io.github.mfuerstenau.leia.protocol.document.GetStoredValueParams;
-import io.github.mfuerstenau.leia.protocol.document.GetTermVectorParams;
-import io.github.mfuerstenau.leia.protocol.document.StartReconstructParams;
-import io.github.mfuerstenau.leia.protocol.filter.ReleaseFilterParams;
-import io.github.mfuerstenau.leia.protocol.filter.StepFilterParams;
 import io.github.mfuerstenau.leia.protocol.index.CloseIndexParams;
 import io.github.mfuerstenau.leia.protocol.index.OpenIndexParams;
+import io.github.mfuerstenau.leia.protocol.index.OpenIndexResult;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
 import io.github.mfuerstenau.leia.protocol.index.ReopenIndexParams;
 import io.github.mfuerstenau.leia.protocol.jars.AddJarsParams;
@@ -68,7 +77,6 @@ import io.github.mfuerstenau.leia.protocol.jars.LoadRuntimesParams;
 import io.github.mfuerstenau.leia.protocol.job.JobParams;
 import io.github.mfuerstenau.leia.protocol.job.JobStarted;
 import io.github.mfuerstenau.leia.protocol.search.GetStoredScanParams;
-import io.github.mfuerstenau.leia.protocol.terms.GetPositionsParams;
 import io.github.mfuerstenau.leia.protocol.version.VersionParams;
 import io.github.mfuerstenau.leia.protocol.version.VersionResult;
 import io.github.mfuerstenau.leia.tui.Osc52;
@@ -413,7 +421,118 @@ public final class Session {
                         runner,
                         result -> app -> app.analyzed(analyze.params().text(), result),
                         message -> app -> app.analyzeFailed(message));
-            case Action.LoadDocument load -> loadDocument(load, runner);
+            case Action.FetchDocuments fetch ->
+                backend.call(AppMethods.GET_DOCUMENTS_SCREEN, new SessionParams(fetch.session()))
+                        .whenComplete((view, error) -> {
+                            if (error == null) {
+                                reply(runner, app -> app.documentsFetched(view));
+                            } else if (rpcException(error, runner) != null) {
+                                reply(runner, changing(App::documentsFetchFailed));
+                            }
+                        });
+            case Action.ShowDocument show ->
+                documentsCall(
+                        backend.call(AppMethods.SHOW_DOCUMENT, new DocumentsDocParams(show.session(), show.docId())),
+                        runner);
+            case Action.StepDocument step ->
+                documentsCall(
+                        backend.call(AppMethods.STEP_DOCUMENT, new DocumentsStepParams(step.session(), step.forward())),
+                        runner);
+            case Action.StepDocumentsSegment step ->
+                documentsCall(
+                        backend.call(
+                                AppMethods.STEP_DOCUMENTS_SEGMENT,
+                                new DocumentsStepParams(step.session(), step.forward())),
+                        runner);
+            case Action.PinDocumentsSegment pin ->
+                documentsCall(
+                        backend.call(
+                                AppMethods.PIN_DOCUMENTS_SEGMENT, new DocumentsPinParams(pin.session(), pin.pinned())),
+                        runner);
+            case Action.ShowDocumentsSegment show ->
+                documentsCall(
+                        backend.call(
+                                AppMethods.SHOW_DOCUMENTS_SEGMENT,
+                                new DocumentsSegmentParams(show.session(), show.index(), show.segment())),
+                        runner);
+            case Action.SelectDocumentsRow select ->
+                documentsCall(
+                        backend.call(
+                                AppMethods.SELECT_DOCUMENTS_ROW,
+                                new DocumentsRowParams(select.session(), select.row())),
+                        runner);
+            case Action.SeekDocumentsField seek ->
+                documentsCall(
+                        backend.call(
+                                AppMethods.SEEK_DOCUMENTS_FIELD, new DocumentsSeekParams(seek.session(), seek.text())),
+                        runner);
+            case Action.ArrangeDocuments arrange ->
+                documentsCall(
+                        backend.call(
+                                AppMethods.ARRANGE_DOCUMENTS,
+                                new DocumentsArrangeParams(
+                                        arrange.session(),
+                                        arrange.sort(),
+                                        arrange.descending(),
+                                        arrange.hideEmpty(),
+                                        arrange.numbers())),
+                        runner);
+            case Action.OpenDocumentsRow open ->
+                documentsCall(backend.call(AppMethods.OPEN_DOCUMENTS_ROW, new SessionParams(open.session())), runner);
+            case Action.RebuildDocumentsField rebuild ->
+                documentsCall(
+                        backend.call(AppMethods.REBUILD_DOCUMENTS_FIELD, new SessionParams(rebuild.session())), runner);
+            case Action.CancelDocuments cancel ->
+                documentsCall(backend.call(AppMethods.CANCEL_DOCUMENTS, new SessionParams(cancel.session())), runner);
+            case Action.FilterDocuments filter ->
+                documentsCall(
+                        backend.call(
+                                AppMethods.FILTER_DOCUMENTS,
+                                new DocumentsFilterParams(
+                                        filter.session(), filter.label(), filter.params(), filter.startDoc())),
+                        runner);
+            case Action.ClearDocumentsFilter clear ->
+                documentsCall(
+                        backend.call(AppMethods.CLEAR_DOCUMENTS_FILTER, new SessionParams(clear.session())), runner);
+            case Action.ShowDocumentsHit show ->
+                documentsCall(
+                        backend.call(AppMethods.SHOW_DOCUMENTS_HIT, new DocumentsHitParams(show.session(), show.hit())),
+                        runner);
+            case Action.ShowDocumentsPoint show ->
+                documentsCall(
+                        backend.call(
+                                AppMethods.SHOW_DOCUMENTS_POINT,
+                                new DocumentsPointParams(show.session(), show.field(), show.docId())),
+                        runner);
+            case Action.ShowDocumentsSearchHit show ->
+                documentsCall(
+                        backend.call(
+                                AppMethods.SHOW_DOCUMENTS_SEARCH_HIT,
+                                new DocumentsSearchHitParams(show.session(), show.docId(), show.matches())),
+                        runner);
+            case Action.ViewDocumentsMatches view ->
+                documentsCall(
+                        backend.call(
+                                AppMethods.VIEW_DOCUMENTS_MATCHES,
+                                new DocumentsViewMatchesParams(
+                                        view.session(),
+                                        view.docId(),
+                                        view.matches(),
+                                        view.field(),
+                                        view.index(),
+                                        view.spans(),
+                                        view.matchCount())),
+                        runner);
+            case Action.MarkDocuments mark ->
+                documentsCall(
+                        backend.call(AppMethods.MARK_DOCUMENTS, new DocumentsMarkParams(mark.session(), mark.mark())),
+                        runner);
+            case Action.RestoreDocuments restore ->
+                documentsCall(
+                        backend.call(
+                                AppMethods.RESTORE_DOCUMENTS,
+                                new DocumentsMarkParams(restore.session(), restore.mark())),
+                        runner);
             case Action.LoadStoredValue load ->
                 complete(
                         backend.call(
@@ -424,21 +543,6 @@ public final class Session {
                                 app -> app.storedValueLoaded(load.docId(), load.field(), load.index(), result.value())),
                         message -> changing(
                                 app -> app.storedValueFailed(load.docId(), load.field(), load.index(), message)));
-            case Action.LoadTermVector load ->
-                complete(
-                        backend.call(Methods.GET_TERM_VECTOR, new GetTermVectorParams(load.docId(), load.field())),
-                        runner,
-                        result -> changing(app -> app.termVectorLoaded(load.docId(), load.field(), result.terms())),
-                        message -> changing(app -> app.termVectorFailed(load.docId(), load.field(), message)));
-            case Action.LoadPositions load ->
-                complete(
-                        backend.call(
-                                Methods.GET_POSITIONS, new GetPositionsParams(load.docId(), load.field(), load.term())),
-                        runner,
-                        result -> changing(app ->
-                                app.positionsLoaded(load.docId(), load.field(), load.term(), result.positions())),
-                        message ->
-                                changing(app -> app.positionsFailed(load.docId(), load.field(), load.term(), message)));
             case Action.Copy copy -> copy(copy.text(), runner);
             case Action.StartSearch start -> {
                 cancelJobs(start.cancel(), runner);
@@ -525,36 +629,6 @@ public final class Session {
                         app -> app::convertStarted,
                         app -> app::convertFailed);
             case Action.CancelConvert cancel -> cancelJobs(List.of(cancel.jobId()), runner);
-            case Action.StartReconstruct start -> {
-                cancelJobs(start.cancel(), runner);
-                complete(
-                        backend.call(
-                                Methods.START_RECONSTRUCT,
-                                new StartReconstructParams(start.docId(), Optional.of(List.of(start.field())))),
-                        runner,
-                        job -> app -> app.reconstructStarted(start.docId(), start.field(), job.jobId()),
-                        message -> changing(app -> app.reconstructStartFailed(start.docId(), start.field(), message)));
-            }
-            case Action.CancelReconstruct cancel -> cancelJobs(List.of(cancel.jobId()), runner);
-            case Action.StartFilter start -> {
-                clearFilter(start.cancel(), start.release(), runner);
-                complete(
-                        backend.call(Methods.START_FILTER, start.params()),
-                        runner,
-                        job -> app -> app.filterStarted(start.serial(), job.jobId()),
-                        message -> changing(app -> app.filterFailed(start.serial(), message)));
-            }
-            case Action.StepFilter step ->
-                complete(
-                        backend.call(Methods.STEP_FILTER, step.params()),
-                        runner,
-                        result -> app -> app.filterStepped(
-                                step.serial(),
-                                step.params(),
-                                step.step(),
-                                result.match().orElse(null)),
-                        message -> changing(app -> app.filterStepFailed(step.serial(), message)));
-            case Action.ClearFilter clear -> clearFilter(clear.cancel(), clear.release(), runner);
             case Action.StartDocumentExport start -> startDocumentExport(start, runner);
             case Action.CancelExport cancel -> cancelJobs(List.of(cancel.jobId()), runner);
             case Action.LoadJars _ ->
@@ -605,38 +679,6 @@ public final class Session {
                         });
                     }
                 });
-    }
-
-    /** Loads a document, and starts finding its matches if asked to. */
-    private void loadDocument(Action.LoadDocument load, TuiRunner runner) {
-        cancelJobs(load.cancel(), runner);
-        DocumentsModel.MatchesStart matches = load.matches();
-        if (matches != null) {
-            startJob(
-                    backend.call(Methods.START_HIGHLIGHT, matches.params()),
-                    runner,
-                    app -> jobId -> app.documentMatchesStarted(matches.matchesId(), jobId),
-                    app -> message -> app.documentMatchesFailed(matches.matchesId(), message));
-        }
-        DocumentsModel.Locate locate = load.locate();
-        backend.call(Methods.GET_DOCUMENT, new GetDocumentParams(load.docId())).whenComplete((result, error) -> {
-            if (error == null) {
-                if (locate != null) {
-                    locate(locate, result, runner);
-                } else {
-                    reply(runner, app -> app.documentLoaded(result));
-                }
-                return;
-            }
-            RpcException rpc = rpcException(error, runner);
-            if (rpc != null) {
-                String message = Errors.describe(rpc);
-                reply(runner, app -> {
-                    app.documentFailed(load.docId(), message);
-                    return Optional.empty();
-                });
-            }
-        });
     }
 
     /** The version of the backend and its Java, which the TUI asks for before it starts. */
@@ -729,31 +771,6 @@ public final class Session {
                 if (rpc != null) {
                     LOG.log(Level.WARNING, "Cannot list the runtimes", rpc);
                 }
-            }
-        });
-    }
-
-    /**
-     * Finds out whether the loaded {@code document} matches the filter of {@code locate}, then shows
-     * it: both in one reply, so the title knows which match it is when the document shows.
-     */
-    private void locate(DocumentsModel.Locate locate, GetDocumentResult document, TuiRunner runner) {
-        StepFilterParams params = new StepFilterParams(locate.filterId(), document.docId(), true);
-        backend.call(Methods.STEP_FILTER, params).whenComplete((result, error) -> {
-            if (error == null) {
-                reply(runner, app -> {
-                    app.filterLocated(locate.serial(), params, result.match().orElse(null));
-                    return app.documentLoaded(document);
-                });
-                return;
-            }
-            RpcException rpc = rpcException(error, runner);
-            if (rpc != null) {
-                String message = Errors.describe(rpc);
-                reply(runner, app -> {
-                    app.filterFailed(locate.serial(), message);
-                    return app.documentLoaded(document);
-                });
             }
         });
     }
@@ -863,21 +880,6 @@ public final class Session {
         }
     }
 
-    /** Cancels the job that builds a filter, and releases a built one; nothing is reported back. */
-    private void clearFilter(@Nullable Long cancel, @Nullable Long release, TuiRunner runner) {
-        if (cancel != null) {
-            cancelJobs(List.of(cancel), runner);
-        }
-        if (release != null) {
-            backend.call(Methods.RELEASE_FILTER, new ReleaseFilterParams(release))
-                    .whenComplete((released, error) -> {
-                        if (error != null) {
-                            rpcException(error, runner);
-                        }
-                    });
-        }
-    }
-
     /**
      * Puts {@code text} on the terminal's clipboard: written on the UI thread, between two frames,
      * so the sequence can't land inside one. A terminal that can't take it ignores it.
@@ -898,20 +900,6 @@ public final class Session {
                 continue;
             }
             switch (poll) {
-                case Poll.Reconstruct rebuild ->
-                    fetch(
-                            poll,
-                            backend.call(Methods.GET_RECONSTRUCT, new JobParams(rebuild.jobId())),
-                            runner,
-                            result -> changing(app -> app.reconstructProgress(rebuild.jobId(), result)),
-                            message -> changing(app -> app.reconstructFailed(rebuild.jobId(), message)));
-                case Poll.Filter filter ->
-                    fetch(
-                            poll,
-                            backend.call(Methods.GET_FILTER, new JobParams(filter.jobId())),
-                            runner,
-                            result -> app -> app.filterProgress(filter.serial(), result),
-                            message -> changing(app -> app.filterFailed(filter.serial(), message)));
                 case Poll.Search searching ->
                     fetch(
                             poll,
@@ -940,13 +928,6 @@ public final class Session {
                             runner,
                             result -> app -> app.highlightProgress(highlighting.highlightId(), result),
                             message -> changing(app -> app.highlightFailed(highlighting.highlightId(), message)));
-                case Poll.DocumentMatches finding ->
-                    fetch(
-                            poll,
-                            backend.call(Methods.GET_HIGHLIGHT, new JobParams(finding.jobId())),
-                            runner,
-                            result -> changing(app -> app.documentMatchesProgress(finding.matchesId(), result)),
-                            message -> changing(app -> app.documentMatchesFailed(finding.matchesId(), message)));
                 case Poll.KnnRecall checking ->
                     fetch(
                             poll,
@@ -1035,6 +1016,24 @@ public final class Session {
     }
 
     /**
+     * The answer of an operation of the documents screen's session (ADR 0140): its view, or why it
+     * failed; nothing to say for a session that ended meanwhile.
+     */
+    private void documentsCall(CompletionStage<DocumentsView> call, TuiRunner runner) {
+        call.whenComplete((view, error) -> {
+            if (error == null) {
+                reply(runner, app -> app.documentsAnswered(view));
+                return;
+            }
+            RpcException rpc = rpcException(error, runner);
+            if (rpc != null) {
+                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : Errors.describe(rpc);
+                reply(runner, app -> app.documentsFailed(message));
+            }
+        });
+    }
+
+    /**
      * Opens the index and, with a reader, starts the screen session of its overview (ADR 0140),
      * which takes its statistics. An index that opens but whose statistics can't be read is closed
      * rather than kept open unseen.
@@ -1071,23 +1070,14 @@ public final class Session {
                             closeUnseen(statsError, runner);
                             return;
                         }
-                        // The terms screen's session starts with the overview's; without it, that screen stays empty.
+                        // The terms and documents screens' sessions start with the overview's; without one, its
+                        // screen stays empty.
                         backend.call(AppMethods.START_TERMS_SCREEN, new StartTermsParams(Terms.WINDOW, null))
                                 .whenComplete((terms, termsError) -> {
                                     if (termsError != null && rpcException(termsError, runner) == null) {
                                         return;
                                     }
-                                    reply(runner, app -> {
-                                        Optional<Action> next = app.opened(
-                                                view,
-                                                result.features(),
-                                                result.luceneRuntime(),
-                                                result.server().orElse(null));
-                                        if (terms != null) {
-                                            app.termsStarted(terms);
-                                        }
-                                        return next;
-                                    });
+                                    startDocuments(view, result, terms, runner);
                                 });
                     });
         });
@@ -1126,17 +1116,39 @@ public final class Session {
                     : backend.call(AppMethods.START_OVERVIEW, new StartOverviewParams(topN));
             overview.whenComplete((view, statsError) -> {
                 if (statsError == null) {
-                    reply(runner, app -> {
-                        Optional<Action> next = app.reopened(view, result.features());
-                        // The backend forgot the filter with the old index: build it again (ADR 0032).
-                        app.rebuildFilter().ifPresent(rebuild -> perform(rebuild, runner));
-                        return next;
-                    });
+                    reply(runner, app -> app.reopened(view, result.features()));
                 } else {
                     closeUnseen(statsError, runner);
                 }
             });
         });
+    }
+
+    /**
+     * Starts the documents screen's session, then shows the index opened, with the first views of the
+     * terms and documents screens' sessions that started.
+     */
+    private void startDocuments(
+            OverviewView view, OpenIndexResult result, @Nullable TermsView terms, TuiRunner runner) {
+        backend.call(AppMethods.START_DOCUMENTS_SCREEN, new StartDocumentsParams())
+                .whenComplete((documents, documentsError) -> {
+                    if (documentsError != null && rpcException(documentsError, runner) == null) {
+                        return;
+                    }
+                    reply(runner, app -> {
+                        Optional<Action> next = app.opened(
+                                view,
+                                result.features(),
+                                result.luceneRuntime(),
+                                result.server().orElse(null));
+                        if (terms != null) {
+                            app.termsStarted(terms);
+                        }
+                        return documents != null
+                                ? app.documentsStarted(documents).or(() -> next)
+                                : next;
+                    });
+                });
     }
 
     /** Opened, but the overview can't show it: closes it rather than keep it open unseen. */

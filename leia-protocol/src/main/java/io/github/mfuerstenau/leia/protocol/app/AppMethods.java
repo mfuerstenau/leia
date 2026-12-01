@@ -1,6 +1,21 @@
 package io.github.mfuerstenau.leia.protocol.app;
 
 import io.github.mfuerstenau.leia.protocol.RpcMethod;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsArrangeParams;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsDocParams;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsFilterParams;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsHitParams;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsMarkParams;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsPinParams;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsPointParams;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsRowParams;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsSearchHitParams;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsSeekParams;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsSegmentParams;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsStepParams;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsView;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsViewMatchesParams;
+import io.github.mfuerstenau.leia.protocol.app.documents.StartDocumentsParams;
 import io.github.mfuerstenau.leia.protocol.app.export.GetDocumentExportResult;
 import io.github.mfuerstenau.leia.protocol.app.export.StartDocumentExportParams;
 import io.github.mfuerstenau.leia.protocol.app.history.AddHistoryParams;
@@ -287,6 +302,129 @@ public final class AppMethods {
             new RpcMethod<>("restoreTerms", TermsMarkParams.class, TermsView.class);
 
     /**
+     * Starts the documents screen of the open index (ADR 0140, ADR 0142), and answers its first view,
+     * which fetches its first document. Fails with {@code NO_INDEX_OPEN}, {@code NO_READER}, or {@code
+     * INVALID_PARAMS} for a document out of range.
+     */
+    public static final RpcMethod<StartDocumentsParams, DocumentsView> START_DOCUMENTS_SCREEN =
+            new RpcMethod<>("startDocumentsScreen", StartDocumentsParams.class, DocumentsView.class);
+
+    /** The documents screen's view now. */
+    public static final RpcMethod<SessionParams, DocumentsView> GET_DOCUMENTS_SCREEN =
+            new RpcMethod<>("getDocumentsScreen", SessionParams.class, DocumentsView.class);
+
+    /**
+     * Shows a document, anywhere: one outside the pinned segment unpins it; with a filter, its
+     * nearest match. Fails with {@code INVALID_PARAMS} for a document out of range.
+     */
+    public static final RpcMethod<DocumentsDocParams, DocumentsView> SHOW_DOCUMENT =
+            new RpcMethod<>("showDocument", DocumentsDocParams.class, DocumentsView.class);
+
+    /**
+     * Shows the previous or next document: through the filter's matches if there is one (ADR 0031),
+     * within the pinned segment if one is (ADR 0051), else through every document. A step asked for
+     * while the one before still looks for its match goes on from that match.
+     */
+    public static final RpcMethod<DocumentsStepParams, DocumentsView> STEP_DOCUMENT =
+            new RpcMethod<>("stepDocument", DocumentsStepParams.class, DocumentsView.class);
+
+    /** Shows the first document, or match, of the previous or next segment; the pin moves along (ADR 0051). */
+    public static final RpcMethod<DocumentsStepParams, DocumentsView> STEP_DOCUMENTS_SEGMENT =
+            new RpcMethod<>("stepDocumentsSegment", DocumentsStepParams.class, DocumentsView.class);
+
+    /** Pins the document's segment, so that {@code stepDocument} stays in it, or unpins it (ADR 0051). */
+    public static final RpcMethod<DocumentsPinParams, DocumentsView> PIN_DOCUMENTS_SEGMENT =
+            new RpcMethod<>("pinDocumentsSegment", DocumentsPinParams.class, DocumentsView.class);
+
+    /**
+     * Shows the first document of a segment of the open reader, pinned, as the commits screen asks
+     * (ADR 0051). Fails with {@code INVALID_PARAMS} for a segment the open reader doesn't have.
+     */
+    public static final RpcMethod<DocumentsSegmentParams, DocumentsView> SHOW_DOCUMENTS_SEGMENT =
+            new RpcMethod<>("showDocumentsSegment", DocumentsSegmentParams.class, DocumentsView.class);
+
+    /** Selects a row of the documents screen, or the nearest there is. */
+    public static final RpcMethod<DocumentsRowParams, DocumentsView> SELECT_DOCUMENTS_ROW =
+            new RpcMethod<>("selectDocumentsRow", DocumentsRowParams.class, DocumentsView.class);
+
+    /** Selects the row of a field by its name; the view's {@code seek} says what it found. */
+    public static final RpcMethod<DocumentsSeekParams, DocumentsView> SEEK_DOCUMENTS_FIELD =
+            new RpcMethod<>("seekDocumentsField", DocumentsSeekParams.class, DocumentsView.class);
+
+    /** Sorts the rows, leaves out the empty ones or shows them, and chooses how doc values' numbers are read. */
+    public static final RpcMethod<DocumentsArrangeParams, DocumentsView> ARRANGE_DOCUMENTS =
+            new RpcMethod<>("arrangeDocuments", DocumentsArrangeParams.class, DocumentsView.class);
+
+    /**
+     * Fetches the selected field's term vector, unless it has none or it is in. Fails with {@code
+     * NOT_SUPPORTED} if the index's runtime can't read term vectors.
+     */
+    public static final RpcMethod<SessionParams, DocumentsView> OPEN_DOCUMENTS_ROW =
+            new RpcMethod<>("openDocumentsRow", SessionParams.class, DocumentsView.class);
+
+    /**
+     * Rebuilds the terms and points the selected field was indexed with, as a job of the session's
+     * (ADR 0029); a rebuild of another field stops. Fails with {@code NOT_SUPPORTED} if the index's
+     * runtime can't.
+     */
+    public static final RpcMethod<SessionParams, DocumentsView> REBUILD_DOCUMENTS_FIELD =
+            new RpcMethod<>("rebuildDocumentsField", SessionParams.class, DocumentsView.class);
+
+    /** Stops the rebuild that runs, or else the build of the filter. */
+    public static final RpcMethod<SessionParams, DocumentsView> CANCEL_DOCUMENTS =
+            new RpcMethod<>("cancelDocuments", SessionParams.class, DocumentsView.class);
+
+    /**
+     * Builds a filter (ADR 0031) as a job of the session's, which replaces the one before; once it is
+     * built, shows its match at the start document. The view's {@code filter} carries the id that the
+     * terms screen's {@code filterTerms} marks the postings with (ADR 0032). Fails with {@code
+     * NOT_SUPPORTED} if the index's runtime can't filter.
+     */
+    public static final RpcMethod<DocumentsFilterParams, DocumentsView> FILTER_DOCUMENTS =
+            new RpcMethod<>("filterDocuments", DocumentsFilterParams.class, DocumentsView.class);
+
+    /** Forgets the filter, and releases it on the server. */
+    public static final RpcMethod<SessionParams, DocumentsView> CLEAR_DOCUMENTS_FILTER =
+            new RpcMethod<>("clearDocumentsFilter", SessionParams.class, DocumentsView.class);
+
+    /**
+     * Shows the document of a posting of the terms screen, with its field selected and where its
+     * term occurs in it; the view's {@code walk} is then {@code TERM_DOCS}.
+     */
+    public static final RpcMethod<DocumentsHitParams, DocumentsView> SHOW_DOCUMENTS_HIT =
+            new RpcMethod<>("showDocumentsHit", DocumentsHitParams.class, DocumentsView.class);
+
+    /** Shows a document that a point or vector of the terms screen points at, with its field selected. */
+    public static final RpcMethod<DocumentsPointParams, DocumentsView> SHOW_DOCUMENTS_POINT =
+            new RpcMethod<>("showDocumentsPoint", DocumentsPointParams.class, DocumentsView.class);
+
+    /**
+     * Shows a hit of the search screen, and finds the search's matches in it as a job of the
+     * session's (ADR 0043); the view's {@code walk} is then {@code SEARCH_HITS}.
+     */
+    public static final RpcMethod<DocumentsSearchHitParams, DocumentsView> SHOW_DOCUMENTS_SEARCH_HIT =
+            new RpcMethod<>("showDocumentsSearchHit", DocumentsSearchHitParams.class, DocumentsView.class);
+
+    /**
+     * Shows a hit of the search screen, as {@code showDocumentsSearchHit} does, with a stored value
+     * to view with its matches marked: the view's {@code valueToOpen} carries it once the document is
+     * shown (ADR 0142).
+     */
+    public static final RpcMethod<DocumentsViewMatchesParams, DocumentsView> VIEW_DOCUMENTS_MATCHES =
+            new RpcMethod<>("viewDocumentsMatches", DocumentsViewMatchesParams.class, DocumentsView.class);
+
+    /** Keeps where the documents screen is under a mark that the frontend chooses (ADR 0053, ADR 0141). */
+    public static final RpcMethod<DocumentsMarkParams, DocumentsView> MARK_DOCUMENTS =
+            new RpcMethod<>("markDocuments", DocumentsMarkParams.class, DocumentsView.class);
+
+    /**
+     * Shows the documents screen as {@code markDocuments} kept it, and fetches its document again if
+     * another is shown; an unknown mark changes nothing.
+     */
+    public static final RpcMethod<DocumentsMarkParams, DocumentsView> RESTORE_DOCUMENTS =
+            new RpcMethod<>("restoreDocuments", DocumentsMarkParams.class, DocumentsView.class);
+
+    /**
      * Closes a screen session of any screen, and stops its jobs (ADR 0140). Answers whether there was
      * one: a session that ended already is no error.
      */
@@ -326,6 +464,27 @@ public final class AppMethods {
             STEP_TERMS_POSTING,
             MARK_TERMS,
             RESTORE_TERMS,
+            START_DOCUMENTS_SCREEN,
+            GET_DOCUMENTS_SCREEN,
+            SHOW_DOCUMENT,
+            STEP_DOCUMENT,
+            STEP_DOCUMENTS_SEGMENT,
+            PIN_DOCUMENTS_SEGMENT,
+            SHOW_DOCUMENTS_SEGMENT,
+            SELECT_DOCUMENTS_ROW,
+            SEEK_DOCUMENTS_FIELD,
+            ARRANGE_DOCUMENTS,
+            OPEN_DOCUMENTS_ROW,
+            REBUILD_DOCUMENTS_FIELD,
+            CANCEL_DOCUMENTS,
+            FILTER_DOCUMENTS,
+            CLEAR_DOCUMENTS_FILTER,
+            SHOW_DOCUMENTS_HIT,
+            SHOW_DOCUMENTS_POINT,
+            SHOW_DOCUMENTS_SEARCH_HIT,
+            VIEW_DOCUMENTS_MATCHES,
+            MARK_DOCUMENTS,
+            RESTORE_DOCUMENTS,
             CLOSE_SESSION);
 
     private AppMethods() {}

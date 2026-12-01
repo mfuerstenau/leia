@@ -39,6 +39,11 @@ public final class ScriptedBackend implements Backend {
         answers.put(method, any);
     }
 
+    /** Answers no call of {@code method} at once from now on: the test completes each. */
+    public synchronized void unanswered(RpcMethod<?, ?> method) {
+        answers.remove(method);
+    }
+
     @Override
     public <P, R> CompletableFuture<R> call(RpcMethod<P, R> method, P params) {
         CompletableFuture<Object> future = new CompletableFuture<>();

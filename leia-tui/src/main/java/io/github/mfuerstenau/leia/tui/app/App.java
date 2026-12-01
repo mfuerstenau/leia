@@ -24,8 +24,7 @@ import dev.tamboui.widgets.paragraph.Paragraph;
 import io.github.mfuerstenau.leia.client.analysis.AnalysisModel;
 import io.github.mfuerstenau.leia.client.check.CheckModel;
 import io.github.mfuerstenau.leia.client.commits.CommitsModel;
-import io.github.mfuerstenau.leia.client.documents.DocFilter.FilterStep;
-import io.github.mfuerstenau.leia.client.documents.DocumentsModel;
+import io.github.mfuerstenau.leia.client.documents.DocumentsViews;
 import io.github.mfuerstenau.leia.client.export.DocumentExporter;
 import io.github.mfuerstenau.leia.client.export.ExportJob;
 import io.github.mfuerstenau.leia.client.export.ExportModel;
@@ -47,6 +46,11 @@ import io.github.mfuerstenau.leia.client.values.Optionals;
 import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeResult;
 import io.github.mfuerstenau.leia.protocol.analysis.GetAnalysisComponentsResult;
 import io.github.mfuerstenau.leia.protocol.analysis.GetAutoStopWordsResult;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsFilter;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsJump;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsMatchQuery;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsView;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsWalk;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewStoredFields;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
 import io.github.mfuerstenau.leia.protocol.app.overview.StoredFieldsScanState;
@@ -62,15 +66,8 @@ import io.github.mfuerstenau.leia.protocol.commits.GetCommitsResult;
 import io.github.mfuerstenau.leia.protocol.convert.GetConvertResult;
 import io.github.mfuerstenau.leia.protocol.convert.PlanConvertResult;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
-import io.github.mfuerstenau.leia.protocol.document.GetDocumentResult;
-import io.github.mfuerstenau.leia.protocol.document.GetReconstructResult;
 import io.github.mfuerstenau.leia.protocol.document.StoredValue;
-import io.github.mfuerstenau.leia.protocol.document.TermPosition;
-import io.github.mfuerstenau.leia.protocol.document.TermVectorTerm;
-import io.github.mfuerstenau.leia.protocol.filter.FilterMatch;
-import io.github.mfuerstenau.leia.protocol.filter.GetFilterResult;
 import io.github.mfuerstenau.leia.protocol.filter.StartFilterParams;
-import io.github.mfuerstenau.leia.protocol.filter.StepFilterParams;
 import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
 import io.github.mfuerstenau.leia.protocol.index.Feature;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
@@ -81,7 +78,6 @@ import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
 import io.github.mfuerstenau.leia.protocol.index.OpenIndexResult;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
 import io.github.mfuerstenau.leia.protocol.index.ReaderInfo;
-import io.github.mfuerstenau.leia.protocol.index.ReaderSegment;
 import io.github.mfuerstenau.leia.protocol.index.ReopenIndexResult;
 import io.github.mfuerstenau.leia.protocol.index.SkippedIndex;
 import io.github.mfuerstenau.leia.protocol.jars.AddJarsResult;
@@ -223,7 +219,7 @@ public final class App {
     /** Calls of the analysis screen whose reply is still to come. */
     private int analysisCalls;
 
-    /** Document fetches (documents, stored values, term vectors, positions) whose reply is still to come. */
+    /** The viewer's fetches of stored values whose reply is still to come. */
     private int documentFetches;
 
     /** How many top terms a scan asks for; kept when another index is opened. */
@@ -246,6 +242,15 @@ public final class App {
 
     /** The posting the step started from: its place among the term's postings, or -1. */
     private int termsStepFrom = -1;
+
+    /** The documents screen's operations, held keys and fetches (ADR 0140). */
+    private final ScreenCalls documentsCalls = new ScreenCalls();
+
+    /** The text of the field seek to send once the documents screen's operation before is answered; null if none waits. */
+    private @Nullable String documentsSeek;
+
+    /** The id of the next mark of the documents screen (ADR 0141). */
+    private long nextDocumentsMark = 1;
 
     /** The filter of the documents screen last handed to the terms screen's session; null for none. */
     private @Nullable Long termsFilter;
@@ -283,7 +288,7 @@ public final class App {
     private record Back(
             Screen screen,
             @Nullable Long terms,
-            DocumentsModel.@Nullable Mark documents,
+            @Nullable Long documents,
             SearchModel.@Nullable Mark search,
             Commits.@Nullable Mark commits) {
 
@@ -524,7 +529,8 @@ public final class App {
         pointFormats = new PointFormats();
         terms = new Terms(opened.features()).withPointFormats(pointFormats);
         forgetTermsCalls();
-        documents = newDocuments(stats, opened);
+        documents = new Documents(opened.features()).withPointFormats(pointFormats);
+        forgetDocumentsCalls();
         analysis.indexChanged(indexedFields(stats), autoStopWordsReason(), false);
         search = newSearch(stats);
         prompt = null;
@@ -573,6 +579,7 @@ public final class App {
         terms = null;
         forgetTermsCalls();
         documents = null;
+        forgetDocumentsCalls();
         search = null;
         opened = new Opened(
                 result.path(),
@@ -597,7 +604,7 @@ public final class App {
 
     /**
      * Shows the reopened index (ADR 0019) where the user was. The backend stopped the jobs of the old
-     * index, and forgot the filter, which {@link #rebuildFilter} builds again. The screens offer what
+     * index, and forgot the filter, which the documents screen's session builds again. The screens offer what
      * {@code features} allow: on an index that a runtime reads, a new commit can add fields with doc
      * values, points or KNN vectors (ADR 0060). Returns what the shown screen has to fetch first.
      */
@@ -617,8 +624,8 @@ public final class App {
     /**
      * Shows the reopened index (ADR 0019) where the user was, through the view of the overview's
      * session, which took the new statistics, kept its sort and selection and dropped its scans (ADR
-     * 0140). The backend stopped the jobs of the old index, and forgot the filter, which {@link
-     * #rebuildFilter} builds again. The screens offer what {@code features} allow: on an index that a
+     * 0140). The backend stopped the jobs of the old index, and forgot the filter, which the documents
+     * screen's session builds again (ADR 0032). The screens offer what {@code features} allow: on an index that a
      * runtime reads, a new commit can add fields with doc values, points or KNN vectors (ADR 0060).
      * Returns what the shown screen has to fetch first.
      */
@@ -666,12 +673,17 @@ public final class App {
         termsCalls.dropHeld();
         termsStepping = false;
         commits = new Commits(indexNames(opened), true);
+        // The documents screen's session took the new index itself, and builds its filter again (ADR 0032).
+        boolean rebuildsFilter = documents != null
+                && documents.view() != null
+                && Objects.requireNonNull(documents.view())
+                        .filter()
+                        .filter(filter -> !filter.error())
+                        .isPresent();
         documents = documents != null
-                ? documents
-                        .reopened(stats.fields(), stats.maxDoc(), segmentStarts(stats))
-                        .withFeatures(features)
-                : newDocuments(stats, opened);
-        syncTermsFilter();
+                ? documents.withFeatures(features)
+                : new Documents(features).withPointFormats(pointFormats);
+        documentsCalls.dropHeld();
         // The marks hold the old reader's terms, postings and documents: back shows the latest state.
         List<Back> jumps = back.stream().map(Back::withoutMarks).toList();
         back.clear();
@@ -683,39 +695,12 @@ public final class App {
             reopened += "; export stopped";
         }
         forgetExport();
-        if (documents.filterToRebuild().isPresent()) {
+        if (rebuildsFilter) {
             reopened += "; rebuilding the filter";
         }
         notice = new Notice.Reopened(reopened);
         busy = false;
         return initialRequest().or(this::fetchOverview);
-    }
-
-    /** The documents screen of {@code stats}, which says which index directory a document is in. */
-    private Documents newDocuments(GetIndexStatsResult stats, Opened opened) {
-        List<String> names = indexNames(opened);
-        List<DocumentsModel.IndexStart> starts = new ArrayList<>();
-        for (int i = 0; i < Math.min(names.size(), stats.indexes().size()); i++) {
-            IndexCommitStats index = stats.indexes().get(i);
-            starts.add(new DocumentsModel.IndexStart(index.docBase(), names.get(i), index.createdVersionMajor()));
-        }
-        return new Documents(stats.fields(), stats.maxDoc())
-                .withIndexes(starts)
-                .withSegments(segmentStarts(stats))
-                .withPointFormats(pointFormats)
-                .withFeatures(opened.features());
-    }
-
-    /** The open reader's segments of every index directory, in document order (ADR 0051). */
-    private static List<DocumentsModel.SegmentStart> segmentStarts(GetIndexStatsResult stats) {
-        List<DocumentsModel.SegmentStart> segments = new ArrayList<>();
-        for (int i = 0; i < stats.indexes().size(); i++) {
-            for (ReaderSegment segment : stats.indexes().get(i).segments()) {
-                segments.add(new DocumentsModel.SegmentStart(
-                        i, segment.name(), segment.docBase(), segment.maxDoc(), segment.numDocs()));
-            }
-        }
-        return segments;
     }
 
     /** The index has no newer commit; everything stays as it is. */
@@ -764,6 +749,7 @@ public final class App {
         terms = null;
         forgetTermsCalls();
         documents = null;
+        forgetDocumentsCalls();
         search = null;
         forgetExport();
         back.clear();
@@ -781,9 +767,6 @@ public final class App {
     private Optional<Action> initialRequest() {
         if (screen == Screen.COMMITS && commits != null) {
             return commits.initialRequest().flatMap(this::commitsAction);
-        }
-        if (screen == Screen.DOCUMENTS && documents != null) {
-            return documentsAction(documents.initialRequest().orElse(null));
         }
         if (screen == Screen.ANALYSIS) {
             return analysisAction(analysis.initialRequest().orElse(null));
@@ -1061,17 +1044,20 @@ public final class App {
             case CommitsModel.Request.LoadCommit commit ->
                 Optional.of(new Action.LoadCommit(commit.index(), commit.generation()));
             case CommitsModel.Request.ShowDocuments show -> {
-                if (documents == null) {
+                DocumentsView shown = documents == null ? null : documents.view();
+                if (shown == null) {
                     yield Optional.<Action>empty();
                 }
-                Optional<DocumentsModel.SegmentStart> segment = documents.segment(show.index(), show.segment());
-                if (segment.isEmpty()) {
+                boolean open = shown.segments().stream()
+                        .anyMatch(segment -> segment.index() == show.index()
+                                && segment.name().equals(show.segment()));
+                if (!open) {
                     // A segment of an older commit, merged away since.
                     notice = new Notice.NotOpened(show.segment());
                     yield Optional.<Action>empty();
                 }
                 jump(Screen.DOCUMENTS);
-                yield documentsAction(documents.showSegment(segment.get()));
+                yield documentsCall(new Action.ShowDocumentsSegment(shown.session(), show.index(), show.segment()));
             }
         };
     }
@@ -1164,16 +1150,15 @@ public final class App {
 
     /** Shows {@code document} on the documents screen, with {@code hit}, the posting that points at it, if one does. */
     private Optional<Action> showTermsDocument(TermsDocument document, @Nullable TermHit hit) {
-        if (documents == null) {
+        if (documents == null || documents.view() == null) {
             return Optional.empty();
         }
-        if (document.kind() == TermsDocumentKind.POSTING && hit != null) {
-            documents.showHit(hit);
-        } else {
-            documents.showPoint(document.field());
-        }
         jump(Screen.DOCUMENTS);
-        return loadDocument(document.docId());
+        long session = documents.session();
+        if (document.kind() == TermsDocumentKind.POSTING && hit != null) {
+            return documentsCall(new Action.ShowDocumentsHit(session, DocumentsViews.termsHit(hit)));
+        }
+        return documentsCall(new Action.ShowDocumentsPoint(session, document.field(), document.docId()));
     }
 
     /** {@code action}, an operation of the terms screen's session: its keys wait for its answer. */
@@ -1245,9 +1230,12 @@ public final class App {
         if (termsStepping && !shown.stepping()) {
             termsStepping = false;
             Optional<TermHit> hit = TermsViews.hit(shown);
-            if (hit.isPresent() && hit.get().index() != termsStepFrom && documents != null) {
-                documents.showHit(hit.get());
-                return loadDocument(hit.get().docId());
+            if (hit.isPresent()
+                    && hit.get().index() != termsStepFrom
+                    && documents != null
+                    && documents.view() != null) {
+                return documentsCall(
+                        new Action.ShowDocumentsHit(documents.session(), DocumentsViews.termsHit(hit.get())));
             }
         }
         if (termsCalls.waiting()) {
@@ -1342,31 +1330,38 @@ public final class App {
             case SearchModel.Request.Cancel cancel -> Optional.of(new Action.CancelSearch(cancel.jobs()));
             case SearchModel.Request.Filter filter -> startFilter(filter.label(), filter.params(), filter.startDoc());
             case SearchModel.Request.Document document -> {
-                if (documents == null) {
+                if (documents == null || documents.view() == null) {
                     yield Optional.<Action>empty();
                 }
-                documents.showSearchHit(
-                        document.docId(),
-                        Objects.requireNonNull(search).matchesQuery().orElse(null));
                 jump(Screen.DOCUMENTS);
-                yield loadDocument(document.docId());
+                yield documentsCall(
+                        new Action.ShowDocumentsSearchHit(documents.session(), document.docId(), matchQuery()));
             }
             case SearchModel.Request.View view -> {
-                if (documents == null) {
+                if (documents == null || documents.view() == null) {
                     yield Optional.<Action>empty();
                 }
-                documents.showSearchHit(
-                        view.docId(),
-                        Objects.requireNonNull(search).matchesQuery().orElse(null));
                 jump(Screen.DOCUMENTS);
-                Optional<Action> action = documentsAction(documents
-                        .viewMatches(view.docId(), view.field(), view.index(), view.spans(), view.matchCount())
-                        .orElse(null));
-                documents.forgetUnsentMatches();
-                yield action;
+                yield documentsCall(new Action.ViewDocumentsMatches(
+                        documents.session(),
+                        view.docId(),
+                        matchQuery(),
+                        view.field(),
+                        view.index(),
+                        view.spans(),
+                        view.matchCount()));
             }
             case SearchModel.Request.Unsupported unsupported -> notSupported(unsupported.what());
         };
+    }
+
+    /** The search screen's query and how it highlights, to find its matches in a hit it opens (ADR 0043). */
+    private @Nullable DocumentsMatchQuery matchQuery() {
+        return search == null
+                ? null
+                : search.matchesQuery()
+                        .map(query -> new DocumentsMatchQuery(query.query(), query.options()))
+                        .orElse(null);
     }
 
     /** Whether the search screen runs a search, an explanation or a regex scan. */
@@ -1470,100 +1465,62 @@ public final class App {
         }
     }
 
-    /**
-     * Fetches a document for the documents screen, which stops rebuilding a field of the shown one,
-     * finds out whether it matches the filter if that isn't known yet, and finds the matches of the
-     * search hit it is (ADR 0043).
-     */
-    private Optional<Action> loadDocument(int docId) {
-        List<Long> cancel = new ArrayList<>();
-        Objects.requireNonNull(documents).stopRebuild().ifPresent(cancel::add);
-        Optional<DocumentsModel.MatchesStart> matches = documents.matchesFor(docId, cancel);
-        Optional<DocumentsModel.Locate> locate = documents.filterToLocate(docId);
-        documents.want(docId);
-        documentFetches++;
-        return Optional.of(
-                new Action.LoadDocument(docId, List.copyOf(cancel), locate.orElse(null), matches.orElse(null)));
+    /** Whether the documents screen's keys wait: for an operation's answer, or for its session to start. */
+    private boolean documentsWaiting() {
+        return documentsCalls.waiting() || documents == null || documents.waiting();
     }
 
     /**
-     * Starts a filter on the documents screen (ADR 0031) on {@code label}, built from {@code params},
-     * which starts on {@code startDoc} once it is built, and shows that screen, as {@code b} on the
-     * search screen asks for.
+     * What the documents screen does with a key that isn't one of the app's (ADR 0140). While an
+     * operation of its session waits for its answer, the key waits too; the prompts and the viewer
+     * take their keys at once.
      */
-    public Optional<Action> startFilter(String label, StartFilterParams params, int startDoc) {
-        if (documents == null) {
+    private Optional<Action> documentsKey(KeyEvent key) {
+        Documents shown = Objects.requireNonNull(documents);
+        if (!shown.prompting() && documentsWaiting()) {
+            documentsCalls.hold(key);
             return Optional.empty();
         }
-        jump(Screen.DOCUMENTS);
-        return documentsAction(documents.startFilter(label, params, startDoc));
+        return documentsInput(shown.handleKey(key).orElse(null));
     }
 
     /**
-     * Builds the filter of the documents screen again after a reopen (ADR 0032): the backend forgot
-     * it with the old index. Reported back with {@link #filterStarted} or {@link #filterFailed}.
+     * Turns what a key on the documents screen asks for into an operation of its session, a jump, or
+     * a fetch of the viewer's.
      */
-    public Optional<Action> rebuildFilter() {
-        if (documents == null) {
-            return Optional.empty();
-        }
-        return documentsAction(documents
-                .filterToRebuild()
-                .map(DocumentsModel.Request.class::cast)
-                .orElse(null));
-    }
-
-    /**
-     * Hands the filter of the documents screen, once it is built, to the terms screen's session, which
-     * marks its postings with it (ADR 0032); the operation goes before what the app returns.
-     */
-    private void syncTermsFilter() {
-        if (terms == null || terms.view() == null) {
-            return;
-        }
-        Long filter = documents != null ? Optionals.orNull(documents.filterId()) : null;
-        if (Objects.equals(filter, termsFilter)) {
-            return;
-        }
-        termsFilter = filter;
-        boolean only = filter != null && Objects.requireNonNull(terms.view()).onlyFiltered();
-        queueTermsCall(new Action.FilterTerms(terms.session(), filter, only));
-    }
-
-    /** Turns what the documents screen needs into an action; a search or an analysis switches to that screen. */
-    private Optional<Action> documentsAction(DocumentsModel.@Nullable Request request) {
-        // A key or a step may have built, failed or cleared the filter.
-        syncTermsFilter();
-        if (request == null || documents == null) {
-            return Optional.empty();
-        }
-        return switch (request) {
-            case DocumentsModel.Request.Document document -> loadDocument(document.docId());
-            case DocumentsModel.Request.TermVector load -> {
-                documentFetches++;
-                yield Optional.of(new Action.LoadTermVector(load.docId(), load.field()));
+    // The dispatch over the sealed Input (ADR 0088)
+    @SuppressWarnings("java:S1479")
+    private Optional<Action> documentsInput(Documents.@Nullable Input input) {
+        Documents shown = Objects.requireNonNull(documents);
+        long session = shown.session();
+        return switch (input) {
+            case null -> Optional.empty();
+            case Documents.Input.Consumed _ -> Optional.empty();
+            case Documents.Input.ShowDocument show -> documentsCall(new Action.ShowDocument(session, show.docId()));
+            case Documents.Input.Step step -> documentsCall(new Action.StepDocument(session, step.forward()));
+            case Documents.Input.Walk walk when walk.walk() == DocumentsWalk.TERM_DOCS -> stepTerms(walk.forward());
+            case Documents.Input.Walk walk ->
+                search == null ? Optional.empty() : search.step(walk.forward()).flatMap(this::searchAction);
+            case Documents.Input.StepSegment step ->
+                documentsCall(new Action.StepDocumentsSegment(session, step.forward()));
+            case Documents.Input.Pin pin -> documentsCall(new Action.PinDocumentsSegment(session, pin.pinned()));
+            case Documents.Input.SelectRow select ->
+                documentsCall(new Action.SelectDocumentsRow(session, select.row()));
+            case Documents.Input.Seek seek -> {
+                if (documentsCalls.waiting()) {
+                    // Only the latest text goes once the operation before is answered.
+                    documentsSeek = seek.text();
+                    yield Optional.<Action>empty();
+                }
+                yield documentsCall(new Action.SeekDocumentsField(session, seek.text()));
             }
-            case DocumentsModel.Request.Positions load -> {
-                documentFetches++;
-                yield Optional.of(new Action.LoadPositions(load.docId(), load.field(), load.term()));
-            }
-            case DocumentsModel.Request.StoredValue load -> {
-                documentFetches++;
-                yield Optional.of(new Action.LoadStoredValue(load.docId(), load.field(), load.index()));
-            }
-            case DocumentsModel.Request.Copy copy -> Optional.of(new Action.Copy(copy.text()));
-            case DocumentsModel.Request.Reconstruct rebuild ->
-                Optional.of(new Action.StartReconstruct(rebuild.docId(), rebuild.field(), rebuild.cancel()));
-            case DocumentsModel.Request.StartFilter start ->
-                Optional.of(new Action.StartFilter(start.serial(), start.params(), start.cancel(), start.release()));
-            case DocumentsModel.Request.StepFilter step -> {
-                documentFetches++;
-                yield Optional.of(new Action.StepFilter(step.serial(), step.params(), step.step()));
-            }
-            case DocumentsModel.Request.ClearFilter clear ->
-                Optional.of(new Action.ClearFilter(clear.cancel(), clear.release()));
-            case DocumentsModel.Request.Unsupported unsupported -> notSupported(unsupported.what());
-            case DocumentsModel.Request.Export asked -> {
+            case Documents.Input.Arrange arrange ->
+                documentsCall(new Action.ArrangeDocuments(
+                        session, arrange.sort(), arrange.descending(), arrange.hideEmpty(), arrange.numbers()));
+            case Documents.Input.OpenRow _ -> documentsCall(new Action.OpenDocumentsRow(session));
+            case Documents.Input.Rebuild _ -> documentsCall(new Action.RebuildDocumentsField(session));
+            case Documents.Input.ClearFilter _ -> documentsCall(new Action.ClearDocumentsFilter(session));
+            case Documents.Input.Export asked -> {
                 if (export != null) {
                     notice = new Notice.ExportRunning();
                 } else {
@@ -1576,104 +1533,230 @@ public final class App {
                 }
                 yield Optional.empty();
             }
-            case DocumentsModel.Request.Step step
-            when step.walk() == DocumentsModel.Walk.TERM_DOCS -> stepTerms(step.forward());
-            case DocumentsModel.Request.Analyze analyze -> {
-                jump(Screen.ANALYSIS);
-                yield analysisAction(
-                        analysis.analyzeValue("doc " + analyze.docId() + " · " + analyze.field(), analyze.text())
-                                .orElse(null));
+            case Documents.Input.Jump jump -> documentsJump(jump.jump());
+            case Documents.Input.FetchValue fetch -> {
+                documentFetches++;
+                yield Optional.of(new Action.LoadStoredValue(fetch.docId(), fetch.field(), fetch.index()));
             }
-            case DocumentsModel.Request.Step step ->
-                search == null ? Optional.empty() : search.step(step.forward()).flatMap(this::searchAction);
-            case DocumentsModel.Request.MoreLikeThis like -> {
-                if (search == null) {
-                    yield Optional.<Action>empty();
+            case Documents.Input.Copy copy -> Optional.of(new Action.Copy(copy.text()));
+            case Documents.Input.Analyze analyze -> analyzeValue(analyze.docId(), analyze.field(), analyze.text());
+            case Documents.Input.GoTo _ -> {
+                goMenu = new GoMenu(shown.jumps());
+                yield Optional.empty();
+            }
+            case Documents.Input.Help _ -> {
+                openKeys();
+                yield Optional.empty();
+            }
+            case Documents.Input.Unsupported unsupported -> notSupported(unsupported.what());
+        };
+    }
+
+    /** Analyzes a value of document {@code docId} on the analysis screen (ADR 0014). */
+    private Optional<Action> analyzeValue(int docId, String field, String text) {
+        jump(Screen.ANALYSIS);
+        return analysisAction(
+                analysis.analyzeValue("doc " + docId + " · " + field, text).orElse(null));
+    }
+
+    /** Goes where a jump from the documents screen leads, as its view says (ADR 0052, ADR 0141 §5). */
+    private Optional<Action> documentsJump(DocumentsJump to) {
+        return switch (to.kind()) {
+            case TERMS -> {
+                String field = to.field().orElseThrow();
+                TermsRowKind row = to.row().orElse(TermsRowKind.TERMS);
+                if (row != TermsRowKind.GRAPH) {
+                    yield showTerms(field, row, to.term().orElse(null));
                 }
-                jump(Screen.SEARCH);
-                yield search.moreLikeThis(like.docId()).flatMap(this::searchAction);
-            }
-            case DocumentsModel.Request.SearchKnn knn -> {
-                if (search == null) {
-                    yield Optional.<Action>empty();
-                }
-                jump(Screen.SEARCH);
-                yield search.knnQuery(knn.field(), knn.docId()).flatMap(this::searchAction);
-            }
-            case DocumentsModel.Request.SearchDocValues values -> {
-                if (search == null) {
-                    yield Optional.<Action>empty();
-                }
-                jump(Screen.SEARCH);
-                yield search.docValuesQuery(values.field(), values.number(), values.hex(), values.values())
-                        .flatMap(this::searchAction);
-            }
-            case DocumentsModel.Request.ShowCommit show -> {
-                if (commits == null) {
-                    yield Optional.<Action>empty();
-                }
-                jump(Screen.COMMITS);
-                yield commits.showSegment(show.index(), show.segment()).flatMap(this::commitsAction);
-            }
-            case DocumentsModel.Request.BrowseTerms browse ->
-                showTerms(browse.field(), browse.points() ? TermsRowKind.POINTS : TermsRowKind.TERMS, browse.term());
-            case DocumentsModel.Request.BrowseGraph browse -> {
                 if (terms == null || terms.view() == null) {
                     yield Optional.<Action>empty();
                 }
                 jump(Screen.TERMS);
                 terms.closePrompt();
                 termsCalls.dropHeld();
-                yield termsCall(new Action.ShowTermsNode(terms.session(), browse.field(), browse.docId()));
+                yield termsCall(new Action.ShowTermsNode(
+                        terms.session(), field, to.docId().orElseThrow()));
             }
-            case DocumentsModel.Request.GoTo _ -> {
-                goMenu = new GoMenu(documents.jumps());
-                yield Optional.empty();
+            case SEARCH -> {
+                if (search == null) {
+                    yield Optional.<Action>empty();
+                }
+                jump(Screen.SEARCH);
+                yield search.docValuesQuery(
+                                to.field().orElseThrow(), to.number().orElseThrow(), to.hex(), to.values())
+                        .flatMap(this::searchAction);
             }
-            case DocumentsModel.Request.Help _ -> {
-                openKeys();
-                yield Optional.empty();
+            case ANALYSIS ->
+                analyzeValue(
+                        to.docId().orElseThrow(),
+                        to.field().orElseThrow(),
+                        to.text().orElseThrow());
+            case COMMIT -> {
+                if (commits == null) {
+                    yield Optional.<Action>empty();
+                }
+                jump(Screen.COMMITS);
+                yield commits.showSegment(to.index().orElseThrow(), to.segment().orElseThrow())
+                        .flatMap(this::commitsAction);
+            }
+            case SIMILAR -> {
+                if (search == null) {
+                    yield Optional.<Action>empty();
+                }
+                jump(Screen.SEARCH);
+                yield search.moreLikeThis(to.docId().orElseThrow()).flatMap(this::searchAction);
+            }
+            case NEAREST -> {
+                if (search == null) {
+                    yield Optional.<Action>empty();
+                }
+                jump(Screen.SEARCH);
+                yield search.knnQuery(to.field().orElseThrow(), to.docId().orElseThrow())
+                        .flatMap(this::searchAction);
             }
         };
     }
 
-    /** Shows the document, if it is the one asked for. Returns where the term occurs in it, if the terms screen opened it. */
-    public Optional<Action> documentLoaded(GetDocumentResult document) {
-        documentFetches--;
-        if (documents == null || !documents.loaded(document)) {
+    /** {@code action}, an operation of the documents screen's session: its keys wait for its answer. */
+    private Optional<Action> documentsCall(Action action) {
+        return Optional.of(documentsCalls.call(action));
+    }
+
+    /** Queues {@code action}, an operation of the documents screen's session, to go before what the app returns. */
+    private void queueDocumentsCall(Action action) {
+        queued.add(documentsCalls.call(action));
+    }
+
+    /** The documents screen's session started (ADR 0140): its first view. */
+    public Optional<Action> documentsStarted(DocumentsView view) {
+        return documentsShown(view);
+    }
+
+    /**
+     * An operation of the documents screen's session answered its view (ADR 0140): shows it, and
+     * takes the keys that waited for it, up to the next operation, which it returns.
+     */
+    public Optional<Action> documentsAnswered(DocumentsView view) {
+        documentsCalls.answered();
+        return documentsShown(view).or(this::fetchDocuments);
+    }
+
+    /**
+     * An operation of the documents screen's session failed: the keys that waited for it are
+     * dropped, and the error, if any, is a notice; none for a session that ended meanwhile.
+     */
+    public Optional<Action> documentsFailed(@Nullable String error) {
+        documentsCalls.failed();
+        documentsSeek = null;
+        if (error != null) {
+            notice = new Notice.Failed(error);
+        }
+        return Optional.empty();
+    }
+
+    /** The fetch of the documents screen's view answered: shows it, and fetches again if a newer one was announced meanwhile. */
+    public Optional<Action> documentsFetched(DocumentsView view) {
+        documentsCalls.fetched();
+        return documentsShown(view).or(this::fetchDocuments);
+    }
+
+    /** The fetch of the documents screen's view failed, such as for a session that ended meanwhile. */
+    public void documentsFetchFailed() {
+        documentsCalls.fetched();
+    }
+
+    /**
+     * Shows {@code view}, hands its filter to the terms screen, and fetches the value the viewer
+     * opened on; then the seek that waited, or the keys that did.
+     */
+    private Optional<Action> documentsShown(DocumentsView view) {
+        if (documents == null) {
             return Optional.empty();
         }
-        // A ←/→ through the filter pressed while this one was fetched goes on from it.
-        Optional<DocumentsModel.Request> next = documents.queuedStep();
-        if (next.isEmpty()) {
-            next = documents.positionsRequest();
+        Optional<Documents.Input> opened = documents.show(view);
+        syncTermsFilter();
+        opened.flatMap(this::documentsInput).ifPresent(queued::add);
+        if (documentsCalls.waiting()) {
+            return Optional.empty();
         }
-        return documentsAction(next.or(documents::openPendingView).orElse(null));
+        String seek = documentsSeek;
+        if (seek != null) {
+            documentsSeek = null;
+            return documentsCall(new Action.SeekDocumentsField(documents.session(), seek));
+        }
+        return replayDocumentsKeys();
     }
 
-    /** The job of document matches {@code matchesId} has started; the job of ones that are gone is cancelled. */
-    public Optional<Action> documentMatchesStarted(long matchesId, long jobId) {
-        return cancelSearchJob(
-                documents == null ? Long.valueOf(jobId) : Optionals.orNull(documents.matchesStarted(matchesId, jobId)));
+    /** The fetch of the documents screen's newest view, unless it is shown or fetched. */
+    private Optional<Action> fetchDocuments() {
+        if (documents == null
+                || documents.view() == null
+                || !documentsCalls.fetchDue(
+                        Objects.requireNonNull(documents.view()).version())) {
+            return Optional.empty();
+        }
+        documentsCalls.fetching();
+        return Optional.of(new Action.FetchDocuments(documents.session()));
     }
 
-    public void documentMatchesProgress(long matchesId, GetHighlightResult result) {
-        if (documents != null) {
-            documents.matchesProgress(matchesId, result);
+    /** Takes the keys that waited, until one asks for something, while the documents screen is shown. */
+    private Optional<Action> replayDocumentsKeys() {
+        while (!documentsWaiting() && documentsCalls.holding()) {
+            KeyEvent key = Objects.requireNonNull(documentsCalls.nextHeld());
+            if (screen != Screen.DOCUMENTS || documents == null) {
+                documentsCalls.dropHeld();
+                return Optional.empty();
+            }
+            Optional<Action> next = documentsInput(documents.handleKey(key).orElse(null));
+            if (next.isPresent()) {
+                if (!documentsCalls.waiting()) {
+                    // Another screen's action: the documents screen's keys after it are gone.
+                    documentsCalls.dropHeld();
+                }
+                return next;
+            }
         }
+        return Optional.empty();
     }
 
-    public void documentMatchesFailed(long matchesId, String error) {
-        if (documents != null) {
-            documents.matchesFailed(matchesId, error);
-        }
+    /** Forgets the operations, held keys and fetches of the documents screen before, as its session went. */
+    private void forgetDocumentsCalls() {
+        documentsCalls.forget();
+        documentsSeek = null;
     }
 
-    public void documentFailed(int docId, String error) {
-        documentFetches--;
-        if (documents != null) {
-            documents.failed(docId, error);
+    /**
+     * Starts a filter on the documents screen (ADR 0031) on {@code label}, built from {@code params},
+     * which starts on {@code startDoc} once it is built, and shows that screen, as {@code b} on the
+     * search screen asks for.
+     */
+    public Optional<Action> startFilter(String label, StartFilterParams params, int startDoc) {
+        if (documents == null || documents.view() == null) {
+            return Optional.empty();
         }
+        jump(Screen.DOCUMENTS);
+        return documentsCall(new Action.FilterDocuments(documents.session(), label, params, startDoc));
+    }
+
+    /**
+     * Hands the filter of the documents screen, once it is built, to the terms screen's session, which
+     * marks its postings with it (ADR 0032); the operation goes before what the app returns.
+     */
+    private void syncTermsFilter() {
+        if (terms == null || terms.view() == null) {
+            return;
+        }
+        DocumentsView shown = documents == null ? null : documents.view();
+        OptionalLong id = shown == null
+                ? OptionalLong.empty()
+                : shown.filter().map(DocumentsFilter::id).orElse(OptionalLong.empty());
+        Long filter = id.isPresent() ? id.getAsLong() : null;
+        if (Objects.equals(filter, termsFilter)) {
+            return;
+        }
+        termsFilter = filter;
+        boolean only = filter != null && Objects.requireNonNull(terms.view()).onlyFiltered();
+        queueTermsCall(new Action.FilterTerms(terms.session(), filter, only));
     }
 
     public void storedValueLoaded(int docId, String field, int index, StoredValue value) {
@@ -1690,37 +1773,12 @@ public final class App {
         }
     }
 
-    public void termVectorLoaded(int docId, String field, List<TermVectorTerm> terms) {
-        documentFetches--;
-        if (documents != null) {
-            documents.termVectorLoaded(docId, field, terms);
-        }
-    }
-
-    public void termVectorFailed(int docId, String field, String error) {
-        documentFetches--;
-        if (documents != null) {
-            documents.termVectorFailed(docId, field, error);
-        }
-    }
-
-    public void positionsLoaded(int docId, String field, BytesValue term, List<TermPosition> positions) {
-        documentFetches--;
-        if (documents != null) {
-            documents.positionsLoaded(docId, field, term, positions);
-        }
-    }
-
-    public void positionsFailed(int docId, String field, BytesValue term, String error) {
-        documentFetches--;
-        if (documents != null) {
-            documents.positionsFailed(docId, field, term, error);
-        }
-    }
-
-    /** Whether the documents screen waits for a fetch. */
+    /** Whether the documents screen waits for a fetch, its session's or the viewer's. */
     boolean loadingDocuments() {
-        return documentFetches > 0;
+        return documentFetches > 0
+                || (documents != null && documents.loading())
+                || documentsCalls.waiting()
+                || documentsCalls.fetchingNow();
     }
 
     /** Whether an export runs: of terms, or of a document from its fetch to its write. */
@@ -1731,94 +1789,6 @@ public final class App {
     /** Whether the documents screen rebuilds a field, or builds its filter. */
     boolean documentJobs() {
         return documents != null && (documents.rebuilding() || documents.filterBuilding());
-    }
-
-    /**
-     * The job of the rebuild of {@code field} of {@code docId} has started. If that rebuild was
-     * stopped meanwhile, returns the action that cancels the job.
-     */
-    public Optional<Action> reconstructStarted(int docId, String field, long jobId) {
-        if (documents != null && documents.reconstructStarted(docId, field, jobId)) {
-            return Optional.empty();
-        }
-        return Optional.of(new Action.CancelReconstruct(jobId));
-    }
-
-    public void reconstructStartFailed(int docId, String field, String error) {
-        if (documents != null) {
-            documents.reconstructStartFailed(docId, field, error);
-        }
-    }
-
-    /** Shows the progress of rebuild job {@code jobId}, or the rebuilt field. */
-    public void reconstructProgress(long jobId, GetReconstructResult result) {
-        if (documents != null) {
-            documents.reconstructProgress(jobId, result);
-        }
-    }
-
-    public void reconstructFailed(long jobId, String error) {
-        if (documents != null) {
-            documents.reconstructFailed(jobId, error);
-        }
-    }
-
-    /**
-     * The job that builds filter {@code serial} has started. If that filter was replaced or cleared
-     * meanwhile, returns the action that cancels the job.
-     */
-    public Optional<Action> filterStarted(long serial, long jobId) {
-        if (documents != null && documents.filterStarted(serial, jobId)) {
-            return Optional.empty();
-        }
-        return Optional.of(new Action.ClearFilter(jobId, null));
-    }
-
-    /**
-     * Takes the progress of the job that builds filter {@code serial}. Returns the step to the first
-     * document to show once it is built.
-     */
-    public Optional<Action> filterProgress(long serial, GetFilterResult result) {
-        return documents == null
-                ? Optional.empty()
-                : documentsAction(documents.filterProgress(serial, result).orElse(null));
-    }
-
-    /** Building filter {@code serial}, or locating a document in it, failed. */
-    public void filterFailed(long serial, String error) {
-        if (documents != null) {
-            documents.filterFailed(serial, error);
-        }
-        syncTermsFilter();
-    }
-
-    /** Takes what {@code stepFilter} found. Returns the document to show, if any. */
-    public Optional<Action> filterStepped(
-            long serial, StepFilterParams params, FilterStep step, @Nullable FilterMatch found) {
-        documentFetches--;
-        return filterFound(serial, params, step, found);
-    }
-
-    /** Stepping through filter {@code serial} failed. */
-    public void filterStepFailed(long serial, String error) {
-        documentFetches--;
-        filterFailed(serial, error);
-    }
-
-    /**
-     * Takes what {@code stepFilter} found for a document being loaded, which is counted with the
-     * document (ADR 0031).
-     */
-    public void filterLocated(long serial, StepFilterParams params, @Nullable FilterMatch found) {
-        filterFound(serial, params, FilterStep.LOCATE, found);
-    }
-
-    private Optional<Action> filterFound(
-            long serial, StepFilterParams params, FilterStep step, @Nullable FilterMatch found) {
-        return documents == null
-                ? Optional.empty()
-                : documentsAction(
-                        documents.filterStepped(serial, params, step, found).orElse(null));
     }
 
     /** Starts the export the prompt asks for: the prompt says "Exporting…" until it has started. */
@@ -1841,7 +1811,9 @@ public final class App {
 
     /** What leia-client is to export for {@code document}, and where to (ADR 0126). */
     private DocumentExporter.Request exportRequest(ExportModel.Request.Document document) {
-        Documents shown = Objects.requireNonNull(documents);
+        DocumentsView shown =
+                Objects.requireNonNull(Objects.requireNonNull(documents).view());
+        List<IndexField> schema = Objects.requireNonNull(overview).stats().fields();
         Opened open = Objects.requireNonNull(opened);
         DocumentExporter.Target target = switch (document.target()) {
             case Target.File file ->
@@ -1852,9 +1824,11 @@ public final class App {
                 document.docId(),
                 open.supports(Feature.TERM_VECTORS),
                 document.indexedTerms(),
-                shown::field,
+                name -> schema.stream()
+                        .filter(field -> field.name().equals(name))
+                        .findFirst(),
                 open.path(),
-                shown.indexOf(document.docId()).orElse(null),
+                shown.docId() == document.docId() ? shown.index().orElse(null) : null,
                 target);
     }
 
@@ -2006,14 +1980,6 @@ public final class App {
      */
     public List<Poll> polls() {
         List<Poll> polls = new ArrayList<>();
-        if (documents != null) {
-            documents.reconstructJob().ifPresent(jobId -> polls.add(new Poll.Reconstruct(jobId)));
-            documents.matchesJob().ifPresent(job -> polls.add(new Poll.DocumentMatches(job[0], job[1])));
-            documents
-                    .filterJob()
-                    .ifPresent(jobId -> polls.add(new Poll.Filter(
-                            Objects.requireNonNull(documents).filterSerial().getAsLong(), jobId)));
-        }
         if (export instanceof TermsExport termsExport && termsExport.jobId() != null) {
             polls.add(new Poll.ExportTerms(termsExport.id(), termsExport.jobId()));
         }
@@ -2132,6 +2098,10 @@ public final class App {
         if (terms != null && terms.view() != null && change.session() == terms.session()) {
             termsCalls.announced(change.version());
             return fetchTerms();
+        }
+        if (documents != null && documents.view() != null && change.session() == documents.session()) {
+            documentsCalls.announced(change.version());
+            return fetchDocuments();
         }
         return Optional.empty();
     }
@@ -2452,7 +2422,9 @@ public final class App {
         return switch (screen) {
             case OVERVIEW -> overview != null ? overviewJump(to) : Optional.empty();
             case DOCUMENTS ->
-                documents != null ? documentsAction(documents.jump(to).orElse(null)) : Optional.empty();
+                documents != null && !documentsWaiting()
+                        ? documentsInput(documents.jump(to).orElse(null))
+                        : Optional.empty();
             case TERMS ->
                 terms != null && !termsWaiting() ? termsInput(terms.jump(to).orElse(null)) : Optional.empty();
             case COMMITS -> commits != null ? commits.jump(to).flatMap(this::commitsAction) : Optional.empty();
@@ -2695,8 +2667,7 @@ public final class App {
     private Optional<Action> screenPromptKey(KeyEvent key) {
         return switch (screen) {
             case TERMS -> termsKey(key);
-            case DOCUMENTS ->
-                documentsAction(Objects.requireNonNull(documents).handleKey(key).orElse(null));
+            case DOCUMENTS -> documentsKey(key);
             case ANALYSIS -> analysisAction(analysis.handleKey(key).orElse(null));
             case SEARCH -> Objects.requireNonNull(search).handleKey(key).flatMap(this::searchAction);
             default -> Optional.empty();
@@ -2724,11 +2695,8 @@ public final class App {
             List<Long> jobs = Objects.requireNonNull(search).cancel();
             return jobs.isEmpty() ? Optional.empty() : Optional.of(new Action.CancelSearch(jobs));
         }
-        if (screen == Screen.DOCUMENTS && documents != null && documents.rebuilding()) {
-            return documents.stopRebuild().stream().boxed().findFirst().map(Action.CancelReconstruct::new);
-        }
-        if (screen == Screen.DOCUMENTS && documents != null && documents.filterBuilding()) {
-            return documentsAction(documents.clearFilter().orElse(null));
+        if (screen == Screen.DOCUMENTS && documents != null && (documents.rebuilding() || documents.filterBuilding())) {
+            return documentsCall(new Action.CancelDocuments(documents.session()));
         }
         if (screen == Screen.CHECK && checking()) {
             // A job that hasn't started yet is cancelled once it starts.
@@ -2866,7 +2834,7 @@ public final class App {
             return termsKey(key);
         }
         if (screen == Screen.DOCUMENTS && documents != null) {
-            return documentsAction(documents.handleKey(key).orElse(null));
+            return documentsKey(key);
         }
         if (screen == Screen.ANALYSIS) {
             return analysisAction(analysis.handleKey(key).orElse(null));
@@ -2971,6 +2939,9 @@ public final class App {
             terms.leave();
             termsCalls.dropHeld();
         }
+        if (screen == Screen.DOCUMENTS && to != Screen.DOCUMENTS) {
+            documentsCalls.dropHeld();
+        }
     }
 
     /**
@@ -2988,12 +2959,17 @@ public final class App {
     /** Keeps where the shown screen is, for Backspace to go back to. */
     private void pushBack() {
         Documents leaving = screen == Screen.DOCUMENTS ? documents : null;
-        Optional<DocumentsModel.Walk> walk = leaving == null ? Optional.empty() : leaving.walk();
+        Optional<DocumentsWalk> walk = leaving == null ? Optional.empty() : leaving.walk();
         boolean leavesTerms = screen == Screen.TERMS
-                || walk.filter(DocumentsModel.Walk.TERM_DOCS::equals).isPresent();
+                || walk.filter(DocumentsWalk.TERM_DOCS::equals).isPresent();
         // A search hit's [/] step the search screen, as a term's document's step the terms screen.
         boolean leavesSearch = screen == Screen.SEARCH
-                || walk.filter(DocumentsModel.Walk.SEARCH_HITS::equals).isPresent();
+                || walk.filter(DocumentsWalk.SEARCH_HITS::equals).isPresent();
+        Long documentsMark = null;
+        if (leaving != null && leaving.view() != null) {
+            documentsMark = nextDocumentsMark++;
+            queueDocumentsCall(new Action.MarkDocuments(leaving.session(), documentsMark));
+        }
         Long termsMark = null;
         if (leavesTerms && terms != null && terms.view() != null) {
             termsMark = nextTermsMark++;
@@ -3002,7 +2978,7 @@ public final class App {
         back.push(new Back(
                 screen,
                 termsMark,
-                leaving != null ? leaving.mark() : null,
+                documentsMark,
                 leavesSearch && search != null ? search.mark() : null,
                 screen == Screen.COMMITS && commits != null ? commits.mark() : null));
         if (back.size() > BACK_DEPTH) {
@@ -3037,24 +3013,18 @@ public final class App {
         }
         Optional<SearchModel.Request.Cancel> searchCancel =
                 search != null && to.search() != null ? search.restore(to.search()) : Optional.empty();
-        Optional<Action> document = documents != null && to.documents() != null
-                ? documentsAction(documents.restore(to.documents()).orElse(null))
-                : Optional.empty();
+        Long documentsMark = to.documents();
+        if (documents != null && documents.view() != null && documentsMark != null) {
+            documentsCalls.dropHeld();
+            queueDocumentsCall(new Action.RestoreDocuments(documents.session(), documentsMark));
+        }
         leaving(to.screen());
         screen = to.screen();
         if (searchCancel.isPresent()) {
-            // The newer search's jobs are cancelled with the fetch, if the document needs one.
-            if (document.orElse(null) instanceof Action.LoadDocument load) {
-                List<Long> cancel = new ArrayList<>(load.cancel());
-                cancel.addAll(searchCancel.get().jobs());
-                return Optional.of(
-                        new Action.LoadDocument(load.docId(), List.copyOf(cancel), load.locate(), load.matches()));
-            }
-            if (document.isEmpty()) {
-                return searchCancel.flatMap(this::searchAction);
-            }
+            // The newer search's jobs are cancelled.
+            return searchCancel.flatMap(this::searchAction);
         }
-        return document.isPresent() ? document : initialRequest();
+        return initialRequest();
     }
 
     /** Whether {@code screen} is there to go back to: the open index supports it, and it was made. */

@@ -98,6 +98,7 @@ public final class AppBackend implements Backend, AutoCloseable {
         List<AppHandler<?, ?>> all = new ArrayList<>(handlers);
         all.addAll(new OverviewHandler(sessions, opened).handlers());
         all.addAll(new TermsHandler(sessions, opened).handlers());
+        all.addAll(new DocumentsHandler(sessions, opened).handlers());
         this.handlers = all.stream().collect(Collectors.toUnmodifiableMap(AppHandler::method, Function.identity()));
         List<String> taken = all.stream()
                 .map(AppHandler::method)

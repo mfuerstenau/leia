@@ -10,6 +10,9 @@ import io.github.mfuerstenau.leia.protocol.NotificationSink;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.RpcNotification;
 import io.github.mfuerstenau.leia.protocol.app.AppMethods;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsDocParams;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsView;
+import io.github.mfuerstenau.leia.protocol.app.documents.StartDocumentsParams;
 import io.github.mfuerstenau.leia.protocol.app.history.GetHistoryParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewRowParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewScanParams;
@@ -27,6 +30,8 @@ import io.github.mfuerstenau.leia.protocol.app.terms.TermsColumn;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsNodeParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsView;
+import io.github.mfuerstenau.leia.protocol.document.GetDocumentParams;
+import io.github.mfuerstenau.leia.protocol.document.GetDocumentResult;
 import io.github.mfuerstenau.leia.protocol.index.CloseIndexParams;
 import io.github.mfuerstenau.leia.protocol.index.CloseIndexResult;
 import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
@@ -467,5 +472,76 @@ class AppBackendSessionsTest {
 
         assertThat(failure(app.call(AppMethods.SHOW_TERMS_NODE, new TermsNodeParams(session, "id", 1))))
                 .isEqualTo(ErrorCode.NOT_SUPPORTED);
+    }
+
+    @Test
+    void theDocumentsScreenFetchesItsFirstDocument() throws Exception {
+        server.answer(Methods.GET_DOCUMENT, params -> new GetDocumentResult(params.docId(), false, List.of()));
+        open(OpenMode.READER, Feature.all());
+
+        DocumentsView started = get(app.call(AppMethods.START_DOCUMENTS_SCREEN, new StartDocumentsParams()));
+        DocumentsView loaded = started;
+        while (!loaded.loaded()) {
+            SessionChanged change = nextChange();
+            loaded = get(app.call(AppMethods.GET_DOCUMENTS_SCREEN, new SessionParams(change.session())));
+        }
+
+        assertThat(started.version()).isEqualTo(1);
+        assertThat(loaded.docId()).isZero();
+        assertThat(get(app.call(AppMethods.SHOW_DOCUMENT, new DocumentsDocParams(started.session(), 9)))
+                        .loading())
+                .isTrue();
+    }
+
+    @Test
+    void theDocumentsScreenNeedsAReaderAndADocumentInRange() throws Exception {
+        assertThat(failure(app.call(AppMethods.START_DOCUMENTS_SCREEN, new StartDocumentsParams())))
+                .isEqualTo(ErrorCode.NO_INDEX_OPEN);
+        open(OpenMode.DIRECTORY_ONLY, Set.of(Feature.COMMITS));
+        assertThat(failure(app.call(AppMethods.START_DOCUMENTS_SCREEN, new StartDocumentsParams())))
+                .isEqualTo(ErrorCode.NO_READER);
+        open(OpenMode.READER, Feature.all());
+        assertThat(failure(app.call(AppMethods.START_DOCUMENTS_SCREEN, new StartDocumentsParams(10))))
+                .isEqualTo(ErrorCode.INVALID_PARAMS);
+        long session = get(app.call(AppMethods.START_DOCUMENTS_SCREEN, new StartDocumentsParams(9)))
+                .session();
+        assertThat(failure(app.call(AppMethods.SHOW_DOCUMENT, new DocumentsDocParams(session, -1))))
+                .isEqualTo(ErrorCode.INVALID_PARAMS);
+        assertThat(failure(app.call(AppMethods.GET_TERMS_SCREEN, new SessionParams(session))))
+                .isEqualTo(ErrorCode.SESSION_NOT_FOUND);
+    }
+
+    @Test
+    void withoutTheFeatureTheDocumentsScreenCantRebuildOrFilter() throws Exception {
+        open(OpenMode.READER, EnumSet.of(Feature.STORED_VALUES));
+        long session = get(app.call(AppMethods.START_DOCUMENTS_SCREEN, new StartDocumentsParams()))
+                .session();
+
+        assertThat(failure(app.call(AppMethods.REBUILD_DOCUMENTS_FIELD, new SessionParams(session))))
+                .isEqualTo(ErrorCode.NOT_SUPPORTED);
+        assertThat(failure(app.call(AppMethods.OPEN_DOCUMENTS_ROW, new SessionParams(session))))
+                .isEqualTo(ErrorCode.NOT_SUPPORTED);
+    }
+
+    @Test
+    void aChangedReopenFetchesTheDocumentAgainAndAnOpenEndsTheSession() throws Exception {
+        server.answer(Methods.GET_DOCUMENT, params -> new GetDocumentResult(params.docId(), false, List.of()));
+        open(OpenMode.READER, Feature.all());
+        long session = get(app.call(AppMethods.START_DOCUMENTS_SCREEN, new StartDocumentsParams(4)))
+                .session();
+        settle();
+        int fetches = server.calls(Methods.GET_DOCUMENT).size();
+        server.answer(Methods.REOPEN_INDEX, _ -> reopened(true));
+
+        get(app.call(Methods.REOPEN_INDEX, new ReopenIndexParams()));
+        settle();
+
+        assertThat(server.calls(Methods.GET_DOCUMENT)).hasSize(fetches + 1);
+        assertThat(((GetDocumentParams) server.last(Methods.GET_DOCUMENT).params()).docId())
+                .isEqualTo(4);
+        changes.clear();
+        open(OpenMode.READER, Feature.all());
+        assertThat(failure(app.call(AppMethods.GET_DOCUMENTS_SCREEN, new SessionParams(session))))
+                .isEqualTo(ErrorCode.SESSION_NOT_FOUND);
     }
 }

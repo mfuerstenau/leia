@@ -326,6 +326,13 @@ paged. The next page is fetched once the selection reaches the last row, and com
 `sessionChanged`. `markTerms` and `restoreTerms` keep and show again where the screen was, under an
 id the frontend chooses.
 
+So is the documents screen: `startDocumentsScreen` answers its first view and fetches the first
+document, which comes with a `sessionChanged`. Its operations, such as `stepDocument`,
+`selectDocumentsRow`, `rebuildDocumentsField` or `filterDocuments`, answer the new view. A rebuild,
+a filter and the matches of a search hit are jobs of the session, which it polls itself. The view
+carries the document's fields whole, and says where each jump from the selection leads, such as the
+terms of the selected field, for the frontend to show on the other screen.
+
 ## Keys
 
 | Key | Action |

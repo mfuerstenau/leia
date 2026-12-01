@@ -1,0 +1,9 @@
+package io.github.mfuerstenau.leia.protocol.app.documents;
+
+/** What the documents screen's rows are sorted by. */
+public enum DocumentsSort {
+    /** The field's number in the index; a field the index doesn't know comes last. */
+    NUMBER,
+    /** The field's name. */
+    NAME
+}

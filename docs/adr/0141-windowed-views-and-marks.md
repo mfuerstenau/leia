@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-30
+- **Amended by:** ADR 0142 (§3: a document's rows and its selected row's details are whole)
 - **Amends:** ADR 0140 §3 (what a view carries of a long list), ADR 0053 (the terms screen's marks live in its session)
 
 ## Context

@@ -1,24 +1,26 @@
 package io.github.mfuerstenau.leia.tui.app;
 
 import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
-import io.github.mfuerstenau.leia.client.documents.DocFilter.FilterStep;
-import io.github.mfuerstenau.leia.client.documents.DocumentsModel;
 import io.github.mfuerstenau.leia.client.export.DocumentExporter;
 import io.github.mfuerstenau.leia.client.runtimes.InstallJob;
 import io.github.mfuerstenau.leia.client.runtimes.Mirror;
 import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeParams;
 import io.github.mfuerstenau.leia.protocol.analysis.StartAutoStopWordsParams;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsMatchQuery;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsSort;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewSort;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsColumn;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsHit;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowKind;
 import io.github.mfuerstenau.leia.protocol.check.CheckTarget;
 import io.github.mfuerstenau.leia.protocol.convert.StartConvertParams;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.filter.StartFilterParams;
-import io.github.mfuerstenau.leia.protocol.filter.StepFilterParams;
 import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
 import io.github.mfuerstenau.leia.protocol.knn.StartKnnRecallParams;
+import io.github.mfuerstenau.leia.protocol.search.DocValuesNumber;
+import io.github.mfuerstenau.leia.protocol.search.MatchSpan;
 import io.github.mfuerstenau.leia.protocol.search.StartExplainParams;
 import io.github.mfuerstenau.leia.protocol.search.StartHighlightParams;
 import io.github.mfuerstenau.leia.protocol.search.StartSearchParams;
@@ -142,73 +144,90 @@ public sealed interface Action {
     record RestoreTerms(long session, long mark) implements Action {}
 
     /**
-     * Cancel the jobs in {@code cancel}, fetch this document, and report back with {@link
-     * App#documentLoaded} or {@link App#documentFailed}. With {@code locate}, first find out whether
-     * it matches that filter, and report back with {@link App#filterStepped} or {@link
-     * App#filterFailed} (ADR 0031). With {@code matches}, also start finding the matches of a search
-     * in it, and report back with {@link App#documentMatchesStarted} or {@link
-     * App#documentMatchesFailed} (ADR 0043).
+     * Fetch the view of the documents screen's session (ADR 0140, ADR 0142), and report back with
+     * {@link App#documentsFetched} or {@link App#documentsFetchFailed}.
      */
-    record LoadDocument(
-            int docId,
-            List<Long> cancel,
-            DocumentsModel.@Nullable Locate locate,
-            DocumentsModel.@Nullable MatchesStart matches)
-            implements Action {}
+    record FetchDocuments(long session) implements Action {}
 
     /**
-     * Fetch a stored value whole, and report back with {@link App#storedValueLoaded} or {@link
-     * App#storedValueFailed}.
+     * Show this document, and report back with {@link App#documentsAnswered} or {@link
+     * App#documentsFailed}, as every operation of the documents screen's session does.
+     */
+    record ShowDocument(long session, int docId) implements Action {}
+
+    /** Show the previous or next document, through the filter or within the pinned segment. */
+    record StepDocument(long session, boolean forward) implements Action {}
+
+    /** Show the first document of the previous or next segment (ADR 0051). */
+    record StepDocumentsSegment(long session, boolean forward) implements Action {}
+
+    /** Pin the document's segment, or unpin it. */
+    record PinDocumentsSegment(long session, boolean pinned) implements Action {}
+
+    /** Show the first document of a segment of the open reader, pinned, as the commits screen asks. */
+    record ShowDocumentsSegment(long session, int index, String segment) implements Action {}
+
+    /** Select this row of the documents screen. */
+    record SelectDocumentsRow(long session, int row) implements Action {}
+
+    /** Select the field that {@code text} finds. */
+    record SeekDocumentsField(long session, String text) implements Action {}
+
+    /** Sort the rows, hide the empty ones, and read the doc values' numbers as asked. */
+    record ArrangeDocuments(
+            long session, DocumentsSort sort, boolean descending, boolean hideEmpty, DocValuesNumber numbers)
+            implements Action {}
+
+    /** Fetch the selected field's term vector. */
+    record OpenDocumentsRow(long session) implements Action {}
+
+    /** Rebuild the selected field's indexed terms and points (ADR 0029). */
+    record RebuildDocumentsField(long session) implements Action {}
+
+    /** Stop the rebuild, or else the build of the filter. */
+    record CancelDocuments(long session) implements Action {}
+
+    /** Build a filter on {@code label} from {@code params}, which starts on {@code startDoc} (ADR 0031). */
+    record FilterDocuments(long session, String label, StartFilterParams params, int startDoc) implements Action {}
+
+    /** Forget the filter. */
+    record ClearDocumentsFilter(long session) implements Action {}
+
+    /** Show the document of a posting of the terms screen. */
+    record ShowDocumentsHit(long session, TermsHit hit) implements Action {}
+
+    /** Show a document that a point or vector of the terms screen points at. */
+    record ShowDocumentsPoint(long session, String field, int docId) implements Action {}
+
+    /** Show a hit of the search screen, finding the matches of {@code matches} in it (ADR 0043). */
+    record ShowDocumentsSearchHit(
+            long session, int docId, @Nullable DocumentsMatchQuery matches) implements Action {}
+
+    /** Show a hit of the search screen with a stored value to view with its matches (ADR 0042). */
+    record ViewDocumentsMatches(
+            long session,
+            int docId,
+            @Nullable DocumentsMatchQuery matches,
+            String field,
+            int index,
+            List<MatchSpan> spans,
+            int matchCount)
+            implements Action {}
+
+    /** Keep where the documents screen is under {@code mark} (ADR 0053, ADR 0141). */
+    record MarkDocuments(long session, long mark) implements Action {}
+
+    /** Show the documents screen as mark {@code mark} left it. */
+    record RestoreDocuments(long session, long mark) implements Action {}
+
+    /**
+     * Fetch a stored value whole for the viewer, and report back with {@link App#storedValueLoaded}
+     * or {@link App#storedValueFailed}.
      */
     record LoadStoredValue(int docId, String field, int index) implements Action {}
 
-    /**
-     * Fetch the term vector of a field of a document, and report back with {@link
-     * App#termVectorLoaded} or {@link App#termVectorFailed}.
-     */
-    record LoadTermVector(int docId, String field) implements Action {}
-
-    /**
-     * Fetch where a term occurs in a document, and report back with {@link App#positionsLoaded} or
-     * {@link App#positionsFailed}.
-     */
-    record LoadPositions(int docId, String field, BytesValue term) implements Action {}
-
     /** Put this text on the terminal's clipboard (OSC 52); nothing is reported back. */
     record Copy(String text) implements Action {}
-
-    /**
-     * Cancel the jobs in {@code cancel}, then start rebuilding the terms {@code field} of a document
-     * was indexed with, and report back with {@link App#reconstructStarted} or {@link
-     * App#reconstructStartFailed} (ADR 0029).
-     */
-    record StartReconstruct(int docId, String field, List<Long> cancel) implements Action {}
-
-    /** Cancel this rebuild job. The app has forgotten the rebuild already, so nothing is reported back. */
-    record CancelReconstruct(long jobId) implements Action {}
-
-    /**
-     * Cancel the job {@code cancel} and release the filter {@code release}, which this filter
-     * replaces, then start building filter {@code serial}, and report back with {@link
-     * App#filterStarted} or {@link App#filterFailed} (ADR 0031).
-     */
-    record StartFilter(
-            long serial,
-            StartFilterParams params,
-            @Nullable Long cancel,
-            @Nullable Long release) implements Action {}
-
-    /**
-     * Find a match of filter {@code serial}, and report back with {@link App#filterStepped} or {@link
-     * App#filterStepFailed}.
-     */
-    record StepFilter(long serial, StepFilterParams params, FilterStep step) implements Action {}
-
-    /**
-     * Cancel the job that builds a filter, or release the filter. The app has forgotten it already,
-     * so nothing is reported back.
-     */
-    record ClearFilter(@Nullable Long cancel, @Nullable Long release) implements Action {}
 
     /**
      * Start the export of a document that leia-client runs (ADR 0030, ADR 0126), and hand the app

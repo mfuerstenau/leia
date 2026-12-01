@@ -136,8 +136,8 @@ class DocumentsTest {
         return document(docId, false);
     }
 
-    private static Documents documents() {
-        return new Documents(
+    private static DocumentsPlay documents() {
+        return new DocumentsPlay(
                 List.of(
                         schema("id", 0),
                         schema("body", 1, IndexOptions.DOCS_AND_FREQS_AND_POSITIONS, true),
@@ -146,11 +146,11 @@ class DocumentsTest {
                 5);
     }
 
-    private static String render(Documents documents, int width, int height) {
-        return TestScreens.render(frame -> documents.render(frame, frame.area()), width, height);
+    private static String render(DocumentsPlay documents, int width, int height) {
+        return TestScreens.render(frame -> documents.documents.render(frame, frame.area()), width, height);
     }
 
-    private static String selected(Documents documents) {
+    private static String selected(DocumentsPlay documents) {
         return documents.selectedField().orElseThrow().name();
     }
 
@@ -160,17 +160,17 @@ class DocumentsTest {
 
     @Test
     void asksForTheFirstDocumentOnce() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         assertThat(documents.initialRequest()).isEqualTo(load(0));
 
         documents.loaded(document(0));
         assertThat(documents.initialRequest()).isEmpty();
-        assertThat(new Documents(List.of(), 0).initialRequest()).isEmpty();
+        assertThat(new DocumentsPlay(List.of(), 0).initialRequest()).isEmpty();
     }
 
     @Test
     void showsTheFieldsAndTheSelectedOne() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         documents.loaded(document(0));
 
         String screen = render(documents, 140, 30);
@@ -197,7 +197,7 @@ class DocumentsTest {
 
     @Test
     void marksADeletedDocument() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         documents.loaded(document(1, true));
 
         assertThat(render(documents, 100, 20)).contains("#1 of 0–4   deleted");
@@ -205,7 +205,7 @@ class DocumentsTest {
 
     @Test
     void stepsThroughTheDocuments() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         documents.loaded(document(0));
 
         assertThat(documents.handleKey(key(KeyCode.LEFT))).isEmpty();
@@ -217,7 +217,7 @@ class DocumentsTest {
 
     @Test
     void goesToADocumentId() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         documents.loaded(document(0));
 
         assertThat(documents.handleKey(key('i'))).isEmpty();
@@ -239,7 +239,7 @@ class DocumentsTest {
 
     @Test
     void ctrlUClearsTheGoToNumber() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         documents.loaded(document(0));
 
         documents.handleKey(key('i'));
@@ -255,7 +255,7 @@ class DocumentsTest {
 
     @Test
     void ctrlUClearsTheFieldSeek() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         documents.loaded(document(0));
         documents.handleKey(key(KeyCode.TAB));
         documents.handleKey(key('/'));
@@ -274,7 +274,7 @@ class DocumentsTest {
 
     @Test
     void theSelectionStaysOnItsField() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         documents.loaded(document(0));
         documents.handleKey(key(KeyCode.DOWN));
         documents.handleKey(key(KeyCode.DOWN));
@@ -286,7 +286,7 @@ class DocumentsTest {
 
     @Test
     void seeksAFieldWhileTyping() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         assertThat(documents.handleKey(key('/'))).isEmpty();
         assertThat(documents.prompting()).as("no fields to seek yet").isFalse();
         documents.loaded(document(0));
@@ -323,7 +323,7 @@ class DocumentsTest {
 
     @Test
     void hidesAndShowsEmptyFields() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         documents.loaded(document(0));
         documents.handleKey(key(KeyCode.END));
         assertThat(selected(documents)).isEqualTo("extra");
@@ -337,7 +337,7 @@ class DocumentsTest {
     }
 
     /** The names of the rows from the first on, which moves the selection. */
-    private static List<String> order(Documents documents) {
+    private static List<String> order(DocumentsPlay documents) {
         documents.handleKey(key(KeyCode.HOME));
         List<String> names = new java.util.ArrayList<>();
         int rows = 0;
@@ -353,7 +353,7 @@ class DocumentsTest {
 
     @Test
     void sortsTheFieldsByNumberAndName() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         documents.loaded(document(0));
         assertThat(render(documents, 100, 20)).contains("# ▲");
         assertThat(documents.keys().text()).contains("s/S sort");
@@ -367,7 +367,7 @@ class DocumentsTest {
         assertThat(render(documents, 100, 20)).contains("Field ▼");
         // Only the marker has the theme's sort marker colour (ADR 0130).
         assertThat(TestScreens.stylesOf(
-                        TestScreens.buffer(frame -> documents.render(frame, frame.area()), 100, 20), "▼"))
+                        TestScreens.buffer(frame -> documents.documents.render(frame, frame.area()), 100, 20), "▼"))
                 .singleElement()
                 .satisfies(style -> assertThat(style.fg())
                         .isEqualTo(Palette.current().sortMarker().fg()));
@@ -385,7 +385,7 @@ class DocumentsTest {
 
     @Test
     void theSelectionStaysOnItsFieldWhenTheSortChanges() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         documents.loaded(document(0));
         documents.handleKey(key(KeyCode.DOWN));
         documents.handleKey(key(KeyCode.DOWN));
@@ -403,7 +403,7 @@ class DocumentsTest {
 
     @Test
     void theSortSurvivesAnotherDocumentAndAReopen() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         documents.loaded(document(0));
         documents.handleKey(key('s'));
         documents.handleKey(key('S'));
@@ -411,7 +411,7 @@ class DocumentsTest {
         documents.loaded(document(1));
         assertThat(order(documents)).containsExactly("rank", "id", "extra", "body");
 
-        Documents reopened = documents.reopened(
+        DocumentsPlay reopened = documents.reopened(
                 List.of(
                         schema("id", 0),
                         schema("body", 1, IndexOptions.DOCS_AND_FREQS_AND_POSITIONS, true),
@@ -426,7 +426,7 @@ class DocumentsTest {
 
     @Test
     void aFieldTheSchemaLacksComesLastInEitherDirection() {
-        Documents documents = new Documents(List.of(schema("id", 0), schema("body", 1), schema("rank", 2)), 5);
+        DocumentsPlay documents = new DocumentsPlay(List.of(schema("id", 0), schema("body", 1), schema("rank", 2)), 5);
         documents.loaded(document(0));
         assertThat(order(documents)).containsExactly("id", "body", "rank", "extra");
         assertThat(render(documents, 100, 20)).contains("extra");
@@ -437,7 +437,7 @@ class DocumentsTest {
 
     @Test
     void sTypedIntoTheSeekIsSeekText() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         documents.loaded(document(0));
         documents.handleKey(key('/'));
         documents.handleKey(key('s'));
@@ -449,7 +449,7 @@ class DocumentsTest {
 
     @Test
     void exportsTheShownDocument() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         assertThat(documents.handleKey(key('E'))).as("no document yet").isEmpty();
 
         documents.want(2);
@@ -464,7 +464,7 @@ class DocumentsTest {
 
     @Test
     void searchesTheDocValuesOfTheSelectedField() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         documents.loaded(document(0));
         assertThat(documents.jump(Jump.SEARCH)).as("id has no doc values").isEmpty();
         documents.handleKey(key(KeyCode.DOWN));
@@ -478,7 +478,7 @@ class DocumentsTest {
 
     @Test
     void searchesBytesAsHexIfOneOfThemIsBinary() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         documents.loaded(document(
                 0,
                 false,
@@ -495,8 +495,8 @@ class DocumentsTest {
     }
 
     /** A document with a float vector in {@code vec}, and none in {@code nothing}. */
-    private static Documents withVector() {
-        Documents documents = new Documents(
+    private static DocumentsPlay withVector() {
+        DocumentsPlay documents = new DocumentsPlay(
                 List.of(
                         schema("id", 0),
                         new IndexField(
@@ -532,7 +532,7 @@ class DocumentsTest {
 
     @Test
     void showsAVectorAndSearchesItsNearest() {
-        Documents documents = withVector();
+        DocumentsPlay documents = withVector();
         assertThat(documents.jump(Jump.NEAREST)).as("id has no vector").isEmpty();
         documents.handleKey(key(KeyCode.DOWN));
 
@@ -552,12 +552,12 @@ class DocumentsTest {
 
     @Test
     void goToTermsShowsAVectorsNodeInTheHnswGraph() {
-        Documents documents = withVector();
+        DocumentsPlay documents = withVector();
         documents.handleKey(key(KeyCode.DOWN));
 
         assertThat(documents.jump(Jump.TERMS)).hasValue(new Request.BrowseGraph("vec", 4));
 
-        Documents withoutGraph =
+        DocumentsPlay withoutGraph =
                 withVector().withFeatures(Set.of(Feature.DOCUMENTS, Feature.TERMS, Feature.KNN_VECTORS));
         withoutGraph.handleKey(key(KeyCode.DOWN));
         assertThat(withoutGraph.jump(Jump.TERMS)).isEmpty();
@@ -579,7 +579,7 @@ class DocumentsTest {
 
     @Test
     void reopeningKeepsTheDocumentItsSelectedFieldAndHowValuesShow() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         documents.loaded(document(3));
         documents.handleKey(key(KeyCode.DOWN));
         documents.handleKey(key(KeyCode.DOWN));
@@ -587,7 +587,7 @@ class DocumentsTest {
         documents.handleKey(key('n'));
         assertThat(selected(documents)).isEqualTo("rank");
 
-        Documents reopened = documents.reopened(List.of(schema("id", 0), schema("rank", 1)), 10, List.of());
+        DocumentsPlay reopened = documents.reopened(List.of(schema("id", 0), schema("rank", 1)), 10, List.of());
 
         assertThat(reopened.initialRequest()).isEqualTo(load(3));
         reopened.loaded(document(3));
@@ -609,7 +609,7 @@ class DocumentsTest {
 
     @Test
     void loadsTheTermVectorOnEnter() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         documents.loaded(document(2));
         // id has no term vector.
         assertThat(documents.handleKey(key(KeyCode.ENTER))).isEmpty();
@@ -637,7 +637,7 @@ class DocumentsTest {
 
     @Test
     void showsMultiLineStoredValuesAndDecodedNumbers() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         documents.loaded(document(0));
         documents.handleKey(key(KeyCode.DOWN));
         assertThat(render(documents, 140, 30)).contains("string  red blue", "          red ", "string  second");
@@ -662,7 +662,7 @@ class DocumentsTest {
         assertThat(Documents.normText(88, 10)).isEqualTo("88 → length 1048–1175");
         assertThat(Documents.normText(1000, 10)).isEqualTo("1000");
 
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         documents.loaded(document(0));
         documents.handleKey(key(KeyCode.DOWN));
         assertThat(render(documents, 140, 30)).contains("Norm        3 → length 3");
@@ -683,7 +683,7 @@ class DocumentsTest {
         assertThat(Documents.normText(124, 2)).isEqualTo("124 → length 1 at boost 1");
         assertThat(Documents.normText(125, 4)).isEqualTo("125");
 
-        Documents documents = documents().withIndexes(List.of(new DocumentsModel.IndexStart(0, "lucene4", 4)));
+        DocumentsPlay documents = documents().withIndexes(List.of(new DocumentsModel.IndexStart(0, "lucene4", 4)));
         documents.loaded(document(0));
         documents.handleKey(key(KeyCode.DOWN));
         // Byte 3 is far below 1/√Integer.MAX_VALUE: no length gives it.
@@ -692,7 +692,7 @@ class DocumentsTest {
 
     @Test
     void analyzesTheFirstStoredTextOfTheSelectedField() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         // A number and a hex binary are passed over.
         documents.loaded(document(
                 2,
@@ -714,7 +714,7 @@ class DocumentsTest {
 
     @Test
     void viewsTheValuesOfTheSelectedField() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         documents.loaded(document(0));
         // extra has no values.
         documents.handleKey(key(KeyCode.END));
@@ -738,7 +738,7 @@ class DocumentsTest {
 
     @Test
     void theNextViewerSplitsAtTheLastDelimiters() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         documents.loaded(document(0));
         documents.handleKey(key('v'));
         documents.handleKey(key('d'));
@@ -777,7 +777,7 @@ class DocumentsTest {
 
     @Test
     void viewsAValueWithItsMatchesOnceTheDocumentIsIn() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         documents.loaded(document(0));
         List<MatchSpan> spans = List.of(new MatchSpan(0, 3));
 
@@ -794,7 +794,7 @@ class DocumentsTest {
 
     @Test
     void marksTheMatchesOfASearchHit() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         DocumentsModel.MatchQuery query = new DocumentsModel.MatchQuery(
                 new SearchQuery(
                         Optional.empty(),
@@ -854,7 +854,7 @@ class DocumentsTest {
 
     @Test
     void viewsAValueOfTheShownDocumentAtOnce() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         documents.loaded(document(2));
 
         assertThat(documents.viewMatches(2, "body", 0, List.of(new MatchSpan(4, 8)), 1))
@@ -865,7 +865,7 @@ class DocumentsTest {
 
     @Test
     void fetchesACutValueForTheViewer() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         documents.loaded(withCutSecond(2));
         documents.handleKey(key(KeyCode.DOWN));
         assertThat(render(documents, 140, 30)).contains("cut at 64.0 KiB of 68.4 KiB, v views it whole");
@@ -881,7 +881,7 @@ class DocumentsTest {
 
     @Test
     void endsAValueCutAfterItsFirstCharactersWithAnEllipsis() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         documents.loaded(document(0, false, List.of(string("x".repeat(1999) + "yz")), List.of(), null));
         documents.handleKey(key(KeyCode.TAB));
         documents.handleKey(key(KeyCode.END));
@@ -894,7 +894,7 @@ class DocumentsTest {
 
     @Test
     void showsTheBeginningOfALongValue() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         String lines = IntStream.rangeClosed(1, 30).mapToObj(n -> "line " + n).collect(Collectors.joining("\n"));
         documents.loaded(document(0, false, List.of(string(lines)), List.of(), null));
         documents.handleKey(key(KeyCode.TAB));
@@ -908,7 +908,7 @@ class DocumentsTest {
 
     @Test
     void showsBinaryValuesAsHex() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         documents.loaded(document(
                 0,
                 false,
@@ -921,7 +921,7 @@ class DocumentsTest {
 
     @Test
     void showsAFailedDocument() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         documents.failed(3, "No document 3 (DOC_NOT_FOUND -32008)");
 
         assertThat(render(documents, 100, 20)).contains("#3 of 0–4   Cannot read it: No document 3");
@@ -931,7 +931,7 @@ class DocumentsTest {
 
     @Test
     void scrollsTheDetails() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         documents.loaded(document(0));
         documents.handleKey(key(KeyCode.TAB));
         documents.handleKey(key(KeyCode.END));
@@ -948,7 +948,7 @@ class DocumentsTest {
     /** A runtime that reads vectors finds the nearest with its classic search (ADR 0049). */
     @Test
     void findsTheNearestWithAClassicOnlySearch() {
-        Documents documents = withVector()
+        DocumentsPlay documents = withVector()
                 .withFeatures(
                         Set.of(Feature.DOCUMENTS, Feature.STORED_VALUES, Feature.CLASSIC_SEARCH, Feature.KNN_VECTORS));
         documents.handleKey(key(KeyCode.DOWN));
@@ -962,14 +962,14 @@ class DocumentsTest {
     void searchesValuesAndSimilarDocumentsWithTheirParts() {
         Set<Feature> classic =
                 Set.of(Feature.DOCUMENTS, Feature.STORED_VALUES, Feature.CLASSIC_SEARCH, Feature.DOC_VALUES);
-        Documents without = documents().withFeatures(classic);
+        DocumentsPlay without = documents().withFeatures(classic);
         without.loaded(document(0));
         assertThat(jumps(without)).doesNotContain(Jump.SIMILAR, Jump.SEARCH);
         assertThat(without.jump(Jump.SIMILAR)).hasValue(new Request.Unsupported("Similar"));
 
         Set<Feature> parts = new HashSet<>(classic);
         parts.addAll(List.of(Feature.DOC_VALUES_SEARCH, Feature.MORE_LIKE_THIS));
-        Documents documents = documents().withFeatures(parts);
+        DocumentsPlay documents = documents().withFeatures(parts);
         documents.loaded(document(0));
         assertThat(jumps(documents)).contains(Jump.SIMILAR).doesNotContain(Jump.SEARCH);
         assertThat(documents.jump(Jump.SIMILAR)).hasValue(new Request.MoreLikeThis(0));
@@ -982,7 +982,7 @@ class DocumentsTest {
 
         // Doc values queries need doc values.
         parts.remove(Feature.DOC_VALUES);
-        Documents withoutDocValues = documents().withFeatures(parts);
+        DocumentsPlay withoutDocValues = documents().withFeatures(parts);
         withoutDocValues.loaded(document(0));
         withoutDocValues.handleKey(key(KeyCode.DOWN));
         withoutDocValues.handleKey(key(KeyCode.DOWN));
@@ -991,7 +991,7 @@ class DocumentsTest {
 
     @Test
     void refusesAndLeavesOutTheKeysTheIndexLacks() {
-        Documents documents =
+        DocumentsPlay documents =
                 documents().withFeatures(Set.of(Feature.DOCUMENTS, Feature.STORED_VALUES, Feature.TERM_VECTORS));
         documents.loaded(document(0));
 
@@ -1015,7 +1015,7 @@ class DocumentsTest {
     }
 
     /** The jumps of the {@code g} menu, without what they say. */
-    private static List<Jump> jumps(Documents documents) {
+    private static List<Jump> jumps(DocumentsPlay documents) {
         return documents.jumps().stream().map(GoMenu.Target::jump).toList();
     }
 
@@ -1025,7 +1025,7 @@ class DocumentsTest {
 
     @Test
     void showsWhereTheTermOfAHitOccurs() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         documents.loaded(document(0));
         assertThat(documents.handleKey(key(']'))).isEmpty();
 
@@ -1056,7 +1056,7 @@ class DocumentsTest {
 
     @Test
     void keepsTheFieldOfAHitAmongTheEmptyOnes() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         documents.handleKey(key('e'));
         documents.showHit(hit("extra", 1, 0));
         documents.loaded(document(1));
@@ -1068,7 +1068,7 @@ class DocumentsTest {
 
     @Test
     void aReplyForADocumentNotWantedIsDropped() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         documents.want(1);
         documents.want(3);
         documents.showHit(hit("body", 3, 0));
@@ -1084,7 +1084,7 @@ class DocumentsTest {
 
     @Test
     void theInitialDocumentIsAskedForOnlyOnce() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         documents.want(0);
         assertThat(documents.initialRequest()).isEmpty();
     }
@@ -1099,7 +1099,7 @@ class DocumentsTest {
 
     @Test
     void stepsThroughTheMatchesOfAFilter() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         documents.loaded(document(0));
         assertThat(documents.startFilter("red", filterParams(false), 2))
                 .isEqualTo(new Request.StartFilter(1, filterParams(false), null, null));
@@ -1136,7 +1136,7 @@ class DocumentsTest {
 
     @Test
     void stepsPressedWhileAStepIsUnderWayGoOnFromWhereItLands() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         documents.loaded(document(0));
         documents.startFilter("red", filterParams(false), 0);
         documents.filterStarted(1, 9);
@@ -1163,7 +1163,7 @@ class DocumentsTest {
 
     @Test
     void docsPressedBeforeTheLastOneIsInGoOnFromIt() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         documents.loaded(document(1));
         assertThat(documents.handleKey(key(KeyCode.RIGHT))).isEqualTo(load(2));
         documents.want(2);
@@ -1174,7 +1174,7 @@ class DocumentsTest {
 
     @Test
     void aNewFilterReplacesTheOldOneAndAFailedOneStepsThroughEveryDocument() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         documents.loaded(document(1));
         documents.startFilter("red", filterParams(false), 0);
         documents.filterStarted(1, 9);
@@ -1196,14 +1196,14 @@ class DocumentsTest {
 
     @Test
     void aReopenBuildsTheFilterAgainUnderANewSerial() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         documents.loaded(document(1));
         documents.startFilter("red", filterParams(false), 0);
         documents.filterStarted(1, 9);
         documents.filterProgress(1, built(9, 2));
         assertThat(documents.filterToRebuild()).isEmpty();
 
-        Documents reopened = documents.reopened(List.of(schema("id", 0)), 5, List.of());
+        DocumentsPlay reopened = documents.reopened(List.of(schema("id", 0)), 5, List.of());
 
         assertThat(reopened.filterToRebuild()).contains(new Request.StartFilter(2, filterParams(false), null, null));
         // The old index's job is gone.
@@ -1221,7 +1221,7 @@ class DocumentsTest {
     }
 
     /** Two index directories: {@code a} with the segments _0 (0–1) and _1 (2), {@code b} with _0 (3–4). */
-    private static Documents segmented() {
+    private static DocumentsPlay segmented() {
         return documents()
                 .withIndexes(
                         List.of(new DocumentsModel.IndexStart(0, "a", 10), new DocumentsModel.IndexStart(3, "b", 10)))
@@ -1233,7 +1233,7 @@ class DocumentsTest {
 
     @Test
     void showsTheSegmentOfADocument() {
-        Documents documents = segmented();
+        DocumentsPlay documents = segmented();
         assertThat(documents.segmentOf(2)).hasValue(new DocumentsModel.SegmentStart(0, "_1", 2, 1, 1));
         assertThat(documents.segmentOf(4).map(DocumentsModel.SegmentStart::index))
                 .hasValue(1);
@@ -1246,7 +1246,7 @@ class DocumentsTest {
         assertThat(render(documents, 100, 20)).contains("#4 of 0–4   in b   _0 #1 of 0–1");
         assertThat(TestScreens.allKeys(documents.keys())).contains("< > segment", "P pin segment");
         // Without segments, as before.
-        Documents plain = documents();
+        DocumentsPlay plain = documents();
         plain.loaded(document(4));
         assertThat(render(plain, 100, 20)).contains("#4 of 0–4  ").doesNotContain("_0");
         assertThat(TestScreens.allKeys(plain.keys())).doesNotContain("segment");
@@ -1255,7 +1255,7 @@ class DocumentsTest {
 
     @Test
     void goToCommitShowsTheSegmentOfTheDocumentOnTheCommitsScreen() {
-        Documents documents = segmented();
+        DocumentsPlay documents = segmented();
         documents.loaded(document(1));
         assertThat(documents.jumps()).contains(new GoMenu.Target(Jump.COMMIT, "commit of segment _0"));
         assertThat(documents.jump(Jump.COMMIT)).hasValue(new Request.ShowCommit(0, "_0"));
@@ -1264,19 +1264,19 @@ class DocumentsTest {
         assertThat(documents.jump(Jump.COMMIT)).hasValue(new Request.ShowCommit(1, "_0"));
 
         // Without segments, there is nothing to show.
-        Documents plain = documents();
+        DocumentsPlay plain = documents();
         plain.loaded(document(1));
         assertThat(jumps(plain)).doesNotContain(Jump.COMMIT);
         assertThat(plain.jump(Jump.COMMIT)).isEmpty();
 
-        Documents withoutCommits = segmented().withFeatures(Set.of(Feature.DOCUMENTS, Feature.TERMS));
+        DocumentsPlay withoutCommits = segmented().withFeatures(Set.of(Feature.DOCUMENTS, Feature.TERMS));
         withoutCommits.loaded(document(1));
         assertThat(withoutCommits.jump(Jump.COMMIT)).hasValue(new Request.Unsupported("Commits"));
     }
 
     @Test
     void goToTermsShowsTheSelectedFieldOnTheTermsScreen() {
-        Documents documents = new Documents(
+        DocumentsPlay documents = new DocumentsPlay(
                 List.of(
                         schema("id", 0),
                         schema("body", 1, IndexOptions.DOCS_AND_FREQS_AND_POSITIONS, true),
@@ -1318,7 +1318,7 @@ class DocumentsTest {
         documents.handleKey(key(KeyCode.UP));
         assertThat(render(documents, 100, 20)).doesNotContain("has no terms");
 
-        Documents withoutTerms = documents().withFeatures(Set.of(Feature.DOCUMENTS));
+        DocumentsPlay withoutTerms = documents().withFeatures(Set.of(Feature.DOCUMENTS));
         withoutTerms.loaded(document(0));
         assertThat(jumps(withoutTerms)).doesNotContain(Jump.TERMS);
         assertThat(withoutTerms.jump(Jump.TERMS)).hasValue(new Request.Unsupported("Terms"));
@@ -1326,7 +1326,7 @@ class DocumentsTest {
 
     @Test
     void aPinnedSegmentBoundsTheSteps() {
-        Documents documents = segmented();
+        DocumentsPlay documents = segmented();
         documents.loaded(document(0));
         documents.handleKey(key('P'));
         assertThat(render(documents, 100, 20)).contains("Document segment _0 ");
@@ -1346,7 +1346,7 @@ class DocumentsTest {
 
     @Test
     void anglesJumpBetweenSegmentsAcrossIndexes() {
-        Documents documents = segmented();
+        DocumentsPlay documents = segmented();
         documents.loaded(document(1));
         assertThat(documents.handleKey(key('>'))).isEqualTo(load(2));
         documents.loaded(document(2));
@@ -1366,7 +1366,7 @@ class DocumentsTest {
 
     @Test
     void aFilterStaysInThePinnedSegment() {
-        Documents documents = segmented();
+        DocumentsPlay documents = segmented();
         documents.loaded(document(0));
         documents.startFilter("red", filterParams(false), 0);
         documents.filterStarted(1, 9);
@@ -1394,7 +1394,7 @@ class DocumentsTest {
 
     @Test
     void goingOutsideThePinnedSegmentUnpinsIt() {
-        Documents documents = segmented();
+        DocumentsPlay documents = segmented();
         documents.loaded(document(0));
         documents.handleKey(key('P'));
         documents.handleKey(key('i'));
@@ -1424,7 +1424,7 @@ class DocumentsTest {
 
     @Test
     void notesEndWhenAnotherScreenShowsADocument() {
-        Documents documents = segmented();
+        DocumentsPlay documents = segmented();
         documents.loaded(document(0));
 
         // left segment _0, then each way another screen shows a document, or b starts a filter.
@@ -1469,12 +1469,12 @@ class DocumentsTest {
 
     @Test
     void aReopenKeepsThePinIfTheSegmentIsStillThere() {
-        Documents documents = segmented();
+        DocumentsPlay documents = segmented();
         documents.loaded(document(2));
         documents.handleKey(key('P'));
 
         // _0 of a is merged away: _1 stays, now from document 1.
-        Documents kept = documents.reopened(
+        DocumentsPlay kept = documents.reopened(
                 List.of(schema("id", 0)),
                 4,
                 List.of(
@@ -1485,7 +1485,7 @@ class DocumentsTest {
         kept.loaded(document(0));
         assertThat(render(kept, 100, 20)).contains("segment _1 ", "_1 #0 of 0–0");
 
-        Documents dropped = documents.reopened(
+        DocumentsPlay dropped = documents.reopened(
                 List.of(schema("id", 0)), 2, List.of(new DocumentsModel.SegmentStart(0, "_3", 0, 2, 2)));
         assertThat(render(dropped, 100, 20)).contains("segment _1 is gone");
         assertThat(dropped.handleKey(key(KeyCode.LEFT))).isEqualTo(load(0));
@@ -1516,7 +1516,7 @@ class DocumentsTest {
 
     @Test
     void rebuildsOneIndexedFieldAtATime() {
-        Documents documents = new Documents(
+        DocumentsPlay documents = new DocumentsPlay(
                 List.of(
                         schema("id", 0),
                         schema("body", 1),
@@ -1569,7 +1569,7 @@ class DocumentsTest {
                 Optional.empty(),
                 Optional.empty());
         PointFormats formats = new PointFormats();
-        Documents documents = new Documents(List.of(schema("id", 0), price), 5).withPointFormats(formats);
+        DocumentsPlay documents = new DocumentsPlay(List.of(schema("id", 0), price), 5).withPointFormats(formats);
         documents.loaded(new GetDocumentResult(
                 0,
                 false,
@@ -1606,7 +1606,7 @@ class DocumentsTest {
 
     @Test
     void aRebuildStoppedBeforeItsJobStartedIsNotWanted() {
-        Documents documents = documents();
+        DocumentsPlay documents = documents();
         documents.loaded(document(0));
         documents.handleKey(key('I'));
         assertThat(documents.rebuilding()).isTrue();

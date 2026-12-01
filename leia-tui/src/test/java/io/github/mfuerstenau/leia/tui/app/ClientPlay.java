@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.tui.app;
 
+import io.github.mfuerstenau.leia.client.documents.DocumentsSession;
 import io.github.mfuerstenau.leia.client.overview.OverviewSession;
 import io.github.mfuerstenau.leia.client.session.ManualScheduler;
 import io.github.mfuerstenau.leia.client.session.ScriptedBackend;
@@ -8,12 +9,18 @@ import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.NotificationSink;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.RpcNotification;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsView;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionChanged;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsView;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
+import io.github.mfuerstenau.leia.protocol.document.DocumentField;
+import io.github.mfuerstenau.leia.protocol.document.GetDocumentParams;
+import io.github.mfuerstenau.leia.protocol.document.GetDocumentResult;
 import io.github.mfuerstenau.leia.protocol.document.GetStoredFieldsScanResult;
 import io.github.mfuerstenau.leia.protocol.document.StoredFields;
+import io.github.mfuerstenau.leia.protocol.document.StoredType;
+import io.github.mfuerstenau.leia.protocol.document.StoredValue;
 import io.github.mfuerstenau.leia.protocol.index.Feature;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
 import io.github.mfuerstenau.leia.protocol.index.SkippedIndex;
@@ -22,6 +29,7 @@ import io.github.mfuerstenau.leia.protocol.job.JobParams;
 import io.github.mfuerstenau.leia.protocol.job.JobStarted;
 import io.github.mfuerstenau.leia.protocol.terms.FieldTerms;
 import io.github.mfuerstenau.leia.protocol.terms.GetFieldTermScanResult;
+import io.github.mfuerstenau.leia.protocol.terms.GetPositionsResult;
 import io.github.mfuerstenau.leia.protocol.terms.GetPostingsResult;
 import io.github.mfuerstenau.leia.protocol.terms.GetTermsParams;
 import io.github.mfuerstenau.leia.protocol.terms.GetTermsResult;
@@ -35,15 +43,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.OptionalLong;
 import java.util.Set;
+import java.util.function.IntFunction;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The client's part for the app's tests (ADR 0140): a real {@link OverviewSession} and {@link
- * TermsSession} over a scripted server, on the test's thread, which perform the app's actions of
+ * The client's part for the app's tests (ADR 0140): a real {@link OverviewSession}, {@link
+ * TermsSession} and {@link DocumentsSession} over a scripted server, on the test's thread, which perform the app's actions of
  * their screens as {@code Session} does, the queued ones first, and answer the app; the test plays the
  * server's jobs. The server answers {@code getTerms} with the terms {@link #terms} gave the field, from
- * the one asked for on, and {@code getPostings} with {@link #postings}.
+ * the one asked for on, {@code getPostings} with {@link #postings}, {@code getPositions} with none,
+ * and {@code getDocument} with {@link #document}, or what {@link #documents} gave, unless {@link
+ * #pendingDocuments} leaves it to the test.
  */
 final class ClientPlay {
 
@@ -54,6 +66,7 @@ final class ClientPlay {
     private final Deque<SessionChanged> changes = new ArrayDeque<>();
     private @Nullable OverviewSession session;
     private @Nullable TermsSession termsSession;
+    private @Nullable DocumentsSession documentsSession;
     private long nextSession = 1;
     private long nextJob = 1;
 
@@ -69,6 +82,61 @@ final class ClientPlay {
         server.answer(Methods.CANCEL_JOB, _ -> new CancelJobResult(true));
         server.answer(Methods.GET_TERMS, this::termsPage);
         server.answer(Methods.GET_POSTINGS, _ -> postings);
+        server.answer(Methods.GET_POSITIONS, _ -> new GetPositionsResult(List.of()));
+        documents(ClientPlay::document);
+    }
+
+    /** Document {@code docId}, as {@code getDocument} answers unless told otherwise: {@code doc-<docId>} stored in {@code id}. */
+    static GetDocumentResult document(int docId) {
+        return new GetDocumentResult(
+                docId,
+                false,
+                List.of(new DocumentField(
+                        "id",
+                        OptionalLong.empty(),
+                        List.of(new StoredValue(StoredType.STRING, "doc-" + docId, false)),
+                        Optional.empty(),
+                        false,
+                        Optional.empty())));
+    }
+
+    /** {@code getDocument} answers nothing from now on: the test completes each call. */
+    ClientPlay pendingDocuments() {
+        server.unanswered(Methods.GET_DOCUMENT);
+        return this;
+    }
+
+    /** The documents fetched so far, in order. */
+    List<Integer> fetched() {
+        return server.calls(Methods.GET_DOCUMENT).stream()
+                .map(call -> ((GetDocumentParams) call.params()).docId())
+                .toList();
+    }
+
+    /** The document fetched last. */
+    int lastFetched() {
+        return fetched().getLast();
+    }
+
+    /** The job that the last call of {@code start} starts, and its first poll is sent. */
+    long jobStarted(io.github.mfuerstenau.leia.protocol.RpcMethod<?, JobStarted> start) {
+        long job = nextJob++;
+        pending(start).complete(new JobStarted(job));
+        scheduler.advance(10);
+        deliver();
+        return job;
+    }
+
+    /** The call of {@code method} under way, the poll of a job among them, answers {@code result}. */
+    Optional<Action> answered(io.github.mfuerstenau.leia.protocol.RpcMethod<?, ?> method, Object result) {
+        pending(method).complete(result);
+        return deliver();
+    }
+
+    /** What {@code getDocument} answers from now on, for each document. */
+    ClientPlay documents(IntFunction<GetDocumentResult> documents) {
+        server.answer(Methods.GET_DOCUMENT, (GetDocumentParams params) -> documents.apply(params.docId()));
+        return this;
     }
 
     /** {@code field}'s terms, which {@code getTerms} answers from now on. */
@@ -101,6 +169,14 @@ final class ClientPlay {
         return termsSession;
     }
 
+    /** The documents screen's session, once an index is open. */
+    DocumentsSession documentsSession() {
+        if (documentsSession == null) {
+            throw new IllegalStateException("No index is open");
+        }
+        return documentsSession;
+    }
+
     /** The overview's session, once an index is open. */
     OverviewSession session() {
         if (session == null) {
@@ -123,6 +199,9 @@ final class ClientPlay {
         if (termsSession != null) {
             termsSession.ended();
         }
+        if (documentsSession != null) {
+            documentsSession.ended();
+        }
         NotificationSink sink = new NotificationSink() {
             @Override
             public <P> void notify(RpcNotification<P> notification, P params) {
@@ -134,17 +213,21 @@ final class ClientPlay {
         session = started;
         termsSession = new TermsSession(
                 nextSession++, server, Runnable::run, sink, stats.fields(), features, Terms.WINDOW, null);
+        documentsSession = new DocumentsSession(nextSession++, server, Runnable::run, scheduler, sink, stats, features);
         OverviewView view = started.view();
         TermsView terms = termsSession.start();
+        DocumentsView documents = documentsSession.start(null);
         Optional<Action> next = app.opened(view, features, luceneRuntime, null);
         app.termsStarted(terms);
-        return perform(next);
+        Optional<Action> shown = app.documentsStarted(documents);
+        return perform(shown.isPresent() ? shown : next);
     }
 
     /** Reopens the index with these statistics, as {@code Session} does after a reopen that changed it. */
     Optional<Action> reopen(GetIndexStatsResult stats, Set<Feature> features) {
         session().reopened(stats);
         termsSession().reopened(stats);
+        documentsSession().reopened(stats, features);
         changes.removeIf(change -> change.session() == session().id());
         return perform(app.reopened(session().view(), features));
     }
@@ -194,6 +277,10 @@ final class ClientPlay {
         Optional<Optional<Action>> terms = answerTerms(action);
         if (terms.isPresent()) {
             return terms;
+        }
+        Optional<Optional<Action>> documents = answerDocuments(action);
+        if (documents.isPresent()) {
+            return documents;
         }
         if (!(action instanceof Action.FetchOverview
                 || action instanceof Action.SelectOverviewField
@@ -253,6 +340,55 @@ final class ClientPlay {
             return view == null ? Optional.empty() : Optional.of(app.termsAnswered(view));
         } catch (RpcException e) {
             return Optional.of(app.termsFailed(e.getMessage()));
+        }
+    }
+
+    /** The app's answer of an action of the documents screen's session; empty if it isn't one. */
+    private Optional<Optional<Action>> answerDocuments(Action action) {
+        DocumentsSession documents = documentsSession;
+        if (documents == null) {
+            return Optional.empty();
+        }
+        try {
+            DocumentsView view = switch (action) {
+                case Action.FetchDocuments _ -> documents.view();
+                case Action.ShowDocument show -> documents.show(show.docId());
+                case Action.StepDocument step -> documents.step(step.forward());
+                case Action.StepDocumentsSegment step -> documents.stepSegment(step.forward());
+                case Action.PinDocumentsSegment pin -> documents.pin(pin.pinned());
+                case Action.ShowDocumentsSegment show -> documents.showSegment(show.index(), show.segment());
+                case Action.SelectDocumentsRow select -> documents.selectRow(select.row());
+                case Action.SeekDocumentsField seek -> documents.seek(seek.text());
+                case Action.ArrangeDocuments arrange ->
+                    documents.arrange(arrange.sort(), arrange.descending(), arrange.hideEmpty(), arrange.numbers());
+                case Action.OpenDocumentsRow _ -> documents.openRow();
+                case Action.RebuildDocumentsField _ -> documents.rebuild();
+                case Action.CancelDocuments _ -> documents.cancel();
+                case Action.FilterDocuments filter ->
+                    documents.filter(filter.label(), filter.params(), filter.startDoc());
+                case Action.ClearDocumentsFilter _ -> documents.clearFilter();
+                case Action.ShowDocumentsHit show -> documents.showHit(show.hit());
+                case Action.ShowDocumentsPoint show -> documents.showPoint(show.field(), show.docId());
+                case Action.ShowDocumentsSearchHit show -> documents.showSearchHit(show.docId(), show.matches());
+                case Action.ViewDocumentsMatches matches ->
+                    documents.viewMatches(
+                            matches.docId(),
+                            matches.matches(),
+                            matches.field(),
+                            matches.index(),
+                            matches.spans(),
+                            matches.matchCount());
+                case Action.MarkDocuments mark -> documents.mark(mark.mark());
+                case Action.RestoreDocuments restore -> documents.restore(restore.mark());
+                default -> null;
+            };
+            if (view == null) {
+                return Optional.empty();
+            }
+            return Optional.of(
+                    action instanceof Action.FetchDocuments ? app.documentsFetched(view) : app.documentsAnswered(view));
+        } catch (RpcException e) {
+            return Optional.of(app.documentsFailed(e.getMessage()));
         }
     }
 

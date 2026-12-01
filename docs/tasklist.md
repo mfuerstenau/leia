@@ -81,7 +81,7 @@ Goal: the modules are layered and checked by the build, and the frontends talk t
   - [x] The design, ADR 0140; the notifications (`AppNotifications`, `NotificationSink`, `x-leia-notifications` in the schema), `SESSION_NOT_FOUND`, `closeSession`
   - [x] The overview: `OverviewSession`, `OverviewView` and its nine methods, the TUI's overview on them (`Tui.run` builds an `AppBackend`)
   - [x] Terms: `TermsSession`, `TermsView` and its thirteen methods, each long list a window around its selection and the marks by the frontend's ids (ADR 0141), the TUI's terms screen on them
-  - [ ] Documents (`DocumentsModel`: the document, its rows, the filter, the rebuilds)
+  - [x] Documents: `DocumentsSession`, `DocumentsView` and its twenty-one methods, the rows and the selected row's details whole, the jobs (rebuild, filter, matches) polled by the session, the jumps in the view, the TUI's documents screen on them (ADR 0142)
   - [ ] Search (`SearchModel`: the searches and their pages, explain, highlight, the regex scan, the recall check)
   - [ ] Analysis (`AnalysisModel`, with the auto stop words)
   - [ ] Commits and check (`CommitsModel`, `CheckModel`)

@@ -28,6 +28,17 @@ public enum NumberFormat {
         };
     }
 
+    /** The format of {@code number}'s encoding on the wire. */
+    public static NumberFormat of(DocValuesNumber number) {
+        return switch (number) {
+            case LONG -> LONG;
+            case DOUBLE -> DOUBLE;
+            case SORTABLE_DOUBLE -> SORTABLE_DOUBLE;
+            case FLOAT -> FLOAT;
+            case SORTABLE_FLOAT -> SORTABLE_FLOAT;
+        };
+    }
+
     /** The same encoding on the wire, for a doc values query. */
     public DocValuesNumber docValuesNumber() {
         return switch (this) {

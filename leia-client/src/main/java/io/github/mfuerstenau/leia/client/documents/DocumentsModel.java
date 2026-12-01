@@ -1149,6 +1149,13 @@ public final class DocumentsModel {
         }
     }
 
+    /** Pins the current document's segment, if it is in one, or unpins the pinned one. */
+    public void setPinned(boolean pin) {
+        if (pin != (pinned != null)) {
+            togglePin();
+        }
+    }
+
     /**
      * The first document of the previous or next segment from the current document's, or with a
      * filter, its first match. The pin moves along.
@@ -1430,6 +1437,22 @@ public final class DocumentsModel {
         updateRows(selectedField().map(DocumentField::name).orElse(null));
     }
 
+    /**
+     * Sorts the rows by {@code sort}, the other way if {@code descending}, leaves out the empty
+     * fields if {@code hideEmpty}, and reads the numbers of doc values in {@code numbers}; the
+     * selection stays on its field if it is still shown.
+     */
+    public void arrange(SortKey sort, boolean descending, boolean hideEmpty, NumberFormat numbers) {
+        this.numbers = numbers;
+        if (sort == this.sort && descending == this.descending && hideEmpty == this.hideEmpty) {
+            return;
+        }
+        this.sort = sort;
+        this.descending = descending;
+        this.hideEmpty = hideEmpty;
+        updateRows(selectedField().map(DocumentField::name).orElse(null));
+    }
+
     /** Fills the rows from the document, and selects the field {@code selected} if it is among them. */
     private void updateRows(@Nullable String selected) {
         rows.clear();
@@ -1582,12 +1605,36 @@ public final class DocumentsModel {
                         .map(value -> new Request.Analyze(docId, field.name(), value.value())));
     }
 
+    /** Where the selected field goes on the terms screen, or why it goes nowhere. */
+    public sealed interface Browse {
+        /** It goes there. */
+        record Target(Request request) implements Browse {}
+
+        /** It goes nowhere, for this reason. */
+        record Note(String note) implements Browse {}
+    }
+
     /**
      * The selected field on the terms screen (ADR 0052), at the hit's term if the terms screen opened
      * the document from that field; its points if it has no terms; its graph node if it has a
      * vector; or a note if it has none of them.
      */
     public Optional<Request> browseTerms() {
+        return switch (browse().orElse(null)) {
+            case null -> Optional.empty();
+            case Browse.Target target -> Optional.of(target.request());
+            case Browse.Note noted -> {
+                note = noted.note();
+                yield Optional.empty();
+            }
+        };
+    }
+
+    /**
+     * Where {@link #browseTerms} goes, without saying anything: a {@link Request.BrowseTerms} or
+     * {@link Request.BrowseGraph}, or the note it says; empty without a selected field.
+     */
+    public Optional<Browse> browse() {
         Optional<DocumentField> selected = selectedField();
         if (selected.isEmpty()) {
             return Optional.empty();
@@ -1596,24 +1643,21 @@ public final class DocumentsModel {
         Optional<IndexField> field = Optional.ofNullable(schema.get(name));
         if (field.filter(f -> f.indexOptions() != IndexOptions.NONE).isPresent()) {
             BytesValue term = hit != null && hit.field().equals(name) ? hit.term() : null;
-            return Optional.of(new Request.BrowseTerms(name, term, false));
+            return Optional.of(new Browse.Target(new Request.BrowseTerms(name, term, false)));
         }
         if (field.filter(f -> f.pointDimensionCount() > 0).isPresent()) {
-            return Optional.of(new Request.BrowseTerms(name, null, true));
+            return Optional.of(new Browse.Target(new Request.BrowseTerms(name, null, true)));
         }
         if (field.filter(f -> f.vectorDimension() > 0).isPresent()) {
             if (!supports(Feature.KNN_GRAPH)) {
-                note = "HNSW graph not supported";
-                return Optional.empty();
+                return Optional.of(new Browse.Note("HNSW graph not supported"));
             }
             if (selected.get().vector().isEmpty()) {
-                note = "no vector in " + ControlChars.escape(name);
-                return Optional.empty();
+                return Optional.of(new Browse.Note("no vector in " + ControlChars.escape(name)));
             }
-            return Optional.of(new Request.BrowseGraph(name, docId));
+            return Optional.of(new Browse.Target(new Request.BrowseGraph(name, docId)));
         }
-        note = ControlChars.escape(name) + " has no terms";
-        return Optional.empty();
+        return Optional.of(new Browse.Note(ControlChars.escape(name) + " has no terms"));
     }
 
     /** The current document's segment in its commit on the commits screen (ADR 0052). */
