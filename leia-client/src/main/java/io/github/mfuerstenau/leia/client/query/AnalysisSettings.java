@@ -5,9 +5,12 @@ import io.github.mfuerstenau.leia.protocol.analysis.Analyzer;
 import io.github.mfuerstenau.leia.protocol.analysis.AutoStopWords;
 import io.github.mfuerstenau.leia.protocol.analysis.FieldAnalyzer;
 import io.github.mfuerstenau.leia.protocol.analysis.FieldStopWords;
+import io.github.mfuerstenau.leia.protocol.analysis.StartAutoStopWordsParams;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalDouble;
+import java.util.OptionalInt;
 import java.util.TreeMap;
 import org.jspecify.annotations.Nullable;
 
@@ -158,6 +161,19 @@ public record AnalysisSettings(
                 .map(entry -> ControlChars.escape(entry.getKey()) + ": "
                         + entry.getValue().text())
                 .toList();
+    }
+
+    /**
+     * The search for auto stop words of {@code fields}, none for every indexed field (ADR 0039): for
+     * the terms in more than {@code percent} percent of their documents if {@code byShare}, else in more
+     * than {@code docFreq} documents.
+     */
+    public static StartAutoStopWordsParams autoStopWords(
+            List<String> fields, boolean byShare, int percent, int docFreq) {
+        return byShare
+                ? new StartAutoStopWordsParams(
+                        List.copyOf(fields), OptionalInt.empty(), OptionalDouble.of(percent / 100.0))
+                : new StartAutoStopWordsParams(List.copyOf(fields), OptionalInt.of(docFreq), OptionalDouble.empty());
     }
 
     public static String count(int count, String noun) {

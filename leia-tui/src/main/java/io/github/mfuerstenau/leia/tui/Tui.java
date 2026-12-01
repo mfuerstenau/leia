@@ -161,7 +161,11 @@ public final class Tui {
                 firstFrame[0] = Instant.now();
                 if (exitAfterFirstFrame) {
                     runner.quit();
-                } else if (indexPath != null) {
+                    return;
+                }
+                // The analysis screen needs no index, and its session outlives each (ADR 0144).
+                runner.dispatch(new Session.Reply(started -> Optional.of(started.startAnalysis())));
+                if (indexPath != null) {
                     runner.dispatch(Session.perform(new Action.Open(indexPath, app.directory(), start.mode())));
                 }
             });

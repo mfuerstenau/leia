@@ -21,9 +21,16 @@ import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.NotificationSink;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.RpcNotification;
-import io.github.mfuerstenau.leia.protocol.analysis.GetAnalysisComponentsParams;
 import io.github.mfuerstenau.leia.protocol.app.AppMethods;
 import io.github.mfuerstenau.leia.protocol.app.AppNotifications;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisAnalyzerParams;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisFieldParams;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisRowParams;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisStopWordsParams;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisSubmitParams;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisValueParams;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisView;
+import io.github.mfuerstenau.leia.protocol.app.analysis.StartAnalysisScreenParams;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsArrangeParams;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsDocParams;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsFilterParams;
@@ -45,7 +52,6 @@ import io.github.mfuerstenau.leia.protocol.app.overview.OverviewSortParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewTopNParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
 import io.github.mfuerstenau.leia.protocol.app.overview.StartOverviewParams;
-import io.github.mfuerstenau.leia.protocol.app.search.SearchAnalyzerParams;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchDocParams;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchDocValuesParams;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchFieldParams;
@@ -99,6 +105,7 @@ import io.github.mfuerstenau.leia.protocol.job.JobStarted;
 import io.github.mfuerstenau.leia.protocol.version.VersionParams;
 import io.github.mfuerstenau.leia.protocol.version.VersionResult;
 import io.github.mfuerstenau.leia.tui.Osc52;
+import io.github.mfuerstenau.leia.tui.analysis.Analysis;
 import io.github.mfuerstenau.leia.tui.search.Search;
 import io.github.mfuerstenau.leia.tui.terms.Terms;
 import java.io.IOException;
@@ -433,13 +440,32 @@ public final class Session {
                         runner,
                         result -> changing(app -> app.commitLoaded(load.index(), load.generation(), result)),
                         message -> changing(app -> app.commitFailed(load.index(), load.generation(), message)));
-            case Action.LoadAnalysisComponents _ -> loadAnalysisComponents(runner);
-            case Action.Analyze analyze ->
-                complete(
-                        backend.call(Methods.ANALYZE, analyze.params()),
-                        runner,
-                        result -> app -> app.analyzed(analyze.params().text(), result),
-                        message -> app -> app.analyzeFailed(message));
+            case Action.StartAnalysis _ ->
+                backend.call(AppMethods.START_ANALYSIS_SCREEN, new StartAnalysisScreenParams(Analysis.WINDOW))
+                        .whenComplete((view, error) -> {
+                            if (error == null) {
+                                reply(runner, app -> app.analysisStarted(view));
+                                return;
+                            }
+                            RpcException rpc = rpcException(error, runner);
+                            if (rpc != null) {
+                                String message = Errors.describe(rpc);
+                                reply(runner, app -> {
+                                    app.analysisStartFailed(message);
+                                    return Optional.empty();
+                                });
+                            }
+                        });
+            case Action.FetchAnalysis fetch ->
+                backend.call(AppMethods.GET_ANALYSIS_SCREEN, new SessionParams(fetch.session()))
+                        .whenComplete((view, error) -> {
+                            if (error == null) {
+                                reply(runner, app -> app.analysisFetched(view));
+                            } else if (rpcException(error, runner) != null) {
+                                reply(runner, changing(App::analysisFetchFailed));
+                            }
+                        });
+            case Action.AnalysisOp op -> analysisCall(analysisOp(op.session(), op.op()), runner);
             case Action.FetchDocuments fetch ->
                 backend.call(AppMethods.GET_DOCUMENTS_SCREEN, new SessionParams(fetch.session()))
                         .whenComplete((view, error) -> {
@@ -591,13 +617,6 @@ public final class Session {
                         app -> jobId -> app.checkStarted(start.checkId(), jobId),
                         app -> message -> app.checkFailed(start.checkId(), message));
             case Action.CancelCheck cancel -> cancelJobs(List.of(cancel.jobId()), runner);
-            case Action.StartAutoStopWords start ->
-                startJob(
-                        backend.call(Methods.START_AUTO_STOP_WORDS, start.params()),
-                        runner,
-                        app -> jobId -> app.autoStopWordsStarted(start.id(), jobId),
-                        app -> message -> app.autoStopWordsFailed(start.id(), message));
-            case Action.CancelAutoStopWords cancel -> cancelJobs(List.of(cancel.jobId()), runner);
             case Action.StartExportTerms start ->
                 startJob(
                         backend.call(Methods.START_EXPORT_TERMS, start.params()),
@@ -642,33 +661,6 @@ public final class Session {
         }
     }
 
-    /** Loads the analysis components; an index whose runtime has no analysis shows none. */
-    private void loadAnalysisComponents(TuiRunner runner) {
-        backend.call(Methods.GET_ANALYSIS_COMPONENTS, new GetAnalysisComponentsParams())
-                .whenComplete((result, error) -> {
-                    if (error == null) {
-                        reply(runner, app -> {
-                            app.componentsLoaded(result);
-                            return Optional.empty();
-                        });
-                        return;
-                    }
-                    RpcException rpc = rpcException(error, runner);
-                    if (rpc != null && rpc.code() == ErrorCode.NOT_SUPPORTED) {
-                        reply(runner, app -> {
-                            app.noAnalysis();
-                            return Optional.empty();
-                        });
-                    } else if (rpc != null) {
-                        String message = Errors.describe(rpc);
-                        reply(runner, app -> {
-                            app.componentsFailed(message);
-                            return Optional.empty();
-                        });
-                    }
-                });
-    }
-
     /** The version of the backend and its Java, which the TUI asks for before it starts. */
     public static VersionResult version(Backend backend) throws InterruptedException, ExecutionException {
         return backend.call(Methods.VERSION, new VersionParams()).get();
@@ -682,7 +674,10 @@ public final class Session {
     private void addJars(Action.AddJars add, TuiRunner runner) {
         backend.call(Methods.ADD_JARS, new AddJarsParams(add.paths())).whenComplete((result, error) -> {
             if (error == null) {
-                reply(runner, app -> app.jarsAdded(result));
+                reply(runner, app -> {
+                    app.jarsAdded(result);
+                    return Optional.empty();
+                });
                 // The jars may hold a runtime (ADR 0072).
                 loadRuntimes(runner);
                 return;
@@ -888,13 +883,6 @@ public final class Session {
                 continue;
             }
             switch (poll) {
-                case Poll.AutoStopWords finding ->
-                    fetch(
-                            poll,
-                            backend.call(Methods.GET_AUTO_STOP_WORDS, new JobParams(finding.jobId())),
-                            runner,
-                            result -> changing(app -> app.autoStopWordsProgress(finding.id(), result)),
-                            message -> changing(app -> app.autoStopWordsFailed(finding.id(), message)));
                 case Poll.Check checking ->
                     fetch(
                             poll,
@@ -1002,6 +990,59 @@ public final class Session {
         });
     }
 
+    /**
+     * The answer of an operation of the analysis screen's session (ADR 0144): its view, or why it
+     * failed.
+     */
+    private void analysisCall(CompletionStage<AnalysisView> call, TuiRunner runner) {
+        call.whenComplete((view, error) -> {
+            if (error == null) {
+                reply(runner, app -> app.analysisAnswered(view));
+                return;
+            }
+            RpcException rpc = rpcException(error, runner);
+            if (rpc != null) {
+                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : Errors.describe(rpc);
+                reply(runner, app -> app.analysisFailed(message));
+            }
+        });
+    }
+
+    /** The call of the analysis screen's session that {@code op} asks for (ADR 0144). */
+    private CompletionStage<AnalysisView> analysisOp(long session, Analysis.Op op) {
+        return switch (op) {
+            case Analysis.Op.Submit submit ->
+                backend.call(AppMethods.SUBMIT_ANALYSIS, new AnalysisSubmitParams(session, submit.text()));
+            case Analysis.Op.AnalyzeValue value ->
+                backend.call(
+                        AppMethods.ANALYZE_ANALYSIS_VALUE,
+                        new AnalysisValueParams(session, value.label(), value.value()));
+            case Analysis.Op.Repeat _ -> backend.call(AppMethods.REPEAT_ANALYSIS, new SessionParams(session));
+            case Analysis.Op.SetField field ->
+                backend.call(AppMethods.SET_ANALYSIS_FIELD, new AnalysisFieldParams(session, field.field()));
+            case Analysis.Op.TryAnalyzer tried ->
+                backend.call(AppMethods.TRY_ANALYSIS_ANALYZER, new AnalysisAnalyzerParams(session, tried.analyzer()));
+            case Analysis.Op.DropFieldAnalyzer _ ->
+                backend.call(AppMethods.DROP_ANALYSIS_FIELD_ANALYZER, new SessionParams(session));
+            case Analysis.Op.SelectStep step ->
+                backend.call(AppMethods.SELECT_ANALYSIS_STEP, new AnalysisRowParams(session, step.row()));
+            case Analysis.Op.SelectToken token ->
+                backend.call(AppMethods.SELECT_ANALYSIS_TOKEN, new AnalysisRowParams(session, token.row()));
+            case Analysis.Op.StartStopWords start ->
+                backend.call(
+                        AppMethods.START_ANALYSIS_STOP_WORDS,
+                        new AnalysisStopWordsParams(
+                                session,
+                                start.params().fields(),
+                                start.params().maxDocFreq(),
+                                start.params().maxPercentDocs()));
+            case Analysis.Op.StopStopWords _ ->
+                backend.call(AppMethods.STOP_ANALYSIS_STOP_WORDS, new SessionParams(session));
+            case Analysis.Op.ClearStopWords _ ->
+                backend.call(AppMethods.CLEAR_ANALYSIS_STOP_WORDS, new SessionParams(session));
+        };
+    }
+
     /** The call of the search screen's session that {@code op} asks for (ADR 0143). */
     // The dispatch over the sealed Op (ADR 0088)
     @SuppressWarnings("java:S1479")
@@ -1037,10 +1078,6 @@ public final class Session {
                 backend.call(AppMethods.SET_SEARCH_LIKE, new SearchLikeParams(session, like.like()));
             case Search.Op.SetHitFields fields ->
                 backend.call(AppMethods.SET_SEARCH_HIT_FIELDS, new SearchHitFieldsParams(session, fields.shown()));
-            case Search.Op.SetAnalyzer analyzer ->
-                backend.call(
-                        AppMethods.SET_SEARCH_ANALYZER,
-                        new SearchAnalyzerParams(session, analyzer.analyzer(), analyzer.text()));
             case Search.Op.SetStoredFields stored ->
                 backend.call(
                         AppMethods.SET_SEARCH_STORED_FIELDS, new SearchStoredFieldsParams(session, stored.stored()));

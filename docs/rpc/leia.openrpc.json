@@ -3831,44 +3831,6 @@
       "x-leia-side": "client"
     },
     {
-      "name": "setSearchAnalyzer",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "session",
-          "required": true,
-          "schema": {
-            "type": "integer",
-            "format": "int64"
-          }
-        },
-        {
-          "name": "analyzer",
-          "required": true,
-          "schema": {
-            "$ref": "#/components/schemas/Analyzer"
-          }
-        },
-        {
-          "name": "text",
-          "required": false,
-          "schema": {
-            "type": "string"
-          }
-        }
-      ],
-      "result": {
-        "name": "SearchView",
-        "schema": {
-          "$ref": "#/components/schemas/SearchView"
-        }
-      },
-      "x-leia-params": {
-        "$ref": "#/components/schemas/SearchAnalyzerParams"
-      },
-      "x-leia-side": "client"
-    },
-    {
       "name": "setSearchStoredFields",
       "paramStructure": "by-name",
       "params": [
@@ -4352,6 +4314,394 @@
       "x-leia-side": "client"
     },
     {
+      "name": "startAnalysisScreen",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "window",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "AnalysisView",
+        "schema": {
+          "$ref": "#/components/schemas/AnalysisView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/StartAnalysisScreenParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "getAnalysisScreen",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "AnalysisView",
+        "schema": {
+          "$ref": "#/components/schemas/AnalysisView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "submitAnalysis",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "text",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "AnalysisView",
+        "schema": {
+          "$ref": "#/components/schemas/AnalysisView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/AnalysisSubmitParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "analyzeAnalysisValue",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "label",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "value",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "AnalysisView",
+        "schema": {
+          "$ref": "#/components/schemas/AnalysisView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/AnalysisValueParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "repeatAnalysis",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "AnalysisView",
+        "schema": {
+          "$ref": "#/components/schemas/AnalysisView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "setAnalysisField",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "field",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "AnalysisView",
+        "schema": {
+          "$ref": "#/components/schemas/AnalysisView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/AnalysisFieldParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "tryAnalysisAnalyzer",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "analyzer",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/AnalysisAnalyzer"
+          }
+        }
+      ],
+      "result": {
+        "name": "AnalysisView",
+        "schema": {
+          "$ref": "#/components/schemas/AnalysisView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/AnalysisAnalyzerParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "dropAnalysisFieldAnalyzer",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "AnalysisView",
+        "schema": {
+          "$ref": "#/components/schemas/AnalysisView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "selectAnalysisStep",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "row",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "AnalysisView",
+        "schema": {
+          "$ref": "#/components/schemas/AnalysisView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/AnalysisRowParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "selectAnalysisToken",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "row",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "AnalysisView",
+        "schema": {
+          "$ref": "#/components/schemas/AnalysisView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/AnalysisRowParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "startAnalysisStopWords",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "fields",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "name": "maxDocFreq",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        {
+          "name": "maxPercentDocs",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/Float64"
+          }
+        }
+      ],
+      "result": {
+        "name": "AnalysisView",
+        "schema": {
+          "$ref": "#/components/schemas/AnalysisView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/AnalysisStopWordsParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "stopAnalysisStopWords",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "AnalysisView",
+        "schema": {
+          "$ref": "#/components/schemas/AnalysisView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "clearAnalysisStopWords",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "AnalysisView",
+        "schema": {
+          "$ref": "#/components/schemas/AnalysisView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
       "name": "closeSession",
       "paramStructure": "by-name",
       "params": [
@@ -4440,6 +4790,57 @@
         ],
         "additionalProperties": false
       },
+      "AnalysisAnalyzer": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/AnalysisAnalyzerKind"
+          },
+          "preset": {
+            "$ref": "#/components/schemas/PresetAnalyzer"
+          },
+          "custom": {
+            "$ref": "#/components/schemas/CustomAnalyzer"
+          },
+          "shingles": {
+            "$ref": "#/components/schemas/Shingles"
+          },
+          "limitTokenCount": {
+            "$ref": "#/components/schemas/LimitTokenCount"
+          }
+        },
+        "required": [
+          "kind",
+          "preset",
+          "custom"
+        ],
+        "additionalProperties": false
+      },
+      "AnalysisAnalyzerKind": {
+        "type": "string",
+        "enum": [
+          "STANDARD",
+          "PRESET",
+          "CUSTOM"
+        ]
+      },
+      "AnalysisAnalyzerParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "analyzer": {
+            "$ref": "#/components/schemas/AnalysisAnalyzer"
+          }
+        },
+        "required": [
+          "session",
+          "analyzer"
+        ],
+        "additionalProperties": false
+      },
       "AnalysisComponent": {
         "type": "object",
         "properties": {
@@ -4456,6 +4857,340 @@
         "required": [
           "name",
           "params"
+        ],
+        "additionalProperties": false
+      },
+      "AnalysisComponents": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/AnalysisComponentsState"
+          },
+          "components": {
+            "$ref": "#/components/schemas/GetAnalysisComponentsResult"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "additionalProperties": false
+      },
+      "AnalysisComponentsState": {
+        "type": "string",
+        "enum": [
+          "LOADING",
+          "LOADED",
+          "FAILED",
+          "NO_ANALYSIS"
+        ]
+      },
+      "AnalysisFieldParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "field": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session"
+        ],
+        "additionalProperties": false
+      },
+      "AnalysisRowParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "row": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "session",
+          "row"
+        ],
+        "additionalProperties": false
+      },
+      "AnalysisStep": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/AnalysisStepKind"
+          },
+          "name": {
+            "type": "string"
+          },
+          "tokens": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "tokens",
+          "truncated"
+        ],
+        "additionalProperties": false
+      },
+      "AnalysisStepKind": {
+        "type": "string",
+        "enum": [
+          "CHAR_FILTER",
+          "STAGE"
+        ]
+      },
+      "AnalysisStopWords": {
+        "type": "object",
+        "properties": {
+          "running": {
+            "type": "boolean"
+          },
+          "scanned": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "found": {
+            "$ref": "#/components/schemas/AutoStopWords"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "running",
+          "scanned"
+        ],
+        "additionalProperties": false
+      },
+      "AnalysisStopWordsParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "maxDocFreq": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxPercentDocs": {
+            "$ref": "#/components/schemas/Float64"
+          }
+        },
+        "required": [
+          "session",
+          "fields"
+        ],
+        "additionalProperties": false
+      },
+      "AnalysisSubmitParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "AnalysisTokens": {
+        "type": "object",
+        "properties": {
+          "list": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "selected": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "tokens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Token"
+            }
+          }
+        },
+        "required": [
+          "list",
+          "offset",
+          "size",
+          "selected",
+          "tokens"
+        ],
+        "additionalProperties": false
+      },
+      "AnalysisTried": {
+        "type": "object",
+        "properties": {
+          "serial": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "serial"
+        ],
+        "additionalProperties": false
+      },
+      "AnalysisValueParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session",
+          "label",
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "AnalysisView": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "field": {
+            "type": "string"
+          },
+          "analyzer": {
+            "$ref": "#/components/schemas/AnalysisAnalyzer"
+          },
+          "analyzerText": {
+            "type": "string"
+          },
+          "own": {
+            "type": "boolean"
+          },
+          "fieldStopWords": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "othersOwn": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "stopWordsText": {
+            "type": "string"
+          },
+          "components": {
+            "$ref": "#/components/schemas/AnalysisComponents"
+          },
+          "stopWordsUnsupported": {
+            "type": "string"
+          },
+          "line": {
+            "type": "string"
+          },
+          "origin": {
+            "type": "string"
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "analyzedText": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalysisStep"
+            }
+          },
+          "step": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "charFilterText": {
+            "type": "string"
+          },
+          "tokens": {
+            "$ref": "#/components/schemas/AnalysisTokens"
+          },
+          "tried": {
+            "$ref": "#/components/schemas/AnalysisTried"
+          },
+          "stopWords": {
+            "$ref": "#/components/schemas/AnalysisStopWords"
+          }
+        },
+        "required": [
+          "session",
+          "version",
+          "fields",
+          "analyzer",
+          "analyzerText",
+          "own",
+          "fieldStopWords",
+          "othersOwn",
+          "stopWordsText",
+          "components",
+          "line",
+          "running",
+          "steps",
+          "stopWords"
         ],
         "additionalProperties": false
       },
@@ -10133,26 +10868,6 @@
         ],
         "additionalProperties": false
       },
-      "SearchAnalyzerParams": {
-        "type": "object",
-        "properties": {
-          "session": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "analyzer": {
-            "$ref": "#/components/schemas/Analyzer"
-          },
-          "text": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "session",
-          "analyzer"
-        ],
-        "additionalProperties": false
-      },
       "SearchDocParams": {
         "type": "object",
         "properties": {
@@ -11757,6 +12472,16 @@
           "points",
           "analyzer"
         ],
+        "additionalProperties": false
+      },
+      "StartAnalysisScreenParams": {
+        "type": "object",
+        "properties": {
+          "window": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
         "additionalProperties": false
       },
       "StartAutoStopWordsParams": {

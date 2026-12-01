@@ -12,6 +12,8 @@ import io.github.mfuerstenau.leia.protocol.app.AppMethods;
 import io.github.mfuerstenau.leia.protocol.app.history.GetHistoryResult;
 import io.github.mfuerstenau.leia.protocol.index.OpenIndexResult;
 import io.github.mfuerstenau.leia.protocol.index.ReopenIndexResult;
+import io.github.mfuerstenau.leia.protocol.jars.AddJarsResult;
+import io.github.mfuerstenau.leia.protocol.jars.LoadRuntimesResult;
 import io.github.mfuerstenau.leia.protocol.job.CancelJobResult;
 import io.github.mfuerstenau.leia.protocol.job.JobParams;
 import java.time.Duration;
@@ -100,6 +102,7 @@ public final class AppBackend implements Backend, AutoCloseable {
         all.addAll(new TermsHandler(sessions, opened).handlers());
         all.addAll(new DocumentsHandler(sessions, opened).handlers());
         all.addAll(new SearchHandler(sessions, opened).handlers());
+        all.addAll(new AnalysisHandler(sessions).handlers());
         this.handlers = all.stream().collect(Collectors.toUnmodifiableMap(AppHandler::method, Function.identity()));
         List<String> taken = all.stream()
                 .map(AppHandler::method)
@@ -180,6 +183,7 @@ public final class AppBackend implements Backend, AutoCloseable {
      * and {@code reopenIndex} put it there, {@code closeIndex} takes it away. A failure changes
      * nothing, as on the server. Then the screen sessions are brought up to it, on the client's
      * thread (ADR 0140): a method of a session after the reply finds the index as it says anyway.
+     * After jars or runtimes were loaded, the analysis screens fetch their components again.
      */
     private <R> CompletableFuture<R> tracked(RpcMethod<?, R> method, CompletableFuture<R> call) {
         if (method.equals(Methods.OPEN_INDEX)) {
@@ -200,6 +204,23 @@ public final class AppBackend implements Backend, AutoCloseable {
             return call.thenApply(result -> {
                 opened.closed();
                 thread.execute(sessions::syncAll);
+                return result;
+            });
+        }
+        // Jars and runtimes may bring components of analyzers (ADR 0144 §8).
+        if (method.equals(Methods.ADD_JARS)) {
+            return call.thenApply(result -> {
+                if (!((AddJarsResult) result).jars().isEmpty()) {
+                    thread.execute(sessions::extensionsChanged);
+                }
+                return result;
+            });
+        }
+        if (method.equals(Methods.LOAD_RUNTIMES)) {
+            return call.thenApply(result -> {
+                if (!((LoadRuntimesResult) result).loaded().isEmpty()) {
+                    thread.execute(sessions::extensionsChanged);
+                }
                 return result;
             });
         }

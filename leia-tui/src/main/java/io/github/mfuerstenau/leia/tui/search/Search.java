@@ -28,7 +28,6 @@ import io.github.mfuerstenau.leia.client.query.LikeSettings;
 import io.github.mfuerstenau.leia.client.query.ParserSettings;
 import io.github.mfuerstenau.leia.client.query.ScoringSettings;
 import io.github.mfuerstenau.leia.client.values.IndexFormat;
-import io.github.mfuerstenau.leia.protocol.analysis.Analyzer;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsMatchQuery;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchExplain;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchHandOff;
@@ -161,8 +160,6 @@ public final class Search {
         record SetLike(SearchLike like) implements Op {}
 
         record SetHitFields(List<String> shown) implements Op {}
-
-        record SetAnalyzer(Analyzer analyzer, @Nullable String text) implements Op {}
 
         record SetStoredFields(List<String> stored) implements Op {}
 

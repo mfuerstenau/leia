@@ -78,10 +78,6 @@ final class SearchHandler {
                         AppMethods.SET_SEARCH_HIT_FIELDS,
                         params -> sessions.search(params.session()).setHitFields(params.shown())),
                 AppHandler.of(
-                        AppMethods.SET_SEARCH_ANALYZER,
-                        params -> sessions.search(params.session())
-                                .setAnalyzer(params.analyzer(), params.text().orElse(null))),
-                AppHandler.of(
                         AppMethods.SET_SEARCH_STORED_FIELDS,
                         params -> sessions.search(params.session()).setStoredFields(params.stored())),
                 AppHandler.of(

@@ -3,13 +3,28 @@ package io.github.mfuerstenau.leia.client.app;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.mfuerstenau.leia.client.history.History;
+import io.github.mfuerstenau.leia.client.query.AnalyzerSettings;
 import io.github.mfuerstenau.leia.client.session.ScriptedBackend;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.NotificationSink;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.RpcNotification;
+import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeResult;
+import io.github.mfuerstenau.leia.protocol.analysis.AutoStopWords;
+import io.github.mfuerstenau.leia.protocol.analysis.FieldStopWords;
+import io.github.mfuerstenau.leia.protocol.analysis.GetAnalysisComponentsResult;
+import io.github.mfuerstenau.leia.protocol.analysis.GetAutoStopWordsResult;
+import io.github.mfuerstenau.leia.protocol.analysis.Token;
+import io.github.mfuerstenau.leia.protocol.analysis.TokenStage;
 import io.github.mfuerstenau.leia.protocol.app.AppMethods;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisAnalyzer;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisAnalyzerParams;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisComponentsState;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisStopWordsParams;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisSubmitParams;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisView;
+import io.github.mfuerstenau.leia.protocol.app.analysis.StartAnalysisScreenParams;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsDocParams;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsView;
 import io.github.mfuerstenau.leia.protocol.app.documents.StartDocumentsParams;
@@ -53,6 +68,9 @@ import io.github.mfuerstenau.leia.protocol.index.ReopenIndexParams;
 import io.github.mfuerstenau.leia.protocol.index.ReopenIndexResult;
 import io.github.mfuerstenau.leia.protocol.index.SkippedIndex;
 import io.github.mfuerstenau.leia.protocol.index.TermStats;
+import io.github.mfuerstenau.leia.protocol.jars.AddJarsParams;
+import io.github.mfuerstenau.leia.protocol.jars.AddJarsResult;
+import io.github.mfuerstenau.leia.protocol.jars.JarComponents;
 import io.github.mfuerstenau.leia.protocol.job.CancelJobResult;
 import io.github.mfuerstenau.leia.protocol.job.JobParams;
 import io.github.mfuerstenau.leia.protocol.job.JobStarted;
@@ -65,6 +83,7 @@ import io.github.mfuerstenau.leia.protocol.terms.TermEntry;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.BlockingQueue;
@@ -606,5 +625,152 @@ class AppBackendSessionsTest {
         assertThat(nextChange().closed()).isTrue();
         assertThat(failure(app.call(AppMethods.GET_SEARCH_SCREEN, new SessionParams(session))))
                 .isEqualTo(ErrorCode.SESSION_NOT_FOUND);
+    }
+
+    // The analysis screen (ADR 0144).
+
+    private static final AnalyzeResult ANALYSIS = new AnalyzeResult(
+            List.of(),
+            List.of(new TokenStage(
+                    "standard", List.of(new Token("red", 0, 1, 1, 0, 3, "<ALPHANUM>", List.of())), false)));
+
+    private AnalysisView startAnalysis() throws Exception {
+        server.answer(
+                Methods.GET_ANALYSIS_COMPONENTS,
+                _ -> new GetAnalysisComponentsResult(List.of(), List.of(), List.of(), List.of()));
+        server.answer(Methods.ANALYZE, _ -> ANALYSIS);
+        return get(app.call(AppMethods.START_ANALYSIS_SCREEN, new StartAnalysisScreenParams()));
+    }
+
+    private AnalysisView analysis(long session) throws Exception {
+        settle();
+        return get(app.call(AppMethods.GET_ANALYSIS_SCREEN, new SessionParams(session)));
+    }
+
+    /** The analysis with {@code EnglishAnalyzer} as the default analyzer, as its form sends it. */
+    private static AnalysisAnalyzer english() {
+        AnalyzerSettings english = new AnalyzerSettings();
+        english.setKind(AnalyzerSettings.Kind.PRESET);
+        return english.toRecord();
+    }
+
+    @Test
+    void theAnalysisScreenNeedsNoIndexAndOutlivesIt() throws Exception {
+        assertThat(failure(app.call(AppMethods.START_ANALYSIS_SCREEN, new StartAnalysisScreenParams(0))))
+                .isEqualTo(ErrorCode.INVALID_PARAMS);
+        AnalysisView started = startAnalysis();
+        long session = started.session();
+        assertThat(started.fields()).isEmpty();
+        assertThat(started.stopWordsUnsupported()).hasValue("needs an index opened with a reader");
+        assertThat(analysis(session).components().state()).isEqualTo(AnalysisComponentsState.LOADED);
+        get(app.call(AppMethods.SUBMIT_ANALYSIS, new AnalysisSubmitParams(session, "red")));
+        assertThat(analysis(session).steps()).hasSize(1);
+
+        open(OpenMode.READER, Feature.all());
+        AnalysisView opened = analysis(session);
+        assertThat(opened.fields()).containsExactly("id", "body");
+        assertThat(opened.stopWordsUnsupported()).isEmpty();
+        assertThat(opened.line()).as("its text kept").isEqualTo("red");
+
+        open(OpenMode.DIRECTORY_ONLY, Set.of(Feature.COMMITS));
+        assertThat(analysis(session).fields()).isEmpty();
+        assertThat(analysis(session).stopWordsUnsupported()).hasValue("needs a reader");
+
+        get(app.call(Methods.CLOSE_INDEX, new CloseIndexParams()));
+        assertThat(analysis(session).stopWordsUnsupported()).hasValue("needs an index opened with a reader");
+        assertThat(changes).noneMatch(SessionChanged::closed);
+        assertThat(get(app.call(AppMethods.CLOSE_SESSION, new SessionParams(session)))
+                        .closed())
+                .isTrue();
+        assertThat(failure(app.call(AppMethods.GET_ANALYSIS_SCREEN, new SessionParams(session))))
+                .isEqualTo(ErrorCode.SESSION_NOT_FOUND);
+    }
+
+    @Test
+    void anIndexThatCantFindAutoStopWordsSaysSo() throws Exception {
+        open(OpenMode.READER, EnumSet.complementOf(EnumSet.of(Feature.AUTO_STOP_WORDS)));
+        long session = startAnalysis().session();
+
+        assertThat(analysis(session).stopWordsUnsupported()).hasValue("not for this index");
+        assertThat(failure(app.call(
+                        AppMethods.START_ANALYSIS_STOP_WORDS,
+                        new AnalysisStopWordsParams(session, List.of(), OptionalInt.of(3), OptionalDouble.empty()))))
+                .isEqualTo(ErrorCode.NOT_SUPPORTED);
+    }
+
+    @Test
+    void theAnalyzerTriedIsTheSearchScreens() throws Exception {
+        open(OpenMode.READER, Feature.all());
+        long search = get(app.call(AppMethods.START_SEARCH_SCREEN, new StartSearchScreenParams()))
+                .session();
+        long session = startAnalysis().session();
+        get(app.call(AppMethods.SUBMIT_ANALYSIS, new AnalysisSubmitParams(session, "red")));
+        settle();
+        changes.clear();
+
+        get(app.call(AppMethods.TRY_ANALYSIS_ANALYZER, new AnalysisAnalyzerParams(session, english())));
+
+        assertThat(analysis(session).analyzerText()).isEqualTo("EnglishAnalyzer");
+        assertThat(nextChange().session()).as("the search screen's").isIn(search, session);
+        SearchView searchView = get(app.call(AppMethods.GET_SEARCH_SCREEN, new SessionParams(search)));
+        assertThat(searchView.settings().analyzer()).hasValue("EnglishAnalyzer");
+        SearchView another = get(app.call(AppMethods.START_SEARCH_SCREEN, new StartSearchScreenParams()));
+        assertThat(another.settings().analyzer()).as("a new one starts with it").hasValue("EnglishAnalyzer");
+    }
+
+    @Test
+    void autoStopWordsGoWithAnotherIndexAndStayWithAReopen() throws Exception {
+        open(OpenMode.READER, Feature.all());
+        long session = startAnalysis().session();
+        get(app.call(AppMethods.SUBMIT_ANALYSIS, new AnalysisSubmitParams(session, "red")));
+        AutoStopWords found = new AutoStopWords(3, List.of(new FieldStopWords("body", List.of("red"))));
+        server.answer(Methods.START_AUTO_STOP_WORDS, _ -> new JobStarted(4));
+        server.answer(Methods.GET_AUTO_STOP_WORDS, _ -> new GetAutoStopWordsResult(9, Optional.of(found)));
+
+        get(app.call(
+                AppMethods.START_ANALYSIS_STOP_WORDS,
+                new AnalysisStopWordsParams(session, List.of("body"), OptionalInt.of(3), OptionalDouble.empty())));
+        AnalysisView done =
+                awaitAnalysis(session, view -> view.stopWords().found().isPresent());
+        assertThat(done.stopWordsText()).isEqualTo(" · 1 auto stop word in 1 field");
+
+        server.answer(Methods.REOPEN_INDEX, _ -> reopened(true));
+        get(app.call(Methods.REOPEN_INDEX, new ReopenIndexParams()));
+        assertThat(analysis(session).stopWordsText()).endsWith("(from before the reopen)");
+
+        open(OpenMode.READER, Feature.all());
+        assertThat(analysis(session).stopWords().found()).isEmpty();
+    }
+
+    private AnalysisView awaitAnalysis(long session, java.util.function.Predicate<AnalysisView> wanted)
+            throws Exception {
+        for (int i = 0; i < 200; i++) {
+            AnalysisView view = analysis(session);
+            if (wanted.test(view)) {
+                return view;
+            }
+            Thread.sleep(10);
+        }
+        throw new AssertionError("The analysis screen never got there: " + analysis(session));
+    }
+
+    @Test
+    void jarsAddedFetchTheComponentsAgain() throws Exception {
+        long session = startAnalysis().session();
+        analysis(session);
+        server.clear();
+        server.answer(
+                Methods.ADD_JARS,
+                _ -> new AddJarsResult(
+                        List.of("/x.jar"),
+                        List.of(),
+                        new JarComponents(
+                                List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(),
+                                List.of())));
+
+        get(app.call(Methods.ADD_JARS, new AddJarsParams(List.of("/x.jar"))));
+        settle();
+
+        assertThat(server.names()).containsExactly("addJars", "getAnalysisComponents");
     }
 }

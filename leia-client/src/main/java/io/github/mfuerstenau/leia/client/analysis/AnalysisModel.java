@@ -4,11 +4,11 @@ import io.github.mfuerstenau.leia.client.query.AnalysisSettings;
 import io.github.mfuerstenau.leia.client.query.AnalyzerSettings;
 import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeParams;
 import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeResult;
+import io.github.mfuerstenau.leia.protocol.analysis.AutoStopWords;
 import io.github.mfuerstenau.leia.protocol.analysis.GetAnalysisComponentsResult;
 import io.github.mfuerstenau.leia.protocol.analysis.GetAutoStopWordsResult;
 import io.github.mfuerstenau.leia.protocol.analysis.StartAutoStopWordsParams;
 import io.github.mfuerstenau.leia.protocol.analysis.Token;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -16,24 +16,25 @@ import java.util.OptionalLong;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The model of the analysis screen (ADR 0014, ADR 0136): the current analyzer, the text, and what the
- * analyzer makes of the text, step by step: the text after each char filter, and the tokens after
- * the tokenizer and each token filter. It works without an open index. With one, a field of it can
- * be picked (ADR 0039): the text is analyzed for that field, with its own analyzer if it has one;
- * and a search finds auto stop words of the index's fields, in a job. A frontend sends its {@link
- * Request}s, draws the state and turns its input into the operations here.
+ * The model of the analysis screen (ADR 0014, ADR 0136, ADR 0144): the text, the field it is analyzed
+ * for, and what the analyzer makes of the text, step by step: the text after each char filter, and
+ * the tokens after the tokenizer and each token filter. The analyzer is the client's {@link
+ * SharedAnalysis}, which this model edits. It works without an open index. With one, a field of it can
+ * be picked (ADR 0039): the text is analyzed for that field, with its own analyzer if it has one; and
+ * a search finds auto stop words of the index's fields, in a job. Its session sends its {@link
+ * Request}s and hands out its state as a view.
  *
  * <p>Its analyses are not jobs, and the backend answers them in order, so the reply to the last
  * analysis asked for comes last and is the one shown.
  *
- * <p>Not thread-safe: a frontend keeps it on its UI thread.
+ * <p>Not thread-safe: on the client's thread.
  */
 public final class AnalysisModel {
 
     /** Why auto stop words can't be found without an index. */
     public static final String NO_INDEX = "needs an index opened with a reader";
 
-    /** What the frontend has to fetch for the analysis screen. */
+    /** What the session has to fetch for the analysis screen. */
     public sealed interface Request {
 
         /** What custom analyzers can be built from, reported back with {@link #componentsLoaded} or {@link #componentsFailed}. */
@@ -55,7 +56,7 @@ public final class AnalysisModel {
     /** What an analysis showed, and the text that was analyzed. */
     public record Shown(String text, AnalyzeResult result) {}
 
-    /** Where the text came from, such as a stored value; shown while the text line holds it. */
+    /** Where the text came from, such as a stored value. */
     public record Origin(String text, String label) {}
 
     /** A step of the analysis: the text after a char filter, or the tokens after a stage. */
@@ -65,7 +66,10 @@ public final class AnalysisModel {
         record Stage(int index) implements Step {}
     }
 
-    private AnalysisSettings settings = new AnalysisSettings();
+    /** An analyzer tried for a field, null for the default one, while the backend tries it. */
+    private record Trying(@Nullable String field, AnalyzerSettings draft) {}
+
+    private final SharedAnalysis shared;
 
     /** The indexed fields of the open index; none without one, or without a reader. */
     private List<String> fields = List.of();
@@ -76,8 +80,8 @@ public final class AnalysisModel {
     /** The field the text is analyzed for; null for the default analyzer. */
     private @Nullable String field;
 
-    /** The search for auto stop words, while its popup is open; null otherwise. */
-    private @Nullable AutoStopWordsSearch stopWords;
+    /** The search for auto stop words. */
+    private final AutoStopWordsSearch stopWords = new AutoStopWordsSearch();
 
     /** The id of the last search for auto stop words. */
     private long stopWordsId;
@@ -91,13 +95,13 @@ public final class AnalysisModel {
     /** Whether no loaded runtime has analysis (ADR 0071): then there are no components to list. */
     private boolean noAnalysis;
 
-    /** The text line. */
+    /** The text, as last submitted. */
     private String line = "";
 
     private @Nullable Origin origin;
 
-    /** The analysis with an analyzer that is tried, while the backend tries it; null otherwise. */
-    private @Nullable AnalysisSettings trying;
+    /** The analyzer that is tried, while the backend tries it; null otherwise. */
+    private @Nullable Trying trying;
 
     /** The last analysis; null before the first one or after it failed. */
     private @Nullable Shown shown;
@@ -109,9 +113,24 @@ public final class AnalysisModel {
 
     private int token;
 
+    /** A model with an analysis of its own. */
+    public AnalysisModel() {
+        this(new SharedAnalysis());
+    }
+
+    /** A model that edits {@code shared}, the client's analysis. */
+    public AnalysisModel(SharedAnalysis shared) {
+        this.shared = shared;
+    }
+
     /** The current analysis. */
     public AnalysisSettings settings() {
-        return settings;
+        return shared.settings();
+    }
+
+    /** Whether {@code source}, which changed the client's analysis, is this model. */
+    public boolean isSource(@Nullable Object source) {
+        return source == this;
     }
 
     /** The indexed fields of the open index. */
@@ -119,22 +138,24 @@ public final class AnalysisModel {
         return fields;
     }
 
+    /** Why the open index can't find auto stop words; null if it can. */
+    public @Nullable String unsupported() {
+        return unsupported;
+    }
+
     /**
      * The open index changed (ADR 0039): its indexed fields, none without one or without a reader,
-     * and why it can't find auto stop words, null if it can (ADR 0044). Another index drops the auto
-     * stop words, a reopen keeps them; the backend stopped the job of a search. A field that is gone
-     * is no longer the shown one.
+     * and why it can't find auto stop words, null if it can (ADR 0044). The client's analysis kept or
+     * dropped the auto stop words already; the backend stopped the job of a search. A field that is
+     * gone is no longer the shown one.
      */
-    public void indexChanged(List<String> indexedFields, @Nullable String unsupported, boolean reopen) {
+    public void indexChanged(List<String> indexedFields, @Nullable String unsupported) {
         this.fields = List.copyOf(indexedFields);
         this.unsupported = unsupported;
-        settings = settings.forIndex(reopen);
         if (field != null && !fields.contains(field)) {
             field = null;
         }
-        if (stopWords != null) {
-            stopWords.indexChanged(settings.stopWords());
-        }
+        stopWords.indexChanged();
     }
 
     /** The field the text is analyzed for; empty for the default analyzer. */
@@ -144,56 +165,70 @@ public final class AnalysisModel {
 
     /** The analyzer of the shown field: its own, or the default one, which a field's first starts from. */
     public AnalyzerSettings analyzerForField() {
-        return settings.analyzer(field);
+        return settings().analyzer(field);
     }
 
-    /** Picks the next field of the index, or the one before, or the default analyzer; then analyzes again. */
-    public Optional<Request> cycleField(boolean forward) {
-        if (fields.isEmpty()) {
+    /**
+     * Analyzes the text for {@code name}, an indexed field, or with the default analyzer for null;
+     * then again, if there is an analysis to redo.
+     *
+     * @throws IllegalArgumentException for a field that isn't indexed
+     */
+    public Optional<Request> setField(@Nullable String name) {
+        if (name != null && !fields.contains(name)) {
+            throw new IllegalArgumentException("Field " + name + " isn't indexed");
+        }
+        if (Objects.equals(name, field)) {
             return Optional.empty();
         }
-        List<@Nullable String> choices = new ArrayList<>();
-        choices.add(null);
-        choices.addAll(fields);
-        field = AnalyzerSettings.cycled(field, forward, choices);
+        field = name;
         return again();
     }
 
     /** Whether the shown field has an analyzer of its own, which {@link #dropFieldAnalyzer} drops. */
     public boolean fieldHasOwn() {
-        return field != null && settings.hasOwn(field);
+        return field != null && settings().hasOwn(field);
+    }
+
+    /** How many fields other than the shown one have an analyzer of their own. */
+    public int othersOwn() {
+        return (int) settings().fields().keySet().stream()
+                .filter(name -> !name.equals(field))
+                .count();
     }
 
     /** Drops the shown field's own analyzer, which then has the default one; then analyzes again. */
     public Optional<Request> dropFieldAnalyzer() {
-        if (field == null || !settings.hasOwn(field)) {
+        if (field == null || !settings().hasOwn(field)) {
             return Optional.empty();
         }
-        settings = settings.withoutAnalyzer(field);
+        shared.set(settings().withoutAnalyzer(field), this);
         return again();
     }
 
-    /** Opens a search for auto stop words, which shows those found before. */
-    public AutoStopWordsSearch openStopWords() {
-        AutoStopWordsSearch search = new AutoStopWordsSearch(settings.stopWords());
-        stopWords = search;
-        return search;
+    /** Whether the search for auto stop words runs. */
+    public boolean stopWordsRunning() {
+        return stopWords.running();
     }
 
-    /** The search for auto stop words, while its popup is open; null otherwise. */
-    public @Nullable AutoStopWordsSearch stopWords() {
-        return stopWords;
+    /** How many terms the search for auto stop words has scanned. */
+    public long stopWordsScanned() {
+        return stopWords.scanned();
     }
 
-    /** Closes the search for auto stop words; then analyzes again, with the words it found. */
-    public Optional<Request> closeStopWords() {
-        stopWords = null;
-        return again();
+    /** Why the search for auto stop words failed, stopped or can't run; or null. */
+    public @Nullable String stopWordsMessage() {
+        return stopWords.message();
+    }
+
+    /** The auto stop words of the client's analysis; null for none. */
+    public @Nullable AutoStopWords foundStopWords() {
+        return settings().stopWords();
     }
 
     /** Starts the search for auto stop words with {@code params}, unless it runs or the index can't. */
     public Optional<Request> startStopWords(StartAutoStopWordsParams params) {
-        if (stopWords == null || !stopWords.start(unsupported)) {
+        if (!stopWords.start(unsupported)) {
             return Optional.empty();
         }
         stopWordsId++;
@@ -202,67 +237,70 @@ public final class AnalysisModel {
 
     /** Stops the search for auto stop words; returns the cancel of its job, once it has one. */
     public Optional<Request> stopStopWords() {
-        if (stopWords == null) {
-            return Optional.empty();
-        }
         OptionalLong job = stopWords.stop();
         return job.isPresent() ? Optional.of(new Request.CancelAutoStopWords(job.getAsLong())) : Optional.empty();
     }
 
-    /** Drops the auto stop words, unless a search for them runs. Returns whether it did. */
-    public boolean clearStopWords() {
-        if (stopWords == null || !stopWords.clear()) {
-            return false;
+    /** Drops the auto stop words, unless a search for them runs; then analyzes again. */
+    public Optional<Request> clearStopWords() {
+        if (stopWords.running() || settings().stopWords() == null) {
+            return Optional.empty();
         }
-        settings = settings.withStopWords(null);
-        return true;
+        shared.set(settings().withStopWords(null), this);
+        return again();
     }
 
     /** The search for auto stop words that runs, as its id and job; empty if there is none. */
     public Optional<long[]> autoStopWordsJob() {
-        return stopWords != null && stopWords.jobId().isPresent()
+        return stopWords.jobId().isPresent()
                 ? Optional.of(new long[] {stopWordsId, stopWords.jobId().getAsLong()})
                 : Optional.empty();
     }
 
     /** The job of search {@code id} has started; one that is no longer wanted is stopped. */
     public Optional<Request> autoStopWordsStarted(long id, long jobId) {
-        if (id != stopWordsId || stopWords == null || !stopWords.running()) {
+        if (id != stopWordsId || !stopWords.running()) {
             return Optional.of(new Request.CancelAutoStopWords(jobId));
         }
         stopWords.started(jobId);
         return Optional.empty();
     }
 
-    /** How far search {@code id} has got; the words it found become the current ones. */
-    public void autoStopWordsProgress(long id, GetAutoStopWordsResult result) {
-        if (id != stopWordsId || stopWords == null) {
-            return;
+    /**
+     * How far search {@code id} has got; the words it found become the client's, and the text is
+     * analyzed again with them.
+     */
+    public Optional<Request> autoStopWordsProgress(long id, GetAutoStopWordsResult result) {
+        if (id != stopWordsId || !stopWords.running()) {
+            return Optional.empty();
         }
-        stopWords.progress(result);
-        if (result.stopWords().isPresent()) {
-            settings = settings.withStopWords(result.stopWords().orElse(null));
+        Optional<AutoStopWords> found = stopWords.progress(result);
+        if (found.isEmpty()) {
+            return Optional.empty();
         }
+        shared.set(settings().withStopWords(found.get()), this);
+        return again();
     }
 
+    /** Search {@code id} failed; one that no longer runs keeps why it stopped. */
     public void autoStopWordsFailed(long id, String error) {
-        if (id == stopWordsId && stopWords != null) {
+        if (id == stopWordsId && stopWords.running()) {
             stopWords.failed(error);
         }
     }
 
-    /** The components, the first time the screen is shown. */
-    public Optional<Request> initialRequest() {
-        return hasComponents() ? Optional.empty() : Optional.of(new Request.Components());
+    /** The components, the first time; again if they were fetched, since new jars may bring more. */
+    public Request components() {
+        return new Request.Components();
     }
 
     /** Whether the components were fetched, or failed to be. */
     public boolean hasComponents() {
-        return components != null || componentsError != null || noAnalysis;
+        return loadedComponents() != null || componentsError != null || noAnalysis;
     }
 
     /** The components, once fetched; null before. */
-    public @Nullable GetAnalysisComponentsResult components() {
+    public @Nullable GetAnalysisComponentsResult loadedComponents() {
         return components;
     }
 
@@ -296,15 +334,16 @@ public final class AnalysisModel {
     }
 
     /**
-     * Takes the analysis of {@code text}. An analyzer that was tried becomes the current one.
+     * Takes the analysis of {@code text}. An analyzer that was tried becomes the client's for its
+     * field.
      *
-     * @return whether it was one tried, whose form is done then
+     * @return whether it was one tried
      */
     public boolean analyzed(String text, AnalyzeResult result) {
-        boolean tried = trying != null;
-        if (trying != null) {
-            settings = trying;
-            trying = null;
+        Trying tried = trying;
+        trying = null;
+        if (tried != null) {
+            shared.set(settings().withAnalyzer(tried.field(), tried.draft()), this);
         }
         int steps = result.charFilters().size() + result.stages().size();
         // The last stage is what the analyzer makes of the text; a new analysis starts there.
@@ -312,25 +351,23 @@ public final class AnalysisModel {
         token = 0;
         shown = new Shown(text, result);
         error = null;
-        return tried;
+        return tried != null;
     }
 
     /**
-     * Shows why the analysis failed: in the form of an analyzer that was tried, if it is still open,
-     * which then stays open to fix it; otherwise as {@link #error}.
+     * The analysis failed. If it tried an analyzer, which is not taken, the analysis shown stays, since
+     * the form says why (ADR 0144 §4); otherwise {@link #error} says why.
      *
-     * @param formOpen whether the form of the analyzer tried is open
-     * @return whether the form shows it
+     * @return whether it was one tried
      */
-    public boolean analyzeFailed(String error, boolean formOpen) {
+    public boolean analyzeFailed(String error) {
         boolean tried = trying != null;
         trying = null;
-        if (tried && formOpen) {
-            return true;
+        if (!tried) {
+            shown = null;
+            this.error = error;
         }
-        shown = null;
-        this.error = error;
-        return false;
+        return tried;
     }
 
     /**
@@ -342,47 +379,45 @@ public final class AnalysisModel {
         boolean cut = text.length() < value.length();
         line = text;
         origin = new Origin(text, cut ? label + " · first " + AnalyzeParams.MAX_TEXT_LENGTH + " characters" : label);
-        return analyze(settings);
+        return analyze(settings(), field);
     }
 
-    /** The text line. */
+    /** The text, as last submitted. */
     public String line() {
         return line;
     }
 
-    public void setLine(String text) {
-        line = text;
-    }
-
-    /** Where the text came from, if it still is the text that came; else null. */
+    /** Where the text came from, if it is the text that came; else null. */
     public @Nullable Origin origin() {
         return origin != null && origin.text().equals(line) ? origin : null;
     }
 
-    /** Analyzes the text line; empty, with {@link #error} saying why, if it is longer than the backend takes. */
-    public Optional<Request> submit() {
+    /** Analyzes {@code text}; empty, with {@link #error} saying why, if it is longer than the backend takes. */
+    public Optional<Request> submit(String text) {
+        line = text;
         if (line.length() > AnalyzeParams.MAX_TEXT_LENGTH) {
             shown = null;
             error = "The text is longer than " + AnalyzeParams.MAX_TEXT_LENGTH + " characters.";
             return Optional.empty();
         }
-        return analyze(settings);
+        return analyze(settings(), field);
     }
 
-    /** Analyzes the text line with {@code draft} for the shown field, which becomes its analyzer once the backend took it. */
+    /** Analyzes the text with {@code draft} for the shown field, which becomes its analyzer once the backend took it. */
     public Optional<Request> tryAnalyzer(AnalyzerSettings draft) {
-        trying = settings.withAnalyzer(field, draft);
-        return analyze(trying);
+        trying = new Trying(field, draft.copy());
+        return analyze(settings().withAnalyzer(field, draft), field);
     }
 
-    /** The analysis of the text line with {@code with}, for the shown field. */
-    private Optional<Request> analyze(AnalysisSettings with) {
-        return Optional.of(new Request.Analyze(new AnalyzeParams(with.analyzer(), line, Optional.ofNullable(field))));
+    /** The analysis of the text with {@code with}, for {@code forField}. */
+    private Optional<Request> analyze(AnalysisSettings with, @Nullable String forField) {
+        return Optional.of(
+                new Request.Analyze(new AnalyzeParams(with.analyzer(), line, Optional.ofNullable(forField))));
     }
 
     /** The analysis again, if there is one to redo. */
     public Optional<Request> again() {
-        return shown != null || error != null ? analyze(settings) : Optional.empty();
+        return shown != null || error != null ? analyze(settings(), field) : Optional.empty();
     }
 
     /** The last analysis; null before the first one or after it failed. */
@@ -396,7 +431,7 @@ public final class AnalysisModel {
     }
 
     /** How many steps the last analysis has: its char filters and its stages. */
-    public int stepsLen() {
+    private int stepsLen() {
         return shown == null
                 ? 0
                 : shown.result().charFilters().size() + shown.result().stages().size();
@@ -407,26 +442,28 @@ public final class AnalysisModel {
         return step;
     }
 
-    /** The selected token, as an index into the selected stage's tokens. */
-    public int tokenIndex() {
-        return token;
-    }
-
-    /** Selects step {@code row}. Returns whether the selection moved. */
+    /** Selects step {@code row}, or the nearest there is. Returns whether the selection moved. */
     public boolean selectStep(int row) {
-        if (row == step || stepsLen() == 0) {
+        int steps = stepsLen();
+        if (steps == 0) {
             return false;
         }
-        step = row;
+        int at = Math.clamp(row, 0, steps - 1);
+        if (at == step) {
+            return false;
+        }
+        step = at;
         return true;
     }
 
-    /** Selects token {@code row} of the selected stage. Returns whether the selection moved. */
+    /** Selects token {@code row} of the selected stage, or the nearest there is. Returns whether the selection moved. */
     public boolean selectToken(int row) {
-        if (row == token) {
+        int tokens = stageTokens().map(List::size).orElse(0);
+        int at = tokens == 0 ? 0 : Math.clamp(row, 0, tokens - 1);
+        if (at == token) {
             return false;
         }
-        token = row;
+        token = at;
         return true;
     }
 
@@ -455,18 +492,17 @@ public final class AnalysisModel {
                 : Optional.empty());
     }
 
-    /** The selected token; empty if a char filter or an empty stage is selected. */
-    public Optional<Token> selectedToken() {
-        return stageTokens()
-                .filter(tokens -> !tokens.isEmpty())
-                .map(tokens -> tokens.get(Math.min(token, tokens.size() - 1)));
+    /** The selected token, as an index into {@link #stageTokens}: the token kept, within them. */
+    public int selectedTokenIndex() {
+        int tokens = stageTokens().map(List::size).orElse(0);
+        return tokens == 0 ? 0 : Math.min(token, tokens - 1);
     }
 
     /**
      * The start of {@code text} that the backend takes, cut between two characters: it counts UTF-16
      * code units, as Java's {@code String.length} does.
      */
-    public static String withinLimit(String text) {
+    private static String withinLimit(String text) {
         if (text.length() <= AnalyzeParams.MAX_TEXT_LENGTH) {
             return text;
         }

@@ -24,7 +24,6 @@ import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeParams;
 import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeResult;
-import io.github.mfuerstenau.leia.protocol.analysis.GetAnalysisComponentsResult;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionChanged;
 import io.github.mfuerstenau.leia.protocol.check.CheckTarget;
@@ -255,30 +254,38 @@ class AppTest {
 
     @Test
     void theAnalysisScreenNeedsNoIndex() {
-        App app = app();
+        ClientPlay play = new ClientPlay(app());
+        App app = play.app;
         assertThat(render(app)).contains("6 analysis");
+        play.startAnalysis();
 
-        assertThat(app.handleKey(key('6'))).hasValue(new Action.LoadAnalysisComponents());
-        app.componentsFailed("down");
+        assertThat(play.key(key('6'))).isEmpty();
+        play.server.last(Methods.GET_ANALYSIS_COMPONENTS).fail(new RpcException(ErrorCode.INTERNAL_ERROR, "down"));
+        play.deliver();
         String screen = render(app);
-        assertThat(screen).contains("6 Analysis", "standard analyzer", "/ text", "q quit   o open");
+        assertThat(screen)
+                .contains(
+                        "6 Analysis",
+                        "standard analyzer",
+                        "/ text",
+                        "q quit   o open",
+                        "Cannot list the components: down");
         // The other screens need an index.
-        assertThat(app.handleKey(key('5'))).isEmpty();
+        assertThat(play.key(key('5'))).isEmpty();
         assertThat(render(app)).contains("standard analyzer");
 
-        // b builds a custom analyzer, which the backend tries first.
-        assertThat(app.handleKey(key('e'))).isEmpty();
-        assertThat(app.handleKey(key(KeyCode.LEFT))).isEmpty();
-        Optional<Action> applied = app.handleKey(key(KeyCode.ENTER));
-        assertThat(applied).containsInstanceOf(Action.Analyze.class);
-        AnalyzeParams params = ((Action.Analyze) applied.orElseThrow()).params();
+        // e builds a custom analyzer, which the backend tries first.
+        assertThat(play.key(key('e'))).isEmpty();
+        assertThat(play.key(key(KeyCode.LEFT))).isEmpty();
+        assertThat(play.key(key(KeyCode.ENTER))).isEmpty();
+        AnalyzeParams params = (AnalyzeParams) play.server.last(Methods.ANALYZE).params();
         assertThat(params.analyzer().custom()).isPresent();
-        assertThat(app.analyzed(params.text(), new AnalyzeResult(List.of(), List.of())))
-                .isEmpty();
+        assertThat(render(app)).as("until the backend took it").doesNotContain("standard › lowercase");
+        play.answered(Methods.ANALYZE, new AnalyzeResult(List.of(), List.of()));
         assertThat(render(app)).contains("standard › lowercase");
 
-        // An index opened now keeps the analysis screen shown.
-        assertThat(app.opened(stats("/data/idx"), List.of())).isEmpty();
+        // An index opened now keeps the analysis screen shown, with its analyzer.
+        play.open(stats("/data/idx"));
         assertThat(render(app)).contains("6 Analysis", "standard › lowercase").doesNotContain("q quit");
     }
 
@@ -286,16 +293,14 @@ class AppTest {
     void analyzesAStoredValueOnTheAnalysisScreen() {
         ClientPlay play = playWithDocuments();
         App app = play.app;
+        play.startAnalysis();
         play.key(key('2'));
         assertThat(wide(app)).contains("g go to");
 
-        Optional<Action> analyze = play.goTo('a');
-        assertThat(analyze)
-                .hasValue(new Action.Analyze(
-                        new AnalyzeParams(AnalyzerSettings.standardAnalyzer(), "doc-0", Optional.empty())));
-        // The screen came without its components, which follow the analysis.
-        assertThat(app.analyzed("doc-0", new AnalyzeResult(List.of(), List.of())))
-                .hasValue(new Action.LoadAnalysisComponents());
+        assertThat(play.goTo('a')).isEmpty();
+        assertThat(play.server.last(Methods.ANALYZE).params())
+                .isEqualTo(new AnalyzeParams(AnalyzerSettings.standardAnalyzer(), "doc-0", Optional.empty()));
+        play.answered(Methods.ANALYZE, new AnalyzeResult(List.of(), List.of()));
         String screen = render(app);
         assertThat(screen).contains("6 Analysis", "Text · doc 0 · id");
 
@@ -303,9 +308,8 @@ class AppTest {
         assertThat(play.key(key('2'))).isEmpty();
         assertThat(play.key(key('v'))).isEmpty();
         assertThat(wide(app)).contains("g go to");
-        assertThat(play.goTo('a'))
-                .hasValue(new Action.Analyze(
-                        new AnalyzeParams(AnalyzerSettings.standardAnalyzer(), "doc-0", Optional.empty())));
+        assertThat(play.goTo('a')).isEmpty();
+        assertThat(play.server.calls(Methods.ANALYZE)).hasSize(2);
         assertThat(app.handleKey(key('c'))).hasValue(new Action.Close());
         app.closed();
         assertThat(app.hasIndex()).isFalse();
@@ -597,14 +601,12 @@ class AppTest {
     @Test
     void anAnalyzerAppliedOnTheAnalysisScreenParsesTheQueries() {
         ClientPlay play = playSearching("q");
-        App app = play.app;
-        app.handleKey(key('6'));
-        app.componentsFailed("down");
-        app.handleKey(key('e'));
-        app.handleKey(key(KeyCode.LEFT));
-        Action.Analyze analyze =
-                (Action.Analyze) app.handleKey(key(KeyCode.ENTER)).orElseThrow();
-        play.perform(app.analyzed(analyze.params().text(), new AnalyzeResult(List.of(), List.of())));
+        play.startAnalysis();
+        play.key(key('6'));
+        play.key(key('e'));
+        play.key(key(KeyCode.LEFT));
+        play.key(key(KeyCode.ENTER));
+        play.answered(Methods.ANALYZE, new AnalyzeResult(List.of(), List.of()));
 
         play.key(key('5'));
         play.key(key('/'));
@@ -3265,17 +3267,13 @@ class AppTest {
         return new AddJarsResult(List.of(jars), List.of(), NO_COMPONENTS);
     }
 
-    private static final GetAnalysisComponentsResult COMPONENTS =
-            new GetAnalysisComponentsResult(List.of(), List.of(), List.of(), List.of());
-
     @Test
     void xOpensTheJarsPopupFromAnyScreenAndAddsJars() {
         Path home = Path.of("/home/me");
         Path dir = home.resolve(".config/leia/jars");
         App app = app(home).withDefaultJars(new DefaultJars(dir, DefaultJars.State.LOADED));
         assertThat(render(app)).contains("X jars", "X to add");
-        assertThat(app.handleKey(key('6'))).hasValue(new Action.LoadAnalysisComponents());
-        app.componentsLoaded(COMPONENTS);
+        assertThat(app.handleKey(key('6'))).isEmpty();
 
         assertThat(app.handleKey(key('X'))).hasValue(new Action.LoadJars());
         assertThat(app.jarsWaiting()).isTrue();
@@ -3290,12 +3288,9 @@ class AppTest {
         assertThat(app.handleKey(key(KeyCode.ENTER)))
                 .hasValue(new Action.AddJars(List.of(home.resolve("kuromoji").toString())));
         assertThat(app.jarsWaiting()).isTrue();
-        // The analysis components are fetched again only if the jars were loaded.
-        assertThat(app.jarsAdded(jarsResult())).isEmpty();
-        assertThat(app.jarsAdded(jarsResult("/home/me/kuromoji/lucene-analysis-kuromoji.jar")))
-                .hasValue(new Action.LoadAnalysisComponents());
-        assertThat(app.analyzing()).isTrue();
-        app.componentsLoaded(COMPONENTS);
+        // The client fetches the analysis components again itself (ADR 0144 §8).
+        app.jarsAdded(jarsResult());
+        app.jarsAdded(jarsResult("/home/me/kuromoji/lucene-analysis-kuromoji.jar"));
         assertThat(app.analyzing()).isFalse();
         assertThat(render(app)).contains("Loaded: 2 jars");
         app.addJarsFailed("Cannot add the jars: not a jar: /x");
@@ -3313,14 +3308,6 @@ class AppTest {
         assertThat(app.handleKey(key('X'))).hasValue(new Action.LoadJars());
 
         assertThat(render(app)).contains(" Jars ", "Listing the jars…");
-    }
-
-    @Test
-    void jarsAddedBeforeTheAnalysisScreenWasShownFetchNothing() {
-        App app = app();
-        app.handleKey(key('X'));
-
-        assertThat(app.jarsAdded(jarsResult("/a.jar"))).isEmpty();
     }
 
     @Test

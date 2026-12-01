@@ -1,5 +1,8 @@
 package io.github.mfuerstenau.leia.tui.app;
 
+import io.github.mfuerstenau.leia.client.analysis.AnalysisModel;
+import io.github.mfuerstenau.leia.client.analysis.AnalysisSession;
+import io.github.mfuerstenau.leia.client.analysis.SharedAnalysis;
 import io.github.mfuerstenau.leia.client.documents.DocumentsSession;
 import io.github.mfuerstenau.leia.client.overview.OverviewSession;
 import io.github.mfuerstenau.leia.client.search.SearchSession;
@@ -10,6 +13,7 @@ import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.NotificationSink;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.RpcNotification;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisView;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsView;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchView;
@@ -37,6 +41,7 @@ import io.github.mfuerstenau.leia.protocol.terms.GetTermsParams;
 import io.github.mfuerstenau.leia.protocol.terms.GetTermsResult;
 import io.github.mfuerstenau.leia.protocol.terms.Posting;
 import io.github.mfuerstenau.leia.protocol.terms.TermEntry;
+import io.github.mfuerstenau.leia.tui.analysis.Analysis;
 import io.github.mfuerstenau.leia.tui.search.Search;
 import io.github.mfuerstenau.leia.tui.terms.Terms;
 import java.util.ArrayDeque;
@@ -53,7 +58,9 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The client's part for the app's tests (ADR 0140): a real {@link OverviewSession}, {@link
- * TermsSession}, {@link DocumentsSession} and {@link SearchSession} over a scripted server, on the test's thread, which perform the app's actions of
+ * TermsSession}, {@link DocumentsSession} and {@link SearchSession} over a scripted server, and, once
+ * {@link #startAnalysis} started it, an {@link AnalysisSession}, with the client's analysis that the
+ * search screen analyzes with (ADR 0144), on the test's thread, which perform the app's actions of
  * their screens as {@code Session} does, the queued ones first, and answer the app; the test plays the
  * server's jobs. The server answers {@code getTerms} with the terms {@link #terms} gave the field, from
  * the one asked for on, {@code getPostings} with {@link #postings}, {@code getPositions} with none,
@@ -71,6 +78,29 @@ final class ClientPlay {
     private @Nullable TermsSession termsSession;
     private @Nullable DocumentsSession documentsSession;
     private @Nullable SearchSession searchSession;
+    private @Nullable AnalysisSession analysisSession;
+
+    /** The client's analysis, as {@code Sessions} holds it (ADR 0144 §3). */
+    private final SharedAnalysis analysis = new SharedAnalysis((settings, source) -> {
+        if (searchSession != null) {
+            searchSession.analysisChanged(settings);
+        }
+        if (analysisSession != null && !analysisSession.isSource(source)) {
+            analysisSession.analysisChanged();
+        }
+    });
+
+    /** The indexed fields of the open index, and why it can't find auto stop words, as {@code Sessions} tells the analysis screen. */
+    private List<String> indexedFields = List.of();
+
+    private @Nullable String unsupported = AnalysisModel.NO_INDEX;
+
+    private final NotificationSink sink = new NotificationSink() {
+        @Override
+        public <P> void notify(RpcNotification<P> notification, P params) {
+            changes.add((SessionChanged) params);
+        }
+    };
     private long nextSession = 1;
     private long nextJob = 1;
 
@@ -189,6 +219,43 @@ final class ClientPlay {
         return session;
     }
 
+    /**
+     * Starts the analysis screen's session, as {@code Tui.run} does once (ADR 0144); its components'
+     * call waits for the test.
+     */
+    Optional<Action> startAnalysis() {
+        AnalysisSession started = new AnalysisSession(
+                nextSession++,
+                server,
+                Runnable::run,
+                scheduler,
+                sink,
+                analysis,
+                indexedFields,
+                unsupported,
+                Analysis.WINDOW);
+        analysisSession = started;
+        return perform(app.analysisStarted(started.start()));
+    }
+
+    /** The analysis screen's session, once {@link #startAnalysis} started it. */
+    AnalysisSession analysisSession() {
+        if (analysisSession == null) {
+            throw new IllegalStateException("No analysis screen");
+        }
+        return analysisSession;
+    }
+
+    /** Tells the analysis screen of the index now open, as {@code Sessions} does (ADR 0144 §2). */
+    private void indexChanged(GetIndexStatsResult stats, Set<Feature> features, boolean reopen) {
+        analysis.indexChanged(reopen);
+        indexedFields = AnalysisSession.indexedFields(stats);
+        unsupported = features.contains(Feature.AUTO_STOP_WORDS) ? null : "not for this index";
+        if (analysisSession != null) {
+            analysisSession.indexChanged(indexedFields, unsupported);
+        }
+    }
+
     /** Opens an index of these statistics, as {@code Session} does: its overview's session first. */
     Optional<Action> open(GetIndexStatsResult stats) {
         return open(stats, List.of(), Feature.all(), "");
@@ -209,12 +276,7 @@ final class ClientPlay {
         if (searchSession != null) {
             searchSession.ended();
         }
-        NotificationSink sink = new NotificationSink() {
-            @Override
-            public <P> void notify(RpcNotification<P> notification, P params) {
-                changes.add((SessionChanged) params);
-            }
-        };
+        indexChanged(stats, features, false);
         OverviewSession started = new OverviewSession(
                 nextSession++, server, Runnable::run, scheduler, sink, stats, skipped, app.overviewTopN());
         session = started;
@@ -225,7 +287,8 @@ final class ClientPlay {
         TermsView terms = termsSession.start();
         DocumentsView documents = documentsSession.start(null);
         searchSession = new SearchSession(
-                nextSession++, server, Runnable::run, scheduler, sink, stats, features, Search.WINDOW);
+                        nextSession++, server, Runnable::run, scheduler, sink, stats, features, Search.WINDOW)
+                .analyzing(analysis.settings());
         SearchView search = searchSession.start();
         Optional<Action> next = app.opened(view, features, luceneRuntime, null);
         app.termsStarted(terms);
@@ -236,6 +299,7 @@ final class ClientPlay {
 
     /** Reopens the index with these statistics, as {@code Session} does after a reopen that changed it. */
     Optional<Action> reopen(GetIndexStatsResult stats, Set<Feature> features) {
+        indexChanged(stats, features, true);
         session().reopened(stats);
         termsSession().reopened(stats);
         documentsSession().reopened(stats, features);
@@ -299,6 +363,10 @@ final class ClientPlay {
         Optional<Optional<Action>> search = answerSearch(action);
         if (search.isPresent()) {
             return search;
+        }
+        Optional<Optional<Action>> analyzed = answerAnalysis(action);
+        if (analyzed.isPresent()) {
+            return analyzed;
         }
         if (!(action instanceof Action.FetchOverview
                 || action instanceof Action.SelectOverviewField
@@ -427,6 +495,48 @@ final class ClientPlay {
         }
     }
 
+    /** The app's answer of an action of the analysis screen's session; empty if it isn't one. */
+    private Optional<Optional<Action>> answerAnalysis(Action action) {
+        AnalysisSession session = analysisSession;
+        if (session == null) {
+            return Optional.empty();
+        }
+        try {
+            return switch (action) {
+                case Action.FetchAnalysis _ -> Optional.of(app.analysisFetched(session.view()));
+                case Action.AnalysisOp op -> Optional.of(app.analysisAnswered(analysisOp(session, op.op())));
+                default -> Optional.empty();
+            };
+        } catch (RpcException e) {
+            return Optional.of(app.analysisFailed(e.getMessage()));
+        }
+    }
+
+    /** What {@code op} answers, as {@code Session} asks the analysis screen's session for it. */
+    static AnalysisView analysisOp(AnalysisSession session, Analysis.Op op) throws RpcException {
+        return switch (op) {
+            case Analysis.Op.Submit submit -> session.submit(submit.text());
+            case Analysis.Op.AnalyzeValue value -> session.analyzeValue(value.label(), value.value());
+            case Analysis.Op.Repeat _ -> session.repeat();
+            case Analysis.Op.SetField field -> session.setField(field.field());
+            case Analysis.Op.TryAnalyzer tried -> session.tryAnalyzer(tried.analyzer());
+            case Analysis.Op.DropFieldAnalyzer _ -> session.dropFieldAnalyzer();
+            case Analysis.Op.SelectStep step -> session.selectStep(step.row());
+            case Analysis.Op.SelectToken token -> session.selectToken(token.row());
+            case Analysis.Op.StartStopWords start ->
+                session.startStopWords(
+                        start.params().fields(),
+                        start.params().maxDocFreq().isPresent()
+                                ? start.params().maxDocFreq().getAsInt()
+                                : null,
+                        start.params().maxPercentDocs().isPresent()
+                                ? start.params().maxPercentDocs().getAsDouble()
+                                : null);
+            case Analysis.Op.StopStopWords _ -> session.stopStopWords();
+            case Analysis.Op.ClearStopWords _ -> session.clearStopWords();
+        };
+    }
+
     /** What {@code op} answers, as {@code Session} asks the search screen's session for it. */
     // The dispatch over the sealed Op (ADR 0088)
     @SuppressWarnings("java:S1479")
@@ -450,7 +560,6 @@ final class ClientPlay {
             case Search.Op.ReverseSort _ -> search.reverseSort();
             case Search.Op.SetLike like -> search.setLike(like.like());
             case Search.Op.SetHitFields fields -> search.setHitFields(fields.shown());
-            case Search.Op.SetAnalyzer analyzer -> search.setAnalyzer(analyzer.analyzer(), analyzer.text());
             case Search.Op.SetStoredFields stored -> search.setStoredFields(stored.stored());
             case Search.Op.SelectRow row -> search.selectRow(row.list(), row.row());
             case Search.Op.Open _ -> search.open();

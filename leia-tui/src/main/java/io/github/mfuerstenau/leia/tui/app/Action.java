@@ -4,8 +4,6 @@ import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
 import io.github.mfuerstenau.leia.client.export.DocumentExporter;
 import io.github.mfuerstenau.leia.client.runtimes.InstallJob;
 import io.github.mfuerstenau.leia.client.runtimes.Mirror;
-import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeParams;
-import io.github.mfuerstenau.leia.protocol.analysis.StartAutoStopWordsParams;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsMatchQuery;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsSort;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewSort;
@@ -21,6 +19,7 @@ import io.github.mfuerstenau.leia.protocol.index.OpenMode;
 import io.github.mfuerstenau.leia.protocol.search.DocValuesNumber;
 import io.github.mfuerstenau.leia.protocol.search.MatchSpan;
 import io.github.mfuerstenau.leia.protocol.terms.StartExportTermsParams;
+import io.github.mfuerstenau.leia.tui.analysis.Analysis;
 import io.github.mfuerstenau.leia.tui.search.Search;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -253,22 +252,22 @@ public sealed interface Action {
     record CancelConvert(long jobId) implements Action {}
 
     /**
-     * Fetch what custom analyzers can be built from, and report back with {@link
-     * App#componentsLoaded} or {@link App#componentsFailed}.
+     * Start the analysis screen's session, which outlives each index (ADR 0144), and report back with
+     * {@link App#analysisStarted}.
      */
-    record LoadAnalysisComponents() implements Action {}
-
-    /** Analyze a text, and report back with {@link App#analyzed} or {@link App#analyzeFailed}. */
-    record Analyze(AnalyzeParams params) implements Action {}
+    record StartAnalysis() implements Action {}
 
     /**
-     * Start a search for auto stop words, and report back with {@link App#autoStopWordsStarted} or
-     * {@link App#autoStopWordsFailed}, under {@code id} (ADR 0039).
+     * Fetch the view of the analysis screen's session (ADR 0144), and report back with {@link
+     * App#analysisFetched} or {@link App#analysisFetchFailed}.
      */
-    record StartAutoStopWords(long id, StartAutoStopWordsParams params) implements Action {}
+    record FetchAnalysis(long session) implements Action {}
 
-    /** Cancel the job of a search for auto stop words; nothing is reported back. */
-    record CancelAutoStopWords(long jobId) implements Action {}
+    /**
+     * Ask the analysis screen's session for {@code op}, and report back with {@link
+     * App#analysisAnswered} or {@link App#analysisFailed}.
+     */
+    record AnalysisOp(long session, Analysis.Op op) implements Action {}
 
     /**
      * Fetch the view of the search screen's session (ADR 0143), and report back with {@link

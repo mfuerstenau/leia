@@ -100,6 +100,9 @@ class SessionPilotTest {
                         .build());
         session.listen(test.runner());
         pilot = test.pilot();
+        // As Tui.run does: the analysis screen's session starts with the TUI (ADR 0144).
+        test.runner().dispatch(new Session.Reply(started -> Optional.of(started.startAnalysis())));
+        settle();
     }
 
     @AfterEach

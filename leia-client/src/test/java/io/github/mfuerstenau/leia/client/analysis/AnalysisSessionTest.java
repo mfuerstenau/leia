@@ -1,0 +1,443 @@
+package io.github.mfuerstenau.leia.client.analysis;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import io.github.mfuerstenau.leia.client.query.AnalysisSettings;
+import io.github.mfuerstenau.leia.client.query.AnalyzerSettings;
+import io.github.mfuerstenau.leia.client.session.ManualScheduler;
+import io.github.mfuerstenau.leia.client.session.RecordingSink;
+import io.github.mfuerstenau.leia.client.session.ScriptedBackend;
+import io.github.mfuerstenau.leia.protocol.ErrorCode;
+import io.github.mfuerstenau.leia.protocol.Methods;
+import io.github.mfuerstenau.leia.protocol.RpcException;
+import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeParams;
+import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeResult;
+import io.github.mfuerstenau.leia.protocol.analysis.AutoStopWords;
+import io.github.mfuerstenau.leia.protocol.analysis.AvailableComponent;
+import io.github.mfuerstenau.leia.protocol.analysis.CharFilterStep;
+import io.github.mfuerstenau.leia.protocol.analysis.FieldStopWords;
+import io.github.mfuerstenau.leia.protocol.analysis.GetAnalysisComponentsResult;
+import io.github.mfuerstenau.leia.protocol.analysis.GetAutoStopWordsResult;
+import io.github.mfuerstenau.leia.protocol.analysis.StartAutoStopWordsParams;
+import io.github.mfuerstenau.leia.protocol.analysis.Token;
+import io.github.mfuerstenau.leia.protocol.analysis.TokenStage;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisAnalyzerKind;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisComponentsState;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisStep;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisStepKind;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisTokens;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisView;
+import io.github.mfuerstenau.leia.protocol.job.JobParams;
+import io.github.mfuerstenau.leia.protocol.job.JobStarted;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.OptionalDouble;
+import java.util.OptionalInt;
+import java.util.stream.IntStream;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The analysis screen's session (ADR 0140, ADR 0144): it fetches the components, analyzes, finds auto
+ * stop words in a job, edits the client's analysis, and hands out its views, the selected step's
+ * tokens as a window around the selected one.
+ */
+class AnalysisSessionTest {
+
+    private static final GetAnalysisComponentsResult COMPONENTS = new GetAnalysisComponentsResult(
+            List.of(),
+            List.of(new AvailableComponent("htmlStrip", "HTMLStripCharFilterFactory")),
+            List.of(new AvailableComponent("standard", "StandardTokenizerFactory")),
+            List.of(new AvailableComponent("lowercase", "LowerCaseFilterFactory")));
+
+    private final ScriptedBackend server = new ScriptedBackend();
+    private final RecordingSink sink = new RecordingSink();
+    private final ManualScheduler scheduler = new ManualScheduler();
+    private final List<Object> changes = new ArrayList<>();
+    private final SharedAnalysis shared =
+            new SharedAnalysis((_, source) -> changes.add(source == null ? "index" : source));
+
+    /** The session a test works with. */
+    private AnalysisSession last;
+
+    private AnalysisView sessionView() {
+        return last.view();
+    }
+
+    private AnalysisSession session(List<String> fields, @Nullable String unsupported, int window) {
+        return new AnalysisSession(3, server, Runnable::run, scheduler, sink, shared, fields, unsupported, window);
+    }
+
+    private AnalysisSession session() {
+        return session(List.of(), AnalysisModel.NO_INDEX, 5);
+    }
+
+    private static Token token(int position) {
+        return new Token("t" + position, position, 1, 1, position * 3, position * 3 + 2, "<ALPHANUM>", List.of());
+    }
+
+    /** A char filter, then a tokenizer with {@code tokens} tokens, then a filter with the first one. */
+    private static AnalyzeResult result(int tokens) {
+        List<Token> all =
+                IntStream.range(0, tokens).mapToObj(AnalysisSessionTest::token).toList();
+        return new AnalyzeResult(
+                List.of(new CharFilterStep("htmlStrip", "red fox")),
+                List.of(
+                        new TokenStage("standard", all, false),
+                        new TokenStage("stop", all.isEmpty() ? List.of() : List.of(all.getFirst()), true)));
+    }
+
+    /** A session whose components came and whose analysis of {@code text} shows {@code tokens} tokens, taken. */
+    private AnalysisSession analyzed(AnalysisSession session, String text, int tokens) {
+        session.start();
+        server.last(Methods.GET_ANALYSIS_COMPONENTS).complete(COMPONENTS);
+        session.submit(text);
+        server.last(Methods.ANALYZE).complete(result(tokens));
+        session.view();
+        sink.clear();
+        server.clear();
+        return session;
+    }
+
+    private static ErrorCode code(Throwable e) {
+        return ((RpcException) e).code();
+    }
+
+    private static AnalysisTokens tokens(AnalysisView view) {
+        return view.tokens().orElseThrow();
+    }
+
+    @Test
+    void itsStartAnswersTheFirstViewAndFetchesTheComponents() {
+        last = session();
+        AnalysisView view = last.start();
+
+        assertThat(view.session()).isEqualTo(3);
+        assertThat(view.fields()).isEmpty();
+        assertThat(view.field()).isEmpty();
+        assertThat(view.analyzer().kind()).isEqualTo(AnalysisAnalyzerKind.STANDARD);
+        assertThat(view.analyzerText()).isEqualTo("standard analyzer");
+        assertThat(view.components().state()).isEqualTo(AnalysisComponentsState.LOADING);
+        assertThat(view.stopWordsUnsupported()).hasValue(AnalysisModel.NO_INDEX);
+        assertThat(view.steps()).isEmpty();
+        assertThat(view.running()).isFalse();
+        assertThat(server.names()).containsExactly("getAnalysisComponents");
+        assertThat(sink.changes()).isEmpty();
+
+        server.last(Methods.GET_ANALYSIS_COMPONENTS).complete(COMPONENTS);
+
+        assertThat(sink.changes())
+                .singleElement()
+                .satisfies(change -> assertThat(change.session()).isEqualTo(3));
+        AnalysisView loaded = sessionView();
+        assertThat(loaded.components().state()).isEqualTo(AnalysisComponentsState.LOADED);
+        assertThat(loaded.components().components()).hasValue(COMPONENTS);
+    }
+
+    @Test
+    void componentsThatNoRuntimeHasAreNoError() {
+        last = session();
+        last.start();
+
+        server.last(Methods.GET_ANALYSIS_COMPONENTS).fail(new RpcException(ErrorCode.NOT_SUPPORTED, "No analysis"));
+
+        assertThat(sessionView().components().state()).isEqualTo(AnalysisComponentsState.NO_ANALYSIS);
+        assertThat(sessionView().components().error()).isEmpty();
+    }
+
+    @Test
+    void componentsThatFailSayWhy() {
+        last = session();
+        last.start();
+
+        server.last(Methods.GET_ANALYSIS_COMPONENTS).fail(new RpcException(ErrorCode.INVALID_PARAMS, "broken jar"));
+
+        assertThat(sessionView().components().state()).isEqualTo(AnalysisComponentsState.FAILED);
+        assertThat(sessionView().components().error())
+                .hasValueSatisfying(error -> assertThat(error).contains("broken jar"));
+    }
+
+    @Test
+    void itsStartIsAWindowFromOneToTheMost() {
+        assertThatThrownBy(() -> AnalysisSession.checkWindow(0))
+                .satisfies(e -> assertThat(code(e)).isEqualTo(ErrorCode.INVALID_PARAMS));
+        assertThatThrownBy(() -> AnalysisSession.checkWindow(1001)).isInstanceOf(RpcException.class);
+    }
+
+    @Test
+    void aSubmitAnalyzesAndItsAnalysisIsNotified() {
+        last = session();
+        last.start();
+        server.last(Methods.GET_ANALYSIS_COMPONENTS).complete(COMPONENTS);
+        last.view();
+        sink.clear();
+
+        AnalysisView submitted = last.submit("red fox");
+
+        assertThat(submitted.line()).isEqualTo("red fox");
+        assertThat(submitted.running()).isTrue();
+        AnalyzeParams params = (AnalyzeParams) server.last(Methods.ANALYZE).params();
+        assertThat(params.text()).isEqualTo("red fox");
+        assertThat(params.field()).isEmpty();
+        assertThat(sink.changes()).isEmpty();
+
+        server.last(Methods.ANALYZE).complete(result(3));
+
+        assertThat(sink.changes()).hasSize(1);
+        AnalysisView view = sessionView();
+        assertThat(view.running()).isFalse();
+        assertThat(view.analyzedText()).hasValue("red fox");
+        assertThat(view.steps())
+                .containsExactly(
+                        new AnalysisStep(AnalysisStepKind.CHAR_FILTER, "htmlStrip", 0, false),
+                        new AnalysisStep(AnalysisStepKind.STAGE, "standard", 3, false),
+                        new AnalysisStep(AnalysisStepKind.STAGE, "stop", 1, true));
+        assertThat(view.step()).as("the last stage").isEqualTo(OptionalInt.of(2));
+        assertThat(tokens(view).tokens()).extracting(Token::term).containsExactly("t0");
+        assertThat(view.charFilterText()).isEmpty();
+    }
+
+    @Test
+    void aTextTooLongShowsWhyWithoutACall() {
+        last = analyzed(session(), "red", 1);
+
+        AnalysisView view = last.submit("x".repeat(AnalyzeParams.MAX_TEXT_LENGTH + 1));
+
+        assertThat(view.error()).hasValueSatisfying(error -> assertThat(error).contains("longer than"));
+        assertThat(view.steps()).isEmpty();
+        assertThat(server.calls()).isEmpty();
+    }
+
+    @Test
+    void aValueFromElsewhereIsAnalyzedWithWhereItCameFrom() {
+        last = analyzed(session(), "red", 1);
+
+        AnalysisView view = last.analyzeValue("doc 3 · body", "blue sky");
+
+        assertThat(view.line()).isEqualTo("blue sky");
+        assertThat(view.origin()).hasValue("doc 3 · body");
+        assertThat(((AnalyzeParams) server.last(Methods.ANALYZE).params()).text())
+                .isEqualTo("blue sky");
+        assertThat(last.submit("typed").origin()).isEmpty();
+    }
+
+    @Test
+    void theTokensComeAsAWindowAroundTheSelectedOne() {
+        last = analyzed(session(), "many", 50);
+
+        AnalysisView stage = last.selectStep(1);
+        AnalysisTokens first = tokens(stage);
+        assertThat(first.size()).isEqualTo(50);
+        assertThat(first.selected()).isZero();
+        assertThat(first.offset()).isZero();
+        assertThat(first.tokens()).hasSize(6);
+
+        AnalysisTokens moved = tokens(last.selectToken(40));
+        assertThat(moved.list()).as("the same list").isEqualTo(first.list());
+        assertThat(moved.selected()).isEqualTo(40);
+        assertThat(moved.offset()).isEqualTo(35);
+        assertThat(moved.tokens())
+                .extracting(Token::position)
+                .containsExactly(35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45);
+        assertThat(tokens(last.selectToken(99)).selected()).as("clamped").isEqualTo(49);
+
+        AnalysisView filter = last.selectStep(0);
+        assertThat(filter.tokens()).isEmpty();
+        assertThat(filter.charFilterText()).hasValue("red fox");
+        assertThat(tokens(last.selectStep(2)).list()).as("another step").isNotEqualTo(first.list());
+        assertThat(last.selectStep(-4).step()).as("clamped").isEqualTo(OptionalInt.of(0));
+        assertThat(server.calls()).isEmpty();
+    }
+
+    @Test
+    void aNewAnalysisIsANewList() {
+        last = analyzed(session(), "many", 5);
+        long before = tokens(last.view()).list();
+
+        last.repeat();
+        server.last(Methods.ANALYZE).complete(result(4));
+
+        assertThat(tokens(last.view()).list()).isNotEqualTo(before);
+    }
+
+    @Test
+    void anAnalyzerTriedBecomesTheClientsAndTheTriedSaysSo() {
+        last = analyzed(session(), "red", 2);
+        AnalyzerSettings english = new AnalyzerSettings();
+        english.setKind(AnalyzerSettings.Kind.PRESET);
+
+        AnalysisView trying = last.tryAnalyzer(english.toRecord());
+        assertThat(trying.tried()).isEmpty();
+        assertThat(trying.analyzer().kind()).as("not yet").isEqualTo(AnalysisAnalyzerKind.STANDARD);
+        assertThat(((AnalyzeParams) server.last(Methods.ANALYZE).params()).analyzer())
+                .isEqualTo(english.analyzer());
+        server.last(Methods.ANALYZE).fail(new RpcException(ErrorCode.INVALID_PARAMS, "no such preset"));
+
+        AnalysisView refused = last.view();
+        assertThat(refused.tried()).hasValueSatisfying(tried -> {
+            assertThat(tried.serial()).isEqualTo(1);
+            assertThat(tried.error())
+                    .hasValueSatisfying(error -> assertThat(error).contains("no such preset"));
+        });
+        assertThat(refused.error()).as("the form says why").isEmpty();
+        assertThat(refused.steps()).as("the analysis before stays").isNotEmpty();
+        assertThat(changes).isEmpty();
+
+        last.tryAnalyzer(english.toRecord());
+        server.last(Methods.ANALYZE).complete(result(2));
+
+        AnalysisView taken = last.view();
+        assertThat(taken.tried()).hasValueSatisfying(tried -> {
+            assertThat(tried.serial()).isEqualTo(2);
+            assertThat(tried.error()).isEmpty();
+        });
+        assertThat(taken.analyzer().kind()).isEqualTo(AnalysisAnalyzerKind.PRESET);
+        assertThat(taken.analyzerText()).isEqualTo("EnglishAnalyzer");
+        assertThat(shared.settings().defaultAnalyzer()).isEqualTo(english);
+        assertThat(changes).hasSize(1);
+    }
+
+    @Test
+    void aFieldOfTheIndexIsAnalyzedForAndItsOwnAnalyzerDropped() throws RpcException {
+        last = analyzed(session(List.of("title", "body"), null, 5), "red", 2);
+        assertThatThrownBy(() -> last.setField("rank"))
+                .satisfies(e -> assertThat(code(e)).isEqualTo(ErrorCode.FIELD_NOT_FOUND));
+
+        AnalysisView body = last.setField("body");
+        assertThat(body.field()).hasValue("body");
+        assertThat(((AnalyzeParams) server.last(Methods.ANALYZE).params()).field())
+                .hasValue("body");
+        server.last(Methods.ANALYZE).complete(result(2));
+        AnalyzerSettings english = new AnalyzerSettings();
+        english.setKind(AnalyzerSettings.Kind.PRESET);
+        last.tryAnalyzer(english.toRecord());
+        server.last(Methods.ANALYZE).complete(result(2));
+
+        AnalysisView own = last.view();
+        assertThat(own.own()).isTrue();
+        assertThat(own.othersOwn()).isZero();
+        assertThat(shared.settings().hasOwn("body")).isTrue();
+        assertThat(shared.settings().defaultAnalyzer().isStandard()).isTrue();
+        assertThat(last.setField(null).othersOwn()).isOne();
+
+        last.setField("body");
+        AnalysisView dropped = last.dropFieldAnalyzer();
+        assertThat(dropped.own()).isFalse();
+        assertThat(shared.settings().hasOwn("body")).isFalse();
+    }
+
+    @Test
+    void anotherIndexGivesItOtherFields() throws RpcException {
+        last = analyzed(session(List.of("title", "body"), null, 5), "red", 2);
+        last.setField("body");
+        sink.clear();
+
+        last.indexChanged(List.of("title"), "needs a reader");
+
+        assertThat(sink.changes()).hasSize(1);
+        AnalysisView view = last.view();
+        assertThat(view.fields()).containsExactly("title");
+        assertThat(view.field()).isEmpty();
+        assertThat(view.stopWordsUnsupported()).hasValue("needs a reader");
+    }
+
+    @Test
+    void autoStopWordsAreFoundInAJobAndAnalyzedWith() throws RpcException {
+        last = analyzed(session(List.of("title", "body"), null, 5), "the red fox", 3);
+
+        assertThatThrownBy(() -> last.startStopWords(List.of("rank"), 3, null))
+                .satisfies(e -> assertThat(code(e)).isEqualTo(ErrorCode.FIELD_NOT_FOUND));
+        assertThatThrownBy(() -> last.startStopWords(List.of(), 3, 0.4))
+                .satisfies(e -> assertThat(code(e)).isEqualTo(ErrorCode.INVALID_PARAMS));
+        assertThatThrownBy(() -> last.startStopWords(List.of(), null, null))
+                .satisfies(e -> assertThat(code(e)).isEqualTo(ErrorCode.INVALID_PARAMS));
+
+        AnalysisView started = last.startStopWords(List.of("body"), null, 0.4);
+        assertThat(started.stopWords().running()).isTrue();
+        assertThat(server.last(Methods.START_AUTO_STOP_WORDS).params())
+                .isEqualTo(new StartAutoStopWordsParams(List.of("body"), OptionalInt.empty(), OptionalDouble.of(0.4)));
+        server.last(Methods.START_AUTO_STOP_WORDS).complete(new JobStarted(8));
+        scheduler.advance(10);
+        assertThat(server.last(Methods.GET_AUTO_STOP_WORDS).params()).isEqualTo(new JobParams(8));
+        server.last(Methods.GET_AUTO_STOP_WORDS).complete(new GetAutoStopWordsResult(12, Optional.empty()));
+        assertThat(last.view().stopWords().scanned()).isEqualTo(12);
+
+        AutoStopWords found = new AutoStopWords(4, List.of(new FieldStopWords("body", List.of("the"))));
+        scheduler.advance(10);
+        server.last(Methods.GET_AUTO_STOP_WORDS).complete(new GetAutoStopWordsResult(30, Optional.of(found)));
+
+        AnalysisView done = last.view();
+        assertThat(done.stopWords().running()).isFalse();
+        assertThat(done.stopWords().found()).hasValue(found);
+        assertThat(done.stopWordsText()).contains("1 auto stop word in 1 field");
+        assertThat(((AnalyzeParams) server.last(Methods.ANALYZE).params())
+                        .analyzer()
+                        .autoStopWords())
+                .as("analyzed again with them")
+                .isNotEmpty();
+        assertThat(shared.settings().stopWords()).isEqualTo(found);
+
+        server.last(Methods.ANALYZE).complete(result(3));
+        int calls = server.calls(Methods.ANALYZE).size();
+        AnalysisView cleared = last.clearStopWords();
+        assertThat(cleared.stopWords().found()).isEmpty();
+        assertThat(server.calls(Methods.ANALYZE)).hasSize(calls + 1);
+    }
+
+    @Test
+    void autoStopWordsNeedAnIndexThatCanFindThem() {
+        last = analyzed(session(), "red", 1);
+
+        assertThatThrownBy(() -> last.startStopWords(List.of(), 3, null))
+                .satisfies(e -> assertThat(code(e)).isEqualTo(ErrorCode.NOT_SUPPORTED));
+        assertThat(server.calls()).isEmpty();
+    }
+
+    @Test
+    void aSearchForStopWordsIsStoppedAndAClosedSessionStopsItsJob() throws RpcException {
+        last = analyzed(session(List.of("body"), null, 5), "red", 1);
+        last.startStopWords(List.of(), 3, null);
+        server.last(Methods.START_AUTO_STOP_WORDS).complete(new JobStarted(8));
+
+        AnalysisView stopped = last.stopStopWords();
+        assertThat(stopped.stopWords().running()).isFalse();
+        assertThat(stopped.stopWords().message()).hasValue("Stopped.");
+        assertThat(server.last(Methods.CANCEL_JOB).params()).isEqualTo(new JobParams(8));
+
+        last.startStopWords(List.of(), 3, null);
+        server.last(Methods.START_AUTO_STOP_WORDS).complete(new JobStarted(9));
+        last.close();
+        assertThat(server.last(Methods.CANCEL_JOB).params()).isEqualTo(new JobParams(9));
+    }
+
+    @Test
+    void anotherSessionsChangeIsAnalyzedAgain() {
+        last = analyzed(session(), "red", 1);
+        AnalyzerSettings english = new AnalyzerSettings();
+        english.setKind(AnalyzerSettings.Kind.PRESET);
+        shared.set(new AnalysisSettings().withAnalyzer(null, english), "another");
+
+        last.analysisChanged();
+
+        assertThat(sink.changes()).hasSize(1);
+        AnalysisView view = last.view();
+        assertThat(view.running()).isTrue();
+        assertThat(view.analyzerText()).isEqualTo("EnglishAnalyzer");
+        assertThat(((AnalyzeParams) server.last(Methods.ANALYZE).params()).analyzer())
+                .isEqualTo(english.analyzer());
+    }
+
+    @Test
+    void newJarsFetchTheComponentsAgain() {
+        last = analyzed(session(), "red", 1);
+
+        last.extensionsChanged();
+
+        assertThat(server.names()).containsExactly("getAnalysisComponents");
+        assertThat(last.view().components().state())
+                .as("the old ones meanwhile")
+                .isEqualTo(AnalysisComponentsState.LOADED);
+    }
+}

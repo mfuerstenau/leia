@@ -21,7 +21,6 @@ import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.widgets.block.Block;
 import dev.tamboui.widgets.paragraph.Paragraph;
-import io.github.mfuerstenau.leia.client.analysis.AnalysisModel;
 import io.github.mfuerstenau.leia.client.check.CheckModel;
 import io.github.mfuerstenau.leia.client.commits.CommitsModel;
 import io.github.mfuerstenau.leia.client.documents.DocumentsViews;
@@ -41,9 +40,7 @@ import io.github.mfuerstenau.leia.client.runtimes.RuntimesModel;
 import io.github.mfuerstenau.leia.client.terms.TermHit;
 import io.github.mfuerstenau.leia.client.terms.TermsViews;
 import io.github.mfuerstenau.leia.client.values.IndexFormat;
-import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeResult;
-import io.github.mfuerstenau.leia.protocol.analysis.GetAnalysisComponentsResult;
-import io.github.mfuerstenau.leia.protocol.analysis.GetAutoStopWordsResult;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisView;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsFilter;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsJump;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsMatchQuery;
@@ -74,7 +71,6 @@ import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
 import io.github.mfuerstenau.leia.protocol.index.IndexCommitStats;
 import io.github.mfuerstenau.leia.protocol.index.IndexEntry;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
-import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
 import io.github.mfuerstenau.leia.protocol.index.OpenIndexResult;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
 import io.github.mfuerstenau.leia.protocol.index.ReaderInfo;
@@ -90,7 +86,6 @@ import io.github.mfuerstenau.leia.protocol.version.VersionResult;
 import io.github.mfuerstenau.leia.tui.about.AboutWindow;
 import io.github.mfuerstenau.leia.tui.about.RuntimeLines;
 import io.github.mfuerstenau.leia.tui.analysis.Analysis;
-import io.github.mfuerstenau.leia.tui.analysis.AutoStopWordsForm;
 import io.github.mfuerstenau.leia.tui.check.Check;
 import io.github.mfuerstenau.leia.tui.commits.Commits;
 import io.github.mfuerstenau.leia.tui.convert.ConvertWindow;
@@ -208,11 +203,17 @@ public final class App {
     /** The check screen of the open path, with or without a reader; null without one. */
     private @Nullable Check check;
 
-    /** The analysis screen, which needs no index; its analyzer is kept when another index is opened. */
+    /**
+     * The analysis screen, which needs no index: its session starts with the TUI, and outlives each
+     * index (ADR 0144).
+     */
     private final Analysis analysis = new Analysis();
 
-    /** Calls of the analysis screen whose reply is still to come. */
-    private int analysisCalls;
+    /** The analysis screen's operations, held keys and fetches (ADR 0144). */
+    private final ScreenCalls analysisCalls = new ScreenCalls();
+
+    /** Whether the analysis screen's session was asked to start, and hasn't answered yet. */
+    private boolean analysisStarting;
 
     /** The viewer's fetches of stored values whose reply is still to come. */
     private int documentFetches;
@@ -538,7 +539,6 @@ public final class App {
         forgetTermsCalls();
         documents = new Documents(opened.features()).withPointFormats(pointFormats);
         forgetDocumentsCalls();
-        analysis.indexChanged(indexedFields(stats), autoStopWordsReason(), false);
         search = new Search(opened.features());
         forgetSearchCalls();
         prompt = null;
@@ -572,7 +572,6 @@ public final class App {
                 null);
         commits = new Commits(indexNames(opened), false);
         check = new Check(result.path(), opened.supports(Feature.CHECK_LEVELS), opened.supports(Feature.CHECK_THREADS));
-        analysis.indexChanged(List.of(), autoStopWordsReason(), false);
         if (screen != Screen.ANALYSIS && screen != Screen.CHECK) {
             screen = Screen.COMMITS;
         }
@@ -642,7 +641,6 @@ public final class App {
         if (!supports(screen)) {
             screen = Screen.OVERVIEW;
         }
-        analysis.indexChanged(indexedFields(stats), autoStopWordsReason(), true);
         // The search screen's session took the new fields itself, and notifies its view (ADR 0143).
         search = search != null ? search.withFeatures(features) : new Search(features);
         searchCalls.dropHeld();
@@ -720,7 +718,6 @@ public final class App {
 
     /** The backend stopped the jobs of the closed index. */
     public void closed() {
-        analysis.indexChanged(List.of(), AutoStopWordsForm.NO_INDEX, false);
         opened = null;
         overview = null;
         forgetOverviewCalls();
@@ -749,9 +746,6 @@ public final class App {
         if (screen == Screen.COMMITS && commits != null) {
             return commits.initialRequest().flatMap(this::commitsAction);
         }
-        if (screen == Screen.ANALYSIS) {
-            return analysisAction(analysis.initialRequest().orElse(null));
-        }
         if (screen == Screen.CHECK && check != null) {
             return check.initialRequest().flatMap(this::checkAction);
         }
@@ -773,86 +767,130 @@ public final class App {
     }
 
     /**
-     * Turns what the analysis screen needs into an action. The search screen then has the analysis
-     * screen's analysis, which a key may have changed, such as dropping a field's analyzer or the
-     * auto stop words (ADR 0039).
+     * What the analysis screen does with a key that isn't one of the app's (ADR 0144). While an
+     * operation of its session waits for its answer, the key waits too; the line and the popups take
+     * their keys at once.
      */
-    private Optional<Action> analysisAction(AnalysisModel.@Nullable Request request) {
-        syncAnalyzer();
-        if (request == null) {
+    private Optional<Action> analysisKey(KeyEvent key) {
+        if (!analysis.prompting() && analysisWaiting()) {
+            analysisCalls.hold(key);
             return Optional.empty();
         }
-        return Optional.of(
-                switch (request) {
-                    case AnalysisModel.Request.Components _ -> {
-                        analysisCalls++;
-                        yield new Action.LoadAnalysisComponents();
-                    }
-                    case AnalysisModel.Request.Analyze analyze -> {
-                        analysisCalls++;
-                        yield new Action.Analyze(analyze.params());
-                    }
-                    case AnalysisModel.Request.StartAutoStopWords start ->
-                        new Action.StartAutoStopWords(start.id(), start.params());
-                    case AnalysisModel.Request.CancelAutoStopWords cancel ->
-                        new Action.CancelAutoStopWords(cancel.jobId());
-                });
+        return analysisInput(analysis.handleKey(key).orElse(null));
     }
 
-    /** The search screen parses and likes with the analysis screen's analysis. */
-    private void syncAnalyzer() {
-        if (search != null && search.view() != null) {
-            queueSearchCall(analyzerOp());
+    /** Whether the analysis screen's keys wait: for an operation's answer, or for its session to start. */
+    private boolean analysisWaiting() {
+        return analysisCalls.waiting() || analysis.waiting();
+    }
+
+    /** Turns what a key on the analysis screen asks for into an operation of its session. */
+    private Optional<Action> analysisInput(Analysis.@Nullable Input input) {
+        return switch (input) {
+            case null -> Optional.empty();
+            case Analysis.Input.Consumed _ -> Optional.empty();
+            case Analysis.Op op -> analysisCall(op);
+        };
+    }
+
+    /** {@code op}, an operation of the analysis screen's session: its keys wait for its answer. */
+    private Optional<Action> analysisCall(Analysis.Op op) {
+        if (analysis.view() == null) {
+            return Optional.empty();
         }
+        return Optional.of(analysisCalls.call(new Action.AnalysisOp(analysis.session(), op)));
     }
 
-    /** The analysis screen's analysis, as the search screen's session takes it (ADR 0143 §4). */
-    private Search.Op analyzerOp() {
-        var settings = analysis.settings();
-        return new Search.Op.SetAnalyzer(settings.analyzer(), settings.isStandard() ? null : settings.text());
+    /** Starts the analysis screen's session, once, as the TUI starts (ADR 0144). */
+    public Action startAnalysis() {
+        analysisStarting = true;
+        return new Action.StartAnalysis();
     }
 
-    /** The job of the search for auto stop words {@code id} has started (ADR 0039). */
-    public Optional<Action> autoStopWordsStarted(long id, long jobId) {
-        return analysisAction(analysis.autoStopWordsStarted(id, jobId).orElse(null));
+    /** The analysis screen's session started with the TUI (ADR 0144): its first view. */
+    public Optional<Action> analysisStarted(AnalysisView view) {
+        analysisStarting = false;
+        claim(view.session(), analysisCalls);
+        return analysisShown(view).or(this::fetchAnalysis);
     }
 
-    public void autoStopWordsProgress(long id, GetAutoStopWordsResult result) {
-        analysis.autoStopWordsProgress(id, result);
-        syncAnalyzer();
+    /**
+     * An operation of the analysis screen's session answered its view: shows it, and takes the keys
+     * that waited for it, up to the next operation, which it returns.
+     */
+    public Optional<Action> analysisAnswered(AnalysisView view) {
+        analysisCalls.answered();
+        return analysisShown(view).or(this::fetchAnalysis);
     }
 
-    public void autoStopWordsFailed(long id, String error) {
-        analysis.autoStopWordsFailed(id, error);
+    /** An operation of the analysis screen's session failed: the keys that waited for it are dropped, and the error is a notice. */
+    public Optional<Action> analysisFailed(@Nullable String error) {
+        analysisCalls.failed();
+        if (error != null) {
+            notice = new Notice.Failed(error);
+        }
+        return Optional.empty();
     }
 
-    /** The indexed fields of {@code stats}, which the analysis screen offers (ADR 0039). */
-    private static List<String> indexedFields(GetIndexStatsResult stats) {
-        return stats.fields().stream()
-                .filter(field -> field.indexOptions() != IndexOptions.NONE)
-                .map(IndexField::name)
-                .toList();
+    /** The fetch of the analysis screen's view answered: shows it, and fetches again if a newer one was announced meanwhile. */
+    public Optional<Action> analysisFetched(AnalysisView view) {
+        analysisCalls.fetched();
+        return analysisShown(view).or(this::fetchAnalysis);
     }
 
-    public void componentsLoaded(GetAnalysisComponentsResult components) {
-        analysisCalls--;
-        analysis.componentsLoaded(components);
+    /** The analysis screen's session could not start: the screen stays empty, and says why. */
+    public void analysisStartFailed(String error) {
+        analysisStarting = false;
+        notice = new Notice.Failed(error);
     }
 
-    public void componentsFailed(String error) {
-        analysisCalls--;
-        analysis.componentsFailed(error);
+    /** The fetch of the analysis screen's view failed. */
+    public void analysisFetchFailed() {
+        analysisCalls.fetched();
     }
 
-    /** No loaded runtime has analysis (ADR 0071): {@code getAnalysisComponents} is {@code NOT_SUPPORTED}. */
-    public void noAnalysis() {
-        analysisCalls--;
-        analysis.noAnalysis();
+    /** Shows {@code view}, then the keys that waited. */
+    private Optional<Action> analysisShown(AnalysisView view) {
+        analysis.show(view);
+        if (analysisCalls.waiting()) {
+            return Optional.empty();
+        }
+        return replayAnalysisKeys();
     }
 
-    /** Whether the analysis screen waits for a reply. */
+    /** The fetch of the analysis screen's newest view, unless it is shown or fetched. */
+    private Optional<Action> fetchAnalysis() {
+        AnalysisView shown = analysis.view();
+        if (shown == null || !analysisCalls.fetchDue(shown.version())) {
+            return Optional.empty();
+        }
+        analysisCalls.fetching();
+        return Optional.of(new Action.FetchAnalysis(shown.session()));
+    }
+
+    /** Takes the keys that waited, until one asks for something, while the analysis screen is shown. */
+    private Optional<Action> replayAnalysisKeys() {
+        while (!analysisWaiting() && analysisCalls.holding()) {
+            KeyEvent key = Objects.requireNonNull(analysisCalls.nextHeld());
+            if (screen != Screen.ANALYSIS) {
+                analysisCalls.dropHeld();
+                return Optional.empty();
+            }
+            Optional<Action> next = analysisInput(analysis.handleKey(key).orElse(null));
+            if (next.isPresent()) {
+                if (!analysisCalls.waiting()) {
+                    // Another screen's action: the analysis screen's keys after it are gone.
+                    analysisCalls.dropHeld();
+                }
+                return next;
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** Whether the analysis screen waits: for its session to start, an operation's answer, a fetch, or an analysis. */
     boolean analyzing() {
-        return analysisCalls > 0;
+        return analysisStarting || analysisCalls.waiting() || analysisCalls.fetchingNow() || analysis.busy();
     }
 
     public void jarsLoaded(List<String> loaded) {
@@ -867,18 +905,11 @@ public final class App {
         }
     }
 
-    /**
-     * Shows what the jars added. Returns the analysis components to fetch again if new jars were
-     * loaded and the components had been fetched: the jars may have added some.
-     */
-    public Optional<Action> jarsAdded(AddJarsResult result) {
+    /** Shows what the jars added; the analysis screen's session fetches its components again itself (ADR 0144 §8). */
+    public void jarsAdded(AddJarsResult result) {
         if (jars != null) {
             jars.added(result);
         }
-        if (result.jars().isEmpty() || !analysis.hasComponents()) {
-            return Optional.empty();
-        }
-        return analysisAction(new AnalysisModel.Request.Components());
     }
 
     public void addJarsFailed(String error) {
@@ -1002,23 +1033,6 @@ public final class App {
         RuntimesModel.Split split = RuntimesModel.split(states);
         runtimeWindow = new RuntimeWindow(states);
         return Optional.of(new Action.PlanRuntimes(split.toDownload(), split.there()));
-    }
-
-    /**
-     * Shows what the analyzer made of {@code text}. An analyzer that the builder applied is now the
-     * current one. Returns the components to fetch if there are none yet, as when {@code a} on the
-     * documents screen opened the screen.
-     */
-    public Optional<Action> analyzed(String text, AnalyzeResult result) {
-        analysisCalls--;
-        analysis.analyzed(text, result);
-        return analysisAction(analysis.initialRequest().orElse(null));
-    }
-
-    public Optional<Action> analyzeFailed(String error) {
-        analysisCalls--;
-        analysis.analyzeFailed(error);
-        return analysisAction(analysis.initialRequest().orElse(null));
     }
 
     /**
@@ -1372,11 +1386,7 @@ public final class App {
      */
     public Optional<Action> searchStarted(SearchView view) {
         claim(view.session(), searchCalls);
-        Optional<Action> shown = searchShown(view).or(this::fetchSearch);
-        if (!analysis.settings().isStandard()) {
-            queueSearchCall(analyzerOp());
-        }
-        return shown;
+        return searchShown(view).or(this::fetchSearch);
     }
 
     /**
@@ -1583,8 +1593,8 @@ public final class App {
     /** Analyzes a value of document {@code docId} on the analysis screen (ADR 0014). */
     private Optional<Action> analyzeValue(int docId, String field, String text) {
         jump(Screen.ANALYSIS);
-        return analysisAction(
-                analysis.analyzeValue("doc " + docId + " · " + field, text).orElse(null));
+        analysisCalls.dropHeld();
+        return analysisCall(analysis.analyzeValue("doc " + docId + " · " + field, text));
     }
 
     /** Goes where a jump from the documents screen leads, as its view says (ADR 0052, ADR 0141 §5). */
@@ -2002,7 +2012,6 @@ public final class App {
             Check running = check;
             running.job().ifPresent(job -> polls.add(new Poll.Check(job[0], job[1], running.fromLine())));
         }
-        analysis.autoStopWordsJob().ifPresent(job -> polls.add(new Poll.AutoStopWords(job[0], job[1])));
         return polls;
     }
 
@@ -2109,6 +2118,10 @@ public final class App {
         if (search != null && search.view() != null && change.session() == search.session()) {
             searchCalls.announced(change.version());
             return fetchSearch();
+        }
+        if (analysis.view() != null && change.session() == analysis.session()) {
+            analysisCalls.announced(change.version());
+            return fetchAnalysis();
         }
         unclaimed.merge(change.session(), change.version(), Math::max);
         return Optional.empty();
@@ -2673,7 +2686,7 @@ public final class App {
         return switch (screen) {
             case TERMS -> termsKey(key);
             case DOCUMENTS -> documentsKey(key);
-            case ANALYSIS -> analysisAction(analysis.handleKey(key).orElse(null));
+            case ANALYSIS -> analysisKey(key);
             case SEARCH -> searchKey(key);
             default -> Optional.empty();
         };
@@ -2841,7 +2854,7 @@ public final class App {
             return documentsKey(key);
         }
         if (screen == Screen.ANALYSIS) {
-            return analysisAction(analysis.handleKey(key).orElse(null));
+            return analysisKey(key);
         }
         if (screen == Screen.SEARCH && search != null) {
             return searchKey(key);
@@ -2902,11 +2915,6 @@ public final class App {
     private String oldLucene() {
         String old = Objects.requireNonNull(opened).oldLucene();
         return old == null ? "this index" : old.substring(0, old.indexOf(','));
-    }
-
-    /** Why the open index can't find auto stop words; empty if it can (ADR 0039). */
-    private @Nullable String autoStopWordsReason() {
-        return Objects.requireNonNull(opened).supports(Feature.AUTO_STOP_WORDS) ? null : reason();
     }
 
     /** The tab line says that the index lacks {@code what} until the next key; nothing goes to the backend. */

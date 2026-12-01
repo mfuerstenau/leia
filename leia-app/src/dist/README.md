@@ -341,6 +341,15 @@ record (`setSearchParser`, `setSearchScoring`) that the view carries for the fro
 What the screen hands to the documents screen, a hit, a value to view or a filter, is in the view's
 `handOff` with a serial, for the frontend to show once.
 
+So is the analysis screen, which needs no index: `startAnalysisScreen` answers its first view and
+fetches the components a custom analyzer is built from. Its operations, such as `submitAnalysis`,
+`setAnalysisField`, `selectAnalysisToken` or `startAnalysisStopWords`, answer the new view, and an
+analysis comes with a `sessionChanged`. It outlives the index: opening another, or closing it, gives
+it the new index's fields instead of ending it. `tryAnalysisAnalyzer` sends an analyzer as a whole
+record, which the view carries for the frontend's form to edit, and the view's `tried` says whether
+leia took it. The analyzer is the client's: every search screen session parses its queries with it,
+without the frontend passing it on.
+
 ## Keys
 
 | Key | Action |

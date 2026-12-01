@@ -1,7 +1,12 @@
 package io.github.mfuerstenau.leia.client.app;
 
+import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
+import io.github.mfuerstenau.leia.client.analysis.AnalysisModel;
+import io.github.mfuerstenau.leia.client.analysis.AnalysisSession;
+import io.github.mfuerstenau.leia.client.analysis.SharedAnalysis;
 import io.github.mfuerstenau.leia.client.documents.DocumentsSession;
 import io.github.mfuerstenau.leia.client.overview.OverviewSession;
+import io.github.mfuerstenau.leia.client.query.AnalysisSettings;
 import io.github.mfuerstenau.leia.client.search.SearchSession;
 import io.github.mfuerstenau.leia.client.session.ScreenSession;
 import io.github.mfuerstenau.leia.client.terms.TermsSession;
@@ -10,6 +15,8 @@ import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.NotificationSink;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.RpcNotification;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisView;
+import io.github.mfuerstenau.leia.protocol.app.analysis.StartAnalysisScreenParams;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsView;
 import io.github.mfuerstenau.leia.protocol.app.documents.StartDocumentsParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
@@ -18,20 +25,25 @@ import io.github.mfuerstenau.leia.protocol.app.search.SearchView;
 import io.github.mfuerstenau.leia.protocol.app.search.StartSearchScreenParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.StartTermsParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsView;
+import io.github.mfuerstenau.leia.protocol.index.Feature;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The screen sessions of one {@link AppBackend} (ADR 0140), by id. Each knows the {@link
  * OpenedIndex.Stamp} of the index it shows: before any method of a session, and after each open,
  * reopen and close, a session of an index that is no longer open ends, and one of an index reopened
- * since takes its new statistics.
+ * since takes its new statistics. An analysis screen's session outlives the index, and takes the
+ * new one's fields instead (ADR 0144 §2). The client's analysis, which the analysis screens edit and
+ * the search screens analyze with, is here too (ADR 0144 §3).
  *
  * <p>Not thread-safe: only on the client's thread.
  */
@@ -56,6 +68,12 @@ final class Sessions {
     private final Map<Long, Entry> sessions = new LinkedHashMap<>();
     private long nextId = 1;
 
+    /** The client's analysis (ADR 0144 §3). */
+    private final SharedAnalysis analysis = new SharedAnalysis(this::analysisChanged);
+
+    /** The index the client's analysis was last brought up to. */
+    private OpenedIndex.Stamp analysisStamp;
+
     /** Where the sessions' notifications go, once a frontend listens. */
     private volatile NotificationSink sink = NotificationSink.NONE;
 
@@ -71,6 +89,7 @@ final class Sessions {
         this.server = server;
         this.thread = thread;
         this.opened = opened;
+        this.analysisStamp = opened.stamp();
     }
 
     /** Sends the sessions' notifications to {@code sink} from now on. */
@@ -151,10 +170,66 @@ final class Sessions {
         OpenedIndex.State state = readerState();
         OpenedIndex.Stamp stamp = opened.stamp();
         GetIndexStatsResult stats = IndexStats.of(server);
+        syncAnalysis();
         long id = nextId++;
-        SearchSession session = new SearchSession(id, server, thread, thread, forward, stats, state.features(), window);
+        SearchSession session = new SearchSession(id, server, thread, thread, forward, stats, state.features(), window)
+                .analyzing(analysis.settings());
         sessions.put(id, new Entry(session, stamp));
         return session.start();
+    }
+
+    /**
+     * Starts the analysis screen, with or without an index, and answers its first view, which fetches
+     * the components.
+     *
+     * @throws RpcException {@code INVALID_PARAMS} for a window out of range
+     */
+    AnalysisView startAnalysis(StartAnalysisScreenParams params) throws RpcException {
+        int window = params.window().orElse(StartAnalysisScreenParams.DEFAULT_WINDOW);
+        AnalysisSession.checkWindow(window);
+        syncAnalysis();
+        OpenedIndex.Stamp stamp = opened.stamp();
+        IndexInfo index = indexInfo();
+        long id = nextId++;
+        AnalysisSession session = new AnalysisSession(
+                id, server, thread, thread, forward, analysis, index.fields(), index.unsupported(), window);
+        sessions.put(id, new Entry(session, stamp));
+        return session.start();
+    }
+
+    /** What the analysis screen offers of the open index: its indexed fields, and why it can't find auto stop words. */
+    private record IndexInfo(List<String> fields, @Nullable String unsupported) {}
+
+    /** The indexed fields of the open index, none without one or a reader, and why it can't find auto stop words, if it can't. */
+    private IndexInfo indexInfo() {
+        OpenedIndex.State state = opened.current().orElse(null);
+        if (state == null) {
+            return new IndexInfo(List.of(), AnalysisModel.NO_INDEX);
+        }
+        if (state.mode() == OpenMode.DIRECTORY_ONLY) {
+            return new IndexInfo(List.of(), "needs a reader");
+        }
+        GetIndexStatsResult stats;
+        try {
+            stats = IndexStats.of(server);
+        } catch (RpcException | RuntimeException e) {
+            LOG.log(Level.WARNING, e, () -> "The analysis screen cannot read the fields of " + state.path());
+            return new IndexInfo(List.of(), "cannot read the index's fields");
+        }
+        String unsupported =
+                state.features().contains(Feature.AUTO_STOP_WORDS) ? null : "not for " + oldLucene(state, stats);
+        return new IndexInfo(AnalysisSession.indexedFields(stats), unsupported);
+    }
+
+    /** The old Lucene of the open index, such as {@code Lucene 2.x}, or {@code this index} (ADR 0044). */
+    private static String oldLucene(OpenedIndex.State state, GetIndexStatsResult stats) {
+        int newest = Collections.max(RuntimeCatalog.LATEST.indexMajors());
+        boolean newestReads =
+                state.luceneRuntime().isEmpty() || state.luceneRuntime().startsWith(newest + ".");
+        if ((newestReads && state.server() == null) || stats.indexes().isEmpty()) {
+            return "this index";
+        }
+        return "Lucene " + stats.indexes().getFirst().createdVersionMajor() + ".x";
     }
 
     /** @throws RpcException {@code NO_INDEX_OPEN} or {@code NO_READER} unless an index with a reader is open */
@@ -203,6 +278,51 @@ final class Sessions {
         return session(id, SearchSession.class, "search");
     }
 
+    /**
+     * The analysis screen's session {@code id}, as the index is now.
+     *
+     * @throws RpcException {@code SESSION_NOT_FOUND} if there is none, it was closed, or it is another screen's
+     */
+    AnalysisSession analysis(long id) throws RpcException {
+        return session(id, AnalysisSession.class, "analysis");
+    }
+
+    /** Jars or runtimes were loaded: the analysis screens fetch their components again (ADR 0144 §8). */
+    void extensionsChanged() {
+        for (Entry entry : new ArrayList<>(sessions.values())) {
+            if (entry.session instanceof AnalysisSession session) {
+                session.extensionsChanged();
+            }
+        }
+    }
+
+    /**
+     * The client's analysis changed, which {@code source} made, null for the index: the search screens
+     * of the index shown analyze with it, and the other analysis screens analyze their text again.
+     */
+    private void analysisChanged(AnalysisSettings settings, @Nullable Object source) {
+        long epoch = opened.stamp().epoch();
+        for (Entry entry : new ArrayList<>(sessions.values())) {
+            switch (entry.session) {
+                // A session of another index ends instead.
+                case SearchSession search when entry.stamp.epoch() == epoch -> search.analysisChanged(settings);
+                case AnalysisSession other when !other.isSource(source) -> other.analysisChanged();
+                default -> {}
+            }
+        }
+    }
+
+    /** Brings the client's analysis up to the index: another index drops its auto stop words, a reopen keeps them. */
+    private void syncAnalysis() {
+        OpenedIndex.Stamp now = opened.stamp();
+        if (now.equals(analysisStamp)) {
+            return;
+        }
+        boolean reopen = now.epoch() == analysisStamp.epoch();
+        analysisStamp = now;
+        analysis.indexChanged(reopen);
+    }
+
     private <S extends ScreenSession> S session(long id, Class<S> type, String screen) throws RpcException {
         Entry entry = sessions.get(id);
         if (entry == null || !type.isInstance(entry.session) || !sync(entry)) {
@@ -223,6 +343,7 @@ final class Sessions {
 
     /** Brings every session up to the index as it is now. */
     void syncAll() {
+        syncAnalysis();
         for (Entry entry : new ArrayList<>(sessions.values())) {
             sync(entry);
         }
@@ -237,13 +358,21 @@ final class Sessions {
 
     /**
      * Brings {@code entry} up to the index: it ends if another index is open, or none, and takes the
-     * new statistics after a reopen that changed the index.
+     * new statistics after a reopen that changed the index; an analysis screen's takes the fields of
+     * whichever index is open, if any.
      *
      * @return whether it goes on
      */
     private boolean sync(Entry entry) {
+        syncAnalysis();
         OpenedIndex.Stamp now = opened.stamp();
         if (now.equals(entry.stamp)) {
+            return true;
+        }
+        if (entry.session instanceof AnalysisSession session) {
+            IndexInfo index = indexInfo();
+            session.indexChanged(index.fields(), index.unsupported());
+            entry.stamp = now;
             return true;
         }
         if (now.epoch() == entry.stamp.epoch()) {

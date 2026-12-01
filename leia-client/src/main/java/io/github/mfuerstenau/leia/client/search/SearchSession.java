@@ -3,6 +3,7 @@ package io.github.mfuerstenau.leia.client.search;
 import io.github.mfuerstenau.leia.client.documents.DocumentsSession;
 import io.github.mfuerstenau.leia.client.jobs.JobPoller;
 import io.github.mfuerstenau.leia.client.jobs.PollCadence;
+import io.github.mfuerstenau.leia.client.query.AnalysisSettings;
 import io.github.mfuerstenau.leia.client.query.HitFields;
 import io.github.mfuerstenau.leia.client.query.LikeSettings;
 import io.github.mfuerstenau.leia.client.query.ParserSettings;
@@ -19,7 +20,6 @@ import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.NotificationSink;
 import io.github.mfuerstenau.leia.protocol.RpcException;
-import io.github.mfuerstenau.leia.protocol.analysis.Analyzer;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchHandOff;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchHandOffKind;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchHighlights;
@@ -338,10 +338,19 @@ public final class SearchSession implements ScreenSession {
         return answer();
     }
 
-    /** Analyzes the queries with {@code analyzer} from now on, which the analysis screen names {@code text}. */
-    public SearchView setAnalyzer(Analyzer analyzer, @Nullable String text) {
-        model.setAnalyzer(analyzer, text);
-        return answer();
+    /** Analyzes the queries with the client's analysis {@code settings} (ADR 0144 §3), before the first view. */
+    public SearchSession analyzing(AnalysisSettings settings) {
+        model.setAnalyzer(settings);
+        return this;
+    }
+
+    /**
+     * The client's analysis changed (ADR 0144 §3): queries are analyzed with {@code settings} from now
+     * on, and the hits shown stay as they are; a new version, notified.
+     */
+    public void analysisChanged(AnalysisSettings settings) {
+        model.setAnalyzer(settings);
+        changed();
     }
 
     /** Offers only {@code stored} as the fields per hit (ADR 0113). */

@@ -20,6 +20,8 @@ import io.github.mfuerstenau.leia.protocol.analysis.Shingles;
 import io.github.mfuerstenau.leia.protocol.analysis.StandardAnalyzer;
 import io.github.mfuerstenau.leia.protocol.analysis.StemDictionary;
 import io.github.mfuerstenau.leia.protocol.analysis.WordSet;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisAnalyzer;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisAnalyzerKind;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -321,6 +323,46 @@ public final class AnalyzerSettings {
         return copy;
     }
 
+    /**
+     * The analyzer that {@code record} holds, as the analysis screen's view carries it (ADR 0144 §4):
+     * its kind, the preset with its options, the custom chain and the wrappers.
+     */
+    public static AnalyzerSettings of(AnalysisAnalyzer record) {
+        AnalyzerSettings settings = new AnalyzerSettings();
+        settings.kind = Kind.valueOf(record.kind().name());
+        PresetAnalyzer preset = record.preset();
+        settings.preset = preset.className();
+        settings.stopwords = preset.stopwords().orElse(null);
+        settings.stemExclusion = preset.stemExclusion().orElse(null);
+        settings.maxTokenLength = Optionals.orNull(preset.maxTokenLength());
+        settings.stemOverride = preset.stemOverride().orElse(null);
+        settings.japanese = preset.japanese().orElse(noJapanese());
+        settings.korean = preset.korean().orElse(noKorean());
+        settings.collation = preset.collation().orElse(noCollation());
+        settings.japaneseCompletion = preset.japaneseCompletion().orElse(noJapaneseCompletion());
+        CustomAnalyzer custom = record.custom();
+        settings.charFilters = new ArrayList<>(custom.charFilters());
+        settings.tokenizer = custom.tokenizer();
+        settings.tokenFilters = new ArrayList<>(custom.tokenFilters());
+        settings.configDir = custom.configDir().orElse(null);
+        settings.shingles = record.shingles().orElse(null);
+        settings.limitTokenCount = record.limitTokenCount().orElse(null);
+        return settings;
+    }
+
+    /**
+     * The analyzer as the analysis screen's view carries it (ADR 0144 §4): unlike {@link #analyzer()},
+     * with the preset and the custom chain both, whichever kind is chosen.
+     */
+    public AnalysisAnalyzer toRecord() {
+        return new AnalysisAnalyzer(
+                AnalysisAnalyzerKind.valueOf(kind.name()),
+                presetAnalyzer(),
+                chain(),
+                Optional.ofNullable(shingles),
+                Optional.ofNullable(limitTokenCount));
+    }
+
     public static JapaneseOptions noJapanese() {
         return new JapaneseOptions(Optional.empty(), Optional.empty(), Optional.empty());
     }
@@ -345,19 +387,7 @@ public final class AnalyzerSettings {
         Optional<CustomAnalyzer> custom = Optional.empty();
         switch (kind) {
             case STANDARD -> standard = Optional.of(new StandardAnalyzer());
-            case PRESET ->
-                presetAnalyzer = Optional.of(new PresetAnalyzer(
-                        preset,
-                        Optional.ofNullable(stopwords),
-                        Optional.ofNullable(stemExclusion),
-                        Optionals.optionalInt(maxTokenLength),
-                        Optional.ofNullable(stemOverride),
-                        japanese.equals(noJapanese()) ? Optional.empty() : Optional.of(japanese),
-                        korean.equals(noKorean()) ? Optional.empty() : Optional.of(korean),
-                        collation.equals(noCollation()) ? Optional.empty() : Optional.of(collation),
-                        japaneseCompletion.equals(noJapaneseCompletion())
-                                ? Optional.empty()
-                                : Optional.of(japaneseCompletion)));
+            case PRESET -> presetAnalyzer = Optional.of(presetAnalyzer());
             case CUSTOM -> custom = Optional.of(chain());
         }
         return new Analyzer(
@@ -368,6 +398,20 @@ public final class AnalyzerSettings {
                 Optional.ofNullable(limitTokenCount),
                 List.of(),
                 List.of());
+    }
+
+    /** The preset with its options, each sent only when it is set. */
+    private PresetAnalyzer presetAnalyzer() {
+        return new PresetAnalyzer(
+                preset,
+                Optional.ofNullable(stopwords),
+                Optional.ofNullable(stemExclusion),
+                Optionals.optionalInt(maxTokenLength),
+                Optional.ofNullable(stemOverride),
+                japanese.equals(noJapanese()) ? Optional.empty() : Optional.of(japanese),
+                korean.equals(noKorean()) ? Optional.empty() : Optional.of(korean),
+                collation.equals(noCollation()) ? Optional.empty() : Optional.of(collation),
+                japaneseCompletion.equals(noJapaneseCompletion()) ? Optional.empty() : Optional.of(japaneseCompletion));
     }
 
     /** The default analyzer as a request sends it: the standard one, without wrappers. */

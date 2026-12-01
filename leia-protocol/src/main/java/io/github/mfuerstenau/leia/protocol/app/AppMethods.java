@@ -1,6 +1,14 @@
 package io.github.mfuerstenau.leia.protocol.app;
 
 import io.github.mfuerstenau.leia.protocol.RpcMethod;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisAnalyzerParams;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisFieldParams;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisRowParams;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisStopWordsParams;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisSubmitParams;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisValueParams;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisView;
+import io.github.mfuerstenau.leia.protocol.app.analysis.StartAnalysisScreenParams;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsArrangeParams;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsDocParams;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsFilterParams;
@@ -35,7 +43,6 @@ import io.github.mfuerstenau.leia.protocol.app.runtimes.PlanRuntimesResult;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.StartInstallParams;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.UseMirrorParams;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.UseMirrorResult;
-import io.github.mfuerstenau.leia.protocol.app.search.SearchAnalyzerParams;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchDocParams;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchDocValuesParams;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchFieldParams;
@@ -523,12 +530,6 @@ public final class AppMethods {
             new RpcMethod<>("setSearchHitFields", SearchHitFieldsParams.class, SearchView.class);
 
     /**
-     * Analyzes the queries with the analysis screen's analyzer from now on; the hits shown stay as they are.
-     */
-    public static final RpcMethod<SearchAnalyzerParams, SearchView> SET_SEARCH_ANALYZER =
-            new RpcMethod<>("setSearchAnalyzer", SearchAnalyzerParams.class, SearchView.class);
-
-    /**
      * Offers only the fields that documents store values in as the fields per hit (ADR 0113), each shown as
      * it was.
      */
@@ -639,6 +640,94 @@ public final class AppMethods {
             new RpcMethod<>("restoreSearch", SearchMarkParams.class, SearchView.class);
 
     /**
+     * Starts the analysis screen (ADR 0140, ADR 0144), and answers its first view; it fetches the
+     * components. It needs no index, and outlives the open index: another index, or none, gives it
+     * other fields. Fails with {@code INVALID_PARAMS} for a window out of range.
+     */
+    public static final RpcMethod<StartAnalysisScreenParams, AnalysisView> START_ANALYSIS_SCREEN =
+            new RpcMethod<>("startAnalysisScreen", StartAnalysisScreenParams.class, AnalysisView.class);
+
+    /**
+     * The analysis screen's view now.
+     */
+    public static final RpcMethod<SessionParams, AnalysisView> GET_ANALYSIS_SCREEN =
+            new RpcMethod<>("getAnalysisScreen", SessionParams.class, AnalysisView.class);
+
+    /**
+     * Analyzes a text for the shown field; its analysis comes with a {@code sessionChanged}. A text longer
+     * than the server takes shows why in the view's {@code error}.
+     */
+    public static final RpcMethod<AnalysisSubmitParams, AnalysisView> SUBMIT_ANALYSIS =
+            new RpcMethod<>("submitAnalysis", AnalysisSubmitParams.class, AnalysisView.class);
+
+    /**
+     * Analyzes a value from elsewhere, such as a document's stored value, for the shown field; a value
+     * longer than the server takes is cut to its start, and the view's {@code origin} says so.
+     */
+    public static final RpcMethod<AnalysisValueParams, AnalysisView> ANALYZE_ANALYSIS_VALUE =
+            new RpcMethod<>("analyzeAnalysisValue", AnalysisValueParams.class, AnalysisView.class);
+
+    /**
+     * Analyzes the text again, if there is an analysis or an error shown.
+     */
+    public static final RpcMethod<SessionParams, AnalysisView> REPEAT_ANALYSIS =
+            new RpcMethod<>("repeatAnalysis", SessionParams.class, AnalysisView.class);
+
+    /**
+     * Analyzes the text for a field of the open index, with its analyzer, or with the default analyzer
+     * for none; then analyzes again. Fails with {@code FIELD_NOT_FOUND} for a field that isn't indexed.
+     */
+    public static final RpcMethod<AnalysisFieldParams, AnalysisView> SET_ANALYSIS_FIELD =
+            new RpcMethod<>("setAnalysisField", AnalysisFieldParams.class, AnalysisView.class);
+
+    /**
+     * Analyzes the text with an analyzer for the shown field, which becomes its analyzer, and the search
+     * screen's, once the server took it; the view's {@code tried} says how it went (ADR 0144 §4).
+     */
+    public static final RpcMethod<AnalysisAnalyzerParams, AnalysisView> TRY_ANALYSIS_ANALYZER =
+            new RpcMethod<>("tryAnalysisAnalyzer", AnalysisAnalyzerParams.class, AnalysisView.class);
+
+    /**
+     * Drops the shown field's own analyzer, which then has the default one, and analyzes again; nothing for
+     * a field without one.
+     */
+    public static final RpcMethod<SessionParams, AnalysisView> DROP_ANALYSIS_FIELD_ANALYZER =
+            new RpcMethod<>("dropAnalysisFieldAnalyzer", SessionParams.class, AnalysisView.class);
+
+    /**
+     * Selects a step of the analysis shown, or the nearest there is.
+     */
+    public static final RpcMethod<AnalysisRowParams, AnalysisView> SELECT_ANALYSIS_STEP =
+            new RpcMethod<>("selectAnalysisStep", AnalysisRowParams.class, AnalysisView.class);
+
+    /**
+     * Selects a token of the selected step, or the nearest there is.
+     */
+    public static final RpcMethod<AnalysisRowParams, AnalysisView> SELECT_ANALYSIS_TOKEN =
+            new RpcMethod<>("selectAnalysisToken", AnalysisRowParams.class, AnalysisView.class);
+
+    /**
+     * Starts the search for auto stop words of the index's fields (ADR 0039), unless it runs; the words it
+     * finds become the analysis's, and the text is analyzed again. Fails with {@code NOT_SUPPORTED}
+     * without an index or for one that can't, {@code FIELD_NOT_FOUND} for a field that isn't indexed, and
+     * {@code INVALID_PARAMS} unless exactly one threshold is given.
+     */
+    public static final RpcMethod<AnalysisStopWordsParams, AnalysisView> START_ANALYSIS_STOP_WORDS =
+            new RpcMethod<>("startAnalysisStopWords", AnalysisStopWordsParams.class, AnalysisView.class);
+
+    /**
+     * Stops the search for auto stop words.
+     */
+    public static final RpcMethod<SessionParams, AnalysisView> STOP_ANALYSIS_STOP_WORDS =
+            new RpcMethod<>("stopAnalysisStopWords", SessionParams.class, AnalysisView.class);
+
+    /**
+     * Drops the auto stop words, unless a search for them runs, and analyzes again.
+     */
+    public static final RpcMethod<SessionParams, AnalysisView> CLEAR_ANALYSIS_STOP_WORDS =
+            new RpcMethod<>("clearAnalysisStopWords", SessionParams.class, AnalysisView.class);
+
+    /**
      * Closes a screen session of any screen, and stops its jobs (ADR 0140). Answers whether there was
      * one: a session that ended already is no error.
      */
@@ -710,7 +799,6 @@ public final class AppMethods {
             REVERSE_SEARCH_SORT,
             SET_SEARCH_LIKE,
             SET_SEARCH_HIT_FIELDS,
-            SET_SEARCH_ANALYZER,
             SET_SEARCH_STORED_FIELDS,
             SELECT_SEARCH_ROW,
             OPEN_SEARCH_ROW,
@@ -726,6 +814,19 @@ public final class AppMethods {
             SEARCH_NEAREST,
             MARK_SEARCH,
             RESTORE_SEARCH,
+            START_ANALYSIS_SCREEN,
+            GET_ANALYSIS_SCREEN,
+            SUBMIT_ANALYSIS,
+            ANALYZE_ANALYSIS_VALUE,
+            REPEAT_ANALYSIS,
+            SET_ANALYSIS_FIELD,
+            TRY_ANALYSIS_ANALYZER,
+            DROP_ANALYSIS_FIELD_ANALYZER,
+            SELECT_ANALYSIS_STEP,
+            SELECT_ANALYSIS_TOKEN,
+            START_ANALYSIS_STOP_WORDS,
+            STOP_ANALYSIS_STOP_WORDS,
+            CLEAR_ANALYSIS_STOP_WORDS,
             CLOSE_SESSION);
 
     private AppMethods() {}

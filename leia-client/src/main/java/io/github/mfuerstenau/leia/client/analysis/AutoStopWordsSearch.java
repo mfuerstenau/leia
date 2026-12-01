@@ -3,20 +3,18 @@ package io.github.mfuerstenau.leia.client.analysis;
 import io.github.mfuerstenau.leia.client.values.Optionals;
 import io.github.mfuerstenau.leia.protocol.analysis.AutoStopWords;
 import io.github.mfuerstenau.leia.protocol.analysis.GetAutoStopWordsResult;
-import io.github.mfuerstenau.leia.protocol.analysis.StartAutoStopWordsParams;
-import java.util.List;
-import java.util.OptionalDouble;
-import java.util.OptionalInt;
+import java.util.Optional;
 import java.util.OptionalLong;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A search for auto stop words (ADR 0039, ADR 0136): the job that finds the terms of fields in more
- * documents than a threshold, as Lucene's {@code QueryAutoStopWordAnalyzer} finds them, how far it
- * is, and the words it found. A frontend's popup chooses the threshold and the fields and draws it;
- * the {@link AnalysisModel} starts it and takes the replies.
+ * A search for auto stop words (ADR 0039, ADR 0144 §5): the job that finds the terms of fields in
+ * more documents than a threshold, as Lucene's {@code QueryAutoStopWordAnalyzer} finds them, and how
+ * far it is. The words it finds become the client's analysis, which the {@link AnalysisModel} keeps;
+ * the model starts it and takes the replies, and a frontend's popup chooses the threshold and the
+ * fields and draws it.
  */
-public final class AutoStopWordsSearch {
+final class AutoStopWordsSearch {
 
     private boolean running;
 
@@ -24,48 +22,26 @@ public final class AutoStopWordsSearch {
 
     private long scanned;
 
-    private @Nullable AutoStopWords found;
-
     private @Nullable String message;
 
-    /**
-     * The search of {@code fields} for the terms in more than {@code percent} percent of their
-     * documents if {@code byShare}, else in at least {@code docFreq} documents.
-     */
-    public static StartAutoStopWordsParams params(List<String> fields, boolean byShare, int percent, int docFreq) {
-        return byShare
-                ? new StartAutoStopWordsParams(
-                        List.copyOf(fields), OptionalInt.empty(), OptionalDouble.of(percent / 100.0))
-                : new StartAutoStopWordsParams(List.copyOf(fields), OptionalInt.of(docFreq), OptionalDouble.empty());
-    }
-
-    /** A search that shows {@code found}, the words found before, until it finds others. */
-    AutoStopWordsSearch(@Nullable AutoStopWords found) {
-        this.found = found;
-    }
-
     /** Whether the job runs, started or not. */
-    public boolean running() {
+    boolean running() {
         return running;
     }
 
     /** The job, once the backend has started it, while it runs. */
-    public OptionalLong jobId() {
+    OptionalLong jobId() {
         return Optionals.optionalLong(jobId);
     }
 
     /** How many terms the job has scanned. */
-    public long scanned() {
+    long scanned() {
         return scanned;
     }
 
-    /** The words found, by this search or before; null for none. */
-    public @Nullable AutoStopWords found() {
-        return found;
-    }
-
     /** Why the search failed, stopped or can't run; or null. */
-    public @Nullable String message() {
+    @Nullable
+    String message() {
         return message;
     }
 
@@ -94,14 +70,15 @@ public final class AutoStopWordsSearch {
         }
     }
 
-    void progress(GetAutoStopWordsResult result) {
+    /** How far the job got; the words it found once it is done. */
+    Optional<AutoStopWords> progress(GetAutoStopWordsResult result) {
         scanned = result.termsScanned();
         if (result.stopWords().isPresent()) {
             running = false;
             jobId = null;
-            found = result.stopWords().orElse(null);
             message = null;
         }
+        return result.stopWords();
     }
 
     void failed(String error) {
@@ -110,12 +87,11 @@ public final class AutoStopWordsSearch {
         message = error;
     }
 
-    /** The index changed: a running search stops, and the words are those the index keeps. */
-    void indexChanged(@Nullable AutoStopWords words) {
+    /** The index changed: a running search stops, since the server stopped its job. */
+    void indexChanged() {
         if (running) {
             failed("Stopped: the index changed.");
         }
-        found = words;
     }
 
     /** Stops the search. Returns its job to cancel, once it has one. */
@@ -126,14 +102,5 @@ public final class AutoStopWordsSearch {
         long job = jobId;
         failed("Stopped.");
         return OptionalLong.of(job);
-    }
-
-    /** Drops the words found, unless the search runs. Returns whether it did. */
-    boolean clear() {
-        if (running || found == null) {
-            return false;
-        }
-        found = null;
-        return true;
     }
 }

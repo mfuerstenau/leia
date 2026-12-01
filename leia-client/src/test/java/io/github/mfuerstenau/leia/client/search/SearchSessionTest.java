@@ -4,13 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.mfuerstenau.leia.client.query.AnalysisSettings;
+import io.github.mfuerstenau.leia.client.query.AnalyzerSettings;
 import io.github.mfuerstenau.leia.client.session.ManualScheduler;
 import io.github.mfuerstenau.leia.client.session.RecordingSink;
 import io.github.mfuerstenau.leia.client.session.ScriptedBackend;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.RpcException;
-import io.github.mfuerstenau.leia.protocol.analysis.Analyzer;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchHandOff;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchHandOffKind;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchHighlights;
@@ -670,19 +670,38 @@ class SearchSessionTest {
         assertThat(server.last(Methods.START_SEARCH)).isNotNull();
     }
 
-    @Test
-    void theAnalyzerAndTheStoredFieldsComeFromTheFrontend() {
-        SearchSession session = session();
-        assertThat(session.start().settings().analyzer()).isEmpty();
-        Analyzer analyzer = new AnalysisSettings().analyzer();
+    /** The analysis with {@code EnglishAnalyzer} as the default analyzer. */
+    private static AnalysisSettings english() {
+        AnalyzerSettings english = new AnalyzerSettings();
+        english.setKind(AnalyzerSettings.Kind.PRESET);
+        return new AnalysisSettings().withAnalyzer(null, english);
+    }
 
-        SearchView english = session.setAnalyzer(analyzer, "EnglishAnalyzer");
-        assertThat(english.settings().analyzer()).hasValue("EnglishAnalyzer");
-        assertThat(session.setAnalyzer(analyzer, null).settings().analyzer()).isEmpty();
-        session.setAnalyzer(analyzer, "EnglishAnalyzer");
+    @Test
+    void theAnalyzerIsTheClientsAndTheStoredFieldsComeFromTheFrontend() {
+        SearchSession session = session().analyzing(english());
+        SearchView first = session.start();
+        assertThat(first.settings().analyzer()).hasValue("EnglishAnalyzer");
+
+        session.analysisChanged(new AnalysisSettings());
+        assertThat(sink.changes()).hasSize(1);
+        assertThat(session.view().settings().analyzer()).isEmpty();
+        assertThat(session.view().version()).isGreaterThan(first.version());
 
         SearchView stored = session.setStoredFields(List.of("id", "body"));
         assertThat(stored.settings().hitFields()).containsExactly("id", "body");
+        assertThat(server.calls()).isEmpty();
+    }
+
+    @Test
+    void anAnalysisChangeKeepsTheHitsAndRunsNothing() {
+        SearchSession session = searched(session(), 3, 3);
+
+        session.analysisChanged(english());
+
+        SearchView view = session.view();
+        assertThat(hits(view).hits()).hasSize(3);
+        assertThat(view.settings().analyzer()).hasValue("EnglishAnalyzer");
         assertThat(server.calls()).isEmpty();
     }
 

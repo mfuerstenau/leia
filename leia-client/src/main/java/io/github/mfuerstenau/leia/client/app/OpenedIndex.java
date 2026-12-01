@@ -29,8 +29,19 @@ final class OpenedIndex {
      * @param features what works on it
      * @param indexes the index directories that were opened, in order
      * @param skipped the index directories that were found but left out, with why
+     * @param luceneRuntime the version of the Lucene that reads it, such as {@code 10.5.2}; empty for
+     *     one opened without a reader whose runtime isn't loaded
+     * @param server the Elasticsearch or OpenSearch installation whose Lucene reads it; null if leia's
+     *     own runtime does (ADR 0090)
      */
-    record State(String path, OpenMode mode, Set<Feature> features, List<String> indexes, List<SkippedIndex> skipped) {
+    record State(
+            String path,
+            OpenMode mode,
+            Set<Feature> features,
+            List<String> indexes,
+            List<SkippedIndex> skipped,
+            String luceneRuntime,
+            @Nullable String server) {
 
         State {
             features = Set.copyOf(features);
@@ -70,19 +81,30 @@ final class OpenedIndex {
     synchronized void opened(OpenIndexResult opened) {
         Stamp stamp = current.stamp();
         current = new Current(
-                new State(opened.path(), opened.mode(), opened.features(), paths(opened.indexes()), opened.skipped()),
+                new State(
+                        opened.path(),
+                        opened.mode(),
+                        opened.features(),
+                        paths(opened.indexes()),
+                        opened.skipped(),
+                        opened.luceneRuntime(),
+                        opened.server().orElse(null)),
                 new Stamp(stamp.epoch() + 1, 0));
     }
 
     synchronized void reopened(ReopenIndexResult reopened) {
         Stamp stamp = current.stamp();
+        // The same index, read by the same Lucene.
+        State before = current.state();
         current = new Current(
                 new State(
                         reopened.path(),
                         reopened.mode(),
                         reopened.features(),
                         paths(reopened.indexes()),
-                        reopened.skipped()),
+                        reopened.skipped(),
+                        before == null ? "" : before.luceneRuntime(),
+                        before == null ? null : before.server()),
                 reopened.changed() ? new Stamp(stamp.epoch(), stamp.generation() + 1) : stamp);
     }
 

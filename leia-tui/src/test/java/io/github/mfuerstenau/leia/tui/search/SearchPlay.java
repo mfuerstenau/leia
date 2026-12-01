@@ -113,10 +113,6 @@ final class SearchPlay {
             case Search.Op.SetLike like ->
                 model.apply(LikeSettings.of(like.like(), model.like().names()));
             case Search.Op.SetHitFields fields -> model.apply(model.hitFields().withShown(fields.shown()));
-            case Search.Op.SetAnalyzer analyzer -> {
-                model.setAnalyzer(analyzer.analyzer(), analyzer.text());
-                yield Optional.empty();
-            }
             case Search.Op.SetStoredFields stored -> {
                 model.storedFieldsKnown(stored.stored());
                 yield Optional.empty();

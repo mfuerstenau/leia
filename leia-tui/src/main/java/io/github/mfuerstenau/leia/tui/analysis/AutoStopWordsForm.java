@@ -4,12 +4,11 @@ import dev.tamboui.layout.Rect;
 import dev.tamboui.terminal.Frame;
 import dev.tamboui.text.Line;
 import dev.tamboui.tui.event.KeyEvent;
-import io.github.mfuerstenau.leia.client.analysis.AnalysisModel;
-import io.github.mfuerstenau.leia.client.analysis.AutoStopWordsSearch;
 import io.github.mfuerstenau.leia.client.query.AnalysisSettings;
 import io.github.mfuerstenau.leia.protocol.analysis.AutoStopWords;
 import io.github.mfuerstenau.leia.protocol.analysis.FieldStopWords;
 import io.github.mfuerstenau.leia.protocol.analysis.StartAutoStopWordsParams;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisStopWords;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.Form;
@@ -25,14 +24,12 @@ import org.jspecify.annotations.Nullable;
  * threshold, as Lucene's {@code QueryAutoStopWordAnalyzer} finds them. It picks the threshold, a
  * percentage of the documents or a document frequency, and the fields, none for every indexed one.
  * Enter runs the search as a job, Esc stops it; the words it finds become the analysis screen's, and
- * the popup shows how many each field has.
+ * the popup shows how many each field has. The search is the analysis screen's session's (ADR 0144
+ * §5): the popup chooses its settings and draws it, as each view brings it.
  */
 // The rows of the form are in the order Row declares them, from the top
 @SuppressWarnings("EnumOrdinal")
 public final class AutoStopWordsForm {
-
-    /** Why the search can't run without an index, or with one opened without a reader. */
-    public static final String NO_INDEX = AnalysisModel.NO_INDEX;
 
     /** Lucene's default: a term in more than 40 % of the documents. */
     static final int DEFAULT_PERCENT = 40;
@@ -69,8 +66,11 @@ public final class AutoStopWordsForm {
     private final List<String> fields;
     private final List<Boolean> chosen;
 
-    /** The search, which the analysis screen's model runs; this popup chooses its settings and shows it. */
-    private final AutoStopWordsSearch search;
+    /** The search as the analysis screen's last view showed it. */
+    private AnalysisStopWords search;
+
+    /** Why the open index can't find auto stop words; null if it can. */
+    private final @Nullable String unsupported;
 
     private boolean percent = true;
     private int percentValue = DEFAULT_PERCENT;
@@ -80,11 +80,16 @@ public final class AutoStopWordsForm {
 
     private @Nullable String listed;
 
-    public AutoStopWordsForm(List<String> fields, AutoStopWordsSearch search) {
+    /**
+     * The popup for {@code fields}, the indexed fields of the open index, with the search as the view
+     * shows it, and why the index can't find auto stop words, null if it can.
+     */
+    public AutoStopWordsForm(List<String> fields, AnalysisStopWords search, @Nullable String unsupported) {
         this.fields = List.copyOf(fields);
         this.chosen = new ArrayList<>(Collections.nCopies(fields.size(), false));
         this.search = search;
-        AutoStopWords found = search.found();
+        this.unsupported = unsupported;
+        AutoStopWords found = search.found().orElse(null);
         // The fields of the words found before, unless that was every field.
         if (found != null && found.fields().size() < this.fields.size()) {
             found.fields().forEach(field -> {
@@ -96,6 +101,11 @@ public final class AutoStopWordsForm {
         }
     }
 
+    /** The search as the analysis screen's view shows it now. */
+    public void show(AnalysisStopWords next) {
+        search = next;
+    }
+
     StartAutoStopWordsParams params() {
         List<String> names = new ArrayList<>();
         for (int i = 0; i < fields.size(); i++) {
@@ -103,7 +113,7 @@ public final class AutoStopWordsForm {
                 names.add(fields.get(i));
             }
         }
-        return AutoStopWordsSearch.params(names, percent, percentValue, docFreqValue);
+        return AnalysisSettings.autoStopWords(names, percent, percentValue, docFreqValue);
     }
 
     /** The job of the search has started. */
@@ -140,7 +150,7 @@ public final class AutoStopWordsForm {
     }
 
     private Event start() {
-        return search.running() ? new Event.None() : new Event.Start(params());
+        return search.running() || unsupported != null ? new Event.None() : new Event.Start(params());
     }
 
     private Event charKey(int c, int last) {
@@ -159,7 +169,7 @@ public final class AutoStopWordsForm {
                 listed = Objects.equals(field, listed) ? null : field;
             }
             case 'd' -> {
-                if (!search.running() && search.found() != null) {
+                if (!search.running() && search.found().isPresent()) {
                     listed = null;
                     return new Event.Clear();
                 }
@@ -223,7 +233,7 @@ public final class AutoStopWordsForm {
                 selectedLine = lines.size();
             }
             lines.add(Form.row(TextFormat.escapeControl(field), fieldValue(i), selected == i + 2));
-            if (field.equals(listed) && search.found() != null) {
+            if (field.equals(listed) && search.found().isPresent()) {
                 lines.addAll(wordLines(field));
             }
         }
@@ -232,7 +242,9 @@ public final class AutoStopWordsForm {
         }
         lines.add(Line.empty());
         lines.add(stateLine());
-        String message = search.message();
+        String message = unsupported != null
+                ? "Auto stop words: " + unsupported
+                : search.message().orElse(null);
         if (message != null) {
             for (String line : TextFormat.wrap(message, WIDTH - 2, Integer.MAX_VALUE)) {
                 lines.add(Line.styled(line, Palette.current().error()));
@@ -244,7 +256,7 @@ public final class AutoStopWordsForm {
     /** Whether field {@code i} is chosen, and how many stop words were found in it. */
     private String fieldValue(int i) {
         String field = fields.get(i);
-        String words = search.found() != null && hasField(field) ? "   " + count(field) : "";
+        String words = search.found().isPresent() && hasField(field) ? "   " + count(field) : "";
         return (Boolean.TRUE.equals(chosen.get(i)) ? "[x]" : "[ ]") + words;
     }
 
@@ -266,7 +278,7 @@ public final class AutoStopWordsForm {
         if (search.running()) {
             return Line.from("Finding the stop words: " + search.scanned() + " terms scanned");
         }
-        AutoStopWords found = search.found();
+        AutoStopWords found = search.found().orElse(null);
         if (found != null) {
             return Line.from("Found: more than " + found.maxDocFreq() + " documents");
         }
@@ -274,13 +286,13 @@ public final class AutoStopWordsForm {
     }
 
     private boolean hasField(String field) {
-        AutoStopWords found = search.found();
+        AutoStopWords found = search.found().orElse(null);
         return found != null
                 && found.fields().stream().anyMatch(words -> words.field().equals(field));
     }
 
     private List<String> words(String field) {
-        AutoStopWords found = search.found();
+        AutoStopWords found = search.found().orElse(null);
         if (found == null) {
             return List.of();
         }
