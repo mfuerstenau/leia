@@ -9,6 +9,11 @@ import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisSubmitParams;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisValueParams;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisView;
 import io.github.mfuerstenau.leia.protocol.app.analysis.StartAnalysisScreenParams;
+import io.github.mfuerstenau.leia.protocol.app.commits.CommitsMarkParams;
+import io.github.mfuerstenau.leia.protocol.app.commits.CommitsRowParams;
+import io.github.mfuerstenau.leia.protocol.app.commits.CommitsSegmentParams;
+import io.github.mfuerstenau.leia.protocol.app.commits.CommitsView;
+import io.github.mfuerstenau.leia.protocol.app.commits.StartCommitsParams;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsArrangeParams;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsDocParams;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsFilterParams;
@@ -728,6 +733,68 @@ public final class AppMethods {
             new RpcMethod<>("clearAnalysisStopWords", SessionParams.class, AnalysisView.class);
 
     /**
+     * Starts the commits screen of the open index (ADR 0140, ADR 0145), and answers its first view; it
+     * fetches the commits of the first index directory. It needs no reader. Fails with {@code
+     * NO_INDEX_OPEN} without an index.
+     */
+    public static final RpcMethod<StartCommitsParams, CommitsView> START_COMMITS_SCREEN =
+            new RpcMethod<>("startCommitsScreen", StartCommitsParams.class, CommitsView.class);
+
+    /**
+     * The commits screen's view now.
+     */
+    public static final RpcMethod<SessionParams, CommitsView> GET_COMMITS_SCREEN =
+            new RpcMethod<>("getCommitsScreen", SessionParams.class, CommitsView.class);
+
+    /**
+     * Shows the commits of another index directory, with its opened commit selected. Fails with {@code
+     * INVALID_PARAMS} for a row out of range.
+     */
+    public static final RpcMethod<CommitsRowParams, CommitsView> SELECT_COMMITS_INDEX =
+            new RpcMethod<>("selectCommitsIndex", CommitsRowParams.class, CommitsView.class);
+
+    /**
+     * Selects a row of the commits, or the nearest there is, and fetches its commit whole if it is a
+     * commit.
+     */
+    public static final RpcMethod<CommitsRowParams, CommitsView> SELECT_COMMIT =
+            new RpcMethod<>("selectCommit", CommitsRowParams.class, CommitsView.class);
+
+    /**
+     * Selects a segment of the selected commit, or the nearest there is.
+     */
+    public static final RpcMethod<CommitsRowParams, CommitsView> SELECT_COMMIT_SEGMENT =
+            new RpcMethod<>("selectCommitSegment", CommitsRowParams.class, CommitsView.class);
+
+    /**
+     * Reads the commits of the shown index directory again, to show those written since; the selection
+     * stays on its commit.
+     */
+    public static final RpcMethod<SessionParams, CommitsView> READ_COMMITS_AGAIN =
+            new RpcMethod<>("readCommitsAgain", SessionParams.class, CommitsView.class);
+
+    /**
+     * Shows a segment of the opened commit of an index directory, as the documents screen's jump asks for
+     * (ADR 0052); the segment is selected once its commit is in. Fails with {@code INVALID_PARAMS} for an
+     * index directory out of range.
+     */
+    public static final RpcMethod<CommitsSegmentParams, CommitsView> SHOW_COMMITS_SEGMENT =
+            new RpcMethod<>("showCommitsSegment", CommitsSegmentParams.class, CommitsView.class);
+
+    /**
+     * Keeps the selection under the frontend's id (ADR 0054); a session keeps its last 64 marks, and a
+     * reopen drops them.
+     */
+    public static final RpcMethod<CommitsMarkParams, CommitsView> MARK_COMMITS =
+            new RpcMethod<>("markCommits", CommitsMarkParams.class, CommitsView.class);
+
+    /**
+     * Selects what a mark kept, and fetches what is missing; nothing for an unknown mark.
+     */
+    public static final RpcMethod<CommitsMarkParams, CommitsView> RESTORE_COMMITS =
+            new RpcMethod<>("restoreCommits", CommitsMarkParams.class, CommitsView.class);
+
+    /**
      * Closes a screen session of any screen, and stops its jobs (ADR 0140). Answers whether there was
      * one: a session that ended already is no error.
      */
@@ -827,6 +894,15 @@ public final class AppMethods {
             START_ANALYSIS_STOP_WORDS,
             STOP_ANALYSIS_STOP_WORDS,
             CLEAR_ANALYSIS_STOP_WORDS,
+            START_COMMITS_SCREEN,
+            GET_COMMITS_SCREEN,
+            SELECT_COMMITS_INDEX,
+            SELECT_COMMIT,
+            SELECT_COMMIT_SEGMENT,
+            READ_COMMITS_AGAIN,
+            SHOW_COMMITS_SEGMENT,
+            MARK_COMMITS,
+            RESTORE_COMMITS,
             CLOSE_SESSION);
 
     private AppMethods() {}

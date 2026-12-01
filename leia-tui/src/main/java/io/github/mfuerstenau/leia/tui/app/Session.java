@@ -31,6 +31,11 @@ import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisSubmitParams;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisValueParams;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisView;
 import io.github.mfuerstenau.leia.protocol.app.analysis.StartAnalysisScreenParams;
+import io.github.mfuerstenau.leia.protocol.app.commits.CommitsMarkParams;
+import io.github.mfuerstenau.leia.protocol.app.commits.CommitsRowParams;
+import io.github.mfuerstenau.leia.protocol.app.commits.CommitsSegmentParams;
+import io.github.mfuerstenau.leia.protocol.app.commits.CommitsView;
+import io.github.mfuerstenau.leia.protocol.app.commits.StartCommitsParams;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsArrangeParams;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsDocParams;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsFilterParams;
@@ -86,8 +91,6 @@ import io.github.mfuerstenau.leia.protocol.app.terms.TermsView;
 import io.github.mfuerstenau.leia.protocol.check.GetCheckIndexParams;
 import io.github.mfuerstenau.leia.protocol.check.GetCheckTargetsParams;
 import io.github.mfuerstenau.leia.protocol.check.StartCheckIndexParams;
-import io.github.mfuerstenau.leia.protocol.commits.GetCommitParams;
-import io.github.mfuerstenau.leia.protocol.commits.GetCommitsParams;
 import io.github.mfuerstenau.leia.protocol.convert.PlanConvertParams;
 import io.github.mfuerstenau.leia.protocol.document.GetStoredValueParams;
 import io.github.mfuerstenau.leia.protocol.index.CloseIndexParams;
@@ -106,13 +109,13 @@ import io.github.mfuerstenau.leia.protocol.version.VersionParams;
 import io.github.mfuerstenau.leia.protocol.version.VersionResult;
 import io.github.mfuerstenau.leia.tui.Osc52;
 import io.github.mfuerstenau.leia.tui.analysis.Analysis;
+import io.github.mfuerstenau.leia.tui.commits.Commits;
 import io.github.mfuerstenau.leia.tui.search.Search;
 import io.github.mfuerstenau.leia.tui.terms.Terms;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
@@ -426,20 +429,16 @@ public final class Session {
                 termsCall(
                         backend.call(AppMethods.RESTORE_TERMS, new TermsMarkParams(restore.session(), restore.mark())),
                         runner);
-            case Action.LoadCommits load ->
-                complete(
-                        backend.call(Methods.GET_COMMITS, new GetCommitsParams(OptionalInt.of(load.index()))),
-                        runner,
-                        result -> app -> app.commitsLoaded(load.index(), result),
-                        message -> changing(app -> app.commitsFailed(load.index(), message)));
-            case Action.LoadCommit load ->
-                complete(
-                        backend.call(
-                                Methods.GET_COMMIT,
-                                new GetCommitParams(load.generation(), OptionalInt.of(load.index()))),
-                        runner,
-                        result -> changing(app -> app.commitLoaded(load.index(), load.generation(), result)),
-                        message -> changing(app -> app.commitFailed(load.index(), load.generation(), message)));
+            case Action.FetchCommits fetch ->
+                backend.call(AppMethods.GET_COMMITS_SCREEN, new SessionParams(fetch.session()))
+                        .whenComplete((view, error) -> {
+                            if (error == null) {
+                                reply(runner, app -> app.commitsFetched(view));
+                            } else if (rpcException(error, runner) != null) {
+                                reply(runner, changing(App::commitsFetchFailed));
+                            }
+                        });
+            case Action.CommitsOp op -> commitsCall(commitsOp(op.session(), op.op()), runner);
             case Action.StartAnalysis _ ->
                 backend.call(AppMethods.START_ANALYSIS_SCREEN, new StartAnalysisScreenParams(Analysis.WINDOW))
                         .whenComplete((view, error) -> {
@@ -1008,6 +1007,24 @@ public final class Session {
         });
     }
 
+    /**
+     * The answer of an operation of the commits screen's session (ADR 0145): its view, or why it
+     * failed; nothing to say for a session that ended meanwhile.
+     */
+    private void commitsCall(CompletionStage<CommitsView> call, TuiRunner runner) {
+        call.whenComplete((view, error) -> {
+            if (error == null) {
+                reply(runner, app -> app.commitsAnswered(view));
+                return;
+            }
+            RpcException rpc = rpcException(error, runner);
+            if (rpc != null) {
+                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : Errors.describe(rpc);
+                reply(runner, app -> app.commitsFailed(message));
+            }
+        });
+    }
+
     /** The call of the analysis screen's session that {@code op} asks for (ADR 0144). */
     private CompletionStage<AnalysisView> analysisOp(long session, Analysis.Op op) {
         return switch (op) {
@@ -1111,6 +1128,27 @@ public final class Session {
         };
     }
 
+    /** The call of {@code op} on the commits screen's session {@code session} (ADR 0145). */
+    private CompletionStage<CommitsView> commitsOp(long session, Commits.Op op) {
+        return switch (op) {
+            case Commits.Op.SelectIndex select ->
+                backend.call(AppMethods.SELECT_COMMITS_INDEX, new CommitsRowParams(session, select.row()));
+            case Commits.Op.SelectCommit select ->
+                backend.call(AppMethods.SELECT_COMMIT, new CommitsRowParams(session, select.row()));
+            case Commits.Op.SelectSegment select ->
+                backend.call(AppMethods.SELECT_COMMIT_SEGMENT, new CommitsRowParams(session, select.row()));
+            case Commits.Op.ReadAgain _ -> backend.call(AppMethods.READ_COMMITS_AGAIN, new SessionParams(session));
+            case Commits.Op.ShowSegment show ->
+                backend.call(
+                        AppMethods.SHOW_COMMITS_SEGMENT,
+                        new CommitsSegmentParams(session, show.index(), show.segment()));
+            case Commits.Op.Mark mark ->
+                backend.call(AppMethods.MARK_COMMITS, new CommitsMarkParams(session, mark.mark()));
+            case Commits.Op.Restore restore ->
+                backend.call(AppMethods.RESTORE_COMMITS, new CommitsMarkParams(session, restore.mark()));
+        };
+    }
+
     /**
      * Opens the index and, with a reader, starts the screen session of its overview (ADR 0140),
      * which takes its statistics. An index that opens but whose statistics can't be read is closed
@@ -1139,7 +1177,19 @@ public final class Session {
                 return;
             }
             if (result.mode() == OpenMode.DIRECTORY_ONLY) {
-                reply(runner, app -> app.openedWithoutReader(result));
+                // The commits screen's session needs no reader (ADR 0145); without one, its screen stays empty.
+                backend.call(AppMethods.START_COMMITS_SCREEN, new StartCommitsParams())
+                        .whenComplete((commits, commitsError) -> {
+                            if (commitsError != null && rpcException(commitsError, runner) == null) {
+                                return;
+                            }
+                            reply(runner, app -> {
+                                Optional<Action> next = app.openedWithoutReader(result);
+                                return commits != null
+                                        ? app.commitsStarted(commits).or(() -> next)
+                                        : next;
+                            });
+                        });
                 return;
             }
             backend.call(AppMethods.START_OVERVIEW, new StartOverviewParams(topN))
@@ -1203,8 +1253,8 @@ public final class Session {
     }
 
     /**
-     * Starts the documents screen's session, then the search screen's, then shows the index opened,
-     * with the first views of the terms, documents and search screens' sessions that started.
+     * Starts the documents screen's session, then the search screen's and the commits screen's, then
+     * shows the index opened, with the first views of the sessions that started.
      */
     private void startDocuments(
             OverviewView view, OpenIndexResult result, @Nullable TermsView terms, TuiRunner runner) {
@@ -1218,25 +1268,40 @@ public final class Session {
                                 if (searchError != null && rpcException(searchError, runner) == null) {
                                     return;
                                 }
-                                reply(runner, app -> {
-                                    Optional<Action> next = app.opened(
-                                            view,
-                                            result.features(),
-                                            result.luceneRuntime(),
-                                            result.server().orElse(null));
-                                    if (terms != null) {
-                                        app.termsStarted(terms);
-                                    }
-                                    Optional<Action> searched =
-                                            search != null ? app.searchStarted(search) : Optional.empty();
-                                    return documents != null
-                                            ? app.documentsStarted(documents)
-                                                    .or(() -> searched)
-                                                    .or(() -> next)
-                                            : searched.or(() -> next);
-                                });
+                                backend.call(AppMethods.START_COMMITS_SCREEN, new StartCommitsParams())
+                                        .whenComplete((commits, commitsError) -> {
+                                            if (commitsError != null && rpcException(commitsError, runner) == null) {
+                                                return;
+                                            }
+                                            reply(
+                                                    runner,
+                                                    app -> shown(app, view, result, terms, documents, search, commits));
+                                        });
                             });
                 });
+    }
+
+    /**
+     * Shows the index opened, with the first views of the terms, documents, search and commits screens'
+     * sessions that started; returns what the app asks for first.
+     */
+    private static Optional<Action> shown(
+            App app,
+            OverviewView view,
+            OpenIndexResult result,
+            @Nullable TermsView terms,
+            @Nullable DocumentsView documents,
+            @Nullable SearchView search,
+            @Nullable CommitsView commits) {
+        Optional<Action> next = app.opened(
+                view, result.features(), result.luceneRuntime(), result.server().orElse(null));
+        if (terms != null) {
+            app.termsStarted(terms);
+        }
+        Optional<Action> committed = commits != null ? app.commitsStarted(commits) : Optional.empty();
+        Optional<Action> searched = search != null ? app.searchStarted(search) : Optional.empty();
+        Optional<Action> others = searched.or(() -> committed).or(() -> next);
+        return documents != null ? app.documentsStarted(documents).or(() -> others) : others;
     }
 
     /** Opened, but the overview can't show it: closes it rather than keep it open unseen. */

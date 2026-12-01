@@ -25,6 +25,9 @@ import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisStopWordsParams;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisSubmitParams;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisView;
 import io.github.mfuerstenau.leia.protocol.app.analysis.StartAnalysisScreenParams;
+import io.github.mfuerstenau.leia.protocol.app.commits.CommitsRowParams;
+import io.github.mfuerstenau.leia.protocol.app.commits.CommitsView;
+import io.github.mfuerstenau.leia.protocol.app.commits.StartCommitsParams;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsDocParams;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsView;
 import io.github.mfuerstenau.leia.protocol.app.documents.StartDocumentsParams;
@@ -51,6 +54,7 @@ import io.github.mfuerstenau.leia.protocol.app.terms.TermsColumn;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsNodeParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsView;
+import io.github.mfuerstenau.leia.protocol.commits.GetCommitsResult;
 import io.github.mfuerstenau.leia.protocol.document.GetDocumentParams;
 import io.github.mfuerstenau.leia.protocol.document.GetDocumentResult;
 import io.github.mfuerstenau.leia.protocol.index.CloseIndexParams;
@@ -141,10 +145,14 @@ class AppBackendSessionsTest {
     }
 
     private static ReopenIndexResult reopened(boolean changed) {
+        return reopened(changed, OpenMode.READER);
+    }
+
+    private static ReopenIndexResult reopened(boolean changed, OpenMode mode) {
         return new ReopenIndexResult(
                 changed,
                 "/data",
-                OpenMode.READER,
+                mode,
                 OptionalInt.of(10),
                 OptionalInt.of(10),
                 List.of(new IndexEntry("/data/a", Optional.empty())),
@@ -772,5 +780,57 @@ class AppBackendSessionsTest {
         settle();
 
         assertThat(server.names()).containsExactly("addJars", "getAnalysisComponents");
+    }
+
+    @Test
+    void theCommitsScreenNeedsAnIndexButNoReader() throws Exception {
+        server.answer(Methods.GET_COMMITS, _ -> new GetCommitsResult(List.of(), List.of()));
+        assertThat(failure(app.call(AppMethods.START_COMMITS_SCREEN, new StartCommitsParams())))
+                .isEqualTo(ErrorCode.NO_INDEX_OPEN);
+        open(OpenMode.DIRECTORY_ONLY, Set.of(Feature.COMMITS));
+
+        CommitsView view = get(app.call(AppMethods.START_COMMITS_SCREEN, new StartCommitsParams()));
+
+        assertThat(view.indexes()).containsExactly("a");
+        assertThat(view.readerOpen()).isFalse();
+        assertThat(server.calls(Methods.GET_INDEX_STATS)).isEmpty();
+        assertThat(server.calls(Methods.GET_COMMITS)).hasSize(1);
+        assertThat(failure(app.call(AppMethods.SELECT_COMMITS_INDEX, new CommitsRowParams(view.session(), 1))))
+                .isEqualTo(ErrorCode.INVALID_PARAMS);
+    }
+
+    @Test
+    void aReopenWithoutAReaderReadsTheCommitsAgainAndAnOpenEndsTheSession() throws Exception {
+        server.answer(Methods.GET_COMMITS, _ -> new GetCommitsResult(List.of(), List.of()));
+        open(OpenMode.DIRECTORY_ONLY, Set.of(Feature.COMMITS));
+        long session = get(app.call(AppMethods.START_COMMITS_SCREEN, new StartCommitsParams()))
+                .session();
+        settle();
+        server.answer(Methods.REOPEN_INDEX, _ -> reopened(true, OpenMode.DIRECTORY_ONLY));
+
+        get(app.call(Methods.REOPEN_INDEX, new ReopenIndexParams()));
+        settle();
+
+        assertThat(server.calls(Methods.GET_COMMITS)).hasSize(2);
+        assertThat(server.calls(Methods.GET_INDEX_STATS)).isEmpty();
+        assertThat(get(app.call(AppMethods.GET_COMMITS_SCREEN, new SessionParams(session)))
+                        .readerOpen())
+                .isFalse();
+        changes.clear();
+        open(OpenMode.READER, Feature.all());
+        assertThat(nextChange().closed()).isTrue();
+        assertThat(failure(app.call(AppMethods.GET_COMMITS_SCREEN, new SessionParams(session))))
+                .isEqualTo(ErrorCode.SESSION_NOT_FOUND);
+    }
+
+    @Test
+    void withAReaderTheCommitsScreenTakesTheReadersSegments() throws Exception {
+        server.answer(Methods.GET_COMMITS, _ -> new GetCommitsResult(List.of(), List.of()));
+        open(OpenMode.READER, Feature.all());
+
+        CommitsView view = get(app.call(AppMethods.START_COMMITS_SCREEN, new StartCommitsParams()));
+
+        assertThat(view.readerOpen()).isTrue();
+        assertThat(server.calls(Methods.GET_INDEX_STATS)).hasSize(1);
     }
 }

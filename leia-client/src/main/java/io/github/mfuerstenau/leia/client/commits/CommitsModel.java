@@ -356,6 +356,24 @@ public final class CommitsModel {
         return request;
     }
 
+    /**
+     * The index was reopened (ADR 0145): reads the commits of the shown index directory again, as
+     * {@link #readAgain} does, and those of the others when they are shown next.
+     */
+    public Request readAllAgain() {
+        for (int i = 0; i < lists.size(); i++) {
+            if (i != indexRow) {
+                lists.set(i, null);
+                unreadable.set(i, List.of());
+            }
+        }
+        details.clear();
+        pending.clear();
+        Request request = new Request.LoadList(indexRow);
+        pending.add(request);
+        return request;
+    }
+
     /** The documents of the selected segment, if a reader is open. */
     public Optional<Request> showDocuments() {
         wantedSegment = null;

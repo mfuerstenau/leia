@@ -3,22 +3,29 @@ package io.github.mfuerstenau.leia.tui.app;
 import io.github.mfuerstenau.leia.client.analysis.AnalysisModel;
 import io.github.mfuerstenau.leia.client.analysis.AnalysisSession;
 import io.github.mfuerstenau.leia.client.analysis.SharedAnalysis;
+import io.github.mfuerstenau.leia.client.commits.CommitsSession;
 import io.github.mfuerstenau.leia.client.documents.DocumentsSession;
 import io.github.mfuerstenau.leia.client.overview.OverviewSession;
 import io.github.mfuerstenau.leia.client.search.SearchSession;
 import io.github.mfuerstenau.leia.client.session.ManualScheduler;
 import io.github.mfuerstenau.leia.client.session.ScriptedBackend;
 import io.github.mfuerstenau.leia.client.terms.TermsSession;
+import io.github.mfuerstenau.leia.client.values.IndexFormat;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.NotificationSink;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.RpcNotification;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisView;
+import io.github.mfuerstenau.leia.protocol.app.commits.CommitsView;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsView;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchView;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionChanged;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsView;
+import io.github.mfuerstenau.leia.protocol.commits.GetCommitParams;
+import io.github.mfuerstenau.leia.protocol.commits.GetCommitResult;
+import io.github.mfuerstenau.leia.protocol.commits.GetCommitsParams;
+import io.github.mfuerstenau.leia.protocol.commits.GetCommitsResult;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.document.DocumentField;
 import io.github.mfuerstenau.leia.protocol.document.GetDocumentParams;
@@ -29,6 +36,7 @@ import io.github.mfuerstenau.leia.protocol.document.StoredType;
 import io.github.mfuerstenau.leia.protocol.document.StoredValue;
 import io.github.mfuerstenau.leia.protocol.index.Feature;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
+import io.github.mfuerstenau.leia.protocol.index.OpenIndexResult;
 import io.github.mfuerstenau.leia.protocol.index.SkippedIndex;
 import io.github.mfuerstenau.leia.protocol.job.CancelJobResult;
 import io.github.mfuerstenau.leia.protocol.job.JobParams;
@@ -42,6 +50,7 @@ import io.github.mfuerstenau.leia.protocol.terms.GetTermsResult;
 import io.github.mfuerstenau.leia.protocol.terms.Posting;
 import io.github.mfuerstenau.leia.protocol.terms.TermEntry;
 import io.github.mfuerstenau.leia.tui.analysis.Analysis;
+import io.github.mfuerstenau.leia.tui.commits.Commits;
 import io.github.mfuerstenau.leia.tui.search.Search;
 import io.github.mfuerstenau.leia.tui.terms.Terms;
 import java.util.ArrayDeque;
@@ -79,6 +88,7 @@ final class ClientPlay {
     private @Nullable DocumentsSession documentsSession;
     private @Nullable SearchSession searchSession;
     private @Nullable AnalysisSession analysisSession;
+    private @Nullable CommitsSession commitsSession;
 
     /** The client's analysis, as {@code Sessions} holds it (ADR 0144 §3). */
     private final SharedAnalysis analysis = new SharedAnalysis((settings, source) -> {
@@ -276,6 +286,7 @@ final class ClientPlay {
         if (searchSession != null) {
             searchSession.ended();
         }
+        endCommits();
         indexChanged(stats, features, false);
         OverviewSession started = new OverviewSession(
                 nextSession++, server, Runnable::run, scheduler, sink, stats, skipped, app.overviewTopN());
@@ -290,11 +301,101 @@ final class ClientPlay {
                         nextSession++, server, Runnable::run, scheduler, sink, stats, features, Search.WINDOW)
                 .analyzing(analysis.settings());
         SearchView search = searchSession.start();
+        commitsSession = new CommitsSession(nextSession++, server, Runnable::run, sink, indexNames(stats), stats);
+        CommitsView commits = commitsSession.start();
         Optional<Action> next = app.opened(view, features, luceneRuntime, null);
         app.termsStarted(terms);
+        Optional<Action> committed = app.commitsStarted(commits);
         Optional<Action> searched = app.searchStarted(search);
-        Optional<Action> shown = app.documentsStarted(documents).or(() -> searched);
-        return perform(shown.isPresent() ? shown : next);
+        Optional<Action> others = searched.or(() -> committed).or(() -> next);
+        return perform(app.documentsStarted(documents).or(() -> others));
+    }
+
+    /** The index directories of {@code stats}, as the commits screen shows them: below the opened path. */
+    private static List<String> indexNames(GetIndexStatsResult stats) {
+        return stats.indexes().isEmpty()
+                ? List.of(".")
+                : stats.indexes().stream()
+                        .map(index -> IndexFormat.relative(stats.path(), index.path()))
+                        .toList();
+    }
+
+    /** Ends the commits screen's session of the index before, as {@code Sessions} does. */
+    private void endCommits() {
+        if (commitsSession != null) {
+            commitsSession.ended();
+            commitsSession = null;
+        }
+    }
+
+    /**
+     * Opens an index without a reader, as {@code Session} does: only the commits screen's session
+     * starts (ADR 0145).
+     */
+    Optional<Action> openWithoutReader(OpenIndexResult result) {
+        if (session != null) {
+            session.ended();
+            session = null;
+        }
+        if (termsSession != null) {
+            termsSession.ended();
+            termsSession = null;
+        }
+        if (documentsSession != null) {
+            documentsSession.ended();
+            documentsSession = null;
+        }
+        if (searchSession != null) {
+            searchSession.ended();
+            searchSession = null;
+        }
+        endCommits();
+        List<String> indexes = result.indexes().stream()
+                .map(index -> IndexFormat.relative(result.path(), index.path()))
+                .toList();
+        commitsSession = new CommitsSession(nextSession++, server, Runnable::run, sink, indexes, null);
+        CommitsView commits = commitsSession.start();
+        Optional<Action> next = app.openedWithoutReader(result);
+        return perform(app.commitsStarted(commits).or(() -> next));
+    }
+
+    /** The commits screen's session, once an index is open. */
+    CommitsSession commitsSession() {
+        if (commitsSession == null) {
+            throw new IllegalStateException("No index is open");
+        }
+        return commitsSession;
+    }
+
+    /** The commits of index directory {@code index}, which the commits screen's session asked for, are listed. */
+    Optional<Action> commitsListed(int index, GetCommitsResult result) {
+        server.pending(Methods.GET_COMMITS).stream()
+                .filter(call -> call.params().equals(new GetCommitsParams(OptionalInt.of(index))))
+                .reduce((first, second) -> second)
+                .orElseThrow(() -> new AssertionError("No getCommits of " + index + " under way: " + server.names()))
+                .complete(result);
+        return deliver();
+    }
+
+    /** A commit of index directory {@code index}, which the commits screen's session asked for, is read whole. */
+    Optional<Action> commitRead(int index, GetCommitResult result) {
+        GetCommitParams params = new GetCommitParams(result.commit().generation(), OptionalInt.of(index));
+        server.pending(Methods.GET_COMMIT).stream()
+                .filter(call -> call.params().equals(params))
+                .reduce((first, second) -> second)
+                .orElseThrow(() -> new AssertionError("No " + params + " under way: " + server.names()))
+                .complete(result);
+        return deliver();
+    }
+
+    /** The commits of index directory {@code index} fail to be listed. */
+    Optional<Action> commitsFailed(int index, String message) {
+        server.pending(Methods.GET_COMMITS).stream()
+                .filter(call -> call.params().equals(new GetCommitsParams(OptionalInt.of(index))))
+                .reduce((first, second) -> second)
+                .orElseThrow()
+                .fail(new RpcException(io.github.mfuerstenau.leia.protocol.ErrorCode.INDEX_NOT_READABLE, message));
+        return deliver();
     }
 
     /** Reopens the index with these statistics, as {@code Session} does after a reopen that changed it. */
@@ -305,6 +406,9 @@ final class ClientPlay {
         documentsSession().reopened(stats, features);
         if (searchSession != null) {
             searchSession.reopened(stats, features);
+        }
+        if (commitsSession != null) {
+            commitsSession.reopened(stats);
         }
         changes.removeIf(change -> change.session() == session().id());
         return perform(app.reopened(session().view(), features));
@@ -367,6 +471,10 @@ final class ClientPlay {
         Optional<Optional<Action>> analyzed = answerAnalysis(action);
         if (analyzed.isPresent()) {
             return analyzed;
+        }
+        Optional<Optional<Action>> committed = answerCommits(action);
+        if (committed.isPresent()) {
+            return committed;
         }
         if (!(action instanceof Action.FetchOverview
                 || action instanceof Action.SelectOverviewField
@@ -510,6 +618,36 @@ final class ClientPlay {
         } catch (RpcException e) {
             return Optional.of(app.analysisFailed(e.getMessage()));
         }
+    }
+
+    /** The app's answer of an action of the commits screen's session; empty if it isn't one. */
+    private Optional<Optional<Action>> answerCommits(Action action) {
+        CommitsSession commits = commitsSession;
+        if (commits == null) {
+            return Optional.empty();
+        }
+        try {
+            return switch (action) {
+                case Action.FetchCommits _ -> Optional.of(app.commitsFetched(commits.view()));
+                case Action.CommitsOp op -> Optional.of(app.commitsAnswered(commitsOp(commits, op.op())));
+                default -> Optional.empty();
+            };
+        } catch (RpcException e) {
+            return Optional.of(app.commitsFailed(e.getMessage()));
+        }
+    }
+
+    /** What {@code op} answers, as {@code Session} asks the commits screen's session for it. */
+    static CommitsView commitsOp(CommitsSession commits, Commits.Op op) throws RpcException {
+        return switch (op) {
+            case Commits.Op.SelectIndex select -> commits.selectIndex(select.row());
+            case Commits.Op.SelectCommit select -> commits.selectCommit(select.row());
+            case Commits.Op.SelectSegment select -> commits.selectSegment(select.row());
+            case Commits.Op.ReadAgain _ -> commits.readAgain();
+            case Commits.Op.ShowSegment show -> commits.showSegment(show.index(), show.segment());
+            case Commits.Op.Mark mark -> commits.mark(mark.mark());
+            case Commits.Op.Restore restore -> commits.restore(restore.mark());
+        };
     }
 
     /** What {@code op} answers, as {@code Session} asks the analysis screen's session for it. */

@@ -84,7 +84,8 @@ Goal: the modules are layered and checked by the build, and the frontends talk t
   - [x] Documents: `DocumentsSession`, `DocumentsView` and its twenty-one methods, the rows and the selected row's details whole, the jobs (rebuild, filter, matches) polled by the session, the jumps in the view, the TUI's documents screen on them (ADR 0142)
   - [x] Search: `SearchSession`, `SearchView` and its twenty-seven methods, the hits and the regex scan's as windows, the settings as records the popups edit, the jobs (search, explain, highlight, regex scan, recall check) polled by the session, what it hands to the documents screen in the view with a serial, the TUI's search screen on them (ADR 0143)
   - [x] Analysis: `AnalysisSession`, `AnalysisView` and its thirteen methods, outliving the index; the client's analysis, `SharedAnalysis`, which the search screens' sessions analyze with instead of `setSearchAnalyzer`; the analyzer form and the auto stop words popup edit and draw the view's records; the tokens as a window; the TUI's analysis screen on them, its session started with the TUI (ADR 0144)
-  - [ ] Commits and check (`CommitsModel`, `CheckModel`)
+  - [x] Commits: `CommitsSession`, `CommitsView` and its nine methods, the first session that needs no reader, its reopen without statistics (`ScreenSession.reopenedWithoutReader`), where the selected segment's documents are in the view, the TUI's commits screen on them, its session started with each index (ADR 0145)
+  - [ ] Check (`CheckModel`)
   - [ ] The windows: convert (`ConvertModel`), the runtimes (`RuntimesModel`), the export and open prompts (`ExportModel`, `OpenModel`), the log (`LogModel`)
 - [ ] Stage 4 (a repository of its own): `leia-egui`, its serde types generated from the schema, spawning `leia --rpc`; first the overview
 

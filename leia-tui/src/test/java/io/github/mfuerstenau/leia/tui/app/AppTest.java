@@ -32,6 +32,7 @@ import io.github.mfuerstenau.leia.protocol.check.CheckTargetSegment;
 import io.github.mfuerstenau.leia.protocol.check.GetCheckIndexResult;
 import io.github.mfuerstenau.leia.protocol.check.GetCheckTargetsResult;
 import io.github.mfuerstenau.leia.protocol.commits.Commit;
+import io.github.mfuerstenau.leia.protocol.commits.GetCommitParams;
 import io.github.mfuerstenau.leia.protocol.commits.GetCommitResult;
 import io.github.mfuerstenau.leia.protocol.commits.GetCommitsResult;
 import io.github.mfuerstenau.leia.protocol.commits.Segment;
@@ -1176,19 +1177,21 @@ class AppTest {
 
     @Test
     void opensSeveralIndexes() {
-        App app = app();
-        app.opened(multiStats("segments_1"), List.of(new SkippedIndex("/data/c", "Corrupt index")));
+        ClientPlay play = new ClientPlay(app());
+        App app = play.app;
+        play.open(multiStats("segments_1"), List.of(new SkippedIndex("/data/c", "Corrupt index")), Feature.all(), "");
 
         String screen = render(app);
         assertThat(screen).contains("2 indexes", "Indexes    2 (1 skipped)", "c  skipped: Corrupt index");
 
-        assertThat(app.handleKey(key('4'))).hasValue(new Action.LoadCommits(0));
+        assertThat(play.key(key('4'))).isEmpty();
         assertThat(render(app)).contains("Indexes (2)");
-        app.commitsLoaded(0, list(commit(1, true)));
+        play.commitsListed(0, list(commit(1, true)));
         // From the commits back to the indexes.
-        app.handleKey(KeyEvent.ofKey(KeyCode.TAB, KeyModifiers.SHIFT));
-        assertThat(app.handleKey(key(KeyCode.DOWN))).hasValue(new Action.LoadCommits(1));
-        assertThat(app.commitsLoaded(1, list(commit(3, true)))).hasValue(new Action.LoadCommit(1, 3));
+        play.key(KeyEvent.ofKey(KeyCode.TAB, KeyModifiers.SHIFT));
+        play.key(key(KeyCode.DOWN));
+        play.commitsListed(1, list(commit(3, true)));
+        assertThat(play.server.last(Methods.GET_COMMIT).params()).isEqualTo(new GetCommitParams(3, OptionalInt.of(1)));
     }
 
     @Test
@@ -1433,7 +1436,7 @@ class AppTest {
         App app = appWithFields();
         app.handleKey(key('2'));
 
-        assertThat(openedWithoutReader(app)).hasValue(new Action.LoadCommits(0));
+        assertThat(openedWithoutReader(app)).isEmpty();
         String screen = render(app);
         assertThat(screen)
                 .contains("no reader", "4 Commits", "Reading the commits…", "r read again")
@@ -1851,19 +1854,29 @@ class AppTest {
         return new Commit(generation, "segments_" + generation, current, 1, 1, 1, 0, "10.5.2", Map.of());
     }
 
+    /** An index with the fields id and body, opened through the client's sessions. */
+    private static ClientPlay playWithFields() {
+        ClientPlay play = new ClientPlay(app());
+        play.open(withFields(stats("/data/idx"), field("id", 0), field("body", 1)));
+        return play;
+    }
+
     @Test
     void switchesToTheCommitsAndFetchesThem() {
-        App app = appWithFields();
+        ClientPlay play = playWithFields();
+        App app = play.app;
 
-        assertThat(app.handleKey(key('4'))).hasValue(new Action.LoadCommits(0));
-        assertThat(app.commitsLoaded(0, list(commit(2, true), commit(1, false))))
-                .hasValue(new Action.LoadCommit(0, 2));
-        app.commitLoaded(0, 2, new GetCommitResult(commit(2, true), List.of(), List.of()));
+        assertThat(play.key(key('4'))).isEmpty();
+        assertThat(render(app)).contains("Reading the commits…");
+        play.commitsListed(0, list(commit(2, true), commit(1, false)));
+        play.commitRead(0, new GetCommitResult(commit(2, true), List.of(), List.of()));
         String screen = render(app);
         assertThat(screen).contains("4 Commits", "No segments.", "r read again");
 
-        assertThat(app.handleKey(key(KeyCode.DOWN))).hasValue(new Action.LoadCommit(0, 1));
-        assertThat(app.handleKey(key('r'))).hasValue(new Action.LoadCommits(0));
+        assertThat(play.key(key(KeyCode.DOWN))).isEmpty();
+        assertThat(play.server.last(Methods.GET_COMMIT).params()).isEqualTo(new GetCommitParams(1, OptionalInt.of(0)));
+        assertThat(play.key(key('r'))).isEmpty();
+        assertThat(play.server.pending(Methods.GET_COMMITS)).hasSize(1);
     }
 
     /** A segment of a commit, as {@code getCommit} lists it. */
@@ -1914,26 +1927,25 @@ class AppTest {
         play.open(new GetIndexStatsResult(
                 "/data/idx", "MMapDirectory", 2, 5, 5, List.of(index), List.of(field("id", 0))));
         App app = play.app;
-        app.handleKey(key('4'));
-        app.commitsLoaded(0, list(commit(2, true), commit(1, false)));
-        app.commitLoaded(
+        play.key(key('4'));
+        play.commitsListed(0, list(commit(2, true), commit(1, false)));
+        play.commitRead(
                 0,
-                2,
                 new GetCommitResult(
                         commit(2, true), List.of(commitSegment("_0", 0, 3), commitSegment("_1", 3, 2)), List.of()));
-        app.commitLoaded(0, 1, new GetCommitResult(commit(1, false), List.of(commitSegment("_5", 0, 3)), List.of()));
 
         // A segment of the older commit, merged away since.
-        assertThat(app.handleKey(key(KeyCode.DOWN))).isEmpty();
-        app.handleKey(key(KeyCode.ENTER));
+        assertThat(play.key(key(KeyCode.DOWN))).isEmpty();
+        play.commitRead(0, new GetCommitResult(commit(1, false), List.of(commitSegment("_5", 0, 3)), List.of()));
+        play.key(key(KeyCode.ENTER));
         assertThat(render(app)).contains("⏎ documents");
-        assertThat(app.handleKey(key(KeyCode.ENTER))).isEmpty();
+        assertThat(play.key(key(KeyCode.ENTER))).isEmpty();
         assertThat(render(app)).contains("_5 isn't in the opened commit", "4 Commits");
 
-        app.handleKey(KeyEvent.ofKey(KeyCode.TAB, KeyModifiers.SHIFT));
-        app.handleKey(key(KeyCode.UP));
-        app.handleKey(key(KeyCode.ENTER));
-        app.handleKey(key(KeyCode.DOWN));
+        play.key(KeyEvent.ofKey(KeyCode.TAB, KeyModifiers.SHIFT));
+        play.key(key(KeyCode.UP));
+        play.key(key(KeyCode.ENTER));
+        play.key(key(KeyCode.DOWN));
         assertThat(play.key(key(KeyCode.ENTER))).isEmpty();
         assertThat(play.lastFetched()).isEqualTo(3);
         assertThat(render(app)).contains("Document segment _1 ", "#3 of 0–4   _1 #0 of 0–1");
@@ -1973,10 +1985,9 @@ class AppTest {
         assertThat(legend(app)).contains("⌫ back", "g go to");
 
         // Documents C → the commits screen, on the document's segment of the opened commit.
-        assertThat(play.goTo('c')).hasValue(new Action.LoadCommits(0));
-        assertThat(app.commitsLoaded(0, list(commit(2, false), commit(1, true))))
-                .hasValue(new Action.LoadCommit(0, 1));
-        app.commitLoaded(0, 1, new GetCommitResult(commit(1, true), List.of(commitSegment("_0", 0, 3)), List.of()));
+        assertThat(play.goTo('c')).isEmpty();
+        play.commitsListed(0, list(commit(2, false), commit(1, true)));
+        play.commitRead(0, new GetCommitResult(commit(1, true), List.of(commitSegment("_0", 0, 3)), List.of()));
         assertThat(legend(app)).contains("Segments of segments_1", "Segment _0", "⏎ documents", "⌫ back");
 
         // Back to the document as it was left, then to the terms.
@@ -2160,16 +2171,15 @@ class AppTest {
         play.open(new GetIndexStatsResult(
                 "/data/idx", "MMapDirectory", 2, 5, 5, List.of(index), List.of(field("id", 0))));
         App app = play.app;
-        app.handleKey(key('4'));
-        app.commitsLoaded(0, list(commit(2, true)));
-        app.commitLoaded(
+        play.key(key('4'));
+        play.commitsListed(0, list(commit(2, true)));
+        play.commitRead(
                 0,
-                2,
                 new GetCommitResult(
                         commit(2, true), List.of(commitSegment("_0", 0, 3), commitSegment("_1", 3, 2)), List.of()));
 
         // ⏎ on segment _0 shows its documents; i goes to document 3, of _1, and C shows _1.
-        app.handleKey(key(KeyCode.ENTER));
+        play.key(key(KeyCode.ENTER));
         assertThat(play.key(key(KeyCode.ENTER))).isEmpty();
         assertThat(play.lastFetched()).isZero();
         play.key(key('i'));
@@ -2378,22 +2388,27 @@ class AppTest {
 
     @Test
     void openingAnotherIndexOnTheCommitsScreenFetchesItsCommits() {
-        App app = appWithFields();
-        app.handleKey(key('4'));
-        app.commitsFailed(0, "unreadable");
+        ClientPlay play = playWithFields();
+        App app = play.app;
+        play.key(key('4'));
+        play.commitsFailed(0, "unreadable");
         assertThat(render(app)).contains("Cannot list the commits: unreadable");
 
-        assertThat(app.opened(stats("/data/other"), List.of())).hasValue(new Action.LoadCommits(0));
+        play.open(stats("/data/other"));
+        assertThat(render(app)).contains("4 Commits", "Reading the commits…");
+        assertThat(play.server.pending(Methods.GET_COMMITS)).hasSize(1);
     }
 
     @Test
     void reopeningOnTheCommitsScreenFetchesTheCommitsAgain() {
-        App app = appWithFields();
-        app.handleKey(key('4'));
-        app.commitsLoaded(0, list(commit(1, true)));
-        app.handleKey(key('R'));
+        ClientPlay play = playWithFields();
+        play.key(key('4'));
+        play.commitsListed(0, list(commit(1, true)));
+        play.commitRead(0, new GetCommitResult(commit(1, true), List.of(), List.of()));
+        play.key(key('R'));
 
-        assertThat(app.reopened(stats("/data/idx"), Feature.all())).hasValue(new Action.LoadCommits(0));
+        play.reopen(stats("/data/idx"), Feature.all());
+        assertThat(play.server.pending(Methods.GET_COMMITS)).hasSize(1);
     }
 
     private static BytesValue text(String value) {

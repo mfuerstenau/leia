@@ -20,6 +20,7 @@ import io.github.mfuerstenau.leia.protocol.search.DocValuesNumber;
 import io.github.mfuerstenau.leia.protocol.search.MatchSpan;
 import io.github.mfuerstenau.leia.protocol.terms.StartExportTermsParams;
 import io.github.mfuerstenau.leia.tui.analysis.Analysis;
+import io.github.mfuerstenau.leia.tui.commits.Commits;
 import io.github.mfuerstenau.leia.tui.search.Search;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -81,16 +82,16 @@ public sealed interface Action {
     record CancelOverview(long session) implements Action {}
 
     /**
-     * Fetch the commits of the index directory at this position, and report back with {@link
-     * App#commitsLoaded} or {@link App#commitsFailed}.
+     * Fetch the view of the commits screen's session (ADR 0145), and report back with {@link
+     * App#commitsFetched} or {@link App#commitsFetchFailed}.
      */
-    record LoadCommits(int index) implements Action {}
+    record FetchCommits(long session) implements Action {}
 
     /**
-     * Fetch a commit of the index directory at this position whole, by generation, and report back
-     * with {@link App#commitLoaded} or {@link App#commitFailed}.
+     * Ask the commits screen's session for {@code op}, and report back with {@link App#commitsAnswered}
+     * or {@link App#commitsFailed}.
      */
-    record LoadCommit(int index, long generation) implements Action {}
+    record CommitsOp(long session, Commits.Op op) implements Action {}
 
     /**
      * Fetch the view of the terms screen's session (ADR 0140), and report back with {@link

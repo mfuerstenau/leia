@@ -4702,6 +4702,268 @@
       "x-leia-side": "client"
     },
     {
+      "name": "startCommitsScreen",
+      "paramStructure": "by-name",
+      "params": [ ],
+      "result": {
+        "name": "CommitsView",
+        "schema": {
+          "$ref": "#/components/schemas/CommitsView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/StartCommitsParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "getCommitsScreen",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "CommitsView",
+        "schema": {
+          "$ref": "#/components/schemas/CommitsView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "selectCommitsIndex",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "row",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "CommitsView",
+        "schema": {
+          "$ref": "#/components/schemas/CommitsView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/CommitsRowParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "selectCommit",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "row",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "CommitsView",
+        "schema": {
+          "$ref": "#/components/schemas/CommitsView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/CommitsRowParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "selectCommitSegment",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "row",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "CommitsView",
+        "schema": {
+          "$ref": "#/components/schemas/CommitsView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/CommitsRowParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "readCommitsAgain",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "CommitsView",
+        "schema": {
+          "$ref": "#/components/schemas/CommitsView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "showCommitsSegment",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "index",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        {
+          "name": "segment",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "CommitsView",
+        "schema": {
+          "$ref": "#/components/schemas/CommitsView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/CommitsSegmentParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "markCommits",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "mark",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "CommitsView",
+        "schema": {
+          "$ref": "#/components/schemas/CommitsView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/CommitsMarkParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "restoreCommits",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "mark",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "CommitsView",
+        "schema": {
+          "$ref": "#/components/schemas/CommitsView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/CommitsMarkParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
       "name": "closeSession",
       "paramStructure": "by-name",
       "params": [
@@ -5743,6 +6005,177 @@
         },
         "required": [
           "name"
+        ],
+        "additionalProperties": false
+      },
+      "CommitsFetch": {
+        "type": "string",
+        "enum": [
+          "NOT_LOADED",
+          "LOADED",
+          "FAILED"
+        ]
+      },
+      "CommitsJump": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "segment": {
+            "type": "string"
+          },
+          "does": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "segment"
+        ],
+        "additionalProperties": false
+      },
+      "CommitsMarkParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "mark": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "session",
+          "mark"
+        ],
+        "additionalProperties": false
+      },
+      "CommitsRowParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "row": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "session",
+          "row"
+        ],
+        "additionalProperties": false
+      },
+      "CommitsSegmentParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "segment": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session",
+          "index",
+          "segment"
+        ],
+        "additionalProperties": false
+      },
+      "CommitsView": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "indexes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "indexRow": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "readerOpen": {
+            "type": "boolean"
+          },
+          "loading": {
+            "type": "boolean"
+          },
+          "list": {
+            "$ref": "#/components/schemas/CommitsFetch"
+          },
+          "listError": {
+            "type": "string"
+          },
+          "commits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Commit"
+            }
+          },
+          "unreadable": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnreadableCommit"
+            }
+          },
+          "commitRow": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "details": {
+            "$ref": "#/components/schemas/CommitsFetch"
+          },
+          "commit": {
+            "$ref": "#/components/schemas/GetCommitResult"
+          },
+          "commitError": {
+            "type": "string"
+          },
+          "segmentRow": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "documents": {
+            "$ref": "#/components/schemas/CommitsJump"
+          }
+        },
+        "required": [
+          "session",
+          "version",
+          "indexes",
+          "indexRow",
+          "readerOpen",
+          "loading",
+          "list",
+          "commits",
+          "unreadable",
+          "commitRow",
+          "details",
+          "segmentRow"
         ],
         "additionalProperties": false
       },
@@ -12524,6 +12957,11 @@
             }
           }
         },
+        "additionalProperties": false
+      },
+      "StartCommitsParams": {
+        "type": "object",
+        "properties": { },
         "additionalProperties": false
       },
       "StartConvertParams": {

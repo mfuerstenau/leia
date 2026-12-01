@@ -22,7 +22,6 @@ import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.widgets.block.Block;
 import dev.tamboui.widgets.paragraph.Paragraph;
 import io.github.mfuerstenau.leia.client.check.CheckModel;
-import io.github.mfuerstenau.leia.client.commits.CommitsModel;
 import io.github.mfuerstenau.leia.client.documents.DocumentsViews;
 import io.github.mfuerstenau.leia.client.export.DocumentExporter;
 import io.github.mfuerstenau.leia.client.export.ExportJob;
@@ -41,6 +40,8 @@ import io.github.mfuerstenau.leia.client.terms.TermHit;
 import io.github.mfuerstenau.leia.client.terms.TermsViews;
 import io.github.mfuerstenau.leia.client.values.IndexFormat;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisView;
+import io.github.mfuerstenau.leia.protocol.app.commits.CommitsJump;
+import io.github.mfuerstenau.leia.protocol.app.commits.CommitsView;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsFilter;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsJump;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsMatchQuery;
@@ -58,8 +59,6 @@ import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowKind;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsView;
 import io.github.mfuerstenau.leia.protocol.check.GetCheckIndexResult;
 import io.github.mfuerstenau.leia.protocol.check.GetCheckTargetsResult;
-import io.github.mfuerstenau.leia.protocol.commits.GetCommitResult;
-import io.github.mfuerstenau.leia.protocol.commits.GetCommitsResult;
 import io.github.mfuerstenau.leia.protocol.convert.GetConvertResult;
 import io.github.mfuerstenau.leia.protocol.convert.PlanConvertResult;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
@@ -187,6 +186,12 @@ public final class App {
 
     /** The commits screen of the open index, with or without a reader; null without one. */
     private @Nullable Commits commits;
+
+    /** The operations, held keys and fetches of the commits screen's session (ADR 0145). */
+    private final ScreenCalls commitsCalls = new ScreenCalls();
+
+    /** The id of the next mark of the commits screen's session (ADR 0054). */
+    private long nextCommitsMark = 1;
 
     /** The terms screen of the open index; null without one, or without a reader. */
     private @Nullable Terms terms;
@@ -532,7 +537,8 @@ public final class App {
             screen = Screen.OVERVIEW;
         }
         back.clear();
-        commits = new Commits(indexNames(opened), true);
+        commits = new Commits();
+        forgetCommitsCalls();
         check = new Check(stats.path(), opened.supports(Feature.CHECK_LEVELS), opened.supports(Feature.CHECK_THREADS));
         pointFormats = new PointFormats();
         terms = new Terms(opened.features()).withPointFormats(pointFormats);
@@ -570,7 +576,8 @@ public final class App {
                 result.skipped().stream().map(SkippedIndex::path).toList(),
                 result.features(),
                 null);
-        commits = new Commits(indexNames(opened), false);
+        commits = new Commits();
+        forgetCommitsCalls();
         check = new Check(result.path(), opened.supports(Feature.CHECK_LEVELS), opened.supports(Feature.CHECK_THREADS));
         if (screen != Screen.ANALYSIS && screen != Screen.CHECK) {
             screen = Screen.COMMITS;
@@ -650,7 +657,8 @@ public final class App {
         terms = terms != null ? terms.withFeatures(features) : new Terms(features).withPointFormats(pointFormats);
         termsCalls.dropHeld();
         termsStepping = false;
-        commits = new Commits(indexNames(opened), true);
+        // The commits screen's session read the commits again itself, and notifies its view (ADR 0145).
+        commitsCalls.dropHeld();
         // The documents screen's session took the new index itself, and builds its filter again (ADR 0032).
         boolean rebuildsFilter = documents != null
                 && documents.view() != null
@@ -722,6 +730,7 @@ public final class App {
         overview = null;
         forgetOverviewCalls();
         commits = null;
+        forgetCommitsCalls();
         check = null;
         terms = null;
         forgetTermsCalls();
@@ -734,18 +743,8 @@ public final class App {
         busy = false;
     }
 
-    /** The index directories as the screens show them: below the opened path (Rust's {@code index_names}). */
-    private static List<String> indexNames(Opened opened) {
-        return opened.indexes().stream()
-                .map(index -> IndexFormat.relative(opened.path(), index))
-                .toList();
-    }
-
     /** What the shown screen has to fetch first, if anything. */
     private Optional<Action> initialRequest() {
-        if (screen == Screen.COMMITS && commits != null) {
-            return commits.initialRequest().flatMap(this::commitsAction);
-        }
         if (screen == Screen.CHECK && check != null) {
             return check.initialRequest().flatMap(this::checkAction);
         }
@@ -1036,56 +1035,149 @@ public final class App {
     }
 
     /**
-     * Turns what the commits screen needs into an action; a segment's documents switch to the
-     * documents screen, pinned to the segment (ADR 0051), if the open reader has it.
+     * What the commits screen does with a key that isn't one of the app's (ADR 0145). While an
+     * operation of its session waits for its answer, the key waits too.
      */
-    private Optional<Action> commitsAction(CommitsModel.Request request) {
-        return switch (request) {
-            case CommitsModel.Request.LoadList list -> Optional.of(new Action.LoadCommits(list.index()));
-            case CommitsModel.Request.LoadCommit commit ->
-                Optional.of(new Action.LoadCommit(commit.index(), commit.generation()));
-            case CommitsModel.Request.ShowDocuments show -> {
-                DocumentsView shown = documents == null ? null : documents.view();
-                if (shown == null) {
-                    yield Optional.<Action>empty();
-                }
-                boolean open = shown.segments().stream()
-                        .anyMatch(segment -> segment.index() == show.index()
-                                && segment.name().equals(show.segment()));
-                if (!open) {
-                    // A segment of an older commit, merged away since.
-                    notice = new Notice.NotOpened(show.segment());
-                    yield Optional.<Action>empty();
-                }
-                jump(Screen.DOCUMENTS);
-                yield documentsCall(new Action.ShowDocumentsSegment(shown.session(), show.index(), show.segment()));
-            }
+    private Optional<Action> commitsKey(KeyEvent key) {
+        if (commitsCalls.waiting()) {
+            commitsCalls.hold(key);
+            return Optional.empty();
+        }
+        return commitsInput(Objects.requireNonNull(commits).handleKey(key).orElse(null));
+    }
+
+    /** Turns what a key on the commits screen asks for into an operation of its session, or the documents' jump. */
+    private Optional<Action> commitsInput(Commits.@Nullable Input input) {
+        return switch (input) {
+            case null -> Optional.empty();
+            case Commits.Input.Consumed _ -> Optional.empty();
+            case Commits.Input.ShowDocuments _ -> showSegmentDocuments();
+            case Commits.Op op -> commitsCall(op);
         };
     }
 
-    /** Shows the commits of the index directory at {@code index}. Returns the selected commit to fetch. */
-    public Optional<Action> commitsLoaded(int index, GetCommitsResult result) {
-        return commits == null
-                ? Optional.empty()
-                : commits.commitsLoaded(index, result).flatMap(this::commitsAction);
+    /**
+     * The documents of the selected segment, pinned to it (ADR 0051), where the commits screen's view
+     * says they are; or why they are nowhere.
+     */
+    private Optional<Action> showSegmentDocuments() {
+        CommitsJump to = commits == null ? null : commits.documents().orElse(null);
+        if (to == null) {
+            return Optional.empty();
+        }
+        if (to.does().isEmpty()) {
+            to.note().ifPresent(note -> notice = new Notice.Note(note));
+            return Optional.empty();
+        }
+        DocumentsView shown = documents == null ? null : documents.view();
+        if (shown == null) {
+            return Optional.empty();
+        }
+        jump(Screen.DOCUMENTS);
+        return documentsCall(new Action.ShowDocumentsSegment(shown.session(), to.index(), to.segment()));
     }
 
-    public void commitsFailed(int index, String error) {
-        if (commits != null) {
-            commits.commitsFailed(index, error);
+    /** {@code op}, an operation of the commits screen's session: its keys wait for its answer. */
+    private Optional<Action> commitsCall(Commits.Op op) {
+        if (commits == null || commits.view() == null) {
+            return Optional.empty();
+        }
+        return Optional.of(commitsCalls.call(new Action.CommitsOp(commits.session(), op)));
+    }
+
+    /** Queues {@code op}, an operation of the commits screen's session, to go before what the app returns. */
+    private void queueCommitsCall(Commits.Op op) {
+        if (commits != null && commits.view() != null) {
+            queued.add(commitsCalls.call(new Action.CommitsOp(commits.session(), op)));
         }
     }
 
-    public void commitLoaded(int index, long generation, GetCommitResult result) {
-        if (commits != null) {
-            commits.commitLoaded(index, generation, result);
+    /** The commits screen's session started with the index (ADR 0145): its first view. */
+    public Optional<Action> commitsStarted(CommitsView view) {
+        if (commits == null) {
+            return Optional.empty();
         }
+        claim(view.session(), commitsCalls);
+        return commitsShown(view).or(this::fetchCommits);
     }
 
-    public void commitFailed(int index, long generation, String error) {
-        if (commits != null) {
-            commits.commitFailed(index, generation, error);
+    /**
+     * An operation of the commits screen's session answered its view: shows it, and takes the keys
+     * that waited for it, up to the next operation, which it returns.
+     */
+    public Optional<Action> commitsAnswered(CommitsView view) {
+        commitsCalls.answered();
+        return commitsShown(view).or(this::fetchCommits);
+    }
+
+    /**
+     * An operation of the commits screen's session failed: the keys that waited for it are dropped,
+     * and the error, if any, is a notice; none for a session that ended meanwhile.
+     */
+    public Optional<Action> commitsFailed(@Nullable String error) {
+        commitsCalls.failed();
+        if (error != null) {
+            notice = new Notice.Failed(error);
         }
+        return Optional.empty();
+    }
+
+    /** The fetch of the commits screen's view answered: shows it, and fetches again if a newer one was announced meanwhile. */
+    public Optional<Action> commitsFetched(CommitsView view) {
+        commitsCalls.fetched();
+        return commitsShown(view).or(this::fetchCommits);
+    }
+
+    /** The fetch of the commits screen's view failed, such as for a session that ended meanwhile. */
+    public void commitsFetchFailed() {
+        commitsCalls.fetched();
+    }
+
+    /** Shows {@code view}, then the keys that waited. */
+    private Optional<Action> commitsShown(CommitsView view) {
+        if (commits == null) {
+            return Optional.empty();
+        }
+        commits.show(view);
+        if (commitsCalls.waiting()) {
+            return Optional.empty();
+        }
+        return replayCommitsKeys();
+    }
+
+    /** The fetch of the commits screen's newest view, unless it is shown or fetched. */
+    private Optional<Action> fetchCommits() {
+        CommitsView shown = commits == null ? null : commits.view();
+        if (shown == null || !commitsCalls.fetchDue(shown.version())) {
+            return Optional.empty();
+        }
+        commitsCalls.fetching();
+        return Optional.of(new Action.FetchCommits(shown.session()));
+    }
+
+    /** Takes the keys that waited, until one asks for something, while the commits screen is shown. */
+    private Optional<Action> replayCommitsKeys() {
+        while (!commitsCalls.waiting() && commitsCalls.holding()) {
+            KeyEvent key = Objects.requireNonNull(commitsCalls.nextHeld());
+            if (screen != Screen.COMMITS || commits == null) {
+                commitsCalls.dropHeld();
+                return Optional.empty();
+            }
+            Optional<Action> next = commitsInput(commits.handleKey(key).orElse(null));
+            if (next.isPresent()) {
+                if (!commitsCalls.waiting()) {
+                    // Another screen's action: the commits screen's keys after it are gone.
+                    commitsCalls.dropHeld();
+                }
+                return next;
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** Forgets the operations, held keys and fetches of the commits screen before, as its session went. */
+    private void forgetCommitsCalls() {
+        commitsCalls.forget();
     }
 
     /** Whether the terms screen's keys wait: for an operation's answer, or for its session's tree or graphs. */
@@ -1624,12 +1716,13 @@ public final class App {
                         to.field().orElseThrow(),
                         to.text().orElseThrow());
             case COMMIT -> {
-                if (commits == null) {
+                if (commits == null || commits.view() == null) {
                     yield Optional.<Action>empty();
                 }
                 jump(Screen.COMMITS);
-                yield commits.showSegment(to.index().orElseThrow(), to.segment().orElseThrow())
-                        .flatMap(this::commitsAction);
+                commitsCalls.dropHeld();
+                yield commitsCall(commits.showSegment(
+                        to.index().orElseThrow(), to.segment().orElseThrow()));
             }
             case SIMILAR -> searchFrom(new Search.Op.Like(to.docId().orElseThrow()));
             case NEAREST ->
@@ -1988,7 +2081,7 @@ public final class App {
 
     /** Whether the commits screen waits for a fetch. */
     boolean loadingCommits() {
-        return commits != null && commits.loading();
+        return commits != null && (commits.loading() || commitsCalls.waiting() || commitsCalls.fetchingNow());
     }
 
     /** Whether the terms screen waits for a fetch. */
@@ -2122,6 +2215,10 @@ public final class App {
         if (analysis.view() != null && change.session() == analysis.session()) {
             analysisCalls.announced(change.version());
             return fetchAnalysis();
+        }
+        if (commits != null && commits.view() != null && change.session() == commits.session()) {
+            commitsCalls.announced(change.version());
+            return fetchCommits();
         }
         unclaimed.merge(change.session(), change.version(), Math::max);
         return Optional.empty();
@@ -2444,7 +2541,10 @@ public final class App {
                         : Optional.empty();
             case TERMS ->
                 terms != null && !termsWaiting() ? termsInput(terms.jump(to).orElse(null)) : Optional.empty();
-            case COMMITS -> commits != null ? commits.jump(to).flatMap(this::commitsAction) : Optional.empty();
+            case COMMITS ->
+                commits != null && !commitsCalls.waiting()
+                        ? commitsInput(commits.jump(to).orElse(null))
+                        : Optional.empty();
             case SEARCH ->
                 search != null && !searchWaiting() ? searchInput(search.jump(to).orElse(null)) : Optional.empty();
             case ANALYSIS, CHECK -> Optional.empty();
@@ -2845,7 +2945,7 @@ public final class App {
             return overviewKey(key);
         }
         if (screen == Screen.COMMITS && commits != null) {
-            return commits.handleKey(key).flatMap(this::commitsAction);
+            return commitsKey(key);
         }
         if (screen == Screen.TERMS && terms != null) {
             return termsKey(key);
@@ -2992,15 +3092,20 @@ public final class App {
             searchMark = nextSearchMark++;
             queueSearchCall(new Search.Op.Mark(searchMark));
         }
-        back.push(new Back(
-                screen,
-                termsMark,
-                documentsMark,
-                searchMark,
-                screen == Screen.COMMITS && commits != null ? commits.mark() : null));
+        back.push(new Back(screen, termsMark, documentsMark, searchMark, commitsMark()));
         if (back.size() > BACK_DEPTH) {
             back.removeLast();
         }
+    }
+
+    /** The commits screen's place, under a new mark of its session, if a jump leaves it (ADR 0054). */
+    private Commits.@Nullable Mark commitsMark() {
+        if (screen != Screen.COMMITS || commits == null || commits.view() == null) {
+            return null;
+        }
+        Commits.Mark mark = commits.mark(nextCommitsMark++);
+        queueCommitsCall(new Commits.Op.Mark(mark.id()));
+        return mark;
     }
 
     /**
@@ -3025,8 +3130,10 @@ public final class App {
             termsCalls.dropHeld();
             queueTermsCall(new Action.RestoreTerms(terms.session(), termsMark));
         }
-        if (commits != null && to.commits() != null) {
-            commits.restore(to.commits());
+        Commits.Mark commitsMark = to.commits();
+        if (commits != null && commits.view() != null && commitsMark != null) {
+            commitsCalls.dropHeld();
+            queueCommitsCall(commits.restore(commitsMark));
         }
         Long searchMark = to.search();
         if (search != null && search.view() != null && searchMark != null) {

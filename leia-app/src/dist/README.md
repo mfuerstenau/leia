@@ -350,6 +350,13 @@ record, which the view carries for the frontend's form to edit, and the view's `
 leia took it. The analyzer is the client's: every search screen session parses its queries with it,
 without the frontend passing it on.
 
+The commits screen is a session too, and the only one that needs no reader: `startCommitsScreen`
+answers its first view on an index opened with or without one, and its operations, such as
+`selectCommit`, `selectCommitSegment` or `readCommitsAgain`, answer the new view. A commit comes
+whole once it is selected, with a `sessionChanged`. The view's `documents` says where the selected
+segment's documents are, or why they are nowhere, for the frontend to show with
+`showDocumentsSegment`; `showCommitsSegment` goes the other way.
+
 ## Keys
 
 | Key | Action |

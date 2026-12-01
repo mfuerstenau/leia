@@ -4,12 +4,14 @@ import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
 import io.github.mfuerstenau.leia.client.analysis.AnalysisModel;
 import io.github.mfuerstenau.leia.client.analysis.AnalysisSession;
 import io.github.mfuerstenau.leia.client.analysis.SharedAnalysis;
+import io.github.mfuerstenau.leia.client.commits.CommitsSession;
 import io.github.mfuerstenau.leia.client.documents.DocumentsSession;
 import io.github.mfuerstenau.leia.client.overview.OverviewSession;
 import io.github.mfuerstenau.leia.client.query.AnalysisSettings;
 import io.github.mfuerstenau.leia.client.search.SearchSession;
 import io.github.mfuerstenau.leia.client.session.ScreenSession;
 import io.github.mfuerstenau.leia.client.terms.TermsSession;
+import io.github.mfuerstenau.leia.client.values.IndexFormat;
 import io.github.mfuerstenau.leia.protocol.Backend;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.NotificationSink;
@@ -17,6 +19,8 @@ import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.RpcNotification;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisView;
 import io.github.mfuerstenau.leia.protocol.app.analysis.StartAnalysisScreenParams;
+import io.github.mfuerstenau.leia.protocol.app.commits.CommitsView;
+import io.github.mfuerstenau.leia.protocol.app.commits.StartCommitsParams;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsView;
 import io.github.mfuerstenau.leia.protocol.app.documents.StartDocumentsParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
@@ -197,6 +201,26 @@ final class Sessions {
         return session.start();
     }
 
+    /**
+     * Starts the commits screen of the open index, with or without a reader (ADR 0145), and answers
+     * its first view, which fetches the commits of the first index directory.
+     *
+     * @throws RpcException {@code NO_INDEX_OPEN}, or as {@code getIndexStats} fails for an index with
+     *     a reader
+     */
+    CommitsView startCommits(StartCommitsParams params) throws RpcException {
+        OpenedIndex.State state = indexState();
+        OpenedIndex.Stamp stamp = opened.stamp();
+        GetIndexStatsResult stats = state.mode() == OpenMode.DIRECTORY_ONLY ? null : IndexStats.of(server);
+        List<String> indexes = state.indexes().stream()
+                .map(index -> IndexFormat.relative(state.path(), index))
+                .toList();
+        long id = nextId++;
+        CommitsSession session = new CommitsSession(id, server, thread, forward, indexes, stats);
+        sessions.put(id, new Entry(session, stamp));
+        return session.start();
+    }
+
     /** What the analysis screen offers of the open index: its indexed fields, and why it can't find auto stop words. */
     private record IndexInfo(List<String> fields, @Nullable String unsupported) {}
 
@@ -232,10 +256,14 @@ final class Sessions {
         return "Lucene " + stats.indexes().getFirst().createdVersionMajor() + ".x";
     }
 
+    /** @throws RpcException {@code NO_INDEX_OPEN} unless an index is open, with or without a reader */
+    private OpenedIndex.State indexState() throws RpcException {
+        return opened.current().orElseThrow(() -> new RpcException(ErrorCode.NO_INDEX_OPEN, "No index is open"));
+    }
+
     /** @throws RpcException {@code NO_INDEX_OPEN} or {@code NO_READER} unless an index with a reader is open */
     private OpenedIndex.State readerState() throws RpcException {
-        OpenedIndex.State state =
-                opened.current().orElseThrow(() -> new RpcException(ErrorCode.NO_INDEX_OPEN, "No index is open"));
+        OpenedIndex.State state = indexState();
         if (state.mode() == OpenMode.DIRECTORY_ONLY) {
             throw new RpcException(ErrorCode.NO_READER, "Opened without a reader: only the commits can be read");
         }
@@ -285,6 +313,15 @@ final class Sessions {
      */
     AnalysisSession analysis(long id) throws RpcException {
         return session(id, AnalysisSession.class, "analysis");
+    }
+
+    /**
+     * The commits screen's session {@code id}, as the index is now.
+     *
+     * @throws RpcException {@code SESSION_NOT_FOUND} if there is none, it ended, or it is another screen's
+     */
+    CommitsSession commits(long id) throws RpcException {
+        return session(id, CommitsSession.class, "commits");
     }
 
     /** Jars or runtimes were loaded: the analysis screens fetch their components again (ADR 0144 §8). */
@@ -372,6 +409,15 @@ final class Sessions {
         if (entry.session instanceof AnalysisSession session) {
             IndexInfo index = indexInfo();
             session.indexChanged(index.fields(), index.unsupported());
+            entry.stamp = now;
+            return true;
+        }
+        if (now.epoch() == entry.stamp.epoch()
+                && opened.current()
+                        .map(state -> state.mode() == OpenMode.DIRECTORY_ONLY)
+                        .orElse(false)) {
+            // Without a reader there are no statistics to take (ADR 0145).
+            entry.session.reopenedWithoutReader();
             entry.stamp = now;
             return true;
         }

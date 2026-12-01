@@ -62,6 +62,10 @@ class ScreensOnlyTest {
                     "the analysis screen's model: the analysis screen's session holds it (ADR 0144)",
                     Set.of()),
             new Rule(
+                    Pattern.compile("^import io\\.github\\.mfuerstenau\\.leia\\.client\\.commits\\.CommitsModel\\b"),
+                    "the commits screen's model: the commits screen's session holds it (ADR 0145)",
+                    Set.of()),
+            new Rule(
                     Pattern.compile("\\bnew [A-Z]\\w*Params\\("),
                     "a call's params: leia-client's models decide the requests (ADR 0136)",
                     // The adapter that turns the actions into calls of the backend.
