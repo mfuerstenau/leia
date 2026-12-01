@@ -85,6 +85,7 @@ import io.github.mfuerstenau.leia.protocol.jars.LoadRuntimesResult;
 import io.github.mfuerstenau.leia.protocol.jars.RuntimeFolder;
 import io.github.mfuerstenau.leia.protocol.jars.RuntimeState;
 import io.github.mfuerstenau.leia.protocol.jars.ServerRuntimeInfo;
+import io.github.mfuerstenau.leia.protocol.job.JobParams;
 import io.github.mfuerstenau.leia.protocol.points.GetPointTreeResult;
 import io.github.mfuerstenau.leia.protocol.points.PointSegment;
 import io.github.mfuerstenau.leia.protocol.points.PointValue;
@@ -92,9 +93,9 @@ import io.github.mfuerstenau.leia.protocol.search.ClassicQuery;
 import io.github.mfuerstenau.leia.protocol.search.DocValuesQuery;
 import io.github.mfuerstenau.leia.protocol.search.DocumentHighlight;
 import io.github.mfuerstenau.leia.protocol.search.FieldMatches;
-import io.github.mfuerstenau.leia.protocol.search.GetExplainResult;
 import io.github.mfuerstenau.leia.protocol.search.GetHighlightResult;
 import io.github.mfuerstenau.leia.protocol.search.GetSearchResult;
+import io.github.mfuerstenau.leia.protocol.search.GetStoredScanParams;
 import io.github.mfuerstenau.leia.protocol.search.GetStoredScanResult;
 import io.github.mfuerstenau.leia.protocol.search.Hit;
 import io.github.mfuerstenau.leia.protocol.search.MatchSpan;
@@ -102,7 +103,10 @@ import io.github.mfuerstenau.leia.protocol.search.MoreLikeThisQuery;
 import io.github.mfuerstenau.leia.protocol.search.OffsetSource;
 import io.github.mfuerstenau.leia.protocol.search.SearchResults;
 import io.github.mfuerstenau.leia.protocol.search.Snippet;
+import io.github.mfuerstenau.leia.protocol.search.StartExplainParams;
 import io.github.mfuerstenau.leia.protocol.search.StartHighlightParams;
+import io.github.mfuerstenau.leia.protocol.search.StartSearchParams;
+import io.github.mfuerstenau.leia.protocol.search.StartStoredScanParams;
 import io.github.mfuerstenau.leia.protocol.search.StoredScanHit;
 import io.github.mfuerstenau.leia.protocol.search.TermQuery;
 import io.github.mfuerstenau.leia.protocol.search.TotalHitsRelation;
@@ -307,29 +311,33 @@ class AppTest {
         assertThat(app.hasIndex()).isFalse();
     }
 
-    /** The search screen of an index of three documents with {@code id} and {@code body}, after {@code query} was submitted and its job started. */
-    private App searching(String query) {
-        return playSearching(query).app;
-    }
-
-    /** As {@link #searching}, over the client's sessions. */
+    /**
+     * The search screen of an index of three documents with {@code id} and {@code body}, over the
+     * client's sessions, after {@code query} was submitted and its job started, whose first poll is
+     * under way.
+     */
     private ClientPlay playSearching(String query) {
         ClientPlay play = new ClientPlay(app());
         play.open(withDocs(stats("/data/idx"), 3, field("id", 0), field("body", 1)));
         App app = play.app;
-        assertThat(app.handleKey(key('5'))).isEmpty();
-        app.handleKey(key('/'));
+        assertThat(play.key(key('5'))).isEmpty();
+        play.key(key('/'));
         typed(app, query);
-        Optional<Action> start = app.handleKey(key(KeyCode.ENTER));
-        assertThat(start).containsInstanceOf(Action.StartSearch.class);
-        searchId = ((Action.StartSearch) start.orElseThrow()).searchId();
-        assertThat(((Action.StartSearch) start.orElseThrow()).cancel()).isEmpty();
-        assertThat(app.searchStarted(searchId, 1)).isEmpty();
+        assertThat(play.key(key(KeyCode.ENTER))).isEmpty();
+        assertThat(lastSearch(play).query().classic().orElseThrow().expression())
+                .isEqualTo(query);
+        assertThat(play.cancelled()).isEmpty();
+        searchJob = play.jobStarted(Methods.START_SEARCH);
         return play;
     }
 
-    /** The id of the search that {@link #searching} started. */
-    private long searchId;
+    /** The job of the search that {@link #playSearching} started. */
+    private long searchJob;
+
+    /** The search that the search screen's session started last. */
+    private static StartSearchParams lastSearch(ClientPlay play) {
+        return (StartSearchParams) play.server.last(Methods.START_SEARCH).params();
+    }
 
     private static GetSearchResult page(int... docIds) {
         return new GetSearchResult(
@@ -349,50 +357,52 @@ class AppTest {
     @Test
     void theQueryLineTakesEveryKey() {
         // q and 1 are typed, not handled as quit and screen keys.
-        App app = searching("q1");
+        ClientPlay play = playSearching("q1");
 
-        assertThat(render(app)).contains("5 Search", "│q1", "Esc cancel");
-        assertThat(app.polls()).containsExactly(new Poll.Search(searchId, 1));
+        assertThat(render(play.app)).contains("5 Search", "│q1", "Esc cancel");
+        assertThat(play.server.pending(Methods.GET_SEARCH))
+                .singleElement()
+                .satisfies(poll -> assertThat(poll.params()).isEqualTo(new JobParams(searchJob)));
     }
 
     @Test
     void escStopsTheSearchJobsBeforeItQuits() {
-        App app = searching("q");
-        app.searchProgress(searchId, page(2));
-        Optional<Action> explain = app.handleKey(key('x'));
-        assertThat(explain).containsInstanceOf(Action.StartExplain.class);
-        long explainId = ((Action.StartExplain) explain.orElseThrow()).explainId();
-        assertThat(app.explainStarted(explainId, 2)).isEmpty();
-        assertThat(app.polls()).containsExactly(new Poll.Explain(explainId, 2));
+        ClientPlay play = playSearching("q");
+        App app = play.app;
+        play.answered(Methods.GET_SEARCH, page(2));
+        assertThat(play.key(key('x'))).isEmpty();
+        assertThat(((StartExplainParams) play.server.last(Methods.START_EXPLAIN).params()).docId())
+                .isEqualTo(2);
+        long explain = play.jobStarted(Methods.START_EXPLAIN);
 
-        assertThat(app.handleKey(key(KeyCode.ESCAPE))).hasValue(new Action.CancelSearch(List.of(2L)));
-        assertThat(app.polls()).isEmpty();
+        assertThat(play.key(key(KeyCode.ESCAPE))).isEmpty();
+        assertThat(play.cancelled()).containsExactly(explain);
         assertThat(render(app)).contains("Cancelled.");
-        // A late reply changes nothing.
-        app.explainProgress(explainId, new GetExplainResult(Optional.empty()));
-        assertThat(app.handleKey(key(KeyCode.ESCAPE))).hasValue(new Action.Quit());
+        assertThat(play.key(key(KeyCode.ESCAPE))).hasValue(new Action.Quit());
     }
 
     @Test
     void aSearchJobThatStartsAfterEscIsCancelled() {
-        App app = app();
-        app.opened(withDocs(stats("/data/idx"), 3, field("id", 0)), List.of());
-        app.handleKey(key('5'));
-        app.handleKey(key('/'));
+        ClientPlay play = new ClientPlay(app());
+        play.open(withDocs(stats("/data/idx"), 3, field("id", 0)));
+        App app = play.app;
+        play.key(key('5'));
+        play.key(key('/'));
         typed(app, "q");
-        long id = ((Action.StartSearch) app.handleKey(key(KeyCode.ENTER)).orElseThrow()).searchId();
+        assertThat(play.key(key(KeyCode.ENTER))).isEmpty();
 
         // Esc before the job has started: nothing to cancel yet, but nothing quits either.
-        assertThat(app.handleKey(key(KeyCode.ESCAPE))).isEmpty();
-        assertThat(app.searchStarted(id, 7)).hasValue(new Action.CancelSearch(List.of(7L)));
-        assertThat(app.polls()).isEmpty();
+        assertThat(play.key(key(KeyCode.ESCAPE))).isEmpty();
+        long job = play.jobStarted(Methods.START_SEARCH);
+        assertThat(play.cancelled()).containsExactly(job);
+        assertThat(play.server.pending(Methods.GET_SEARCH)).isEmpty();
     }
 
     @Test
     void enterOnAHitOpensItsDocumentAndTheBracketsStepThroughTheHits() {
         ClientPlay play = playSearching("q");
         App app = play.app;
-        assertThat(app.searchProgress(searchId, page(2, 0))).isEmpty();
+        assertThat(play.answered(Methods.GET_SEARCH, page(2, 0))).isEmpty();
 
         assertThat(play.key(key(KeyCode.ENTER))).isEmpty();
         assertThat(highlighted(play)).containsExactly(2);
@@ -412,7 +422,7 @@ class AppTest {
     void aHitOpenedFromASearchMarksItsMatches() {
         ClientPlay play = playSearching("q");
         App app = play.app;
-        app.searchProgress(searchId, page(2, 0));
+        play.answered(Methods.GET_SEARCH, page(2, 0));
 
         play.key(key(KeyCode.ENTER));
         StartHighlightParams matches =
@@ -454,7 +464,7 @@ class AppTest {
     void bBrowsesTheDocumentsThroughTheQuery() {
         ClientPlay play = playSearching("q");
         App app = play.app;
-        app.searchProgress(searchId, page(2, 0));
+        play.answered(Methods.GET_SEARCH, page(2, 0));
 
         assertThat(play.key(key('b'))).isEmpty();
         StartFilterParams params =
@@ -468,26 +478,27 @@ class AppTest {
         ClientPlay play = new ClientPlay(app());
         play.open(withDocs(stats("/data/idx"), 3, field("id", 0), field("body", 1)));
         App app = play.app;
-        app.handleKey(key('5'));
+        play.key(key('5'));
         for (int i = 0; i < 7; i++) {
-            assertThat(app.handleKey(key('m'))).isEmpty();
+            assertThat(play.key(key('m'))).isEmpty();
         }
-        app.handleKey(key('/'));
+        play.key(key('/'));
         typed(app, "q+");
-        Optional<Action> start = app.handleKey(key(KeyCode.ENTER));
-        assertThat(start).containsInstanceOf(Action.StartStoredScan.class);
-        Action.StartStoredScan scan = (Action.StartStoredScan) start.orElseThrow();
-        assertThat(scan.params().pattern()).isEqualTo("q+");
-        assertThat(scan.cancel()).isEmpty();
-        app.storedScanStarted(scan.scanId(), 3);
-        assertThat(app.polls()).containsExactly(new Poll.StoredScan(scan.scanId(), 3, 0));
+        assertThat(play.key(key(KeyCode.ENTER))).isEmpty();
+        StartStoredScanParams scan = (StartStoredScanParams)
+                play.server.last(Methods.START_STORED_SCAN).params();
+        assertThat(scan.pattern()).isEqualTo("q+");
+        assertThat(play.cancelled()).isEmpty();
+        long job = play.jobStarted(Methods.START_STORED_SCAN);
+        assertThat(play.server.last(Methods.GET_STORED_SCAN).params()).isEqualTo(new GetStoredScanParams(job, 0));
 
         StoredScanHit hit =
                 new StoredScanHit(2, false, "body", 0, 2, 1, List.of(new MatchSpan(0, 2)), new Snippet(0, "qq"));
-        app.storedScanProgress(scan.scanId(), new GetStoredScanResult(1, 1, 1, List.of(hit), Optional.empty()));
-        assertThat(app.polls()).containsExactly(new Poll.StoredScan(scan.scanId(), 3, 1));
-        assertThat(app.handleKey(key(KeyCode.ESCAPE))).hasValue(new Action.CancelSearch(List.of(3L)));
-        assertThat(app.polls()).isEmpty();
+        play.answered(Methods.GET_STORED_SCAN, new GetStoredScanResult(1, 1, 1, List.of(hit), Optional.empty()));
+        play.scheduler.advance(10);
+        assertThat(play.server.last(Methods.GET_STORED_SCAN).params()).isEqualTo(new GetStoredScanParams(job, 1));
+        assertThat(play.key(key(KeyCode.ESCAPE))).isEmpty();
+        assertThat(play.cancelled()).containsExactly(job);
 
         assertThat(play.key(key('v'))).isEmpty();
         assertThat(play.lastFetched()).isEqualTo(2);
@@ -496,20 +507,17 @@ class AppTest {
 
     @Test
     void reopeningKeepsTheQueryOfTheSearchScreenWithoutRunningIt() {
-        App app = searching("red");
+        ClientPlay play = playSearching("red");
+        App app = play.app;
         app.handleKey(key('R'));
 
         // id would be the default field of a new search screen, as it is the first with postings.
-        app.reopened(withDocs(stats("/data/idx"), 3, field("title", 0), field("id", 1)), Feature.all());
+        play.reopen(withDocs(stats("/data/idx"), 3, field("title", 0), field("id", 1)), Feature.all());
 
-        assertThat(app.polls()).isEmpty();
-        app.handleKey(key('/'));
-        Optional<Action> start = app.handleKey(key(KeyCode.ENTER));
-        ClassicQuery classic = ((Action.StartSearch) start.orElseThrow())
-                .params()
-                .query()
-                .classic()
-                .orElseThrow();
+        assertThat(play.server.calls(Methods.START_SEARCH)).hasSize(1);
+        play.key(key('/'));
+        assertThat(play.key(key(KeyCode.ENTER))).isEmpty();
+        ClassicQuery classic = lastSearch(play).query().classic().orElseThrow();
         assertThat(classic.expression()).isEqualTo("red");
         assertThat(classic.defaultField()).isEqualTo("id");
     }
@@ -521,14 +529,9 @@ class AppTest {
         App app = play.app;
         assertThat(play.key(key('2'))).isEmpty();
 
-        Optional<Action> start = play.goTo('m');
-        assertThat(start).containsInstanceOf(Action.StartSearch.class);
-        assertThat(((Action.StartSearch) start.orElseThrow()).cancel()).isEmpty();
-        MoreLikeThisQuery like = ((Action.StartSearch) start.orElseThrow())
-                .params()
-                .query()
-                .moreLikeThis()
-                .orElseThrow();
+        assertThat(play.goTo('m')).isEmpty();
+        assertThat(play.cancelled()).isEmpty();
+        MoreLikeThisQuery like = lastSearch(play).query().moreLikeThis().orElseThrow();
         assertThat(like.docId()).hasValue(0);
         // No field has positions: the first indexed one.
         assertThat(like.fields()).containsExactly("id");
@@ -567,13 +570,8 @@ class AppTest {
         App app = play.app;
         assertThat(play.key(key('2'))).isEmpty();
 
-        Optional<Action> start = play.goTo('s');
-        assertThat(start).containsInstanceOf(Action.StartSearch.class);
-        DocValuesQuery query = ((Action.StartSearch) start.orElseThrow())
-                .params()
-                .query()
-                .docValues()
-                .orElseThrow();
+        assertThat(play.goTo('s')).isEmpty();
+        DocValuesQuery query = lastSearch(play).query().docValues().orElseThrow();
         assertThat(query.field()).isEqualTo("id");
         assertThat(query.values()).hasValue(List.of(new BytesValue("a b", false)));
         assertThat(render(app)).contains("Doc values · field id (SORTED) · text");
@@ -591,34 +589,27 @@ class AppTest {
         app.handleKey(key(KeyCode.TAB));
         assertThat(wide(app)).contains("g go to");
 
-        Optional<Action> start = goTo(app, 's');
-        assertThat(start).containsInstanceOf(Action.StartSearch.class);
-        assertThat(((Action.StartSearch) start.orElseThrow()).params().query().term())
-                .hasValue(new TermQuery("body", new BytesValue("ff", true)));
+        assertThat(play.goTo('s')).isEmpty();
+        assertThat(lastSearch(play).query().term()).hasValue(new TermQuery("body", new BytesValue("ff", true)));
         assertThat(render(app)).contains("Term · field body · hex");
     }
 
     @Test
     void anAnalyzerAppliedOnTheAnalysisScreenParsesTheQueries() {
-        App app = searching("q");
+        ClientPlay play = playSearching("q");
+        App app = play.app;
         app.handleKey(key('6'));
         app.componentsFailed("down");
         app.handleKey(key('e'));
         app.handleKey(key(KeyCode.LEFT));
         Action.Analyze analyze =
                 (Action.Analyze) app.handleKey(key(KeyCode.ENTER)).orElseThrow();
-        app.analyzed(analyze.params().text(), new AnalyzeResult(List.of(), List.of()));
+        play.perform(app.analyzed(analyze.params().text(), new AnalyzeResult(List.of(), List.of())));
 
-        app.handleKey(key('5'));
-        app.handleKey(key('/'));
-        Optional<Action> start = app.handleKey(key(KeyCode.ENTER));
-        assertThat(((Action.StartSearch) start.orElseThrow())
-                        .params()
-                        .query()
-                        .classic()
-                        .orElseThrow()
-                        .analyzer()
-                        .custom())
+        play.key(key('5'));
+        play.key(key('/'));
+        assertThat(play.key(key(KeyCode.ENTER))).isEmpty();
+        assertThat(lastSearch(play).query().classic().orElseThrow().analyzer().custom())
                 .isPresent();
     }
 
@@ -1313,9 +1304,10 @@ class AppTest {
     /** A new commit that adds KNN vectors to an index that a runtime reads brings the KNN mode (ADR 0060). */
     @Test
     void aReopenOffersWhatTheNewCommitAdds() {
-        App app = oldLuceneApp(Feature.REOPEN);
-        app.handleKey(key('5'));
-        app.handleKey(key('m'));
+        ClientPlay play = oldLucenePlay(Feature.REOPEN);
+        App app = play.app;
+        play.key(key('5'));
+        play.key(key('m'));
         assertThat(render(app)).doesNotContain(" KNN · ");
 
         assertThat(app.handleKey(key('R'))).hasValue(new Action.Reopen());
@@ -1343,8 +1335,8 @@ class AppTest {
                 Feature.CLASSIC_SEARCH,
                 Feature.REOPEN,
                 Feature.KNN_VECTORS);
-        app.reopened(withFields(stats("/data/old"), field("id", 0), field("body", 1), embedding), features);
-        app.handleKey(key('m'));
+        play.reopen(withFields(stats("/data/old"), field("id", 0), field("body", 1), embedding), features);
+        play.key(key('m'));
         assertThat(render(app)).contains(" KNN · embedding");
     }
 
@@ -1410,26 +1402,27 @@ class AppTest {
 
     @Test
     void anOldLuceneIndexSearchesWithAClassicQueryOnly() {
-        App app = oldLuceneApp();
-        assertThat(app.handleKey(key('5'))).isEmpty();
+        ClientPlay play = oldLucenePlay();
+        App app = play.app;
+        assertThat(play.key(key('5'))).isEmpty();
         assertThat(legend(app))
                 .contains("/ query", "⏎ open doc")
                 .doesNotContain("m mode", "s/S sort", "v view", "x explain", "b/B browse");
-        assertThat(app.handleKey(key('m'))).isEmpty();
+        assertThat(play.key(key('m'))).isEmpty();
         assertThat(render(app)).contains("Other modes: not for Lucene 2.x");
 
-        app.handleKey(key('/'));
+        play.key(key('/'));
         typed(app, "q");
-        Action.StartSearch start =
-                (Action.StartSearch) app.handleKey(key(KeyCode.ENTER)).orElseThrow();
-        assertThat(start.params().query().classic()).isPresent();
-        assertThat(start.params().highlight()).isEmpty();
-        app.searchStarted(start.searchId(), 1);
-        app.searchProgress(start.searchId(), page(0, 1));
+        assertThat(play.key(key(KeyCode.ENTER))).isEmpty();
+        StartSearchParams start = lastSearch(play);
+        assertThat(start.query().classic()).isPresent();
+        assertThat(start.highlight()).isEmpty();
+        play.jobStarted(Methods.START_SEARCH);
+        play.answered(Methods.GET_SEARCH, page(0, 1));
 
-        assertThat(app.handleKey(key('x'))).isEmpty();
+        assertThat(play.key(key('x'))).isEmpty();
         assertThat(render(app)).contains("Explain: not for Lucene 2.x");
-        assertThat(app.handleKey(key('s'))).isEmpty();
+        assertThat(play.key(key('s'))).isEmpty();
         assertThat(legend(app)).contains("Similarity and sort: not for Lucene 2.x");
     }
 
@@ -1507,8 +1500,10 @@ class AppTest {
 
     @Test
     void theTabsMarkTheSelectedScreen() {
-        App app = appWithFields();
-        app.handleKey(key('5'));
+        ClientPlay play = new ClientPlay(app());
+        play.open(withFields(stats("/data/idx"), field("id", 0), field("body", 1), field("rank", 2, false)));
+        App app = play.app;
+        play.key(key('5'));
 
         var buffer = TestScreens.buffer(app::render, 100, 20);
         String tabs = TestScreens.text(buffer).lines().findFirst().orElseThrow();
@@ -2097,9 +2092,9 @@ class AppTest {
         assertThat(play.lastFetched()).isZero();
 
         // m searches for documents like it; ⏎ on a hit shows document 2.
-        Action.StartSearch like = (Action.StartSearch) play.goTo('m').orElseThrow();
-        app.searchStarted(like.searchId(), 1);
-        app.searchProgress(like.searchId(), page(2));
+        assertThat(play.goTo('m')).isEmpty();
+        play.jobStarted(Methods.START_SEARCH);
+        play.answered(Methods.GET_SEARCH, page(2));
         assertThat(play.key(key(KeyCode.ENTER))).isEmpty();
         assertThat(play.lastFetched()).isEqualTo(2);
         assertThat(legend(app)).contains("[ ] hits");
@@ -2117,19 +2112,20 @@ class AppTest {
         ClientPlay play = playOnSegmentTerms();
         App app = play.app;
         // s searches the term id:1; ⏎ on its first hit shows document 0.
-        Action.StartSearch term = (Action.StartSearch) play.goTo('s').orElseThrow();
-        app.searchStarted(term.searchId(), 1);
-        app.searchProgress(term.searchId(), page(0, 2));
+        assertThat(play.goTo('s')).isEmpty();
+        play.jobStarted(Methods.START_SEARCH);
+        play.answered(Methods.GET_SEARCH, page(0, 2));
         assertThat(play.key(key(KeyCode.ENTER))).isEmpty();
         assertThat(play.lastFetched()).isZero();
 
         // m searches for documents like it, whose job still runs.
-        Action.StartSearch like = (Action.StartSearch) play.goTo('m').orElseThrow();
-        app.searchStarted(like.searchId(), 2);
+        assertThat(play.goTo('m')).isEmpty();
+        long like = play.jobStarted(Methods.START_SEARCH);
         assertThat(legend(app)).contains("More like this document");
 
         // Back to the document, which cancels the search like it; ] steps along id:1's hits.
-        assertThat(play.key(key(KeyCode.BACKSPACE))).hasValue(new Action.CancelSearch(List.of(2L)));
+        assertThat(play.key(key(KeyCode.BACKSPACE))).isEmpty();
+        assertThat(play.cancelled()).containsExactly(like);
         assertThat(legend(app)).contains("Document ", "[ ] hits");
         assertThat(play.key(key(']'))).isEmpty();
         assertThat(play.lastFetched()).isEqualTo(2);
@@ -2137,8 +2133,9 @@ class AppTest {
         // Back to the search of id:1, on the hit ] stepped to.
         assertThat(play.key(key(KeyCode.BACKSPACE))).isEmpty();
         assertThat(legend(app)).contains("Term · field id", "2 hits").doesNotContain("More like this");
-        Action.StartExplain explain = (Action.StartExplain) play.key(key('x')).orElseThrow();
-        assertThat(explain.params().docId()).isEqualTo(2);
+        assertThat(play.key(key('x'))).isEmpty();
+        assertThat(((StartExplainParams) play.server.last(Methods.START_EXPLAIN).params()).docId())
+                .isEqualTo(2);
     }
 
     @Test
@@ -2317,8 +2314,8 @@ class AppTest {
         assertThat(legend(app)).contains("⌫ back");
 
         // s on the terms screen searches for the term.
-        assertThat(play.goTo('s'))
-                .hasValueSatisfying(action -> assertThat(action).isInstanceOf(Action.StartSearch.class));
+        assertThat(play.goTo('s')).isEmpty();
+        assertThat(lastSearch(play).query().term()).isPresent();
         assertThat(legend(app)).contains("5 Search");
         play.key(key(KeyCode.BACKSPACE));
         play.key(key(KeyCode.BACKSPACE));
@@ -2350,14 +2347,14 @@ class AppTest {
         play.scan(terms("body", 1, new TopTerm("ff", true, 1, 1)));
         play.key(key(KeyCode.TAB));
         assertThat(wide(app)).contains("g go to");
-        Action.StartSearch top = (Action.StartSearch) play.goTo('s').orElseThrow();
-        assertThat(top.params().query().term()).hasValue(new TermQuery("body", new BytesValue("ff", true)));
+        assertThat(play.goTo('s')).isEmpty();
+        assertThat(lastSearch(play).query().term()).hasValue(new TermQuery("body", new BytesValue("ff", true)));
         assertThat(legend(app)).contains("m mode").doesNotContain("s/S sort");
 
         play.key(key('3'));
         assertThat(legend(app)).contains("g go to");
-        Action.StartSearch term = (Action.StartSearch) play.goTo('s').orElseThrow();
-        assertThat(term.params().query().term()).hasValue(new TermQuery("id", new BytesValue("1", false)));
+        assertThat(play.goTo('s')).isEmpty();
+        assertThat(lastSearch(play).query().term()).hasValue(new TermQuery("id", new BytesValue("1", false)));
     }
 
     @Test

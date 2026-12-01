@@ -18,14 +18,10 @@ import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.filter.StartFilterParams;
 import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
-import io.github.mfuerstenau.leia.protocol.knn.StartKnnRecallParams;
 import io.github.mfuerstenau.leia.protocol.search.DocValuesNumber;
 import io.github.mfuerstenau.leia.protocol.search.MatchSpan;
-import io.github.mfuerstenau.leia.protocol.search.StartExplainParams;
-import io.github.mfuerstenau.leia.protocol.search.StartHighlightParams;
-import io.github.mfuerstenau.leia.protocol.search.StartSearchParams;
-import io.github.mfuerstenau.leia.protocol.search.StartStoredScanParams;
 import io.github.mfuerstenau.leia.protocol.terms.StartExportTermsParams;
+import io.github.mfuerstenau.leia.tui.search.Search;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -275,37 +271,16 @@ public sealed interface Action {
     record CancelAutoStopWords(long jobId) implements Action {}
 
     /**
-     * Cancel the jobs in {@code cancel}, then start search {@code searchId}, and report back with
-     * {@link App#searchStarted} or {@link App#searchFailed}.
+     * Fetch the view of the search screen's session (ADR 0143), and report back with {@link
+     * App#searchFetched} or {@link App#searchFetchFailed}.
      */
-    record StartSearch(long searchId, StartSearchParams params, List<Long> cancel) implements Action {}
+    record FetchSearch(long session) implements Action {}
 
     /**
-     * Cancel the jobs in {@code cancel}, then start explanation {@code explainId}, and report back
-     * with {@link App#explainStarted} or {@link App#explainFailed}.
+     * Ask the search screen's session for {@code op}, and report back with {@link App#searchAnswered}
+     * or {@link App#searchFailed}, as every operation of the search screen's session does.
      */
-    record StartExplain(long explainId, StartExplainParams params, List<Long> cancel) implements Action {}
-
-    /**
-     * Cancel the jobs in {@code cancel}, then start highlight {@code highlightId} (ADR 0042), and
-     * report back with {@link App#highlightStarted} or {@link App#highlightFailed}.
-     */
-    record StartHighlight(long highlightId, StartHighlightParams params, List<Long> cancel) implements Action {}
-
-    /**
-     * Cancel the jobs in {@code cancel}, then start regex scan {@code scanId}, and report back with
-     * {@link App#storedScanStarted} or {@link App#storedScanFailed}.
-     */
-    record StartStoredScan(long scanId, StartStoredScanParams params, List<Long> cancel) implements Action {}
-
-    /**
-     * Cancel the jobs in {@code cancel}, then start recall check {@code recallId} (ADR 0086), and
-     * report back with {@link App#knnRecallStarted} or {@link App#knnRecallFailed}.
-     */
-    record StartKnnRecall(long recallId, StartKnnRecallParams params, List<Long> cancel) implements Action {}
-
-    /** Cancel these search, explanation and scan jobs; the app has forgotten them, so nothing is reported back. */
-    record CancelSearch(List<Long> jobs) implements Action {}
+    record SearchOp(long session, Search.Op op) implements Action {}
 
     /**
      * Fetch the indexes of the open path with the segments of their latest commit, for the check

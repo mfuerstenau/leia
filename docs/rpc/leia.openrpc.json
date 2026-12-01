@@ -3444,6 +3444,914 @@
       "x-leia-side": "client"
     },
     {
+      "name": "startSearchScreen",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "window",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "SearchView",
+        "schema": {
+          "$ref": "#/components/schemas/SearchView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/StartSearchScreenParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "getSearchScreen",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "SearchView",
+        "schema": {
+          "$ref": "#/components/schemas/SearchView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "submitSearch",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "line",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "knnFilter",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "k",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "SearchView",
+        "schema": {
+          "$ref": "#/components/schemas/SearchView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SearchSubmitParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "setSearchMode",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "mode",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/SearchMode"
+          }
+        }
+      ],
+      "result": {
+        "name": "SearchView",
+        "schema": {
+          "$ref": "#/components/schemas/SearchView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SearchModeParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "setSearchField",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "field",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "SearchView",
+        "schema": {
+          "$ref": "#/components/schemas/SearchView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SearchFieldParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "setSearchOptions",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "operator",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/QueryOperator"
+          }
+        },
+        {
+          "name": "exactCount",
+          "required": true,
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "highlights",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/SearchHighlights"
+          }
+        },
+        {
+          "name": "caseInsensitive",
+          "required": true,
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "includeDeleted",
+          "required": true,
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "knnExact",
+          "required": true,
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "number",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/DocValuesNumber"
+          }
+        },
+        {
+          "name": "hex",
+          "required": true,
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "SearchView",
+        "schema": {
+          "$ref": "#/components/schemas/SearchView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SearchOptionsParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "setSearchParser",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "parser",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/SearchParser"
+          }
+        }
+      ],
+      "result": {
+        "name": "SearchView",
+        "schema": {
+          "$ref": "#/components/schemas/SearchView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SearchParserParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "setSearchScoring",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "scoring",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/SearchScoring"
+          }
+        }
+      ],
+      "result": {
+        "name": "SearchView",
+        "schema": {
+          "$ref": "#/components/schemas/SearchView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SearchScoringParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "reverseSearchSort",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "SearchView",
+        "schema": {
+          "$ref": "#/components/schemas/SearchView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "setSearchLike",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "like",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/SearchLike"
+          }
+        }
+      ],
+      "result": {
+        "name": "SearchView",
+        "schema": {
+          "$ref": "#/components/schemas/SearchView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SearchLikeParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "setSearchHitFields",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "shown",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      ],
+      "result": {
+        "name": "SearchView",
+        "schema": {
+          "$ref": "#/components/schemas/SearchView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SearchHitFieldsParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "setSearchAnalyzer",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "analyzer",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Analyzer"
+          }
+        },
+        {
+          "name": "text",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "SearchView",
+        "schema": {
+          "$ref": "#/components/schemas/SearchView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SearchAnalyzerParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "setSearchStoredFields",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "stored",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      ],
+      "result": {
+        "name": "SearchView",
+        "schema": {
+          "$ref": "#/components/schemas/SearchView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SearchStoredFieldsParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "selectSearchRow",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "list",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/SearchList"
+          }
+        },
+        {
+          "name": "row",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "SearchView",
+        "schema": {
+          "$ref": "#/components/schemas/SearchView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SearchRowParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "openSearchRow",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "SearchView",
+        "schema": {
+          "$ref": "#/components/schemas/SearchView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "stepSearchHit",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "forward",
+          "required": true,
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "SearchView",
+        "schema": {
+          "$ref": "#/components/schemas/SearchView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SearchStepParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "explainSearchHit",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "SearchView",
+        "schema": {
+          "$ref": "#/components/schemas/SearchView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "viewSearchHit",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "SearchView",
+        "schema": {
+          "$ref": "#/components/schemas/SearchView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "checkSearchRecall",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "SearchView",
+        "schema": {
+          "$ref": "#/components/schemas/SearchView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "filterSearchDocuments",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "withDeleted",
+          "required": true,
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "SearchView",
+        "schema": {
+          "$ref": "#/components/schemas/SearchView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SearchFilterParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "cancelSearch",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "SearchView",
+        "schema": {
+          "$ref": "#/components/schemas/SearchView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "searchTerm",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "field",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "term",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/BytesValue"
+          }
+        }
+      ],
+      "result": {
+        "name": "SearchView",
+        "schema": {
+          "$ref": "#/components/schemas/SearchView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SearchTermParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "searchLike",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "docId",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "SearchView",
+        "schema": {
+          "$ref": "#/components/schemas/SearchView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SearchDocParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "searchDocValues",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "field",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "number",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/DocValuesNumber"
+          }
+        },
+        {
+          "name": "hex",
+          "required": true,
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "values",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      ],
+      "result": {
+        "name": "SearchView",
+        "schema": {
+          "$ref": "#/components/schemas/SearchView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SearchDocValuesParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "searchNearest",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "field",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "docId",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "SearchView",
+        "schema": {
+          "$ref": "#/components/schemas/SearchView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SearchNearestParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "markSearch",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "mark",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "SearchView",
+        "schema": {
+          "$ref": "#/components/schemas/SearchView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SearchMarkParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "restoreSearch",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "mark",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "SearchView",
+        "schema": {
+          "$ref": "#/components/schemas/SearchView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SearchMarkParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
       "name": "closeSession",
       "paramStructure": "by-name",
       "params": [
@@ -9225,6 +10133,572 @@
         ],
         "additionalProperties": false
       },
+      "SearchAnalyzerParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "analyzer": {
+            "$ref": "#/components/schemas/Analyzer"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session",
+          "analyzer"
+        ],
+        "additionalProperties": false
+      },
+      "SearchDocParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "docId": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "session",
+          "docId"
+        ],
+        "additionalProperties": false
+      },
+      "SearchDocValuesParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "field": {
+            "type": "string"
+          },
+          "number": {
+            "$ref": "#/components/schemas/DocValuesNumber"
+          },
+          "hex": {
+            "type": "boolean"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "session",
+          "field",
+          "number",
+          "hex",
+          "values"
+        ],
+        "additionalProperties": false
+      },
+      "SearchExplain": {
+        "type": "object",
+        "properties": {
+          "docId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "explanation": {
+            "$ref": "#/components/schemas/Explanation"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "docId"
+        ],
+        "additionalProperties": false
+      },
+      "SearchFieldParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "field": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session",
+          "field"
+        ],
+        "additionalProperties": false
+      },
+      "SearchFilterParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "withDeleted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "session",
+          "withDeleted"
+        ],
+        "additionalProperties": false
+      },
+      "SearchHandOff": {
+        "type": "object",
+        "properties": {
+          "serial": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SearchHandOffKind"
+          },
+          "docId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "matches": {
+            "$ref": "#/components/schemas/DocumentsMatchQuery"
+          },
+          "field": {
+            "type": "string"
+          },
+          "index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "spans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MatchSpan"
+            }
+          },
+          "matchCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "filter": {
+            "$ref": "#/components/schemas/StartFilterParams"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "serial",
+          "kind",
+          "docId",
+          "spans"
+        ],
+        "additionalProperties": false
+      },
+      "SearchHandOffKind": {
+        "type": "string",
+        "enum": [
+          "DOCUMENT",
+          "VIEW",
+          "FILTER"
+        ]
+      },
+      "SearchHighlighting": {
+        "type": "object",
+        "properties": {
+          "docId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "field": {
+            "type": "string"
+          },
+          "valueIndex": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "docId",
+          "field",
+          "valueIndex"
+        ],
+        "additionalProperties": false
+      },
+      "SearchHighlights": {
+        "type": "string",
+        "enum": [
+          "QUERY_FIELDS",
+          "ANY_FIELD",
+          "OFF"
+        ]
+      },
+      "SearchHitFieldsParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "shown": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "session",
+          "shown"
+        ],
+        "additionalProperties": false
+      },
+      "SearchHitList": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "rewrittenQuery": {
+            "type": "string"
+          },
+          "total": {
+            "type": "string"
+          },
+          "tookMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "likeTerms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LikeTerm"
+            }
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "capped": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "list": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "selected": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "hits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Hit"
+            }
+          }
+        },
+        "required": [
+          "query",
+          "rewrittenQuery",
+          "total",
+          "tookMillis",
+          "more",
+          "capped",
+          "list",
+          "offset",
+          "size",
+          "hits"
+        ],
+        "additionalProperties": false
+      },
+      "SearchLike": {
+        "type": "object",
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "minTermFreq": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "minDocFreq": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxDocFreq": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxQueryTerms": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "boost": {
+            "type": "boolean"
+          },
+          "minWordLen": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxWordLen": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "stopWords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "fields",
+          "minTermFreq",
+          "minDocFreq",
+          "maxDocFreq",
+          "maxQueryTerms",
+          "boost",
+          "minWordLen",
+          "maxWordLen",
+          "stopWords"
+        ],
+        "additionalProperties": false
+      },
+      "SearchLikeParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "like": {
+            "$ref": "#/components/schemas/SearchLike"
+          }
+        },
+        "required": [
+          "session",
+          "like"
+        ],
+        "additionalProperties": false
+      },
+      "SearchList": {
+        "type": "string",
+        "enum": [
+          "HITS",
+          "SCAN",
+          "RECALL"
+        ]
+      },
+      "SearchMarkParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "mark": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "session",
+          "mark"
+        ],
+        "additionalProperties": false
+      },
+      "SearchMode": {
+        "type": "string",
+        "enum": [
+          "CLASSIC",
+          "STANDARD",
+          "TERM",
+          "LIKE",
+          "LIKE_TEXT",
+          "REGEX",
+          "DOC_VALUES",
+          "KNN"
+        ]
+      },
+      "SearchModeParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/SearchMode"
+          }
+        },
+        "required": [
+          "session",
+          "mode"
+        ],
+        "additionalProperties": false
+      },
+      "SearchNearestParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "field": {
+            "type": "string"
+          },
+          "docId": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "session",
+          "field",
+          "docId"
+        ],
+        "additionalProperties": false
+      },
+      "SearchOptionsParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "operator": {
+            "$ref": "#/components/schemas/QueryOperator"
+          },
+          "exactCount": {
+            "type": "boolean"
+          },
+          "highlights": {
+            "$ref": "#/components/schemas/SearchHighlights"
+          },
+          "caseInsensitive": {
+            "type": "boolean"
+          },
+          "includeDeleted": {
+            "type": "boolean"
+          },
+          "knnExact": {
+            "type": "boolean"
+          },
+          "number": {
+            "$ref": "#/components/schemas/DocValuesNumber"
+          },
+          "hex": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "session",
+          "operator",
+          "exactCount",
+          "highlights",
+          "caseInsensitive",
+          "includeDeleted",
+          "knnExact",
+          "number",
+          "hex"
+        ],
+        "additionalProperties": false
+      },
+      "SearchParser": {
+        "type": "object",
+        "properties": {
+          "options": {
+            "$ref": "#/components/schemas/ParserOptions"
+          },
+          "fuzzyMaxEdits": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "splitOnWhitespace": {
+            "type": "boolean"
+          },
+          "autoGeneratePhraseQueries": {
+            "type": "boolean"
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchPoint"
+            }
+          }
+        },
+        "required": [
+          "options",
+          "fuzzyMaxEdits",
+          "splitOnWhitespace",
+          "autoGeneratePhraseQueries",
+          "points"
+        ],
+        "additionalProperties": false
+      },
+      "SearchParserParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "parser": {
+            "$ref": "#/components/schemas/SearchParser"
+          }
+        },
+        "required": [
+          "session",
+          "parser"
+        ],
+        "additionalProperties": false
+      },
+      "SearchPoint": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "type": {
+            "$ref": "#/components/schemas/PointType"
+          }
+        },
+        "required": [
+          "field",
+          "bytes"
+        ],
+        "additionalProperties": false
+      },
       "SearchQuery": {
         "type": "object",
         "properties": {
@@ -9247,6 +10721,43 @@
             "$ref": "#/components/schemas/KnnQuery"
           }
         },
+        "additionalProperties": false
+      },
+      "SearchRecall": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "$ref": "#/components/schemas/StartKnnRecallParams"
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "checked": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "result": {
+            "$ref": "#/components/schemas/KnnRecallResult"
+          },
+          "error": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "selected": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "params",
+          "running",
+          "checked",
+          "rows",
+          "selected"
+        ],
         "additionalProperties": false
       },
       "SearchResults": {
@@ -9289,6 +10800,570 @@
           "totalHitsRelation",
           "hits",
           "tookMillis"
+        ],
+        "additionalProperties": false
+      },
+      "SearchRowParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "list": {
+            "$ref": "#/components/schemas/SearchList"
+          },
+          "row": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "session",
+          "list",
+          "row"
+        ],
+        "additionalProperties": false
+      },
+      "SearchRunning": {
+        "type": "object",
+        "properties": {
+          "more": {
+            "type": "boolean"
+          },
+          "docsSearched": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "more",
+          "docsSearched"
+        ],
+        "additionalProperties": false
+      },
+      "SearchScan": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "$ref": "#/components/schemas/StartStoredScanParams"
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "scannedDocs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "matchedValues": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "result": {
+            "$ref": "#/components/schemas/StoredScanResult"
+          },
+          "error": {
+            "type": "string"
+          },
+          "list": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "selected": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "hits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoredScanHit"
+            }
+          }
+        },
+        "required": [
+          "params",
+          "running",
+          "scannedDocs",
+          "matchedValues",
+          "list",
+          "offset",
+          "size",
+          "hits"
+        ],
+        "additionalProperties": false
+      },
+      "SearchScoring": {
+        "type": "object",
+        "properties": {
+          "similarity": {
+            "$ref": "#/components/schemas/SearchSimilarityKind"
+          },
+          "k1": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "b": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "levels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchSortLevel"
+            }
+          }
+        },
+        "required": [
+          "similarity",
+          "k1",
+          "b",
+          "levels"
+        ],
+        "additionalProperties": false
+      },
+      "SearchScoringParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "scoring": {
+            "$ref": "#/components/schemas/SearchScoring"
+          }
+        },
+        "required": [
+          "session",
+          "scoring"
+        ],
+        "additionalProperties": false
+      },
+      "SearchSettings": {
+        "type": "object",
+        "properties": {
+          "parser": {
+            "$ref": "#/components/schemas/SearchParser"
+          },
+          "dateFields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "scoring": {
+            "$ref": "#/components/schemas/SearchScoring"
+          },
+          "sortable": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchSortable"
+            }
+          },
+          "like": {
+            "$ref": "#/components/schemas/SearchLike"
+          },
+          "likeFields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hitFields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "shownHitFields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "parserChanged": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "points": {
+            "type": "string"
+          },
+          "likeFieldsText": {
+            "type": "string"
+          },
+          "likeLimits": {
+            "type": "string"
+          },
+          "similarityText": {
+            "type": "string"
+          },
+          "sortText": {
+            "type": "string"
+          },
+          "hitFieldsText": {
+            "type": "string"
+          },
+          "analyzer": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "parser",
+          "dateFields",
+          "scoring",
+          "sortable",
+          "like",
+          "likeFields",
+          "hitFields",
+          "shownHitFields",
+          "parserChanged",
+          "points",
+          "likeFieldsText",
+          "likeLimits"
+        ],
+        "additionalProperties": false
+      },
+      "SearchSimilarityKind": {
+        "type": "string",
+        "enum": [
+          "BM25",
+          "CLASSIC",
+          "BOOLEAN"
+        ]
+      },
+      "SearchSortLevel": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "$ref": "#/components/schemas/SearchSortTarget"
+          },
+          "field": {
+            "type": "string"
+          },
+          "sortType": {
+            "$ref": "#/components/schemas/SortType"
+          },
+          "reverse": {
+            "type": "boolean"
+          },
+          "selector": {
+            "$ref": "#/components/schemas/SortSelector"
+          },
+          "missing": {
+            "$ref": "#/components/schemas/SortMissing"
+          }
+        },
+        "required": [
+          "target",
+          "sortType",
+          "reverse",
+          "selector",
+          "missing"
+        ],
+        "additionalProperties": false
+      },
+      "SearchSortTarget": {
+        "type": "string",
+        "enum": [
+          "SCORE",
+          "DOC",
+          "FIELD"
+        ]
+      },
+      "SearchSortable": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "docValues": {
+            "$ref": "#/components/schemas/DocValuesType"
+          },
+          "selectors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SortSelector"
+            }
+          }
+        },
+        "required": [
+          "field",
+          "docValues",
+          "selectors"
+        ],
+        "additionalProperties": false
+      },
+      "SearchStepParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "forward": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "session",
+          "forward"
+        ],
+        "additionalProperties": false
+      },
+      "SearchStoredFieldsParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "stored": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "session",
+          "stored"
+        ],
+        "additionalProperties": false
+      },
+      "SearchSubmitParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "line": {
+            "type": "string"
+          },
+          "knnFilter": {
+            "type": "string"
+          },
+          "k": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "session",
+          "line",
+          "knnFilter"
+        ],
+        "additionalProperties": false
+      },
+      "SearchSubmitted": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "hits": {
+            "$ref": "#/components/schemas/SearchHitList"
+          },
+          "moreLikeThis": {
+            "type": "boolean"
+          },
+          "likeSource": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "moreLikeThis"
+        ],
+        "additionalProperties": false
+      },
+      "SearchTermParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "field": {
+            "type": "string"
+          },
+          "term": {
+            "$ref": "#/components/schemas/BytesValue"
+          }
+        },
+        "required": [
+          "session",
+          "field",
+          "term"
+        ],
+        "additionalProperties": false
+      },
+      "SearchView": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "maxDoc": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "modes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchMode"
+            }
+          },
+          "mode": {
+            "$ref": "#/components/schemas/SearchMode"
+          },
+          "scores": {
+            "type": "boolean"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "field": {
+            "type": "string"
+          },
+          "docValuesFields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IndexField"
+            }
+          },
+          "docValuesField": {
+            "type": "string"
+          },
+          "numberField": {
+            "type": "boolean"
+          },
+          "vectorFields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IndexField"
+            }
+          },
+          "vectorField": {
+            "type": "string"
+          },
+          "line": {
+            "type": "string"
+          },
+          "binary": {
+            "type": "boolean"
+          },
+          "knnFilter": {
+            "type": "string"
+          },
+          "k": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "knnExact": {
+            "type": "boolean"
+          },
+          "lineError": {
+            "type": "string"
+          },
+          "operator": {
+            "$ref": "#/components/schemas/QueryOperator"
+          },
+          "exactCount": {
+            "type": "boolean"
+          },
+          "highlights": {
+            "$ref": "#/components/schemas/SearchHighlights"
+          },
+          "caseInsensitive": {
+            "type": "boolean"
+          },
+          "includeDeleted": {
+            "type": "boolean"
+          },
+          "number": {
+            "$ref": "#/components/schemas/DocValuesNumber"
+          },
+          "hex": {
+            "type": "boolean"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/SearchSettings"
+          },
+          "running": {
+            "$ref": "#/components/schemas/SearchRunning"
+          },
+          "submitted": {
+            "$ref": "#/components/schemas/SearchSubmitted"
+          },
+          "explain": {
+            "$ref": "#/components/schemas/SearchExplain"
+          },
+          "highlighting": {
+            "$ref": "#/components/schemas/SearchHighlighting"
+          },
+          "scan": {
+            "$ref": "#/components/schemas/SearchScan"
+          },
+          "recall": {
+            "$ref": "#/components/schemas/SearchRecall"
+          },
+          "busy": {
+            "type": "boolean"
+          },
+          "document": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "matches": {
+            "$ref": "#/components/schemas/DocumentsMatchQuery"
+          },
+          "handOff": {
+            "$ref": "#/components/schemas/SearchHandOff"
+          }
+        },
+        "required": [
+          "session",
+          "version",
+          "maxDoc",
+          "modes",
+          "mode",
+          "scores",
+          "fields",
+          "docValuesFields",
+          "numberField",
+          "vectorFields",
+          "line",
+          "binary",
+          "knnFilter",
+          "k",
+          "knnExact",
+          "operator",
+          "exactCount",
+          "highlights",
+          "caseInsensitive",
+          "includeDeleted",
+          "number",
+          "hex",
+          "settings",
+          "busy"
         ],
         "additionalProperties": false
       },
@@ -10008,6 +12083,16 @@
           "limit",
           "exactTotalHits"
         ],
+        "additionalProperties": false
+      },
+      "StartSearchScreenParams": {
+        "type": "object",
+        "properties": {
+          "window": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
         "additionalProperties": false
       },
       "StartStoredFieldsScanParams": {

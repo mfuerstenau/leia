@@ -82,7 +82,7 @@ Goal: the modules are layered and checked by the build, and the frontends talk t
   - [x] The overview: `OverviewSession`, `OverviewView` and its nine methods, the TUI's overview on them (`Tui.run` builds an `AppBackend`)
   - [x] Terms: `TermsSession`, `TermsView` and its thirteen methods, each long list a window around its selection and the marks by the frontend's ids (ADR 0141), the TUI's terms screen on them
   - [x] Documents: `DocumentsSession`, `DocumentsView` and its twenty-one methods, the rows and the selected row's details whole, the jobs (rebuild, filter, matches) polled by the session, the jumps in the view, the TUI's documents screen on them (ADR 0142)
-  - [ ] Search (`SearchModel`: the searches and their pages, explain, highlight, the regex scan, the recall check)
+  - [x] Search: `SearchSession`, `SearchView` and its twenty-seven methods, the hits and the regex scan's as windows, the settings as records the popups edit, the jobs (search, explain, highlight, regex scan, recall check) polled by the session, what it hands to the documents screen in the view with a serial, the TUI's search screen on them (ADR 0143)
   - [ ] Analysis (`AnalysisModel`, with the auto stop words)
   - [ ] Commits and check (`CommitsModel`, `CheckModel`)
   - [ ] The windows: convert (`ConvertModel`), the runtimes (`RuntimesModel`), the export and open prompts (`ExportModel`, `OpenModel`), the log (`LogModel`)

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.tamboui.text.Line;
 import dev.tamboui.text.Span;
 import io.github.mfuerstenau.leia.client.search.StoredScan;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchScan;
 import io.github.mfuerstenau.leia.protocol.search.GetStoredScanResult;
 import io.github.mfuerstenau.leia.protocol.search.MatchSpan;
 import io.github.mfuerstenau.leia.protocol.search.Snippet;
@@ -17,10 +18,28 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import org.junit.jupiter.api.Test;
 
 /** The tests of {@code stored_scan.rs}, ported. */
 class StoredScanTest {
+
+    /** {@code scan} as the search screen's view carries it, its hits whole. */
+    private static SearchScan view(StoredScan scan) {
+        int selected = scan.selectedRow();
+        return new SearchScan(
+                scan.params(),
+                scan.running(),
+                scan.scannedDocs(),
+                scan.matchedValues(),
+                Optional.ofNullable(scan.result()),
+                Optional.ofNullable(scan.error()),
+                1,
+                0,
+                scan.hits().size(),
+                selected >= 0 ? OptionalInt.of(selected) : OptionalInt.empty(),
+                scan.hits());
+    }
 
     private static StartStoredScanParams params() {
         return new StartStoredScanParams("red", false, Optional.empty(), false);
@@ -67,7 +86,7 @@ class StoredScanTest {
         assertThat(scan.fromHit()).isEqualTo(2);
         assertThat(scan.job()).isEmpty();
         assertThat(scan.matchedValues()).isEqualTo(3);
-        assertThat(StoredScanPanel.detailLines(scan).stream().map(Line::rawContent))
+        assertThat(StoredScanPanel.detailLines(view(scan)).stream().map(Line::rawContent))
                 .contains("  doc 7 · odd[0]");
     }
 
@@ -81,7 +100,7 @@ class StoredScanTest {
 
         assertThat(scan.job()).isEmpty();
         assertThat(scan.hits()).hasSize(1);
-        assertThat(StoredScanPanel.title(scan, 100)).contains("so far · stopped");
+        assertThat(StoredScanPanel.title(view(scan), 100)).contains("so far · stopped");
         // A late poll changes nothing.
         scan.progress(poll(List.of(hit(2, "a")), null));
         assertThat(scan.hits()).hasSize(1);

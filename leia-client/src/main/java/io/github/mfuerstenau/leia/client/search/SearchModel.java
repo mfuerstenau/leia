@@ -10,6 +10,7 @@ import io.github.mfuerstenau.leia.client.query.LikeSettings.LikeSource;
 import io.github.mfuerstenau.leia.client.query.ParserSettings;
 import io.github.mfuerstenau.leia.client.query.ScoringSettings;
 import io.github.mfuerstenau.leia.client.values.ControlChars;
+import io.github.mfuerstenau.leia.protocol.analysis.Analyzer;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.filter.FilterPattern;
 import io.github.mfuerstenau.leia.protocol.filter.StartFilterParams;
@@ -161,11 +162,6 @@ public final class SearchModel {
         KNN
     }
 
-    public enum Focus {
-        HITS,
-        DETAILS
-    }
-
     /** Which fields of the hits the query's matches are highlighted in (ADR 0042). */
     public enum Highlights {
         /** The stored fields per hit, each with the query's terms in that field. */
@@ -296,6 +292,9 @@ public final class SearchModel {
 
     /** A submitted search and what came of it: null until the first page is in, then the hits or the error. */
     public static final class Submitted {
+        /** The id of its list of hits, which a frontend keys its scroll on (ADR 0141 §2). */
+        final long list;
+
         /** The first page's params; later pages differ only in their offset and limit. */
         final StartSearchParams params;
 
@@ -305,8 +304,14 @@ public final class SearchModel {
         @Nullable
         String error;
 
-        Submitted(StartSearchParams params) {
+        Submitted(long list, StartSearchParams params) {
+            this.list = list;
             this.params = params;
+        }
+
+        /** The id of its list of hits. */
+        public long list() {
+            return list;
         }
 
         public StartSearchParams params() {
@@ -388,7 +393,10 @@ public final class SearchModel {
     private HitFields hitFields;
 
     /** Analyzes classic and standard queries and More-Like-This text. */
-    private AnalysisSettings analyzer = new AnalysisSettings();
+    private Analyzer analyzer = new AnalysisSettings().analyzer();
+
+    /** How the analysis screen names {@link #analyzer}; null for the standard analyzer. */
+    private @Nullable String analyzerText;
 
     private boolean exact;
 
@@ -454,7 +462,6 @@ public final class SearchModel {
     /** Why the doc values or KNN line could not be read, until the next search; or null. */
     private @Nullable String lineError;
 
-    private Focus focus = Focus.HITS;
     private @Nullable Submitted submitted;
     private @Nullable Running running;
     private @Nullable Explain explain;
@@ -464,9 +471,6 @@ public final class SearchModel {
 
     /** The selected hit; -1 for none. */
     private int selected = -1;
-
-    /** The first line of the details panel that is shown. */
-    private int detailsScroll;
 
     /** The id of the next search, explanation or scan. */
     private long nextId = 1;
@@ -545,6 +549,7 @@ public final class SearchModel {
         search.line = line;
         search.binary = binary;
         search.analyzer = analyzer;
+        search.analyzerText = analyzerText;
         search.nextId = nextId;
         search.features = features;
         if (sameFields) {
@@ -579,6 +584,11 @@ public final class SearchModel {
             mode = modes.getFirst();
         }
         return this;
+    }
+
+    /** What the index can do (ADR 0044). */
+    public Set<Feature> features() {
+        return features;
     }
 
     public boolean supports(Feature... needed) {
@@ -617,7 +627,16 @@ public final class SearchModel {
 
     /** From now on, queries are analyzed with {@code settings}; the shown hits stay as they are. */
     public void setAnalyzer(AnalysisSettings settings) {
-        this.analyzer = settings;
+        setAnalyzer(settings.analyzer(), settings.isStandard() ? null : settings.text());
+    }
+
+    /**
+     * From now on, queries are analyzed with {@code analyzer}, which the analysis screen names {@code
+     * text}, null for the standard one; the shown hits stay as they are.
+     */
+    public void setAnalyzer(Analyzer analyzer, @Nullable String text) {
+        this.analyzer = analyzer;
+        this.analyzerText = text;
     }
 
     /** The search job to poll, while one runs: its search id and job id. */
@@ -724,8 +743,6 @@ public final class SearchModel {
         private final @Nullable Submitted submitted;
         private final @Nullable Running running;
         private final int selected;
-        private final int detailsScroll;
-        private final Focus focus;
         private final @Nullable Explain explain;
         private final @Nullable Highlighting highlighting;
         private final @Nullable StoredScan scan;
@@ -746,8 +763,6 @@ public final class SearchModel {
             this.submitted = of.submitted;
             this.running = of.running;
             this.selected = of.selected;
-            this.detailsScroll = of.detailsScroll;
-            this.focus = of.focus;
             this.explain = of.explain;
             this.highlighting = of.highlighting;
             this.scan = of.scan;
@@ -783,8 +798,6 @@ public final class SearchModel {
         lineError = mark.lineError;
         submitted = mark.submitted;
         selected = mark.selected;
-        detailsScroll = mark.detailsScroll;
-        focus = mark.focus;
         explain = mark.explain;
         highlighting = mark.highlighting;
         scan = mark.scan;
@@ -822,7 +835,6 @@ public final class SearchModel {
         mode = Mode.TERM;
         line = term.value();
         binary = term.binary();
-        focus = Focus.HITS;
         return submit();
     }
 
@@ -831,7 +843,6 @@ public final class SearchModel {
         mode = Mode.LIKE;
         line = Integer.toString(docId);
         binary = false;
-        focus = Focus.HITS;
         return submit();
     }
 
@@ -860,7 +871,6 @@ public final class SearchModel {
         }
         line = values.stream().map(DocValuesSyntax::quote).collect(Collectors.joining(" "));
         binary = false;
-        focus = Focus.HITS;
         return submit();
     }
 
@@ -884,7 +894,6 @@ public final class SearchModel {
         mode = Mode.KNN;
         line = Integer.toString(docId);
         binary = false;
-        focus = Focus.HITS;
         return submit();
     }
 
@@ -906,16 +915,6 @@ public final class SearchModel {
                 .map(f ->
                         f.docValuesType() == DocValuesType.NUMERIC || f.docValuesType() == DocValuesType.SORTED_NUMERIC)
                 .orElse(false);
-    }
-
-    /** Whether the mode has a field to search. */
-    public boolean hasFields() {
-        return switch (mode) {
-            case DOC_VALUES -> !docValuesFields.isEmpty();
-            case KNN -> !vectorFields.isEmpty();
-            case REGEX -> true;
-            default -> !fields.isEmpty();
-        };
     }
 
     private static SearchQuery query(
@@ -943,7 +942,7 @@ public final class SearchModel {
                 parser.fuzzyMaxEdits(),
                 parser.splitOnWhitespace(),
                 parser.autoGeneratePhraseQueries(),
-                analyzer.analyzer());
+                analyzer);
     }
 
     /**
@@ -1019,12 +1018,7 @@ public final class SearchModel {
                 Optional.of(query(
                         null,
                         new StandardQuery(
-                                text,
-                                defaultField,
-                                operator,
-                                parser.options(),
-                                parser.pointFields(),
-                                analyzer.analyzer()),
+                                text, defaultField, operator, parser.options(), parser.pointFields(), analyzer),
                         null,
                         null,
                         null));
@@ -1037,11 +1031,10 @@ public final class SearchModel {
                 } catch (NumberFormatException _) {
                     yield Optional.empty();
                 }
-                yield like.query(new LikeSource.Doc(docId), analyzer.analyzer())
-                        .map(q -> query(null, null, null, q, null));
+                yield like.query(new LikeSource.Doc(docId), analyzer).map(q -> query(null, null, null, q, null));
             }
             case LIKE_TEXT ->
-                like.query(new LikeSource.Text(text), analyzer.analyzer()).map(q -> query(null, null, null, q, null));
+                like.query(new LikeSource.Text(text), analyzer).map(q -> query(null, null, null, q, null));
             case REGEX, DOC_VALUES, KNN -> Optional.empty();
         };
     }
@@ -1133,11 +1126,10 @@ public final class SearchModel {
         highlighting = null;
         recall = null;
         stepPending = false;
-        submitted = new Submitted(params);
         long id = nextId++;
+        submitted = new Submitted(id, params);
         running = new Running(id, null, false, SEARCH_PAGE, 0);
         selected = -1;
-        detailsScroll = 0;
         return Optional.of(new Request.Start(id, params, cancel));
     }
 
@@ -1152,7 +1144,6 @@ public final class SearchModel {
         List<Long> cancel = jobs();
         scan = new StoredScan(params);
         scanId = nextId++;
-        detailsScroll = 0;
         return Optional.of(new Request.StoredScan(scanId, params, cancel));
     }
 
@@ -1212,7 +1203,6 @@ public final class SearchModel {
         highlighting = null;
         stepPending = false;
         selected = -1;
-        detailsScroll = 0;
     }
 
     public Optional<HitList> hitList() {
@@ -1354,7 +1344,6 @@ public final class SearchModel {
         List<Long> cancel = new ArrayList<>();
         explainJob().ifPresent(job -> cancel.add(job[1]));
         explain = new Explain(nextId++, params);
-        detailsScroll = 0;
         return Optional.of(new Request.Explain(explain.id, params, cancel));
     }
 
@@ -1388,8 +1377,7 @@ public final class SearchModel {
         if (highlights == Highlights.OFF || mode == Mode.DOC_VALUES || mode == Mode.KNN) {
             return Optional.empty();
         }
-        return Optional.of(
-                new HighlightOptions(HIGHLIGHT_PASSAGES, highlights == Highlights.QUERY_FIELDS, analyzer.analyzer()));
+        return Optional.of(new HighlightOptions(HIGHLIGHT_PASSAGES, highlights == Highlights.QUERY_FIELDS, analyzer));
     }
 
     /**
@@ -1590,8 +1578,6 @@ public final class SearchModel {
         }
         recall = new KnnRecall(params);
         recallId = nextId++;
-        focus = Focus.HITS;
-        detailsScroll = 0;
         return Optional.of(new Request.Recall(recallId, params, cancel));
     }
 
@@ -1632,7 +1618,6 @@ public final class SearchModel {
         }
         if (row < list.get().hits.size()) {
             selected = row;
-            detailsScroll = 0;
             return selectedHit().map(hit -> new Request.Document(hit.docId()));
         }
         Optional<Request> request = nextPage();
@@ -1642,115 +1627,190 @@ public final class SearchModel {
         return request;
     }
 
-    /** {@code text} as a k: from 1 to {@link KnnQuery#MAX_K}, the nearest of those if out of range, {@link #k} if blank. */
-    private int parseK(String text) {
-        if (text.isBlank()) {
-            return k;
-        }
-        try {
-            return Math.clamp(Long.parseLong(text.strip()), 1, KnnQuery.MAX_K);
-        } catch (NumberFormatException _) {
-            // More digits than a long has.
-            return KnnQuery.MAX_K;
-        }
-    }
-
-    public Optional<Optional<Request>> toggleKnnExact() {
-        if (mode == Mode.KNN) {
-            knnExact = !knnExact;
-            return Optional.of(resubmit());
-        }
-        return Optional.empty();
-    }
-
-    /** Whether the mode parses a query, with the parser's options and operator. */
-    public boolean parses() {
-        return mode == Mode.CLASSIC || mode == Mode.STANDARD || mode == Mode.KNN;
-    }
-
-    /** Steps to the next field, or the one before: of the doc values, the vectors or the query. */
-    public Optional<Request> cycleField(boolean forward) {
-        boolean knn = mode == Mode.KNN;
-        if (mode == Mode.DOC_VALUES && !docValuesFields.isEmpty()) {
-            docValuesField = step(docValuesField, docValuesFields.size(), forward);
-            return resubmit();
-        }
-        if (knn && !vectorFields.isEmpty()) {
-            vectorField = step(vectorField, vectorFields.size(), forward);
-            Optional<Request> next = resubmit();
-            if (next.isEmpty() && recall != null) {
-                // A recall check belongs to its field: the next field doesn't show it.
-                List<Long> cancel = jobs();
-                recall = null;
-                return cancel.isEmpty() ? Optional.empty() : Optional.of(new Request.Cancel(cancel));
-            }
-            return next;
-        }
-        boolean likes = mode == Mode.LIKE || mode == Mode.LIKE_TEXT;
-        if (!fields.isEmpty() && !likes && mode != Mode.DOC_VALUES && !knn) {
-            field = step(field, fields.size(), forward);
-            return resubmit();
-        }
-        return Optional.empty();
-    }
-
-    /** The index after {@code index}, or before it, of {@code size}, round. */
-    private static int step(int index, int size, boolean forward) {
-        return forward ? (index + 1) % size : (index + size - 1) % size;
-    }
-
-    public Optional<Optional<Request>> nextNumberFormat() {
-        if (mode == Mode.DOC_VALUES && numberField()) {
-            number = nextNumber(number);
-            return Optional.of(resubmit());
-        }
-        return Optional.empty();
-    }
-
-    public Optional<Optional<Request>> toggleHex() {
-        if (mode == Mode.DOC_VALUES && !numberField()) {
-            hex = !hex;
-            return Optional.of(resubmit());
-        }
-        return Optional.empty();
-    }
-
-    public Optional<Optional<Request>> toggleOperator() {
-        if (parses()) {
-            operator = operator == QueryOperator.OR ? QueryOperator.AND : QueryOperator.OR;
-            return Optional.of(resubmit());
-        }
-        return Optional.of(Optional.empty());
-    }
-
-    public Optional<Optional<Request>> cycleHighlights() {
-        if (mode == Mode.DOC_VALUES || mode == Mode.KNN) {
-            return Optional.empty();
-        }
-        highlights = switch (highlights) {
-            case QUERY_FIELDS -> Highlights.ANY_FIELD;
-            case ANY_FIELD -> Highlights.OFF;
-            case OFF -> Highlights.QUERY_FIELDS;
-        };
-        return Optional.of(resubmit());
-    }
-
-    /** The next encoding {@code n} steps to, in the order of the documents screen's {@code x}. */
-    public static DocValuesNumber nextNumber(DocValuesNumber number) {
-        return switch (number) {
-            case LONG -> DocValuesNumber.DOUBLE;
-            case DOUBLE -> DocValuesNumber.SORTABLE_DOUBLE;
-            case SORTABLE_DOUBLE -> DocValuesNumber.FLOAT;
-            case FLOAT -> DocValuesNumber.SORTABLE_FLOAT;
-            case SORTABLE_FLOAT -> DocValuesNumber.LONG;
-        };
-    }
-
     /** Whether hits may follow a page: it was full, the window is not used up, and the count says so. */
     public static boolean moreHits(boolean full, int fetched, long total, TotalHitsRelation relation) {
         return full
                 && fetched < StartSearchParams.MAX_WINDOW
                 && (relation == TotalHitsRelation.GREATER_THAN_OR_EQUAL_TO || fetched < total);
+    }
+
+    /**
+     * Enter (ADR 0143): a row of the recall check in the KNN mode, or else the document of the
+     * selection.
+     */
+    public Optional<Request> open() {
+        if (mode == Mode.KNN && recall != null) {
+            return openRecallRow();
+        }
+        OptionalInt docId = document();
+        return docId.isPresent() ? Optional.of(new Request.Document(docId.getAsInt())) : Optional.empty();
+    }
+
+    /** The document of the selection, which {@code g d} shows: the regex scan's hit's, or else the hit's. */
+    public OptionalInt document() {
+        Optional<Integer> docId = mode == Mode.REGEX
+                ? Optional.ofNullable(scan).flatMap(StoredScan::selected).map(StoredScanHit::docId)
+                : selectedHit().map(Hit::docId);
+        return docId.map(OptionalInt::of).orElse(OptionalInt.empty());
+    }
+
+    /**
+     * {@code v}: the regex scan's hit with its matches at once, or else every match in the value of the
+     * selected hit's first passage, found first (ADR 0042).
+     */
+    public Optional<Request> view() {
+        if (mode == Mode.REGEX) {
+            return Optional.ofNullable(scan)
+                    .flatMap(StoredScan::selected)
+                    .map(hit -> new Request.View(
+                            hit.docId(), hit.field(), hit.valueIndex(), hit.spans(), hit.matchCount()));
+        }
+        return submitted == null ? Optional.empty() : viewSelected();
+    }
+
+    /**
+     * Searches for {@code text}, as typed: a line other than the one shown is text, no binary term.
+     * {@code filter} is the KNN mode's filter, and {@code newK} its k, clamped from 1 to the most a KNN
+     * query takes; null keeps the k.
+     */
+    public Optional<Request> submit(String text, String filter, @Nullable Integer newK) {
+        typeLine(text);
+        knnFilterLine = filter;
+        if (newK != null) {
+            k = Math.clamp(newK, 1, KnnQuery.MAX_K);
+        }
+        return submit();
+    }
+
+    /** Switches to {@code next}, as {@link #switchMode} does; nothing if it is the mode already. */
+    public Optional<Request> setMode(Mode next) {
+        return next == mode ? Optional.empty() : switchMode(next);
+    }
+
+    /**
+     * Chooses {@code name} as the field of the mode: a doc values field, a vector field, or one with
+     * postings, and searches again. Empty if the mode has no such field, or none at all.
+     */
+    public Optional<Optional<Request>> setField(String name) {
+        return switch (mode) {
+            case LIKE, LIKE_TEXT, REGEX -> Optional.empty();
+            case DOC_VALUES -> chooseDocValuesField(indexOf(docValuesFields, name));
+            case KNN -> chooseVectorField(indexOf(vectorFields, name));
+            default -> chooseField(fields.indexOf(name));
+        };
+    }
+
+    private Optional<Optional<Request>> chooseField(int row) {
+        if (row < 0) {
+            return Optional.empty();
+        }
+        if (row == field) {
+            return Optional.of(Optional.empty());
+        }
+        field = row;
+        return Optional.of(resubmit());
+    }
+
+    private Optional<Optional<Request>> chooseDocValuesField(int row) {
+        if (row < 0) {
+            return Optional.empty();
+        }
+        if (row == docValuesField) {
+            return Optional.of(Optional.empty());
+        }
+        docValuesField = row;
+        return Optional.of(resubmit());
+    }
+
+    private Optional<Optional<Request>> chooseVectorField(int row) {
+        if (row < 0) {
+            return Optional.empty();
+        }
+        if (row == vectorField) {
+            return Optional.of(Optional.empty());
+        }
+        vectorField = row;
+        Optional<Request> next = resubmit();
+        if (next.isEmpty() && recall != null) {
+            // A recall check belongs to its field: the next field doesn't show it.
+            List<Long> cancel = jobs();
+            recall = null;
+            return Optional.of(cancel.isEmpty() ? Optional.empty() : Optional.of(new Request.Cancel(cancel)));
+        }
+        return Optional.of(next);
+    }
+
+    private static int indexOf(List<IndexField> fields, String name) {
+        for (int i = 0; i < fields.size(); i++) {
+            if (fields.get(i).name().equals(name)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Sets the toggles to these values, and searches again if one changed. Without {@link
+     * Feature#HIGHLIGHT}, the hits stay without highlights.
+     */
+    // The toggles of one screen, as one operation sets them (ADR 0143)
+    @SuppressWarnings("java:S107")
+    public Optional<Request> setOptions(
+            QueryOperator newOperator,
+            boolean newExact,
+            Highlights newHighlights,
+            boolean newCaseInsensitive,
+            boolean newIncludeDeleted,
+            boolean newKnnExact,
+            DocValuesNumber newNumber,
+            boolean newHex) {
+        Highlights shown = supports(Feature.HIGHLIGHT) ? newHighlights : Highlights.OFF;
+        boolean changed = newOperator != operator
+                || newExact != exact
+                || shown != highlights
+                || newCaseInsensitive != caseInsensitive
+                || newIncludeDeleted != includeDeleted
+                || newKnnExact != knnExact
+                || newNumber != number
+                || newHex != hex;
+        operator = newOperator;
+        exact = newExact;
+        highlights = shown;
+        caseInsensitive = newCaseInsensitive;
+        includeDeleted = newIncludeDeleted;
+        knnExact = newKnnExact;
+        number = newNumber;
+        hex = newHex;
+        return changed ? resubmit() : Optional.empty();
+    }
+
+    /** Selects the regex scan's hit {@code row}, or the nearest there is. */
+    public void selectScanRow(int row) {
+        if (scan != null && !scan.hits().isEmpty()) {
+            scan.select(Math.clamp(row, 0, scan.hits().size() - 1));
+        }
+    }
+
+    /** Selects the recall check's row {@code row}, or the nearest there is. */
+    public void selectRecallRow(int row) {
+        if (recall != null && recall.rowCount() > 0) {
+            recall.select(Math.clamp(row, 0, recall.rowCount() - 1));
+        }
+    }
+
+    /** The id of the regex scan's list of hits, which a frontend keys its scroll on (ADR 0141 §2). */
+    public long scanId() {
+        return scanId;
+    }
+
+    /** The fields with doc values, in field number order. */
+    public List<IndexField> docValuesFields() {
+        return docValuesFields;
+    }
+
+    /** The fields with KNN vectors, in field number order. */
+    public List<IndexField> vectorFields() {
+        return vectorFields;
     }
 
     // What the frontend turns its input into.
@@ -1773,51 +1833,15 @@ public final class SearchModel {
         return knnFilterLine;
     }
 
-    public void setKnnFilterLine(String text) {
-        knnFilterLine = text;
-    }
-
-    /** Takes the k as typed: from 1 to the most a KNN query takes; a blank one keeps the k. */
-    public void applyK(String typed) {
-        k = parseK(typed);
-    }
-
     /** Selects hit {@code row}; then the next page, once the selection is on the last row and more may follow. */
     public Optional<Request> selectHit(int row) {
-        if (row != selected) {
-            selected = row;
-            detailsScroll = 0;
-        }
+        selected = row;
         return nextPage();
-    }
-
-    /** Switches to the next mode that the index has the features for. */
-    public Optional<Request> cycleMode() {
-        List<Mode> modes = modes();
-        return switchMode(modes.get((modes.indexOf(mode) + 1) % modes.size()));
-    }
-
-    /** Switches between an exact and an approximate count, and searches again. */
-    public Optional<Request> toggleExact() {
-        exact = !exact;
-        return resubmit();
     }
 
     /** Reverses the first sort level, and searches again. */
     public Optional<Request> reverseFirstSort() {
         scoring = scoring.withFirstLevelReversed();
-        return resubmit();
-    }
-
-    /** Switches whether the regex scan ignores case, and scans again. */
-    public Optional<Request> toggleCaseInsensitive() {
-        caseInsensitive = !caseInsensitive;
-        return resubmit();
-    }
-
-    /** Switches whether the regex scan reads deleted documents too, and scans again. */
-    public Optional<Request> toggleIncludeDeleted() {
-        includeDeleted = !includeDeleted;
         return resubmit();
     }
 
@@ -1851,11 +1875,6 @@ public final class SearchModel {
             default -> {}
         }
         return changed ? resubmit() : Optional.empty();
-    }
-
-    /** Switches the focus between the hits and the details. */
-    public void toggleFocus() {
-        focus = focus == Focus.HITS ? Focus.DETAILS : Focus.HITS;
     }
 
     // What the frontend draws.
@@ -1898,8 +1917,14 @@ public final class SearchModel {
         return hitFields;
     }
 
-    public AnalysisSettings analyzer() {
+    /** The analyzer queries are analyzed with. */
+    public Analyzer analyzer() {
         return analyzer;
+    }
+
+    /** How the analysis screen names the analyzer; null for the standard one. */
+    public @Nullable String analyzerText() {
+        return analyzerText;
     }
 
     public boolean exact() {
@@ -1979,18 +2004,5 @@ public final class SearchModel {
     /** The selected hit; -1 for none. */
     public int selected() {
         return selected;
-    }
-
-    public Focus focus() {
-        return focus;
-    }
-
-    /** The first line of the details panel that is shown. */
-    public int detailsScroll() {
-        return detailsScroll;
-    }
-
-    public void setDetailsScroll(int detailsScroll) {
-        this.detailsScroll = detailsScroll;
     }
 }

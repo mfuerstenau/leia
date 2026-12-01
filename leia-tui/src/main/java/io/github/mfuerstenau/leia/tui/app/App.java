@@ -38,11 +38,9 @@ import io.github.mfuerstenau.leia.client.platform.PathCompletion;
 import io.github.mfuerstenau.leia.client.platform.RuntimesDirs;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeInstall;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimesModel;
-import io.github.mfuerstenau.leia.client.search.SearchModel;
 import io.github.mfuerstenau.leia.client.terms.TermHit;
 import io.github.mfuerstenau.leia.client.terms.TermsViews;
 import io.github.mfuerstenau.leia.client.values.IndexFormat;
-import io.github.mfuerstenau.leia.client.values.Optionals;
 import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeResult;
 import io.github.mfuerstenau.leia.protocol.analysis.GetAnalysisComponentsResult;
 import io.github.mfuerstenau.leia.protocol.analysis.GetAutoStopWordsResult;
@@ -54,6 +52,8 @@ import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsWalk;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewStoredFields;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
 import io.github.mfuerstenau.leia.protocol.app.overview.StoredFieldsScanState;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchHandOff;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchView;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionChanged;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsDocument;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsDocumentKind;
@@ -84,11 +84,6 @@ import io.github.mfuerstenau.leia.protocol.jars.AddJarsResult;
 import io.github.mfuerstenau.leia.protocol.jars.GetRuntimesResult;
 import io.github.mfuerstenau.leia.protocol.jars.LoadRuntimesResult;
 import io.github.mfuerstenau.leia.protocol.jars.RuntimeFolder;
-import io.github.mfuerstenau.leia.protocol.knn.GetKnnRecallResult;
-import io.github.mfuerstenau.leia.protocol.search.GetExplainResult;
-import io.github.mfuerstenau.leia.protocol.search.GetHighlightResult;
-import io.github.mfuerstenau.leia.protocol.search.GetSearchResult;
-import io.github.mfuerstenau.leia.protocol.search.GetStoredScanResult;
 import io.github.mfuerstenau.leia.protocol.terms.ExportTermsResult;
 import io.github.mfuerstenau.leia.protocol.terms.GetExportTermsResult;
 import io.github.mfuerstenau.leia.protocol.version.VersionResult;
@@ -252,6 +247,18 @@ public final class App {
     /** The id of the next mark of the documents screen (ADR 0141). */
     private long nextDocumentsMark = 1;
 
+    /**
+     * The newest version announced of each session whose screen shows no view yet: a session that
+     * starts with the index notifies before the app takes its first view (ADR 0140).
+     */
+    private final java.util.Map<Long, Long> unclaimed = new java.util.HashMap<>();
+
+    /** The search screen's operations, held keys and fetches (ADR 0143). */
+    private final ScreenCalls searchCalls = new ScreenCalls();
+
+    /** The id of the next mark of the search screen (ADR 0143). */
+    private long nextSearchMark = 1;
+
     /** The filter of the documents screen last handed to the terms screen's session; null for none. */
     private @Nullable Long termsFilter;
 
@@ -289,7 +296,7 @@ public final class App {
             Screen screen,
             @Nullable Long terms,
             @Nullable Long documents,
-            SearchModel.@Nullable Mark search,
+            @Nullable Long search,
             Commits.@Nullable Mark commits) {
 
         Back withoutMarks() {
@@ -532,39 +539,12 @@ public final class App {
         documents = new Documents(opened.features()).withPointFormats(pointFormats);
         forgetDocumentsCalls();
         analysis.indexChanged(indexedFields(stats), autoStopWordsReason(), false);
-        search = newSearch(stats);
+        search = new Search(opened.features());
+        forgetSearchCalls();
         prompt = null;
         forgetExport();
         busy = false;
         return initialRequest();
-    }
-
-    /** The search screen of {@code stats}, which parses with the analysis screen's analyzer. */
-    private Search newSearch(GetIndexStatsResult stats) {
-        Search fresh = new Search(stats.fields(), stats.maxDoc())
-                .withFeatures(Objects.requireNonNull(opened).features());
-        fresh.setAnalyzer(analysis.settings());
-        return fresh;
-    }
-
-    /** The fields as far as they make up the schema: without their term statistics. */
-    private static List<IndexField> schema(List<IndexField> fields) {
-        return fields.stream()
-                .map(field -> new IndexField(
-                        field.name(),
-                        field.number(),
-                        field.indexOptions(),
-                        field.hasNorms(),
-                        field.hasPayloads(),
-                        field.hasTermVectors(),
-                        field.docValuesType(),
-                        field.pointDimensionCount(),
-                        field.pointNumBytes(),
-                        field.vectorDimension(),
-                        field.vectorEncoding(),
-                        field.vectorSimilarity(),
-                        Optional.empty()))
-                .toList();
     }
 
     /**
@@ -581,6 +561,7 @@ public final class App {
         documents = null;
         forgetDocumentsCalls();
         search = null;
+        forgetSearchCalls();
         opened = new Opened(
                 result.path(),
                 true,
@@ -661,11 +642,10 @@ public final class App {
         if (!supports(screen)) {
             screen = Screen.OVERVIEW;
         }
-        boolean sameFields = schema(overview.stats().fields()).equals(schema(stats.fields()));
         analysis.indexChanged(indexedFields(stats), autoStopWordsReason(), true);
-        search = search != null
-                ? search.reopened(stats.fields(), stats.maxDoc(), sameFields).withFeatures(features)
-                : newSearch(stats);
+        // The search screen's session took the new fields itself, and notifies its view (ADR 0143).
+        search = search != null ? search.withFeatures(features) : new Search(features);
+        searchCalls.dropHeld();
         overview = overview.reopened(view);
         forgetOverviewCalls();
         // The terms screen's session took the new fields itself, and notifies its view (ADR 0140).
@@ -751,6 +731,7 @@ public final class App {
         documents = null;
         forgetDocumentsCalls();
         search = null;
+        forgetSearchCalls();
         forgetExport();
         back.clear();
         busy = false;
@@ -820,9 +801,15 @@ public final class App {
 
     /** The search screen parses and likes with the analysis screen's analysis. */
     private void syncAnalyzer() {
-        if (search != null) {
-            search.setAnalyzer(analysis.settings());
+        if (search != null && search.view() != null) {
+            queueSearchCall(analyzerOp());
         }
+    }
+
+    /** The analysis screen's analysis, as the search screen's session takes it (ADR 0143 §4). */
+    private Search.Op analyzerOp() {
+        var settings = analysis.settings();
+        return new Search.Op.SetAnalyzer(settings.analyzer(), settings.isStandard() ? null : settings.text());
     }
 
     /** The job of the search for auto stop words {@code id} has started (ADR 0039). */
@@ -1137,13 +1124,7 @@ public final class App {
                 yield Optional.<Action>empty();
             }
             case Terms.Input.Document document -> showTermsDocument(document.document(), document.hit());
-            case Terms.Input.Search searched -> {
-                if (search == null) {
-                    yield Optional.<Action>empty();
-                }
-                jump(Screen.SEARCH);
-                yield search.termQuery(searched.field(), searched.term()).flatMap(this::searchAction);
-            }
+            case Terms.Input.Search searched -> searchFrom(new Search.Op.Term(searched.field(), searched.term()));
             case Terms.Input.Unsupported unsupported -> notSupported(unsupported.what());
         };
     }
@@ -1182,6 +1163,16 @@ public final class App {
     public void termsStarted(TermsView view) {
         if (terms != null) {
             terms.show(view);
+            claim(view.session(), termsCalls);
+            fetchTerms().ifPresent(queued::add);
+        }
+    }
+
+    /** Announces what session {@code session} notified before its screen took its first view. */
+    private void claim(long session, ScreenCalls calls) {
+        Long version = unclaimed.remove(session);
+        if (version != null) {
+            calls.announced(version);
         }
     }
 
@@ -1312,157 +1303,195 @@ public final class App {
     }
 
     /**
-     * Turns what the search screen needs into an action; a document or value to show, or a filter to
-     * browse, switches to the documents screen.
+     * What another screen searches for on the search screen (ADR 0143): it shows the search screen,
+     * with its line closed, and asks its session.
      */
-    private Optional<Action> searchAction(SearchModel.Request request) {
-        return switch (request) {
-            case SearchModel.Request.Start start ->
-                Optional.of(new Action.StartSearch(start.searchId(), start.params(), start.cancel()));
-            case SearchModel.Request.Explain explain ->
-                Optional.of(new Action.StartExplain(explain.explainId(), explain.params(), explain.cancel()));
-            case SearchModel.Request.Highlight highlight ->
-                Optional.of(new Action.StartHighlight(highlight.highlightId(), highlight.params(), highlight.cancel()));
-            case SearchModel.Request.StoredScan storedScan ->
-                Optional.of(new Action.StartStoredScan(storedScan.scanId(), storedScan.params(), storedScan.cancel()));
-            case SearchModel.Request.Recall recall ->
-                Optional.of(new Action.StartKnnRecall(recall.recallId(), recall.params(), recall.cancel()));
-            case SearchModel.Request.Cancel cancel -> Optional.of(new Action.CancelSearch(cancel.jobs()));
-            case SearchModel.Request.Filter filter -> startFilter(filter.label(), filter.params(), filter.startDoc());
-            case SearchModel.Request.Document document -> {
-                if (documents == null || documents.view() == null) {
-                    yield Optional.<Action>empty();
-                }
-                jump(Screen.DOCUMENTS);
-                yield documentsCall(
-                        new Action.ShowDocumentsSearchHit(documents.session(), document.docId(), matchQuery()));
-            }
-            case SearchModel.Request.View view -> {
+    private Optional<Action> searchFrom(Search.Op op) {
+        if (search == null || search.view() == null) {
+            return Optional.empty();
+        }
+        jump(Screen.SEARCH);
+        search.closePrompt();
+        searchCalls.dropHeld();
+        return searchCall(op);
+    }
+
+    /** Whether the search screen runs a search, an explanation, a highlight, a scan or a check. */
+    boolean searching() {
+        return search != null && search.busy();
+    }
+
+    /** Whether the search screen's keys wait: for an operation's answer, or for its session to start. */
+    private boolean searchWaiting() {
+        return searchCalls.waiting() || search == null || search.waiting();
+    }
+
+    /**
+     * What the search screen does with a key that isn't one of the app's (ADR 0143). While an
+     * operation of its session waits for its answer, the key waits too; the line and the popups take
+     * their keys at once.
+     */
+    private Optional<Action> searchKey(KeyEvent key) {
+        Search shown = Objects.requireNonNull(search);
+        if (!shown.prompting() && searchWaiting()) {
+            searchCalls.hold(key);
+            return Optional.empty();
+        }
+        return searchInput(shown.handleKey(key).orElse(null));
+    }
+
+    /** Turns what a key on the search screen asks for into an operation of its session, or a jump. */
+    private Optional<Action> searchInput(Search.@Nullable Input input) {
+        return switch (input) {
+            case null -> Optional.empty();
+            case Search.Input.Consumed _ -> Optional.empty();
+            case Search.Input.Unsupported unsupported -> notSupported(unsupported.what());
+            case Search.Input.ShowDocument show -> showSearchHit(show.docId(), show.matches());
+            case Search.Op op -> searchCall(op);
+        };
+    }
+
+    /** {@code op}, an operation of the search screen's session: its keys wait for its answer. */
+    private Optional<Action> searchCall(Search.Op op) {
+        if (search == null || search.view() == null) {
+            return Optional.empty();
+        }
+        return Optional.of(searchCalls.call(new Action.SearchOp(search.session(), op)));
+    }
+
+    /** Queues {@code op}, an operation of the search screen's session, to go before what the app returns. */
+    private void queueSearchCall(Search.Op op) {
+        if (search != null && search.view() != null) {
+            queued.add(searchCalls.call(new Action.SearchOp(search.session(), op)));
+        }
+    }
+
+    /**
+     * The search screen's session started (ADR 0143): its first view; it analyzes with the analysis
+     * screen's analyzer, if that isn't the standard one.
+     */
+    public Optional<Action> searchStarted(SearchView view) {
+        claim(view.session(), searchCalls);
+        Optional<Action> shown = searchShown(view).or(this::fetchSearch);
+        if (!analysis.settings().isStandard()) {
+            queueSearchCall(analyzerOp());
+        }
+        return shown;
+    }
+
+    /**
+     * An operation of the search screen's session answered its view: shows it, and takes the keys
+     * that waited for it, up to the next operation, which it returns.
+     */
+    public Optional<Action> searchAnswered(SearchView view) {
+        searchCalls.answered();
+        return searchShown(view).or(this::fetchSearch);
+    }
+
+    /**
+     * An operation of the search screen's session failed: the keys that waited for it are dropped,
+     * and the error, if any, is a notice; none for a session that ended meanwhile.
+     */
+    public Optional<Action> searchFailed(@Nullable String error) {
+        searchCalls.failed();
+        if (error != null) {
+            notice = new Notice.Failed(error);
+        }
+        return Optional.empty();
+    }
+
+    /** The fetch of the search screen's view answered: shows it, and fetches again if a newer one was announced meanwhile. */
+    public Optional<Action> searchFetched(SearchView view) {
+        searchCalls.fetched();
+        return searchShown(view).or(this::fetchSearch);
+    }
+
+    /** The fetch of the search screen's view failed, such as for a session that ended meanwhile. */
+    public void searchFetchFailed() {
+        searchCalls.fetched();
+    }
+
+    /**
+     * Shows {@code view}, and shows on the documents screen what it handed over since the view
+     * before (ADR 0143 §5); then the keys that waited.
+     */
+    private Optional<Action> searchShown(SearchView view) {
+        if (search == null) {
+            return Optional.empty();
+        }
+        search.show(view).flatMap(this::handOff).ifPresent(queued::add);
+        if (searchCalls.waiting()) {
+            return Optional.empty();
+        }
+        return replaySearchKeys();
+    }
+
+    /** Shows on the documents screen what the search screen handed over: a hit, a value or a filter. */
+    private Optional<Action> handOff(SearchHandOff handOff) {
+        return switch (handOff.kind()) {
+            case DOCUMENT -> showSearchHit(handOff.docId(), handOff.matches().orElse(null));
+            case VIEW -> {
                 if (documents == null || documents.view() == null) {
                     yield Optional.<Action>empty();
                 }
                 jump(Screen.DOCUMENTS);
                 yield documentsCall(new Action.ViewDocumentsMatches(
                         documents.session(),
-                        view.docId(),
-                        matchQuery(),
-                        view.field(),
-                        view.index(),
-                        view.spans(),
-                        view.matchCount()));
+                        handOff.docId(),
+                        handOff.matches().orElse(null),
+                        handOff.field().orElseThrow(),
+                        handOff.index().orElseThrow(),
+                        handOff.spans(),
+                        handOff.matchCount().orElseThrow()));
             }
-            case SearchModel.Request.Unsupported unsupported -> notSupported(unsupported.what());
+            case FILTER ->
+                startFilter(handOff.label().orElseThrow(), handOff.filter().orElseThrow(), handOff.docId());
         };
     }
 
-    /** The search screen's query and how it highlights, to find its matches in a hit it opens (ADR 0043). */
-    private @Nullable DocumentsMatchQuery matchQuery() {
-        return search == null
-                ? null
-                : search.matchesQuery()
-                        .map(query -> new DocumentsMatchQuery(query.query(), query.options()))
-                        .orElse(null);
-    }
-
-    /** Whether the search screen runs a search, an explanation or a regex scan. */
-    boolean searching() {
-        return search != null && search.running();
-    }
-
-    private static Optional<Action> cancelSearchJob(@Nullable Long job) {
-        return job != null ? Optional.of(new Action.CancelSearch(List.of(job))) : Optional.empty();
-    }
-
-    /** The job of search {@code searchId} has started; the job of a search that is gone is cancelled. */
-    public Optional<Action> searchStarted(long searchId, long jobId) {
-        return cancelSearchJob(
-                search == null ? Long.valueOf(jobId) : Optionals.orNull(search.searchStarted(searchId, jobId)));
-    }
-
-    /** Shows the progress of search {@code searchId}, or its hits. Returns the next page to fetch, or the document to step to. */
-    public Optional<Action> searchProgress(long searchId, GetSearchResult result) {
-        return search == null
-                ? Optional.empty()
-                : search.searchProgress(searchId, result).flatMap(this::searchAction);
-    }
-
-    public void searchFailed(long searchId, String error) {
-        if (search != null) {
-            search.searchFailed(searchId, error);
+    /** Shows a hit of the search screen on the documents screen, with the matches of {@code matches} (ADR 0043). */
+    private Optional<Action> showSearchHit(int docId, @Nullable DocumentsMatchQuery matches) {
+        if (documents == null || documents.view() == null) {
+            return Optional.empty();
         }
+        jump(Screen.DOCUMENTS);
+        return documentsCall(new Action.ShowDocumentsSearchHit(documents.session(), docId, matches));
     }
 
-    /** The job of explanation {@code explainId} has started; the job of one that is gone is cancelled. */
-    public Optional<Action> explainStarted(long explainId, long jobId) {
-        return cancelSearchJob(
-                search == null ? Long.valueOf(jobId) : Optionals.orNull(search.explainStarted(explainId, jobId)));
-    }
-
-    public void explainProgress(long explainId, GetExplainResult result) {
-        if (search != null) {
-            search.explainProgress(explainId, result);
+    /** The fetch of the search screen's newest view, unless it is shown or fetched. */
+    private Optional<Action> fetchSearch() {
+        if (search == null
+                || search.view() == null
+                || !searchCalls.fetchDue(Objects.requireNonNull(search.view()).version())) {
+            return Optional.empty();
         }
+        searchCalls.fetching();
+        return Optional.of(new Action.FetchSearch(search.session()));
     }
 
-    public void explainFailed(long explainId, String error) {
-        if (search != null) {
-            search.explainFailed(explainId, error);
+    /** Takes the keys that waited, until one asks for something, while the search screen is shown. */
+    private Optional<Action> replaySearchKeys() {
+        while (!searchWaiting() && searchCalls.holding()) {
+            KeyEvent key = Objects.requireNonNull(searchCalls.nextHeld());
+            if (screen != Screen.SEARCH || search == null) {
+                searchCalls.dropHeld();
+                return Optional.empty();
+            }
+            Optional<Action> next = searchInput(search.handleKey(key).orElse(null));
+            if (next.isPresent()) {
+                if (!searchCalls.waiting()) {
+                    // Another screen's action: the search screen's keys after it are gone.
+                    searchCalls.dropHeld();
+                }
+                return next;
+            }
         }
+        return Optional.empty();
     }
 
-    /** The job of highlight {@code highlightId} has started; the job of one that is gone is cancelled. */
-    public Optional<Action> highlightStarted(long highlightId, long jobId) {
-        return cancelSearchJob(
-                search == null ? Long.valueOf(jobId) : Optionals.orNull(search.highlightStarted(highlightId, jobId)));
-    }
-
-    /** Takes the matches of highlight {@code highlightId}; once they are in, views the value with them. */
-    public Optional<Action> highlightProgress(long highlightId, GetHighlightResult result) {
-        return search == null
-                ? Optional.empty()
-                : search.highlightProgress(highlightId, result).flatMap(this::searchAction);
-    }
-
-    public void highlightFailed(long highlightId, String error) {
-        if (search != null) {
-            search.highlightFailed(highlightId, error);
-        }
-    }
-
-    /** The job of regex scan {@code scanId} has started; the job of one that is gone is cancelled. */
-    public Optional<Action> storedScanStarted(long scanId, long jobId) {
-        return cancelSearchJob(
-                search == null ? Long.valueOf(jobId) : Optionals.orNull(search.storedScanStarted(scanId, jobId)));
-    }
-
-    public void storedScanProgress(long scanId, GetStoredScanResult result) {
-        if (search != null) {
-            search.storedScanProgress(scanId, result);
-        }
-    }
-
-    public void storedScanFailed(long scanId, String error) {
-        if (search != null) {
-            search.storedScanFailed(scanId, error);
-        }
-    }
-
-    /** The job of recall check {@code recallId} has started; the job of one that is gone is cancelled. */
-    public Optional<Action> knnRecallStarted(long recallId, long jobId) {
-        return cancelSearchJob(
-                search == null ? Long.valueOf(jobId) : Optionals.orNull(search.knnRecallStarted(recallId, jobId)));
-    }
-
-    public void knnRecallProgress(long recallId, GetKnnRecallResult result) {
-        if (search != null) {
-            search.knnRecallProgress(recallId, result);
-        }
-    }
-
-    public void knnRecallFailed(long recallId, String error) {
-        if (search != null) {
-            search.knnRecallFailed(recallId, error);
-        }
+    /** Forgets the operations, held keys and fetches of the search screen before, as its session went. */
+    private void forgetSearchCalls() {
+        searchCalls.forget();
     }
 
     /** Whether the documents screen's keys wait: for an operation's answer, or for its session to start. */
@@ -1499,8 +1528,7 @@ public final class App {
             case Documents.Input.ShowDocument show -> documentsCall(new Action.ShowDocument(session, show.docId()));
             case Documents.Input.Step step -> documentsCall(new Action.StepDocument(session, step.forward()));
             case Documents.Input.Walk walk when walk.walk() == DocumentsWalk.TERM_DOCS -> stepTerms(walk.forward());
-            case Documents.Input.Walk walk ->
-                search == null ? Optional.empty() : search.step(walk.forward()).flatMap(this::searchAction);
+            case Documents.Input.Walk walk -> searchCall(new Search.Op.Step(walk.forward()));
             case Documents.Input.StepSegment step ->
                 documentsCall(new Action.StepDocumentsSegment(session, step.forward()));
             case Documents.Input.Pin pin -> documentsCall(new Action.PinDocumentsSegment(session, pin.pinned()));
@@ -1577,15 +1605,9 @@ public final class App {
                 yield termsCall(new Action.ShowTermsNode(
                         terms.session(), field, to.docId().orElseThrow()));
             }
-            case SEARCH -> {
-                if (search == null) {
-                    yield Optional.<Action>empty();
-                }
-                jump(Screen.SEARCH);
-                yield search.docValuesQuery(
-                                to.field().orElseThrow(), to.number().orElseThrow(), to.hex(), to.values())
-                        .flatMap(this::searchAction);
-            }
+            case SEARCH ->
+                searchFrom(new Search.Op.DocValues(
+                        to.field().orElseThrow(), to.number().orElseThrow(), to.hex(), to.values()));
             case ANALYSIS ->
                 analyzeValue(
                         to.docId().orElseThrow(),
@@ -1599,21 +1621,10 @@ public final class App {
                 yield commits.showSegment(to.index().orElseThrow(), to.segment().orElseThrow())
                         .flatMap(this::commitsAction);
             }
-            case SIMILAR -> {
-                if (search == null) {
-                    yield Optional.<Action>empty();
-                }
-                jump(Screen.SEARCH);
-                yield search.moreLikeThis(to.docId().orElseThrow()).flatMap(this::searchAction);
-            }
-            case NEAREST -> {
-                if (search == null) {
-                    yield Optional.<Action>empty();
-                }
-                jump(Screen.SEARCH);
-                yield search.knnQuery(to.field().orElseThrow(), to.docId().orElseThrow())
-                        .flatMap(this::searchAction);
-            }
+            case SIMILAR -> searchFrom(new Search.Op.Like(to.docId().orElseThrow()));
+            case NEAREST ->
+                searchFrom(new Search.Op.Nearest(
+                        to.field().orElseThrow(), to.docId().orElseThrow()));
         };
     }
 
@@ -1629,7 +1640,8 @@ public final class App {
 
     /** The documents screen's session started (ADR 0140): its first view. */
     public Optional<Action> documentsStarted(DocumentsView view) {
-        return documentsShown(view);
+        claim(view.session(), documentsCalls);
+        return documentsShown(view).or(this::fetchDocuments);
     }
 
     /**
@@ -1986,15 +1998,6 @@ public final class App {
         if (convertWindow != null) {
             convertWindow.job().ifPresent(jobId -> polls.add(new Poll.Convert(jobId)));
         }
-        if (search != null) {
-            search.searchJob().ifPresent(job -> polls.add(new Poll.Search(job[0], job[1])));
-            search.explainJob().ifPresent(job -> polls.add(new Poll.Explain(job[0], job[1])));
-            search.highlightJob().ifPresent(job -> polls.add(new Poll.Highlight(job[0], job[1])));
-            search.storedScanJob()
-                    .ifPresent(job -> polls.add(new Poll.StoredScan(
-                            job[0], job[1], Objects.requireNonNull(search).storedScanFromHit())));
-            search.knnRecallJob().ifPresent(job -> polls.add(new Poll.KnnRecall(job[0], job[1])));
-        }
         if (check != null) {
             Check running = check;
             running.job().ifPresent(job -> polls.add(new Poll.Check(job[0], job[1], running.fromLine())));
@@ -2103,6 +2106,11 @@ public final class App {
             documentsCalls.announced(change.version());
             return fetchDocuments();
         }
+        if (search != null && search.view() != null && change.session() == search.session()) {
+            searchCalls.announced(change.version());
+            return fetchSearch();
+        }
+        unclaimed.merge(change.session(), change.version(), Math::max);
         return Optional.empty();
     }
 
@@ -2134,7 +2142,7 @@ public final class App {
             return;
         }
         if (after.equals(Optional.of(StoredFieldsScanState.DONE)) && search != null) {
-            search.storedFieldsKnown(OverviewViews.storedFieldNames(view));
+            queueSearchCall(new Search.Op.SetStoredFields(OverviewViews.storedFieldNames(view)));
         } else if (after.equals(Optional.of(StoredFieldsScanState.FAILED))) {
             notice = new Notice.StoredFieldsFailed(
                     stored.flatMap(OverviewStoredFields::error).orElse(""));
@@ -2298,11 +2306,7 @@ public final class App {
         if (!searchesTerms()) {
             return notSupported("Search term");
         }
-        if (search == null) {
-            return Optional.empty();
-        }
-        jump(Screen.SEARCH);
-        return search.termQuery(top.get().field(), top.get().term()).flatMap(this::searchAction);
+        return searchFrom(new Search.Op.Term(top.get().field(), top.get().term()));
     }
 
     /** Enter on the overview: the docs of the selected top term, or else a scan of the selected field. */
@@ -2428,7 +2432,8 @@ public final class App {
             case TERMS ->
                 terms != null && !termsWaiting() ? termsInput(terms.jump(to).orElse(null)) : Optional.empty();
             case COMMITS -> commits != null ? commits.jump(to).flatMap(this::commitsAction) : Optional.empty();
-            case SEARCH -> search != null ? search.jump(to).flatMap(this::searchAction) : Optional.empty();
+            case SEARCH ->
+                search != null && !searchWaiting() ? searchInput(search.jump(to).orElse(null)) : Optional.empty();
             case ANALYSIS, CHECK -> Optional.empty();
         };
     }
@@ -2669,7 +2674,7 @@ public final class App {
             case TERMS -> termsKey(key);
             case DOCUMENTS -> documentsKey(key);
             case ANALYSIS -> analysisAction(analysis.handleKey(key).orElse(null));
-            case SEARCH -> Objects.requireNonNull(search).handleKey(key).flatMap(this::searchAction);
+            case SEARCH -> searchKey(key);
             default -> Optional.empty();
         };
     }
@@ -2692,8 +2697,7 @@ public final class App {
         }
         if (screen == Screen.SEARCH && searching()) {
             // A job that hasn't started yet is cancelled once it starts.
-            List<Long> jobs = Objects.requireNonNull(search).cancel();
-            return jobs.isEmpty() ? Optional.empty() : Optional.of(new Action.CancelSearch(jobs));
+            return searchCall(new Search.Op.Cancel());
         }
         if (screen == Screen.DOCUMENTS && documents != null && (documents.rebuilding() || documents.filterBuilding())) {
             return documentsCall(new Action.CancelDocuments(documents.session()));
@@ -2840,7 +2844,7 @@ public final class App {
             return analysisAction(analysis.handleKey(key).orElse(null));
         }
         if (screen == Screen.SEARCH && search != null) {
-            return search.handleKey(key).flatMap(this::searchAction);
+            return searchKey(key);
         }
         if (screen == Screen.CHECK && check != null) {
             return check.handleKey(key).flatMap(this::checkAction);
@@ -2975,11 +2979,16 @@ public final class App {
             termsMark = nextTermsMark++;
             queueTermsCall(new Action.MarkTerms(terms.session(), termsMark));
         }
+        Long searchMark = null;
+        if (leavesSearch && search != null && search.view() != null) {
+            searchMark = nextSearchMark++;
+            queueSearchCall(new Search.Op.Mark(searchMark));
+        }
         back.push(new Back(
                 screen,
                 termsMark,
                 documentsMark,
-                leavesSearch && search != null ? search.mark() : null,
+                searchMark,
                 screen == Screen.COMMITS && commits != null ? commits.mark() : null));
         if (back.size() > BACK_DEPTH) {
             back.removeLast();
@@ -3011,8 +3020,12 @@ public final class App {
         if (commits != null && to.commits() != null) {
             commits.restore(to.commits());
         }
-        Optional<SearchModel.Request.Cancel> searchCancel =
-                search != null && to.search() != null ? search.restore(to.search()) : Optional.empty();
+        Long searchMark = to.search();
+        if (search != null && search.view() != null && searchMark != null) {
+            search.closePrompt();
+            searchCalls.dropHeld();
+            queueSearchCall(new Search.Op.Restore(searchMark));
+        }
         Long documentsMark = to.documents();
         if (documents != null && documents.view() != null && documentsMark != null) {
             documentsCalls.dropHeld();
@@ -3020,10 +3033,6 @@ public final class App {
         }
         leaving(to.screen());
         screen = to.screen();
-        if (searchCancel.isPresent()) {
-            // The newer search's jobs are cancelled.
-            return searchCancel.flatMap(this::searchAction);
-        }
         return initialRequest();
     }
 

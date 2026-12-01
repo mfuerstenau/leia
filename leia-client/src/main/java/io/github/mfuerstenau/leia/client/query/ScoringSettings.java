@@ -1,6 +1,11 @@
 package io.github.mfuerstenau.leia.client.query;
 
 import io.github.mfuerstenau.leia.client.values.ControlChars;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchScoring;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchSimilarityKind;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchSortLevel;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchSortTarget;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchSortable;
 import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.search.Bm25Similarity;
@@ -132,6 +137,96 @@ public final class ScoringSettings {
                         field.docValuesType() != DocValuesType.NONE && field.docValuesType() != DocValuesType.BINARY)
                 .map(field -> new SortableField(field.name(), field.docValuesType()))
                 .toList());
+    }
+
+    /**
+     * The settings that {@code record} holds, with {@code fields} as the fields that can be sorted by
+     * (ADR 0143 §3).
+     *
+     * @throws IllegalArgumentException for a level of a field not in {@code fields}, or more levels than
+     *     {@link #MAX_LEVELS}
+     */
+    public static ScoringSettings of(SearchScoring record, List<SortableField> fields) {
+        if (record.levels().size() > MAX_LEVELS) {
+            throw new IllegalArgumentException("At most " + MAX_LEVELS + " sort levels, not "
+                    + record.levels().size());
+        }
+        ScoringSettings settings = new ScoringSettings(List.copyOf(fields));
+        settings.kind = SimilarityKind.valueOf(record.similarity().name());
+        settings.k1 = record.k1();
+        settings.b = record.b();
+        for (int i = 0; i < record.levels().size(); i++) {
+            SearchSortLevel level = record.levels().get(i);
+            Target target = switch (level.target()) {
+                case SCORE -> new Target.Score();
+                case DOC -> new Target.Doc();
+                case FIELD -> new Target.Field(fieldIndex(fields, level.field().orElse("")));
+            };
+            settings.levels[i] =
+                    new SortLevel(target, level.sortType(), level.reverse(), level.selector(), level.missing());
+        }
+        return settings;
+    }
+
+    private static int fieldIndex(List<SortableField> fields, String name) {
+        for (int i = 0; i < fields.size(); i++) {
+            if (fields.get(i).name().equals(name)) {
+                return i;
+            }
+        }
+        throw new IllegalArgumentException("Cannot sort by " + ControlChars.escape(name));
+    }
+
+    /** The fields that can be sorted by, as the search screen's view carries them. */
+    public static List<SortableField> fields(List<SearchSortable> sortable) {
+        return sortable.stream()
+                .map(field -> new SortableField(field.field(), field.docValues()))
+                .toList();
+    }
+
+    /** The fields that can be sorted by, with their selectors, as the search screen's view carries them. */
+    public List<SearchSortable> sortable() {
+        return fields.stream()
+                .map(field -> new SearchSortable(field.name(), field.docValues(), field.selectors()))
+                .toList();
+    }
+
+    /** These settings as a record, as the search screen's view carries them (ADR 0143 §3). */
+    public SearchScoring toRecord() {
+        List<SearchSortLevel> records = new ArrayList<>();
+        for (SortLevel level : levels) {
+            if (level == null) {
+                continue;
+            }
+            records.add(
+                    switch (level.target()) {
+                        case Target.Score _ ->
+                            new SearchSortLevel(
+                                    SearchSortTarget.SCORE,
+                                    (String) null,
+                                    level.sortType(),
+                                    level.reverse(),
+                                    level.selector(),
+                                    level.missing());
+                        case Target.Doc _ ->
+                            new SearchSortLevel(
+                                    SearchSortTarget.DOC,
+                                    (String) null,
+                                    level.sortType(),
+                                    level.reverse(),
+                                    level.selector(),
+                                    level.missing());
+                        case Target.Field field ->
+                            new SearchSortLevel(
+                                    SearchSortTarget.FIELD,
+                                    fields.get(field.index()).name(),
+                                    level.sortType(),
+                                    level.reverse(),
+                                    level.selector(),
+                                    level.missing());
+                    });
+        }
+        return new SearchScoring(SearchSimilarityKind.valueOf(kind.name()), k1, b, records);
     }
 
     /** A copy that can be changed without changing this one. */

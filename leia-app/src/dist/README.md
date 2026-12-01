@@ -333,6 +333,14 @@ a filter and the matches of a search hit are jobs of the session, which it polls
 carries the document's fields whole, and says where each jump from the selection leads, such as the
 terms of the selected field, for the frontend to show on the other screen.
 
+The search screen is a session too: `startSearchScreen` answers its first view, and its operations,
+such as `submitSearch`, `setSearchMode`, `selectSearchRow`, `explainSearchHit` or
+`checkSearchRecall`, answer the new one. Its hits and the regex scan's come as a window around their
+selection, as the terms do. A setting, such as the parser's options or the sort, goes as a whole
+record (`setSearchParser`, `setSearchScoring`) that the view carries for the frontend's form to edit.
+What the screen hands to the documents screen, a hit, a value to view or a filter, is in the view's
+`handOff` with a serial, for the frontend to show once.
+
 ## Keys
 
 | Key | Action |

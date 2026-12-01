@@ -1,6 +1,8 @@
 package io.github.mfuerstenau.leia.client.query;
 
 import io.github.mfuerstenau.leia.client.values.ControlChars;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchParser;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchPoint;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
 import io.github.mfuerstenau.leia.protocol.search.DateResolution;
@@ -174,6 +176,45 @@ public final class ParserSettings {
             }
         }
         return new ParserSettings(dateFields, points);
+    }
+
+    /**
+     * The settings that {@code record} holds, with {@code dateFields} as the fields a date resolution
+     * of their own fits (ADR 0143 §3).
+     */
+    public static ParserSettings of(SearchParser record, List<String> dateFields) {
+        ParserSettings settings = new ParserSettings(
+                dateFields,
+                record.points().stream()
+                        .map(point -> new PointSetting(
+                                point.field(), point.bytes(), point.type().orElse(null)))
+                        .toList());
+        ParserOptions options = record.options();
+        settings.allowLeadingWildcard = options.allowLeadingWildcard();
+        settings.phraseSlop = options.phraseSlop();
+        settings.fuzzyPrefixLength = options.fuzzyPrefixLength();
+        settings.enablePositionIncrements = options.enablePositionIncrements();
+        settings.dateResolution = options.dateResolution().orElse(null);
+        options.fieldDateResolutions()
+                .forEach(field -> settings.fieldDateResolutions.put(field.field(), field.resolution()));
+        settings.locale = options.locale().orElse(null);
+        settings.timeZone = options.timeZone().orElse(null);
+        settings.fuzzyMaxEdits = record.fuzzyMaxEdits();
+        settings.splitOnWhitespace = record.splitOnWhitespace();
+        settings.autoGeneratePhraseQueries = record.autoGeneratePhraseQueries();
+        return settings;
+    }
+
+    /** These settings as a record, as the search screen's view carries them (ADR 0143 §3). */
+    public SearchParser toRecord() {
+        return new SearchParser(
+                options(),
+                fuzzyMaxEdits,
+                splitOnWhitespace,
+                autoGeneratePhraseQueries,
+                points.stream()
+                        .map(point -> new SearchPoint(point.field(), point.bytes(), point.pointType()))
+                        .toList());
     }
 
     /** A copy that can be changed without changing this one. */

@@ -11,8 +11,7 @@ import dev.tamboui.text.Line;
 import dev.tamboui.widgets.table.Cell;
 import dev.tamboui.widgets.table.Row;
 import dev.tamboui.widgets.table.Table;
-import dev.tamboui.widgets.table.TableState;
-import io.github.mfuerstenau.leia.client.search.KnnRecall;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchRecall;
 import io.github.mfuerstenau.leia.protocol.knn.KnnRecallMiss;
 import io.github.mfuerstenau.leia.protocol.knn.KnnRecallResult;
 import io.github.mfuerstenau.leia.protocol.knn.KnnRecallTarget;
@@ -25,6 +24,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * How the search screen draws a recall check of the KNN mode (ADR 0086): the targets or the missed
@@ -34,11 +34,12 @@ public final class KnnRecallPanel {
 
     private KnnRecallPanel() {}
 
-    public static void render(Frame frame, Rect area, boolean focused, KnnRecall recall, TableState table) {
-        KnnRecallResult result = recall.result();
-        String error = recall.error();
+    /** Draws the rows of {@code recall}, where {@code scrolls} keeps them. */
+    static void render(Frame frame, Rect area, boolean focused, SearchRecall recall, Scrolls scrolls) {
+        KnnRecallResult result = recall.result().orElse(null);
+        String error = recall.error().orElse(null);
         String title = title(recall);
-        if (recall.rowCount() == 0) {
+        if (recall.rows() == 0) {
             Line line;
             if (error != null) {
                 line = Line.styled(error, Palette.current().error());
@@ -53,7 +54,7 @@ public final class KnnRecallPanel {
         List<Row> rows = new ArrayList<>();
         Row header;
         List<Constraint> widths;
-        if (recall.sampled()) {
+        if (sampled(recall)) {
             int docWidth = Math.max(
                     3,
                     Selection.numberWidth(Objects.requireNonNull(result).worst().stream()
@@ -71,7 +72,7 @@ public final class KnnRecallPanel {
             }
             widths = List.of(Constraint.length(docWidth), Constraint.length(6), Constraint.fill());
         } else {
-            List<KnnRecallMiss> missed = recall.missed();
+            List<KnnRecallMiss> missed = missed(recall);
             int rankWidth = Math.max(4, Selection.numberWidth(missed.stream().mapToLong(KnnRecallMiss::rank)) + 1);
             int docWidth = Math.max(3, Selection.numberWidth(missed.stream().mapToLong(KnnRecallMiss::docId)));
             header = Row.from(right("Rank", rankWidth), right("Doc", docWidth), Cell.from("Exact score"));
@@ -83,7 +84,6 @@ public final class KnnRecallPanel {
             }
             widths = List.of(Constraint.length(rankWidth), Constraint.length(docWidth), Constraint.fill());
         }
-        table.select(Math.min(recall.selectedRow(), rows.size() - 1));
         Table widget = Table.builder()
                 .rows(rows)
                 .header(header.style(Palette.current().heading()))
@@ -94,7 +94,36 @@ public final class KnnRecallPanel {
                 .highlightSpacing(Table.HighlightSpacing.NEVER)
                 .block(panel(title, focused))
                 .build();
-        frame.renderStatefulWidget(widget, area, table);
+        scrolls.render(frame, area, widget, "recall", 0, Math.min(recall.selected(), rows.size() - 1));
+    }
+
+    /** Whether {@code recall} checks a sample of documents rather than the line's target. */
+    static boolean sampled(SearchRecall recall) {
+        return recall.params().sample().isPresent();
+    }
+
+    /** The documents the line's target missed: the rows of a check that isn't sampled. */
+    static List<KnnRecallMiss> missed(SearchRecall recall) {
+        return recall.result()
+                .filter(result -> !result.worst().isEmpty())
+                .map(result -> result.worst().getFirst().missed())
+                .orElse(List.of());
+    }
+
+    /** The selected worst target of a sample. */
+    static Optional<KnnRecallTarget> selectedTarget(SearchRecall recall) {
+        return recall.result()
+                .filter(result ->
+                        sampled(recall) && recall.selected() < result.worst().size())
+                .map(result -> result.worst().get(recall.selected()));
+    }
+
+    /** The selected missed document of a single target. */
+    static Optional<KnnRecallMiss> selectedMiss(SearchRecall recall) {
+        List<KnnRecallMiss> missed = missed(recall);
+        return !sampled(recall) && recall.selected() < missed.size()
+                ? Optional.of(missed.get(recall.selected()))
+                : Optional.empty();
     }
 
     /** The exact ranks and documents a target's approximate search missed, such as {@code #9 doc 363}. */
@@ -108,12 +137,12 @@ public final class KnnRecallPanel {
         return String.join(", ", parts);
     }
 
-    static String title(KnnRecall recall) {
-        KnnRecallResult result = recall.result();
+    static String title(SearchRecall recall) {
+        KnnRecallResult result = recall.result().orElse(null);
         int k = recall.params().query().k().orElse(0);
         String what = " Recall · k " + k;
         if (recall.running()) {
-            return recall.params().sample().isPresent()
+            return sampled(recall)
                     ? what + " · checking… " + recall.checked() + " of "
                             + recall.params().sample().getAsInt() + " targets "
                     : what + " · checking… ";
@@ -121,7 +150,7 @@ public final class KnnRecallPanel {
         if (result == null) {
             return what + " · stopped ";
         }
-        if (recall.sampled()) {
+        if (sampled(recall)) {
             return what + " · " + TextFormat.count(result.targets(), "target") + " · mean "
                     + String.format(Locale.ROOT, "%.3f", result.meanRecall()) + " · worst first ";
         }
@@ -129,20 +158,20 @@ public final class KnnRecallPanel {
     }
 
     /** The outcome over all targets, and what the check compares. */
-    public static List<Line> detailLines(KnnRecall recall) {
-        KnnRecallResult result = recall.result();
-        String error = recall.error();
+    static List<Line> detailLines(SearchRecall recall) {
+        KnnRecallResult result = recall.result().orElse(null);
+        String error = recall.error().orElse(null);
         List<Line> lines = new ArrayList<>();
         if (result != null) {
             String mean = String.format(Locale.ROOT, "%.3f", result.meanRecall());
-            if (recall.sampled()) {
+            if (sampled(recall)) {
                 lines.add(Line.from("Recall     " + mean + " mean, "
                         + String.format(Locale.ROOT, "%.2f", result.minRecall()) + " lowest"));
                 lines.add(Line.from("Perfect    " + result.perfectTargets() + " of "
                         + TextFormat.count(result.targets(), "target")));
             } else {
                 lines.add(Line.from("Recall     " + mean + " · "
-                        + TextFormat.count(recall.missed().size(), "exact nearest document")
+                        + TextFormat.count(missed(recall).size(), "exact nearest document")
                         + " missed"));
             }
             if (result.maxScoreDrift().isPresent()) {
@@ -154,14 +183,13 @@ public final class KnnRecallPanel {
                         + " most: approximate against exact score of the documents both found"));
             }
             lines.add(Line.empty());
-            recall.selectedTarget()
+            selectedTarget(recall)
                     .ifPresent(target -> lines.add(Line.styled(
                             "⏎ searches the nearest to doc " + target.docId().orElse(0), Form.muted())));
-            recall.selectedMiss()
-                    .ifPresent(miss -> lines.add(Line.styled("⏎ opens doc " + miss.docId(), Form.muted())));
+            selectedMiss(recall).ifPresent(miss -> lines.add(Line.styled("⏎ opens doc " + miss.docId(), Form.muted())));
         }
         lines.add(Line.from(
-                recall.sampled()
+                sampled(recall)
                         ? "Each of " + TextFormat.count(recall.params().sample().getAsInt(), "sampled document")
                                 + " is a target, left out of its own rankings; the approximate top k is"
                                 + " compared with the exact top k."

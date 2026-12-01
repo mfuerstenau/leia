@@ -47,6 +47,25 @@ public record HitFields(List<String> names, List<Boolean> shown) {
         return new HitFields(kept, keptShown);
     }
 
+    /**
+     * The same fields, of which only {@code fields} are shown (ADR 0143 §3).
+     *
+     * @throws IllegalArgumentException for a field not among {@link #names}
+     */
+    public HitFields withShown(Collection<String> fields) {
+        for (String field : fields) {
+            if (!names.contains(field)) {
+                throw new IllegalArgumentException("The hits cannot show " + ControlChars.escape(field));
+            }
+        }
+        return new HitFields(names, names.stream().map(fields::contains).toList());
+    }
+
+    /** The fields that are shown, in field number order. */
+    public List<String> shownNames() {
+        return param().orElse(names);
+    }
+
     /** The fields to load, as {@code startSearch} takes them: empty while every field is shown. */
     public Optional<List<String>> param() {
         if (!shown.contains(false)) {

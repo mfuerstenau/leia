@@ -2,6 +2,7 @@ package io.github.mfuerstenau.leia.client.terms;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.mfuerstenau.leia.client.session.Slice;
 import io.github.mfuerstenau.leia.client.terms.TermsModel.Request;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsColumn;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsDocument;
@@ -84,19 +85,19 @@ class TermsViewsTest {
 
     @Test
     void aWindowAtTheStartRunsFromTheFirstRow() {
-        assertThat(TermsViews.slice(0, 10, 2)).isEqualTo(new TermsViews.Slice(0, 3));
-        assertThat(TermsViews.slice(1, 10, 2)).isEqualTo(new TermsViews.Slice(0, 4));
+        assertThat(TermsViews.slice(0, 10, 2)).isEqualTo(new Slice(0, 3));
+        assertThat(TermsViews.slice(1, 10, 2)).isEqualTo(new Slice(0, 4));
     }
 
     @Test
     void aWindowInTheMiddleHasAsManyRowsOnEitherSide() {
-        assertThat(TermsViews.slice(5, 10, 2)).isEqualTo(new TermsViews.Slice(3, 8));
+        assertThat(TermsViews.slice(5, 10, 2)).isEqualTo(new Slice(3, 8));
     }
 
     @Test
     void aWindowAtTheEndRunsToTheLastRow() {
-        assertThat(TermsViews.slice(9, 10, 2)).isEqualTo(new TermsViews.Slice(7, 10));
-        assertThat(TermsViews.slice(0, 0, 2)).isEqualTo(new TermsViews.Slice(0, 0));
+        assertThat(TermsViews.slice(9, 10, 2)).isEqualTo(new Slice(7, 10));
+        assertThat(TermsViews.slice(0, 0, 2)).isEqualTo(new Slice(0, 0));
     }
 
     @Test

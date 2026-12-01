@@ -2,6 +2,7 @@ package io.github.mfuerstenau.leia.client.query;
 
 import io.github.mfuerstenau.leia.client.values.ControlChars;
 import io.github.mfuerstenau.leia.protocol.analysis.Analyzer;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchLike;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
 import io.github.mfuerstenau.leia.protocol.search.MoreLikeThisQuery;
@@ -148,6 +149,38 @@ public final class LikeSettings {
             chosen.set(0, true);
         }
         return new LikeSettings(indexed.stream().map(IndexField::name).toList(), chosen);
+    }
+
+    /**
+     * The settings that {@code record} holds, with {@code names} as the fields it can take terms from
+     * (ADR 0143 §3).
+     *
+     * @throws IllegalArgumentException for a field of {@code record} not in {@code names}
+     */
+    public static LikeSettings of(SearchLike record, List<String> names) {
+        for (String field : record.fields()) {
+            if (!names.contains(field)) {
+                throw new IllegalArgumentException("Cannot take terms from " + ControlChars.escape(field));
+            }
+        }
+        LikeSettings settings = new LikeSettings(
+                names,
+                names.stream().map(name -> record.fields().contains(name)).toList());
+        settings.minTermFreq = record.minTermFreq();
+        settings.minDocFreq = record.minDocFreq();
+        settings.maxDocFreq = record.maxDocFreq();
+        settings.maxQueryTerms = record.maxQueryTerms();
+        settings.boost = record.boost();
+        settings.minWordLen = record.minWordLen();
+        settings.maxWordLen = record.maxWordLen();
+        settings.stopWords = List.copyOf(record.stopWords());
+        return settings;
+    }
+
+    /** These settings as a record, as the search screen's view carries them (ADR 0143 §3). */
+    public SearchLike toRecord() {
+        return new SearchLike(
+                fields(), minTermFreq, minDocFreq, maxDocFreq, maxQueryTerms, boost, minWordLen, maxWordLen, stopWords);
     }
 
     /** A copy that can be changed without changing this one. */

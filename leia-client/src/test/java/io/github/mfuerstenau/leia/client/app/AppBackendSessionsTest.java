@@ -22,6 +22,12 @@ import io.github.mfuerstenau.leia.protocol.app.overview.OverviewTopNParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
 import io.github.mfuerstenau.leia.protocol.app.overview.StartOverviewParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.TermScanState;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchFilterParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchMode;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchModeParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchSubmitParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchView;
+import io.github.mfuerstenau.leia.protocol.app.search.StartSearchScreenParams;
 import io.github.mfuerstenau.leia.protocol.app.session.CloseSessionResult;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionChanged;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionParams;
@@ -542,6 +548,63 @@ class AppBackendSessionsTest {
         changes.clear();
         open(OpenMode.READER, Feature.all());
         assertThat(failure(app.call(AppMethods.GET_DOCUMENTS_SCREEN, new SessionParams(session))))
+                .isEqualTo(ErrorCode.SESSION_NOT_FOUND);
+    }
+
+    @Test
+    void theSearchScreenNeedsAReaderAndAWindowInRange() throws Exception {
+        assertThat(failure(app.call(AppMethods.START_SEARCH_SCREEN, new StartSearchScreenParams())))
+                .isEqualTo(ErrorCode.NO_INDEX_OPEN);
+        open(OpenMode.DIRECTORY_ONLY, Set.of(Feature.COMMITS));
+        assertThat(failure(app.call(AppMethods.START_SEARCH_SCREEN, new StartSearchScreenParams())))
+                .isEqualTo(ErrorCode.NO_READER);
+        open(OpenMode.READER, Feature.all());
+        assertThat(failure(app.call(AppMethods.START_SEARCH_SCREEN, new StartSearchScreenParams(0))))
+                .isEqualTo(ErrorCode.INVALID_PARAMS);
+
+        SearchView started = get(app.call(AppMethods.START_SEARCH_SCREEN, new StartSearchScreenParams()));
+
+        assertThat(started.version()).isEqualTo(1);
+        assertThat(started.fields()).containsExactly("id", "body");
+        assertThat(failure(app.call(AppMethods.GET_DOCUMENTS_SCREEN, new SessionParams(started.session()))))
+                .isEqualTo(ErrorCode.SESSION_NOT_FOUND);
+    }
+
+    @Test
+    void withoutTheFeatureTheSearchScreenCantExplainOrFilter() throws Exception {
+        open(OpenMode.READER, EnumSet.of(Feature.CLASSIC_SEARCH, Feature.STORED_VALUES));
+        long session = get(app.call(AppMethods.START_SEARCH_SCREEN, new StartSearchScreenParams()))
+                .session();
+
+        assertThat(failure(app.call(AppMethods.EXPLAIN_SEARCH_HIT, new SessionParams(session))))
+                .isEqualTo(ErrorCode.NOT_SUPPORTED);
+        assertThat(failure(app.call(AppMethods.FILTER_SEARCH_DOCUMENTS, new SearchFilterParams(session, false))))
+                .isEqualTo(ErrorCode.NOT_SUPPORTED);
+        assertThat(failure(app.call(AppMethods.REVERSE_SEARCH_SORT, new SessionParams(session))))
+                .isEqualTo(ErrorCode.NOT_SUPPORTED);
+        assertThat(failure(app.call(AppMethods.SET_SEARCH_MODE, new SearchModeParams(session, SearchMode.KNN))))
+                .isEqualTo(ErrorCode.NOT_SUPPORTED);
+    }
+
+    @Test
+    void aChangedReopenKeepsTheSearchLineAndAnOpenEndsTheSession() throws Exception {
+        open(OpenMode.READER, Feature.all());
+        long session = get(app.call(AppMethods.START_SEARCH_SCREEN, new StartSearchScreenParams()))
+                .session();
+        get(app.call(AppMethods.SUBMIT_SEARCH, new SearchSubmitParams(session, "red", "")));
+        settle();
+        server.answer(Methods.REOPEN_INDEX, _ -> reopened(true));
+
+        get(app.call(Methods.REOPEN_INDEX, new ReopenIndexParams()));
+        settle();
+
+        SearchView reopened = get(app.call(AppMethods.GET_SEARCH_SCREEN, new SessionParams(session)));
+        assertThat(reopened.line()).isEqualTo("red");
+        assertThat(reopened.submitted()).isEmpty();
+        changes.clear();
+        open(OpenMode.READER, Feature.all());
+        assertThat(nextChange().closed()).isTrue();
+        assertThat(failure(app.call(AppMethods.GET_SEARCH_SCREEN, new SessionParams(session))))
                 .isEqualTo(ErrorCode.SESSION_NOT_FOUND);
     }
 }

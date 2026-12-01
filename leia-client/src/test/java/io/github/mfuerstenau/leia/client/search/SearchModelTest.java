@@ -172,10 +172,10 @@ class SearchModelTest {
     }
 
     @Test
-    void cyclesTheModesAndSearchesAgainInTheNextOne() {
+    void switchesTheModeAndSearchesAgainInIt() {
         SearchModel model = searched();
 
-        Optional<Request> standard = model.cycleMode();
+        Optional<Request> standard = model.setMode(Mode.STANDARD);
 
         assertThat(model.mode()).isEqualTo(Mode.STANDARD);
         assertThat(start(standard).params().query().standard()).isPresent();
@@ -221,9 +221,7 @@ class SearchModelTest {
     @Test
     void theRegexModeScansTheStoredValues() {
         SearchModel model = model();
-        while (model.mode() != Mode.REGEX) {
-            model.cycleMode();
-        }
+        assertThat(model.setMode(Mode.REGEX)).isEmpty();
         model.typeLine("r.d");
 
         Optional<Request> scan = model.submit();
@@ -231,7 +229,16 @@ class SearchModelTest {
         assertThat(scan).isPresent().get().isInstanceOf(Request.StoredScan.class);
         assertThat(((Request.StoredScan) scan.orElseThrow()).params().pattern()).isEqualTo("r.d");
         assertThat(model.scan()).isNotNull();
-        assertThat(model.toggleCaseInsensitive()).isPresent();
+        assertThat(model.setOptions(
+                        model.operator(),
+                        model.exact(),
+                        model.highlights(),
+                        true,
+                        model.includeDeleted(),
+                        model.knnExact(),
+                        model.number(),
+                        model.hex()))
+                .isPresent();
         assertThat(model.caseInsensitive()).isTrue();
     }
 
@@ -261,14 +268,16 @@ class SearchModelTest {
     }
 
     @Test
-    void takesTheKAsTyped() {
+    void aSubmitClampsTheKOrKeepsIt() {
         SearchModel model = model();
 
-        model.applyK("");
+        model.submit("", "", null);
         assertThat(model.k()).isEqualTo(SearchModel.DEFAULT_K);
-        model.applyK("25");
+        model.submit("", "", 25);
         assertThat(model.k()).isEqualTo(25);
-        model.applyK("99999999999999999999");
+        model.submit("", "", Integer.MAX_VALUE);
         assertThat(model.k()).isEqualTo(io.github.mfuerstenau.leia.protocol.search.KnnQuery.MAX_K);
+        model.submit("", "", 0);
+        assertThat(model.k()).isEqualTo(1);
     }
 }

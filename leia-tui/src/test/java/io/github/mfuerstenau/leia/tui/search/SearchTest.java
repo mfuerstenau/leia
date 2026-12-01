@@ -97,7 +97,7 @@ import org.junit.jupiter.api.Test;
 class SearchTest {
 
     private static final Analyzer STANDARD = AnalyzerSettings.standardAnalyzer();
-    private static final int PAGE = Search.SEARCH_PAGE;
+    private static final int PAGE = SearchModel.SEARCH_PAGE;
 
     private static Similarity bm25() {
         return new Similarity(Optional.of(new Bm25Similarity(1.2f, 0.75f)), Optional.empty(), Optional.empty());
@@ -170,23 +170,23 @@ class SearchTest {
                 docValues("category", DocValuesType.SORTED));
     }
 
-    private static Search search() {
-        return new Search(fields(), 500);
+    private static SearchPlay search() {
+        return new SearchPlay(fields(), 500);
     }
 
-    private static Optional<Request> press(Search search, KeyEvent key) {
+    private static Optional<Request> press(SearchPlay search, KeyEvent key) {
         return search.handleKey(key);
     }
 
-    private static Optional<Request> press(Search search, KeyCode code) {
+    private static Optional<Request> press(SearchPlay search, KeyCode code) {
         return search.handleKey(key(code));
     }
 
-    private static Optional<Request> press(Search search, char c) {
+    private static Optional<Request> press(SearchPlay search, char c) {
         return search.handleKey(key(c));
     }
 
-    private static void typed(Search search, String text) {
+    private static void typed(SearchPlay search, String text) {
         text.codePoints()
                 .forEach(c -> assertThat(press(search, KeyEvent.ofChar(c))).isEmpty());
     }
@@ -219,7 +219,8 @@ class SearchTest {
                 limit,
                 false,
                 Optional.empty(),
-                Optional.of(new HighlightOptions(Search.HIGHLIGHT_PASSAGES, true, new AnalysisSettings().analyzer())));
+                Optional.of(
+                        new HighlightOptions(SearchModel.HIGHLIGHT_PASSAGES, true, new AnalysisSettings().analyzer())));
     }
 
     /** The search that {@code request} starts. */
@@ -259,17 +260,17 @@ class SearchTest {
                         Optional.empty())));
     }
 
-    private static String render(Search search) {
+    private static String render(SearchPlay search) {
         return render(search, 100, 24);
     }
 
-    private static String render(Search search, int width, int height) {
+    private static String render(SearchPlay search, int width, int height) {
         return TestScreens.render(frame -> search.render(frame, frame.area()), width, height);
     }
 
     @Test
     void aClassicOnlyIndexSearchesWithoutHighlightsOrOtherModes() {
-        Search search = search().withFeatures(Set.of(Feature.CLASSIC_SEARCH, Feature.DOCUMENTS));
+        SearchPlay search = search().withFeatures(Set.of(Feature.CLASSIC_SEARCH, Feature.DOCUMENTS));
         assertThat(TestScreens.allKeys(search.keys()))
                 .contains("/ query", "p parser options", "l stored fields", "⏎ open doc")
                 .doesNotContain("m mode", "x explain", "H highlight", "v view", "b/B browse", "s/S sort");
@@ -293,7 +294,8 @@ class SearchTest {
     /** A runtime with term queries has the term mode, without similarity and sort (ADR 0058). */
     @Test
     void aRuntimeWithTermQueriesHasTheTermMode() {
-        Search search = search().withFeatures(Set.of(Feature.CLASSIC_SEARCH, Feature.TERM_SEARCH, Feature.DOCUMENTS));
+        SearchPlay search =
+                search().withFeatures(Set.of(Feature.CLASSIC_SEARCH, Feature.TERM_SEARCH, Feature.DOCUMENTS));
         assertThat(search.keys().text()).contains("m mode");
         assertThat(press(search, 'm')).isEmpty();
         assertThat(search.mode()).isEqualTo(Mode.TERM);
@@ -305,7 +307,7 @@ class SearchTest {
     /** A runtime that scores has the similarity and sort popup in its modes (ADR 0064). */
     @Test
     void aRuntimeThatScoresHasTheSimilarityAndSort() {
-        Search search = search().withFeatures(Set.of(Feature.CLASSIC_SEARCH, Feature.SCORING, Feature.DOCUMENTS));
+        SearchPlay search = search().withFeatures(Set.of(Feature.CLASSIC_SEARCH, Feature.SCORING, Feature.DOCUMENTS));
         assertThat(TestScreens.allKeys(search.keys())).contains("p parser options", "s/S sort", "l stored fields");
 
         press(search, '/');
@@ -321,7 +323,7 @@ class SearchTest {
     /** A runtime that reads vectors searches them with its classic search (ADR 0049). */
     @Test
     void aClassicOnlyIndexWithVectorsSearchesTheNearestToo() {
-        Search search =
+        SearchPlay search =
                 knnSearch().withFeatures(Set.of(Feature.CLASSIC_SEARCH, Feature.KNN_VECTORS, Feature.DOCUMENTS));
         assertThat(search.keys().text()).contains("m mode");
         assertThat(press(search, 'm')).isEmpty();
@@ -352,7 +354,7 @@ class SearchTest {
     }
 
     /** The modes that {@code m} goes through, from the first back to it. */
-    private static List<Mode> cycle(Search search) {
+    private static List<Mode> cycle(SearchPlay search) {
         List<Mode> modes = new ArrayList<>(List.of(search.mode()));
         while (true) {
             press(search, 'm');
@@ -365,7 +367,7 @@ class SearchTest {
 
     @Test
     void cyclesOnlyThroughTheModesTheIndexHas() {
-        Search search = search().withFeatures(Set.of(Feature.CLASSIC_SEARCH, Feature.STORED_SCAN));
+        SearchPlay search = search().withFeatures(Set.of(Feature.CLASSIC_SEARCH, Feature.STORED_SCAN));
         assertThat(search.keys().text()).startsWith(" / query").contains("m mode");
         assertThat(press(search, 'm')).isEmpty();
         assertThat(search.keys().text()).startsWith(" / pattern");
@@ -374,8 +376,8 @@ class SearchTest {
     }
 
     /** A search for {@code red} whose first page is in: hits 0 to {@code count - 1} of {@code totalHits}. */
-    private static Search searched(int count, long totalHits) {
-        Search search = search();
+    private static SearchPlay searched(int count, long totalHits) {
+        SearchPlay search = search();
         press(search, '/');
         typed(search, "red");
         long id = started(press(search, KeyCode.ENTER).orElseThrow()).searchId();
@@ -385,19 +387,19 @@ class SearchTest {
     }
 
     /** The id of the running search. */
-    private static long runningId(Search search) {
+    private static long runningId(SearchPlay search) {
         return search.searchJob().orElseThrow()[0];
     }
 
     /** Starts the running search as {@code jobId} and returns its id. */
-    private static long start(Search search, Request request, long jobId) {
+    private static long start(SearchPlay search, Request request, long jobId) {
         long id = started(request).searchId();
         assertThat(search.searchStarted(id, jobId)).isEmpty();
         return id;
     }
 
     /** The search screen in regex mode, with {@code pattern} submitted. */
-    private static Request.StoredScan regex(Search search, String pattern) {
+    private static Request.StoredScan regex(SearchPlay search, String pattern) {
         for (int i = 0; i < 7; i++) {
             assertThat(press(search, 'm')).isEmpty();
         }
@@ -426,7 +428,7 @@ class SearchTest {
 
     @Test
     void regexModeScansTheStoredValues() {
-        Search search = search();
+        SearchPlay search = search();
         Request.StoredScan scan = regex(search, "re+d (x)");
 
         assertThat(scan.params()).isEqualTo(new StartStoredScanParams("re+d (x)", false, Optional.empty(), false));
@@ -448,7 +450,7 @@ class SearchTest {
 
     @Test
     void regexModeSettingsScanAgainAndOtherKeysDoNothing() {
-        Search search = search();
+        SearchPlay search = search();
         Request.StoredScan scan = regex(search, "red");
         search.storedScanStarted(scan.scanId(), 6);
 
@@ -466,7 +468,7 @@ class SearchTest {
 
     @Test
     void regexHitsOpenTheirDocumentAndValue() {
-        Search search = search();
+        SearchPlay search = search();
         Request.StoredScan scan = regex(search, "red");
         search.storedScanStarted(scan.scanId(), 6);
         search.storedScanProgress(
@@ -481,7 +483,7 @@ class SearchTest {
 
     @Test
     void leavingRegexModeStopsTheScan() {
-        Search search = search();
+        SearchPlay search = search();
         Request.StoredScan scan = regex(search, "red");
         search.storedScanStarted(scan.scanId(), 6);
 
@@ -497,7 +499,7 @@ class SearchTest {
 
     @Test
     void aStoppedScanKeepsItsHits() {
-        Search search = search();
+        SearchPlay search = search();
         Request.StoredScan scan = regex(search, "red");
         search.storedScanStarted(scan.scanId(), 6);
         search.storedScanProgress(scan.scanId(), scanPoll(List.of(scanHit(3, "body")), false));
@@ -511,7 +513,7 @@ class SearchTest {
 
     @Test
     void parsesWithTheAnalysisOfTheAnalysisScreen() {
-        Search search = search();
+        SearchPlay search = search();
         var found = new AutoStopWords(1, List.of(new FieldStopWords("body", List.of("the"))));
         AnalysisSettings analysis = new AnalysisSettings()
                 .withAnalyzer("title", new AnalyzerSettings())
@@ -528,7 +530,7 @@ class SearchTest {
 
     @Test
     void typesAQueryForTheFirstTextField() {
-        Search search = search();
+        SearchPlay search = search();
         assertThat(render(search)).contains("Press / to type a query.", "default field title · OR · count to 1000");
 
         assertThat(press(search, '/')).isEmpty();
@@ -552,7 +554,7 @@ class SearchTest {
 
     @Test
     void aBlankQuerySearchesNothing() {
-        Search search = search();
+        SearchPlay search = search();
         press(search, '/');
         typed(search, "  ");
 
@@ -562,7 +564,7 @@ class SearchTest {
 
     @Test
     void showsTheProgressThenTheHits() {
-        Search search = search();
+        SearchPlay search = search();
         press(search, '/');
         typed(search, "red");
         long id = start(search, press(search, KeyCode.ENTER).orElseThrow(), 1);
@@ -580,7 +582,7 @@ class SearchTest {
 
     @Test
     void fetchesTheNextPageAtTheLastRow() {
-        Search search = searched(PAGE, 150);
+        SearchPlay search = searched(PAGE, 150);
         SearchQuery query = classic("red", "title", QueryOperator.OR);
 
         long id = assertSearch(press(search, KeyCode.END).orElseThrow(), query, PAGE, PAGE, List.of())
@@ -598,7 +600,7 @@ class SearchTest {
 
     @Test
     void aFailedPageKeepsTheHits() {
-        Search search = searched(PAGE, 150);
+        SearchPlay search = searched(PAGE, 150);
         long id = start(search, press(search, KeyCode.END).orElseThrow(), 2);
 
         search.searchFailed(id, "Cannot search the index: gone");
@@ -610,7 +612,7 @@ class SearchTest {
 
     @Test
     void showsWhyASearchFailed() {
-        Search search = search();
+        SearchPlay search = search();
         press(search, '/');
         typed(search, "title:(red");
         long id = started(press(search, KeyCode.ENTER).orElseThrow()).searchId();
@@ -623,7 +625,7 @@ class SearchTest {
 
     @Test
     void aChangedSettingSearchesAgainAndStopsTheRunningSearch() {
-        Search search = searched(2, 2);
+        SearchPlay search = searched(2, 2);
         press(search, '/');
         start(search, press(search, KeyCode.ENTER).orElseThrow(), 7);
 
@@ -640,7 +642,7 @@ class SearchTest {
 
     @Test
     void termModeTakesTheLineAsOneTerm() {
-        Search search = searched(2, 2);
+        SearchPlay search = searched(2, 2);
 
         press(search, 'm');
         StartSearchParams params = started(press(search, 'm').orElseThrow()).params();
@@ -661,8 +663,8 @@ class SearchTest {
     }
 
     /** The search screen in doc values mode, on {@code price}. */
-    private static Search docValuesMode() {
-        Search search = search();
+    private static SearchPlay docValuesMode() {
+        SearchPlay search = search();
         for (int i = 0; i < 3; i++) {
             assertThat(press(search, 'm')).isEmpty();
         }
@@ -672,7 +674,7 @@ class SearchTest {
 
     @Test
     void docValuesModeSearchesTheValuesOfAField() {
-        Search search = docValuesMode();
+        SearchPlay search = docValuesMode();
         assertThat(render(search))
                 .contains(
                         "Doc values · field price (NUMERIC) · long · count to 1000",
@@ -701,7 +703,7 @@ class SearchTest {
 
     @Test
     void docValuesModeStepsThroughTheFieldsWithDocValues() {
-        Search search = docValuesMode();
+        SearchPlay search = docValuesMode();
         press(search, '/');
         typed(search, "books \"new york\"");
         press(search, KeyCode.ENTER);
@@ -719,7 +721,7 @@ class SearchTest {
 
     @Test
     void docValuesModeSearchesByAPrefix() {
-        Search search = docValuesMode();
+        SearchPlay search = docValuesMode();
         press(search, '/');
         typed(search, "1*");
         assertThat(press(search, KeyCode.ENTER)).isEmpty();
@@ -734,7 +736,7 @@ class SearchTest {
 
     @Test
     void aDocValuesLineThatDoesntReadSaysWhy() {
-        Search search = docValuesMode();
+        SearchPlay search = docValuesMode();
         press(search, 'f');
         press(search, '/');
         typed(search, "80ff");
@@ -760,7 +762,7 @@ class SearchTest {
 
     @Test
     void theDocumentsScreenSearchesDocValues() {
-        Search search = search();
+        SearchPlay search = search();
 
         DocValuesQuery query =
                 docValuesOf(search.docValuesQuery("category", DocValuesNumber.FLOAT, false, List.of("new york", "*"))
@@ -785,7 +787,7 @@ class SearchTest {
 
     @Test
     void docValuesBrowseTheDocumentsAndSurviveAReopen() {
-        Search search = docValuesMode();
+        SearchPlay search = docValuesMode();
         search.docValuesQuery("category", DocValuesNumber.LONG, true, List.of("00"));
 
         Request.Filter filter = (Request.Filter) press(search, 'b').orElseThrow();
@@ -794,7 +796,7 @@ class SearchTest {
                 .hasValue("category");
 
         search.setNumber(DocValuesNumber.SORTABLE_FLOAT);
-        Search reopened = search.reopened(
+        SearchPlay reopened = search.reopened(
                 List.of(
                         docValues("category", DocValuesType.SORTED),
                         field("title", IndexOptions.DOCS_AND_FREQS_AND_POSITIONS)),
@@ -824,16 +826,16 @@ class SearchTest {
     }
 
     /** The fields of {@link #fields}, and a float and a byte vector field. */
-    private static Search knnSearch() {
+    private static SearchPlay knnSearch() {
         List<IndexField> fields = new ArrayList<>(fields());
         fields.add(vector("embedding", 3, VectorEncoding.FLOAT32, VectorSimilarity.COSINE));
         fields.add(vector("fingerprint", 2, VectorEncoding.BYTE, VectorSimilarity.EUCLIDEAN));
-        return new Search(fields, 500);
+        return new SearchPlay(fields, 500);
     }
 
     /** {@link #knnSearch} in the KNN mode, after classic, standard, term and doc values. */
-    private static Search knnMode() {
-        Search search = knnSearch();
+    private static SearchPlay knnMode() {
+        SearchPlay search = knnSearch();
         for (int i = 0; i < 4; i++) {
             assertThat(press(search, 'm')).isEmpty();
         }
@@ -846,7 +848,7 @@ class SearchTest {
     }
 
     /** Replaces the query line with {@code text} and searches. */
-    private static Optional<Request> line(Search search, String text) {
+    private static Optional<Request> line(SearchPlay search, String text) {
         press(search, '/');
         press(search, ctrl('u'));
         typed(search, text);
@@ -855,7 +857,7 @@ class SearchTest {
 
     @Test
     void knnModeSearchesFromADocumentOrAVector() {
-        Search search = knnMode();
+        SearchPlay search = knnMode();
         assertThat(render(search))
                 .contains(
                         "KNN · embedding (3d float, cosine) · k 10 · approximate",
@@ -877,7 +879,7 @@ class SearchTest {
 
     @Test
     void knnModeStepsTheFieldAndSaysWhyALineDoesntRead() {
-        Search search = knnMode();
+        SearchPlay search = knnMode();
         line(search, "[0.5, -1, 2]");
 
         // f goes on to the byte field, which can't take floats.
@@ -891,7 +893,7 @@ class SearchTest {
 
     @Test
     void knnModeSetsKExactnessAndAFilter() {
-        Search search = knnMode();
+        SearchPlay search = knnMode();
         line(search, "7");
 
         // e scores every document instead, without k.
@@ -938,7 +940,7 @@ class SearchTest {
 
     @Test
     void knnFromTheDocumentsScreenAndAfterAReopen() {
-        Search search = knnSearch();
+        SearchPlay search = knnSearch();
         assertThat(search.knnQuery("nope", 3)).isEmpty();
 
         KnnQuery query = knnOf(search.knnQuery("fingerprint", 3).orElseThrow());
@@ -953,7 +955,7 @@ class SearchTest {
         typed(search, "red");
         press(search, KeyCode.ENTER);
 
-        Search reopened = search.reopened(
+        SearchPlay reopened = search.reopened(
                 List.of(
                         field("title", IndexOptions.DOCS_AND_FREQS_AND_POSITIONS),
                         vector("fingerprint", 2, VectorEncoding.BYTE, VectorSimilarity.EUCLIDEAN)),
@@ -983,7 +985,7 @@ class SearchTest {
 
     @Test
     void capitalKChecksTheRecallOfTheLinesTargetAndOpensAMissedDocument() {
-        Search search = knnMode();
+        SearchPlay search = knnMode();
         line(search, "42");
         assertThat(TestScreens.allKeys(search.keys())).contains("K recall");
 
@@ -1032,7 +1034,7 @@ class SearchTest {
 
     @Test
     void capitalKOnABlankLineSamplesDocumentsAndSearchesAWorstTarget() {
-        Search search = knnMode();
+        SearchPlay search = knnMode();
         press(search, 'w');
         typed(search, "red");
         press(search, KeyCode.ENTER);
@@ -1041,7 +1043,7 @@ class SearchTest {
         press(search, KeyCode.ESCAPE);
 
         Request.Recall recall = recallOf(press(search, 'K').orElseThrow());
-        assertThat(recall.params().sample()).hasValue(Search.RECALL_SAMPLE);
+        assertThat(recall.params().sample()).hasValue(SearchModel.RECALL_SAMPLE);
         assertThat(recall.params().query().docId()).isEmpty();
         assertThat(recall.params().query().vector()).isEmpty();
         assertThat(recall.params().query().filter().map(ClassicQuery::expression))
@@ -1071,7 +1073,7 @@ class SearchTest {
 
     @Test
     void escStopsARecallCheck() {
-        Search search = knnMode();
+        SearchPlay search = knnMode();
         Request.Recall recall = recallOf(press(search, 'K').orElseThrow());
         search.knnRecallStarted(recall.recallId(), 5);
 
@@ -1086,10 +1088,10 @@ class SearchTest {
 
     @Test
     void aSampledRecallCheckBelongsToItsField() {
-        Search search = knnMode();
+        SearchPlay search = knnMode();
         assertThat(search.keys().text()).contains("⏎ open doc");
         Request.Recall recall = recallOf(press(search, 'K').orElseThrow());
-        assertThat(recall.params().sample()).hasValue(Search.RECALL_SAMPLE);
+        assertThat(recall.params().sample()).hasValue(SearchModel.RECALL_SAMPLE);
         search.knnRecallStarted(recall.recallId(), 5);
         // Enter on a sampled target searches its nearest.
         assertThat(search.keys().text()).contains("⏎ nearest").doesNotContain("⏎ open doc");
@@ -1103,7 +1105,7 @@ class SearchTest {
 
     @Test
     void knnModeWithoutVectorsSaysSo() {
-        Search search = search();
+        SearchPlay search = search();
         for (int i = 0; i < 4; i++) {
             press(search, 'm');
         }
@@ -1114,7 +1116,7 @@ class SearchTest {
 
     @Test
     void docValuesModeWithoutDocValuesSaysSo() {
-        Search search = new Search(List.of(field("title", IndexOptions.DOCS_AND_FREQS_AND_POSITIONS)), 5);
+        SearchPlay search = new SearchPlay(List.of(field("title", IndexOptions.DOCS_AND_FREQS_AND_POSITIONS)), 5);
         for (int i = 0; i < 3; i++) {
             press(search, 'm');
         }
@@ -1125,7 +1127,7 @@ class SearchTest {
 
     @Test
     void restoreShowsTheMarkedSearchAndCancelsTheNewOne() {
-        Search search = searched(3, 3);
+        SearchPlay search = searched(3, 3);
         search.step(true);
         SearchModel.Mark mark = search.mark();
 
@@ -1144,7 +1146,7 @@ class SearchTest {
 
     @Test
     void restoreOfAMarkWhoseFirstPageNeverCameShowsItCancelled() {
-        Search search = search();
+        SearchPlay search = search();
         press(search, '/');
         typed(search, "red");
         start(search, press(search, KeyCode.ENTER).orElseThrow(), 1);
@@ -1159,7 +1161,7 @@ class SearchTest {
 
     @Test
     void restoreOfTheShownSearchChangesNothing() {
-        Search search = searched(3, 3);
+        SearchPlay search = searched(3, 3);
         SearchModel.Mark mark = search.mark();
         search.step(true);
 
@@ -1194,7 +1196,7 @@ class SearchTest {
 
     @Test
     void likeTextModeTakesTheLineAsATextAndShowsTheChosenTerms() {
-        Search search = search();
+        SearchPlay search = search();
         for (int i = 0; i < 6; i++) {
             assertThat(press(search, 'm')).isEmpty();
         }
@@ -1246,7 +1248,7 @@ class SearchTest {
 
     @Test
     void moreLikeThisModeTakesTheLineAsADocumentId() {
-        Search search = search();
+        SearchPlay search = search();
         for (int i = 0; i < 5; i++) {
             assertThat(press(search, 'm')).isEmpty();
         }
@@ -1284,7 +1286,7 @@ class SearchTest {
 
     @Test
     void marksTheSourceAmongTheHits() {
-        Search search = search();
+        SearchPlay search = search();
         Request.Start start = started(search.moreLikeThis(3).orElseThrow());
         assertThat(start.cancel()).isEmpty();
         assertThat(start.params().query().moreLikeThis()).hasValue(like(3));
@@ -1311,7 +1313,7 @@ class SearchTest {
 
     @Test
     void aLineThatIsNoDocumentIdForgetsTheHits() {
-        Search search = searched(2, 2);
+        SearchPlay search = searched(2, 2);
         press(search, 'm');
         start(search, press(search, 'm').orElseThrow(), 6);
         // The doc values mode takes "red" as a value too.
@@ -1332,7 +1334,7 @@ class SearchTest {
 
     @Test
     void standardModeSendsThePointTypes() {
-        Search search = searched(2, 2);
+        SearchPlay search = searched(2, 2);
 
         Request.Start start = started(press(search, 'm').orElseThrow());
         assertThat(start.params().query().standard())
@@ -1352,7 +1354,7 @@ class SearchTest {
 
     @Test
     void theOptionsPopupSearchesAgainOnceApplied() {
-        Search search = searched(2, 2);
+        SearchPlay search = searched(2, 2);
 
         assertThat(press(search, 'p')).isEmpty();
         assertThat(search.prompting()).isTrue();
@@ -1383,7 +1385,7 @@ class SearchTest {
 
     @Test
     void theOptionsPopupListsThePointTypesForTheStandardParser() {
-        Search search = searched(2, 2);
+        SearchPlay search = searched(2, 2);
         long id = start(search, press(search, 'm').orElseThrow(), 2);
         search.searchProgress(id, results(0, 2, 2));
 
@@ -1406,7 +1408,7 @@ class SearchTest {
 
     @Test
     void searchesATopTermUntilItIsEdited() {
-        Search search = search();
+        SearchPlay search = search();
         BytesValue binary = new BytesValue("ff00", true);
 
         assertThat(started(search.termQuery("body", binary).orElseThrow())
@@ -1432,7 +1434,7 @@ class SearchTest {
 
     @Test
     void explainsTheSelectedHit() {
-        Search search = searched(2, 2);
+        SearchPlay search = searched(2, 2);
         SearchQuery query = classic("red", "title", QueryOperator.OR);
 
         Optional<Request> request = press(search, 'x');
@@ -1466,7 +1468,7 @@ class SearchTest {
 
     @Test
     void showsTheHighlightedPassagesAndViewsAValueWithEveryMatch() {
-        Search search = search();
+        SearchPlay search = search();
         press(search, '/');
         typed(search, "red");
         Request.Start start = started(press(search, KeyCode.ENTER).orElseThrow());
@@ -1545,32 +1547,33 @@ class SearchTest {
 
     @Test
     void vDoesNothingForAHitWithoutPassages() {
-        Search search = searched(1, 1);
+        SearchPlay search = searched(1, 1);
         // The hits of searched() have no passages, so v has nothing to view.
         assertThat(press(search, 'v')).isEmpty();
     }
 
     @Test
     void hCyclesTheHighlightingAndSearchesAgain() {
-        Search search = searched(2, 2);
+        SearchPlay search = searched(2, 2);
         SearchQuery query = classic("red", "title", QueryOperator.OR);
 
         Request.Start any = started(press(search, 'H').orElseThrow());
         assertThat(any.params().highlight())
-                .hasValue(new HighlightOptions(Search.HIGHLIGHT_PASSAGES, false, new AnalysisSettings().analyzer()));
+                .hasValue(
+                        new HighlightOptions(SearchModel.HIGHLIGHT_PASSAGES, false, new AnalysisSettings().analyzer()));
         assertThat(render(search)).contains("count to 1000 · highlight any field's terms");
         Request.Start off = started(press(search, 'H').orElseThrow());
         assertThat(off.params().highlight()).isEmpty();
         assertThat(search.matchesQuery()).isEmpty();
         assertThat(render(search)).contains("count to 1000 · no highlights");
         // Back to the query's fields; the searches before never started a job.
-        assertSearch(press(search, 'H').orElseThrow(), query, 0, Search.SEARCH_PAGE, List.of());
+        assertSearch(press(search, 'H').orElseThrow(), query, 0, SearchModel.SEARCH_PAGE, List.of());
     }
 
     /** {@code S} reverses the first sort level and searches again (ADR 0120). */
     @Test
     void capitalSReversesTheFirstSortLevel() {
-        Search search = searched(2, 2);
+        SearchPlay search = searched(2, 2);
 
         // Without a sort, the score with the worst hits first.
         Request.Start worst = started(press(search, 'S').orElseThrow());
@@ -1596,7 +1599,7 @@ class SearchTest {
 
     @Test
     void theSortPopupSearchesAgainAndTheHitsShowTheirSortValues() {
-        Search search = searched(2, 2);
+        SearchPlay search = searched(2, 2);
 
         assertThat(press(search, 's')).isEmpty();
         assertThat(search.prompting()).isTrue();
@@ -1651,7 +1654,7 @@ class SearchTest {
 
     @Test
     void theSimilarityGoesToTheSearchAndItsExplanations() {
-        Search search = searched(2, 2);
+        SearchPlay search = searched(2, 2);
 
         press(search, 's');
         press(search, ' ');
@@ -1673,7 +1676,7 @@ class SearchTest {
 
     @Test
     void theFieldsPopupChoosesTheStoredFieldsPerHit() {
-        Search search = searched(2, 2);
+        SearchPlay search = searched(2, 2);
 
         assertThat(press(search, 'l')).isEmpty();
         assertThat(render(search)).contains("Stored fields per hit");
@@ -1699,7 +1702,7 @@ class SearchTest {
 
     @Test
     void browsesTheDocumentsThatMatchFromTheSelectedHit() {
-        Search search = searched(3, 3);
+        SearchPlay search = searched(3, 3);
         press(search, KeyCode.DOWN);
 
         assertThat(press(search, 'b'))
@@ -1720,7 +1723,7 @@ class SearchTest {
 
     @Test
     void browsesTheDocumentsWithAValueThatTheRegexFinds() {
-        Search search = search();
+        SearchPlay search = search();
         regex(search, "re[d]");
         Request.StoredScan scan = (Request.StoredScan) press(search, 'i').orElseThrow();
         search.storedScanStarted(scan.scanId(), 6);
@@ -1740,7 +1743,7 @@ class SearchTest {
 
     @Test
     void stepsThroughTheHitsAndIntoTheNextPage() {
-        Search search = searched(PAGE, 150);
+        SearchPlay search = searched(PAGE, 150);
 
         assertThat(search.step(false)).isEmpty();
         assertThat(search.step(true)).hasValue(new Request.Document(1));
@@ -1764,7 +1767,7 @@ class SearchTest {
 
     @Test
     void cancellingTurnsAMissingFirstPageIntoAnError() {
-        Search search = search();
+        SearchPlay search = search();
         press(search, '/');
         typed(search, "red");
         start(search, press(search, KeyCode.ENTER).orElseThrow(), 1);
@@ -1778,7 +1781,7 @@ class SearchTest {
 
     @Test
     void marksCutValuesAndApproximateCounts() {
-        Search search = search();
+        SearchPlay search = search();
         press(search, '/');
         typed(search, "red");
         long id = started(press(search, KeyCode.ENTER).orElseThrow()).searchId();
@@ -1814,17 +1817,17 @@ class SearchTest {
     void moreHitsFollowAFullPageWithinTheWindow() {
         TotalHitsRelation equal = TotalHitsRelation.EQUAL_TO;
         TotalHitsRelation atLeast = TotalHitsRelation.GREATER_THAN_OR_EQUAL_TO;
-        assertThat(Search.moreHits(true, 100, 150, equal)).isTrue();
-        assertThat(Search.moreHits(true, 100, 100, equal)).isFalse();
-        assertThat(Search.moreHits(false, 50, 150, equal)).isFalse();
-        assertThat(Search.moreHits(true, 1000, 1000, atLeast)).isTrue();
-        assertThat(Search.moreHits(true, StartSearchParams.MAX_WINDOW, 20_000, atLeast))
+        assertThat(SearchModel.moreHits(true, 100, 150, equal)).isTrue();
+        assertThat(SearchModel.moreHits(true, 100, 100, equal)).isFalse();
+        assertThat(SearchModel.moreHits(false, 50, 150, equal)).isFalse();
+        assertThat(SearchModel.moreHits(true, 1000, 1000, atLeast)).isTrue();
+        assertThat(SearchModel.moreHits(true, StartSearchParams.MAX_WINDOW, 20_000, atLeast))
                 .isFalse();
     }
 
     @Test
     void anIndexWithoutPostingsHasNothingToSearch() {
-        Search search = new Search(List.of(field("stored", IndexOptions.NONE)), 1);
+        SearchPlay search = new SearchPlay(List.of(field("stored", IndexOptions.NONE)), 1);
 
         assertThat(press(search, '/')).isEmpty();
         assertThat(search.prompting()).isFalse();
@@ -1835,7 +1838,7 @@ class SearchTest {
 
     @Test
     void aLateReplyOfAReplacedSearchIsDroppedAndItsJobCancelled() {
-        Search search = search();
+        SearchPlay search = search();
         press(search, '/');
         typed(search, "red");
         long first = started(press(search, KeyCode.ENTER).orElseThrow()).searchId();
@@ -1854,7 +1857,7 @@ class SearchTest {
 
     @Test
     void escBeforeTheJobStartedCancelsItOnceItStarts() {
-        Search search = search();
+        SearchPlay search = search();
         press(search, '/');
         typed(search, "red");
         long id = started(press(search, KeyCode.ENTER).orElseThrow()).searchId();
@@ -1869,8 +1872,8 @@ class SearchTest {
 
     @Test
     void aReopenedSearchKeepsTheLineAndRunsNothing() {
-        Search search = searched(2, 2);
-        Search reopened = search.reopened(fields(), 500, true);
+        SearchPlay search = searched(2, 2);
+        SearchPlay reopened = search.reopened(fields(), 500, true);
 
         assertThat(reopened.running()).isFalse();
         assertThat(reopened.inputText()).isEqualTo("red");

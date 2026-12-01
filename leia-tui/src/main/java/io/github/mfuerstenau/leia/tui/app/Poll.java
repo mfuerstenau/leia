@@ -3,24 +3,6 @@ package io.github.mfuerstenau.leia.tui.app;
 /** A running job that the {@link Session} polls on every tick (ADR 0034 §4). */
 public sealed interface Poll {
 
-    /** Report back with {@link App#searchProgress} or {@link App#searchFailed}, under {@code searchId}. */
-    record Search(long searchId, long jobId) implements Poll {}
-
-    /** Report back with {@link App#explainProgress} or {@link App#explainFailed}, under {@code explainId}. */
-    record Explain(long explainId, long jobId) implements Poll {}
-
-    /** Report back with {@link App#highlightProgress} or {@link App#highlightFailed}, under {@code highlightId}. */
-    record Highlight(long highlightId, long jobId) implements Poll {}
-
-    /**
-     * Ask for the hits from {@code fromHit} on, and report back with {@link App#storedScanProgress} or
-     * {@link App#storedScanFailed}, under {@code scanId}.
-     */
-    record StoredScan(long scanId, long jobId, int fromHit) implements Poll {}
-
-    /** Report back with {@link App#knnRecallProgress} or {@link App#knnRecallFailed}, under {@code recallId} (ADR 0086). */
-    record KnnRecall(long recallId, long jobId) implements Poll {}
-
     /**
      * Ask for the lines from {@code fromLine} on, and report back with {@link App#checkProgress} or
      * {@link App#checkFailed}, under {@code checkId}.

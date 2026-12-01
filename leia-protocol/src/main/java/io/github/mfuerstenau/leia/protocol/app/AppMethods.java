@@ -35,6 +35,26 @@ import io.github.mfuerstenau.leia.protocol.app.runtimes.PlanRuntimesResult;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.StartInstallParams;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.UseMirrorParams;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.UseMirrorResult;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchAnalyzerParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchDocParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchDocValuesParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchFieldParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchFilterParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchHitFieldsParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchLikeParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchMarkParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchModeParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchNearestParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchOptionsParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchParserParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchRowParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchScoringParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchStepParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchStoredFieldsParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchSubmitParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchTermParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchView;
+import io.github.mfuerstenau.leia.protocol.app.search.StartSearchScreenParams;
 import io.github.mfuerstenau.leia.protocol.app.session.CloseSessionResult;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.StartTermsParams;
@@ -425,6 +445,200 @@ public final class AppMethods {
             new RpcMethod<>("restoreDocuments", DocumentsMarkParams.class, DocumentsView.class);
 
     /**
+     * Starts the search screen of the open index (ADR 0140, ADR 0143), and answers its first view. Fails
+     * with {@code NO_INDEX_OPEN}, {@code NO_READER}, or {@code INVALID_PARAMS} for a window out of range.
+     */
+    public static final RpcMethod<StartSearchScreenParams, SearchView> START_SEARCH_SCREEN =
+            new RpcMethod<>("startSearchScreen", StartSearchScreenParams.class, SearchView.class);
+
+    /**
+     * The search screen's view now.
+     */
+    public static final RpcMethod<SessionParams, SearchView> GET_SEARCH_SCREEN =
+            new RpcMethod<>("getSearchScreen", SessionParams.class, SearchView.class);
+
+    /**
+     * Searches for the query line, or scans the stored values for it in the regex mode, and stops what the
+     * search before runs; a blank line, or one that is no query in its mode, searches nothing. A doc
+     * values or KNN line that doesn't read shows why in the view's {@code lineError}.
+     */
+    public static final RpcMethod<SearchSubmitParams, SearchView> SUBMIT_SEARCH =
+            new RpcMethod<>("submitSearch", SearchSubmitParams.class, SearchView.class);
+
+    /**
+     * Switches the mode, and searches again if the line is a query in it; into or out of the regex mode,
+     * nothing runs by itself. Fails with {@code NOT_SUPPORTED} for a mode the index lacks the features for.
+     */
+    public static final RpcMethod<SearchModeParams, SearchView> SET_SEARCH_MODE =
+            new RpcMethod<>("setSearchMode", SearchModeParams.class, SearchView.class);
+
+    /**
+     * Chooses the field of the mode shown, and searches again. Fails with {@code FIELD_NOT_FOUND} for a
+     * field the mode can't search.
+     */
+    public static final RpcMethod<SearchFieldParams, SearchView> SET_SEARCH_FIELD =
+            new RpcMethod<>("setSearchField", SearchFieldParams.class, SearchView.class);
+
+    /**
+     * Sets the toggles of the search screen, and searches again if one changed. Fails with {@code
+     * NOT_SUPPORTED} for highlights if the index's runtime can't highlight.
+     */
+    public static final RpcMethod<SearchOptionsParams, SearchView> SET_SEARCH_OPTIONS =
+            new RpcMethod<>("setSearchOptions", SearchOptionsParams.class, SearchView.class);
+
+    /**
+     * Sets the query parser's options, and searches again if they changed. Fails with {@code
+     * INVALID_PARAMS} for point fields other than the view's.
+     */
+    public static final RpcMethod<SearchParserParams, SearchView> SET_SEARCH_PARSER =
+            new RpcMethod<>("setSearchParser", SearchParserParams.class, SearchView.class);
+
+    /**
+     * Sets the similarity and the sort, and searches again if they changed. Fails with {@code
+     * NOT_SUPPORTED} if the index's runtime can't score, {@code FIELD_NOT_FOUND} for a field that can't
+     * sort, and {@code INVALID_PARAMS} for more than two levels.
+     */
+    public static final RpcMethod<SearchScoringParams, SearchView> SET_SEARCH_SCORING =
+            new RpcMethod<>("setSearchScoring", SearchScoringParams.class, SearchView.class);
+
+    /**
+     * Reverses the first sort level, or without one sorts by score with the worst hits first, and searches
+     * again. Fails with {@code NOT_SUPPORTED} if the index's runtime can't score.
+     */
+    public static final RpcMethod<SessionParams, SearchView> REVERSE_SEARCH_SORT =
+            new RpcMethod<>("reverseSearchSort", SessionParams.class, SearchView.class);
+
+    /**
+     * Sets the More-Like-This settings, and searches again if they changed. Fails with {@code
+     * FIELD_NOT_FOUND} for a field it can't take terms from.
+     */
+    public static final RpcMethod<SearchLikeParams, SearchView> SET_SEARCH_LIKE =
+            new RpcMethod<>("setSearchLike", SearchLikeParams.class, SearchView.class);
+
+    /**
+     * Chooses the stored fields the hits show, and searches again if they changed. Fails with {@code
+     * FIELD_NOT_FOUND} for a field the hits can't show.
+     */
+    public static final RpcMethod<SearchHitFieldsParams, SearchView> SET_SEARCH_HIT_FIELDS =
+            new RpcMethod<>("setSearchHitFields", SearchHitFieldsParams.class, SearchView.class);
+
+    /**
+     * Analyzes the queries with the analysis screen's analyzer from now on; the hits shown stay as they are.
+     */
+    public static final RpcMethod<SearchAnalyzerParams, SearchView> SET_SEARCH_ANALYZER =
+            new RpcMethod<>("setSearchAnalyzer", SearchAnalyzerParams.class, SearchView.class);
+
+    /**
+     * Offers only the fields that documents store values in as the fields per hit (ADR 0113), each shown as
+     * it was.
+     */
+    public static final RpcMethod<SearchStoredFieldsParams, SearchView> SET_SEARCH_STORED_FIELDS =
+            new RpcMethod<>("setSearchStoredFields", SearchStoredFieldsParams.class, SearchView.class);
+
+    /**
+     * Selects a row of a list, or the nearest there is; on the last hit, fetches the next page if more may
+     * follow.
+     */
+    public static final RpcMethod<SearchRowParams, SearchView> SELECT_SEARCH_ROW =
+            new RpcMethod<>("selectSearchRow", SearchRowParams.class, SearchView.class);
+
+    /**
+     * Opens the selection: hands a hit's or a missed document to the documents screen, or searches for the
+     * nearest of a recall check's target. Fails with {@code NOT_SUPPORTED} if the index's runtime can't
+     * read documents.
+     */
+    public static final RpcMethod<SessionParams, SearchView> OPEN_SEARCH_ROW =
+            new RpcMethod<>("openSearchRow", SessionParams.class, SearchView.class);
+
+    /**
+     * Selects the previous or next hit, or the regex scan's hit in another document, and hands its document
+     * to the documents screen, for its {@code [} and {@code ]}; past the last hit, once the next page is in.
+     */
+    public static final RpcMethod<SearchStepParams, SearchView> STEP_SEARCH_HIT =
+            new RpcMethod<>("stepSearchHit", SearchStepParams.class, SearchView.class);
+
+    /**
+     * Explains the selected hit for the search shown, as a job of the session's, unless it is explained
+     * already. Fails with {@code NOT_SUPPORTED} if the index's runtime can't explain.
+     */
+    public static final RpcMethod<SessionParams, SearchView> EXPLAIN_SEARCH_HIT =
+            new RpcMethod<>("explainSearchHit", SessionParams.class, SearchView.class);
+
+    /**
+     * Finds every match in the value of the selected hit's first passage as a job of the session's, then
+     * hands the value to the documents screen (ADR 0042); in the regex mode, the scan's hit at once. Fails
+     * with {@code NOT_SUPPORTED} if the index's runtime can't highlight.
+     */
+    public static final RpcMethod<SessionParams, SearchView> VIEW_SEARCH_HIT =
+            new RpcMethod<>("viewSearchHit", SessionParams.class, SearchView.class);
+
+    /**
+     * Checks the recall of the KNN mode's approximate search as a job of the session's (ADR 0086): for the
+     * line's target, or with a blank line for a sample of documents. Fails with {@code NOT_SUPPORTED}
+     * outside the KNN mode.
+     */
+    public static final RpcMethod<SessionParams, SearchView> CHECK_SEARCH_RECALL =
+            new RpcMethod<>("checkSearchRecall", SessionParams.class, SearchView.class);
+
+    /**
+     * Hands the documents that match, or whose stored values the regex is found in, to the documents
+     * screen as a filter (ADR 0031, ADR 0032). Fails with {@code NOT_SUPPORTED} if the index's runtime
+     * can't filter.
+     */
+    public static final RpcMethod<SearchFilterParams, SearchView> FILTER_SEARCH_DOCUMENTS =
+            new RpcMethod<>("filterSearchDocuments", SearchFilterParams.class, SearchView.class);
+
+    /**
+     * Stops what runs: a first page not in yet shows as stopped, a regex scan keeps the hits it has.
+     */
+    public static final RpcMethod<SessionParams, SearchView> CANCEL_SEARCH =
+            new RpcMethod<>("cancelSearch", SessionParams.class, SearchView.class);
+
+    /**
+     * Searches for exactly a term of a field, as the overview's top terms ask. Fails with {@code
+     * FIELD_NOT_FOUND} for a field without postings.
+     */
+    public static final RpcMethod<SearchTermParams, SearchView> SEARCH_TERM =
+            new RpcMethod<>("searchTerm", SearchTermParams.class, SearchView.class);
+
+    /**
+     * Searches for documents like a document, as the documents screen asks. Fails with {@code NOT_SUPPORTED}
+     * if the index's runtime has no More-Like-This, and {@code INVALID_PARAMS} for a document out of range.
+     */
+    public static final RpcMethod<SearchDocParams, SearchView> SEARCH_LIKE =
+            new RpcMethod<>("searchLike", SearchDocParams.class, SearchView.class);
+
+    /**
+     * Searches a field's doc values for values, as the documents screen asks (ADR 0033). Fails with {@code
+     * NOT_SUPPORTED} if the index's runtime can't, and {@code FIELD_NOT_FOUND} for a field without doc values.
+     */
+    public static final RpcMethod<SearchDocValuesParams, SearchView> SEARCH_DOC_VALUES =
+            new RpcMethod<>("searchDocValues", SearchDocValuesParams.class, SearchView.class);
+
+    /**
+     * Searches for the documents whose vectors are nearest to a document's (ADR 0040), as the documents
+     * screen asks, with the k, exactness and filter set before. Fails with {@code NOT_SUPPORTED} if the
+     * index's runtime can't, {@code FIELD_NOT_FOUND} for a field without vectors, and {@code
+     * INVALID_PARAMS} for a document out of range.
+     */
+    public static final RpcMethod<SearchNearestParams, SearchView> SEARCH_NEAREST =
+            new RpcMethod<>("searchNearest", SearchNearestParams.class, SearchView.class);
+
+    /**
+     * Keeps where the search screen is under a mark that the frontend chooses (ADR 0054, ADR 0141); the
+     * last 64 are kept, until the index is reopened.
+     */
+    public static final RpcMethod<SearchMarkParams, SearchView> MARK_SEARCH =
+            new RpcMethod<>("markSearch", SearchMarkParams.class, SearchView.class);
+
+    /**
+     * Shows the search screen as {@code markSearch} kept it, and stops the jobs of a newer search; an
+     * unknown mark changes nothing.
+     */
+    public static final RpcMethod<SearchMarkParams, SearchView> RESTORE_SEARCH =
+            new RpcMethod<>("restoreSearch", SearchMarkParams.class, SearchView.class);
+
+    /**
      * Closes a screen session of any screen, and stops its jobs (ADR 0140). Answers whether there was
      * one: a session that ended already is no error.
      */
@@ -485,6 +699,33 @@ public final class AppMethods {
             VIEW_DOCUMENTS_MATCHES,
             MARK_DOCUMENTS,
             RESTORE_DOCUMENTS,
+            START_SEARCH_SCREEN,
+            GET_SEARCH_SCREEN,
+            SUBMIT_SEARCH,
+            SET_SEARCH_MODE,
+            SET_SEARCH_FIELD,
+            SET_SEARCH_OPTIONS,
+            SET_SEARCH_PARSER,
+            SET_SEARCH_SCORING,
+            REVERSE_SEARCH_SORT,
+            SET_SEARCH_LIKE,
+            SET_SEARCH_HIT_FIELDS,
+            SET_SEARCH_ANALYZER,
+            SET_SEARCH_STORED_FIELDS,
+            SELECT_SEARCH_ROW,
+            OPEN_SEARCH_ROW,
+            STEP_SEARCH_HIT,
+            EXPLAIN_SEARCH_HIT,
+            VIEW_SEARCH_HIT,
+            CHECK_SEARCH_RECALL,
+            FILTER_SEARCH_DOCUMENTS,
+            CANCEL_SEARCH,
+            SEARCH_TERM,
+            SEARCH_LIKE,
+            SEARCH_DOC_VALUES,
+            SEARCH_NEAREST,
+            MARK_SEARCH,
+            RESTORE_SEARCH,
             CLOSE_SESSION);
 
     private AppMethods() {}

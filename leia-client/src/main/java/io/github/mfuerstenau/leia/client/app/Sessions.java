@@ -2,6 +2,7 @@ package io.github.mfuerstenau.leia.client.app;
 
 import io.github.mfuerstenau.leia.client.documents.DocumentsSession;
 import io.github.mfuerstenau.leia.client.overview.OverviewSession;
+import io.github.mfuerstenau.leia.client.search.SearchSession;
 import io.github.mfuerstenau.leia.client.session.ScreenSession;
 import io.github.mfuerstenau.leia.client.terms.TermsSession;
 import io.github.mfuerstenau.leia.protocol.Backend;
@@ -13,6 +14,8 @@ import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsView;
 import io.github.mfuerstenau.leia.protocol.app.documents.StartDocumentsParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
 import io.github.mfuerstenau.leia.protocol.app.overview.StartOverviewParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchView;
+import io.github.mfuerstenau.leia.protocol.app.search.StartSearchScreenParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.StartTermsParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsView;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
@@ -136,6 +139,24 @@ final class Sessions {
         return session.start(docId);
     }
 
+    /**
+     * Starts the search screen of the open index, and answers its first view.
+     *
+     * @throws RpcException {@code NO_INDEX_OPEN}, {@code NO_READER}, {@code INVALID_PARAMS} for a
+     *     window out of range, or as {@code getIndexStats} fails
+     */
+    SearchView startSearch(StartSearchScreenParams params) throws RpcException {
+        int window = params.window().orElse(StartSearchScreenParams.DEFAULT_WINDOW);
+        SearchSession.checkWindow(window);
+        OpenedIndex.State state = readerState();
+        OpenedIndex.Stamp stamp = opened.stamp();
+        GetIndexStatsResult stats = IndexStats.of(server);
+        long id = nextId++;
+        SearchSession session = new SearchSession(id, server, thread, thread, forward, stats, state.features(), window);
+        sessions.put(id, new Entry(session, stamp));
+        return session.start();
+    }
+
     /** @throws RpcException {@code NO_INDEX_OPEN} or {@code NO_READER} unless an index with a reader is open */
     private OpenedIndex.State readerState() throws RpcException {
         OpenedIndex.State state =
@@ -171,6 +192,15 @@ final class Sessions {
      */
     DocumentsSession documents(long id) throws RpcException {
         return session(id, DocumentsSession.class, "documents");
+    }
+
+    /**
+     * The search screen's session {@code id}, as the index is now.
+     *
+     * @throws RpcException {@code SESSION_NOT_FOUND} if there is none, it ended, or it is another screen's
+     */
+    SearchSession search(long id) throws RpcException {
+        return session(id, SearchSession.class, "search");
     }
 
     private <S extends ScreenSession> S session(long id, Class<S> type, String screen) throws RpcException {

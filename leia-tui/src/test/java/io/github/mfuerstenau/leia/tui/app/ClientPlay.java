@@ -2,6 +2,7 @@ package io.github.mfuerstenau.leia.tui.app;
 
 import io.github.mfuerstenau.leia.client.documents.DocumentsSession;
 import io.github.mfuerstenau.leia.client.overview.OverviewSession;
+import io.github.mfuerstenau.leia.client.search.SearchSession;
 import io.github.mfuerstenau.leia.client.session.ManualScheduler;
 import io.github.mfuerstenau.leia.client.session.ScriptedBackend;
 import io.github.mfuerstenau.leia.client.terms.TermsSession;
@@ -11,6 +12,7 @@ import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.RpcNotification;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsView;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchView;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionChanged;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsView;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
@@ -35,6 +37,7 @@ import io.github.mfuerstenau.leia.protocol.terms.GetTermsParams;
 import io.github.mfuerstenau.leia.protocol.terms.GetTermsResult;
 import io.github.mfuerstenau.leia.protocol.terms.Posting;
 import io.github.mfuerstenau.leia.protocol.terms.TermEntry;
+import io.github.mfuerstenau.leia.tui.search.Search;
 import io.github.mfuerstenau.leia.tui.terms.Terms;
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -50,7 +53,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The client's part for the app's tests (ADR 0140): a real {@link OverviewSession}, {@link
- * TermsSession} and {@link DocumentsSession} over a scripted server, on the test's thread, which perform the app's actions of
+ * TermsSession}, {@link DocumentsSession} and {@link SearchSession} over a scripted server, on the test's thread, which perform the app's actions of
  * their screens as {@code Session} does, the queued ones first, and answer the app; the test plays the
  * server's jobs. The server answers {@code getTerms} with the terms {@link #terms} gave the field, from
  * the one asked for on, {@code getPostings} with {@link #postings}, {@code getPositions} with none,
@@ -67,6 +70,7 @@ final class ClientPlay {
     private @Nullable OverviewSession session;
     private @Nullable TermsSession termsSession;
     private @Nullable DocumentsSession documentsSession;
+    private @Nullable SearchSession searchSession;
     private long nextSession = 1;
     private long nextJob = 1;
 
@@ -202,6 +206,9 @@ final class ClientPlay {
         if (documentsSession != null) {
             documentsSession.ended();
         }
+        if (searchSession != null) {
+            searchSession.ended();
+        }
         NotificationSink sink = new NotificationSink() {
             @Override
             public <P> void notify(RpcNotification<P> notification, P params) {
@@ -217,9 +224,13 @@ final class ClientPlay {
         OverviewView view = started.view();
         TermsView terms = termsSession.start();
         DocumentsView documents = documentsSession.start(null);
+        searchSession = new SearchSession(
+                nextSession++, server, Runnable::run, scheduler, sink, stats, features, Search.WINDOW);
+        SearchView search = searchSession.start();
         Optional<Action> next = app.opened(view, features, luceneRuntime, null);
         app.termsStarted(terms);
-        Optional<Action> shown = app.documentsStarted(documents);
+        Optional<Action> searched = app.searchStarted(search);
+        Optional<Action> shown = app.documentsStarted(documents).or(() -> searched);
         return perform(shown.isPresent() ? shown : next);
     }
 
@@ -228,6 +239,9 @@ final class ClientPlay {
         session().reopened(stats);
         termsSession().reopened(stats);
         documentsSession().reopened(stats, features);
+        if (searchSession != null) {
+            searchSession.reopened(stats, features);
+        }
         changes.removeIf(change -> change.session() == session().id());
         return perform(app.reopened(session().view(), features));
     }
@@ -281,6 +295,10 @@ final class ClientPlay {
         Optional<Optional<Action>> documents = answerDocuments(action);
         if (documents.isPresent()) {
             return documents;
+        }
+        Optional<Optional<Action>> search = answerSearch(action);
+        if (search.isPresent()) {
+            return search;
         }
         if (!(action instanceof Action.FetchOverview
                 || action instanceof Action.SelectOverviewField
@@ -390,6 +408,66 @@ final class ClientPlay {
         } catch (RpcException e) {
             return Optional.of(app.documentsFailed(e.getMessage()));
         }
+    }
+
+    /** The app's answer of an action of the search screen's session; empty if it isn't one. */
+    private Optional<Optional<Action>> answerSearch(Action action) {
+        SearchSession search = searchSession;
+        if (search == null) {
+            return Optional.empty();
+        }
+        try {
+            return switch (action) {
+                case Action.FetchSearch _ -> Optional.of(app.searchFetched(search.view()));
+                case Action.SearchOp op -> Optional.of(app.searchAnswered(searchOp(search, op.op())));
+                default -> Optional.empty();
+            };
+        } catch (RpcException e) {
+            return Optional.of(app.searchFailed(e.getMessage()));
+        }
+    }
+
+    /** What {@code op} answers, as {@code Session} asks the search screen's session for it. */
+    // The dispatch over the sealed Op (ADR 0088)
+    @SuppressWarnings("java:S1479")
+    static SearchView searchOp(SearchSession search, Search.Op op) throws RpcException {
+        return switch (op) {
+            case Search.Op.Submit submit -> search.submit(submit.line(), submit.knnFilter(), submit.k());
+            case Search.Op.SetMode mode -> search.setMode(mode.mode());
+            case Search.Op.SetField field -> search.setField(field.field());
+            case Search.Op.SetOptions o ->
+                search.setOptions(
+                        o.operator(),
+                        o.exactCount(),
+                        o.highlights(),
+                        o.caseInsensitive(),
+                        o.includeDeleted(),
+                        o.knnExact(),
+                        o.number(),
+                        o.hex());
+            case Search.Op.SetParser parser -> search.setParser(parser.parser());
+            case Search.Op.SetScoring scoring -> search.setScoring(scoring.scoring());
+            case Search.Op.ReverseSort _ -> search.reverseSort();
+            case Search.Op.SetLike like -> search.setLike(like.like());
+            case Search.Op.SetHitFields fields -> search.setHitFields(fields.shown());
+            case Search.Op.SetAnalyzer analyzer -> search.setAnalyzer(analyzer.analyzer(), analyzer.text());
+            case Search.Op.SetStoredFields stored -> search.setStoredFields(stored.stored());
+            case Search.Op.SelectRow row -> search.selectRow(row.list(), row.row());
+            case Search.Op.Open _ -> search.open();
+            case Search.Op.Step step -> search.step(step.forward());
+            case Search.Op.Explain _ -> search.explain();
+            case Search.Op.View _ -> search.viewHit();
+            case Search.Op.CheckRecall _ -> search.checkRecall();
+            case Search.Op.Filter filter -> search.filter(filter.withDeleted());
+            case Search.Op.Cancel _ -> search.cancel();
+            case Search.Op.Term term -> search.searchTerm(term.field(), term.term());
+            case Search.Op.Like like -> search.searchLike(like.docId());
+            case Search.Op.DocValues values ->
+                search.searchDocValues(values.field(), values.number(), values.hex(), values.values());
+            case Search.Op.Nearest nearest -> search.searchNearest(nearest.field(), nearest.docId());
+            case Search.Op.Mark mark -> search.mark(mark.mark());
+            case Search.Op.Restore restore -> search.restore(restore.mark());
+        };
     }
 
     /** Hands the notifications so far to the app, and performs what it asks for. */

@@ -45,6 +45,26 @@ import io.github.mfuerstenau.leia.protocol.app.overview.OverviewSortParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewTopNParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
 import io.github.mfuerstenau.leia.protocol.app.overview.StartOverviewParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchAnalyzerParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchDocParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchDocValuesParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchFieldParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchFilterParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchHitFieldsParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchLikeParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchMarkParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchModeParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchNearestParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchOptionsParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchParserParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchRowParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchScoringParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchStepParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchStoredFieldsParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchSubmitParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchTermParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchView;
+import io.github.mfuerstenau.leia.protocol.app.search.StartSearchScreenParams;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionChanged;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.StartTermsParams;
@@ -76,10 +96,10 @@ import io.github.mfuerstenau.leia.protocol.jars.GetRuntimesResult;
 import io.github.mfuerstenau.leia.protocol.jars.LoadRuntimesParams;
 import io.github.mfuerstenau.leia.protocol.job.JobParams;
 import io.github.mfuerstenau.leia.protocol.job.JobStarted;
-import io.github.mfuerstenau.leia.protocol.search.GetStoredScanParams;
 import io.github.mfuerstenau.leia.protocol.version.VersionParams;
 import io.github.mfuerstenau.leia.protocol.version.VersionResult;
 import io.github.mfuerstenau.leia.tui.Osc52;
+import io.github.mfuerstenau.leia.tui.search.Search;
 import io.github.mfuerstenau.leia.tui.terms.Terms;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -234,7 +254,6 @@ public final class Session {
         for (Poll poll : ui.polls()) {
             polls.add(
                     switch (poll) {
-                        case Poll.StoredScan scan -> new Poll.StoredScan(scan.scanId(), scan.jobId(), 0);
                         case Poll.Check check -> new Poll.Check(check.checkId(), check.jobId(), 0);
                         default -> poll;
                     });
@@ -544,47 +563,16 @@ public final class Session {
                         message -> changing(
                                 app -> app.storedValueFailed(load.docId(), load.field(), load.index(), message)));
             case Action.Copy copy -> copy(copy.text(), runner);
-            case Action.StartSearch start -> {
-                cancelJobs(start.cancel(), runner);
-                startJob(
-                        backend.call(Methods.START_SEARCH, start.params()),
-                        runner,
-                        app -> jobId -> app.searchStarted(start.searchId(), jobId),
-                        app -> message -> app.searchFailed(start.searchId(), message));
-            }
-            case Action.StartExplain start -> {
-                cancelJobs(start.cancel(), runner);
-                startJob(
-                        backend.call(Methods.START_EXPLAIN, start.params()),
-                        runner,
-                        app -> jobId -> app.explainStarted(start.explainId(), jobId),
-                        app -> message -> app.explainFailed(start.explainId(), message));
-            }
-            case Action.StartHighlight start -> {
-                cancelJobs(start.cancel(), runner);
-                startJob(
-                        backend.call(Methods.START_HIGHLIGHT, start.params()),
-                        runner,
-                        app -> jobId -> app.highlightStarted(start.highlightId(), jobId),
-                        app -> message -> app.highlightFailed(start.highlightId(), message));
-            }
-            case Action.StartStoredScan start -> {
-                cancelJobs(start.cancel(), runner);
-                startJob(
-                        backend.call(Methods.START_STORED_SCAN, start.params()),
-                        runner,
-                        app -> jobId -> app.storedScanStarted(start.scanId(), jobId),
-                        app -> message -> app.storedScanFailed(start.scanId(), message));
-            }
-            case Action.StartKnnRecall start -> {
-                cancelJobs(start.cancel(), runner);
-                startJob(
-                        backend.call(Methods.START_KNN_RECALL, start.params()),
-                        runner,
-                        app -> jobId -> app.knnRecallStarted(start.recallId(), jobId),
-                        app -> message -> app.knnRecallFailed(start.recallId(), message));
-            }
-            case Action.CancelSearch cancel -> cancelJobs(cancel.jobs(), runner);
+            case Action.FetchSearch fetch ->
+                backend.call(AppMethods.GET_SEARCH_SCREEN, new SessionParams(fetch.session()))
+                        .whenComplete((view, error) -> {
+                            if (error == null) {
+                                reply(runner, app -> app.searchFetched(view));
+                            } else if (rpcException(error, runner) != null) {
+                                reply(runner, changing(App::searchFetchFailed));
+                            }
+                        });
+            case Action.SearchOp op -> searchCall(searchOp(op.session(), op.op()), runner);
             case Action.LoadCheckTargets _ ->
                 complete(
                         backend.call(Methods.GET_CHECK_TARGETS, new GetCheckTargetsParams()),
@@ -900,13 +888,6 @@ public final class Session {
                 continue;
             }
             switch (poll) {
-                case Poll.Search searching ->
-                    fetch(
-                            poll,
-                            backend.call(Methods.GET_SEARCH, new JobParams(searching.jobId())),
-                            runner,
-                            result -> app -> app.searchProgress(searching.searchId(), result),
-                            message -> changing(app -> app.searchFailed(searching.searchId(), message)));
                 case Poll.AutoStopWords finding ->
                     fetch(
                             poll,
@@ -914,36 +895,6 @@ public final class Session {
                             runner,
                             result -> changing(app -> app.autoStopWordsProgress(finding.id(), result)),
                             message -> changing(app -> app.autoStopWordsFailed(finding.id(), message)));
-                case Poll.Explain explaining ->
-                    fetch(
-                            poll,
-                            backend.call(Methods.GET_EXPLAIN, new JobParams(explaining.jobId())),
-                            runner,
-                            result -> changing(app -> app.explainProgress(explaining.explainId(), result)),
-                            message -> changing(app -> app.explainFailed(explaining.explainId(), message)));
-                case Poll.Highlight highlighting ->
-                    fetch(
-                            poll,
-                            backend.call(Methods.GET_HIGHLIGHT, new JobParams(highlighting.jobId())),
-                            runner,
-                            result -> app -> app.highlightProgress(highlighting.highlightId(), result),
-                            message -> changing(app -> app.highlightFailed(highlighting.highlightId(), message)));
-                case Poll.KnnRecall checking ->
-                    fetch(
-                            poll,
-                            backend.call(Methods.GET_KNN_RECALL, new JobParams(checking.jobId())),
-                            runner,
-                            result -> changing(app -> app.knnRecallProgress(checking.recallId(), result)),
-                            message -> changing(app -> app.knnRecallFailed(checking.recallId(), message)));
-                case Poll.StoredScan scanning ->
-                    fetch(
-                            poll,
-                            backend.call(
-                                    Methods.GET_STORED_SCAN,
-                                    new GetStoredScanParams(scanning.jobId(), scanning.fromHit())),
-                            runner,
-                            result -> changing(app -> app.storedScanProgress(scanning.scanId(), result)),
-                            message -> changing(app -> app.storedScanFailed(scanning.scanId(), message)));
                 case Poll.Check checking ->
                     fetch(
                             poll,
@@ -1031,6 +982,96 @@ public final class Session {
                 reply(runner, app -> app.documentsFailed(message));
             }
         });
+    }
+
+    /**
+     * The answer of an operation of the search screen's session (ADR 0143): its view, or why it
+     * failed; nothing to say for a session that ended meanwhile.
+     */
+    private void searchCall(CompletionStage<SearchView> call, TuiRunner runner) {
+        call.whenComplete((view, error) -> {
+            if (error == null) {
+                reply(runner, app -> app.searchAnswered(view));
+                return;
+            }
+            RpcException rpc = rpcException(error, runner);
+            if (rpc != null) {
+                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : Errors.describe(rpc);
+                reply(runner, app -> app.searchFailed(message));
+            }
+        });
+    }
+
+    /** The call of the search screen's session that {@code op} asks for (ADR 0143). */
+    // The dispatch over the sealed Op (ADR 0088)
+    @SuppressWarnings("java:S1479")
+    private CompletionStage<SearchView> searchOp(long session, Search.Op op) {
+        return switch (op) {
+            case Search.Op.Submit submit ->
+                backend.call(
+                        AppMethods.SUBMIT_SEARCH,
+                        new SearchSubmitParams(session, submit.line(), submit.knnFilter(), submit.k()));
+            case Search.Op.SetMode mode ->
+                backend.call(AppMethods.SET_SEARCH_MODE, new SearchModeParams(session, mode.mode()));
+            case Search.Op.SetField field ->
+                backend.call(AppMethods.SET_SEARCH_FIELD, new SearchFieldParams(session, field.field()));
+            case Search.Op.SetOptions o ->
+                backend.call(
+                        AppMethods.SET_SEARCH_OPTIONS,
+                        new SearchOptionsParams(
+                                session,
+                                o.operator(),
+                                o.exactCount(),
+                                o.highlights(),
+                                o.caseInsensitive(),
+                                o.includeDeleted(),
+                                o.knnExact(),
+                                o.number(),
+                                o.hex()));
+            case Search.Op.SetParser parser ->
+                backend.call(AppMethods.SET_SEARCH_PARSER, new SearchParserParams(session, parser.parser()));
+            case Search.Op.SetScoring scoring ->
+                backend.call(AppMethods.SET_SEARCH_SCORING, new SearchScoringParams(session, scoring.scoring()));
+            case Search.Op.ReverseSort _ -> backend.call(AppMethods.REVERSE_SEARCH_SORT, new SessionParams(session));
+            case Search.Op.SetLike like ->
+                backend.call(AppMethods.SET_SEARCH_LIKE, new SearchLikeParams(session, like.like()));
+            case Search.Op.SetHitFields fields ->
+                backend.call(AppMethods.SET_SEARCH_HIT_FIELDS, new SearchHitFieldsParams(session, fields.shown()));
+            case Search.Op.SetAnalyzer analyzer ->
+                backend.call(
+                        AppMethods.SET_SEARCH_ANALYZER,
+                        new SearchAnalyzerParams(session, analyzer.analyzer(), analyzer.text()));
+            case Search.Op.SetStoredFields stored ->
+                backend.call(
+                        AppMethods.SET_SEARCH_STORED_FIELDS, new SearchStoredFieldsParams(session, stored.stored()));
+            case Search.Op.SelectRow row ->
+                backend.call(AppMethods.SELECT_SEARCH_ROW, new SearchRowParams(session, row.list(), row.row()));
+            case Search.Op.Open _ -> backend.call(AppMethods.OPEN_SEARCH_ROW, new SessionParams(session));
+            case Search.Op.Step step ->
+                backend.call(AppMethods.STEP_SEARCH_HIT, new SearchStepParams(session, step.forward()));
+            case Search.Op.Explain _ -> backend.call(AppMethods.EXPLAIN_SEARCH_HIT, new SessionParams(session));
+            case Search.Op.View _ -> backend.call(AppMethods.VIEW_SEARCH_HIT, new SessionParams(session));
+            case Search.Op.CheckRecall _ -> backend.call(AppMethods.CHECK_SEARCH_RECALL, new SessionParams(session));
+            case Search.Op.Filter filter ->
+                backend.call(AppMethods.FILTER_SEARCH_DOCUMENTS, new SearchFilterParams(session, filter.withDeleted()));
+            case Search.Op.Cancel _ -> backend.call(AppMethods.CANCEL_SEARCH, new SessionParams(session));
+            case Search.Op.Term term ->
+                backend.call(AppMethods.SEARCH_TERM, new SearchTermParams(session, term.field(), term.term()));
+            case Search.Op.Like like ->
+                backend.call(AppMethods.SEARCH_LIKE, new SearchDocParams(session, like.docId()));
+            case Search.Op.DocValues values ->
+                backend.call(
+                        AppMethods.SEARCH_DOC_VALUES,
+                        new SearchDocValuesParams(
+                                session, values.field(), values.number(), values.hex(), values.values()));
+            case Search.Op.Nearest nearest ->
+                backend.call(
+                        AppMethods.SEARCH_NEAREST, new SearchNearestParams(session, nearest.field(), nearest.docId()));
+            case Search.Op.Mark mark ->
+                backend.call(AppMethods.MARK_SEARCH, new SearchMarkParams(session, mark.mark()));
+            case Search.Op.Restore restore ->
+                backend.call(AppMethods.RESTORE_SEARCH, new SearchMarkParams(session, restore.mark()));
+        };
     }
 
     /**
@@ -1125,8 +1166,8 @@ public final class Session {
     }
 
     /**
-     * Starts the documents screen's session, then shows the index opened, with the first views of the
-     * terms and documents screens' sessions that started.
+     * Starts the documents screen's session, then the search screen's, then shows the index opened,
+     * with the first views of the terms, documents and search screens' sessions that started.
      */
     private void startDocuments(
             OverviewView view, OpenIndexResult result, @Nullable TermsView terms, TuiRunner runner) {
@@ -1135,19 +1176,29 @@ public final class Session {
                     if (documentsError != null && rpcException(documentsError, runner) == null) {
                         return;
                     }
-                    reply(runner, app -> {
-                        Optional<Action> next = app.opened(
-                                view,
-                                result.features(),
-                                result.luceneRuntime(),
-                                result.server().orElse(null));
-                        if (terms != null) {
-                            app.termsStarted(terms);
-                        }
-                        return documents != null
-                                ? app.documentsStarted(documents).or(() -> next)
-                                : next;
-                    });
+                    backend.call(AppMethods.START_SEARCH_SCREEN, new StartSearchScreenParams(Search.WINDOW))
+                            .whenComplete((search, searchError) -> {
+                                if (searchError != null && rpcException(searchError, runner) == null) {
+                                    return;
+                                }
+                                reply(runner, app -> {
+                                    Optional<Action> next = app.opened(
+                                            view,
+                                            result.features(),
+                                            result.luceneRuntime(),
+                                            result.server().orElse(null));
+                                    if (terms != null) {
+                                        app.termsStarted(terms);
+                                    }
+                                    Optional<Action> searched =
+                                            search != null ? app.searchStarted(search) : Optional.empty();
+                                    return documents != null
+                                            ? app.documentsStarted(documents)
+                                                    .or(() -> searched)
+                                                    .or(() -> next)
+                                            : searched.or(() -> next);
+                                });
+                            });
                 });
     }
 

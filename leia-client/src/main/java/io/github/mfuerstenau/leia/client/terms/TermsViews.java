@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.client.terms;
 
+import io.github.mfuerstenau.leia.client.session.Slice;
 import io.github.mfuerstenau.leia.client.terms.TermsModel.FieldRow;
 import io.github.mfuerstenau.leia.client.terms.TermsModel.PostingList;
 import io.github.mfuerstenau.leia.client.terms.TermsModel.TermList;
@@ -38,21 +39,9 @@ public final class TermsViews {
 
     private TermsViews() {}
 
-    /** The rows of a list that a window carries: from {@code from} to before {@code to}. */
-    record Slice(int from, int to) {
-
-        <T> List<T> of(List<T> rows) {
-            return List.copyOf(rows.subList(from, to));
-        }
-    }
-
     /** The window of {@code size} rows around row {@code selected}, {@code window} rows on either side. */
     static Slice slice(int selected, int size, int window) {
-        if (size == 0) {
-            return new Slice(0, 0);
-        }
-        int at = Math.clamp(selected, 0, size - 1);
-        return new Slice(Math.max(0, at - window), Math.min(size, at + window + 1));
+        return Slice.around(selected, size, window);
     }
 
     /**
