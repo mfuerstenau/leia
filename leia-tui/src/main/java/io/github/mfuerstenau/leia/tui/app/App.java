@@ -40,7 +40,8 @@ import io.github.mfuerstenau.leia.client.platform.RuntimesDirs;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeInstall;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimesModel;
 import io.github.mfuerstenau.leia.client.search.SearchModel;
-import io.github.mfuerstenau.leia.client.terms.TermsModel;
+import io.github.mfuerstenau.leia.client.terms.TermHit;
+import io.github.mfuerstenau.leia.client.terms.TermsViews;
 import io.github.mfuerstenau.leia.client.values.IndexFormat;
 import io.github.mfuerstenau.leia.client.values.Optionals;
 import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeResult;
@@ -50,6 +51,10 @@ import io.github.mfuerstenau.leia.protocol.app.overview.OverviewStoredFields;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
 import io.github.mfuerstenau.leia.protocol.app.overview.StoredFieldsScanState;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionChanged;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsDocument;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsDocumentKind;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowKind;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsView;
 import io.github.mfuerstenau.leia.protocol.check.GetCheckIndexResult;
 import io.github.mfuerstenau.leia.protocol.check.GetCheckTargetsResult;
 import io.github.mfuerstenau.leia.protocol.commits.GetCommitResult;
@@ -83,20 +88,13 @@ import io.github.mfuerstenau.leia.protocol.jars.AddJarsResult;
 import io.github.mfuerstenau.leia.protocol.jars.GetRuntimesResult;
 import io.github.mfuerstenau.leia.protocol.jars.LoadRuntimesResult;
 import io.github.mfuerstenau.leia.protocol.jars.RuntimeFolder;
-import io.github.mfuerstenau.leia.protocol.knn.GetKnnGraphNodeResult;
-import io.github.mfuerstenau.leia.protocol.knn.GetKnnGraphNodesResult;
-import io.github.mfuerstenau.leia.protocol.knn.GetKnnGraphResult;
 import io.github.mfuerstenau.leia.protocol.knn.GetKnnRecallResult;
-import io.github.mfuerstenau.leia.protocol.points.GetPointCellResult;
-import io.github.mfuerstenau.leia.protocol.points.GetPointTreeResult;
 import io.github.mfuerstenau.leia.protocol.search.GetExplainResult;
 import io.github.mfuerstenau.leia.protocol.search.GetHighlightResult;
 import io.github.mfuerstenau.leia.protocol.search.GetSearchResult;
 import io.github.mfuerstenau.leia.protocol.search.GetStoredScanResult;
 import io.github.mfuerstenau.leia.protocol.terms.ExportTermsResult;
 import io.github.mfuerstenau.leia.protocol.terms.GetExportTermsResult;
-import io.github.mfuerstenau.leia.protocol.terms.GetPostingsResult;
-import io.github.mfuerstenau.leia.protocol.terms.GetTermsResult;
 import io.github.mfuerstenau.leia.protocol.version.VersionResult;
 import io.github.mfuerstenau.leia.tui.about.AboutWindow;
 import io.github.mfuerstenau.leia.tui.about.RuntimeLines;
@@ -231,19 +229,32 @@ public final class App {
     /** How many top terms a scan asks for; kept when another index is opened. */
     private int topN = Overview.DEFAULT_TOP_TERMS;
 
+    /** The overview's operations, held keys and fetches (ADR 0140). */
+    private final ScreenCalls overviewCalls = new ScreenCalls();
+
+    /** The terms screen's operations, held keys and fetches (ADR 0140). */
+    private final ScreenCalls termsCalls = new ScreenCalls();
+
+    /** The text of the seek prompt to send once the terms screen's operation before is answered; null if none waits. */
+    private @Nullable String termsSeek;
+
     /**
-     * The overview's operations whose answer is still to come (ADR 0140): the overview's keys wait
-     * in {@link #heldOverviewKeys} meanwhile, so that each is taken against the view before it.
+     * Whether a step of the documents screen through a term's postings waits for the terms screen's
+     * session, which shows the document stepped to once its page is in.
      */
-    private int overviewCalls;
+    private boolean termsStepping;
 
-    private final Deque<KeyEvent> heldOverviewKeys = new ArrayDeque<>();
+    /** The posting the step started from: its place among the term's postings, or -1. */
+    private int termsStepFrom = -1;
 
-    /** The newest version of the overview's view that a notification announced. */
-    private long overviewWanted;
+    /** The filter of the documents screen last handed to the terms screen's session; null for none. */
+    private @Nullable Long termsFilter;
 
-    /** Whether a fetch of the overview's view is under way. */
-    private boolean overviewFetching;
+    /** The id of the next mark of the terms screen (ADR 0141). */
+    private long nextTermsMark = 1;
+
+    /** What goes to the backend before the action that a key or reply returns, such as a mark of the terms screen. */
+    private final List<Action> queued = new ArrayList<>();
 
     /** The screen shown; kept when another index is opened. */
     private Screen screen = Screen.OVERVIEW;
@@ -271,7 +282,7 @@ public final class App {
      */
     private record Back(
             Screen screen,
-            TermsModel.@Nullable Mark terms,
+            @Nullable Long terms,
             DocumentsModel.@Nullable Mark documents,
             SearchModel.@Nullable Mark search,
             Commits.@Nullable Mark commits) {
@@ -511,7 +522,8 @@ public final class App {
         commits = new Commits(indexNames(opened), true);
         check = new Check(stats.path(), opened.supports(Feature.CHECK_LEVELS), opened.supports(Feature.CHECK_THREADS));
         pointFormats = new PointFormats();
-        terms = new Terms(stats.fields()).withPointFormats(pointFormats).withFeatures(opened.features());
+        terms = new Terms(opened.features()).withPointFormats(pointFormats);
+        forgetTermsCalls();
         documents = newDocuments(stats, opened);
         analysis.indexChanged(indexedFields(stats), autoStopWordsReason(), false);
         search = newSearch(stats);
@@ -559,6 +571,7 @@ public final class App {
         overview = null;
         forgetOverviewCalls();
         terms = null;
+        forgetTermsCalls();
         documents = null;
         search = null;
         opened = new Opened(
@@ -648,9 +661,10 @@ public final class App {
                 : newSearch(stats);
         overview = overview.reopened(view);
         forgetOverviewCalls();
-        terms = terms != null
-                ? terms.reopened(stats.fields()).withFeatures(features)
-                : new Terms(stats.fields()).withPointFormats(pointFormats).withFeatures(opened.features());
+        // The terms screen's session took the new fields itself, and notifies its view (ADR 0140).
+        terms = terms != null ? terms.withFeatures(features) : new Terms(features).withPointFormats(pointFormats);
+        termsCalls.dropHeld();
+        termsStepping = false;
         commits = new Commits(indexNames(opened), true);
         documents = documents != null
                 ? documents
@@ -748,6 +762,7 @@ public final class App {
         commits = null;
         check = null;
         terms = null;
+        forgetTermsCalls();
         documents = null;
         search = null;
         forgetExport();
@@ -766,9 +781,6 @@ public final class App {
     private Optional<Action> initialRequest() {
         if (screen == Screen.COMMITS && commits != null) {
             return commits.initialRequest().flatMap(this::commitsAction);
-        }
-        if (screen == Screen.TERMS && terms != null) {
-            return terms.initialRequest().flatMap(this::termsAction);
         }
         if (screen == Screen.DOCUMENTS && documents != null) {
             return documentsAction(documents.initialRequest().orElse(null));
@@ -1089,70 +1101,226 @@ public final class App {
         }
     }
 
+    /** Whether the terms screen's keys wait: for an operation's answer, or for its session's tree or graphs. */
+    private boolean termsWaiting() {
+        return termsCalls.waiting() || terms == null || terms.waiting();
+    }
+
     /**
-     * Turns what the terms screen needs into an action; a document to show switches to the documents
-     * screen, and an export opens its prompt.
+     * What the terms screen does with a key that isn't one of the app's (ADR 0140). While an operation
+     * of its session waits for its answer, or the selected row's tree or graphs are fetched, the key
+     * waits too; the seek prompt takes its keys at once.
      */
-    private Optional<Action> termsAction(TermsModel.Request request) {
-        return switch (request) {
-            case TermsModel.Request.LoadTerms load ->
-                Optional.of(new Action.LoadTerms(load.field(), load.from(), load.more()));
-            case TermsModel.Request.LoadPostings load ->
-                Optional.of(
-                        new Action.LoadPostings(load.field(), load.term(), load.fromDoc(), load.more(), load.filter()));
-            case TermsModel.Request.Document document -> {
-                if (documents == null) {
+    private Optional<Action> termsKey(KeyEvent key) {
+        Terms shown = Objects.requireNonNull(terms);
+        if (!shown.prompting() && termsWaiting()) {
+            termsCalls.hold(key);
+            return Optional.empty();
+        }
+        return termsInput(shown.handleKey(key).orElse(null));
+    }
+
+    /** Turns what a key on the terms screen asks for into an operation of its session, or a jump. */
+    private Optional<Action> termsInput(Terms.@Nullable Input input) {
+        Terms shown = Objects.requireNonNull(terms);
+        long session = shown.session();
+        return switch (input) {
+            case null -> Optional.empty();
+            case Terms.Input.Consumed _ -> Optional.empty();
+            case Terms.Input.SelectRow select ->
+                termsCall(new Action.SelectTermsRow(session, select.column(), select.row()));
+            case Terms.Input.Focus focus -> termsCall(new Action.FocusTerms(session, focus.column()));
+            case Terms.Input.Open _ -> termsCall(new Action.OpenTermsRow(session));
+            case Terms.Input.WalkBack _ -> termsCall(new Action.WalkBackTerms(session));
+            case Terms.Input.Seek seek -> {
+                if (termsCalls.waiting()) {
+                    // Only the latest text goes once the operation before is answered.
+                    termsSeek = seek.text();
                     yield Optional.<Action>empty();
                 }
-                documents.showHit(document.hit());
-                jump(Screen.DOCUMENTS);
-                yield loadDocument(document.hit().docId());
+                yield termsCall(new Action.SeekTerms(session, seek.text()));
             }
-            case TermsModel.Request.LoadPointTree load ->
-                Optional.of(new Action.LoadPointTree(load.field(), load.serial()));
-            case TermsModel.Request.LoadPointCell load ->
-                Optional.of(new Action.LoadPointCell(load.field(), load.serial(), load.segment(), load.path()));
-            case TermsModel.Request.PointDocument document -> {
-                if (documents == null) {
-                    yield Optional.<Action>empty();
+            case Terms.Input.Filter filter ->
+                termsCall(new Action.FilterTerms(session, termsFilter, filter.onlyFiltered()));
+            case Terms.Input.Export export -> {
+                if (this.export != null) {
+                    notice = new Notice.ExportRunning();
+                } else {
+                    exportPrompt = ExportPrompt.terms(export.field(), home, cwd);
                 }
-                documents.showPoint(document.field());
-                jump(Screen.DOCUMENTS);
-                yield loadDocument(document.docId());
+                yield Optional.<Action>empty();
             }
-            case TermsModel.Request.LoadKnnGraph load ->
-                Optional.of(new Action.LoadKnnGraph(load.field(), load.serial()));
-            case TermsModel.Request.LoadKnnNodes load ->
-                Optional.of(new Action.LoadKnnNodes(
-                        load.field(), load.serial(), load.segment(), load.level(), load.offset()));
-            case TermsModel.Request.LoadKnnNode load ->
-                Optional.of(new Action.LoadKnnNode(
-                        load.field(), load.serial(), load.segment(), load.ord(), load.docId(), load.walk()));
-            case TermsModel.Request.VectorDocument document -> {
-                if (documents == null) {
-                    yield Optional.<Action>empty();
-                }
-                documents.showPoint(document.field());
-                jump(Screen.DOCUMENTS);
-                yield loadDocument(document.docId());
-            }
-            case TermsModel.Request.Search searched -> {
+            case Terms.Input.Document document -> showTermsDocument(document.document(), document.hit());
+            case Terms.Input.Search searched -> {
                 if (search == null) {
                     yield Optional.<Action>empty();
                 }
                 jump(Screen.SEARCH);
                 yield search.termQuery(searched.field(), searched.term()).flatMap(this::searchAction);
             }
-            case TermsModel.Request.Export asked -> {
-                if (export != null) {
-                    notice = new Notice.ExportRunning();
-                } else {
-                    exportPrompt = ExportPrompt.terms(asked.field(), home, cwd);
-                }
-                yield Optional.<Action>empty();
-            }
-            case TermsModel.Request.Unsupported unsupported -> notSupported(unsupported.what());
+            case Terms.Input.Unsupported unsupported -> notSupported(unsupported.what());
         };
+    }
+
+    /** Shows {@code document} on the documents screen, with {@code hit}, the posting that points at it, if one does. */
+    private Optional<Action> showTermsDocument(TermsDocument document, @Nullable TermHit hit) {
+        if (documents == null) {
+            return Optional.empty();
+        }
+        if (document.kind() == TermsDocumentKind.POSTING && hit != null) {
+            documents.showHit(hit);
+        } else {
+            documents.showPoint(document.field());
+        }
+        jump(Screen.DOCUMENTS);
+        return loadDocument(document.docId());
+    }
+
+    /** {@code action}, an operation of the terms screen's session: its keys wait for its answer. */
+    private Optional<Action> termsCall(Action action) {
+        return Optional.of(termsCalls.call(action));
+    }
+
+    /** Queues {@code action}, an operation of the terms screen's session, to go before what the app returns. */
+    private void queueTermsCall(Action action) {
+        queued.add(termsCalls.call(action));
+    }
+
+    /** What goes to the backend before the action returned last, in order; taken once. */
+    public List<Action> takeQueued() {
+        List<Action> taken = List.copyOf(queued);
+        queued.clear();
+        return taken;
+    }
+
+    /** The terms screen's session started (ADR 0140): its first view. */
+    public void termsStarted(TermsView view) {
+        if (terms != null) {
+            terms.show(view);
+        }
+    }
+
+    /**
+     * An operation of the terms screen's session answered its view (ADR 0140): shows it, finishes a
+     * step of the documents screen, and takes the keys that waited for it, up to the next operation,
+     * which it returns.
+     */
+    public Optional<Action> termsAnswered(TermsView view) {
+        termsCalls.answered();
+        return termsShown(view).or(this::fetchTerms);
+    }
+
+    /**
+     * An operation of the terms screen's session failed: the keys that waited for it are dropped,
+     * and the error, if any, is a notice; none for a session that ended meanwhile.
+     */
+    public Optional<Action> termsFailed(@Nullable String error) {
+        termsCalls.failed();
+        termsSeek = null;
+        termsStepping = false;
+        if (error != null) {
+            notice = new Notice.Failed(error);
+        }
+        return Optional.empty();
+    }
+
+    /** The fetch of the terms screen's view answered: shows it, and fetches again if a newer one was announced meanwhile. */
+    public Optional<Action> termsFetched(TermsView view) {
+        termsCalls.fetched();
+        return termsShown(view).or(this::fetchTerms);
+    }
+
+    /** The fetch of the terms screen's view failed, such as for a session that ended meanwhile. */
+    public void termsFetchFailed() {
+        termsCalls.fetched();
+    }
+
+    /** Shows {@code view}; then the document a step waited for, the seek that waited, or the keys that did. */
+    private Optional<Action> termsShown(TermsView view) {
+        if (terms == null) {
+            return Optional.empty();
+        }
+        terms.show(view);
+        TermsView shown = Objects.requireNonNull(terms.view());
+        if (termsStepping && !shown.stepping()) {
+            termsStepping = false;
+            Optional<TermHit> hit = TermsViews.hit(shown);
+            if (hit.isPresent() && hit.get().index() != termsStepFrom && documents != null) {
+                documents.showHit(hit.get());
+                return loadDocument(hit.get().docId());
+            }
+        }
+        if (termsCalls.waiting()) {
+            return Optional.empty();
+        }
+        String seek = termsSeek;
+        if (seek != null) {
+            termsSeek = null;
+            return termsCall(new Action.SeekTerms(terms.session(), seek));
+        }
+        return replayTermsKeys();
+    }
+
+    /** The fetch of the terms screen's newest view, unless it is shown or fetched. */
+    private Optional<Action> fetchTerms() {
+        if (terms == null
+                || terms.view() == null
+                || !termsCalls.fetchDue(Objects.requireNonNull(terms.view()).version())) {
+            return Optional.empty();
+        }
+        termsCalls.fetching();
+        return Optional.of(new Action.FetchTerms(terms.session()));
+    }
+
+    /** Takes the keys that waited, until one asks for something, while the terms screen is shown. */
+    private Optional<Action> replayTermsKeys() {
+        while (!termsWaiting() && termsCalls.holding()) {
+            KeyEvent key = Objects.requireNonNull(termsCalls.nextHeld());
+            if (screen != Screen.TERMS || terms == null) {
+                termsCalls.dropHeld();
+                return Optional.empty();
+            }
+            Optional<Action> next = termsInput(terms.handleKey(key).orElse(null));
+            if (next.isPresent()) {
+                if (!termsCalls.waiting()) {
+                    // Another screen's action: the terms screen's keys after it are gone.
+                    termsCalls.dropHeld();
+                }
+                return next;
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** Forgets the operations, held keys and fetches of the terms screen before, as its session went. */
+    private void forgetTermsCalls() {
+        termsCalls.forget();
+        termsSeek = null;
+        termsStepping = false;
+        termsFilter = null;
+    }
+
+    /** Steps through the postings of the shown term, as the documents screen's {@code [} and {@code ]} do. */
+    private Optional<Action> stepTerms(boolean forward) {
+        if (terms == null || terms.view() == null) {
+            return Optional.empty();
+        }
+        termsStepping = true;
+        termsStepFrom = TermsViews.hit(Objects.requireNonNull(terms.view()))
+                .map(TermHit::index)
+                .orElse(-1);
+        return termsCall(new Action.StepTermsPosting(terms.session(), forward));
+    }
+
+    /** Shows {@code field}'s row of {@code kind} on the terms screen, as another screen asks (ADR 0052). */
+    private Optional<Action> showTerms(String field, TermsRowKind kind, @Nullable BytesValue term) {
+        if (terms == null || terms.view() == null) {
+            return Optional.empty();
+        }
+        jump(Screen.TERMS);
+        terms.closePrompt();
+        termsCalls.dropHeld();
+        return termsCall(new Action.ShowTermsField(terms.session(), field, kind, term));
     }
 
     /**
@@ -1345,11 +1513,21 @@ public final class App {
                 .orElse(null));
     }
 
-    /** Hands the filter of the documents screen, once it is built, to the terms screen, which marks its postings with it (ADR 0032). */
+    /**
+     * Hands the filter of the documents screen, once it is built, to the terms screen's session, which
+     * marks its postings with it (ADR 0032); the operation goes before what the app returns.
+     */
     private void syncTermsFilter() {
-        if (terms != null) {
-            terms.setFilter(documents != null ? Optionals.orNull(documents.filterId()) : null);
+        if (terms == null || terms.view() == null) {
+            return;
         }
+        Long filter = documents != null ? Optionals.orNull(documents.filterId()) : null;
+        if (Objects.equals(filter, termsFilter)) {
+            return;
+        }
+        termsFilter = filter;
+        boolean only = filter != null && Objects.requireNonNull(terms.view()).onlyFiltered();
+        queueTermsCall(new Action.FilterTerms(terms.session(), filter, only));
     }
 
     /** Turns what the documents screen needs into an action; a search or an analysis switches to that screen. */
@@ -1399,8 +1577,7 @@ public final class App {
                 yield Optional.empty();
             }
             case DocumentsModel.Request.Step step
-            when step.walk() == DocumentsModel.Walk.TERM_DOCS ->
-                terms == null ? Optional.empty() : terms.step(step.forward()).flatMap(this::termsAction);
+            when step.walk() == DocumentsModel.Walk.TERM_DOCS -> stepTerms(step.forward());
             case DocumentsModel.Request.Analyze analyze -> {
                 jump(Screen.ANALYSIS);
                 yield analysisAction(
@@ -1438,19 +1615,16 @@ public final class App {
                 jump(Screen.COMMITS);
                 yield commits.showSegment(show.index(), show.segment()).flatMap(this::commitsAction);
             }
-            case DocumentsModel.Request.BrowseTerms browse -> {
-                if (terms == null) {
-                    yield Optional.<Action>empty();
-                }
-                jump(Screen.TERMS);
-                yield terms.show(browse.field(), browse.term(), browse.points()).flatMap(this::termsAction);
-            }
+            case DocumentsModel.Request.BrowseTerms browse ->
+                showTerms(browse.field(), browse.points() ? TermsRowKind.POINTS : TermsRowKind.TERMS, browse.term());
             case DocumentsModel.Request.BrowseGraph browse -> {
-                if (terms == null) {
+                if (terms == null || terms.view() == null) {
                     yield Optional.<Action>empty();
                 }
                 jump(Screen.TERMS);
-                yield terms.showNode(browse.field(), browse.docId()).flatMap(this::termsAction);
+                terms.closePrompt();
+                termsCalls.dropHeld();
+                yield termsCall(new Action.ShowTermsNode(terms.session(), browse.field(), browse.docId()));
             }
             case DocumentsModel.Request.GoTo _ -> {
                 goMenu = new GoMenu(documents.jumps());
@@ -1791,133 +1965,6 @@ public final class App {
         }
     }
 
-    private static TermsModel.Request.LoadTerms request(Action.LoadTerms load) {
-        return new TermsModel.Request.LoadTerms(load.field(), load.from(), load.more());
-    }
-
-    private static TermsModel.Request.LoadPostings request(Action.LoadPostings load) {
-        return new TermsModel.Request.LoadPostings(
-                load.field(), load.term(), load.fromDoc(), load.more(), load.filter());
-    }
-
-    /** Shows a page of terms. Returns what the terms screen needs next. */
-    public Optional<Action> termsLoaded(Action.LoadTerms load, GetTermsResult result) {
-        return terms == null
-                ? Optional.empty()
-                : terms.termsLoaded(request(load), result).flatMap(this::termsAction);
-    }
-
-    public Optional<Action> termsFailed(Action.LoadTerms load, String error) {
-        return terms == null
-                ? Optional.empty()
-                : terms.termsFailed(request(load), error).flatMap(this::termsAction);
-    }
-
-    /** Shows a page of postings. Returns what the terms screen needs next. */
-    public Optional<Action> postingsLoaded(Action.LoadPostings load, GetPostingsResult result) {
-        return terms == null
-                ? Optional.empty()
-                : terms.postingsLoaded(request(load), result).flatMap(this::termsAction);
-    }
-
-    /** Shows the BKD tree of a point field. Returns what the keys held for it ask for. */
-    public Optional<Action> pointTreeLoaded(Action.LoadPointTree load, GetPointTreeResult result) {
-        return terms == null
-                ? Optional.empty()
-                : terms.pointTreeLoaded(new TermsModel.Request.LoadPointTree(load.field(), load.serial()), result)
-                        .flatMap(this::termsAction);
-    }
-
-    public Optional<Action> pointTreeFailed(Action.LoadPointTree load, String error) {
-        return terms == null
-                ? Optional.empty()
-                : terms.pointTreeFailed(new TermsModel.Request.LoadPointTree(load.field(), load.serial()), error)
-                        .flatMap(this::termsAction);
-    }
-
-    /** Shows a cell of a BKD tree. */
-    public Optional<Action> pointCellLoaded(Action.LoadPointCell load, GetPointCellResult result) {
-        if (terms != null) {
-            terms.pointCellLoaded(request(load), result);
-        }
-        return Optional.empty();
-    }
-
-    public Optional<Action> pointCellFailed(Action.LoadPointCell load, String error) {
-        if (terms != null) {
-            terms.pointCellFailed(request(load), error);
-        }
-        return Optional.empty();
-    }
-
-    private static TermsModel.Request.LoadPointCell request(Action.LoadPointCell load) {
-        return new TermsModel.Request.LoadPointCell(load.field(), load.serial(), load.segment(), load.path());
-    }
-
-    /**
-     * Shows the HNSW graphs of a vector field (ADR 0085). Returns the node the terms screen waited for,
-     * or what the keys held for the graphs ask for.
-     */
-    public Optional<Action> knnGraphLoaded(Action.LoadKnnGraph load, GetKnnGraphResult result) {
-        return terms == null
-                ? Optional.empty()
-                : terms.knnGraphLoaded(new TermsModel.Request.LoadKnnGraph(load.field(), load.serial()), result)
-                        .flatMap(this::termsAction);
-    }
-
-    public Optional<Action> knnGraphFailed(Action.LoadKnnGraph load, String error) {
-        return terms == null
-                ? Optional.empty()
-                : terms.knnGraphFailed(new TermsModel.Request.LoadKnnGraph(load.field(), load.serial()), error)
-                        .flatMap(this::termsAction);
-    }
-
-    /** Shows a page of a level's nodes. */
-    public Optional<Action> knnNodesLoaded(Action.LoadKnnNodes load, GetKnnGraphNodesResult result) {
-        if (terms != null) {
-            terms.knnNodesLoaded(request(load), result);
-        }
-        return Optional.empty();
-    }
-
-    public Optional<Action> knnNodesFailed(Action.LoadKnnNodes load, String error) {
-        if (terms != null) {
-            terms.knnNodesFailed(request(load), error);
-        }
-        return Optional.empty();
-    }
-
-    /** Shows a node's neighbours. */
-    public Optional<Action> knnNodeLoaded(Action.LoadKnnNode load, GetKnnGraphNodeResult result) {
-        if (terms != null) {
-            terms.knnNodeLoaded(request(load), result);
-        }
-        return Optional.empty();
-    }
-
-    public Optional<Action> knnNodeFailed(Action.LoadKnnNode load, String error) {
-        if (terms != null) {
-            terms.knnNodeFailed(request(load), error);
-        }
-        return Optional.empty();
-    }
-
-    private static TermsModel.Request.LoadKnnNodes request(Action.LoadKnnNodes load) {
-        return new TermsModel.Request.LoadKnnNodes(
-                load.field(), load.serial(), load.segment(), load.level(), load.offset());
-    }
-
-    private static TermsModel.Request.LoadKnnNode request(Action.LoadKnnNode load) {
-        return new TermsModel.Request.LoadKnnNode(
-                load.field(), load.serial(), load.segment(), load.ord(), load.docId(), load.walk());
-    }
-
-    public void postingsFailed(Action.LoadPostings load, String error) {
-        if (terms != null) {
-            terms.postingsFailed(request(load), error);
-        }
-    }
-
     /** Whether a term scan runs or waits. */
     boolean scanning() {
         return overview != null && overview.scanning();
@@ -1930,7 +1977,7 @@ public final class App {
 
     /** Whether an operation of the overview, or a fetch of its view, waits for its answer. */
     boolean overviewWaiting() {
-        return overviewCalls > 0 || overviewFetching;
+        return overviewCalls.waiting() || overviewCalls.fetchingNow();
     }
 
     /** How many top terms the next overview shows; kept when another index is opened. */
@@ -1950,7 +1997,7 @@ public final class App {
 
     /** Whether the terms screen waits for a fetch. */
     boolean loadingTerms() {
-        return terms != null && terms.loading();
+        return terms != null && (terms.loading() || termsCalls.waiting() || termsCalls.fetchingNow());
     }
 
     /**
@@ -2035,9 +2082,9 @@ public final class App {
      * keys that waited for it, up to the next operation, which it returns.
      */
     public Optional<Action> overviewAnswered(OverviewView view) {
-        overviewCalls = Math.max(overviewCalls - 1, 0);
+        overviewCalls.answered();
         showOverview(view);
-        if (overviewCalls == 0) {
+        if (!overviewCalls.waiting()) {
             Optional<Action> next = replayOverviewKeys();
             if (next.isPresent()) {
                 return next;
@@ -2051,8 +2098,7 @@ public final class App {
      * the error, if any, is a notice; none for a session that ended meanwhile.
      */
     public void overviewFailed(@Nullable String error) {
-        overviewCalls = Math.max(overviewCalls - 1, 0);
-        heldOverviewKeys.clear();
+        overviewCalls.failed();
         if (error != null) {
             notice = new Notice.Failed(error);
         }
@@ -2060,38 +2106,42 @@ public final class App {
 
     /** The fetch of the overview's view answered: shows it, and fetches again if a newer one was announced meanwhile. */
     public Optional<Action> overviewFetched(OverviewView view) {
-        overviewFetching = false;
+        overviewCalls.fetched();
         showOverview(view);
         return fetchOverview();
     }
 
     /** The fetch of the overview's view failed, such as for a session that ended meanwhile. */
     public void overviewFetchFailed() {
-        overviewFetching = false;
+        overviewCalls.fetched();
     }
 
     /**
-     * A screen session's view changed (ADR 0140): the overview's is fetched, unless it has that
-     * version or a fetch is under way. Another session's notification, such as the end of the
-     * previous index's overview, is ignored.
+     * A screen session's view changed (ADR 0140): the overview's or the terms screen's is fetched,
+     * unless it has that version or a fetch is under way. Another session's notification, such as the
+     * end of the previous index's overview, is ignored.
      */
     public Optional<Action> sessionChanged(SessionChanged change) {
-        if (overview == null || change.session() != overview.session() || change.closed()) {
+        if (change.closed()) {
             return Optional.empty();
         }
-        overviewWanted = Math.max(overviewWanted, change.version());
-        return fetchOverview();
+        if (overview != null && change.session() == overview.session()) {
+            overviewCalls.announced(change.version());
+            return fetchOverview();
+        }
+        if (terms != null && terms.view() != null && change.session() == terms.session()) {
+            termsCalls.announced(change.version());
+            return fetchTerms();
+        }
+        return Optional.empty();
     }
 
     /** The fetch of the overview's newest view, unless it is shown, fetched, or a reopen is under way. */
     private Optional<Action> fetchOverview() {
-        if (overview == null
-                || busy
-                || overviewFetching
-                || overviewWanted <= overview.view().version()) {
+        if (overview == null || busy || !overviewCalls.fetchDue(overview.view().version())) {
             return Optional.empty();
         }
-        overviewFetching = true;
+        overviewCalls.fetching();
         return Optional.of(new Action.FetchOverview(overview.session()));
     }
 
@@ -2123,16 +2173,12 @@ public final class App {
 
     /** Forgets the operations, held keys and fetches of the overview before, as its session went. */
     private void forgetOverviewCalls() {
-        overviewCalls = 0;
-        heldOverviewKeys.clear();
-        overviewWanted = 0;
-        overviewFetching = false;
+        overviewCalls.forget();
     }
 
     /** {@code action}, an operation of the overview's session: the overview's keys wait for its answer. */
     private Optional<Action> overviewCall(Action action) {
-        overviewCalls++;
-        return Optional.of(action);
+        return Optional.of(overviewCalls.call(action));
     }
 
     /**
@@ -2140,8 +2186,8 @@ public final class App {
      * overview's own only while the overview is shown.
      */
     private Optional<Action> replayOverviewKeys() {
-        while (overviewCalls == 0 && !heldOverviewKeys.isEmpty()) {
-            KeyEvent key = heldOverviewKeys.removeFirst();
+        while (!overviewCalls.waiting() && overviewCalls.holding()) {
+            KeyEvent key = Objects.requireNonNull(overviewCalls.nextHeld());
             Optional<Action> next;
             if (key.code() == KeyCode.ESCAPE) {
                 next = escapeKey();
@@ -2151,9 +2197,9 @@ public final class App {
                 next = overviewKey(key);
             }
             if (next.isPresent()) {
-                if (overviewCalls == 0) {
+                if (!overviewCalls.waiting()) {
                     // Another screen's action: the overview's keys after it are gone.
-                    heldOverviewKeys.clear();
+                    overviewCalls.dropHeld();
                 }
                 return next;
             }
@@ -2214,8 +2260,8 @@ public final class App {
      * session waits for its answer, the key waits too.
      */
     private Optional<Action> overviewKey(KeyEvent key) {
-        if (overviewCalls > 0) {
-            heldOverviewKeys.addLast(key);
+        if (overviewCalls.waiting()) {
+            overviewCalls.hold(key);
             return Optional.empty();
         }
         if (key.code() == KeyCode.ENTER) {
@@ -2302,10 +2348,7 @@ public final class App {
             notice = new Notice.NotSupported("Term's docs", reason());
             return Optional.empty();
         }
-        jump(Screen.TERMS);
-        return Objects.requireNonNull(terms)
-                .browse(top.get().field(), top.get().term())
-                .flatMap(this::termsAction);
+        return showTerms(top.get().field(), TermsRowKind.TERMS, top.get().term());
     }
 
     public Optional<Action> handleKey(KeyEvent key) {
@@ -2410,7 +2453,8 @@ public final class App {
             case OVERVIEW -> overview != null ? overviewJump(to) : Optional.empty();
             case DOCUMENTS ->
                 documents != null ? documentsAction(documents.jump(to).orElse(null)) : Optional.empty();
-            case TERMS -> terms != null ? terms.jump(to).flatMap(this::termsAction) : Optional.empty();
+            case TERMS ->
+                terms != null && !termsWaiting() ? termsInput(terms.jump(to).orElse(null)) : Optional.empty();
             case COMMITS -> commits != null ? commits.jump(to).flatMap(this::commitsAction) : Optional.empty();
             case SEARCH -> search != null ? search.jump(to).flatMap(this::searchAction) : Optional.empty();
             case ANALYSIS, CHECK -> Optional.empty();
@@ -2650,7 +2694,7 @@ public final class App {
 
     private Optional<Action> screenPromptKey(KeyEvent key) {
         return switch (screen) {
-            case TERMS -> Objects.requireNonNull(terms).handleKey(key).flatMap(this::termsAction);
+            case TERMS -> termsKey(key);
             case DOCUMENTS ->
                 documentsAction(Objects.requireNonNull(documents).handleKey(key).orElse(null));
             case ANALYSIS -> analysisAction(analysis.handleKey(key).orElse(null));
@@ -2665,8 +2709,8 @@ public final class App {
      * scan asked for, Esc waits too, so that it stops what the answer starts.
      */
     private Optional<Action> escapeKey() {
-        if (overviewCalls > 0) {
-            heldOverviewKeys.addLast(KeyEvent.ofKey(KeyCode.ESCAPE));
+        if (overviewCalls.waiting()) {
+            overviewCalls.hold(KeyEvent.ofKey(KeyCode.ESCAPE));
             return Optional.empty();
         }
         if (overview != null && overview.busy()) {
@@ -2819,7 +2863,7 @@ public final class App {
             return commits.handleKey(key).flatMap(this::commitsAction);
         }
         if (screen == Screen.TERMS && terms != null) {
-            return terms.handleKey(key).flatMap(this::termsAction);
+            return termsKey(key);
         }
         if (screen == Screen.DOCUMENTS && documents != null) {
             return documentsAction(documents.handleKey(key).orElse(null));
@@ -2925,6 +2969,7 @@ public final class App {
     private void leaving(Screen to) {
         if (screen == Screen.TERMS && to != Screen.TERMS && terms != null) {
             terms.leave();
+            termsCalls.dropHeld();
         }
     }
 
@@ -2949,9 +2994,14 @@ public final class App {
         // A search hit's [/] step the search screen, as a term's document's step the terms screen.
         boolean leavesSearch = screen == Screen.SEARCH
                 || walk.filter(DocumentsModel.Walk.SEARCH_HITS::equals).isPresent();
+        Long termsMark = null;
+        if (leavesTerms && terms != null && terms.view() != null) {
+            termsMark = nextTermsMark++;
+            queueTermsCall(new Action.MarkTerms(terms.session(), termsMark));
+        }
         back.push(new Back(
                 screen,
-                leavesTerms && terms != null ? terms.mark() : null,
+                termsMark,
                 leaving != null ? leaving.mark() : null,
                 leavesSearch && search != null ? search.mark() : null,
                 screen == Screen.COMMITS && commits != null ? commits.mark() : null));
@@ -2976,8 +3026,11 @@ public final class App {
 
     /** Shows the screen of {@code to} again as it was, with what it fetches. */
     private Optional<Action> restore(Back to) {
-        if (terms != null && to.terms() != null) {
-            terms.restore(to.terms());
+        Long termsMark = to.terms();
+        if (terms != null && termsMark != null) {
+            terms.closePrompt();
+            termsCalls.dropHeld();
+            queueTermsCall(new Action.RestoreTerms(terms.session(), termsMark));
         }
         if (commits != null && to.commits() != null) {
             commits.restore(to.commits());

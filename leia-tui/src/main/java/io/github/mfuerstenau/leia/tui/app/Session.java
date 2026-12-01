@@ -33,6 +33,16 @@ import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
 import io.github.mfuerstenau.leia.protocol.app.overview.StartOverviewParams;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionChanged;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionParams;
+import io.github.mfuerstenau.leia.protocol.app.terms.StartTermsParams;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsFilterParams;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsFocusParams;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsMarkParams;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsNodeParams;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowParams;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsSeekParams;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsShowParams;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsStepParams;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsView;
 import io.github.mfuerstenau.leia.protocol.check.GetCheckIndexParams;
 import io.github.mfuerstenau.leia.protocol.check.GetCheckTargetsParams;
 import io.github.mfuerstenau.leia.protocol.check.StartCheckIndexParams;
@@ -57,15 +67,8 @@ import io.github.mfuerstenau.leia.protocol.jars.GetRuntimesResult;
 import io.github.mfuerstenau.leia.protocol.jars.LoadRuntimesParams;
 import io.github.mfuerstenau.leia.protocol.job.JobParams;
 import io.github.mfuerstenau.leia.protocol.job.JobStarted;
-import io.github.mfuerstenau.leia.protocol.knn.GetKnnGraphNodeParams;
-import io.github.mfuerstenau.leia.protocol.knn.GetKnnGraphNodesParams;
-import io.github.mfuerstenau.leia.protocol.knn.GetKnnGraphParams;
-import io.github.mfuerstenau.leia.protocol.points.GetPointCellParams;
-import io.github.mfuerstenau.leia.protocol.points.GetPointTreeParams;
 import io.github.mfuerstenau.leia.protocol.search.GetStoredScanParams;
 import io.github.mfuerstenau.leia.protocol.terms.GetPositionsParams;
-import io.github.mfuerstenau.leia.protocol.terms.GetPostingsParams;
-import io.github.mfuerstenau.leia.protocol.terms.GetTermsParams;
 import io.github.mfuerstenau.leia.protocol.version.VersionParams;
 import io.github.mfuerstenau.leia.protocol.version.VersionResult;
 import io.github.mfuerstenau.leia.tui.Osc52;
@@ -243,11 +246,15 @@ public final class Session {
     private boolean handleEvent(Event event, TuiRunner runner) {
         return switch (event) {
             case KeyEvent key -> {
-                ui.handleKey(key).ifPresent(next -> perform(next, runner));
+                Optional<Action> next = ui.handleKey(key);
+                performQueued(runner);
+                next.ifPresent(action -> perform(action, runner));
                 yield true;
             }
             case Reply reply -> {
-                reply.apply().apply(ui).ifPresent(next -> perform(next, runner));
+                Optional<Action> next = reply.apply().apply(ui);
+                performQueued(runner);
+                next.ifPresent(action -> perform(action, runner));
                 yield true;
             }
             case TickEvent _ -> {
@@ -256,6 +263,13 @@ public final class Session {
             }
             default -> false;
         };
+    }
+
+    /** Performs what the app queued to go before the action it returned, such as a mark of the terms screen. */
+    private void performQueued(TuiRunner runner) {
+        for (Action queued : ui.takeQueued()) {
+            perform(queued, runner);
+        }
     }
 
     public void render(Frame frame) {
@@ -322,6 +336,62 @@ public final class Session {
                         runner);
             case Action.CancelOverview cancel ->
                 overviewCall(backend.call(AppMethods.CANCEL_OVERVIEW, new SessionParams(cancel.session())), runner);
+            case Action.FetchTerms fetch ->
+                backend.call(AppMethods.GET_TERMS_SCREEN, new SessionParams(fetch.session()))
+                        .whenComplete((view, error) -> {
+                            if (error == null) {
+                                reply(runner, app -> app.termsFetched(view));
+                            } else if (rpcException(error, runner) != null) {
+                                reply(runner, changing(App::termsFetchFailed));
+                            }
+                        });
+            case Action.SelectTermsRow select ->
+                termsCall(
+                        backend.call(
+                                AppMethods.SELECT_TERMS_ROW,
+                                new TermsRowParams(select.session(), select.column(), select.row())),
+                        runner);
+            case Action.FocusTerms focus ->
+                termsCall(
+                        backend.call(AppMethods.FOCUS_TERMS, new TermsFocusParams(focus.session(), focus.column())),
+                        runner);
+            case Action.OpenTermsRow open ->
+                termsCall(backend.call(AppMethods.OPEN_TERMS_ROW, new SessionParams(open.session())), runner);
+            case Action.WalkBackTerms walk ->
+                termsCall(backend.call(AppMethods.WALK_BACK_TERMS, new SessionParams(walk.session())), runner);
+            case Action.SeekTerms seek ->
+                termsCall(
+                        backend.call(AppMethods.SEEK_TERMS, new TermsSeekParams(seek.session(), seek.text())), runner);
+            case Action.FilterTerms filter ->
+                termsCall(
+                        backend.call(
+                                AppMethods.FILTER_TERMS,
+                                new TermsFilterParams(filter.session(), filter.filter(), filter.onlyFiltered())),
+                        runner);
+            case Action.ShowTermsField show ->
+                termsCall(
+                        backend.call(
+                                AppMethods.SHOW_TERMS_FIELD,
+                                new TermsShowParams(show.session(), show.field(), show.kind(), show.term())),
+                        runner);
+            case Action.ShowTermsNode show ->
+                termsCall(
+                        backend.call(
+                                AppMethods.SHOW_TERMS_NODE,
+                                new TermsNodeParams(show.session(), show.field(), show.docId())),
+                        runner);
+            case Action.StepTermsPosting step ->
+                termsCall(
+                        backend.call(
+                                AppMethods.STEP_TERMS_POSTING, new TermsStepParams(step.session(), step.forward())),
+                        runner);
+            case Action.MarkTerms mark ->
+                termsCall(
+                        backend.call(AppMethods.MARK_TERMS, new TermsMarkParams(mark.session(), mark.mark())), runner);
+            case Action.RestoreTerms restore ->
+                termsCall(
+                        backend.call(AppMethods.RESTORE_TERMS, new TermsMarkParams(restore.session(), restore.mark())),
+                        runner);
             case Action.LoadCommits load ->
                 complete(
                         backend.call(Methods.GET_COMMITS, new GetCommitsParams(OptionalInt.of(load.index()))),
@@ -343,68 +413,6 @@ public final class Session {
                         runner,
                         result -> app -> app.analyzed(analyze.params().text(), result),
                         message -> app -> app.analyzeFailed(message));
-            case Action.LoadTerms load ->
-                complete(
-                        backend.call(
-                                Methods.GET_TERMS,
-                                new GetTermsParams(load.field(), Optional.ofNullable(load.from()), Terms.TERMS_PAGE)),
-                        runner,
-                        result -> app -> app.termsLoaded(load, result),
-                        message -> app -> app.termsFailed(load, message));
-            case Action.LoadPostings load ->
-                complete(
-                        backend.call(
-                                Methods.GET_POSTINGS,
-                                new GetPostingsParams(
-                                        load.field(), load.term(), load.fromDoc(), Terms.POSTINGS_PAGE, load.filter())),
-                        runner,
-                        result -> app -> app.postingsLoaded(load, result),
-                        message -> changing(app -> app.postingsFailed(load, message)));
-            case Action.LoadPointTree load ->
-                complete(
-                        backend.call(Methods.GET_POINT_TREE, new GetPointTreeParams(load.field())),
-                        runner,
-                        result -> app -> app.pointTreeLoaded(load, result),
-                        message -> app -> app.pointTreeFailed(load, message));
-            case Action.LoadPointCell load ->
-                complete(
-                        backend.call(
-                                Methods.GET_POINT_CELL,
-                                new GetPointCellParams(load.field(), load.segment(), load.path())),
-                        runner,
-                        result -> app -> app.pointCellLoaded(load, result),
-                        message -> app -> app.pointCellFailed(load, message));
-            case Action.LoadKnnGraph load ->
-                complete(
-                        backend.call(Methods.GET_KNN_GRAPH, new GetKnnGraphParams(load.field())),
-                        runner,
-                        result -> app -> app.knnGraphLoaded(load, result),
-                        message -> app -> app.knnGraphFailed(load, message));
-            case Action.LoadKnnNodes load ->
-                complete(
-                        backend.call(
-                                Methods.GET_KNN_GRAPH_NODES,
-                                new GetKnnGraphNodesParams(
-                                        load.field(),
-                                        load.segment(),
-                                        load.level(),
-                                        load.offset(),
-                                        GetKnnGraphNodesParams.MAX_NODES)),
-                        runner,
-                        result -> app -> app.knnNodesLoaded(load, result),
-                        message -> app -> app.knnNodesFailed(load, message));
-            case Action.LoadKnnNode load ->
-                complete(
-                        backend.call(
-                                Methods.GET_KNN_GRAPH_NODE,
-                                new GetKnnGraphNodeParams(
-                                        load.field(),
-                                        Optionals.optionalInt(load.segment()),
-                                        Optionals.optionalInt(load.ord()),
-                                        Optionals.optionalInt(load.docId()))),
-                        runner,
-                        result -> app -> app.knnNodeLoaded(load, result),
-                        message -> app -> app.knnNodeFailed(load, message));
             case Action.LoadDocument load -> loadDocument(load, runner);
             case Action.LoadStoredValue load ->
                 complete(
@@ -1009,6 +1017,24 @@ public final class Session {
     }
 
     /**
+     * The answer of an operation of the terms screen's session (ADR 0140): its view, or why it
+     * failed; nothing to say for a session that ended meanwhile.
+     */
+    private void termsCall(CompletionStage<TermsView> call, TuiRunner runner) {
+        call.whenComplete((view, error) -> {
+            if (error == null) {
+                reply(runner, app -> app.termsAnswered(view));
+                return;
+            }
+            RpcException rpc = rpcException(error, runner);
+            if (rpc != null) {
+                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : Errors.describe(rpc);
+                reply(runner, app -> app.termsFailed(message));
+            }
+        });
+    }
+
+    /**
      * Opens the index and, with a reader, starts the screen session of its overview (ADR 0140),
      * which takes its statistics. An index that opens but whose statistics can't be read is closed
      * rather than kept open unseen.
@@ -1041,17 +1067,28 @@ public final class Session {
             }
             backend.call(AppMethods.START_OVERVIEW, new StartOverviewParams(topN))
                     .whenComplete((view, statsError) -> {
-                        if (statsError == null) {
-                            reply(
-                                    runner,
-                                    app -> app.opened(
-                                            view,
-                                            result.features(),
-                                            result.luceneRuntime(),
-                                            result.server().orElse(null)));
-                        } else {
+                        if (statsError != null) {
                             closeUnseen(statsError, runner);
+                            return;
                         }
+                        // The terms screen's session starts with the overview's; without it, that screen stays empty.
+                        backend.call(AppMethods.START_TERMS_SCREEN, new StartTermsParams(Terms.WINDOW, null))
+                                .whenComplete((terms, termsError) -> {
+                                    if (termsError != null && rpcException(termsError, runner) == null) {
+                                        return;
+                                    }
+                                    reply(runner, app -> {
+                                        Optional<Action> next = app.opened(
+                                                view,
+                                                result.features(),
+                                                result.luceneRuntime(),
+                                                result.server().orElse(null));
+                                        if (terms != null) {
+                                            app.termsStarted(terms);
+                                        }
+                                        return next;
+                                    });
+                                });
                     });
         });
     }

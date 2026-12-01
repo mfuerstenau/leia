@@ -2,9 +2,10 @@ package io.github.mfuerstenau.leia.client.terms;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.mfuerstenau.leia.client.terms.TermsModel.Column;
 import io.github.mfuerstenau.leia.client.terms.TermsModel.Request;
-import io.github.mfuerstenau.leia.client.terms.TermsModel.TermHit;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsColumn;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowKind;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsSearch;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
 import io.github.mfuerstenau.leia.protocol.index.Feature;
@@ -193,11 +194,17 @@ class TermsModelTest {
     void stepsToTheNextPostingFetchingItsPageFirst() {
         TermsModel model = loaded();
 
-        assertThat(model.step(true)).hasValue(new Request.Document(new TermHit("id", text("a"), 4, 1, 5, 2)));
+        // On the last posting fetched, the next page comes, as a selection's would.
         assertThat(model.step(true)).hasValue(postingsOf("id", "a", 7, true));
+        assertThat(model.hit()).hasValue(new TermHit("id", text("a"), 4, 1, 5, 2));
+        assertThat(model.step(true)).isEmpty();
+        assertThat(model.stepping()).isTrue();
         assertThat(model.postingsLoaded(postingsOf("id", "a", 7, true), postings(List.of(7), null)))
-                .hasValue(new Request.Document(new TermHit("id", text("a"), 7, 2, 5, 2)));
-        assertThat(model.step(false)).hasValue(new Request.Document(new TermHit("id", text("a"), 4, 1, 5, 2)));
+                .isEmpty();
+        assertThat(model.stepping()).isFalse();
+        assertThat(model.hit()).hasValue(new TermHit("id", text("a"), 7, 2, 5, 2));
+        assertThat(model.step(false)).isEmpty();
+        assertThat(model.hit()).hasValue(new TermHit("id", text("a"), 4, 1, 5, 2));
     }
 
     @Test
@@ -206,22 +213,49 @@ class TermsModelTest {
         model.setFilter(42L);
 
         assertThat(model.filtered()).isTrue();
-        assertThat(model.toggleOnlyFiltered())
+        assertThat(model.setOnlyFiltered(true))
                 .hasValue(new Request.LoadPostings("id", text("a"), 0, false, new PostingsFilter(42L, true)));
         assertThat(model.onlyFiltered()).isTrue();
 
         model.setFilter(null);
         assertThat(model.onlyFiltered()).isFalse();
-        assertThat(model.toggleOnlyFiltered()).isEmpty();
+        assertThat(model.setOnlyFiltered(true)).isEmpty();
     }
 
     @Test
-    void exportsAndSearchesTheSelectedField() {
+    void searchesTheSelectedTermAndHasTheSelectedPosting() {
         TermsModel model = loaded();
 
-        assertThat(model.exportTerms()).hasValue(new Request.Export("id"));
-        assertThat(model.searchedTerm()).hasValue(new Request.Search("id", text("a")));
-        assertThat(model.openPosting()).hasValue(new Request.Document(new TermHit("id", text("a"), 1, 0, 5, 2)));
+        assertThat(model.searchedTerm()).hasValue(new TermsSearch("id", text("a")));
+        assertThat(model.hit()).hasValue(new TermHit("id", text("a"), 1, 0, 5, 2));
+    }
+
+    @Test
+    void selectsARowOfAColumnOrTheNearestThereIs() {
+        TermsModel model = loaded();
+
+        assertThat(model.rows(TermsColumn.TERMS)).isEqualTo(3);
+        assertThat(model.selectRow(TermsColumn.TERMS, 9)).hasValue(terms("id", "d", true));
+        assertThat(model.terms().selected()).isEqualTo(2);
+        assertThat(model.selectRow(TermsColumn.POSTINGS, -3)).isEmpty();
+        assertThat(model.postings().selected()).isZero();
+        assertThat(model.selectRow(TermsColumn.FIELDS, 7)).hasValue(new Request.LoadPointTree("price", 1));
+        assertThat(model.fieldRow()).isEqualTo(2);
+    }
+
+    @Test
+    void aReplacedListHasANewIdAndAnAppendedPageKeepsIt() {
+        TermsModel model = loaded();
+        long terms = model.terms().list();
+        long postings = model.postings().list();
+
+        model.selectTerm(2);
+        assertThat(model.termsLoaded(terms("id", "d", true), page(List.of("d"), null)))
+                .hasValue(postingsOf("id", "c", 0, false));
+
+        assertThat(model.terms().list()).isEqualTo(terms);
+        model.postingsLoaded(postingsOf("id", "c", 0, false), postings(List.of(2), null));
+        assertThat(model.postings().list()).isNotEqualTo(postings).isNotEqualTo(terms);
     }
 
     @Test
@@ -229,14 +263,14 @@ class TermsModelTest {
         TermsModel model = model();
 
         model.focusRight(false);
-        assertThat(model.focus()).isEqualTo(Column.TERMS);
+        assertThat(model.focus()).isEqualTo(TermsColumn.TERMS);
         model.focusRight(false);
         model.focusRight(false);
-        assertThat(model.focus()).isEqualTo(Column.POSTINGS);
+        assertThat(model.focus()).isEqualTo(TermsColumn.POSTINGS);
         model.focusRight(true);
-        assertThat(model.focus()).isEqualTo(Column.FIELDS);
+        assertThat(model.focus()).isEqualTo(TermsColumn.FIELDS);
         model.focusLeft(true);
-        assertThat(model.focus()).isEqualTo(Column.POSTINGS);
+        assertThat(model.focus()).isEqualTo(TermsColumn.POSTINGS);
     }
 
     @Test
@@ -261,9 +295,12 @@ class TermsModelTest {
     void showsAnotherScreensTermWithTheFocusOnItsPostings() {
         TermsModel model = loaded();
 
-        assertThat(model.browse("body", text("m"))).hasValue(terms("body", "m", false));
-        assertThat(model.focus()).isEqualTo(Column.POSTINGS);
-        assertThat(model.show("nope", null, false)).isEmpty();
+        assertThat(model.show("body", TermsRowKind.TERMS, text("m"))).hasValue(Optional.of(terms("body", "m", false)));
+        assertThat(model.focus()).isEqualTo(TermsColumn.POSTINGS);
+        assertThat(model.show("nope", TermsRowKind.TERMS, null)).isEmpty();
+        assertThat(model.show("price", TermsRowKind.POINTS, null))
+                .hasValue(Optional.of(new Request.LoadPointTree("price", 1)));
+        assertThat(model.focus()).isEqualTo(TermsColumn.TERMS);
     }
 
     @Test

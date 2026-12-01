@@ -1,0 +1,36 @@
+package io.github.mfuerstenau.leia.protocol.app.terms;
+
+import io.github.mfuerstenau.leia.protocol.document.BytesValue;
+import io.github.mfuerstenau.leia.protocol.terms.Posting;
+import io.github.mfuerstenau.leia.protocol.terms.PostingsFilter;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * The postings of the selected term, as far as they are fetched, as a window around the selection
+ * (ADR 0141).
+ *
+ * @param field the term's field
+ * @param term the term
+ * @param filter the filter they were read through (ADR 0032)
+ * @param docFreq the documents with the term
+ * @param list the list's id, which changes when the list is replaced, not when a page is appended
+ * @param offset the place of {@code postings}' first among the postings fetched
+ * @param size how many postings are fetched
+ * @param postings the postings from {@code offset} on
+ * @param more whether there are postings after those fetched
+ * @param error why the last page could not be fetched; no more are fetched then
+ * @param selected the selected posting, among those fetched
+ */
+public record TermsPostingList(
+        String field,
+        BytesValue term,
+        Optional<PostingsFilter> filter,
+        int docFreq,
+        long list,
+        int offset,
+        int size,
+        List<Posting> postings,
+        boolean more,
+        Optional<String> error,
+        int selected) {}

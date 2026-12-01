@@ -7,7 +7,7 @@ import io.github.mfuerstenau.leia.client.documents.DocFilter.FilterStep;
 import io.github.mfuerstenau.leia.client.documents.DocumentsModel.Request;
 import io.github.mfuerstenau.leia.client.documents.DocumentsModel.SegmentStart;
 import io.github.mfuerstenau.leia.client.documents.DocumentsModel.Walk;
-import io.github.mfuerstenau.leia.client.terms.TermsModel.TermHit;
+import io.github.mfuerstenau.leia.client.terms.TermHit;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.document.DocValues;
 import io.github.mfuerstenau.leia.protocol.document.DocumentField;

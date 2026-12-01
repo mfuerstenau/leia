@@ -11,7 +11,7 @@ import io.github.mfuerstenau.leia.client.documents.DocumentsModel;
 import io.github.mfuerstenau.leia.client.documents.DocumentsModel.Request;
 import io.github.mfuerstenau.leia.client.documents.TestFilters;
 import io.github.mfuerstenau.leia.client.query.AnalysisSettings;
-import io.github.mfuerstenau.leia.client.terms.TermsModel.TermHit;
+import io.github.mfuerstenau.leia.client.terms.TermHit;
 import io.github.mfuerstenau.leia.client.values.Optionals;
 import io.github.mfuerstenau.leia.client.values.PointFormat;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;

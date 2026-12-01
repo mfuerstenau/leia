@@ -1,7 +1,7 @@
 package io.github.mfuerstenau.leia.client.documents;
 
 import io.github.mfuerstenau.leia.client.documents.DocFilter.FilterStep;
-import io.github.mfuerstenau.leia.client.terms.TermsModel.TermHit;
+import io.github.mfuerstenau.leia.client.terms.TermHit;
 import io.github.mfuerstenau.leia.client.values.ControlChars;
 import io.github.mfuerstenau.leia.client.values.FieldFlags;
 import io.github.mfuerstenau.leia.client.values.Optionals;

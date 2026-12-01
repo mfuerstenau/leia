@@ -1,9 +1,10 @@
 package io.github.mfuerstenau.leia.client.overview;
 
-import io.github.mfuerstenau.leia.client.errors.Errors;
 import io.github.mfuerstenau.leia.client.jobs.JobPoller;
 import io.github.mfuerstenau.leia.client.jobs.PollCadence;
+import io.github.mfuerstenau.leia.client.session.Failures;
 import io.github.mfuerstenau.leia.client.session.Scheduler;
+import io.github.mfuerstenau.leia.client.session.ScreenSession;
 import io.github.mfuerstenau.leia.client.session.ViewVersion;
 import io.github.mfuerstenau.leia.protocol.Backend;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
@@ -39,7 +40,7 @@ import org.jspecify.annotations.Nullable;
  * <p>Not thread-safe: everything runs on the client's thread, which {@code clientThread} and {@code
  * scheduler} run the replies and the polls on. Its calls go to the server directly.
  */
-public final class OverviewSession {
+public final class OverviewSession implements ScreenSession {
 
     private static final Logger LOG = Logger.getLogger(OverviewSession.class.getName());
 
@@ -95,6 +96,7 @@ public final class OverviewSession {
         this.model = new OverviewModel(stats, skipped, topN, () -> nextScanId++);
     }
 
+    @Override
     public long id() {
         return id;
     }
@@ -174,12 +176,14 @@ public final class OverviewSession {
      * The index was reopened with these statistics: the overview keeps its sort and selection, and
      * drops its scans, whose jobs the server stopped.
      */
+    @Override
     public void reopened(GetIndexStatsResult stats) {
         model = model.reopened(stats);
         changed();
     }
 
     /** Closes the session at the frontend's asking: stops its jobs, and notifies nothing. */
+    @Override
     public void close() {
         closed = true;
         while (model.busy()) {
@@ -188,6 +192,7 @@ public final class OverviewSession {
     }
 
     /** The session ended because the index was closed or another opened, whose server stopped its jobs: says so. */
+    @Override
     public void ended() {
         closed = true;
         version.closed();
@@ -292,16 +297,7 @@ public final class OverviewSession {
 
     /** How a failure shows in the view. */
     private static String message(@Nullable Throwable error) {
-        if (error == null) {
-            return "Unknown failure";
-        }
-        RpcException expected = Errors.expected(error);
-        if (expected != null) {
-            return Errors.describe(expected);
-        }
-        Throwable cause = Errors.cause(error);
-        LOG.log(Level.SEVERE, cause, () -> "A scan of the overview failed");
-        return "Internal error: " + cause;
+        return Failures.message(error, "A scan of the overview");
     }
 
     /** The jobs to poll now. */

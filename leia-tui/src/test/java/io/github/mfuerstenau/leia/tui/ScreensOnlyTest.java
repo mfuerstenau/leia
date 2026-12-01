@@ -18,7 +18,8 @@ import org.junit.jupiter.api.Test;
  * leia-client, so that another UI uses it as it is. No class of the TUI downloads, hashes, writes
  * JSON, finds the platform's folders or starts a thread of its own for the runtimes' install; and
  * none but the {@code Session} adapter builds a call's params: the models decide the requests. The
- * overview draws the view of its screen session, whose model the TUI doesn't hold (ADR 0140).
+ * overview and the terms screen draw the views of their screen sessions, whose models the TUI
+ * doesn't hold (ADR 0140).
  */
 class ScreensOnlyTest {
 
@@ -45,6 +46,11 @@ class ScreensOnlyTest {
             new Rule(
                     Pattern.compile("^import io\\.github\\.mfuerstenau\\.leia\\.client\\.overview\\.OverviewModel;"),
                     "the overview's model: the overview's screen session holds it (ADR 0140)",
+                    Set.of()),
+            new Rule(
+                    Pattern.compile(
+                            "^import io\\.github\\.mfuerstenau\\.leia\\.client\\.terms\\.(TermsModel|PointTree|KnnGraphTree)\\b"),
+                    "the terms screen's model: the terms screen's session holds it (ADR 0140)",
                     Set.of()),
             new Rule(
                     Pattern.compile("\\bnew [A-Z]\\w*Params\\("),

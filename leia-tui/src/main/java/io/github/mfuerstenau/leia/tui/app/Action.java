@@ -9,6 +9,8 @@ import io.github.mfuerstenau.leia.client.runtimes.Mirror;
 import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeParams;
 import io.github.mfuerstenau.leia.protocol.analysis.StartAutoStopWordsParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewSort;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsColumn;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowKind;
 import io.github.mfuerstenau.leia.protocol.check.CheckTarget;
 import io.github.mfuerstenau.leia.protocol.convert.StartConvertParams;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
@@ -21,7 +23,6 @@ import io.github.mfuerstenau.leia.protocol.search.StartExplainParams;
 import io.github.mfuerstenau.leia.protocol.search.StartHighlightParams;
 import io.github.mfuerstenau.leia.protocol.search.StartSearchParams;
 import io.github.mfuerstenau.leia.protocol.search.StartStoredScanParams;
-import io.github.mfuerstenau.leia.protocol.terms.PostingsFilter;
 import io.github.mfuerstenau.leia.protocol.terms.StartExportTermsParams;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -95,65 +96,50 @@ public sealed interface Action {
     record LoadCommit(int index, long generation) implements Action {}
 
     /**
-     * Fetch a page of the terms of a field, and report back with {@link App#termsLoaded} or {@link
-     * App#termsFailed}.
-     *
-     * @param from where the page starts; empty for the first term
-     * @param more whether the page continues the shown terms
+     * Fetch the view of the terms screen's session (ADR 0140), and report back with {@link
+     * App#termsFetched} or {@link App#termsFetchFailed}.
      */
-    record LoadTerms(String field, @Nullable BytesValue from, boolean more) implements Action {}
+    record FetchTerms(long session) implements Action {}
 
     /**
-     * Fetch a page of the postings of a term, and report back with {@link App#postingsLoaded} or
-     * {@link App#postingsFailed}.
-     *
-     * @param more whether the page continues the shown postings
-     * @param filter the filter to read the postings through (ADR 0032)
+     * Select this row of a column of the terms screen, and report back with {@link App#termsAnswered}
+     * or {@link App#termsFailed}, as every operation of the terms screen's session does.
      */
-    record LoadPostings(
+    record SelectTermsRow(long session, TermsColumn column, int row) implements Action {}
+
+    /** Move the terms screen's focus to this column. */
+    record FocusTerms(long session, TermsColumn column) implements Action {}
+
+    /** Open the selected row of the focused column, or move the focus right. */
+    record OpenTermsRow(long session) implements Action {}
+
+    /** Walk back on the graphs (ADR 0085). */
+    record WalkBackTerms(long session) implements Action {}
+
+    /** Show the selected field's terms from {@code text} on. */
+    record SeekTerms(long session, String text) implements Action {}
+
+    /** Read the postings through this filter, or none if null (ADR 0032), and show only those in it or all of them. */
+    record FilterTerms(long session, @Nullable Long filter, boolean onlyFiltered) implements Action {}
+
+    /** Show a field's row of {@code kind}, its terms from {@code term} on if there is one (ADR 0052). */
+    record ShowTermsField(
+            long session,
             String field,
-            BytesValue term,
-            int fromDoc,
-            boolean more,
-            @Nullable PostingsFilter filter) implements Action {}
+            TermsRowKind kind,
+            @Nullable BytesValue term) implements Action {}
 
-    /**
-     * Fetch the BKD tree of a point field, and report back with {@link App#pointTreeLoaded} or
-     * {@link App#pointTreeFailed} (ADR 0041).
-     */
-    record LoadPointTree(String field, long serial) implements Action {}
+    /** Show the graphs of {@code field} with the neighbours of document {@code docId}'s node (ADR 0085). */
+    record ShowTermsNode(long session, String field, int docId) implements Action {}
 
-    /**
-     * Fetch a cell of the BKD tree {@code serial} of a point field, and report back with {@link
-     * App#pointCellLoaded} or {@link App#pointCellFailed} (ADR 0041).
-     */
-    record LoadPointCell(String field, long serial, int segment, List<Integer> path) implements Action {}
+    /** Step to the previous or next posting of the selected term. */
+    record StepTermsPosting(long session, boolean forward) implements Action {}
 
-    /**
-     * Fetch the HNSW graphs of a vector field, and report back with {@link App#knnGraphLoaded} or
-     * {@link App#knnGraphFailed} (ADR 0085).
-     */
-    record LoadKnnGraph(String field, long serial) implements Action {}
+    /** Keep where the terms screen is under {@code mark} (ADR 0053, ADR 0141). */
+    record MarkTerms(long session, long mark) implements Action {}
 
-    /**
-     * Fetch a page of the nodes of a level of the graphs {@code serial}, and report back with {@link
-     * App#knnNodesLoaded} or {@link App#knnNodesFailed} (ADR 0085).
-     */
-    record LoadKnnNodes(String field, long serial, int segment, int level, int offset) implements Action {}
-
-    /**
-     * Fetch a node of the graphs {@code serial} with its neighbours, by segment and ordinal or by
-     * document, and report back with {@link App#knnNodeLoaded} or {@link App#knnNodeFailed} (ADR
-     * 0085).
-     */
-    record LoadKnnNode(
-            String field,
-            long serial,
-            @Nullable Integer segment,
-            @Nullable Integer ord,
-            @Nullable Integer docId,
-            boolean walk)
-            implements Action {}
+    /** Show the terms screen as mark {@code mark} left it. */
+    record RestoreTerms(long session, long mark) implements Action {}
 
     /**
      * Cancel the jobs in {@code cancel}, fetch this document, and report back with {@link

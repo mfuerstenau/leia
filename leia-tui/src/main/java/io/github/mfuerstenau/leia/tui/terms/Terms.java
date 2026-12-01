@@ -23,32 +23,33 @@ import dev.tamboui.widgets.table.Cell;
 import dev.tamboui.widgets.table.Row;
 import dev.tamboui.widgets.table.Table;
 import dev.tamboui.widgets.table.TableState;
-import io.github.mfuerstenau.leia.client.terms.KnnGraphTree;
-import io.github.mfuerstenau.leia.client.terms.PointTree;
-import io.github.mfuerstenau.leia.client.terms.TermsModel;
-import io.github.mfuerstenau.leia.client.terms.TermsModel.Column;
-import io.github.mfuerstenau.leia.client.terms.TermsModel.FieldRow;
-import io.github.mfuerstenau.leia.client.terms.TermsModel.PostingList;
-import io.github.mfuerstenau.leia.client.terms.TermsModel.Request;
-import io.github.mfuerstenau.leia.client.terms.TermsModel.RowKind;
-import io.github.mfuerstenau.leia.client.terms.TermsModel.TermList;
+import io.github.mfuerstenau.leia.client.terms.TermHit;
+import io.github.mfuerstenau.leia.client.terms.TermsViews;
 import io.github.mfuerstenau.leia.client.values.PointFormat;
+import io.github.mfuerstenau.leia.protocol.app.terms.KnnGraphRow;
+import io.github.mfuerstenau.leia.protocol.app.terms.PointTreeRow;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsColumn;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsDocument;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsFieldRow;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsKnnGraph;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsPointLeaf;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsPointTree;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsPostingList;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowKind;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsTermList;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsView;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.index.Feature;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.knn.GetKnnGraphNodeResult;
-import io.github.mfuerstenau.leia.protocol.knn.GetKnnGraphNodesResult;
 import io.github.mfuerstenau.leia.protocol.knn.GetKnnGraphResult;
 import io.github.mfuerstenau.leia.protocol.knn.KnnGraphLevel;
 import io.github.mfuerstenau.leia.protocol.knn.KnnGraphNeighbour;
 import io.github.mfuerstenau.leia.protocol.knn.KnnGraphNode;
 import io.github.mfuerstenau.leia.protocol.knn.KnnGraphSegment;
 import io.github.mfuerstenau.leia.protocol.knn.KnnGraphShape;
-import io.github.mfuerstenau.leia.protocol.points.GetPointCellResult;
 import io.github.mfuerstenau.leia.protocol.points.GetPointTreeResult;
 import io.github.mfuerstenau.leia.protocol.points.LeafPoint;
-import io.github.mfuerstenau.leia.protocol.terms.GetPostingsResult;
-import io.github.mfuerstenau.leia.protocol.terms.GetTermsResult;
 import io.github.mfuerstenau.leia.protocol.terms.Posting;
 import io.github.mfuerstenau.leia.protocol.terms.PostingsFilter;
 import io.github.mfuerstenau.leia.protocol.terms.TermEntry;
@@ -61,16 +62,14 @@ import io.github.mfuerstenau.leia.tui.widgets.Jump;
 import io.github.mfuerstenau.leia.tui.widgets.Keys;
 import io.github.mfuerstenau.leia.tui.widgets.Panels;
 import io.github.mfuerstenau.leia.tui.widgets.Selection;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Deque;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
-import java.util.WeakHashMap;
 import java.util.stream.LongStream;
 import org.jspecify.annotations.Nullable;
 
@@ -85,20 +84,18 @@ import org.jspecify.annotations.Nullable;
  * graphs: a row per segment, its entry node and levels, each level's nodes, and on the right the
  * neighbours of a node, from which Enter walks on and {@code <} goes back (ADR 0085).
  *
- * <p>What it shows and what it fetches is leia-client's {@link TermsModel} (ADR 0136); this class
- * turns the keys into the model's operations and draws it. Keys pressed past the fields column
- * before a point tree or HNSW graphs are in are held and replayed once they are, so that a quick ↓,
- * → and Enter still opens the first segment.
+ * <p>What it shows is the {@link TermsView} of the terms screen's session in leia-client (ADR 0140,
+ * ADR 0141), each long list a window around its selection; this class draws it and turns the keys
+ * into {@link Input}s, the session's operations and the jumps to other screens. The app holds the
+ * keys while an operation waits for its answer, or while the selected row's tree or graphs are being
+ * fetched past the fields column, so that a quick ↓, → and Enter still opens the first segment.
  */
 public final class Terms {
 
+    /** How many rows of a list the session's views carry on either side of its selection: more than a terminal shows. */
+    public static final int WINDOW = 200;
+
     private static final String POSTINGS_TITLE = " Postings (";
-
-    /** How many terms one {@code getTerms} call fetches. */
-    public static final int TERMS_PAGE = TermsModel.TERMS_PAGE;
-
-    /** How many postings one {@code getPostings} call fetches. */
-    public static final int POSTINGS_PAGE = TermsModel.POSTINGS_PAGE;
 
     /** The fields column is at most this wide, borders included. */
     private static final int FIELDS_MAX_WIDTH = 32;
@@ -114,37 +111,87 @@ public final class Terms {
 
     private static final int COLUMN_SPACING = 2;
 
-    private final TermsModel model;
+    /** How many lists' scrolls are kept. */
+    private static final int SCROLLS = 256;
+
+    /** What a key asks of the terms screen's session or of the app. */
+    public sealed interface Input {
+
+        /** Selects row {@code row} of {@code column}, among all of its rows. */
+        record SelectRow(TermsColumn column, int row) implements Input {}
+
+        /** Moves the focus to {@code column}. */
+        record Focus(TermsColumn column) implements Input {}
+
+        /** Enter: moves right, or opens the selected row of the focused column. */
+        record Open() implements Input {}
+
+        /** Walks back on the graphs. */
+        record WalkBack() implements Input {}
+
+        /** Shows the selected field's terms from {@code text} on, as the seek prompt changes. */
+        record Seek(String text) implements Input {}
+
+        /** Shows only the postings in the filter, or all of them. */
+        record Filter(boolean onlyFiltered) implements Input {}
+
+        /** Asks where to export the terms of {@code field} to (ADR 0022). */
+        record Export(String field) implements Input {}
+
+        /** Shows {@code document} on the documents screen; {@code hit} is the posting that points at it, if one does. */
+        record Document(TermsDocument document, @Nullable TermHit hit) implements Input {}
+
+        /** Searches the documents with the term (ADR 0052). */
+        record Search(String field, BytesValue term) implements Input {}
+
+        /** A key that the index lacks a feature for (ADR 0044); {@code what} names it. */
+        record Unsupported(String what) implements Input {}
+
+        /** A key that changed only what the screen draws itself. */
+        record Consumed() implements Input {}
+    }
+
+    /** What the index can do (ADR 0044). */
+    private Set<Feature> features;
+
+    /** The session's view shown; null before the session started. */
+    private @Nullable TermsView view;
 
     private final TableState fieldTable = new TableState();
 
     /**
-     * The scroll of each list the model shows, by the list: a list the model replaces starts at the
-     * top, and one a mark brings back is where it was.
+     * The scroll of each list the views showed, as the first row shown among all of the list's rows,
+     * by the list's kind and id (ADR 0141): a list the session replaces starts at the top, and one a
+     * mark brings back is where it was.
      */
-    private final Map<Object, TableState> tables = new WeakHashMap<>();
-
-    /** The scroll of each tree's points of a leaf, by the tree. */
-    private final Map<PointTree, TableState> pointTables = new WeakHashMap<>();
+    private final Map<String, Integer> scrolls = new LinkedHashMap<>(16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, Integer> eldest) {
+            return size() > SCROLLS;
+        }
+    };
 
     /** The text typed into the seek prompt while it is open; null otherwise. */
     private @Nullable LineInput seek;
 
-    /**
-     * The keys pressed in the tree or neighbours/points column while the selected row's tree or graphs
-     * were being fetched, replayed in order once they are in.
-     */
-    private final Deque<KeyEvent> heldKeys = new ArrayDeque<>();
+    /** What a key that doesn't work on the shown field said; until the next key. */
+    private @Nullable String note;
+
+    /** The session's note that was shown when the screen was left, which isn't shown again. */
+    private @Nullable String hiddenNote;
 
     /** The format each point field is shown in, shared with the documents screen. */
     private PointFormats pointFormats = new PointFormats();
 
-    public Terms(List<IndexField> fields) {
-        this(new TermsModel(fields));
+    /** Offers only the keys that {@code features} allow (ADR 0044). */
+    public Terms(Set<Feature> features) {
+        this.features = Set.copyOf(features);
     }
 
-    private Terms(TermsModel model) {
-        this.model = model;
+    /** Offers only the keys that {@code features} allow from now on, as after a reopen (ADR 0060). */
+    public Terms withFeatures(Set<Feature> features) {
+        this.features = Set.copyOf(features);
+        return this;
     }
 
     /** Shows points in {@code formats}, which the documents screen shares. */
@@ -153,210 +200,82 @@ public final class Terms {
         return this;
     }
 
-    /** Offers only the keys that {@code features} allow (ADR 0044). */
-    public Terms withFeatures(Set<Feature> features) {
-        model.withFeatures(features);
-        return this;
+    /** The session's view shown; null before the session started. */
+    public @Nullable TermsView view() {
+        return view;
+    }
+
+    /** The session's id; 0 before it started. */
+    public long session() {
+        return view == null ? 0 : view.session();
     }
 
     /**
-     * The screen for the reopened index (ADR 0019): the same field, if it still has postings, and the
-     * same column. Its terms are fetched again from the first one.
+     * Shows {@code shown}, unless it is of another session or not newer than the one shown.
+     *
+     * @return whether it is shown
      */
-    public Terms reopened(List<IndexField> fields) {
-        Terms reopened = new Terms(model.reopened(fields));
-        reopened.pointFormats = pointFormats;
-        return reopened;
+    public boolean show(TermsView shown) {
+        if (view != null && (shown.session() != view.session() || shown.version() <= view.version())) {
+            return false;
+        }
+        view = shown;
+        if (shown.note().isEmpty()) {
+            hiddenNote = null;
+        }
+        if (!canSeek()) {
+            // A row without terms has nothing to seek in.
+            seek = null;
+        }
+        return true;
     }
 
-    /**
-     * Takes the filter of the documents screen: the one built, or null. The postings are fetched
-     * again through a new filter; without one, all of them are shown.
-     */
-    public void setFilter(@Nullable Long filter) {
-        model.setFilter(filter);
-    }
-
-    /** Whether {@code b} has a filter to show only the postings of. */
-    public boolean filtered() {
-        return model.filtered();
-    }
-
-    /** Whether only the postings in the filter are shown. */
-    public boolean onlyFiltered() {
-        return model.onlyFiltered();
-    }
-
-    /** What to fetch when the screen is shown. */
-    public Optional<Request> initialRequest() {
-        return model.initialRequest();
+    /** Whether keys past the fields column wait: for the session to start, or the selected row's tree or graphs. */
+    public boolean waiting() {
+        return view == null || view.waiting();
     }
 
     /** Whether a fetch is under way. */
     public boolean loading() {
-        return model.loading();
+        return view != null && view.loading();
     }
 
-    /** Shows a page of terms. Returns what the screen needs next. */
-    public Optional<Request> termsLoaded(Request.LoadTerms request, GetTermsResult result) {
-        return model.termsLoaded(request, result);
+    /** Whether the selected field's HNSW graphs are shown rather than its terms (ADR 0085). */
+    public boolean showsGraph() {
+        return selectedKind() == TermsRowKind.GRAPH;
     }
 
-    /** Shows why a page of terms could not be fetched. Returns what the screen needs next. */
-    public Optional<Request> termsFailed(Request.LoadTerms request, String error) {
-        return model.termsFailed(request, error);
+    /** Whether the selected field's BKD tree is shown rather than its terms. */
+    public boolean showsPoints() {
+        return selectedKind() == TermsRowKind.POINTS;
     }
 
-    /**
-     * Shows a page of postings. Returns what the screen needs next, or the document of the next
-     * posting if a step waited for the page.
-     */
-    public Optional<Request> postingsLoaded(Request.LoadPostings request, GetPostingsResult result) {
-        return model.postingsLoaded(request, result);
+    private @Nullable TermsRowKind selectedKind() {
+        return view == null
+                ? null
+                : TermsViews.selectedRow(view).map(TermsFieldRow::kind).orElse(null);
     }
 
-    /** Shows why a page of postings could not be fetched. */
-    public void postingsFailed(Request.LoadPostings request, String error) {
-        model.postingsFailed(request, error);
+    private Optional<IndexField> selectedField() {
+        return view == null ? Optional.empty() : TermsViews.selectedRow(view).map(TermsFieldRow::field);
     }
 
-    /** Shows the BKD tree of a point field, if it is still the one wanted; then the held keys. */
-    public Optional<Request> pointTreeLoaded(Request.LoadPointTree request, GetPointTreeResult result) {
-        return model.pointTreeLoaded(request, result) ? replayHeldKeys() : Optional.empty();
+    private TermsColumn focus() {
+        return view == null ? TermsColumn.FIELDS : view.focus();
     }
 
-    /** Shows why the BKD tree of a point field could not be fetched, if it is still the one wanted. */
-    public Optional<Request> pointTreeFailed(Request.LoadPointTree request, String error) {
-        return model.pointTreeFailed(request, error) ? replayHeldKeys() : Optional.empty();
+    private boolean canSeek() {
+        return view != null && view.canSeek();
     }
 
-    /**
-     * Shows the children of a cell, or the points of a leaf, if its tree is still shown. A leaf that
-     * is selected shows its points, and the focus moves to them.
-     */
-    public void pointCellLoaded(Request.LoadPointCell request, GetPointCellResult result) {
-        model.pointCellLoaded(request, result);
+    private boolean filtered() {
+        return view != null && view.filter().isPresent();
     }
 
-    /** Shows why a cell could not be fetched, if its tree is still shown. */
-    public void pointCellFailed(Request.LoadPointCell request, String error) {
-        model.pointCellFailed(request, error);
-    }
-
-    /**
-     * Shows the HNSW graphs of a vector field, if they are still the ones wanted; then the node of
-     * the document asked for, if one was, or else the held keys.
-     */
-    public Optional<Request> knnGraphLoaded(Request.LoadKnnGraph request, GetKnnGraphResult result) {
-        Optional<Optional<Request>> shown = model.knnGraphLoaded(request, result);
-        if (shown.isEmpty()) {
-            return Optional.empty();
-        }
-        return shown.get().isPresent() ? shown.get() : replayHeldKeys();
-    }
-
-    /** Shows why the graphs of a vector field could not be fetched, if they are still the ones wanted. */
-    public Optional<Request> knnGraphFailed(Request.LoadKnnGraph request, String error) {
-        return model.knnGraphFailed(request, error) ? replayHeldKeys() : Optional.empty();
-    }
-
-    /** Shows a page of a level's nodes, if its graphs are still shown. */
-    public void knnNodesLoaded(Request.LoadKnnNodes request, GetKnnGraphNodesResult result) {
-        model.knnNodesLoaded(request, result);
-    }
-
-    /** Shows why a page of a level's nodes could not be fetched, if its graphs are still shown. */
-    public void knnNodesFailed(Request.LoadKnnNodes request, String error) {
-        model.knnNodesFailed(request, error);
-    }
-
-    /**
-     * Shows a node's neighbours, if it is the node asked for last: on the walk shown, or as the start
-     * of a new one. The focus moves to them.
-     */
-    public void knnNodeLoaded(Request.LoadKnnNode request, GetKnnGraphNodeResult result) {
-        model.knnNodeLoaded(request, result);
-    }
-
-    /** Shows why a node could not be fetched, if it is the node asked for last. */
-    public void knnNodeFailed(Request.LoadKnnNode request, String error) {
-        model.knnNodeFailed(request, error);
-    }
-
-    /**
-     * Handles the held keys in order, now that the tree they waited for is in. The first that fetches
-     * something ends the replay, and the keys after it are dropped, as only one fetch can be returned.
-     */
-    private Optional<Request> replayHeldKeys() {
-        while (!heldKeys.isEmpty()) {
-            Optional<Request> request = handleKey(heldKeys.poll());
-            if (request.isPresent()) {
-                heldKeys.clear();
-                return request;
-            }
-        }
-        return Optional.empty();
-    }
-
-    /**
-     * Moves to the previous ({@code forward} false) or next posting of the selected term, and shows
-     * its document; fetches the next page first if the next posting is not in yet.
-     */
-    public Optional<Request> step(boolean forward) {
-        return model.step(forward);
-    }
-
-    /**
-     * Shows the HNSW graphs of {@code field} with the neighbours of document {@code docId}'s node
-     * (ADR 0085), as the documents screen asks for. Nothing changes if the screen has no such row.
-     */
-    public Optional<Request> showNode(String field, int docId) {
-        return shown(model.showNode(field, docId));
-    }
-
-    /** Shows the terms of {@code field} from {@code term} on, with the focus on the term's postings. */
-    public Optional<Request> browse(String field, BytesValue term) {
-        return show(field, term, false);
-    }
-
-    /**
-     * Shows {@code field}, as another screen asks for (ADR 0052): with {@code points} its BKD tree,
-     * with a term its terms from there on with the focus on the term's postings, and otherwise its
-     * terms with the focus on them. Nothing changes if the screen has no such row.
-     */
-    public Optional<Request> show(String field, @Nullable BytesValue term, boolean points) {
-        return shown(model.show(field, term, points));
-    }
-
-    /** What showing a row returned: if it showed one, the prompt and the held keys end. */
-    private Optional<Request> shown(Optional<Optional<Request>> shown) {
-        if (shown.isEmpty()) {
-            return Optional.empty();
-        }
-        seek = null;
-        heldKeys.clear();
-        return shown.get();
-    }
-
-    /** Where the screen is, for {@link #restore} to come back to (ADR 0053). */
-    public TermsModel.Mark mark() {
-        return model.mark();
-    }
-
-    /**
-     * Shows the screen as {@code mark} left it (ADR 0053). It sends nothing: what is still missing,
-     * such as a page that was loading when the screen was left, comes from {@link #initialRequest}.
-     */
-    public void restore(TermsModel.Mark mark) {
-        model.restore(mark);
-        seek = null;
-        heldKeys.clear();
-    }
-
-    /** The screen is left: its note and the keys it held end with it. */
+    /** The screen is left: its notes end with it. */
     public void leave() {
-        model.setNote(null);
-        heldKeys.clear();
+        note = null;
+        hiddenNote = view == null ? null : view.note().orElse(null);
     }
 
     /** Whether the seek prompt takes the keys, Esc included. */
@@ -364,14 +283,9 @@ public final class Terms {
         return seek != null;
     }
 
-    /** Whether the selected field's HNSW graphs are shown rather than its terms (ADR 0085). */
-    public boolean showsGraph() {
-        return model.showsGraph();
-    }
-
-    /** Whether the selected field's BKD tree is shown rather than its terms. */
-    public boolean showsPoints() {
-        return model.showsPoints();
+    /** Closes the seek prompt, as a jump onto the screen does. */
+    public void closePrompt() {
+        seek = null;
     }
 
     /**
@@ -382,136 +296,102 @@ public final class Terms {
      * collapses a cell, or shows a leaf's points, and on a point shows its document; {@code t}
      * cycles the format the points are shown in. On a vector field's graphs, Enter expands or
      * collapses a segment or level, shows a node's neighbours, and on a neighbour walks on to it;
-     * {@code <} walks back (ADR 0085). The jumps to other screens are {@link #jump}'s (ADR 0120). Past
-     * the fields column, a key pressed before the selected row's tree or graphs are in waits for them.
+     * {@code <} walks back (ADR 0085). The jumps to other screens are {@link #jump}'s (ADR 0120).
      */
-    public Optional<Request> handleKey(KeyEvent key) {
+    public Optional<Input> handleKey(KeyEvent key) {
         if (seek != null) {
             return seekKey(key);
         }
-        if (model.awaitingTree()) {
-            heldKeys.add(key);
+        note = null;
+        if (view == null) {
             return Optional.empty();
         }
-        model.setNote(null);
         Optional<String> unsupported = unsupported(key);
         if (unsupported.isPresent()) {
-            return unsupported.map(Request.Unsupported::new);
+            return unsupported.map(Input.Unsupported::new);
         }
-        if (model.showsGraph()) {
-            Optional<Optional<Request>> handled = vectorKey(key);
-            if (handled.isPresent()) {
-                return handled.get();
+        Optional<IndexField> field = selectedField();
+        if (showsGraph() || showsPoints()) {
+            if (key.isChar('t') && showsPoints()) {
+                pointFormats.cycle(field.orElseThrow());
+                return Optional.of(new Input.Consumed());
+            }
+            if (key.isChar('/') || key.isChar('E')) {
+                note = termsOnly(key);
+                return Optional.of(new Input.Consumed());
+            }
+            if (key.isChar('<') && showsGraph()) {
+                return Optional.of(new Input.WalkBack());
+            }
+        } else {
+            if (key.isChar('E')) {
+                return view.exportField().map(Input.Export::new);
+            }
+            if (key.isChar('b') && filtered()) {
+                return Optional.of(new Input.Filter(!view.onlyFiltered()));
+            }
+            if (key.isChar('/') && canSeek()) {
+                seek = new LineInput("");
+                return Optional.of(new Input.Focus(TermsColumn.TERMS));
             }
         }
-        Optional<IndexField> pointField = model.selectedPointField();
-        if (pointField.isPresent()) {
-            Optional<Optional<Request>> handled = pointKey(key, pointField.get());
-            if (handled.isPresent()) {
-                return handled.get();
-            }
+        if (key.code() == KeyCode.ENTER) {
+            return enter();
         }
-        return termsKey(key);
-    }
-
-    /** A key on a vector field; empty for one that works as on any field. */
-    private Optional<Optional<Request>> vectorKey(KeyEvent key) {
-        if (key.isChar('/') || key.isChar('E')) {
-            model.setNote(termsOnly(key));
-            return Optional.of(Optional.empty());
-        }
-        if (model.graphShown()) {
-            Optional<Optional<Request>> handled = graphKey(key);
-            if (handled.isPresent()) {
-                return handled;
-            }
-        }
-        if (key.code() == KeyCode.ENTER && model.focus() != Column.FIELDS) {
-            return Optional.of(Optional.empty());
-        }
-        return Optional.empty();
-    }
-
-    /** A key on the HNSW graph; empty for one it doesn't take. */
-    private Optional<Optional<Request>> graphKey(KeyEvent key) {
-        if (key.code() == KeyCode.ENTER && model.focus() == Column.TERMS) {
-            return Optional.of(model.openGraphRow());
-        }
-        if (key.code() == KeyCode.ENTER && model.focus() == Column.POSTINGS) {
-            return Optional.of(model.walkOn());
-        }
-        if (key.isChar('<')) {
-            model.walkBack();
-            return Optional.of(Optional.empty());
-        }
-        return Optional.empty();
-    }
-
-    /** A key on a point field; empty for one that works as on any field. */
-    private Optional<Optional<Request>> pointKey(KeyEvent key, IndexField field) {
-        if (key.isChar('t')) {
-            pointFormats.cycle(field);
-            return Optional.of(Optional.empty());
-        }
-        if (key.isChar('/') || key.isChar('E')) {
-            model.setNote(termsOnly(key));
-            return Optional.of(Optional.empty());
-        }
-        if (key.code() != KeyCode.ENTER || model.pointTree() == null) {
-            return Optional.empty();
-        }
-        if (model.focus() == Column.TERMS) {
-            return Optional.of(model.openCell());
-        }
-        if (model.focus() == Column.POSTINGS) {
-            return Optional.of(model.pointDocument());
-        }
-        return Optional.empty();
-    }
-
-    private Optional<Request> termsKey(KeyEvent key) {
-        if (key.isChar('E')) {
-            return model.exportTerms();
-        }
-        if (key.isChar('b') && model.filtered()) {
-            return model.toggleOnlyFiltered();
-        }
-        if (key.isChar('/') && model.canSeek()) {
-            seek = new LineInput("");
-            model.setFocus(Column.TERMS);
-            return Optional.empty();
-        }
-        if (key.code() == KeyCode.ENTER && model.focus() == Column.POSTINGS) {
-            return model.openPosting();
-        }
-        if (moveFocus(key)) {
-            return Optional.empty();
+        Optional<Input> focus = moveFocus(key);
+        if (focus.isPresent()) {
+            return focus;
         }
         return moveSelection(key);
     }
 
+    /** Enter, as the view says it works on the focused column. */
+    private Optional<Input> enter() {
+        TermsView shown = Objects.requireNonNull(view);
+        return switch (shown.open()) {
+            case NONE -> Optional.of(new Input.Consumed());
+            case FOCUS_RIGHT, OPEN -> Optional.of(new Input.Open());
+            case DOCUMENT -> document();
+        };
+    }
+
+    /** The document the focused selection points at, to show on the documents screen. */
+    private Optional<Input> document() {
+        TermsView shown = Objects.requireNonNull(view);
+        return shown.document()
+                .map(document ->
+                        new Input.Document(document, TermsViews.hit(shown).orElse(null)));
+    }
+
     /** Moves the focus to the column right or left of it, if {@code key} does; Tab wraps around. */
-    private boolean moveFocus(KeyEvent key) {
+    private Optional<Input> moveFocus(KeyEvent key) {
         KeyCode code = key.code();
         boolean tab = code == KeyCode.TAB && !key.hasShift();
         boolean backTab = code == KeyCode.TAB && key.hasShift();
-        if (code == KeyCode.ENTER || code == KeyCode.RIGHT || key.isChar('l') || tab) {
-            model.focusRight(tab);
-            return true;
+        TermsColumn focus = focus();
+        if (code == KeyCode.RIGHT || key.isChar('l') || tab) {
+            TermsColumn right = switch (focus) {
+                case FIELDS -> TermsColumn.TERMS;
+                case TERMS -> TermsColumn.POSTINGS;
+                case POSTINGS -> tab ? TermsColumn.FIELDS : TermsColumn.POSTINGS;
+            };
+            return Optional.of(right == focus ? new Input.Consumed() : new Input.Focus(right));
         }
         if (code == KeyCode.LEFT || key.isChar('h') || backTab) {
-            model.focusLeft(backTab);
-            return true;
+            TermsColumn left = switch (focus) {
+                case FIELDS -> backTab ? TermsColumn.POSTINGS : TermsColumn.FIELDS;
+                case TERMS -> TermsColumn.FIELDS;
+                case POSTINGS -> TermsColumn.TERMS;
+            };
+            return Optional.of(left == focus ? new Input.Consumed() : new Input.Focus(left));
         }
-        return false;
+        return Optional.empty();
     }
 
     /** What {@code key} is called if the index lacks a feature it needs (ADR 0044); empty otherwise. */
     private Optional<String> unsupported(KeyEvent key) {
-        boolean points = model.showsPoints();
-        boolean graph = model.showsGraph();
-        return need(key, points, graph)
-                .filter(need -> !model.features().contains(need.feature()))
+        return need(key, showsPoints(), showsGraph())
+                .filter(need -> !features.contains(need.feature()))
                 .map(Need::what);
     }
 
@@ -519,11 +399,11 @@ public final class Terms {
     private record Need(Feature feature, String what) {}
 
     private Optional<Need> need(KeyEvent key, boolean points, boolean graph) {
-        Column focus = model.focus();
-        if (graph && ((key.code() == KeyCode.ENTER && focus != Column.FIELDS) || key.isChar('<'))) {
+        TermsColumn focus = focus();
+        if (graph && ((key.code() == KeyCode.ENTER && focus != TermsColumn.FIELDS) || key.isChar('<'))) {
             return Optional.of(new Need(Feature.KNN_GRAPH, "HNSW graph"));
         }
-        if (key.code() == KeyCode.ENTER && focus == Column.POSTINGS) {
+        if (key.code() == KeyCode.ENTER && focus == TermsColumn.POSTINGS) {
             return Optional.of(new Need(Feature.DOCUMENTS, "Open doc"));
         }
         if (key.isChar('t') && points) {
@@ -532,7 +412,7 @@ public final class Terms {
         if (key.isChar('E') && !points && !graph) {
             return Optional.of(new Need(Feature.EXPORT_TERMS, "Export"));
         }
-        if (key.isChar('b') && model.filtered()) {
+        if (key.isChar('b') && filtered()) {
             return Optional.of(new Need(Feature.FILTER, "Filter"));
         }
         return Optional.empty();
@@ -540,27 +420,26 @@ public final class Terms {
 
     /** Whether the index can search a term (ADR 0058). */
     private boolean searchesTerms() {
-        return model.features().contains(Feature.TERM_SEARCH);
+        return features.contains(Feature.TERM_SEARCH);
     }
 
     /** The screen's keys while the seek prompt is closed (ADR 0120): those the index has the features for (ADR 0044). */
     public Keys keys() {
-        Set<Feature> features = model.features();
         Keys.Builder keys = Keys.builder().key(MOVE, "←→", "column");
-        if (model.showsGraph()) {
+        if (showsGraph()) {
             if (features.contains(Feature.KNN_GRAPH)) {
                 keys.key(SHOW, "⏎", "expand / neighbours / walk on").key(MOVE, "<", "walk back");
             }
             return keys.build();
         }
-        if (model.showsPoints()) {
+        if (showsPoints()) {
             return keys.key(SHOW, "⏎", "expand / points / open doc")
                     .keyIf(features.contains(Feature.POINTS), SHOW, "t", "point format")
                     .build();
         }
         return keys.key(FIND, "/", "seek")
                 .keyIf(features.contains(Feature.DOCUMENTS), SHOW, "⏎", "open doc")
-                .keyIf(model.filtered(), SHOW, "b", model.onlyFiltered() ? "all postings" : "filter only")
+                .keyIf(filtered(), SHOW, "b", view != null && view.onlyFiltered() ? "all postings" : "filter only")
                 .keyIf(features.contains(Feature.EXPORT_TERMS), DO, "E", "export")
                 .build();
     }
@@ -570,171 +449,150 @@ public final class Terms {
      * the search screen, and a posting's or a graph node's document to the documents screen.
      */
     public List<GoMenu.Target> jumps() {
-        Set<Feature> features = model.features();
         List<GoMenu.Target> jumps = new ArrayList<>();
-        if (model.showsGraph()) {
+        if (view == null) {
+            return jumps;
+        }
+        if (showsGraph()) {
             if (features.contains(Feature.DOCUMENTS)
                     && features.contains(Feature.KNN_GRAPH)
-                    && model.graphShown()
-                    && model.graphDocument().isPresent()) {
+                    && view.document().isPresent()) {
                 jumps.add(new GoMenu.Target(Jump.DOCUMENT, "document of the node"));
             }
             return jumps;
         }
-        if (model.showsPoints()) {
+        if (showsPoints()) {
             return jumps;
         }
         if (searchesTerms()) {
-            model.searchedTerm()
+            view.search()
                     .ifPresent(term -> jumps.add(new GoMenu.Target(
                             Jump.SEARCH, "search " + TextFormat.escapeControl(term.field()) + " for the term")));
         }
-        PostingList postings = model.postings();
-        if (features.contains(Feature.DOCUMENTS)
-                && model.focus() == Column.POSTINGS
-                && postings != null
-                && postings.hit().isPresent()) {
+        if (features.contains(Feature.DOCUMENTS) && view.document().isPresent()) {
             jumps.add(new GoMenu.Target(Jump.DOCUMENT, "document of the posting"));
         }
         return jumps;
     }
 
     /** Where {@code g} and {@code jump} go from the selection (ADR 0052, ADR 0120). */
-    public Optional<Request> jump(Jump jump) {
-        if (model.awaitingTree()) {
+    public Optional<Input> jump(Jump jump) {
+        if (view == null) {
             return Optional.empty();
         }
-        model.setNote(null);
-        Set<Feature> features = model.features();
-        boolean points = model.showsPoints();
-        boolean graph = model.showsGraph();
+        note = null;
+        boolean points = showsPoints();
+        boolean graph = showsGraph();
         return switch (jump) {
             case SEARCH -> {
                 if (points || graph) {
-                    model.setNote("g s searches terms only");
-                    yield Optional.empty();
+                    note = "g s searches terms only";
+                    yield Optional.of(new Input.Consumed());
                 }
                 // A runtime has term queries without the rest of search (ADR 0058).
                 if (!searchesTerms()) {
-                    yield Optional.of(new Request.Unsupported("Search term"));
+                    yield Optional.of(new Input.Unsupported("Search term"));
                 }
-                yield model.searchedTerm().map(Request.class::cast);
+                yield view.search().map(term -> new Input.Search(term.field(), term.term()));
             }
             case DOCUMENT -> {
                 if (!features.contains(Feature.DOCUMENTS)) {
-                    yield Optional.of(new Request.Unsupported("Open doc"));
+                    yield Optional.of(new Input.Unsupported("Open doc"));
                 }
-                if (graph) {
-                    if (!features.contains(Feature.KNN_GRAPH)) {
-                        yield Optional.of(new Request.Unsupported("HNSW graph"));
-                    }
-                    yield model.graphShown() ? model.graphDocument() : Optional.empty();
+                if (graph && !features.contains(Feature.KNN_GRAPH)) {
+                    yield Optional.of(new Input.Unsupported("HNSW graph"));
                 }
-                if (points || model.focus() != Column.POSTINGS || model.postings() == null) {
+                if (points) {
                     yield Optional.empty();
                 }
-                yield model.openPosting();
+                yield document();
             }
             default -> Optional.empty();
         };
     }
 
-    private Optional<Request> seekKey(KeyEvent key) {
+    private Optional<Input> seekKey(KeyEvent key) {
         LineInput input = Objects.requireNonNull(seek);
         if (key.code() == KeyCode.ENTER || key.code() == KeyCode.ESCAPE) {
             seek = null;
-            return Optional.empty();
+            return Optional.of(new Input.Consumed());
         }
         // Backspace or Ctrl+U on an empty text starts from the first term again.
         boolean clearsEmpty = input.text().isEmpty()
                 && (key.code() == KeyCode.BACKSPACE
                         || (key.hasCtrl() && key.code() == KeyCode.CHAR && key.codePoint() == 'u'));
         if (input.handleKey(key, LineInput::wordStart) != LineInput.Edit.CHANGED && !clearsEmpty) {
-            return Optional.empty();
+            return Optional.of(new Input.Consumed());
         }
-        return model.seek(input.text());
+        return Optional.of(new Input.Seek(input.text()));
     }
 
-    private Optional<Request> moveSelection(KeyEvent key) {
-        return switch (model.focus()) {
-            case FIELDS -> moveField(key);
-            case TERMS -> moveTerm(key);
-            case POSTINGS -> movePosting(key);
+    /** Where the selection of a column is, among how many rows. */
+    private record Position(int selected, int size) {}
+
+    private Optional<Input> moveSelection(KeyEvent key) {
+        TermsView shown = Objects.requireNonNull(view);
+        TermsColumn focus = shown.focus();
+        Position position = switch (focus) {
+            case FIELDS ->
+                new Position(shown.selectedRow().orElse(0), shown.rows().size());
+            case TERMS -> middlePosition(shown);
+            case POSTINGS -> rightPosition(shown);
         };
+        OptionalInt row = Selection.moved(position.selected(), position.size(), key);
+        if (row.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(
+                row.getAsInt() == position.selected()
+                        ? new Input.Consumed()
+                        : new Input.SelectRow(focus, row.getAsInt()));
     }
 
-    private Optional<Request> moveField(KeyEvent key) {
-        OptionalInt row = Selection.moved(model.fieldRow(), model.fields().size(), key);
-        return row.isEmpty() ? Optional.empty() : model.selectField(row.getAsInt());
+    /** The middle column's selection: the graph's rows, the tree's cells or the terms. */
+    private Position middlePosition(TermsView shown) {
+        if (showsGraph()) {
+            return shown.graph()
+                    .map(graph -> new Position(graph.selected(), graph.size()))
+                    .orElse(new Position(0, 0));
+        }
+        if (showsPoints()) {
+            return shown.pointTree()
+                    .map(tree -> new Position(tree.selected(), tree.size()))
+                    .orElse(new Position(0, 0));
+        }
+        return shown.terms()
+                .map(terms -> new Position(terms.selected(), terms.size()))
+                .orElse(new Position(0, 0));
     }
 
-    /** Moves in the middle column: the graph's rows, the tree's cells or the terms. */
-    private Optional<Request> moveTerm(KeyEvent key) {
-        if (model.showsGraph()) {
-            KnnGraphTree knnTree = model.knnTree();
-            if (knnTree != null) {
-                Selection.moved(knnTree.selected(), knnTree.visible().size(), key)
-                        .ifPresent(model::selectGraphRow);
-            }
-            return Optional.empty();
+    /** The right column's selection: a node's neighbours, a leaf's points or the postings. */
+    private Position rightPosition(TermsView shown) {
+        if (showsGraph()) {
+            return shown.graph()
+                    .flatMap(graph -> graph.shown()
+                            .map(node -> new Position(
+                                    graph.neighbour(), neighbours(node).size())))
+                    .orElse(new Position(0, 0));
         }
-        if (model.showsPoints()) {
-            PointTree pointTree = model.pointTree();
-            if (pointTree != null) {
-                Selection.moved(pointTree.selected(), pointTree.visible().size(), key)
-                        .ifPresent(model::selectCell);
-            }
-            return Optional.empty();
+        if (showsPoints()) {
+            return shown.pointTree()
+                    .flatMap(TermsPointTree::leaf)
+                    .map(leaf -> new Position(leaf.selected(), leaf.size()))
+                    .orElse(new Position(0, 0));
         }
-        TermList terms = model.terms();
-        if (terms == null) {
-            return Optional.empty();
-        }
-        OptionalInt row = Selection.moved(terms.selected(), terms.entries().size(), key);
-        return row.isEmpty() ? Optional.empty() : model.selectTerm(row.getAsInt());
+        return shown.postings()
+                .map(postings -> new Position(postings.selected(), postings.size()))
+                .orElse(new Position(0, 0));
     }
 
-    /** Moves in the right column: a node's neighbours, a leaf's points or the postings. */
-    private Optional<Request> movePosting(KeyEvent key) {
-        if (model.showsGraph()) {
-            KnnGraphTree knnTree = model.knnTree();
-            if (knnTree != null) {
-                knnTree.shown()
-                        .ifPresent(shown -> Selection.moved(
-                                        shown.selected(), shown.neighbours().size(), key)
-                                .ifPresent(model::selectNeighbour));
-            }
-            return Optional.empty();
+    /** The neighbours of every level of {@code node}, top level first, as the right column lists them. */
+    private static List<KnnGraphNeighbour> neighbours(GetKnnGraphNodeResult node) {
+        List<KnnGraphNeighbour> all = new ArrayList<>();
+        for (KnnGraphLevel level : node.levels()) {
+            all.addAll(level.neighbours());
         }
-        if (model.showsPoints()) {
-            PointTree pointTree = model.pointTree();
-            PointTree.Node leaf = pointTree == null ? null : pointTree.leaf();
-            if (pointTree != null && leaf != null) {
-                Selection.moved(
-                                pointTree.pointSelected(),
-                                Objects.requireNonNull(leaf.points()).size(),
-                                key)
-                        .ifPresent(model::selectPoint);
-            }
-            return Optional.empty();
-        }
-        PostingList postings = model.postings();
-        if (postings == null) {
-            return Optional.empty();
-        }
-        OptionalInt row =
-                Selection.moved(postings.selected(), postings.postings().size(), key);
-        return row.isEmpty() ? Optional.empty() : model.selectPosting(row.getAsInt());
-    }
-
-    /** The scroll of {@code list}, one of the model's lists or trees. */
-    private TableState table(Object list) {
-        return tables.computeIfAbsent(list, _ -> new TableState());
-    }
-
-    /** The scroll of the points of {@code tree}'s leaf. */
-    private TableState pointTable(PointTree tree) {
-        return pointTables.computeIfAbsent(tree, _ -> new TableState());
+        return all;
     }
 
     /** The term {@code terms} start from, as the title shows it. */
@@ -743,11 +601,16 @@ public final class Terms {
     }
 
     public void render(Frame frame, Rect area) {
-        if (model.fields().isEmpty()) {
+        TermsView shown = view;
+        if (shown == null) {
+            frame.renderWidget(panel(" Fields ", true), area);
+            return;
+        }
+        if (shown.rows().isEmpty()) {
             message(frame, area, " Fields ", true, "No field has postings, points or vectors.");
             return;
         }
-        int nameWidth = model.fields().stream()
+        int nameWidth = shown.rows().stream()
                 .map(Terms::fieldLabel)
                 .mapToInt(label -> label.codePointCount(0, label.length()))
                 .max()
@@ -756,28 +619,28 @@ public final class Terms {
                 .constraints(
                         Constraint.length(Math.clamp((long) nameWidth + 4, 12, FIELDS_MAX_WIDTH)),
                         Constraint.fill(),
-                        Constraint.length(model.showsGraph() ? neighboursWidth() : POSTINGS_WIDTH))
+                        Constraint.length(showsGraph() ? neighboursWidth(shown) : POSTINGS_WIDTH))
                 .split(area);
-        renderFields(frame, columns.get(0));
-        if (model.showsGraph()) {
-            renderGraph(frame, columns.get(1));
-            renderNeighbours(frame, columns.get(2));
+        renderFields(frame, columns.get(0), shown);
+        if (showsGraph()) {
+            renderGraph(frame, columns.get(1), shown);
+            renderNeighbours(frame, columns.get(2), shown);
             return;
         }
-        if (model.showsPoints()) {
-            renderPointTree(frame, columns.get(1));
-            renderLeaf(frame, columns.get(2));
+        if (showsPoints()) {
+            renderPointTree(frame, columns.get(1), shown);
+            renderLeaf(frame, columns.get(2), shown);
             return;
         }
-        renderTerms(frame, columns.get(1));
-        renderPostings(frame, columns.get(2));
+        renderTerms(frame, columns.get(1), shown);
+        renderPostings(frame, columns.get(2), shown);
     }
 
     /**
      * A field's name, for its points row with their dimensions and bytes, such as {@code pt 1×8}, and
      * for its graph row with its vectors' dimension, such as {@code hnsw 8d}.
      */
-    private static String fieldLabel(FieldRow row) {
+    private static String fieldLabel(TermsFieldRow row) {
         String name = TextFormat.escapeControl(row.field().name());
         return switch (row.kind()) {
             case TERMS -> name;
@@ -788,11 +651,11 @@ public final class Terms {
         };
     }
 
-    private void renderFields(Frame frame, Rect area) {
-        boolean focused = model.focus() == Column.FIELDS;
-        List<Row> rows = model.fields().stream()
+    private void renderFields(Frame frame, Rect area, TermsView shown) {
+        boolean focused = shown.focus() == TermsColumn.FIELDS;
+        List<Row> rows = shown.rows().stream()
                 .map(row -> {
-                    if (row.kind() == RowKind.TERMS) {
+                    if (row.kind() == TermsRowKind.TERMS) {
                         return Row.from(Cell.from(fieldLabel(row)));
                     }
                     String name = TextFormat.escapeControl(row.field().name());
@@ -803,7 +666,7 @@ public final class Terms {
                                     Palette.current().muted()))));
                 })
                 .toList();
-        fieldTable.select(model.fieldRow());
+        fieldTable.select(shown.selectedRow().orElse(0));
         Table table = table(rows, focused)
                 .widths(Constraint.fill())
                 .block(panel(" Fields ", focused))
@@ -811,16 +674,29 @@ public final class Terms {
         frame.renderStatefulWidget(table, area, fieldTable);
     }
 
-    private void renderTerms(Frame frame, Rect area) {
-        boolean focused = model.focus() == Column.TERMS;
-        TermList terms = model.terms();
-        if (terms == null) {
+    /**
+     * Draws {@code table}, a window of a list's rows from {@code offset} on, with row {@code selected}
+     * of the window selected, where the list {@code key} was scrolled to last.
+     */
+    private void renderWindow(Frame frame, Rect area, Table table, String key, int offset, int selected) {
+        TableState state = new TableState();
+        state.setOffset(Math.max(0, scrolls.getOrDefault(key, 0) - offset));
+        state.select(selected);
+        frame.renderStatefulWidget(table, area, state);
+        scrolls.put(key, state.offset() + offset);
+    }
+
+    private void renderTerms(Frame frame, Rect area, TermsView shown) {
+        boolean focused = shown.focus() == TermsColumn.TERMS;
+        Optional<TermsTermList> list = shown.terms();
+        if (list.isEmpty()) {
             frame.renderWidget(panel(" Terms ", focused), area);
             return;
         }
+        TermsTermList terms = list.get();
         String field = TextFormat.firstChars(TextFormat.escapeControl(terms.field()), 30);
-        BytesValue from = terms.from();
-        String error = terms.error();
+        BytesValue from = terms.from().orElse(null);
+        String error = terms.error().orElse(null);
         String title;
         if (seek != null) {
             title = " " + field + " from " + TextFormat.escapeControl(seek.before()) + "▏"
@@ -830,7 +706,7 @@ public final class Terms {
         } else {
             title = " " + field + " (/ seeks) ";
         }
-        if (terms.entries().isEmpty()) {
+        if (terms.size() == 0) {
             String text;
             if (error != null) {
                 text = "Cannot read the terms: " + error;
@@ -853,28 +729,29 @@ public final class Terms {
                     right(Integer.toString(entry.docFreq()), docsWidth),
                     right(Long.toString(entry.totalTermFreq()), freqWidth)));
         }
-        tailRow(terms.next() != null, error).ifPresent(rows::add);
-        TableState termsTable = table(terms);
-        termsTable.select(terms.selected());
+        if (terms.offset() + terms.entries().size() == terms.size()) {
+            tailRow(terms.more(), error).ifPresent(rows::add);
+        }
         Table table = table(rows, focused)
                 .widths(Constraint.fill(), Constraint.length(docsWidth), Constraint.length(freqWidth))
                 .header(header)
                 .block(panel(title, focused))
                 .build();
-        frame.renderStatefulWidget(table, area, termsTable);
+        renderWindow(frame, area, table, "terms:" + terms.list(), terms.offset(), terms.selected() - terms.offset());
     }
 
-    private void renderPostings(Frame frame, Rect area) {
-        boolean focused = model.focus() == Column.POSTINGS;
-        PostingList postings = model.postings();
-        if (postings == null) {
+    private void renderPostings(Frame frame, Rect area, TermsView shown) {
+        boolean focused = shown.focus() == TermsColumn.POSTINGS;
+        Optional<TermsPostingList> list = shown.postings();
+        if (list.isEmpty()) {
             frame.renderWidget(panel(" Postings ", focused), area);
             return;
         }
-        PostingsFilter filter = postings.filter();
+        TermsPostingList postings = list.get();
+        PostingsFilter filter = postings.filter().orElse(null);
         boolean onlyMatches = filter != null && filter.onlyMatches();
         String title = postingsTitle(postings, onlyMatches);
-        if (postings.postings().isEmpty()) {
+        if (postings.size() == 0) {
             message(frame, area, title, focused, noPostingsText(postings, onlyMatches));
             return;
         }
@@ -886,28 +763,34 @@ public final class Terms {
         for (Posting posting : postings.postings()) {
             rows.add(postingRow(posting, marked, docWidth));
         }
-        tailRow(postings.nextDoc() != null, postings.error()).ifPresent(rows::add);
-        TableState postingsTable = table(postings);
-        postingsTable.select(postings.selected());
+        if (postings.offset() + postings.postings().size() == postings.size()) {
+            tailRow(postings.more(), postings.error().orElse(null)).ifPresent(rows::add);
+        }
         Table table = table(rows, focused)
                 .widths(Constraint.length(docWidth), Constraint.length(4), Constraint.fill())
                 .header(header)
                 .block(panel(title, focused))
                 .build();
-        frame.renderStatefulWidget(table, area, postingsTable);
+        renderWindow(
+                frame,
+                area,
+                table,
+                "postings:" + postings.list(),
+                postings.offset(),
+                postings.selected() - postings.offset());
     }
 
-    private static String postingsTitle(PostingList postings, boolean onlyMatches) {
-        if (postings.filter() == null) {
+    private static String postingsTitle(TermsPostingList postings, boolean onlyMatches) {
+        if (postings.filter().isEmpty()) {
             return POSTINGS_TITLE + postings.docFreq() + ") ";
         }
         return POSTINGS_TITLE + postings.docFreq() + (onlyMatches ? ") · filter only " : ") · • filter ");
     }
 
-    private static String noPostingsText(PostingList postings, boolean onlyMatches) {
-        String error = postings.error();
-        if (error != null) {
-            return "Cannot read the postings: " + error;
+    private static String noPostingsText(TermsPostingList postings, boolean onlyMatches) {
+        Optional<String> error = postings.error();
+        if (error.isPresent()) {
+            return "Cannot read the postings: " + error.get();
         }
         return onlyMatches ? "No postings in the filter." : "No postings.";
     }
@@ -928,10 +811,10 @@ public final class Terms {
         return marked && out ? row.style(Palette.current().muted()) : row;
     }
 
-    private void renderPointTree(Frame frame, Rect area) {
-        boolean focused = model.focus() == Column.TERMS;
-        IndexField field = model.selectedPointField().orElseThrow();
-        PointTree pointTree = model.pointTree();
+    private void renderPointTree(Frame frame, Rect area, TermsView shown) {
+        boolean focused = shown.focus() == TermsColumn.TERMS;
+        IndexField field = selectedField().orElseThrow();
+        TermsPointTree pointTree = shown.pointTree().orElse(null);
         String name = TextFormat.firstChars(TextFormat.escapeControl(field.name()), 30);
         int width = area.width() - 2;
         if (pointTree == null) {
@@ -939,50 +822,50 @@ public final class Terms {
             return;
         }
         PointFormat format = pointFormats.of(field);
-        GetPointTreeResult tree = pointTree.tree();
+        GetPointTreeResult tree = pointTree.tree().orElse(null);
         if (tree == null) {
             message(
                     frame,
                     area,
                     fitTitle(name, "", List.of(), width),
                     focused,
-                    "Cannot read the points: " + Objects.requireNonNullElse(pointTree.error(), ""));
+                    "Cannot read the points: " + pointTree.error().orElse(""));
             return;
         }
         // A note goes first, where a narrow title doesn't cut it.
         String points = TextFormat.count(tree.size(), "point");
         String as = " · as " + format.label();
+        String note = note();
         String title = fitTitle(
                 name,
-                note() != null ? " · " + note() : "",
+                note != null ? " · " + note : "",
                 List.of(
                         " · " + TextFormat.count(tree.segments().size(), "segment") + " · " + points + " in "
                                 + TextFormat.count(tree.docCount(), "doc") + as,
                         " · " + points + " in " + TextFormat.count(tree.docCount(), "doc") + as,
                         as),
                 width);
-        if (pointTree.segments().isEmpty()) {
+        if (pointTree.size() == 0) {
             message(frame, area, title, focused, "The field has no points.");
             return;
         }
-        List<PointTree.Node> visible = pointTree.visible();
-        pointTree.clampSelection();
         List<Row> rows = new ArrayList<>();
         Style dim = Palette.current().muted();
-        for (PointTree.Node node : visible) {
+        for (PointTreeRow node : pointTree.rows()) {
             String marker;
-            if (Boolean.TRUE.equals(node.leaf())) {
+            if (node.leaf().orElse(false)) {
                 marker = "•";
             } else if (node.expanded()) {
                 marker = "▾";
             } else {
                 marker = "▸";
             }
+            int depth = node.path().size();
             List<Span> spans = new ArrayList<>();
-            spans.add(Span.raw("  ".repeat(node.depth()) + marker + " "));
-            if (node.name() != null || node.depth() == 0) {
+            spans.add(Span.raw("  ".repeat(depth) + marker + " "));
+            if (node.name().isPresent() || depth == 0) {
                 spans.add(Span.styled(
-                        Objects.requireNonNullElse(node.name(), "#" + node.segment()) + "  ",
+                        node.name().orElse("#" + node.segment()) + "  ",
                         Palette.current().heading()));
             }
             spans.add(Span.raw(node.size() + " pts  "));
@@ -990,18 +873,22 @@ public final class Terms {
             if (node.loading()) {
                 spans.add(Span.styled("  …", dim));
             }
-            Optional.ofNullable(node.error())
+            node.error()
                     .ifPresent(error -> spans.add(Span.styled(
                             "  cannot read it: " + error, Palette.current().error())));
             rows.add(Row.from(Cell.from(Line.from(spans))));
         }
-        TableState treeTable = table(pointTree);
-        treeTable.select(pointTree.selected());
         Table table = table(rows, focused)
                 .widths(Constraint.fill())
                 .block(panel(title, focused))
                 .build();
-        frame.renderStatefulWidget(table, area, treeTable);
+        renderWindow(
+                frame,
+                area,
+                table,
+                "tree:" + pointTree.list(),
+                pointTree.offset(),
+                pointTree.selected() - pointTree.offset());
     }
 
     /**
@@ -1031,45 +918,41 @@ public final class Terms {
         return cut;
     }
 
-    private void renderLeaf(Frame frame, Rect area) {
-        boolean focused = model.focus() == Column.POSTINGS;
-        PointTree pointTree = model.pointTree();
-        PointTree.Node leaf = pointTree == null ? null : pointTree.leaf();
-        if (pointTree == null || leaf == null) {
+    private void renderLeaf(Frame frame, Rect area, TermsView shown) {
+        boolean focused = shown.focus() == TermsColumn.POSTINGS;
+        TermsPointLeaf leaf = shown.pointTree().flatMap(TermsPointTree::leaf).orElse(null);
+        if (leaf == null) {
             message(frame, area, " Points ", focused, "⏎ on a leaf (•) shows its points.");
             return;
         }
-        PointFormat format = pointFormats.of(model.selectedPointField().orElseThrow());
-        List<LeafPoint> points = Objects.requireNonNull(leaf.points());
+        PointFormat format = pointFormats.of(selectedField().orElseThrow());
         String title = leaf.pointsCut()
-                ? " Points (" + points.size() + " of " + leaf.size() + ") "
-                : " Points (" + points.size() + ") ";
-        int docWidth = Selection.numberWidth(points.stream().mapToLong(LeafPoint::docId));
+                ? " Points (" + leaf.size() + " of " + leaf.cellSize() + ") "
+                : " Points (" + leaf.size() + ") ";
+        int docWidth = Selection.numberWidth(leaf.points().stream().mapToLong(LeafPoint::docId));
         Row header = Row.from(right("Doc", docWidth), Cell.from("Value"))
                 .style(Palette.current().heading());
         List<Row> rows = new ArrayList<>();
-        for (LeafPoint point : points) {
+        for (LeafPoint point : leaf.points()) {
             Row row =
                     Row.from(right(Integer.toString(point.docId()), docWidth), Cell.from(format.format(point.value())));
             rows.add(point.deleted() ? row.style(Palette.current().error()) : row);
         }
-        TableState leafTable = pointTable(pointTree);
-        leafTable.select(pointTree.pointSelected());
         Table table = table(rows, focused)
                 .widths(Constraint.length(docWidth), Constraint.fill())
                 .header(header)
                 .block(panel(title, focused))
                 .build();
-        frame.renderStatefulWidget(table, area, leafTable);
+        renderWindow(frame, area, table, "leaf:" + leaf.list(), leaf.offset(), leaf.selected() - leaf.offset());
     }
 
-    private void renderGraph(Frame frame, Rect area) {
-        boolean focused = model.focus() == Column.TERMS;
-        IndexField field = model.selectedVectorField().orElseThrow();
-        KnnGraphTree knnTree = model.knnTree();
+    private void renderGraph(Frame frame, Rect area, TermsView shown) {
+        boolean focused = shown.focus() == TermsColumn.TERMS;
+        IndexField field = selectedField().orElseThrow();
+        TermsKnnGraph knnTree = shown.graph().orElse(null);
         String name = TextFormat.firstChars(TextFormat.escapeControl(field.name()), 30);
         int width = area.width() - 2;
-        if (!model.features().contains(Feature.KNN_GRAPH)) {
+        if (!features.contains(Feature.KNN_GRAPH)) {
             message(
                     frame,
                     area,
@@ -1082,55 +965,54 @@ public final class Terms {
             frame.renderWidget(panel(fitTitle(name, "", List.of(), width), focused), area);
             return;
         }
-        GetKnnGraphResult graph = knnTree.graph();
+        GetKnnGraphResult graph = knnTree.graph().orElse(null);
         if (graph == null) {
             message(
                     frame,
                     area,
                     fitTitle(name, "", List.of(), width),
                     focused,
-                    "Cannot read the graphs: " + Objects.requireNonNullElse(knnTree.error(), ""));
+                    "Cannot read the graphs: " + knnTree.error().orElse(""));
             return;
         }
         String vectors = TextFormat.count(
                 graph.segments().stream().mapToLong(KnnGraphSegment::vectors).sum(), "vector");
         String similarity = " · " + graph.similarity().name().toLowerCase(java.util.Locale.ROOT);
+        String note = note();
         String title = fitTitle(
                 name,
-                note() != null ? " · " + note() : "",
+                note != null ? " · " + note : "",
                 List.of(
                         " · " + TextFormat.count(graph.segments().size(), "segment") + " · " + vectors + similarity,
                         " · " + vectors + similarity,
                         similarity),
                 width);
-        if (knnTree.segments().isEmpty()) {
+        if (knnTree.size() == 0) {
             message(frame, area, title, focused, "No segment has vectors in the field.");
             return;
         }
-        List<KnnGraphTree.Item> visible = knnTree.visible();
-        knnTree.clampSelection();
         List<Row> rows = new ArrayList<>();
         Style dim = Palette.current().muted();
-        for (KnnGraphTree.Item item : visible) {
+        for (KnnGraphRow item : knnTree.rows()) {
             Row row = Row.from(Cell.from(Line.from(itemSpans(item, dim))));
-            rows.add(deleted(item) ? row.style(Palette.current().error()) : row);
+            boolean deleted = item.node().map(KnnGraphNode::deleted).orElse(false);
+            rows.add(deleted ? row.style(Palette.current().error()) : row);
         }
-        TableState graphTable = table(knnTree);
-        graphTable.select(knnTree.selected());
         Table table = table(rows, focused)
                 .widths(Constraint.fill())
                 .block(panel(title, focused))
                 .build();
-        frame.renderStatefulWidget(table, area, graphTable);
+        renderWindow(
+                frame, area, table, "graph:" + knnTree.list(), knnTree.offset(), knnTree.selected() - knnTree.offset());
     }
 
     /** A row of the graph tree: a segment, its entry point, a level or a node of it. */
-    private static List<Span> itemSpans(KnnGraphTree.Item item, Style dim) {
+    private static List<Span> itemSpans(KnnGraphRow item, Style dim) {
         List<Span> spans = new ArrayList<>();
-        switch (item) {
-            case KnnGraphTree.Item.SegmentItem segment -> {
-                KnnGraphSegment info = segment.segment().info();
-                String marker = segment.segment().expanded() ? "▾ " : "▸ ";
+        switch (item.kind()) {
+            case SEGMENT -> {
+                KnnGraphSegment info = item.info().orElseThrow();
+                String marker = item.expanded() ? "▾ " : "▸ ";
                 spans.add(Span.raw(info.shape().isEmpty() ? "  " : marker));
                 spans.add(Span.styled(
                         info.name().orElse("#" + info.segment()) + "  ",
@@ -1138,42 +1020,31 @@ public final class Terms {
                 spans.add(Span.raw(TextFormat.count(info.vectors(), "vector")));
                 spans.add(Span.styled(info.shape().map(Terms::shapeText).orElse(" · no graph"), dim));
             }
-            case KnnGraphTree.Item.EntryItem entry -> {
+            case ENTRY -> {
                 spans.add(Span.styled("    entry  ", dim));
-                spans.add(Span.raw(nodeText(entry.node())));
+                spans.add(Span.raw(nodeText(item.node().orElseThrow())));
             }
-            case KnnGraphTree.Item.LevelItem levelItem -> {
-                KnnGraphTree.Level level = levelItem.level();
-                spans.add(Span.raw("  " + (level.expanded() ? "▾" : "▸") + " L" + level.number() + "  "));
-                spans.add(Span.raw(TextFormat.count(level.total(), "node")));
-                if (level.loading()) {
+            case LEVEL -> {
+                spans.add(Span.raw("  " + (item.expanded() ? "▾" : "▸") + " L"
+                        + item.level().orElse(0) + "  "));
+                spans.add(Span.raw(TextFormat.count(item.total(), "node")));
+                if (item.loading()) {
                     spans.add(Span.styled("  …", dim));
                 }
-                Optional.ofNullable(level.error())
+                item.error()
                         .ifPresent(error -> spans.add(Span.styled(
                                 "  cannot read it: " + error, Palette.current().error())));
             }
-            case KnnGraphTree.Item.NodeItem nodeItem -> {
-                spans.add(Span.raw("      " + nodeText(nodeItem.node())));
-                if (nodeItem.node().topLevel() > nodeItem.level().number()) {
-                    spans.add(Span.styled(" · top L" + nodeItem.node().topLevel(), dim));
+            case NODE -> {
+                KnnGraphNode node = item.node().orElseThrow();
+                spans.add(Span.raw("      " + nodeText(node)));
+                if (node.topLevel() > item.level().orElse(0)) {
+                    spans.add(Span.styled(" · top L" + node.topLevel(), dim));
                 }
             }
-            case KnnGraphTree.Item.MoreItem more ->
-                spans.add(Span.styled(
-                        "      ⏎ more (" + more.level().nodes().size() + " of "
-                                + more.level().total() + ")",
-                        dim));
+            case MORE -> spans.add(Span.styled("      ⏎ more (" + item.fetched() + " of " + item.total() + ")", dim));
         }
         return spans;
-    }
-
-    private static boolean deleted(KnnGraphTree.Item item) {
-        return switch (item) {
-            case KnnGraphTree.Item.EntryItem entry -> entry.node().deleted();
-            case KnnGraphTree.Item.NodeItem nodeItem -> nodeItem.node().deleted();
-            default -> false;
-        };
     }
 
     /** A graph's levels and M, such as {@code · 3 levels · M 16}. */
@@ -1192,9 +1063,8 @@ public final class Terms {
      * from the postings' width to {@link #NEIGHBOURS_WIDTH}, which leaves a narrow terminal's middle
      * column the rest.
      */
-    private int neighboursWidth() {
-        KnnGraphTree knnTree = model.knnTree();
-        GetKnnGraphResult graph = knnTree == null ? null : knnTree.graph();
+    private static int neighboursWidth(TermsView shown) {
+        GetKnnGraphResult graph = shown.graph().flatMap(TermsKnnGraph::graph).orElse(null);
         if (graph == null) {
             return POSTINGS_WIDTH;
         }
@@ -1205,33 +1075,33 @@ public final class Terms {
         return Math.clamp((long) NEIGHBOURS_FIXED_WIDTH + ordWidth + docWidth, POSTINGS_WIDTH, NEIGHBOURS_WIDTH);
     }
 
-    private void renderNeighbours(Frame frame, Rect area) {
-        boolean focused = model.focus() == Column.POSTINGS;
-        KnnGraphTree knnTree = model.knnTree();
-        Optional<KnnGraphTree.Shown> shown = knnTree == null ? Optional.empty() : knnTree.shown();
-        Optional<String> error = knnTree == null ? Optional.empty() : Optional.ofNullable(knnTree.nodeError());
-        if (shown.isEmpty()) {
+    private void renderNeighbours(Frame frame, Rect area, TermsView shown) {
+        boolean focused = shown.focus() == TermsColumn.POSTINGS;
+        TermsKnnGraph knnTree = shown.graph().orElse(null);
+        Optional<GetKnnGraphNodeResult> node = knnTree == null ? Optional.empty() : knnTree.shown();
+        Optional<String> error = knnTree == null ? Optional.empty() : knnTree.nodeError();
+        if (node.isEmpty()) {
             String text = error.map(e -> "Cannot read the node: " + e).orElse("⏎ on a node shows its neighbours.");
             message(frame, area, " Neighbours ", focused, text);
             return;
         }
-        GetKnnGraphNodeResult node = shown.get().node();
-        List<String> ords = Objects.requireNonNull(knnTree).path().stream()
-                .map(step -> Integer.toString(step.node().node().ord()))
+        GetKnnGraphNodeResult shownNode = node.get();
+        List<String> ords = Objects.requireNonNull(knnTree).walk().stream()
+                .map(ord -> Integer.toString(ord))
                 .toList();
         // A step that failed says so in the title, which the walk's ordinals give otherwise.
         String title = error.map(e -> TextFormat.firstChars(" cannot read the node: " + e, area.width() - 3) + " ")
                 .orElseGet(() -> walkTitle(ords, area.width() - 2));
-        List<KnnGraphNeighbour> neighbours = shown.get().neighbours();
+        List<KnnGraphNeighbour> neighbours = neighbours(shownNode);
         int ordWidth = Math.max(
                 3,
                 Selection.numberWidth(LongStream.concat(
-                        LongStream.of(node.node().ord()),
+                        LongStream.of(shownNode.node().ord()),
                         neighbours.stream().mapToLong(n -> n.node().ord()))));
         int docWidth = Math.max(
                 3,
                 Selection.numberWidth(LongStream.concat(
-                        LongStream.of(node.node().docId()),
+                        LongStream.of(shownNode.node().docId()),
                         neighbours.stream().mapToLong(n -> n.node().docId()))));
         Row header = Row.from(
                         Cell.from("Lvl"),
@@ -1244,20 +1114,18 @@ public final class Terms {
         // The node itself first, then each level's neighbours, the level on the first of them.
         Row self = Row.from(
                         Cell.from("node"),
-                        right(Integer.toString(node.node().ord()), ordWidth),
-                        right(Integer.toString(node.node().docId()), docWidth),
-                        Cell.from("L" + node.node().topLevel()),
+                        right(Integer.toString(shownNode.node().ord()), ordWidth),
+                        right(Integer.toString(shownNode.node().docId()), docWidth),
+                        Cell.from("L" + shownNode.node().topLevel()),
                         Cell.from(""))
                 .style(
-                        node.node().deleted()
+                        shownNode.node().deleted()
                                 ? Palette.current()
                                         .heading()
                                         .patch(Palette.current().error())
                                 : Palette.current().heading());
         rows.add(self);
-        int selectedRow = addLevelRows(rows, node, shown.get().selected(), ordWidth, docWidth);
-        TableState neighboursTable = table(shown.get());
-        neighboursTable.select(neighbours.isEmpty() ? 0 : selectedRow);
+        int selectedRow = addLevelRows(rows, shownNode, knnTree.neighbour(), ordWidth, docWidth);
         Table table = table(rows, focused)
                 .widths(
                         Constraint.length(4),
@@ -1268,7 +1136,7 @@ public final class Terms {
                 .header(header)
                 .block(panel(title, focused))
                 .build();
-        frame.renderStatefulWidget(table, area, neighboursTable);
+        renderWindow(frame, area, table, "node:" + knnTree.shownList(), 0, neighbours.isEmpty() ? 0 : selectedRow);
     }
 
     /**
@@ -1321,8 +1189,13 @@ public final class Terms {
         return " Neighbours ";
     }
 
+    /** The note shown: a key's own, or else the session's, unless it was shown when the screen was left. */
     private @Nullable String note() {
-        return model.note();
+        if (note != null) {
+            return note;
+        }
+        String sessions = view == null ? null : view.note().orElse(null);
+        return sessions == null || sessions.equals(hiddenNote) ? null : sessions;
     }
 
     /** A table of {@code rows}, with the selected row highlighted as in the other screens. */

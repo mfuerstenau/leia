@@ -108,14 +108,13 @@ import io.github.mfuerstenau.leia.protocol.search.ValueHighlight;
 import io.github.mfuerstenau.leia.protocol.terms.ExportTermsResult;
 import io.github.mfuerstenau.leia.protocol.terms.FieldTerms;
 import io.github.mfuerstenau.leia.protocol.terms.GetExportTermsResult;
+import io.github.mfuerstenau.leia.protocol.terms.GetPostingsParams;
 import io.github.mfuerstenau.leia.protocol.terms.GetPostingsResult;
-import io.github.mfuerstenau.leia.protocol.terms.GetTermsResult;
 import io.github.mfuerstenau.leia.protocol.terms.Posting;
 import io.github.mfuerstenau.leia.protocol.terms.PostingsFilter;
 import io.github.mfuerstenau.leia.protocol.terms.StartExportTermsParams;
 import io.github.mfuerstenau.leia.protocol.terms.StartFieldTermScanParams;
 import io.github.mfuerstenau.leia.protocol.terms.TermDelimiter;
-import io.github.mfuerstenau.leia.protocol.terms.TermEntry;
 import io.github.mfuerstenau.leia.protocol.terms.TermExportFormat;
 import io.github.mfuerstenau.leia.protocol.terms.TopTerm;
 import io.github.mfuerstenau.leia.protocol.version.JavaRuntime;
@@ -575,7 +574,7 @@ class AppTest {
     @Test
     void goToSearchOnATopTermSearchesForIt() {
         App app = app();
-        OverviewPlay play = played(app);
+        ClientPlay play = played(app);
         play.key(key(KeyCode.DOWN));
         assertThat(app.handleKey(key(KeyCode.ENTER))).hasValue(new Action.ScanOverviewFields(1, List.of("body")));
         app.overviewFailed(null);
@@ -1230,6 +1229,13 @@ class AppTest {
         return app;
     }
 
+    /** As {@link #oldLuceneApp}, over the client's sessions, with id's terms "1" and "2". */
+    private static ClientPlay oldLucenePlay(Feature... more) {
+        ClientPlay play = new ClientPlay(app()).terms("id", "1", "2");
+        play.open(oldLuceneStats(), List.of(), oldLuceneFeatures(more), "3.6.2");
+        return play;
+    }
+
     private static GetIndexStatsResult oldLuceneStats() {
         IndexCommitStats index = new IndexCommitStats(
                 "/data/old",
@@ -1383,17 +1389,16 @@ class AppTest {
 
     @Test
     void anOldLuceneIndexFetchesNoPositionsForAPosting() {
-        App app = oldLuceneApp();
-        app.handleKey(key('3'));
-        app.termsLoaded(loadTerms("id", null), termPage("1", "2"));
-        app.postingsLoaded(loadPostings("id", "1"), postingsOf());
+        ClientPlay play = oldLucenePlay();
+        App app = play.app;
+        play.key(key('3'));
         assertThat(legend(app)).contains("/ seek", "⏎ open doc").doesNotContain("E export");
-        assertThat(app.handleKey(key('E'))).isEmpty();
+        assertThat(play.key(key('E'))).isEmpty();
         assertThat(render(app)).contains("Export: not for Lucene 2.x");
 
-        app.handleKey(key(KeyCode.ENTER));
-        app.handleKey(key(KeyCode.ENTER));
-        assertThat(app.handleKey(key(KeyCode.ENTER))).isEqualTo(load(0));
+        play.key(key(KeyCode.ENTER));
+        play.key(key(KeyCode.ENTER));
+        assertThat(play.key(key(KeyCode.ENTER))).isEqualTo(load(0));
         assertThat(app.documentLoaded(document(0))).isEmpty();
     }
 
@@ -1520,8 +1525,8 @@ class AppTest {
     }
 
     /** The app with the fields id, body and rank, over an overview's session that the test plays. */
-    private static OverviewPlay played(App app) {
-        OverviewPlay play = new OverviewPlay(app);
+    private static ClientPlay played(App app) {
+        ClientPlay play = new ClientPlay(app).terms("id", "1", "2");
         play.open(withFields(stats("/data/idx"), field("id", 0), field("body", 1), field("rank", 2, false)));
         return play;
     }
@@ -1551,7 +1556,7 @@ class AppTest {
     @Test
     void enterScansTheSelectedFieldThroughTheSessionAndShowsItsProgress() {
         App app = app();
-        OverviewPlay play = played(app);
+        ClientPlay play = played(app);
 
         Optional<Action> scan = app.handleKey(key(KeyCode.ENTER));
         assertThat(scan).hasValue(new Action.ScanOverviewFields(1, List.of("id")));
@@ -1570,7 +1575,7 @@ class AppTest {
     @Test
     void theOverviewsKeysWaitForTheAnswerBeforeThem() {
         App app = app();
-        OverviewPlay play = played(app);
+        ClientPlay play = played(app);
 
         Optional<Action> down = app.handleKey(key(KeyCode.DOWN));
         assertThat(down).hasValue(new Action.SelectOverviewField(1, 1));
@@ -1590,7 +1595,7 @@ class AppTest {
     @Test
     void aViewOfAnotherSessionOrAnOlderOneIsDropped() {
         App app = app();
-        OverviewPlay play = played(app);
+        ClientPlay play = played(app);
         OverviewView selected = play.session().selectField(2);
 
         app.overviewFetched(version(selected, 1));
@@ -1619,14 +1624,16 @@ class AppTest {
     @Test
     void aNotificationFetchesTheNewestViewOnce() {
         App app = app();
-        OverviewPlay play = played(app);
+        ClientPlay play = played(app);
         OverviewView view = play.session().view();
 
         assertThat(app.sessionChanged(new SessionChanged(1, 5, false))).hasValue(new Action.FetchOverview(1));
         // A fetch is under way, and the others aren't the overview's.
         assertThat(app.sessionChanged(new SessionChanged(1, 6, false))).isEmpty();
-        assertThat(app.sessionChanged(new SessionChanged(2, 9, false))).isEmpty();
+        assertThat(app.sessionChanged(new SessionChanged(7, 9, false))).isEmpty();
         assertThat(app.sessionChanged(new SessionChanged(1, 9, true))).isEmpty();
+        // The terms screen's session, 2, is fetched on its own.
+        assertThat(app.sessionChanged(new SessionChanged(2, 9, false))).hasValue(new Action.FetchTerms(2));
 
         // Version 6 came meanwhile, so it is fetched next.
         assertThat(app.overviewFetched(version(view, 5))).hasValue(new Action.FetchOverview(1));
@@ -1638,7 +1645,7 @@ class AppTest {
     @Test
     void findsTheStoredFieldsThroughTheSession() {
         App app = app();
-        OverviewPlay play = played(app);
+        ClientPlay play = played(app);
 
         Optional<Action> scan = app.handleKey(key('f'));
         assertThat(scan).hasValue(new Action.ScanOverviewStoredFields(1));
@@ -1655,7 +1662,7 @@ class AppTest {
     @Test
     void bBrowsesTheDocumentsThatStoreTheSelectedField() {
         App app = app();
-        OverviewPlay play = new OverviewPlay(app);
+        ClientPlay play = new ClientPlay(app);
         play.open(withDocs(stats("/data/idx"), 3, field("id", 0), field("body", 1)));
         assertThat(wide(app)).contains("b/B docs storing it");
 
@@ -1687,7 +1694,7 @@ class AppTest {
     @Test
     void escCancelsTheStoredFieldsScanAndAFailureIsShown() {
         App app = app();
-        OverviewPlay play = played(app);
+        ClientPlay play = played(app);
         play.key(key('f'));
         long job = play.storedFieldsStarted();
 
@@ -1706,7 +1713,7 @@ class AppTest {
     @Test
     void scansAllFieldsOneAfterAnother() {
         App app = app();
-        OverviewPlay play = played(app);
+        ClientPlay play = played(app);
 
         Optional<Action> all = app.handleKey(key('a'));
         assertThat(all).hasValue(new Action.ScanOverviewFields(1, List.of("id", "body")));
@@ -1727,7 +1734,7 @@ class AppTest {
     @Test
     void escCancelsTheScansBeforeItQuits() {
         App app = app();
-        OverviewPlay play = played(app);
+        ClientPlay play = played(app);
         play.key(key('a'));
         long job = play.scanStarted();
 
@@ -1743,7 +1750,7 @@ class AppTest {
     @Test
     void escRightAfterAScanWaitsForItsAnswerAndStopsIt() throws Exception {
         App app = app();
-        OverviewPlay play = played(app);
+        ClientPlay play = played(app);
         assertThat(app.handleKey(key('a'))).hasValue(new Action.ScanOverviewFields(1, List.of("id", "body")));
 
         assertThat(app.handleKey(key(KeyCode.ESCAPE))).isEmpty();
@@ -1756,7 +1763,7 @@ class AppTest {
     @Test
     void enterIgnoresAFieldWithoutPostings() {
         App app = app();
-        OverviewPlay play = played(app);
+        ClientPlay play = played(app);
         play.key(key(KeyCode.END));
 
         assertThat(app.handleKey(key(KeyCode.ENTER))).isEmpty();
@@ -1766,7 +1773,7 @@ class AppTest {
     @Test
     void plusAndMinusChangeTheTopNOfTheNextScans() {
         App app = app();
-        OverviewPlay play = played(app);
+        ClientPlay play = played(app);
         assertThat(app.handleKey(key('-'))).hasValue(new Action.SetOverviewTopN(1, 20));
         play.perform(Optional.of(new Action.SetOverviewTopN(1, 20)));
         play.key(key(KeyCode.ENTER));
@@ -1794,7 +1801,7 @@ class AppTest {
     @Test
     void openingAnotherIndexForgetsTheScans() {
         App app = app();
-        OverviewPlay play = played(app);
+        ClientPlay play = played(app);
         play.key(key('a'));
         play.scanStarted();
 
@@ -1807,7 +1814,7 @@ class AppTest {
     @Test
     void reopeningKeepsTheScanOfAnUnchangedIndexAndForgetsItOtherwise() {
         App app = app();
-        OverviewPlay play = played(app);
+        ClientPlay play = played(app);
         play.key(key('a'));
         play.scanStarted();
         app.handleKey(key('R'));
@@ -1823,7 +1830,7 @@ class AppTest {
     @Test
     void escCancelsAScanFromAnyScreen() {
         App app = app();
-        OverviewPlay play = played(app);
+        ClientPlay play = played(app);
         play.key(key('a'));
         play.scanStarted();
         app.handleKey(key('4'));
@@ -1932,51 +1939,48 @@ class AppTest {
         assertThat(app.handleKey(key(KeyCode.LEFT))).isEmpty();
     }
 
-    /** On the terms screen of an index of 3 documents in segment _0, with id's terms "1" and "2". */
-    private static App appOnSegmentTerms() {
-        App app = app();
-        app.opened(
-                new GetIndexStatsResult(
-                        "/data/idx",
-                        "MMapDirectory",
-                        1,
-                        3,
-                        3,
-                        List.of(index("/data/idx", 0, 3, "segments_1")),
-                        List.of(field("id", 0), field("body", 1))),
-                List.of());
-        assertThat(app.handleKey(key('3'))).hasValue(loadTerms("id", null));
-        app.termsLoaded(loadTerms("id", null), termPage("1", "2"));
-        app.postingsLoaded(loadPostings("id", "1"), postingsOf());
-        return app;
+    /** On the terms screen of an index of 3 documents in segment _0, with id's terms "1" and "2" and body's "text". */
+    private static ClientPlay playOnSegmentTerms() {
+        ClientPlay play = new ClientPlay(app()).terms("id", "1", "2").terms("body", "text");
+        play.open(new GetIndexStatsResult(
+                "/data/idx",
+                "MMapDirectory",
+                1,
+                3,
+                3,
+                List.of(index("/data/idx", 0, 3, "segments_1")),
+                List.of(field("id", 0), field("body", 1))));
+        assertThat(play.key(key('3'))).isEmpty();
+        return play;
     }
 
     @Test
     void backspaceRetracesTheJumps() {
-        App app = appOnSegmentTerms();
+        ClientPlay play = playOnSegmentTerms();
+        App app = play.app;
         assertThat(legend(app)).doesNotContain("⌫ back");
-        assertThat(app.handleKey(key(KeyCode.BACKSPACE))).isEmpty();
+        assertThat(play.key(key(KeyCode.BACKSPACE))).isEmpty();
 
         // Terms ⏎ → documents.
-        app.handleKey(key(KeyCode.ENTER));
-        app.handleKey(key(KeyCode.ENTER));
-        assertThat(app.handleKey(key(KeyCode.ENTER))).isEqualTo(load(0));
+        play.key(key(KeyCode.ENTER));
+        play.key(key(KeyCode.ENTER));
+        assertThat(play.key(key(KeyCode.ENTER))).isEqualTo(load(0));
         app.documentLoaded(document(0));
         assertThat(legend(app)).contains("⌫ back", "g go to");
 
         // Documents C → the commits screen, on the document's segment of the opened commit.
-        assertThat(goTo(app, 'c')).hasValue(new Action.LoadCommits(0));
+        assertThat(play.goTo('c')).hasValue(new Action.LoadCommits(0));
         assertThat(app.commitsLoaded(0, list(commit(2, false), commit(1, true))))
                 .hasValue(new Action.LoadCommit(0, 1));
         app.commitLoaded(0, 1, new GetCommitResult(commit(1, true), List.of(commitSegment("_0", 0, 3)), List.of()));
         assertThat(legend(app)).contains("Segments of segments_1", "Segment _0", "⏎ documents", "⌫ back");
 
         // Back to the document as it was left, then to the terms.
-        assertThat(app.handleKey(key(KeyCode.BACKSPACE))).isEmpty();
+        assertThat(play.key(key(KeyCode.BACKSPACE))).isEmpty();
         assertThat(legend(app)).contains("Document ", "#0 of 0–2");
-        assertThat(app.handleKey(key(KeyCode.BACKSPACE))).isEmpty();
+        assertThat(play.key(key(KeyCode.BACKSPACE))).isEmpty();
         assertThat(legend(app)).contains("id (/ seeks)", "Postings (2)").doesNotContain("⌫ back");
-        assertThat(app.handleKey(key(KeyCode.BACKSPACE))).isEmpty();
+        assertThat(play.key(key(KeyCode.BACKSPACE))).isEmpty();
         assertThat(legend(app)).contains("id (/ seeks)");
     }
 
@@ -2005,33 +2009,35 @@ class AppTest {
     /** {@code g} lists the jumps of the selection above the footer; {@code g g} goes to the top (ADR 0120). */
     @Test
     void theGoToMenuListsTheJumpsOfTheSelectionAndGGoesToTheTop() {
-        App app = appOnSegmentTerms();
-        app.handleKey(key(KeyCode.ENTER));
-        app.handleKey(key(KeyCode.ENTER));
-        app.handleKey(key(KeyCode.ENTER));
+        ClientPlay play = playOnSegmentTerms();
+        App app = play.app;
+        play.key(key(KeyCode.ENTER));
+        play.key(key(KeyCode.ENTER));
+        play.key(key(KeyCode.ENTER));
         app.documentLoaded(documentWithBody(0));
-        app.handleKey(key(KeyCode.DOWN));
+        play.key(key(KeyCode.DOWN));
         assertThat(legend(app)).contains("g go to");
 
-        assertThat(app.handleKey(key('g'))).isEmpty();
+        assertThat(play.key(key('g'))).isEmpty();
         assertThat(legend(app)).contains("Go to", "t  terms of body", "c  commit of segment _0", "g  top");
         // g again: the top, as Home, and the menu is closed.
-        assertThat(app.handleKey(key('g'))).isEmpty();
+        assertThat(play.key(key('g'))).isEmpty();
         assertThat(legend(app)).doesNotContain("Go to");
-        app.handleKey(key('g'));
+        play.key(key('g'));
         assertThat(legend(app)).contains("t  terms of id");
         // Any other key closes it and does nothing else.
-        assertThat(app.handleKey(key('q'))).isEmpty();
+        assertThat(play.key(key('q'))).isEmpty();
         assertThat(legend(app)).doesNotContain("Go to").contains("Document ");
     }
 
     /** {@code ?} lists every key of the shown screen, the jumps of its selection and the app's (ADR 0120). */
     @Test
     void questionMarkListsTheKeysOfTheShownScreen() {
-        App app = appOnSegmentTerms();
-        app.handleKey(key(KeyCode.ENTER));
-        app.handleKey(key(KeyCode.ENTER));
-        app.handleKey(key(KeyCode.ENTER));
+        ClientPlay play = playOnSegmentTerms();
+        App app = play.app;
+        play.key(key(KeyCode.ENTER));
+        play.key(key(KeyCode.ENTER));
+        play.key(key(KeyCode.ENTER));
         app.documentLoaded(documentWithBody(0));
 
         assertThat(keyList(app))
@@ -2049,84 +2055,83 @@ class AppTest {
 
     @Test
     void backspaceShowsTheTermsAsTheJumpLeftThem() {
-        App app = appOnSegmentTerms();
-        app.handleKey(key(KeyCode.ENTER));
-        app.handleKey(key(KeyCode.ENTER));
-        assertThat(app.handleKey(key(KeyCode.ENTER))).isEqualTo(load(0));
+        ClientPlay play = playOnSegmentTerms();
+        App app = play.app;
+        play.key(key(KeyCode.ENTER));
+        play.key(key(KeyCode.ENTER));
+        assertThat(play.key(key(KeyCode.ENTER))).isEqualTo(load(0));
         app.documentLoaded(documentWithBody(0));
 
         // g t on body: the terms screen shows body's terms and postings.
-        app.handleKey(key(KeyCode.DOWN));
-        assertThat(goTo(app, 't')).hasValue(loadTerms("body", null));
-        app.termsLoaded(loadTerms("body", null), termPage("text"));
-        app.postingsLoaded(
-                loadPostings("body", "text"),
-                new GetPostingsResult(1, 1, List.of(new Posting(1, false, null, null)), OptionalInt.empty()));
+        play.key(key(KeyCode.DOWN));
+        play.postings(new GetPostingsResult(1, 1, List.of(new Posting(1, false, null, null)), OptionalInt.empty()));
+        assertThat(play.goTo('t')).isEmpty();
         assertThat(legend(app)).contains("body (/ seeks)", "Postings (1)");
 
         // Back to the document, which fetches nothing, and whose ] steps along id/1's postings.
-        assertThat(app.handleKey(key(KeyCode.BACKSPACE))).isEmpty();
+        assertThat(play.key(key(KeyCode.BACKSPACE))).isEmpty();
         assertThat(legend(app)).contains("Document ", "[ ] term docs");
-        assertThat(app.handleKey(key(']'))).isEqualTo(load(2));
+        assertThat(play.key(key(']'))).isEqualTo(load(2));
         app.documentLoaded(documentWithBody(2));
 
         // Back to the terms of id at 1, with the posting ] stepped to.
-        assertThat(app.handleKey(key(KeyCode.BACKSPACE))).isEmpty();
+        assertThat(play.key(key(KeyCode.BACKSPACE))).isEmpty();
         assertThat(legend(app)).contains("id (/ seeks)", "Postings (2)").doesNotContain("body (/ seeks)");
     }
 
     @Test
     void backspaceShowsTheDocumentAsTheJumpLeftIt() {
-        App app = appOnSegmentTerms();
-        app.handleKey(key(KeyCode.ENTER));
-        app.handleKey(key(KeyCode.ENTER));
-        assertThat(app.handleKey(key(KeyCode.ENTER))).isEqualTo(load(0));
+        ClientPlay play = playOnSegmentTerms();
+        App app = play.app;
+        play.key(key(KeyCode.ENTER));
+        play.key(key(KeyCode.ENTER));
+        assertThat(play.key(key(KeyCode.ENTER))).isEqualTo(load(0));
         app.documentLoaded(document(0));
 
         // m searches for documents like it; ⏎ on a hit shows document 2.
-        Action.StartSearch like = (Action.StartSearch) goTo(app, 'm').orElseThrow();
+        Action.StartSearch like = (Action.StartSearch) play.goTo('m').orElseThrow();
         app.searchStarted(like.searchId(), 1);
         app.searchProgress(like.searchId(), page(2));
         Action.LoadDocument hit =
-                (Action.LoadDocument) app.handleKey(key(KeyCode.ENTER)).orElseThrow();
+                (Action.LoadDocument) play.key(key(KeyCode.ENTER)).orElseThrow();
         assertThat(hit.docId()).isEqualTo(2);
         app.documentLoaded(document(2));
         assertThat(legend(app)).contains("[ ] hits");
 
         // Back to the search, then to document 0 of the term, fetched again.
-        app.handleKey(key(KeyCode.BACKSPACE));
+        play.key(key(KeyCode.BACKSPACE));
         assertThat(legend(app)).contains("5 Search");
-        assertThat(app.handleKey(key(KeyCode.BACKSPACE))).isEqualTo(load(0));
+        assertThat(play.key(key(KeyCode.BACKSPACE))).isEqualTo(load(0));
         app.documentLoaded(document(0));
         assertThat(legend(app)).contains("Document ", "[ ] term docs").doesNotContain("[ ] hits");
     }
 
     @Test
     void backspaceShowsTheSearchAsTheJumpLeftIt() {
-        App app = appOnSegmentTerms();
+        ClientPlay play = playOnSegmentTerms();
+        App app = play.app;
         // s searches the term id:1; ⏎ on its first hit shows document 0.
-        Action.StartSearch term = (Action.StartSearch) goTo(app, 's').orElseThrow();
+        Action.StartSearch term = (Action.StartSearch) play.goTo('s').orElseThrow();
         app.searchStarted(term.searchId(), 1);
         app.searchProgress(term.searchId(), page(0, 2));
-        assertThat(docId(app.handleKey(key(KeyCode.ENTER)).orElseThrow())).isEqualTo(0);
+        assertThat(docId(play.key(key(KeyCode.ENTER)).orElseThrow())).isEqualTo(0);
         app.documentLoaded(document(0));
 
         // m searches for documents like it, whose job still runs.
-        Action.StartSearch like = (Action.StartSearch) goTo(app, 'm').orElseThrow();
+        Action.StartSearch like = (Action.StartSearch) play.goTo('m').orElseThrow();
         app.searchStarted(like.searchId(), 2);
         assertThat(legend(app)).contains("More like this document");
 
         // Back to the document, which cancels the search like it; ] steps along id:1's hits.
-        assertThat(app.handleKey(key(KeyCode.BACKSPACE))).hasValue(new Action.CancelSearch(List.of(2L)));
+        assertThat(play.key(key(KeyCode.BACKSPACE))).hasValue(new Action.CancelSearch(List.of(2L)));
         assertThat(legend(app)).contains("Document ", "[ ] hits");
-        assertThat(docId(app.handleKey(key(']')).orElseThrow())).isEqualTo(2);
+        assertThat(docId(play.key(key(']')).orElseThrow())).isEqualTo(2);
         app.documentLoaded(document(2));
 
         // Back to the search of id:1, on the hit ] stepped to.
-        assertThat(app.handleKey(key(KeyCode.BACKSPACE))).isEmpty();
+        assertThat(play.key(key(KeyCode.BACKSPACE))).isEmpty();
         assertThat(legend(app)).contains("Term · field id", "2 hits").doesNotContain("More like this");
-        Action.StartExplain explain =
-                (Action.StartExplain) app.handleKey(key('x')).orElseThrow();
+        Action.StartExplain explain = (Action.StartExplain) play.key(key('x')).orElseThrow();
         assertThat(explain.params().docId()).isEqualTo(2);
     }
 
@@ -2197,24 +2202,21 @@ class AppTest {
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty());
-        app.opened(
-                new GetIndexStatsResult(
-                        "/data/idx",
-                        "MMapDirectory",
-                        1,
-                        3,
-                        3,
-                        List.of(index("/data/idx", 0, 3, "segments_1")),
-                        List.of(field("id", 0), price)),
-                List.of());
-        app.handleKey(key('3'));
-        app.termsLoaded(loadTerms("id", null), termPage("1", "2"));
-        Action.LoadPointTree load =
-                (Action.LoadPointTree) app.handleKey(key(KeyCode.DOWN)).orElseThrow();
+        ClientPlay play = new ClientPlay(app).terms("id", "1", "2");
+        play.open(new GetIndexStatsResult(
+                "/data/idx",
+                "MMapDirectory",
+                1,
+                3,
+                3,
+                List.of(index("/data/idx", 0, 3, "segments_1")),
+                List.of(field("id", 0), price)));
+        play.key(key('3'));
+        assertThat(play.key(key(KeyCode.DOWN))).isEmpty();
         PointValue value = new PointValue(List.of("00"));
-        app.pointTreeLoaded(
-                load,
-                new GetPointTreeResult(
+        play.server
+                .last(Methods.GET_POINT_TREE)
+                .complete(new GetPointTreeResult(
                         "price",
                         1,
                         1,
@@ -2224,27 +2226,28 @@ class AppTest {
                         Optional.of(value),
                         Optional.of(value),
                         List.of(new PointSegment(0, 0, Optional.of("_0"), 0, 3, 3, 3, value, value))));
-        goTo(app, 's');
+        play.deliver();
+        play.goTo('s');
         assertThat(legend(app)).contains("g s searches terms only");
 
-        app.handleKey(key('2'));
-        app.handleKey(key('3'));
+        play.key(key('2'));
+        play.key(key('3'));
         assertThat(legend(app)).contains("price · 1 segment").doesNotContain("terms only");
     }
 
     @Test
     void aReopenForgetsWhatTheJumpsLeft() {
-        App app = appOnSegmentTerms();
-        app.handleKey(key(KeyCode.ENTER));
-        app.handleKey(key(KeyCode.ENTER));
-        app.handleKey(key(KeyCode.ENTER));
+        ClientPlay play = playOnSegmentTerms();
+        App app = play.app;
+        play.key(key(KeyCode.ENTER));
+        play.key(key(KeyCode.ENTER));
+        play.key(key(KeyCode.ENTER));
         app.documentLoaded(documentWithBody(0));
-        app.handleKey(key(KeyCode.DOWN));
-        goTo(app, 't');
-        app.termsLoaded(loadTerms("body", null), termPage("text"));
+        play.key(key(KeyCode.DOWN));
+        play.goTo('t');
 
-        app.handleKey(key('R'));
-        Optional<Action> fetch = app.reopened(
+        play.key(key('R'));
+        Optional<Action> fetch = play.reopen(
                 new GetIndexStatsResult(
                         "/data/idx",
                         "MMapDirectory",
@@ -2254,85 +2257,87 @@ class AppTest {
                         List.of(index("/data/idx", 0, 3, "segments_2")),
                         List.of(field("id", 0), field("body", 1))),
                 Feature.all());
-        assertThat(fetch).hasValue(loadTerms("body", null));
+        assertThat(fetch).isEmpty();
 
         // Back still goes to the document and then the terms, as they are now: fetched again, on body.
-        assertThat(app.handleKey(key(KeyCode.BACKSPACE))).isEqualTo(load(0));
+        assertThat(play.key(key(KeyCode.BACKSPACE))).isEqualTo(load(0));
         assertThat(legend(app)).contains("2 Documents", "⌫ back");
-        assertThat(app.handleKey(key(KeyCode.BACKSPACE))).isEmpty();
-        app.termsLoaded(loadTerms("body", null), termPage("text"));
+        assertThat(play.key(key(KeyCode.BACKSPACE))).isEmpty();
         assertThat(legend(app)).contains("body (/ seeks)").doesNotContain("⌫ back");
     }
 
     @Test
     void aNumberKeyForgetsTheJumps() {
-        App app = appOnSegmentTerms();
-        app.handleKey(key(KeyCode.ENTER));
-        app.handleKey(key(KeyCode.ENTER));
-        app.handleKey(key(KeyCode.ENTER));
+        ClientPlay play = playOnSegmentTerms();
+        App app = play.app;
+        play.key(key(KeyCode.ENTER));
+        play.key(key(KeyCode.ENTER));
+        play.key(key(KeyCode.ENTER));
         app.documentLoaded(document(0));
 
-        app.handleKey(key('2'));
+        play.key(key('2'));
         assertThat(legend(app)).doesNotContain("⌫ back");
-        app.handleKey(key(KeyCode.BACKSPACE));
+        play.key(key(KeyCode.BACKSPACE));
         assertThat(legend(app)).contains("Document ");
     }
 
     @Test
     void backspaceInAPromptEditsIt() {
-        App app = appOnSegmentTerms();
-        app.handleKey(key(KeyCode.ENTER));
-        app.handleKey(key(KeyCode.ENTER));
-        app.handleKey(key(KeyCode.ENTER));
+        ClientPlay play = playOnSegmentTerms();
+        App app = play.app;
+        play.key(key(KeyCode.ENTER));
+        play.key(key(KeyCode.ENTER));
+        play.key(key(KeyCode.ENTER));
         app.documentLoaded(document(0));
 
-        app.handleKey(key('i'));
-        app.handleKey(key('1'));
-        app.handleKey(key(KeyCode.BACKSPACE));
+        play.key(key('i'));
+        play.key(key('1'));
+        play.key(key(KeyCode.BACKSPACE));
         // Still the documents screen, with the prompt open and its keys in the footer.
         assertThat(legend(app))
                 .contains("Document ", "type a document id   ⏎ go   Esc cancel")
                 .doesNotContain("⌫ back");
-        app.handleKey(key(KeyCode.ESCAPE));
-        app.handleKey(key(KeyCode.BACKSPACE));
+        play.key(key(KeyCode.ESCAPE));
+        play.key(key(KeyCode.BACKSPACE));
         assertThat(legend(app)).contains("id (/ seeks)");
     }
 
     @Test
     void goToTermsOpensTheFieldAndGoToSearchSearchesTheTerm() {
-        App app = appOnSegmentTerms();
-        app.handleKey(key(KeyCode.ENTER));
-        app.handleKey(key(KeyCode.ENTER));
-        app.handleKey(key(KeyCode.ENTER));
+        ClientPlay play = playOnSegmentTerms();
+        App app = play.app;
+        play.key(key(KeyCode.ENTER));
+        play.key(key(KeyCode.ENTER));
+        play.key(key(KeyCode.ENTER));
         app.documentLoaded(document(0));
-        app.handleKey(key('1'));
-        app.handleKey(key('2'));
+        play.key(key('1'));
+        play.key(key('2'));
 
         // The hit's field opens at the hit's term, whose page is fetched again.
-        assertThat(goTo(app, 't')).hasValue(loadTerms("id", "1"));
+        assertThat(play.goTo('t')).isEmpty();
         assertThat(legend(app)).contains("⌫ back");
 
         // s on the terms screen searches for the term.
-        assertThat(goTo(app, 's'))
+        assertThat(play.goTo('s'))
                 .hasValueSatisfying(action -> assertThat(action).isInstanceOf(Action.StartSearch.class));
         assertThat(legend(app)).contains("5 Search");
-        app.handleKey(key(KeyCode.BACKSPACE));
-        app.handleKey(key(KeyCode.BACKSPACE));
+        play.key(key(KeyCode.BACKSPACE));
+        play.key(key(KeyCode.BACKSPACE));
         assertThat(legend(app)).contains("Document ").doesNotContain("⌫ back");
     }
 
     @Test
     void theJumpsRefuseWhatAnOldLuceneIndexLacks() {
-        App app = oldLuceneApp();
-        assertThat(app.handleKey(key('2'))).isEqualTo(load(0));
+        ClientPlay play = oldLucenePlay();
+        App app = play.app;
+        assertThat(play.key(key('2'))).isEqualTo(load(0));
         app.documentLoaded(document(0));
         assertThat(keyList(app)).doesNotContain("g c");
-        assertThat(goTo(app, 'c')).isEmpty();
+        assertThat(play.goTo('c')).isEmpty();
         assertThat(render(app)).contains("Commits: not for Lucene 2.x");
 
-        app.handleKey(key('3'));
-        app.termsLoaded(loadTerms("id", null), termPage("1", "2"));
-        assertThat(goTo(app, 's')).isEmpty();
+        play.key(key('3'));
+        assertThat(play.goTo('s')).isEmpty();
         assertThat(render(app)).contains("Search term: not for Lucene 2.x");
     }
 
@@ -2340,21 +2345,20 @@ class AppTest {
     @Test
     void anOldLuceneIndexWithTermQueriesSearchesATerm() {
         App app = app();
-        OverviewPlay play = new OverviewPlay(app);
+        ClientPlay play = new ClientPlay(app).terms("id", "1", "2");
         play.open(oldLuceneStats(), List.of(), oldLuceneFeatures(Feature.TOP_TERMS, Feature.TERM_SEARCH), "3.6.2");
         play.key(key(KeyCode.DOWN));
         play.key(key(KeyCode.ENTER));
         play.scan(terms("body", 1, new TopTerm("ff", true, 1, 1)));
-        app.handleKey(key(KeyCode.TAB));
+        play.key(key(KeyCode.TAB));
         assertThat(wide(app)).contains("g go to");
-        Action.StartSearch top = (Action.StartSearch) goTo(app, 's').orElseThrow();
+        Action.StartSearch top = (Action.StartSearch) play.goTo('s').orElseThrow();
         assertThat(top.params().query().term()).hasValue(new TermQuery("body", new BytesValue("ff", true)));
         assertThat(legend(app)).contains("m mode").doesNotContain("s/S sort");
 
-        app.handleKey(key('3'));
-        app.termsLoaded(loadTerms("id", null), termPage("1", "2"));
+        play.key(key('3'));
         assertThat(legend(app)).contains("g go to");
-        Action.StartSearch term = (Action.StartSearch) goTo(app, 's').orElseThrow();
+        Action.StartSearch term = (Action.StartSearch) play.goTo('s').orElseThrow();
         assertThat(term.params().query().term()).hasValue(new TermQuery("id", new BytesValue("1", false)));
     }
 
@@ -2409,22 +2413,6 @@ class AppTest {
         return new BytesValue(value, false);
     }
 
-    private static Action.LoadTerms loadTerms(String field, String from) {
-        return new Action.LoadTerms(field, from == null ? null : text(from), false);
-    }
-
-    private static Action.LoadPostings loadPostings(String field, String term) {
-        return new Action.LoadPostings(field, text(term), 0, false, null);
-    }
-
-    private static GetTermsResult termPage(String... terms) {
-        return new GetTermsResult(
-                List.of(terms).stream()
-                        .map(term -> new TermEntry(term, false, 1, 1))
-                        .toList(),
-                Optional.empty());
-    }
-
     /** The postings of a term: documents 0 and 2. */
     private static GetPostingsResult postingsOf() {
         return new GetPostingsResult(
@@ -2435,61 +2423,68 @@ class AppTest {
     }
 
     /** On the terms screen, with the terms "1" and "2" of {@code id} and the postings of "1". */
-    private static App appOnTerms() {
-        App app = appWithFields();
-        assertThat(app.handleKey(key('3'))).hasValue(loadTerms("id", null));
-        assertThat(app.loadingTerms()).isTrue();
-        assertThat(app.termsLoaded(loadTerms("id", null), termPage("1", "2"))).hasValue(loadPostings("id", "1"));
-        assertThat(app.postingsLoaded(loadPostings("id", "1"), postingsOf())).isEmpty();
-        assertThat(app.loadingTerms()).isFalse();
-        return app;
+    private static ClientPlay playOnTerms() {
+        ClientPlay play = new ClientPlay(app()).terms("id", "1", "2");
+        play.open(withFields(stats("/data/idx"), field("id", 0), field("body", 1), field("rank", 2, false)));
+        assertThat(play.key(key('3'))).isEmpty();
+        assertThat(play.app.loadingTerms()).isFalse();
+        return play;
     }
 
     @Test
     void showsTheTermsAndPostingsOfTheFirstField() {
-        App app = appOnTerms();
+        ClientPlay play = playOnTerms();
+        App app = play.app;
 
         String screen = render(app);
         assertThat(screen)
                 .contains("3 Terms", "id (/ seeks)", "Postings (2)", "/ seek", "⏎ open doc", "E export", "←→ column");
         // The terms screen has everything it shows.
-        app.handleKey(key('1'));
-        assertThat(app.handleKey(key('3'))).isEmpty();
+        play.key(key('1'));
+        assertThat(play.key(key('3'))).isEmpty();
     }
 
     @Test
     void theSeekPromptTakesTheKeys() {
-        App app = appOnTerms();
-        app.handleKey(key('/'));
+        ClientPlay play = playOnTerms();
+        App app = play.app;
+        play.key(key('/'));
 
-        assertThat(app.handleKey(key('q'))).hasValue(loadTerms("id", "q"));
-        assertThat(app.handleKey(key('1'))).hasValue(loadTerms("id", "q1"));
-        assertThat(render(app)).contains("type to seek", "⏎/Esc done   Ctrl+U clear");
-        assertThat(app.handleKey(key(KeyCode.ESCAPE))).isEmpty();
+        assertThat(play.key(key('q'))).isEmpty();
+        assertThat(play.key(key('1'))).isEmpty();
+        assertThat(render(app)).contains("type to seek", "⏎/Esc done   Ctrl+U clear", "id from q1");
+        assertThat(play.key(key(KeyCode.ESCAPE))).isEmpty();
         assertThat(render(app)).contains("3 Terms", "/ seek");
-        assertThat(app.handleKey(key('q'))).hasValue(new Action.Quit());
+        assertThat(play.key(key('q'))).hasValue(new Action.Quit());
     }
 
     @Test
     void reopeningKeepsTheFieldOfTheTermsScreen() {
-        App app = appWithFields();
-        app.handleKey(key('3'));
-        app.termsFailed(loadTerms("id", null), "unreadable");
-        assertThat(app.handleKey(key(KeyCode.DOWN))).hasValue(loadTerms("body", null));
-        app.handleKey(key('R'));
 
-        assertThat(app.reopened(
+        ClientPlay play = new ClientPlay(app()).terms("id", "1").terms("body", "b");
+        App app = play.app;
+        play.open(withFields(stats("/data/idx"), field("id", 0), field("body", 1), field("rank", 2, false)));
+        play.key(key('3'));
+        play.key(key(KeyCode.DOWN));
+        assertThat(legend(app)).contains("body (/ seeks)");
+        play.key(key('R'));
+
+        assertThat(play.reopen(
                         withFields(stats("/data/idx"), field("title", 0), field("id", 1), field("body", 2)),
                         Feature.all()))
-                .hasValue(loadTerms("body", null));
+                .isEmpty();
+        assertThat(legend(app)).contains("body (/ seeks)");
+        assertThat(play.termsSession().view().selectedRow()).hasValue(2);
     }
 
     @Test
     void openingAnotherIndexOnTheTermsScreenFetchesItsTerms() {
-        App app = appOnTerms();
 
-        assertThat(app.opened(withFields(stats("/data/other"), field("title", 0)), List.of()))
-                .hasValue(loadTerms("title", null));
+        ClientPlay play = playOnTerms().terms("title", "t");
+
+        assertThat(play.open(withFields(stats("/data/other"), field("title", 0))))
+                .isEmpty();
+        assertThat(legend(play.app)).contains("3 Terms", "title (/ seeks)");
     }
 
     @Test
@@ -2504,16 +2499,14 @@ class AppTest {
     @Test
     void enterOnATopTermBrowsesItsDocuments() {
         App app = app();
-        OverviewPlay play = played(app);
+        ClientPlay play = played(app);
         play.key(key(KeyCode.ENTER));
         play.scan(terms("id", 2, new TopTerm("1", false, 1, 1), new TopTerm("2", false, 1, 1)));
-        app.handleKey(key(KeyCode.TAB));
+        play.key(key(KeyCode.TAB));
         play.key(key(KeyCode.DOWN));
         assertThat(render(app)).contains("⏎ term's docs");
 
-        assertThat(app.handleKey(key(KeyCode.ENTER))).hasValue(loadTerms("id", "2"));
-        assertThat(app.termsLoaded(loadTerms("id", "2"), termPage("2"))).hasValue(loadPostings("id", "2"));
-        app.postingsLoaded(loadPostings("id", "2"), postingsOf());
+        assertThat(play.key(key(KeyCode.ENTER))).isEmpty();
         assertThat(render(app)).contains("3 Terms", "id from 2 (/ seeks)", "Postings (2)");
     }
 
@@ -2674,43 +2667,44 @@ class AppTest {
     }
 
     /** On the terms screen of an index of three documents, with the postings 0 and 2 of the term "1". */
-    private static App appOnTermsWithDocuments() {
-        App app = appWithDocuments();
-        app.handleKey(key('3'));
-        app.termsLoaded(loadTerms("id", null), termPage("1", "2"));
-        app.postingsLoaded(loadPostings("id", "1"), postingsOf());
-        return app;
+    private static ClientPlay playOnTermsWithDocuments() {
+        ClientPlay play = new ClientPlay(app()).terms("id", "1", "2");
+        play.open(withDocs(stats("/data/idx"), 3, field("id", 0)));
+        play.key(key('3'));
+        return play;
     }
 
     @Test
     void opensAPostingOnTheDocumentsScreen() {
-        App app = appOnTermsWithDocuments();
+        ClientPlay play = playOnTermsWithDocuments();
+        App app = play.app;
         assertThat(render(app)).contains("3 Terms");
-        app.handleKey(key(KeyCode.ENTER));
-        app.handleKey(key(KeyCode.ENTER));
+        play.key(key(KeyCode.ENTER));
+        play.key(key(KeyCode.ENTER));
 
-        assertThat(app.handleKey(key(KeyCode.ENTER))).isEqualTo(load(0));
+        assertThat(play.key(key(KeyCode.ENTER))).isEqualTo(load(0));
         assertThat(app.documentLoaded(document(0))).hasValue(new Action.LoadPositions(0, "id", text("1")));
         app.positionsLoaded(0, "id", text("1"), List.of());
         assertThat(TestScreens.render(app::render, 100, 24))
                 .contains("id:1  1 of 2", "[ ] term docs", "no positions indexed");
 
-        assertThat(app.handleKey(key(']'))).isEqualTo(load(2));
-        assertThat(app.handleKey(key(']'))).isEmpty();
+        assertThat(play.key(key(']'))).isEqualTo(load(2));
+        assertThat(play.key(key(']'))).isEmpty();
         // The terms screen has everything it shows.
-        assertThat(app.handleKey(key('3'))).isEmpty();
+        assertThat(play.key(key('3'))).isEmpty();
     }
 
     @Test
     void aDocumentThatLoadsLateDoesNotTakeThePostingsField() {
-        App app = appOnTermsWithDocuments();
+        ClientPlay play = playOnTermsWithDocuments();
+        App app = play.app;
         // The documents screen asks for its first document, and the terms screen for another one.
-        app.handleKey(key('2'));
-        app.handleKey(key('3'));
-        app.handleKey(key(KeyCode.ENTER));
-        app.handleKey(key(KeyCode.ENTER));
-        assertThat(app.handleKey(key(KeyCode.DOWN))).isEmpty();
-        assertThat(app.handleKey(key(KeyCode.ENTER))).isEqualTo(load(2));
+        play.key(key('2'));
+        play.key(key('3'));
+        play.key(key(KeyCode.ENTER));
+        play.key(key(KeyCode.ENTER));
+        assertThat(play.key(key(KeyCode.DOWN))).isEmpty();
+        assertThat(play.key(key(KeyCode.ENTER))).isEqualTo(load(2));
 
         assertThat(app.documentLoaded(document(0))).isEmpty();
         assertThat(app.loadingDocuments()).isTrue();
@@ -2721,19 +2715,26 @@ class AppTest {
     @Test
     void enterOnATopTermBrowsesItsDocumentsOnTheDocumentsScreen() {
         App app = app();
-        OverviewPlay play = new OverviewPlay(app);
+        ClientPlay play = new ClientPlay(app).terms("id", "1", "2");
         play.open(withDocs(stats("/data/idx"), 3, field("id", 0)));
         play.key(key(KeyCode.ENTER));
         play.scan(terms("id", 2, new TopTerm("1", false, 1, 1), new TopTerm("2", false, 1, 1)));
-        app.handleKey(key(KeyCode.TAB));
+        play.key(key(KeyCode.TAB));
         play.key(key(KeyCode.DOWN));
 
-        assertThat(app.handleKey(key(KeyCode.ENTER))).hasValue(loadTerms("id", "2"));
-        assertThat(app.termsLoaded(loadTerms("id", "2"), termPage("2"))).hasValue(loadPostings("id", "2"));
-        app.postingsLoaded(loadPostings("id", "2"), postingsOf());
-        app.handleKey(key(KeyCode.RIGHT));
-        assertThat(app.handleKey(key(KeyCode.ENTER))).isEqualTo(load(0));
+        assertThat(play.key(key(KeyCode.ENTER))).isEmpty();
+        play.key(key(KeyCode.RIGHT));
+        assertThat(play.key(key(KeyCode.ENTER))).isEqualTo(load(0));
         assertThat(app.documentLoaded(document(0))).hasValue(new Action.LoadPositions(0, "id", text("2")));
+    }
+
+    /** As {@link #appShowingADocument}, over the client's sessions, with id's terms "1" and "2". */
+    private static ClientPlay playShowingADocument() {
+        ClientPlay play = new ClientPlay(app()).terms("id", "1", "2");
+        play.open(withDocs(stats("/data/idx"), 3, field("id", 0)));
+        play.key(key('2'));
+        play.app.documentLoaded(document(0));
+        return play;
     }
 
     /** On the documents screen of an index of three documents, with document 0 shown. */
@@ -2814,8 +2815,9 @@ class AppTest {
 
     @Test
     void aFilterStepsThroughItsMatchesAndTheTermsScreenReadsThePostingsThroughIt() {
-        App app = appShowingADocument();
-        app.handleKey(key('1'));
+        ClientPlay play = playShowingADocument();
+        App app = play.app;
+        play.key(key('1'));
 
         assertThat(app.startFilter("red", filterParams(false), 0))
                 .hasValue(new Action.StartFilter(1, filterParams(false), null, null));
@@ -2824,7 +2826,7 @@ class AppTest {
         assertThat(app.polls()).containsExactly(new Poll.Filter(1, 4));
         assertThat(render(app)).contains("Esc stop filter", "filter red: finding matches… 0%");
         // Esc stops building it.
-        assertThat(app.handleKey(key(KeyCode.ESCAPE))).hasValue(new Action.ClearFilter(4L, null));
+        assertThat(play.key(key(KeyCode.ESCAPE))).hasValue(new Action.ClearFilter(4L, null));
         assertThat(app.polls()).isEmpty();
 
         app.startFilter("red", filterParams(false), 2);
@@ -2841,25 +2843,24 @@ class AppTest {
         assertThat(render(app)).contains("filter red: 2 of 2", "←→ match", "b unfilter");
 
         // The terms screen reads the postings through it.
-        assertThat(app.handleKey(key('3'))).hasValue(loadTerms("id", null));
-        Action.LoadPostings marked = new Action.LoadPostings("id", text("1"), 0, false, new PostingsFilter(5, false));
-        assertThat(app.termsLoaded(loadTerms("id", null), termPage("1", "2"))).hasValue(marked);
-        app.postingsLoaded(marked, postingsOf());
+        assertThat(play.key(key('3'))).isEmpty();
+        assertThat(((GetPostingsParams) play.server.last(Methods.GET_POSTINGS).params()).filter())
+                .hasValue(new PostingsFilter(5, false));
         assertThat(render(app)).contains("b filter only");
 
         // A document shown some other way is located in it.
-        app.handleKey(key(KeyCode.ENTER));
-        app.handleKey(key(KeyCode.ENTER));
-        assertThat(app.handleKey(key(KeyCode.ENTER)))
+        play.key(key(KeyCode.ENTER));
+        play.key(key(KeyCode.ENTER));
+        assertThat(play.key(key(KeyCode.ENTER)))
                 .hasValue(new Action.LoadDocument(0, List.of(), new DocumentsModel.Locate(2, 5), null));
         StepFilterParams located = new StepFilterParams(5, 0, true);
         app.filterLocated(2, located, new FilterMatch(2, 1));
         app.documentLoaded(document(0));
         assertThat(render(app)).contains("filter red: not a match, 2 in all");
 
-        assertThat(app.handleKey(key('b'))).hasValue(new Action.ClearFilter(null, 5L));
+        assertThat(play.key(key('b'))).hasValue(new Action.ClearFilter(null, 5L));
         // The terms screen shows all postings again.
-        app.handleKey(key('3'));
+        play.key(key('3'));
         assertThat(render(app)).doesNotContain("b filter only");
     }
 
@@ -3195,13 +3196,14 @@ class AppTest {
 
     @Test
     void exportsTheTermsOfTheSelectedField(@TempDir Path dir) {
-        App app = appOnTerms().withCwd(dir);
-        assertThat(app.handleKey(key('E'))).isEmpty();
+        ClientPlay play = playOnTerms();
+        App app = play.app.withCwd(dir);
+        assertThat(play.key(key('E'))).isEmpty();
         assertThat(render(app)).contains("Export the terms of id", "Tab delimiter: tab");
-        app.handleKey(ctrl('u'));
+        play.key(ctrl('u'));
         typed(app, "ids.out");
 
-        assertThat(app.handleKey(key(KeyCode.ENTER)))
+        assertThat(play.key(key(KeyCode.ENTER)))
                 .hasValue(new Action.StartExportTerms(
                         1,
                         new StartExportTermsParams(
@@ -3217,7 +3219,7 @@ class AppTest {
         app.termsExportProgress(1, new GetExportTermsResult(1024, Optional.empty()));
         assertThat(wide(app)).contains("Exporting id: 1024 terms", "Esc cancel export");
         // One export at a time.
-        app.handleKey(key('E'));
+        play.key(key('E'));
         assertThat(wide(app)).contains("An export runs; Esc cancels it").doesNotContain("Export the terms");
 
         app.termsExportProgress(
@@ -3229,43 +3231,45 @@ class AppTest {
         assertThat(app.exporting()).isFalse();
         assertThat(render(app)).contains(" Exported 2 terms to ids.out");
         // Until the next key.
-        app.handleKey(key(KeyCode.DOWN));
+        play.key(key(KeyCode.DOWN));
         assertThat(render(app)).doesNotContain("Exported");
     }
 
     @Test
     void aTermsExportThatCantStartSaysWhyInItsPrompt(@TempDir Path dir) {
-        App app = appOnTerms().withCwd(dir);
-        app.handleKey(key('E'));
-        assertThat(app.handleKey(key(KeyCode.ENTER))).containsInstanceOf(Action.StartExportTerms.class);
+        ClientPlay play = playOnTerms();
+        App app = play.app.withCwd(dir);
+        play.key(key('E'));
+        assertThat(play.key(key(KeyCode.ENTER))).containsInstanceOf(Action.StartExportTerms.class);
         app.exportFailed(1, "Not writing into the index directory " + dir);
         assertThat(wide(app)).contains("Not writing into the index directory");
-        assertThat(app.handleKey(key(KeyCode.ESCAPE))).isEmpty();
+        assertThat(play.key(key(KeyCode.ESCAPE))).isEmpty();
         assertThat(render(app)).doesNotContain("Export the terms");
     }
 
     @Test
     void escCancelsARunningTermsExportAndAFailureIsShown(@TempDir Path dir) {
-        App app = appOnTerms().withCwd(dir);
-        app.handleKey(key('E'));
-        app.handleKey(key(KeyCode.ENTER));
+        ClientPlay play = playOnTerms();
+        App app = play.app.withCwd(dir);
+        play.key(key('E'));
+        play.key(key(KeyCode.ENTER));
         app.exportStarted(1, 4);
-        assertThat(app.handleKey(key(KeyCode.ESCAPE))).hasValue(new Action.CancelExport(4));
+        assertThat(play.key(key(KeyCode.ESCAPE))).hasValue(new Action.CancelExport(4));
         assertThat(app.polls()).isEmpty();
         // A late poll changes nothing.
         app.termsExportProgress(1, new GetExportTermsResult(5, Optional.empty()));
         assertThat(app.exporting()).isFalse();
 
-        app.handleKey(key('E'));
-        app.handleKey(key(KeyCode.ENTER));
+        play.key(key('E'));
+        play.key(key(KeyCode.ENTER));
         app.exportStarted(2, 5);
         app.exportFailed(2, "Cannot write x: disk full");
         assertThat(app.polls()).isEmpty();
         assertThat(render(app)).contains("Export failed: Cannot write x: disk full");
 
         // A job that starts for an export that a close forgot is cancelled.
-        app.handleKey(key('E'));
-        app.handleKey(key(KeyCode.ENTER));
+        play.key(key('E'));
+        play.key(key(KeyCode.ENTER));
         app.closed();
         assertThat(app.exportStarted(3, 6)).hasValue(new Action.CancelExport(6));
     }

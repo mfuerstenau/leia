@@ -317,6 +317,15 @@ leia sends no other notification for that session. Opening another index or clos
 session, with `"closed":true`. `rpc.discover` lists the notifications under
 `x-leia-notifications`.
 
+The terms screen is a session too: `startTermsScreen` answers its first view, and its operations,
+such as `selectTermsRow`, `seekTerms`, `openTermsRow` or `stepTermsPosting`, answer the new one. Its
+lists, the terms, the postings, a point field's BKD tree and a vector field's HNSW graphs, come as a
+window around their selection, `window` rows on either side (100 unless `startTermsScreen` asks
+for another), with their offset and size, so that a view stays small however far the frontend
+paged. The next page is fetched once the selection reaches the last row, and comes with a
+`sessionChanged`. `markTerms` and `restoreTerms` keep and show again where the screen was, under an
+id the frontend chooses.
+
 ## Keys
 
 | Key | Action |

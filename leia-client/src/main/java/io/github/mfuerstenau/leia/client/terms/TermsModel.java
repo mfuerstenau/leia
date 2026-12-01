@@ -1,6 +1,9 @@
 package io.github.mfuerstenau.leia.client.terms;
 
 import io.github.mfuerstenau.leia.client.values.Optionals;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsColumn;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowKind;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsSearch;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.index.Feature;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
@@ -8,7 +11,6 @@ import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
 import io.github.mfuerstenau.leia.protocol.knn.GetKnnGraphNodeResult;
 import io.github.mfuerstenau.leia.protocol.knn.GetKnnGraphNodesResult;
 import io.github.mfuerstenau.leia.protocol.knn.GetKnnGraphResult;
-import io.github.mfuerstenau.leia.protocol.knn.KnnGraphNeighbour;
 import io.github.mfuerstenau.leia.protocol.knn.KnnGraphNode;
 import io.github.mfuerstenau.leia.protocol.points.GetPointCellResult;
 import io.github.mfuerstenau.leia.protocol.points.GetPointTreeResult;
@@ -71,12 +73,6 @@ public final class TermsModel {
                 boolean more,
                 @Nullable PostingsFilter filter) implements Request {}
 
-        /** Show this document on the documents screen. */
-        record Document(TermHit hit) implements Request {}
-
-        /** Ask where to export the terms of this field to (ADR 0022). */
-        record Export(String field) implements Request {}
-
         /**
          * The BKD tree of a point field, reported back with {@link #pointTreeLoaded} or {@link
          * #pointTreeFailed}; {@code serial} tells the replies of one call from another's.
@@ -88,9 +84,6 @@ public final class TermsModel {
          * #pointCellLoaded} or {@link #pointCellFailed}.
          */
         record LoadPointCell(String field, long serial, int segment, List<Integer> path) implements Request {}
-
-        /** Show this document, which has a point of {@code field}, on the documents screen. */
-        record PointDocument(String field, int docId) implements Request {}
 
         /**
          * The HNSW graphs of a vector field (ADR 0085), reported back with {@link #knnGraphLoaded} or
@@ -127,60 +120,23 @@ public final class TermsModel {
                 return new LoadKnnNode(field, serial, null, null, docId, false);
             }
         }
-
-        /** Show this document, which has a vector in {@code field}, on the documents screen. */
-        record VectorDocument(String field, int docId) implements Request {}
-
-        /** Search the documents with this term on the search screen (ADR 0052). */
-        record Search(String field, BytesValue term) implements Request {}
-
-        /** A key that the index lacks a feature for (ADR 0044); {@code what} names it. Nothing changed. */
-        record Unsupported(String what) implements Request {}
-    }
-
-    /** What a row of the fields column shows of its field. */
-    public enum RowKind {
-        /** Its terms and postings. */
-        TERMS,
-        /** Its BKD tree (ADR 0041). */
-        POINTS,
-        /** Its HNSW graphs (ADR 0085). */
-        GRAPH
     }
 
     /** A row of the fields column: a field's terms, BKD tree or HNSW graphs. */
-    public record FieldRow(IndexField field, RowKind kind) {
+    public record FieldRow(IndexField field, TermsRowKind kind) {
 
         public boolean points() {
-            return kind == RowKind.POINTS;
+            return kind == TermsRowKind.POINTS;
         }
-    }
-
-    /**
-     * A document that contains a term: a posting, as the documents screen shows it.
-     *
-     * @param index the posting's place among the term's postings, from 0
-     * @param freq how often the term occurs in the document; empty if frequencies are not indexed
-     */
-    public record TermHit(
-            String field,
-            BytesValue term,
-            int docId,
-            int index,
-            int docFreq,
-            @Nullable Integer freq) {}
-
-    /** The columns, from left to right. */
-    public enum Column {
-        FIELDS,
-        TERMS,
-        POSTINGS
     }
 
     /** The terms of the selected field, as far as they are fetched. */
     public static final class TermList {
 
         final String field;
+
+        /** The list's id: another list has another (ADR 0141). */
+        final long list;
 
         /** The term the list starts from, if it was sought. */
         final @Nullable BytesValue from;
@@ -197,8 +153,14 @@ public final class TermsModel {
 
         int selected;
 
-        TermList(String field, @Nullable BytesValue from, List<TermEntry> entries, @Nullable BytesValue next) {
+        TermList(
+                String field,
+                long list,
+                @Nullable BytesValue from,
+                List<TermEntry> entries,
+                @Nullable BytesValue next) {
             this.field = field;
+            this.list = list;
             this.from = from;
             this.entries = new ArrayList<>(entries);
             this.next = next;
@@ -206,6 +168,11 @@ public final class TermsModel {
 
         public String field() {
             return field;
+        }
+
+        /** The list's id: another list has another (ADR 0141). */
+        public long list() {
+            return list;
         }
 
         /** The term the list starts from, if it was sought; null from the first term. */
@@ -246,6 +213,9 @@ public final class TermsModel {
         final String field;
         final BytesValue term;
 
+        /** The list's id: another list has another (ADR 0141). */
+        final long list;
+
         /** The filter the postings were read through. */
         final @Nullable PostingsFilter filter;
 
@@ -268,12 +238,14 @@ public final class TermsModel {
         PostingList(
                 String field,
                 BytesValue term,
+                long list,
                 @Nullable PostingsFilter filter,
                 int docFreq,
                 List<Posting> postings,
                 @Nullable Integer nextDoc) {
             this.field = field;
             this.term = term;
+            this.list = list;
             this.filter = filter;
             this.docFreq = docFreq;
             this.postings = new ArrayList<>(postings);
@@ -290,6 +262,16 @@ public final class TermsModel {
 
         public BytesValue term() {
             return term;
+        }
+
+        /** The list's id: another list has another (ADR 0141). */
+        public long list() {
+            return list;
+        }
+
+        /** Whether a step waits for the next page, to show the posting after the last one. */
+        public boolean stepPending() {
+            return stepPending;
         }
 
         /** The filter the postings were read through; null for none. */
@@ -344,7 +326,7 @@ public final class TermsModel {
     /** The postings shown; null before the first page. */
     private @Nullable PostingList postings;
 
-    private Column focus = Column.FIELDS;
+    private TermsColumn focus = TermsColumn.FIELDS;
 
     /** The first page of terms asked for last; a reply for another first page is dropped. Null before. */
     private Request.@Nullable LoadTerms wantedFirst;
@@ -366,6 +348,9 @@ public final class TermsModel {
 
     /** The serial of the next tree asked for. */
     private long nextTreeSerial = 1;
+
+    /** The id of the next list shown (ADR 0141): of terms, of postings, of a leaf's points or a node's neighbours. */
+    private long nextList = 1;
 
     /** The graphs of the selected vector field; null before they are in, or for another row. */
     private @Nullable KnnGraphTree knnTree;
@@ -389,13 +374,13 @@ public final class TermsModel {
         List<FieldRow> rows = new ArrayList<>();
         for (IndexField field : fields) {
             if (field.indexOptions() != IndexOptions.NONE) {
-                rows.add(new FieldRow(field, RowKind.TERMS));
+                rows.add(new FieldRow(field, TermsRowKind.TERMS));
             }
             if (field.pointDimensionCount() > 0) {
-                rows.add(new FieldRow(field, RowKind.POINTS));
+                rows.add(new FieldRow(field, TermsRowKind.POINTS));
             }
             if (field.vectorDimension() > 0) {
-                rows.add(new FieldRow(field, RowKind.GRAPH));
+                rows.add(new FieldRow(field, TermsRowKind.GRAPH));
             }
         }
         this.fields = List.copyOf(rows);
@@ -432,6 +417,7 @@ public final class TermsModel {
         reopened.features = features;
         // The segments' positions change with a reopen: the tree or graphs are fetched again, collapsed.
         reopened.nextTreeSerial = nextTreeSerial;
+        reopened.nextList = nextList;
         return reopened;
     }
 
@@ -458,13 +444,21 @@ public final class TermsModel {
         return onlyFiltered;
     }
 
-    /** Switches between all postings and those in the filter, if there is one; then what that needs. */
-    public Optional<Request> toggleOnlyFiltered() {
+    /**
+     * Shows only the postings in the filter, or all of them, if there is a filter; then what that
+     * needs.
+     */
+    public Optional<Request> setOnlyFiltered(boolean onlyFiltered) {
         if (filter == null) {
             return Optional.empty();
         }
-        onlyFiltered = !onlyFiltered;
+        this.onlyFiltered = onlyFiltered;
         return nextRequest();
+    }
+
+    /** The filter of the documents screen; null without one. */
+    public @Nullable Long filter() {
+        return filter;
     }
 
     /** What the postings are read through; null without a filter. */
@@ -498,12 +492,12 @@ public final class TermsModel {
 
     /** The selected field, if its postings are shown. */
     public Optional<IndexField> selectedField() {
-        return selectedRow().filter(row -> row.kind() == RowKind.TERMS).map(FieldRow::field);
+        return selectedRow().filter(row -> row.kind() == TermsRowKind.TERMS).map(FieldRow::field);
     }
 
     /** The selected field, if its HNSW graphs are shown. */
     public Optional<IndexField> selectedVectorField() {
-        return selectedRow().filter(row -> row.kind() == RowKind.GRAPH).map(FieldRow::field);
+        return selectedRow().filter(row -> row.kind() == TermsRowKind.GRAPH).map(FieldRow::field);
     }
 
     /** The selected field, if its BKD tree is shown. */
@@ -542,29 +536,29 @@ public final class TermsModel {
     }
 
     /** The column that takes the selection's moves. */
-    public Column focus() {
+    public TermsColumn focus() {
         return focus;
     }
 
-    public void setFocus(Column focus) {
+    public void setFocus(TermsColumn focus) {
         this.focus = focus;
     }
 
     /** Moves the focus to the column on the right; at the last one, to the first if {@code wraps}. */
     public void focusRight(boolean wraps) {
         focus = switch (focus) {
-            case FIELDS -> Column.TERMS;
-            case TERMS -> Column.POSTINGS;
-            case POSTINGS -> wraps ? Column.FIELDS : Column.POSTINGS;
+            case FIELDS -> TermsColumn.TERMS;
+            case TERMS -> TermsColumn.POSTINGS;
+            case POSTINGS -> wraps ? TermsColumn.FIELDS : TermsColumn.POSTINGS;
         };
     }
 
     /** Moves the focus to the column on the left; at the first one, to the last if {@code wraps}. */
     public void focusLeft(boolean wraps) {
         focus = switch (focus) {
-            case FIELDS -> wraps ? Column.POSTINGS : Column.FIELDS;
-            case TERMS -> Column.FIELDS;
-            case POSTINGS -> Column.TERMS;
+            case FIELDS -> wraps ? TermsColumn.POSTINGS : TermsColumn.FIELDS;
+            case TERMS -> TermsColumn.FIELDS;
+            case POSTINGS -> TermsColumn.TERMS;
         };
     }
 
@@ -708,6 +702,7 @@ public final class TermsModel {
             }
             terms = new TermList(
                     request.field(),
+                    nextList++,
                     request.from(),
                     result.terms(),
                     result.next().orElse(null));
@@ -727,7 +722,7 @@ public final class TermsModel {
             return nextRequest();
         }
         if (wanted(request)) {
-            terms = new TermList(request.field(), request.from(), List.of(), null);
+            terms = new TermList(request.field(), nextList++, request.from(), List.of(), null);
             terms.error = error;
             postings = null;
         }
@@ -735,8 +730,8 @@ public final class TermsModel {
     }
 
     /**
-     * Shows a page of postings. Returns what the screen needs next, or the document of the next
-     * posting if a step waited for the page.
+     * Shows a page of postings, and the posting after the selected one if a step waited for the page.
+     * Returns what the screen needs next.
      */
     public Optional<Request> postingsLoaded(Request.LoadPostings request, GetPostingsResult result) {
         pending.remove(request);
@@ -751,7 +746,6 @@ public final class TermsModel {
                 postings.stepPending = false;
                 if (postings.selected + 1 < postings.postings.size()) {
                     postings.selected++;
-                    return postings.hit().map(Request.Document::new);
                 }
             }
         } else {
@@ -761,6 +755,7 @@ public final class TermsModel {
             postings = new PostingList(
                     request.field(),
                     request.term(),
+                    nextList++,
                     request.filter(),
                     result.docFreq(),
                     result.postings(),
@@ -778,7 +773,8 @@ public final class TermsModel {
                 postings.stepPending = false;
             }
         } else if (wanted(request)) {
-            postings = new PostingList(request.field(), request.term(), request.filter(), 0, List.of(), null);
+            postings =
+                    new PostingList(request.field(), request.term(), nextList++, request.filter(), 0, List.of(), null);
             postings.error = error;
         }
     }
@@ -827,8 +823,8 @@ public final class TermsModel {
                             .selectedNode()
                             .filter(node::equals)
                             .isPresent()) {
-                pointTree.showLeaf(node);
-                focus = Column.POSTINGS;
+                pointTree.showLeaf(node, nextList++);
+                focus = TermsColumn.POSTINGS;
             }
         });
     }
@@ -882,7 +878,7 @@ public final class TermsModel {
      * which are being fetched: a frontend holds the input for it until they are in.
      */
     public boolean awaitingTree() {
-        if (focus == Column.FIELDS) {
+        if (focus == TermsColumn.FIELDS) {
             return false;
         }
         if (selectedVectorField().isPresent()) {
@@ -949,9 +945,9 @@ public final class TermsModel {
         if (!request.walk()) {
             Objects.requireNonNull(knnTree).path.clear();
         }
-        Objects.requireNonNull(knnTree).path.add(new KnnGraphTree.Shown(result));
+        Objects.requireNonNull(knnTree).path.add(new KnnGraphTree.Shown(result, nextList++));
         knnTree.nodeError = null;
-        focus = Column.POSTINGS;
+        focus = TermsColumn.POSTINGS;
     }
 
     /** Shows why a node could not be fetched, if it is the node asked for last. */
@@ -1055,22 +1051,25 @@ public final class TermsModel {
         }
     }
 
-    /** The document of the selected node or neighbour. */
-    public Optional<Request> graphDocument() {
+    /** The node whose document the focus points at: the selected neighbour, or the selected entry or node. */
+    public Optional<KnnGraphNode> graphNode() {
+        if (knnTree == null) {
+            return Optional.empty();
+        }
         Optional<KnnGraphNode> node = Optional.empty();
-        if (focus == Column.POSTINGS) {
+        if (focus == TermsColumn.POSTINGS) {
             node = Objects.requireNonNull(knnTree)
                     .shown()
                     .flatMap(KnnGraphTree.Shown::selectedNeighbour)
-                    .map(KnnGraphNeighbour::node);
-        } else if (focus == Column.TERMS) {
+                    .map(neighbour -> neighbour.node());
+        } else if (focus == TermsColumn.TERMS) {
             node = Objects.requireNonNull(knnTree).selectedItem().flatMap(item -> switch (item) {
                 case KnnGraphTree.Item.EntryItem entry -> Optional.of(entry.node());
                 case KnnGraphTree.Item.NodeItem nodeItem -> Optional.of(nodeItem.node());
                 default -> Optional.empty();
             });
         }
-        return node.map(n -> new Request.VectorDocument(Objects.requireNonNull(knnTree).field, n.docId()));
+        return node;
     }
 
     /**
@@ -1084,8 +1083,8 @@ public final class TermsModel {
         }
         PointTree.Node node = selected.get();
         if (node.points != null) {
-            pointTree.showLeaf(node);
-            focus = Column.POSTINGS;
+            pointTree.showLeaf(node, nextList++);
+            focus = TermsColumn.POSTINGS;
             return Optional.empty();
         }
         if (node.children != null) {
@@ -1099,30 +1098,23 @@ public final class TermsModel {
         return send(new Request.LoadPointCell(pointTree.field, pointTree.serial, node.segment, node.path));
     }
 
-    /** The document of the selected point of the shown leaf. */
-    public Optional<Request> pointDocument() {
-        PointTree tree = Objects.requireNonNull(pointTree);
-        return tree.selectedPoint().map(point -> new Request.PointDocument(tree.field, point.docId()));
-    }
-
     /**
-     * Moves to the previous ({@code forward} false) or next posting of the selected term, and shows
-     * its document; fetches the next page first if the next posting is not in yet.
+     * Moves to the previous ({@code forward} false) or next posting of the selected term; fetches the
+     * next page first if the next posting is not in yet, and moves once it is.
      */
     public Optional<Request> step(boolean forward) {
         if (postings == null) {
             return Optional.empty();
         }
         if (!forward) {
-            if (postings.selected == 0) {
-                return Optional.empty();
+            if (postings.selected > 0) {
+                postings.selected--;
             }
-            postings.selected--;
-            return postings.hit().map(Request.Document::new);
+            return Optional.empty();
         }
         if (postings.selected + 1 < postings.postings.size()) {
             postings.selected++;
-            return postings.hit().map(Request.Document::new);
+            return nextRequest();
         }
         if (postings.error != null || postings.nextDoc == null) {
             return Optional.empty();
@@ -1138,13 +1130,13 @@ public final class TermsModel {
      * @return whether it has; then what to fetch
      */
     public Optional<Optional<Request>> showNode(String field, int docId) {
-        int row = row(RowKind.GRAPH, field);
+        int row = row(TermsRowKind.GRAPH, field);
         if (row < 0) {
             return Optional.empty();
         }
         fieldRow = row;
         note = null;
-        focus = Column.POSTINGS;
+        focus = TermsColumn.POSTINGS;
         wantedDocNode = docId;
         if (knnTree != null && knnTree.field.equals(field)) {
             return Optional.of(docNodeRequest());
@@ -1152,36 +1144,31 @@ public final class TermsModel {
         return Optional.of(nextRequest());
     }
 
-    /** Shows the terms of {@code field} from {@code term} on, with the focus on the term's postings. */
-    public Optional<Request> browse(String field, BytesValue term) {
-        return show(field, term, false).flatMap(request -> request);
-    }
-
     /**
-     * Shows {@code field}, as another screen asks for (ADR 0052): with {@code points} its BKD tree,
-     * with a term its terms from there on with the focus on the term's postings, and otherwise its
-     * terms with the focus on them. Nothing changes if the screen has no such row.
+     * Shows {@code field}'s row of {@code kind}, as another screen asks for (ADR 0052): its BKD tree or
+     * HNSW graphs, or its terms, with a term from there on with the focus on the term's postings, and
+     * otherwise with the focus on them. Nothing changes if the screen has no such row.
      *
      * @return whether it has; then what to fetch
      */
-    public Optional<Optional<Request>> show(String field, @Nullable BytesValue term, boolean points) {
-        int row = row(points ? RowKind.POINTS : RowKind.TERMS, field);
+    public Optional<Optional<Request>> show(String field, TermsRowKind kind, @Nullable BytesValue term) {
+        int row = row(kind, field);
         if (row < 0) {
             return Optional.empty();
         }
         fieldRow = row;
         note = null;
-        if (points || term == null) {
-            focus = Column.TERMS;
+        if (kind != TermsRowKind.TERMS || term == null) {
+            focus = TermsColumn.TERMS;
             return Optional.of(nextRequest());
         }
-        focus = Column.POSTINGS;
+        focus = TermsColumn.POSTINGS;
         wantedFirst = new Request.LoadTerms(field, term, false);
         return Optional.of(send(wantedFirst));
     }
 
     /** The row of {@code field}'s {@code kind}; -1 if there is none. */
-    private int row(RowKind kind, String field) {
+    private int row(TermsRowKind kind, String field) {
         for (int i = 0; i < fields.size(); i++) {
             if (fields.get(i).kind() == kind && fields.get(i).field().name().equals(field)) {
                 return i;
@@ -1197,7 +1184,7 @@ public final class TermsModel {
      */
     public static final class Mark {
         private final int fieldRow;
-        private final Column focus;
+        private final TermsColumn focus;
         private final @Nullable TermList terms;
         private final @Nullable PostingList postings;
         private final @Nullable PointTree pointTree;
@@ -1243,11 +1230,6 @@ public final class TermsModel {
         note = null;
     }
 
-    /** Exports the selected field's terms. */
-    public Optional<Request> exportTerms() {
-        return selectedField().map(field -> new Request.Export(field.name()));
-    }
-
     /** Whether the selected field's terms can be sought. */
     public boolean canSeek() {
         return selectedField().isPresent();
@@ -1267,18 +1249,23 @@ public final class TermsModel {
         return send(wantedFirst);
     }
 
-    /** The selected posting's document. */
-    public Optional<Request> openPosting() {
-        return postings == null ? Optional.empty() : postings.hit().map(Request.Document::new);
+    /** The selected posting, as the documents screen shows it. */
+    public Optional<TermHit> hit() {
+        return postings == null ? Optional.empty() : postings.hit();
+    }
+
+    /** Whether a step waits for the next page of postings. */
+    public boolean stepping() {
+        return postings != null && postings.stepPending;
     }
 
     /**
      * The term to search for (ADR 0052): the postings' on the postings column, otherwise the selected
      * one.
      */
-    public Optional<Request.Search> searchedTerm() {
-        if (focus == Column.POSTINGS && postings != null) {
-            return Optional.of(new Request.Search(postings.field, postings.term));
+    public Optional<TermsSearch> searchedTerm() {
+        if (focus == TermsColumn.POSTINGS && postings != null) {
+            return Optional.of(new TermsSearch(postings.field, postings.term));
         }
         if (terms == null
                 || selectedField()
@@ -1287,7 +1274,75 @@ public final class TermsModel {
             return Optional.empty();
         }
         TermList list = Objects.requireNonNull(terms);
-        return list.selectedTerm().map(term -> new Request.Search(list.field, term));
+        return list.selectedTerm().map(term -> new TermsSearch(list.field, term));
+    }
+
+    /**
+     * Selects row {@code row} of {@code column}, or the nearest there is: a field's row; a term, a
+     * tree's row or a graph's row; a posting, a leaf's point or a neighbour, as the selected row
+     * shows. Then what that needs.
+     */
+    public Optional<Request> selectRow(TermsColumn column, int row) {
+        int size = rows(column);
+        if (size == 0) {
+            return Optional.empty();
+        }
+        int clamped = Math.clamp(row, 0, size - 1);
+        return switch (column) {
+            case FIELDS -> selectField(clamped);
+            case TERMS -> {
+                if (showsGraph()) {
+                    selectGraphRow(clamped);
+                    yield Optional.empty();
+                }
+                if (showsPoints()) {
+                    selectCell(clamped);
+                    yield Optional.empty();
+                }
+                yield selectTerm(clamped);
+            }
+            case POSTINGS -> {
+                if (showsGraph()) {
+                    selectNeighbour(clamped);
+                    yield Optional.empty();
+                }
+                if (showsPoints()) {
+                    selectPoint(clamped);
+                    yield Optional.empty();
+                }
+                yield selectPosting(clamped);
+            }
+        };
+    }
+
+    /** How many rows {@code column} has, as the selected row shows. */
+    public int rows(TermsColumn column) {
+        return switch (column) {
+            case FIELDS -> fields.size();
+            case TERMS -> {
+                if (showsGraph()) {
+                    yield knnTree == null ? 0 : knnTree.visible().size();
+                }
+                if (showsPoints()) {
+                    yield pointTree == null ? 0 : pointTree.visible().size();
+                }
+                yield terms == null ? 0 : terms.entries.size();
+            }
+            case POSTINGS -> {
+                if (showsGraph()) {
+                    yield knnTree == null
+                            ? 0
+                            : knnTree.shown()
+                                    .map(shown -> shown.neighbours().size())
+                                    .orElse(0);
+                }
+                if (showsPoints()) {
+                    List<?> points = pointTree == null || pointTree.leaf == null ? null : pointTree.leaf.points;
+                    yield points == null ? 0 : points.size();
+                }
+                yield postings == null ? 0 : postings.postings.size();
+            }
+        };
     }
 
     /** Selects row {@code row} of the fields column; then what that row needs. */

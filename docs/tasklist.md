@@ -80,7 +80,7 @@ Goal: the modules are layered and checked by the build, and the frontends talk t
 - [ ] Stage 3.5: the screen models on the wire (ADR 0137 §6, ADR 0140), so that a frontend in another language needs no logic of its own beyond drawing and input: a screen session per screen in `leia-client`, its view with a version, an operation per method that answers the view, and the notification `sessionChanged`, which `--rpc` writes; the TUI's screen moves onto its session with it
   - [x] The design, ADR 0140; the notifications (`AppNotifications`, `NotificationSink`, `x-leia-notifications` in the schema), `SESSION_NOT_FOUND`, `closeSession`
   - [x] The overview: `OverviewSession`, `OverviewView` and its nine methods, the TUI's overview on them (`Tui.run` builds an `AppBackend`)
-  - [ ] Terms (`TermsModel`: the paging, seek, the BKD tree and HNSW graphs)
+  - [x] Terms: `TermsSession`, `TermsView` and its thirteen methods, each long list a window around its selection and the marks by the frontend's ids (ADR 0141), the TUI's terms screen on them
   - [ ] Documents (`DocumentsModel`: the document, its rows, the filter, the rebuilds)
   - [ ] Search (`SearchModel`: the searches and their pages, explain, highlight, the regex scan, the recall check)
   - [ ] Analysis (`AnalysisModel`, with the auto stop words)

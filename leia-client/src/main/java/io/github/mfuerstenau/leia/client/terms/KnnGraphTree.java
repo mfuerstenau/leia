@@ -147,11 +147,19 @@ public final class KnnGraphTree {
 
         final GetKnnGraphNodeResult node;
 
+        /** The id of this step of the walk (ADR 0141). */
+        final long list;
+
         /** The selected neighbour, an index into {@link #neighbours()}. */
         int selected;
 
-        Shown(GetKnnGraphNodeResult node) {
+        Shown(GetKnnGraphNodeResult node, long list) {
             this.node = node;
+            this.list = list;
+        }
+
+        public long list() {
+            return list;
         }
 
         /** The neighbours of every level, top level first, as the right column lists them. */

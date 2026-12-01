@@ -1,6 +1,8 @@
 package io.github.mfuerstenau.leia.client.app;
 
 import io.github.mfuerstenau.leia.client.overview.OverviewSession;
+import io.github.mfuerstenau.leia.client.session.ScreenSession;
+import io.github.mfuerstenau.leia.client.terms.TermsSession;
 import io.github.mfuerstenau.leia.protocol.Backend;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.NotificationSink;
@@ -8,6 +10,8 @@ import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.RpcNotification;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
 import io.github.mfuerstenau.leia.protocol.app.overview.StartOverviewParams;
+import io.github.mfuerstenau.leia.protocol.app.terms.StartTermsParams;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsView;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
 import java.util.ArrayList;
@@ -31,10 +35,10 @@ final class Sessions {
 
     /** A session, and the stamp of the index it shows. */
     private static final class Entry {
-        final OverviewSession session;
+        final ScreenSession session;
         OpenedIndex.Stamp stamp;
 
-        Entry(OverviewSession session, OpenedIndex.Stamp stamp) {
+        Entry(ScreenSession session, OpenedIndex.Stamp stamp) {
             this.session = session;
             this.stamp = stamp;
         }
@@ -77,11 +81,7 @@ final class Sessions {
     OverviewView startOverview(StartOverviewParams params) throws RpcException {
         int topN = params.topN().orElse(StartOverviewParams.DEFAULT_TOP_N);
         OverviewSession.checkTopN(topN);
-        OpenedIndex.State state =
-                opened.current().orElseThrow(() -> new RpcException(ErrorCode.NO_INDEX_OPEN, "No index is open"));
-        if (state.mode() == OpenMode.DIRECTORY_ONLY) {
-            throw new RpcException(ErrorCode.NO_READER, "Opened without a reader: only the commits can be read");
-        }
+        OpenedIndex.State state = readerState();
         // Before the statistics: a reopen in between makes the session take them again.
         OpenedIndex.Stamp stamp = opened.stamp();
         GetIndexStatsResult stats = IndexStats.of(server);
@@ -93,16 +93,59 @@ final class Sessions {
     }
 
     /**
+     * Starts the terms screen of the open index, and answers its first view.
+     *
+     * @throws RpcException {@code NO_INDEX_OPEN}, {@code NO_READER}, {@code INVALID_PARAMS} for a
+     *     window out of range, or as {@code getIndexStats} fails
+     */
+    TermsView startTerms(StartTermsParams params) throws RpcException {
+        int window = params.window().orElse(StartTermsParams.DEFAULT_WINDOW);
+        TermsSession.checkWindow(window);
+        OpenedIndex.State state = readerState();
+        OpenedIndex.Stamp stamp = opened.stamp();
+        GetIndexStatsResult stats = IndexStats.of(server);
+        long id = nextId++;
+        Long filter = params.filter().isPresent() ? params.filter().getAsLong() : null;
+        TermsSession session =
+                new TermsSession(id, server, thread, forward, stats.fields(), state.features(), window, filter);
+        sessions.put(id, new Entry(session, stamp));
+        return session.start();
+    }
+
+    /** @throws RpcException {@code NO_INDEX_OPEN} or {@code NO_READER} unless an index with a reader is open */
+    private OpenedIndex.State readerState() throws RpcException {
+        OpenedIndex.State state =
+                opened.current().orElseThrow(() -> new RpcException(ErrorCode.NO_INDEX_OPEN, "No index is open"));
+        if (state.mode() == OpenMode.DIRECTORY_ONLY) {
+            throw new RpcException(ErrorCode.NO_READER, "Opened without a reader: only the commits can be read");
+        }
+        return state;
+    }
+
+    /**
      * The overview's session {@code id}, as the index is now.
      *
-     * @throws RpcException {@code SESSION_NOT_FOUND} if there is none, or it ended
+     * @throws RpcException {@code SESSION_NOT_FOUND} if there is none, it ended, or it is another screen's
      */
     OverviewSession overview(long id) throws RpcException {
+        return session(id, OverviewSession.class, "overview");
+    }
+
+    /**
+     * The terms screen's session {@code id}, as the index is now.
+     *
+     * @throws RpcException {@code SESSION_NOT_FOUND} if there is none, it ended, or it is another screen's
+     */
+    TermsSession terms(long id) throws RpcException {
+        return session(id, TermsSession.class, "terms");
+    }
+
+    private <S extends ScreenSession> S session(long id, Class<S> type, String screen) throws RpcException {
         Entry entry = sessions.get(id);
-        if (entry == null || !sync(entry)) {
-            throw new RpcException(ErrorCode.SESSION_NOT_FOUND, "No overview session " + id);
+        if (entry == null || !type.isInstance(entry.session) || !sync(entry)) {
+            throw new RpcException(ErrorCode.SESSION_NOT_FOUND, "No " + screen + " session " + id);
         }
-        return entry.session;
+        return type.cast(entry.session);
     }
 
     /** Closes session {@code id}, which stops its jobs; false if there is none. */

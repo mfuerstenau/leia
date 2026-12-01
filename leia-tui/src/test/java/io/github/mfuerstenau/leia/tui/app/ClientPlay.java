@@ -3,12 +3,15 @@ package io.github.mfuerstenau.leia.tui.app;
 import io.github.mfuerstenau.leia.client.overview.OverviewSession;
 import io.github.mfuerstenau.leia.client.session.ManualScheduler;
 import io.github.mfuerstenau.leia.client.session.ScriptedBackend;
+import io.github.mfuerstenau.leia.client.terms.TermsSession;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.NotificationSink;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.RpcNotification;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionChanged;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsView;
+import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.document.GetStoredFieldsScanResult;
 import io.github.mfuerstenau.leia.protocol.document.StoredFields;
 import io.github.mfuerstenau.leia.protocol.index.Feature;
@@ -19,32 +22,83 @@ import io.github.mfuerstenau.leia.protocol.job.JobParams;
 import io.github.mfuerstenau.leia.protocol.job.JobStarted;
 import io.github.mfuerstenau.leia.protocol.terms.FieldTerms;
 import io.github.mfuerstenau.leia.protocol.terms.GetFieldTermScanResult;
+import io.github.mfuerstenau.leia.protocol.terms.GetPostingsResult;
+import io.github.mfuerstenau.leia.protocol.terms.GetTermsParams;
+import io.github.mfuerstenau.leia.protocol.terms.GetTermsResult;
+import io.github.mfuerstenau.leia.protocol.terms.Posting;
+import io.github.mfuerstenau.leia.protocol.terms.TermEntry;
+import io.github.mfuerstenau.leia.tui.terms.Terms;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The client's part for the app's tests (ADR 0140): a real {@link OverviewSession} over a scripted
- * server, on the test's thread, which performs the app's overview actions as {@code Session} does and
- * answers the app; the test plays the server's jobs.
+ * The client's part for the app's tests (ADR 0140): a real {@link OverviewSession} and {@link
+ * TermsSession} over a scripted server, on the test's thread, which perform the app's actions of
+ * their screens as {@code Session} does, the queued ones first, and answer the app; the test plays the
+ * server's jobs. The server answers {@code getTerms} with the terms {@link #terms} gave the field, from
+ * the one asked for on, and {@code getPostings} with {@link #postings}.
  */
-final class OverviewPlay {
+final class ClientPlay {
 
     final ScriptedBackend server = new ScriptedBackend();
     final ManualScheduler scheduler = new ManualScheduler();
 
-    private final App app;
+    final App app;
     private final Deque<SessionChanged> changes = new ArrayDeque<>();
     private @Nullable OverviewSession session;
+    private @Nullable TermsSession termsSession;
     private long nextSession = 1;
     private long nextJob = 1;
 
-    OverviewPlay(App app) {
+    /** The terms of each field, which {@code getTerms} answers. */
+    private final Map<String, List<String>> fieldTerms = new HashMap<>();
+
+    /** What {@code getPostings} answers: documents 0 and 2. */
+    private GetPostingsResult postings = new GetPostingsResult(
+            2, 2, List.of(new Posting(0, false, null, null), new Posting(2, false, null, null)), OptionalInt.empty());
+
+    ClientPlay(App app) {
         this.app = app;
         server.answer(Methods.CANCEL_JOB, _ -> new CancelJobResult(true));
+        server.answer(Methods.GET_TERMS, this::termsPage);
+        server.answer(Methods.GET_POSTINGS, _ -> postings);
+    }
+
+    /** {@code field}'s terms, which {@code getTerms} answers from now on. */
+    ClientPlay terms(String field, String... terms) {
+        fieldTerms.put(field, List.of(terms));
+        return this;
+    }
+
+    /** What {@code getPostings} answers from now on. */
+    ClientPlay postings(GetPostingsResult result) {
+        postings = result;
+        return this;
+    }
+
+    private GetTermsResult termsPage(GetTermsParams params) {
+        String from = params.from().map(BytesValue::value).orElse("");
+        return new GetTermsResult(
+                fieldTerms.getOrDefault(params.field(), List.of()).stream()
+                        .filter(term -> term.compareTo(from) >= 0)
+                        .map(term -> new TermEntry(term, false, 1, 1))
+                        .toList(),
+                Optional.empty());
+    }
+
+    /** The terms screen's session, once an index is open. */
+    TermsSession termsSession() {
+        if (termsSession == null) {
+            throw new IllegalStateException("No index is open");
+        }
+        return termsSession;
     }
 
     /** The overview's session, once an index is open. */
@@ -66,28 +120,32 @@ final class OverviewPlay {
         if (session != null) {
             session.ended();
         }
+        if (termsSession != null) {
+            termsSession.ended();
+        }
+        NotificationSink sink = new NotificationSink() {
+            @Override
+            public <P> void notify(RpcNotification<P> notification, P params) {
+                changes.add((SessionChanged) params);
+            }
+        };
         OverviewSession started = new OverviewSession(
-                nextSession++,
-                server,
-                Runnable::run,
-                scheduler,
-                new NotificationSink() {
-                    @Override
-                    public <P> void notify(RpcNotification<P> notification, P params) {
-                        changes.add((SessionChanged) params);
-                    }
-                },
-                stats,
-                skipped,
-                app.overviewTopN());
+                nextSession++, server, Runnable::run, scheduler, sink, stats, skipped, app.overviewTopN());
         session = started;
-        return perform(app.opened(started.view(), features, luceneRuntime, null));
+        termsSession = new TermsSession(
+                nextSession++, server, Runnable::run, sink, stats.fields(), features, Terms.WINDOW, null);
+        OverviewView view = started.view();
+        TermsView terms = termsSession.start();
+        Optional<Action> next = app.opened(view, features, luceneRuntime, null);
+        app.termsStarted(terms);
+        return perform(next);
     }
 
     /** Reopens the index with these statistics, as {@code Session} does after a reopen that changed it. */
     Optional<Action> reopen(GetIndexStatsResult stats, Set<Feature> features) {
         session().reopened(stats);
-        changes.clear();
+        termsSession().reopened(stats);
+        changes.removeIf(change -> change.session() == session().id());
         return perform(app.reopened(session().view(), features));
     }
 
@@ -96,24 +154,47 @@ final class OverviewPlay {
         return perform(app.handleKey(key));
     }
 
+    /** {@code g} and {@code letter}: a jump of the go-to menu (ADR 0120), performed. */
+    Optional<Action> goTo(char letter) {
+        key(io.github.mfuerstenau.leia.tui.TestScreens.key('g'));
+        return key(io.github.mfuerstenau.leia.tui.TestScreens.key(letter));
+    }
+
     /**
-     * Performs the overview's actions as {@code Session} does, with the app's answers, and returns
-     * the first action that isn't the overview's.
+     * Performs the actions of the screen sessions as {@code Session} does, what the app queued before
+     * each, with the app's answers, and returns the first action that is no session's.
      */
     Optional<Action> perform(Optional<Action> action) {
-        Optional<Action> next = action;
-        while (next.isPresent()) {
-            Optional<Optional<Action>> answered = answer(next.get());
+        Deque<Action> work = new ArrayDeque<>(app.takeQueued());
+        action.ifPresent(work::addLast);
+        Optional<Action> other = Optional.empty();
+        while (!work.isEmpty()) {
+            Action next = work.removeFirst();
+            Optional<Optional<Action>> answered = answer(next);
             if (answered.isEmpty()) {
-                return next;
+                if (other.isEmpty()) {
+                    other = Optional.of(next);
+                }
+                continue;
             }
-            next = answered.get();
+            List<Action> queued = app.takeQueued();
+            answered.get().ifPresent(work::addFirst);
+            for (int i = queued.size() - 1; i >= 0; i--) {
+                work.addFirst(queued.get(i));
+            }
+        }
+        if (other.isPresent()) {
+            return other;
         }
         return deliver();
     }
 
-    /** The app's answer of an action of the overview; empty if it isn't one. */
+    /** The app's answer of an action of a screen session; empty if it isn't one. */
     private Optional<Optional<Action>> answer(Action action) {
+        Optional<Optional<Action>> terms = answerTerms(action);
+        if (terms.isPresent()) {
+            return terms;
+        }
         if (!(action instanceof Action.FetchOverview
                 || action instanceof Action.SelectOverviewField
                 || action instanceof Action.SelectOverviewTerm
@@ -141,6 +222,37 @@ final class OverviewPlay {
         } catch (RpcException e) {
             app.overviewFailed(e.getMessage());
             return Optional.of(Optional.empty());
+        }
+    }
+
+    /** The app's answer of an action of the terms screen's session; empty if it isn't one. */
+    private Optional<Optional<Action>> answerTerms(Action action) {
+        TermsSession terms = termsSession;
+        if (terms == null) {
+            return Optional.empty();
+        }
+        try {
+            TermsView view = switch (action) {
+                case Action.FetchTerms _ -> null;
+                case Action.SelectTermsRow select -> terms.selectRow(select.column(), select.row());
+                case Action.FocusTerms focus -> terms.focus(focus.column());
+                case Action.OpenTermsRow _ -> terms.open();
+                case Action.WalkBackTerms _ -> terms.walkBack();
+                case Action.SeekTerms seek -> terms.seek(seek.text());
+                case Action.FilterTerms filter -> terms.filter(filter.filter(), filter.onlyFiltered());
+                case Action.ShowTermsField show -> terms.show(show.field(), show.kind(), show.term());
+                case Action.ShowTermsNode show -> terms.showNode(show.field(), show.docId());
+                case Action.StepTermsPosting step -> terms.step(step.forward());
+                case Action.MarkTerms mark -> terms.mark(mark.mark());
+                case Action.RestoreTerms restore -> terms.restore(restore.mark());
+                default -> null;
+            };
+            if (action instanceof Action.FetchTerms) {
+                return Optional.of(app.termsFetched(terms.view()));
+            }
+            return view == null ? Optional.empty() : Optional.of(app.termsAnswered(view));
+        } catch (RpcException e) {
+            return Optional.of(app.termsFailed(e.getMessage()));
         }
     }
 

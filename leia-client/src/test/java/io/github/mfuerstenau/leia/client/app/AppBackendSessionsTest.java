@@ -22,6 +22,11 @@ import io.github.mfuerstenau.leia.protocol.app.overview.TermScanState;
 import io.github.mfuerstenau.leia.protocol.app.session.CloseSessionResult;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionChanged;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionParams;
+import io.github.mfuerstenau.leia.protocol.app.terms.StartTermsParams;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsColumn;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsNodeParams;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowParams;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsView;
 import io.github.mfuerstenau.leia.protocol.index.CloseIndexParams;
 import io.github.mfuerstenau.leia.protocol.index.CloseIndexResult;
 import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
@@ -41,6 +46,11 @@ import io.github.mfuerstenau.leia.protocol.job.CancelJobResult;
 import io.github.mfuerstenau.leia.protocol.job.JobParams;
 import io.github.mfuerstenau.leia.protocol.job.JobStarted;
 import io.github.mfuerstenau.leia.protocol.terms.GetFieldTermScanResult;
+import io.github.mfuerstenau.leia.protocol.terms.GetPostingsResult;
+import io.github.mfuerstenau.leia.protocol.terms.GetTermsParams;
+import io.github.mfuerstenau.leia.protocol.terms.GetTermsResult;
+import io.github.mfuerstenau.leia.protocol.terms.Posting;
+import io.github.mfuerstenau.leia.protocol.terms.TermEntry;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
@@ -352,5 +362,110 @@ class AppBackendSessionsTest {
         app.close();
 
         assertThat(server.last(Methods.CANCEL_JOB).params()).isEqualTo(new JobParams(7));
+    }
+
+    /** Answers the terms of every field with a, b and c, and their postings with doc 1. */
+    private void answerTerms() {
+        server.answer(
+                Methods.GET_TERMS,
+                _ -> new GetTermsResult(
+                        List.of(
+                                new TermEntry("a", false, 1, 1),
+                                new TermEntry("b", false, 1, 1),
+                                new TermEntry("c", false, 1, 1)),
+                        Optional.empty()));
+        server.answer(
+                Methods.GET_POSTINGS,
+                _ -> new GetPostingsResult(1, 1, List.of(new Posting(1, false, 1, null)), OptionalInt.empty()));
+    }
+
+    /** Waits for the session's notifications until its view is as {@code wanted}. */
+    private TermsView awaitTerms(TermsView from, java.util.function.Predicate<TermsView> wanted) throws Exception {
+        TermsView view = from;
+        while (!wanted.test(view)) {
+            SessionChanged change = nextChange();
+            if (change.version() > view.version()) {
+                view = get(app.call(AppMethods.GET_TERMS_SCREEN, new SessionParams(view.session())));
+            }
+        }
+        return view;
+    }
+
+    @Test
+    void theTermsScreenFetchesItsFirstTermsAndPostings() throws Exception {
+        answerTerms();
+        open(OpenMode.READER, Feature.all());
+
+        TermsView started = get(app.call(AppMethods.START_TERMS_SCREEN, new StartTermsParams()));
+        TermsView loaded = awaitTerms(started, view -> view.postings().isPresent() && !view.loading());
+
+        assertThat(started.version()).isEqualTo(1);
+        assertThat(loaded.terms().orElseThrow().entries()).hasSize(3);
+        assertThat(((GetTermsParams) server.last(Methods.GET_TERMS).params()).field())
+                .isEqualTo("id");
+        TermsView selected =
+                get(app.call(AppMethods.SELECT_TERMS_ROW, new TermsRowParams(started.session(), TermsColumn.TERMS, 2)));
+        assertThat(selected.terms().orElseThrow().selected()).isEqualTo(2);
+    }
+
+    @Test
+    void theTermsScreenNeedsAReaderAndAWindowInRange() throws Exception {
+        assertThat(failure(app.call(AppMethods.START_TERMS_SCREEN, new StartTermsParams())))
+                .isEqualTo(ErrorCode.NO_INDEX_OPEN);
+        open(OpenMode.DIRECTORY_ONLY, Set.of(Feature.COMMITS));
+        assertThat(failure(app.call(AppMethods.START_TERMS_SCREEN, new StartTermsParams())))
+                .isEqualTo(ErrorCode.NO_READER);
+        open(OpenMode.READER, Feature.all());
+        assertThat(failure(app.call(AppMethods.START_TERMS_SCREEN, new StartTermsParams(0, null))))
+                .isEqualTo(ErrorCode.INVALID_PARAMS);
+        assertThat(failure(app.call(
+                        AppMethods.START_TERMS_SCREEN, new StartTermsParams(StartTermsParams.MAX_WINDOW + 1, null))))
+                .isEqualTo(ErrorCode.INVALID_PARAMS);
+    }
+
+    @Test
+    void anotherScreensSessionIsNotFound() throws Exception {
+        answerTerms();
+        long overview = start().session();
+        long terms = get(app.call(AppMethods.START_TERMS_SCREEN, new StartTermsParams()))
+                .session();
+
+        assertThat(failure(app.call(AppMethods.GET_TERMS_SCREEN, new SessionParams(overview))))
+                .isEqualTo(ErrorCode.SESSION_NOT_FOUND);
+        assertThat(failure(app.call(AppMethods.GET_OVERVIEW, new SessionParams(terms))))
+                .isEqualTo(ErrorCode.SESSION_NOT_FOUND);
+        assertThat(get(app.call(AppMethods.CLOSE_SESSION, new SessionParams(terms))))
+                .isEqualTo(new CloseSessionResult(true));
+        assertThat(failure(app.call(AppMethods.GET_TERMS_SCREEN, new SessionParams(terms))))
+                .isEqualTo(ErrorCode.SESSION_NOT_FOUND);
+    }
+
+    @Test
+    void aChangedReopenFetchesTheTermsAgain() throws Exception {
+        answerTerms();
+        open(OpenMode.READER, Feature.all());
+        TermsView started = get(app.call(AppMethods.START_TERMS_SCREEN, new StartTermsParams()));
+        awaitTerms(started, view -> view.postings().isPresent() && !view.loading());
+        int fetches = server.calls(Methods.GET_TERMS).size();
+        server.answer(Methods.REOPEN_INDEX, _ -> reopened(true));
+
+        get(app.call(Methods.REOPEN_INDEX, new ReopenIndexParams()));
+        settle();
+
+        assertThat(server.calls(Methods.GET_TERMS)).hasSize(fetches + 1);
+        assertThat(get(app.call(AppMethods.GET_TERMS_SCREEN, new SessionParams(started.session())))
+                        .terms())
+                .isPresent();
+    }
+
+    @Test
+    void withoutTheFeatureTheGraphsAreNotSupported() throws Exception {
+        answerTerms();
+        open(OpenMode.READER, EnumSet.of(Feature.TERMS, Feature.POSTINGS));
+        long session = get(app.call(AppMethods.START_TERMS_SCREEN, new StartTermsParams()))
+                .session();
+
+        assertThat(failure(app.call(AppMethods.SHOW_TERMS_NODE, new TermsNodeParams(session, "id", 1))))
+                .isEqualTo(ErrorCode.NOT_SUPPORTED);
     }
 }

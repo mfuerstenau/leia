@@ -171,6 +171,9 @@ public final class PointTree {
 
     int pointSelected;
 
+    /** The id of the shown leaf's points (ADR 0141); 0 before one is opened. */
+    long leafList;
+
     PointTree(long serial, String field, GetPointTreeResult tree) {
         this.serial = serial;
         this.field = field;
@@ -241,9 +244,10 @@ public final class PointTree {
                 : Optional.empty();
     }
 
-    /** Shows the points of {@code node}, a fetched leaf. */
-    void showLeaf(Node node) {
+    /** Shows the points of {@code node}, a fetched leaf, as list {@code list}. */
+    void showLeaf(Node node, long list) {
         leaf = node;
+        leafList = list;
         pointSelected = 0;
     }
 
@@ -282,5 +286,10 @@ public final class PointTree {
 
     public int pointSelected() {
         return pointSelected;
+    }
+
+    /** The id of the shown leaf's points (ADR 0141); 0 before one is opened. */
+    public long leafList() {
+        return leafList;
     }
 }

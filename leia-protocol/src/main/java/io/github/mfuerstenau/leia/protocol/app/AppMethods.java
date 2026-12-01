@@ -22,6 +22,16 @@ import io.github.mfuerstenau.leia.protocol.app.runtimes.UseMirrorParams;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.UseMirrorResult;
 import io.github.mfuerstenau.leia.protocol.app.session.CloseSessionResult;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionParams;
+import io.github.mfuerstenau.leia.protocol.app.terms.StartTermsParams;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsFilterParams;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsFocusParams;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsMarkParams;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsNodeParams;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowParams;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsSeekParams;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsShowParams;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsStepParams;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsView;
 import io.github.mfuerstenau.leia.protocol.app.values.FormatValuesParams;
 import io.github.mfuerstenau.leia.protocol.app.values.FormatValuesResult;
 import io.github.mfuerstenau.leia.protocol.job.JobParams;
@@ -186,6 +196,97 @@ public final class AppMethods {
             new RpcMethod<>("cancelOverview", SessionParams.class, OverviewView.class);
 
     /**
+     * Starts the terms screen's session over the open index (ADR 0007, ADR 0140, ADR 0141), and answers
+     * its first view; the first page of the first field's terms, or its tree or graphs, is fetched
+     * then. Fails with {@code NO_INDEX_OPEN}, {@code NO_READER}, {@code INVALID_PARAMS} for a window
+     * out of range, or as {@code getIndexStats} does.
+     */
+    public static final RpcMethod<StartTermsParams, TermsView> START_TERMS_SCREEN =
+            new RpcMethod<>("startTermsScreen", StartTermsParams.class, TermsView.class);
+
+    /** The terms screen's view now, which the frontend fetches after a {@code sessionChanged}. */
+    public static final RpcMethod<SessionParams, TermsView> GET_TERMS_SCREEN =
+            new RpcMethod<>("getTermsScreen", SessionParams.class, TermsView.class);
+
+    /**
+     * Selects a row of a column of the terms screen, or the nearest there is, and fetches what that
+     * needs: a field's terms, tree or graphs, a term's postings, or the next page once the selection
+     * is on the last row.
+     */
+    public static final RpcMethod<TermsRowParams, TermsView> SELECT_TERMS_ROW =
+            new RpcMethod<>("selectTermsRow", TermsRowParams.class, TermsView.class);
+
+    /** Moves the terms screen's focus to a column. */
+    public static final RpcMethod<TermsFocusParams, TermsView> FOCUS_TERMS =
+            new RpcMethod<>("focusTerms", TermsFocusParams.class, TermsView.class);
+
+    /**
+     * Opens the selected row of the focused column, as the view's {@code open} says: expands or
+     * collapses a cell, shows a leaf's points, expands or collapses a segment or level of the graphs,
+     * fetches a level's next nodes, shows a node's neighbours, or walks on to the selected neighbour.
+     * Fails with {@code NOT_SUPPORTED} on the graphs of an index whose runtime can't read them.
+     */
+    public static final RpcMethod<SessionParams, TermsView> OPEN_TERMS_ROW =
+            new RpcMethod<>("openTermsRow", SessionParams.class, TermsView.class);
+
+    /**
+     * Walks back to the node the walk on the graphs came from (ADR 0085). Fails with {@code
+     * NOT_SUPPORTED} for an index whose runtime can't read the graphs.
+     */
+    public static final RpcMethod<SessionParams, TermsView> WALK_BACK_TERMS =
+            new RpcMethod<>("walkBackTerms", SessionParams.class, TermsView.class);
+
+    /** Shows the selected field's terms from a term on, or from the first one for an empty text. */
+    public static final RpcMethod<TermsSeekParams, TermsView> SEEK_TERMS =
+            new RpcMethod<>("seekTerms", TermsSeekParams.class, TermsView.class);
+
+    /**
+     * Reads the postings through the filter of the documents screen, or without one (ADR 0032), and
+     * shows all of them marked or only those in the filter. Fails with {@code NOT_SUPPORTED} for
+     * only those in a filter, for an index whose runtime can't filter.
+     */
+    public static final RpcMethod<TermsFilterParams, TermsView> FILTER_TERMS =
+            new RpcMethod<>("filterTerms", TermsFilterParams.class, TermsView.class);
+
+    /**
+     * Shows a field's row, as another screen asks for (ADR 0052): its terms, from a term on with the
+     * focus on the term's postings, its BKD tree or its HNSW graphs. Fails with {@code
+     * FIELD_NOT_FOUND} if the screen has no such row.
+     */
+    public static final RpcMethod<TermsShowParams, TermsView> SHOW_TERMS_FIELD =
+            new RpcMethod<>("showTermsField", TermsShowParams.class, TermsView.class);
+
+    /**
+     * Shows the HNSW graphs of a vector field with the neighbours of a document's node (ADR 0085).
+     * Fails with {@code FIELD_NOT_FOUND} if the screen has no graphs of the field, or {@code
+     * NOT_SUPPORTED} for an index whose runtime can't read them.
+     */
+    public static final RpcMethod<TermsNodeParams, TermsView> SHOW_TERMS_NODE =
+            new RpcMethod<>("showTermsNode", TermsNodeParams.class, TermsView.class);
+
+    /**
+     * Steps to the previous or next posting of the selected term, as the documents screen's {@code [}
+     * and {@code ]} do. If the next posting isn't fetched yet, the view is {@code stepping} until its
+     * page is in; its {@code hit} is then the posting stepped to.
+     */
+    public static final RpcMethod<TermsStepParams, TermsView> STEP_TERMS_POSTING =
+            new RpcMethod<>("stepTermsPosting", TermsStepParams.class, TermsView.class);
+
+    /**
+     * Keeps where the terms screen is under the frontend's id, for {@code restoreTerms} to come back
+     * to (ADR 0053, ADR 0141); the last 64 are kept, until the index is reopened.
+     */
+    public static final RpcMethod<TermsMarkParams, TermsView> MARK_TERMS =
+            new RpcMethod<>("markTerms", TermsMarkParams.class, TermsView.class);
+
+    /**
+     * Shows the terms screen as {@code markTerms} kept it, and fetches what is still missing; an
+     * unknown mark changes nothing.
+     */
+    public static final RpcMethod<TermsMarkParams, TermsView> RESTORE_TERMS =
+            new RpcMethod<>("restoreTerms", TermsMarkParams.class, TermsView.class);
+
+    /**
      * Closes a screen session of any screen, and stops its jobs (ADR 0140). Answers whether there was
      * one: a session that ended already is no error.
      */
@@ -212,6 +313,19 @@ public final class AppMethods {
             SET_OVERVIEW_TOP_N,
             SORT_OVERVIEW,
             CANCEL_OVERVIEW,
+            START_TERMS_SCREEN,
+            GET_TERMS_SCREEN,
+            SELECT_TERMS_ROW,
+            FOCUS_TERMS,
+            OPEN_TERMS_ROW,
+            WALK_BACK_TERMS,
+            SEEK_TERMS,
+            FILTER_TERMS,
+            SHOW_TERMS_FIELD,
+            SHOW_TERMS_NODE,
+            STEP_TERMS_POSTING,
+            MARK_TERMS,
+            RESTORE_TERMS,
             CLOSE_SESSION);
 
     private AppMethods() {}

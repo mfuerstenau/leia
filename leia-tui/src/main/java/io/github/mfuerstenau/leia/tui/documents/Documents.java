@@ -41,7 +41,7 @@ import io.github.mfuerstenau.leia.client.documents.DocumentsModel.TermVector;
 import io.github.mfuerstenau.leia.client.documents.DocumentsModel.Walk;
 import io.github.mfuerstenau.leia.client.documents.NumberFormat;
 import io.github.mfuerstenau.leia.client.documents.Reconstruction;
-import io.github.mfuerstenau.leia.client.terms.TermsModel.TermHit;
+import io.github.mfuerstenau.leia.client.terms.TermHit;
 import io.github.mfuerstenau.leia.client.values.FieldFlags;
 import io.github.mfuerstenau.leia.client.values.IndexFormat;
 import io.github.mfuerstenau.leia.client.values.PointFormat;
