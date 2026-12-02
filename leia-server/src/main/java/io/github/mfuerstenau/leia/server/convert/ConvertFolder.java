@@ -1,7 +1,7 @@
 package io.github.mfuerstenau.leia.server.convert;
 
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
-import io.github.mfuerstenau.leia.server.RpcException;
+import io.github.mfuerstenau.leia.protocol.RpcException;
 import java.io.IOException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;

@@ -1,0 +1,512 @@
+# Feature inventory
+
+Every capability of leia's interactive UI, grouped by what it needs rather than by the screen the TUI shows it on. It is the base for designing a UI: a feature can only be offered once its preconditions hold, and a feature whose *input* is another feature's selection must be reachable from it. How to read it: [`README.md`](README.md).
+
+Sources: `Methods` and `AppMethods` in `leia-protocol` (the methods), `Feature` (the flags), `ErrorCode` (what fails without a precondition), ADR 0140 to ADR 0151 (the sessions), `docs/runtimes.md` (the flags per runtime).
+
+## 1. The state ladder
+
+| State | Holds when | Fails without it |
+|---|---|---|
+| **S0** App running | Always: the backend has started. No runtime, no index. | — |
+| **S1** Runtime loaded | At least one runtime folder of `runtimes/` is loaded (`getRuntimes`). Which one matters: an index needs the runtime of its version, analysis needs any runtime with analysis, a converted copy needs the target's. | `MISSING_RUNTIME`, `NOT_SUPPORTED` |
+| **SX** Extensions loaded | Jars of `--jar`, `addJars` or the default `jars` folder, or a server of `--server`. Optional: they add analysis components, codecs and formats. An index written with a codec of its own opens and reads only with them. | `MISSING_CODEC`, `INVALID_ANALYZER` |
+| **S2** Index open, without a reader | An index is open through `openIndex` with `noReader`, or its runtime isn't loaded. Its flags are `COMMITS` and `CHECK_INDEX`, and `CHECK_LEVELS` and `CHECK_THREADS` if its runtime has them. | `NO_INDEX_OPEN` |
+| **S3** Index open, with a reader | An index is open through the runtime of its version (S1, perhaps SX). It has the flags that runtime reports, some of them only if a field holds the data (§2). Everything of S2 works too. | `NO_READER`, `NOT_SUPPORTED` |
+
+```mermaid
+graph LR
+    S0[S0 App running] --> S1[S1 Runtime loaded]
+    S0 --> SX[SX Extensions loaded]
+    S0 -->|open without a reader,<br/>no runtime needed| S2[S2 Index open, no reader]
+    S1 -->|open with the runtime<br/>of the index's version| S3[S3 Index open, with a reader]
+    SX -.->|codecs of its own| S3
+    S3 -->|includes| S2
+```
+
+Some things the client keeps across indexes, so that they belong to S0 rather than to an index: the recent paths, the `Directory` chosen last, the analysis and its analyzer (AN), the log level, the mirror chosen last, and the theme.
+
+## 2. Kinds of precondition
+
+- **state**: one of S0, S1, SX, S2, S3.
+- **flag**: a `Feature` that `openIndex` reports for the open index. The flags of a runtime are listed in `docs/runtimes.md`.
+- **data**: what the index must hold, beyond the flag: a field with points, with KNN vectors, with doc values, with term vectors, with positions. A runtime reports `POINTS`, `DOC_VALUES` and `KNN_VECTORS` only if some field has them, but a feature still needs *the chosen* field to have them.
+- **input**: a selection that another feature supplies: a field, a term, a posting, a document, a search hit, a segment, a query. The ID names the feature that supplies it. An input with "or" can come from any of them, or be typed.
+
+## 3. The entries
+
+Format of an entry:
+
+> **ID Name**: what it does.
+> - Requires: state · flag · data · input
+> - Methods: server methods; session operations
+> - Notes: a job, a lifetime, anything that shapes the design
+
+### 3.1 The shell (SH), S0
+
+The frame around every feature: what has to be there before any index is open.
+
+**SH-1 About**: leia's name, version and build, the Java in use, the runtimes' states and the notices.
+- Requires: S0
+- Methods: `version`, `getRuntimes`
+- Notes: the place that says why an index opens only without a reader (a runtime missing, incomplete or refused).
+
+**SH-2 Navigation**: a menu of the features, each enabled only once its state and flags hold.
+- Requires: S0. Each target's own preconditions decide whether it is enabled.
+- Methods: none. The open index's `features` (from `openIndex`, or the open window's view) decide.
+- Notes: the TUI has the `g` menu and a key per screen. A design has to show what is missing for a disabled feature: an index, a reader, a runtime, a flag or data.
+
+**SH-3 Keys and help**: the keys or actions of what is shown.
+- Requires: S0
+- Methods: none (frontend only).
+
+**SH-4 Theme**: the colours, chosen and kept for the next start.
+- Requires: S0
+- Methods: none (frontend only, the `theme` file of the config folder).
+
+**SH-5 Log**: leia's log records, from a level on, followed as they come, and copied whole.
+- Requires: S0
+- Methods: `startLogWindow`, `getLogWindow`, `setLogLevel`, `scrollLog`, `copyLog`
+- Notes: needs no index and outlives each. The level chosen is kept for the next window (ADR 0151).
+
+**SH-6 Background jobs**: the progress of long work, its cancel, and the notifications that a view changed.
+- Requires: S0
+- Methods: `cancelJob`, `closeSession`; the notification `sessionChanged`
+- Notes: every scan, search, check, export, install and copy is a job (hard rule 7). The sessions poll their own jobs, and the frontend only refetches the view after `sessionChanged`. A design needs a place for running work, such as a status line or a jobs list, since several can run at once: a term scan, an export and an install.
+
+**SH-7 Errors and hints**: an expected failure shown with its reason and what to do about it.
+- Requires: S0
+- Methods: every method's `ErrorCode` (with the name in `data.error` over `--rpc`)
+- Notes: the TUI words the hints with its own keys (`ErrorHints`), for example "open without a reader" after `MISSING_RUNTIME`.
+
+**SH-8 Path completion**: a typed path completed on the client's machine.
+- Requires: S0
+- Methods: `completePath`
+- Notes: used by OP-3, EX-1, XC-1, XC-2 and XC-4.
+
+### 3.2 Runtimes (RT), S0
+
+leia ships no Lucene. Without runtimes, indexes open only without a reader (S2), so this group is what gets a new install to S1.
+
+**RT-1 Runtime states**: every runtime leia knows, with its Lucene, where it was loaded from, or why it isn't: missing, incomplete, refused as outdated, or needing a restart.
+- Requires: S0
+- Methods: `getRuntimes`; `startRuntimesWindow`, `getRuntimesWindow`
+- Notes: the runtimes window needs no index and outlives each (ADR 0148).
+
+**RT-2 Install plan**: for each runtime, the jars to download and those already there, the unused files of `runtimes/`, and the mirrors in order.
+- Requires: S0, leia run from `leia.jar` with a writable `runtimes/` (else `CANNOT_INSTALL`)
+- Methods: `planRuntimes` (the window plans by itself)
+- Notes: the plan hashes the jars that are there, so it takes a moment.
+
+**RT-3 Install runtimes**: download the checked runtimes from a local cache or a mirror, check each jar, and load them.
+- Requires: S0 · input: RT-2 (the rows checked)
+- Methods: `startInstall`, `getInstall`; `toggleRuntimesRow`, `checkRuntimesSection`, `installRuntimes`, `cancelRuntimesInstall`
+- Notes: a client job, one at a time across windows. Leaving leia waits for it, so that no unfinished file is left.
+
+**RT-4 Mirrors**: choose the mirror downloads begin with, and after a failed download retry from another, skip the runtime, or stop.
+- Requires: S0 · input: RT-2 (the mirrors); for a retry, a failed download of RT-3
+- Methods: `useMirror`, `answerInstall`; `useRuntimesMirror`, `answerRuntimesRetry`
+- Notes: the mirror chosen is kept for the next start.
+
+**RT-5 Load runtimes in place**: load the runtime folders that are now complete, without a restart.
+- Requires: S0
+- Methods: `loadRuntimes` (the install does it by itself)
+- Notes: Lucene 10's runtime loads only while no jars are loaded (SX); otherwise its state is `RESTART`. An open index keeps the runtime it was opened with, so it must be opened again to gain a reader.
+
+**RT-6 Remove unused files**: the jars, unfinished downloads and folders of `runtimes/` that no runtime lists, removed with an install or alone.
+- Requires: S0 · input: RT-2 (the unused files)
+- Methods: `toggleRuntimesRow`, `checkRuntimesSection`, `installRuntimes`
+- Notes: a newer leia's runtime folder is offered unchecked (ADR 0133).
+
+### 3.3 Extensions (EX), S0
+
+**EX-1 Add jars**: load jars with analysis components, codecs or formats, as `--jar` does at startup.
+- Requires: S0
+- Methods: `addJars`
+- Notes: they make SX. Loading them stops Lucene 10's runtime from loading in place afterwards (RT-5). The analysis components are fetched again (AN-1).
+
+**EX-2 Loaded jars**: the jars loaded, in order, and what each added.
+- Requires: S0
+- Methods: `getJars`
+
+### 3.4 Opening an index (OP)
+
+**OP-1 Recent paths**: the paths opened before, newest first, kept between starts.
+- Requires: S0
+- Methods: `getHistory`, `addHistory`; `browseOpenHistory`
+
+**OP-2 Open options**: the `Directory` to open through (`fs`, `mmap`, `nio`) and whether to open a reader.
+- Requires: S0
+- Methods: `setOpenOptions`
+- Notes: the `Directory` chosen last is kept for the next window.
+
+**OP-3 Open an index**: open a path, which is one index or a folder with indexes below it, and make it the open index.
+- Requires: S0. With a reader: S1, the runtime of the index's version, and SX for a codec of its own. Without one: nothing more · input: a path typed (SH-8) or OP-1, options OP-2
+- Methods: `openIndex`, `getIndexStats`; `startOpenWindow`, `getOpenWindow`, `openIndexPath`
+- Notes: this is the step from S0 to S2 or S3. A failure says whether opening without a reader may help. Opening replaces the open index, and every session tied to an index ends. The open window survives its own open (ADR 0150).
+
+**OP-4 Reopen**: open the latest commit of the open index again, if it changed.
+- Requires: S3 · flag `REOPEN`
+- Methods: `reopenIndex`
+- Notes: the sessions follow the new commit, and the marks (MK-1) are dropped.
+
+**OP-5 Close**: close the open index and stop its jobs.
+- Requires: S2
+- Methods: `closeIndex`
+
+### 3.5 Analysis (AN)
+
+Analysis works without an index. An index only adds its fields and their auto stop words. The analysis and its analyzer are the client's: they outlive the index, and search analyzes its queries with them (ADR 0144).
+
+**AN-1 Analysis components**: the char filters, tokenizers and token filters an analyzer can be built from.
+- Requires: S1 (the first loaded runtime with analysis); SX adds components
+- Methods: `getAnalysisComponents`; `startAnalysisScreen`, `getAnalysisScreen`
+- Notes: fetched again after EX-1 or RT-5.
+
+**AN-2 Analyze a text**: what an analyzer makes of a text, step by step: the text after each char filter, and the tokens with their attributes after the tokenizer and each token filter.
+- Requires: S1 · input: a text, an analyzer (the default, AN-3 or AN-4)
+- Methods: `analyze`; `submitAnalysis`, `repeatAnalysis`, `selectAnalysisStep`, `selectAnalysisToken`
+
+**AN-3 Custom analyzer**: build an analyzer from components with their parameters, try it, and keep it as the field's, and so the search's.
+- Requires: S1 · input: AN-1
+- Methods: `tryAnalysisAnalyzer`, `dropAnalysisFieldAnalyzer`
+- Notes: an analyzer the server refuses stays unkept, and the view says why (`tried`).
+
+**AN-4 Analyze for a field**: analyze with the analyzer of an indexed field of the open index, or the one AN-3 gave it.
+- Requires: S3 · input: a field of OV-2
+- Methods: `setAnalysisField`
+
+**AN-5 Auto stop words**: find the terms that occur in more documents than a threshold, as Lucene's `QueryAutoStopWordAnalyzer` does, and analyze with them as stop words.
+- Requires: S3 · flag `AUTO_STOP_WORDS` · input: fields of OV-2, a threshold
+- Methods: `startAutoStopWords`, `getAutoStopWords`; `startAnalysisStopWords`, `stopAnalysisStopWords`, `clearAnalysisStopWords`
+- Notes: a job.
+
+**AN-6 Analyze a document's value**: analyze a stored value of a document for the shown field.
+- Requires: S3 · input: a value of DO-2
+- Methods: `analyzeAnalysisValue`
+- Notes: a value longer than the server takes is cut, and the view says so.
+
+### 3.6 Commits (CO), S2
+
+**CO-1 Commits**: the commits of each index directory of the open path, newest first, read anew on request.
+- Requires: S2 · flag `COMMITS`
+- Methods: `getCommits`; `startCommitsScreen`, `getCommitsScreen`, `selectCommitsIndex`, `selectCommit`, `readCommitsAgain`
+- Notes: the first session that needs no reader (ADR 0145). An index whose runtime isn't loaded says here which runtime is missing.
+
+**CO-2 Commit details**: one commit whole: its segments with their codec, formats, diagnostics and attributes, and its files.
+- Requires: S2 · flag `COMMITS` · SX for a codec of its own (`MISSING_CODEC`) · input: a commit of CO-1
+- Methods: `getCommit`; `selectCommitSegment`
+
+**CO-3 A segment of the documents' commit**: select the segment a document lies in.
+- Requires: S3 · input: a document of DO-1
+- Methods: `showCommitsSegment`
+
+### 3.7 Check (CH), S2
+
+**CH-1 Check targets**: the indexes of the open path with the segments of their latest commits, each marked to be checked or not.
+- Requires: S2 · flag `CHECK_INDEX`
+- Methods: `getCheckTargets`; `startCheckScreen`, `getCheckScreen`, `toggleCheck`, `toggleCheckAll`, `listCheckTargetsAgain`
+
+**CH-2 Check settings**: the level of the check and the threads it runs on.
+- Requires: S2 · flag `CHECK_LEVELS` for the level, `CHECK_THREADS` for the threads
+- Methods: `setCheckLevel`, `setCheckThreads`
+
+**CH-3 Run a check**: check the marked targets, or everything, with Lucene's `CheckIndex`, and show its output as it comes and its outcome per target.
+- Requires: S2 · flag `CHECK_INDEX` · input: CH-1, CH-2
+- Methods: `startCheckIndex`, `getCheckIndex`; `runCheck`, `cancelCheck`, `scrollCheckOutput`
+- Notes: a job. Nothing is written.
+
+### 3.8 Overview (OV), S3
+
+**OV-1 Index statistics**: the open commit and the index's size: documents, deletions, segments, the runtime that reads it, and its version.
+- Requires: S3 · flag `INDEX_STATS`
+- Methods: `getIndexStats`; `startOverview`, `getOverview`
+
+**OV-2 Fields**: every field with its flags (indexed, stored, doc values, points, vectors, term vectors, norms) and counts, sortable.
+- Requires: S3 · flag `INDEX_STATS`
+- Methods: `getIndexStats`; `selectOverviewField`, `sortOverview`
+- Notes: the source of the *field* input of most features below.
+
+**OV-3 Term counts and top terms**: count a field's terms and find the N with the highest document frequency. Several fields are scanned one at a time, the others queued.
+- Requires: S3 · flag `TOP_TERMS` · data: a field with postings · input: fields of OV-2, N
+- Methods: `startFieldTermScan`, `getFieldTermScan`; `scanOverviewFields`, `selectOverviewTerm`, `setOverviewTopN`, `cancelOverview`
+- Notes: a job per field. A selected top term is input for SE-5 and TE-1.
+
+**OV-4 Stored fields**: which fields the documents store values in, and how many documents do, from the stored fields of every segment.
+- Requires: S3 · flag `STORED_FIELDS`
+- Methods: `startStoredFieldsScan`, `getStoredFieldsScan`; `scanOverviewStoredFields`, `cancelOverview`
+- Notes: a job, cached by segment id across starts (ADR 0113). Its outcome is input for SE-4 and DO-7.
+
+### 3.9 Terms and the index structures (TE), S3
+
+**TE-1 Terms of a field**: the terms of a field in term order, page by page.
+- Requires: S3 · flag `TERMS` · data: a field with postings · input: a field of OV-2, or a term of OV-3
+- Methods: `getTerms`; `startTermsScreen`, `getTermsScreen`, `selectTermsRow`, `focusTerms`, `showTermsField`
+
+**TE-2 Seek a term**: show a field's terms from a typed term on.
+- Requires: S3 · flag `TERMS` · input: TE-1, a text
+- Methods: `getTerms`; `seekTerms`
+
+**TE-3 Postings**: the documents that contain a term, deleted ones included, page by page, stepping from one to the next.
+- Requires: S3 · flag `POSTINGS` · input: a term of TE-1
+- Methods: `getPostings`; `selectTermsRow`, `stepTermsPosting`
+- Notes: a posting is input for DO-8 and TE-5.
+
+**TE-4 Postings through a filter**: mark the postings that a document filter matches, or show only those.
+- Requires: S3 · flag `FILTER` · input: TE-3, a filter of DO-7
+- Methods: `getPostings`; `filterTerms`
+
+**TE-5 Positions**: where a term occurs in a document, with offsets and payloads where they were indexed.
+- Requires: S3 · flag `POSITIONS` · data: positions in the field · input: a posting of TE-3
+- Methods: `getPositions`; `showDocumentsHit`
+
+**TE-6 Point tree**: the BKD tree of a point field: its range, each segment's root cell, the cells below, and a leaf's points.
+- Requires: S3 · flag `POINTS` · data: a point field · input: a field of OV-2
+- Methods: `getPointTree`, `getPointCell`; `openTermsRow`
+- Notes: a point is input for DO-8.
+
+**TE-7 HNSW graphs**: the graph of a vector field per segment and level, a node's neighbours with their scores, and a walk from node to node.
+- Requires: S3 · flags `KNN_VECTORS`, `KNN_GRAPH` · data: a vector field whose format has a graph · input: a field of OV-2, or a document of DO-1
+- Methods: `getKnnGraph`, `getKnnGraphNodes`, `getKnnGraphNode`; `openTermsRow`, `walkBackTerms`, `showTermsNode`
+- Notes: a node is input for DO-8.
+
+### 3.10 Documents (DO), S3
+
+**DO-1 A document**: what a document holds in every field: its norm, stored values (cut when long), doc values, and whether it has a term vector; deleted documents too.
+- Requires: S3 · flag `DOCUMENTS` · input: a document id typed, or DO-6, DO-8, SE-1
+- Methods: `getDocument`; `startDocumentsScreen`, `getDocumentsScreen`, `showDocument`, `selectDocumentsRow`, `seekDocumentsField`, `arrangeDocuments`
+
+**DO-2 A stored value whole**: one stored value, however long, to view or copy.
+- Requires: S3 · flag `STORED_VALUES` · input: a value of DO-1
+- Methods: `getStoredValue`
+
+**DO-3 Value decoding**: the raw numbers of doc values and the bytes of points decoded as numbers, dates and the like, with the encoding the stored values confirm.
+- Requires: S0 (the decoding is the client's) · data: doc values or points in the field · input: DO-1
+- Methods: `formatValues`; `arrangeDocuments`
+
+**DO-4 Term vector**: a document's term vector for a field, with positions, offsets and payloads as far as they were stored.
+- Requires: S3 · flag `TERM_VECTORS` · data: a term vector in the field · input: a field of DO-1
+- Methods: `getTermVector`; `openDocumentsRow`
+
+**DO-5 Rebuild a field**: the terms and points a document was indexed with, from its term vector or the postings of its segment.
+- Requires: S3 · flag `RECONSTRUCT` · data: postings or points in the field · input: a field of DO-1
+- Methods: `startReconstruct`, `getReconstruct`; `rebuildDocumentsField`, `cancelDocuments`
+- Notes: a job.
+
+**DO-6 Walk the documents**: step to the previous or next document, within a pinned segment, or through a filter's matches; step from segment to segment.
+- Requires: S3 · flag `DOCUMENTS` · input: DO-1; a filter of DO-7; a segment of OV-1 or CO-2
+- Methods: `stepFilter`; `stepDocument`, `stepDocumentsSegment`, `pinDocumentsSegment`, `showDocumentsSegment`
+- Notes: the walk can also follow the postings of TE-3 or the hits of SE-1 (DO-8).
+
+**DO-7 Document filter**: the documents that match a query, to walk and to mark postings by.
+- Requires: S3 · flag `FILTER` · input: a query (typed, in SE-1's syntax), or SE-13, or the documents that store a field (OV-4)
+- Methods: `startFilter`, `getFilter`, `stepFilter`, `releaseFilter`; `filterDocuments`, `clearDocumentsFilter`, `cancelDocuments`
+- Notes: a job. One filter at a time; it ends with its index or a reopen.
+
+**DO-8 A document from elsewhere**: a document shown with what led to it: a posting's term and its positions, a point's or vector's field, or a search hit's matches marked.
+- Requires: S3 · flag `DOCUMENTS`; `HIGHLIGHT` for a hit's matches · input: a posting of TE-3, a point of TE-6, a node of TE-7, or a hit of SE-1
+- Methods: `showDocumentsHit`, `showDocumentsPoint`, `showDocumentsSearchHit`, `viewDocumentsMatches`
+
+### 3.11 Search (SE), S3
+
+The search has a mode per kind of query, each enabled by its flags. A query is analyzed with the client's analysis (AN-3).
+
+**SE-1 Search**: run a query and page through its hits with their stored fields, the total (exact or a lower bound), and the query as Lucene rewrote it.
+- Requires: S3 · flag per mode: `CLASSIC_SEARCH` (classic), `STANDARD_SEARCH` (standard), `TERM_SEARCH` (term), `MORE_LIKE_THIS` (like, like text), `DOC_VALUES_SEARCH` with data doc values (doc values), `KNN_VECTORS` with data vectors (KNN), `STORED_SCAN` (regex, SE-12) · input: a query line, a field for the term, doc values and KNN modes (OV-2), the analyzer (AN-3)
+- Methods: `startSearch`, `getSearch`; `startSearchScreen`, `getSearchScreen`, `submitSearch`, `setSearchMode`, `setSearchField`, `setSearchOptions`, `selectSearchRow`, `openSearchRow`, `stepSearchHit`, `cancelSearch`
+- Notes: a job. A hit is input for DO-1, DO-8, SE-10 and SE-11.
+
+**SE-2 Parser options**: the options of the classic and standard parsers, such as the default operator, wildcards, fuzzy settings, dates and the point fields.
+- Requires: S3 · flag `CLASSIC_SEARCH` or `STANDARD_SEARCH`
+- Methods: `setSearchParser`
+
+**SE-3 Scoring and sort**: the similarity (BM25 with its parameters, classic) and a sort of up to two levels.
+- Requires: S3 · flag `SCORING` · data: doc values of the sort's type for a sort field
+- Methods: `setSearchScoring`, `reverseSearchSort`
+
+**SE-4 Hit fields**: which stored fields each hit shows, optionally only those that documents store.
+- Requires: S3 · input: OV-2; OV-4 for only the stored ones
+- Methods: `setSearchHitFields`, `setSearchStoredFields`
+
+**SE-5 Search a term**: exactly one term of a field.
+- Requires: S3 · flag `TERM_SEARCH` · input: a top term of OV-3, or typed
+- Methods: `searchTerm`
+
+**SE-6 Search doc values**: one value, several, or a range of a field's doc values.
+- Requires: S3 · flags `DOC_VALUES`, `DOC_VALUES_SEARCH` · data: doc values in the field · input: a value of DO-1, or typed
+- Methods: `searchDocValues`
+
+**SE-7 More like this**: documents like a document or a text, with its settings (fields, frequencies, lengths).
+- Requires: S3 · flag `MORE_LIKE_THIS` · input: a document of DO-1, or a text
+- Methods: `searchLike`, `setSearchLike`
+
+**SE-8 Nearest vectors**: the documents whose vectors are nearest to a document's or a typed vector, approximate or exact, with k and a filter.
+- Requires: S3 · flag `KNN_VECTORS` · data: a vector field · input: a document of DO-1 with a vector, or a typed vector
+- Methods: `searchNearest`
+
+**SE-9 Recall check**: approximate KNN search against exact, for the line's target or a sample of documents, with the documents it missed.
+- Requires: S3 · flag `KNN_VECTORS` · input: SE-8's settings
+- Methods: `startKnnRecall`, `getKnnRecall`; `checkSearchRecall`
+- Notes: a job.
+
+**SE-10 Explain**: how a document scores for the query, or why it doesn't match.
+- Requires: S3 · flag `EXPLAIN` · input: a hit of SE-1
+- Methods: `startExplain`, `getExplain`; `explainSearchHit`
+- Notes: a job.
+
+**SE-11 Highlight**: the passages of the hits, and every match of the query in a stored value.
+- Requires: S3 · flag `HIGHLIGHT` · input: SE-1
+- Methods: `startHighlight`, `getHighlight`; `setSearchOptions`, `viewSearchHit`
+- Notes: a job. Its matches are shown in DO-8.
+
+**SE-12 Regex scan**: a regular expression over the stored values of every document, its hits coming in as it runs.
+- Requires: S3 · flag `STORED_SCAN` · input: a pattern, optionally a field
+- Methods: `startStoredScan`, `getStoredScan`; `submitSearch` (the regex mode)
+- Notes: a job. The documents that store none of its fields are skipped through OV-4's cache.
+
+**SE-13 Results as a filter**: hand the matching documents, or those the regex is found in, to the documents as a filter.
+- Requires: S3 · flag `FILTER` · input: SE-1 or SE-12
+- Methods: `filterSearchDocuments`
+- Notes: becomes DO-7.
+
+### 3.12 Export and convert (XC), S3
+
+**XC-1 Export terms**: write a field's terms with their document frequency to a file.
+- Requires: S3 · flag `EXPORT_TERMS` · input: a field of OV-2 or TE-1, a file (SH-8)
+- Methods: `startExportTerms`, `getExportTerms`; `startExportWindow`, `getExportWindow`, `setExportOptions`, `writeExport`
+- Notes: a job. The file can't lie in an index folder, and an existing one asks first. The window lives until the export ends (ADR 0149).
+
+**XC-2 Export a document**: write a document as JSON: every stored value whole, its term vectors, and optionally the terms and points it was indexed with.
+- Requires: S3 · flag `DOCUMENTS`; `RECONSTRUCT` for the indexed terms · input: a document of DO-1, a file (SH-8)
+- Methods: `startDocumentExport`, `getDocumentExport`; `startExportWindow`, `setExportOptions`, `writeExport`
+- Notes: a client job.
+
+**XC-3 Copy a document**: the same JSON, to the clipboard.
+- Requires: as XC-2, without the file
+- Methods: `copyExport`
+
+**XC-4 Convert a copy**: write a copy of the open index with a newer runtime into a new, empty folder, with its plan first: the schema's changes, what isn't carried over, and the errors that stop it.
+- Requires: S3 · S1 for the target runtime, no older than the index's newest segment · an open path with one index · input: a target runtime, the options (segments, norms), a folder outside every index folder (SH-8)
+- Methods: `planConvert`, `startConvert`, `getConvert`; `startConvertWindow`, `getConvertWindow`, `chooseConvertTarget`, `setConvertOptions`, `writeConvertCopy`, `stopConvertCopy`, `backConvertWindow`
+- Notes: a job. The only place leia writes an index (hard rule 1). A failure or cancel removes what it wrote. Also `--convert` on the command line.
+
+### 3.13 Marks (MK)
+
+**MK-1 Marks**: keep where a view is, such as its selection and position, under an id, and come back to it later.
+- Requires: S2 for the commits, S3 for the terms, documents and search · input: the view marked
+- Methods: `markTerms`, `restoreTerms`, `markDocuments`, `restoreDocuments`, `markSearch`, `restoreSearch`, `markCommits`, `restoreCommits`
+- Notes: the last 64 per view, dropped on a reopen (ADR 0053, ADR 0054). The TUI uses them for going back after a jump.
+
+## 4. Dependency overview
+
+The groups and their states, with the *input* dependencies between them. An arrow means "supplies input to". The states of §1 gate each group.
+
+```mermaid
+graph TD
+    subgraph S0[S0 App running]
+        SH[SH Shell]
+        RT[RT Runtimes]
+        EX[EX Extensions]
+        OP[OP Open]
+    end
+    subgraph S1[S1 Runtime loaded]
+        AN[AN Analysis]
+    end
+    subgraph S2[S2 Index open, no reader]
+        CO[CO Commits]
+        CH[CH Check]
+    end
+    subgraph S3[S3 Index open, with a reader]
+        OV[OV Overview]
+        TE[TE Terms]
+        DO[DO Documents]
+        SE[SE Search]
+        XC[XC Export, convert]
+    end
+    RT -->|runtimes| AN
+    RT -->|runtimes| OP
+    EX -->|components, codecs| AN
+    EX -->|codecs| OP
+    OP --> CO
+    OP --> CH
+    OP --> OV
+    OV -->|field, top term| TE
+    OV -->|field| AN
+    OV -->|top term, stored fields| SE
+    OV -->|stored fields| DO
+    TE -->|posting, point, node| DO
+    DO -->|filter| TE
+    SE -->|hit, filter| DO
+    DO -->|document, value| SE
+    DO -->|value| AN
+    AN -->|analyzer| SE
+    DO -->|segment| CO
+    CO -->|segment| DO
+    OV -->|field| XC
+    DO -->|document| XC
+    RT -->|target runtime| XC
+```
+
+The chains within S3 that a design has to keep short, each step the next one's input:
+
+```mermaid
+graph LR
+    F[OV-2 field] --> TT[OV-3 top terms]
+    F --> T[TE-1 terms]
+    TT --> T
+    T --> P[TE-3 postings]
+    P --> POS[TE-5 positions]
+    P --> D[DO-1 document]
+    F --> PT[TE-6 point tree] --> D
+    F --> G[TE-7 HNSW graph] --> D
+    TT --> ST[SE-5 term search]
+    Q[SE-1 search] --> H[hit]
+    ST --> H
+    H --> EXP[SE-10 explain]
+    H --> HL[SE-11 highlight]
+    H --> D
+    D --> V[DO-2 value] --> A[AN-6 analyze it]
+    D --> MLT[SE-7 like this] --> H
+    D --> NN[SE-8 nearest] --> H
+    D --> DV[SE-6 doc values] --> H
+    Q --> FI[DO-7 filter] --> P
+    D --> XD[XC-2 export]
+```
+
+## 5. Flags and the entries they enable
+
+| Flag | Entries |
+|---|---|
+| `INDEX_STATS` | OV-1, OV-2 |
+| `TOP_TERMS` | OV-3 |
+| `DOCUMENTS` | DO-1, DO-6, DO-8, XC-2, XC-3 |
+| `STORED_VALUES` | DO-2 |
+| `TERM_VECTORS` | DO-4 |
+| `POSITIONS` | TE-5 |
+| `RECONSTRUCT` | DO-5, XC-2 (indexed terms) |
+| `FILTER` | DO-7, TE-4, SE-13 |
+| `TERMS` | TE-1, TE-2 |
+| `POSTINGS` | TE-3 |
+| `POINTS` | TE-6 |
+| `DOC_VALUES` | SE-6 (with `DOC_VALUES_SEARCH`) |
+| `KNN_VECTORS` | SE-1 (KNN mode), SE-8, SE-9, TE-7 |
+| `KNN_GRAPH` | TE-7 |
+| `COMMITS` | CO-1, CO-2 |
+| `CLASSIC_SEARCH` | SE-1 (classic mode), SE-2 |
+| `TERM_SEARCH` | SE-1 (term mode), SE-5 |
+| `SCORING` | SE-3 |
+| `DOC_VALUES_SEARCH` | SE-1 (doc values mode), SE-6 |
+| `STANDARD_SEARCH` | SE-1 (standard mode), SE-2 |
+| `MORE_LIKE_THIS` | SE-1 (like modes), SE-7 |
+| `EXPLAIN` | SE-10 |
+| `HIGHLIGHT` | SE-11, DO-8 (a hit's matches) |
+| `STORED_SCAN` | SE-1 (regex mode), SE-12 |
+| `STORED_FIELDS` | OV-4 |
+| `CHECK_INDEX` | CH-1, CH-3 |
+| `CHECK_LEVELS` | CH-2 (level) |
+| `CHECK_THREADS` | CH-2 (threads) |
+| `EXPORT_TERMS` | XC-1 |
+| `REOPEN` | OP-4 |
+| `AUTO_STOP_WORDS` | AN-5 |
+
+Without a reader, an index has `COMMITS`, `CHECK_INDEX` and, depending on its runtime, `CHECK_LEVELS` and `CHECK_THREADS`: the CO and CH groups and nothing of S3.

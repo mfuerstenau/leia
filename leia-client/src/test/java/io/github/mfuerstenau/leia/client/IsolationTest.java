@@ -9,9 +9,10 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * leia-client is headless (ADR 0126): neither TamboUI nor Lucene nor leia-core is on its runtime
- * class path, so that any frontend can use it, and it reads an index only through LeiaBackend
- * (AGENTS.md, hard rule 2). The tests themselves have Lucene 10, for the demo index.
+ * leia-client is headless (ADR 0126) and the frontends' facade (ADR 0136): neither TamboUI nor Lucene
+ * nor leia-core nor leia-server is on its runtime class path, so that any frontend can use it, and it
+ * reads an index only through leia-protocol's Backend (AGENTS.md, hard rule 2). The tests themselves
+ * have Lucene 10 and a real backend, for the demo index.
  */
 class IsolationTest {
 
@@ -35,6 +36,15 @@ class IsolationTest {
                 .noneMatch(jar -> jar.startsWith("leia-core"))
                 .noneMatch(jar -> jar.startsWith("leia-tui"))
                 .noneMatch(jar -> jar.startsWith("leia-lucene"));
+    }
+
+    @Test
+    void hasNeitherTheServerNorTheRuntimeInterface() {
+        assertThat(mainClasspath())
+                .noneMatch(jar -> jar.startsWith("leia-server"))
+                .noneMatch(jar -> jar.startsWith("leia-runtime"))
+                .anyMatch(jar -> jar.startsWith("leia-protocol"))
+                .anyMatch(jar -> jar.startsWith("leia-catalog"));
     }
 
     @Test

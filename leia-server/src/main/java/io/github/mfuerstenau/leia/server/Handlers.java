@@ -2,6 +2,7 @@ package io.github.mfuerstenau.leia.server;
 
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
+import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.RpcMethod;
 import jakarta.inject.Inject;
 import java.util.List;

@@ -44,6 +44,8 @@ What has to carry over:
    - **`leia-tui`, new**, an application: the UI, the CLI and the main class. It depends on `leia-server` and `leia-protocol`, and builds the fat jar `leia.jar`.
    - **`leia-server` becomes a library**, with `api` on `leia-protocol` and `implementation` on `leia-core`, and a public class for `call`. So the UI can't compile against core or Lucene, and the build enforces hard rule 6.
    - **Nothing is renamed.** `leia-server`, `RpcMethod`, `RpcException` and `Methods` keep their names, although they are now an in-process API.
+
+   *Amended: `RpcException` is in `leia-protocol`, beside the interface `Backend` that `LeiaBackend` implements; the frontends depend on `leia-client` alone, and only `leia-app` on `leia-server` (ADR 0136).*
 6. **The protocol records are the API between the UI and the backend.** A field is optional exactly when it is `Optional*`, as before. The wire conventions of ADR 0003 have nothing left to serve once the Rust crate is gone, so these go with the old path:
    - `protocol/fixtures/` and the tests that replay them;
    - `Request`, `Response`, `JsonRpcVersion`, `ProtocolJson`, `ProtocolAnnotationIntrospector` and the Jackson annotations in `leia-protocol`;

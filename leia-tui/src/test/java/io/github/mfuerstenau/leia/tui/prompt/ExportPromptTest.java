@@ -5,13 +5,14 @@ import static io.github.mfuerstenau.leia.tui.TestScreens.key;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.tamboui.tui.event.KeyCode;
-import dev.tamboui.tui.event.KeyEvent;
+import io.github.mfuerstenau.leia.protocol.Methods;
+import io.github.mfuerstenau.leia.protocol.app.export.ExportWindowState;
+import io.github.mfuerstenau.leia.protocol.document.GetDocumentParams;
+import io.github.mfuerstenau.leia.protocol.job.JobStarted;
 import io.github.mfuerstenau.leia.protocol.terms.StartExportTermsParams;
 import io.github.mfuerstenau.leia.protocol.terms.TermDelimiter;
 import io.github.mfuerstenau.leia.protocol.terms.TermExportFormat;
 import io.github.mfuerstenau.leia.tui.TestScreens;
-import io.github.mfuerstenau.leia.tui.prompt.ExportPrompt.ExportRequest;
-import io.github.mfuerstenau.leia.tui.prompt.ExportPrompt.ExportTarget;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -20,18 +21,17 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** The tests of {@code export.rs}, ported. */
+/**
+ * The export prompts over their session (ADR 0149): what they draw, and the operations their keys
+ * ask for, which the session checks and performs.
+ */
 class ExportPromptTest {
 
     @TempDir
     Path dir;
 
-    private static void typed(ExportPrompt prompt, String text) {
-        text.codePoints().forEach(c -> prompt.handleKey(KeyEvent.ofChar(c)));
-    }
-
-    private static void clear(ExportPrompt prompt) {
-        prompt.handleKey(ctrl('u'));
+    private static void clear(ExportPlay play) {
+        play.press(ctrl('u'));
     }
 
     private static String render(ExportPrompt prompt) {
@@ -40,165 +40,150 @@ class ExportPromptTest {
 
     @Test
     void exportsADocumentToAFileOrTheClipboard() {
-        ExportPrompt prompt = ExportPrompt.document(7, List.of(), true, null, dir);
-        assertThat(prompt.input()).isEqualTo("doc-7.json");
-        String screen = render(prompt);
-        assertThat(screen).contains("Export document 7 as JSON").contains("Tab terms and points: on");
+        ExportPlay play = ExportPlay.document(7, List.of(), true, null, dir);
+        assertThat(play.prompt.input()).isEqualTo("doc-7.json");
+        assertThat(render(play.prompt)).contains("Export document 7 as JSON").contains("Tab terms and points: on");
 
-        assertThat(prompt.handleKey(key(KeyCode.ENTER)))
-                .isEqualTo(new ExportPrompt.Submit(new ExportRequest.Document(
-                        7, true, new ExportTarget.File(dir.resolve("doc-7.json").toString(), false))));
+        play.press(key(KeyCode.TAB));
+        assertThat(render(play.prompt)).contains("Tab terms and points: off");
 
-        prompt.handleKey(key(KeyCode.TAB));
-        assertThat(render(prompt)).contains("Tab terms and points: off");
-        assertThat(prompt.handleKey(ctrl('y')))
-                .isEqualTo(new ExportPrompt.Submit(new ExportRequest.Document(7, false, new ExportTarget.Clipboard())));
+        assertThat(play.press(ctrl('y'))).isEqualTo(new ExportPrompt.Op.Copy());
+        assertThat(play.server.last(Methods.GET_DOCUMENT).params()).isEqualTo(new GetDocumentParams(7));
+        assertThat(play.prompt.busy()).isTrue();
+        assertThat(render(play.prompt)).contains("Exporting…");
+    }
+
+    @Test
+    void writesADocumentToTheFileTyped() {
+        ExportPlay play = ExportPlay.document(7, List.of(), true, null, dir);
+
+        assertThat(play.press(key(KeyCode.ENTER))).isEqualTo(new ExportPrompt.Op.Write("doc-7.json"));
+        assertThat(play.prompt.view().state()).isEqualTo(ExportWindowState.STARTING);
     }
 
     @Test
     void anIndexThatCantRebuildExportsWithoutTermsAndPoints() {
-        ExportPrompt prompt = ExportPrompt.document(7, List.of(), false, null, dir);
-        assertThat(render(prompt)).contains("Terms and points: off").doesNotContain("Tab terms");
+        ExportPlay play = ExportPlay.document(7, List.of(), false, null, dir);
+        assertThat(render(play.prompt)).contains("Terms and points: off").doesNotContain("Tab terms");
 
-        prompt.handleKey(key(KeyCode.TAB));
-        assertThat(prompt.handleKey(ctrl('y')))
-                .isEqualTo(new ExportPrompt.Submit(new ExportRequest.Document(7, false, new ExportTarget.Clipboard())));
+        assertThat(play.press(key(KeyCode.TAB))).isEqualTo(new ExportPrompt.Input.Consumed());
+        assertThat(play.prompt.view().indexedTerms()).isFalse();
     }
 
     @Test
-    void resolvesTheHomeDirectoryAndRelativePaths() throws IOException {
-        Path home = Files.createDirectories(dir.resolve("home"));
-        ExportPrompt prompt = ExportPrompt.document(1, List.of(), true, home, dir);
-        clear(prompt);
-        typed(prompt, "~/d.json");
+    void showsWhyAFileCannotBeWritten() {
+        ExportPlay play = ExportPlay.document(1, List.of(), true, null, dir);
+        clear(play);
+        play.type("out/d.json");
 
-        assertThat(prompt.handleKey(key(KeyCode.ENTER)))
-                .isEqualTo(new ExportPrompt.Submit(new ExportRequest.Document(
-                        1, true, new ExportTarget.File(home.resolve("d.json").toString(), false))));
-        clear(prompt);
-        typed(prompt, "out/d.json");
-        assertThat(prompt.handleKey(key(KeyCode.ENTER))).isEqualTo(new ExportPrompt.Nothing());
-        assertThat(prompt.error()).contains("No such directory: " + dir.resolve("out"));
+        play.press(key(KeyCode.ENTER));
+
+        assertThat(play.prompt.error()).contains("No such directory: " + dir.resolve("out"));
+        assertThat(render(play.prompt)).contains("No such directory");
+        // Another file hides it.
+        play.type("x");
+        assertThat(play.prompt.error()).isNull();
     }
 
     @Test
     void asksBeforeOverwritingAFile() throws IOException {
         Files.writeString(dir.resolve("d.json"), "old");
-        ExportPrompt prompt = ExportPrompt.document(1, List.of(), true, null, dir);
-        clear(prompt);
-        typed(prompt, "d.json");
+        ExportPlay play = ExportPlay.document(1, List.of(), true, null, dir);
+        clear(play);
+        play.type("d.json");
 
-        assertThat(prompt.handleKey(key(KeyCode.ENTER))).isEqualTo(new ExportPrompt.Nothing());
+        play.press(key(KeyCode.ENTER));
         String path = dir.resolve("d.json").toString();
-        assertThat(prompt.error()).contains("File exists: " + path + ". ⏎ again overwrites it.");
-        assertThat(prompt.handleKey(key(KeyCode.ENTER)))
-                .isEqualTo(new ExportPrompt.Submit(
-                        new ExportRequest.Document(1, true, new ExportTarget.File(path, true))));
+        assertThat(play.prompt.error()).isEqualTo("File exists: " + path + ". ⏎ again overwrites it.");
+        assertThat(play.prompt.view().state()).isEqualTo(ExportWindowState.FORM);
 
-        // Editing the path asks again.
-        typed(prompt, "x");
-        prompt.handleKey(key(KeyCode.BACKSPACE));
-        assertThat(prompt.error()).isEmpty();
-        assertThat(prompt.handleKey(key(KeyCode.ENTER))).isEqualTo(new ExportPrompt.Nothing());
+        play.press(key(KeyCode.ENTER));
+        assertThat(play.prompt.view().state()).isEqualTo(ExportWindowState.STARTING);
     }
 
     @Test
     void doesNotWriteADocumentIntoAnIndexDirectory() {
-        ExportPrompt prompt = ExportPrompt.document(1, List.of(dir.toString()), true, null, dir);
+        ExportPlay play = ExportPlay.document(1, List.of(dir.toString()), true, null, dir);
 
-        assertThat(prompt.handleKey(key(KeyCode.ENTER))).isEqualTo(new ExportPrompt.Nothing());
-        assertThat(prompt.error())
+        play.press(key(KeyCode.ENTER));
+
+        assertThat(play.prompt.error())
                 .contains("Not writing into the index directory " + dir + ": leia never changes an index");
-        assertThat(render(prompt)).contains("Not writing into the index directory");
+        assertThat(render(play.prompt)).contains("Not writing into the index directory");
     }
 
     @Test
-    void ignoresKeysWhileBusyAndShowsErrors() {
-        ExportPrompt prompt = ExportPrompt.document(1, List.of(), true, null, dir);
-        prompt.setBusy();
-        assertThat(prompt.handleKey(key(KeyCode.ESCAPE))).isEqualTo(new ExportPrompt.Nothing());
-        assertThat(render(prompt)).contains("Exporting…");
+    void ignoresKeysWhileBusy() {
+        ExportPlay play = ExportPlay.terms("body", null, dir);
+        play.press(key(KeyCode.ENTER));
 
-        prompt.setError("Cannot write doc-1.json: disk full");
-        assertThat(render(prompt)).contains("Cannot write doc-1.json: disk full");
-        assertThat(prompt.handleKey(key(KeyCode.ESCAPE))).isEqualTo(new ExportPrompt.Cancel());
+        assertThat(play.press(key(KeyCode.ESCAPE))).isEqualTo(new ExportPrompt.Input.Consumed());
+        assertThat(render(play.prompt)).contains("Exporting…");
     }
 
     @Test
-    void namesTheTermsFileAfterTheFieldAndTheTime() {
-        assertThat(ExportPrompt.defaultFile("body", 1_791_369_000_000L)).isEqualTo("terms_body_20261007T103000Z.out");
-        assertThat(ExportPrompt.defaultFile("a/b c", 0)).isEqualTo("terms_a_b_c_19700101T000000Z.out");
+    void escClosesThePrompt() {
+        ExportPlay play = ExportPlay.terms("body", null, dir);
+
+        assertThat(play.press(key(KeyCode.ESCAPE))).isEqualTo(new ExportPrompt.Input.Close());
     }
 
     @Test
     void resolvesTheTermsPathAndCyclesTheDelimiter() throws IOException {
         Path home = Files.createDirectories(dir.resolve("home"));
-        ExportPrompt prompt = ExportPrompt.terms("body", home, dir);
-        assertThat(prompt.input()).startsWith("terms_body_");
-        assertThat(render(prompt)).contains("Export the terms of body", "Tab delimiter: tab");
-        clear(prompt);
-        typed(prompt, "out/t.txt");
-        prompt.handleKey(key(KeyCode.TAB));
-        assertThat(render(prompt)).contains("Tab delimiter: comma");
+        ExportPlay play = ExportPlay.terms("body", home, dir);
+        assertThat(play.prompt.input()).startsWith("terms_body_");
+        assertThat(render(play.prompt)).contains("Export the terms of body", "Tab delimiter: tab");
+        clear(play);
+        play.type("~/t.txt");
 
-        assertThat(prompt.handleKey(key(KeyCode.ENTER)))
-                .isEqualTo(new ExportPrompt.Submit(new ExportRequest.Terms(new StartExportTermsParams(
+        assertThat(play.press(key(KeyCode.TAB)))
+                .isEqualTo(new ExportPrompt.Op.Options(TermDelimiter.COMMA, null, null));
+        assertThat(render(play.prompt)).contains("Tab delimiter: comma");
+        assertThat(play.prompt.input()).as("the line stays as typed").isEqualTo("~/t.txt");
+        play.press(key(KeyCode.TAB));
+        assertThat(render(play.prompt)).contains("Tab delimiter: space");
+
+        play.press(key(KeyCode.ENTER));
+        assertThat(play.server.last(Methods.START_EXPORT_TERMS).params())
+                .isEqualTo(new StartExportTermsParams(
                         "body",
-                        dir.resolve("out/t.txt").toString(),
-                        Optional.of(TermDelimiter.COMMA),
+                        home.resolve("t.txt").toString(),
+                        Optional.of(TermDelimiter.SPACE),
                         Optional.of(false),
-                        Optional.of(TermExportFormat.LUKE)))));
-
-        clear(prompt);
-        typed(prompt, "~/t.txt");
-        prompt.handleKey(key(KeyCode.TAB));
-        prompt.handleKey(key(KeyCode.TAB));
-        ExportPrompt.Submit submit = (ExportPrompt.Submit) prompt.handleKey(key(KeyCode.ENTER));
-        StartExportTermsParams params = ((ExportRequest.Terms) submit.request()).params();
-        assertThat(params.path()).isEqualTo(home.resolve("t.txt").toString());
-        assertThat(params.delimiter()).contains(TermDelimiter.TAB);
+                        Optional.of(TermExportFormat.LUKE)));
     }
 
     @Test
     void ctrlFTogglesTheTermsFormat() {
-        ExportPrompt prompt = ExportPrompt.terms("body", null, dir);
-        assertThat(render(prompt)).contains("Ctrl+F format: Luke", "Ctrl+F format");
-        clear(prompt);
-        typed(prompt, "t.out");
+        ExportPlay play = ExportPlay.terms("body", null, dir);
+        assertThat(render(play.prompt)).contains("Ctrl+F format: Luke");
 
-        assertThat(prompt.handleKey(ctrl('f'))).isEqualTo(new ExportPrompt.Nothing());
-        assertThat(render(prompt)).contains("Ctrl+F format: full");
-        assertThat(prompt.input()).isEqualTo("t.out");
-        ExportPrompt.Submit submit = (ExportPrompt.Submit) prompt.handleKey(key(KeyCode.ENTER));
-        assertThat(((ExportRequest.Terms) submit.request()).params().format()).contains(TermExportFormat.FULL);
+        assertThat(play.press(ctrl('f'))).isEqualTo(new ExportPrompt.Op.Options(null, TermExportFormat.FULL, null));
+        assertThat(render(play.prompt)).contains("Ctrl+F format: full");
 
-        prompt.handleKey(ctrl('f'));
-        assertThat(render(prompt)).contains("Ctrl+F format: Luke");
-    }
-
-    @Test
-    void asksBeforeOverwritingATermsFile() throws IOException {
-        Files.writeString(dir.resolve("t.out"), "old");
-        ExportPrompt prompt = ExportPrompt.terms("body", null, dir);
-        clear(prompt);
-        typed(prompt, "t.out");
-
-        assertThat(prompt.handleKey(key(KeyCode.ENTER))).isEqualTo(new ExportPrompt.Nothing());
-        assertThat(prompt.error()).contains("File exists: " + dir.resolve("t.out") + ". ⏎ again overwrites it.");
-        ExportPrompt.Submit submit = (ExportPrompt.Submit) prompt.handleKey(key(KeyCode.ENTER));
-        assertThat(((ExportRequest.Terms) submit.request()).params().overwrite())
-                .contains(true);
-
-        // Editing the path asks again.
-        typed(prompt, "x");
-        prompt.handleKey(key(KeyCode.BACKSPACE));
-        assertThat(prompt.handleKey(key(KeyCode.ENTER))).isEqualTo(new ExportPrompt.Nothing());
+        play.press(ctrl('f'));
+        assertThat(render(play.prompt)).contains("Ctrl+F format: Luke");
     }
 
     @Test
     void theTermsPromptHasNoCopy() {
-        ExportPrompt prompt = ExportPrompt.terms("body", null, null);
-        assertThat(prompt.handleKey(ctrl('y'))).isEqualTo(new ExportPrompt.Nothing());
-        assertThat(render(prompt)).contains("Enter export   Tab delimiter   Ctrl+F format   Esc cancel");
+        ExportPlay play = ExportPlay.terms("body", null, null);
+
+        assertThat(play.press(ctrl('y'))).isEqualTo(new ExportPrompt.Input.Consumed());
+        assertThat(render(play.prompt)).contains("Enter export   Tab delimiter   Ctrl+F format   Esc cancel");
+    }
+
+    @Test
+    void thePromptHidesOnceTheExportRuns() {
+        ExportPlay play = ExportPlay.terms("body", null, dir);
+        play.press(key(KeyCode.ENTER));
+        assertThat(play.prompt.prompting()).isTrue();
+
+        play.server.last(Methods.START_EXPORT_TERMS).complete(new JobStarted(9));
+        play.refresh();
+
+        assertThat(play.prompt.prompting()).isFalse();
+        assertThat(play.prompt.view().progressText()).hasValue("Exporting body: 0 terms");
     }
 }

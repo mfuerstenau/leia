@@ -23,57 +23,46 @@ import dev.tamboui.widgets.paragraph.Paragraph;
 import dev.tamboui.widgets.table.Cell;
 import dev.tamboui.widgets.table.Row;
 import dev.tamboui.widgets.table.Table;
-import dev.tamboui.widgets.table.TableState;
+import io.github.mfuerstenau.leia.client.query.HitFields;
+import io.github.mfuerstenau.leia.client.query.LikeSettings;
+import io.github.mfuerstenau.leia.client.query.ParserSettings;
+import io.github.mfuerstenau.leia.client.query.ScoringSettings;
+import io.github.mfuerstenau.leia.client.values.IndexFormat;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsMatchQuery;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchExplain;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchHandOff;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchHighlighting;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchHighlights;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchHitList;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchLike;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchList;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchMode;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchParser;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchRecall;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchRunning;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchScan;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchScoring;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchSettings;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchSubmitted;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchView;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.document.StoredValue;
-import io.github.mfuerstenau.leia.protocol.filter.FilterPattern;
-import io.github.mfuerstenau.leia.protocol.filter.StartFilterParams;
 import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
 import io.github.mfuerstenau.leia.protocol.index.Feature;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
-import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
-import io.github.mfuerstenau.leia.protocol.index.VectorEncoding;
-import io.github.mfuerstenau.leia.protocol.knn.GetKnnRecallResult;
-import io.github.mfuerstenau.leia.protocol.knn.KnnRecallTarget;
-import io.github.mfuerstenau.leia.protocol.knn.StartKnnRecallParams;
-import io.github.mfuerstenau.leia.protocol.search.ClassicQuery;
 import io.github.mfuerstenau.leia.protocol.search.DocValuesNumber;
-import io.github.mfuerstenau.leia.protocol.search.DocValuesQuery;
-import io.github.mfuerstenau.leia.protocol.search.DocumentHighlight;
 import io.github.mfuerstenau.leia.protocol.search.Explanation;
-import io.github.mfuerstenau.leia.protocol.search.FieldMatches;
-import io.github.mfuerstenau.leia.protocol.search.GetExplainResult;
-import io.github.mfuerstenau.leia.protocol.search.GetHighlightResult;
-import io.github.mfuerstenau.leia.protocol.search.GetSearchResult;
-import io.github.mfuerstenau.leia.protocol.search.GetStoredScanResult;
-import io.github.mfuerstenau.leia.protocol.search.HighlightOptions;
 import io.github.mfuerstenau.leia.protocol.search.HighlightPassage;
 import io.github.mfuerstenau.leia.protocol.search.Hit;
 import io.github.mfuerstenau.leia.protocol.search.HitField;
 import io.github.mfuerstenau.leia.protocol.search.HitHighlight;
 import io.github.mfuerstenau.leia.protocol.search.KnnQuery;
 import io.github.mfuerstenau.leia.protocol.search.LikeTerm;
-import io.github.mfuerstenau.leia.protocol.search.MatchSpan;
-import io.github.mfuerstenau.leia.protocol.search.MoreLikeThisQuery;
 import io.github.mfuerstenau.leia.protocol.search.OffsetSource;
 import io.github.mfuerstenau.leia.protocol.search.QueryOperator;
-import io.github.mfuerstenau.leia.protocol.search.SearchQuery;
-import io.github.mfuerstenau.leia.protocol.search.SearchResults;
 import io.github.mfuerstenau.leia.protocol.search.SortValue;
-import io.github.mfuerstenau.leia.protocol.search.StandardQuery;
-import io.github.mfuerstenau.leia.protocol.search.StartExplainParams;
-import io.github.mfuerstenau.leia.protocol.search.StartHighlightParams;
 import io.github.mfuerstenau.leia.protocol.search.StartSearchParams;
-import io.github.mfuerstenau.leia.protocol.search.StartStoredScanParams;
-import io.github.mfuerstenau.leia.protocol.search.StoredScanHit;
-import io.github.mfuerstenau.leia.protocol.search.TermQuery;
-import io.github.mfuerstenau.leia.protocol.search.TotalHitsRelation;
-import io.github.mfuerstenau.leia.protocol.search.ValueHighlight;
-import io.github.mfuerstenau.leia.tui.analysis.AnalysisSettings;
-import io.github.mfuerstenau.leia.tui.documents.Documents;
-import io.github.mfuerstenau.leia.tui.overview.Overview;
 import io.github.mfuerstenau.leia.tui.prompt.LineInput;
-import io.github.mfuerstenau.leia.tui.search.LikeSettings.LikeSource;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.Form;
@@ -90,33 +79,28 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
-import java.util.OptionalLong;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 /**
  * The search screen (ADR 0010 to ADR 0014): a query line, the hits of the last query, and a details
- * panel with the parsed query or the explanation of a hit. Searches and explanations run as backend
- * jobs; the next page of hits is fetched once the selection reaches the last row. Enter on a hit
- * shows its document on the documents screen, where {@code [}/{@code ]} step through the hits.
- * Popups set the query parser options (point types included), the More-Like-This settings, the
- * similarity and the sort, and the stored fields per hit. The parsers and More-Like-This analyze with
- * the analysis screen's analyzer. A fifth mode scans the stored values with a regular expression
- * ({@link StoredScan}, ADR 0027).
+ * panel with the parsed query or the explanation of a hit. Enter on a hit shows its document on the
+ * documents screen, where {@code [}/{@code ]} step through the hits. Popups set the query parser
+ * options (point types included), the More-Like-This settings, the similarity and the sort, and the
+ * stored fields per hit. A fifth mode scans the stored values with a regular expression (ADR 0027).
  *
- * <p>The Rust TUI got each reply before the next key; here a reply can come after the user moved on.
- * So each search, explanation and scan has an id, which its start, its polls and its replies carry: a
- * reply for one that was replaced or stopped is dropped, and a job that starts for one is cancelled.
+ * <p>It draws the view of the search screen's session (ADR 0140, ADR 0143): the query, the settings,
+ * the hits as a window around the selected one, the explanation, the regex scan and the recall check.
+ * This class turns the keys into {@link Input}s, which the app turns into the session's operations,
+ * and holds the popups, the line editors, the focus and the scrolls.
  */
 // A screen that wires its own forms and popups (ADR 0088)
 @SuppressWarnings("java:S6539")
 public final class Search {
 
-    private static final String CANCELLED = "Cancelled.";
-
-    /** How many hits one {@code startSearch} call fetches. */
-    public static final int SEARCH_PAGE = 100;
+    /** How many hits before and after the selected one the session's view carries (ADR 0141). */
+    public static final int WINDOW = 100;
 
     /** Rows that PageUp and PageDown scroll the details. */
     private static final int PAGE = 10;
@@ -124,88 +108,88 @@ public final class Search {
     /** The widest the sort values of a hit get in the hit list. */
     private static final int MAX_SORT_WIDTH = 32;
 
-    /** The most passages per field that a hit shows (ADR 0042). */
-    static final int HIGHLIGHT_PASSAGES = 3;
-
-    /** The k of a KNN query until another is typed. */
-    static final int DEFAULT_K = 10;
+    /** How many documents {@code K} on a blank KNN line samples (ADR 0086). */
+    static final int RECALL_SAMPLE = 100;
 
     /** Marks the source document among the hits of a More-Like-This query. */
     private static final String SOURCE_MARK = "◆";
 
     private static final int COLUMN_SPACING = 1;
 
-    /** What the caller has to start, stop or show for the search screen. */
-    public sealed interface Request {
+    /** What a key asks of the search screen's session or of the app. */
+    public sealed interface Input {
 
-        /**
-         * Cancel the jobs in {@code cancel}, then start search {@code searchId}, reported back with
-         * {@link #searchStarted} or {@link #searchFailed}; its job with {@link #searchProgress}.
-         */
-        record Start(long searchId, StartSearchParams params, List<Long> cancel) implements Request {}
+        /** A key that changed only what the screen draws itself. */
+        record Consumed() implements Input {}
 
-        /**
-         * Cancel the jobs in {@code cancel}, then start explanation {@code explainId}, reported back
-         * with {@link #explainStarted} or {@link #explainFailed}; its job with {@link
-         * #explainProgress}.
-         */
-        record Explain(long explainId, StartExplainParams params, List<Long> cancel) implements Request {}
+        /** A key that the index lacks a feature for (ADR 0044); {@code what} names it. */
+        record Unsupported(String what) implements Input {}
 
-        /**
-         * Cancel the jobs in {@code cancel}, then start scan {@code scanId} of the stored values,
-         * reported back with {@link #storedScanStarted} or {@link #storedScanFailed}; its job with
-         * {@link #storedScanProgress}.
-         */
-        record StoredScan(long scanId, StartStoredScanParams params, List<Long> cancel) implements Request {}
-
-        /**
-         * Cancel the jobs in {@code cancel}, then start recall check {@code recallId} of the KNN mode
-         * (ADR 0086), reported back with {@link #knnRecallStarted} or {@link #knnRecallFailed}; its job
-         * with {@link #knnRecallProgress}.
-         */
-        record Recall(long recallId, StartKnnRecallParams params, List<Long> cancel) implements Request {}
-
-        /** Cancel these jobs; the screen has forgotten them already, so nothing is reported back. */
-        record Cancel(List<Long> jobs) implements Request {}
-
-        /** Show this document on the documents screen. */
-        record Document(int docId) implements Request {}
-
-        /** Browse the documents screen through the documents that match (ADR 0031), from {@code startDoc} on. */
-        record Filter(StartFilterParams params, String label, int startDoc) implements Request {}
-
-        /**
-         * Cancel the jobs in {@code cancel}, then start highlight {@code highlightId} (ADR 0042),
-         * reported back with {@link #highlightStarted} or {@link #highlightFailed}; its job with
-         * {@link #highlightProgress}, which asks to view the value once its matches are in.
-         */
-        record Highlight(long highlightId, StartHighlightParams params, List<Long> cancel) implements Request {}
-
-        /** Show this stored value in the viewer of the documents screen, with its matches highlighted. */
-        record View(int docId, String field, int index, List<MatchSpan> spans, int matchCount) implements Request {}
-
-        /** A key that the index lacks a feature for (ADR 0044); {@code what} names it. Nothing changed. */
-        record Unsupported(String what) implements Request {}
+        /** {@code g d}: shows {@code docId} on the documents screen, with the matches of {@code matches}. */
+        record ShowDocument(int docId, @Nullable DocumentsMatchQuery matches) implements Input {}
     }
 
-    /** How the query line is read. */
-    enum Mode {
-        /** Lucene's classic query syntax. */
-        CLASSIC,
-        /** Lucene's standard query syntax, which knows point fields. */
-        STANDARD,
-        /** One term of the selected field, exactly as typed. */
-        TERM,
-        /** Documents like the document whose id the line holds (More-Like-This). */
-        LIKE,
-        /** Documents like the text the line holds (More-Like-This, ADR 0028). */
-        LIKE_TEXT,
-        /** A regular expression over the stored values of every document (ADR 0027). */
-        REGEX,
-        /** Values of the selected field's doc values: one, several or a range (ADR 0033). */
-        DOC_VALUES,
-        /** The documents whose vectors are nearest to a document's or a typed vector (ADR 0040). */
-        KNN
+    /** An operation of the search screen's session (ADR 0143), which the app sends. */
+    public sealed interface Op extends Input {
+
+        /** Searches for the lines as typed; {@code k} null keeps the k. */
+        record Submit(
+                String line, String knnFilter, @Nullable Integer k) implements Op {}
+
+        record SetMode(SearchMode mode) implements Op {}
+
+        record SetField(String field) implements Op {}
+
+        record SetOptions(
+                QueryOperator operator,
+                boolean exactCount,
+                SearchHighlights highlights,
+                boolean caseInsensitive,
+                boolean includeDeleted,
+                boolean knnExact,
+                DocValuesNumber number,
+                boolean hex)
+                implements Op {}
+
+        record SetParser(SearchParser parser) implements Op {}
+
+        record SetScoring(SearchScoring scoring) implements Op {}
+
+        record ReverseSort() implements Op {}
+
+        record SetLike(SearchLike like) implements Op {}
+
+        record SetHitFields(List<String> shown) implements Op {}
+
+        record SetStoredFields(List<String> stored) implements Op {}
+
+        record SelectRow(SearchList list, int row) implements Op {}
+
+        record Open() implements Op {}
+
+        record Step(boolean forward) implements Op {}
+
+        record Explain() implements Op {}
+
+        record View() implements Op {}
+
+        record CheckRecall() implements Op {}
+
+        record Filter(boolean withDeleted) implements Op {}
+
+        record Cancel() implements Op {}
+
+        record Term(String field, BytesValue term) implements Op {}
+
+        record Like(int docId) implements Op {}
+
+        record DocValues(String field, DocValuesNumber number, boolean hex, List<String> values) implements Op {}
+
+        record Nearest(String field, int docId) implements Op {}
+
+        record Mark(long mark) implements Op {}
+
+        record Restore(long mark) implements Op {}
     }
 
     /** The line that the keys edit while {@link #editing}. */
@@ -218,355 +202,52 @@ public final class Search {
         K
     }
 
-    private enum Focus {
+    /** The panel that the navigation keys move in. */
+    enum Focus {
         HITS,
         DETAILS
     }
 
-    /** Which fields of the hits the query's matches are highlighted in (ADR 0042). */
-    enum Highlights {
-        /** The stored fields per hit, each with the query's terms in that field. */
-        QUERY_FIELDS("terms of the field"),
-        /** The stored fields per hit, each with the query's terms in any field. */
-        ANY_FIELD("terms of any field"),
-        /** None: the hits show their stored fields. */
-        OFF("off");
+    /** What the index can do (ADR 0044). */
+    private Set<Feature> features;
 
-        final String text;
-
-        Highlights(String text) {
-            this.text = text;
-        }
-    }
-
-    /** The search for every match in the value that {@code v} views (ADR 0042). */
-    private static final class Highlighting {
-        final long id;
-        final StartHighlightParams params;
-
-        /** The value to view: that of the hit's first passage. */
-        final int valueIndex;
-
-        /** Null until the backend has started the job. */
-        @Nullable
-        Long jobId;
-
-        /** Why the matches could not be found; null while the job runs. */
-        @Nullable
-        String error;
-
-        Highlighting(long id, StartHighlightParams params, int valueIndex) {
-            this.id = id;
-            this.params = params;
-            this.valueIndex = valueIndex;
-        }
-    }
-
-    /** The hits of a query, as far as they are fetched. */
-    private static final class HitList {
-        final String query;
-        final String rewrittenQuery;
-        long totalHits;
-        TotalHitsRelation relation;
-        final long tookMillis;
-        final List<Hit> hits;
-
-        /** The terms a More-Like-This query chose, best first. */
-        final @Nullable List<LikeTerm> moreLikeThisTerms;
-
-        /** Whether more hits may follow: the last page was full. */
-        boolean more;
-
-        /** Why the last page could not be fetched; no more pages are fetched then. Null otherwise. */
-        @Nullable
-        String error;
-
-        HitList(SearchResults results, boolean more) {
-            this.query = results.query();
-            this.rewrittenQuery = results.rewrittenQuery();
-            this.totalHits = results.totalHits();
-            this.relation = results.totalHitsRelation();
-            this.tookMillis = results.tookMillis();
-            this.hits = new ArrayList<>(results.hits());
-            this.moreLikeThisTerms = results.moreLikeThisTerms().orElse(null);
-            this.more = more;
-        }
-
-        /** The total hit count: exact, or a lower bound. */
-        String total() {
-            if (relation == TotalHitsRelation.GREATER_THAN_OR_EQUAL_TO) {
-                return "at least " + totalHits + " hits";
-            }
-            return totalHits == 1 ? "1 hit" : totalHits + " hits";
-        }
-    }
-
-    /** A submitted search and what came of it: null until the first page is in, then the hits or the error. */
-    private static final class Submitted {
-        /** The first page's params; later pages differ only in their offset and limit. */
-        final StartSearchParams params;
-
-        @Nullable
-        HitList hits;
-
-        @Nullable
-        String error;
-
-        Submitted(StartSearchParams params) {
-            this.params = params;
-        }
-    }
-
-    /**
-     * The search job that runs in the backend.
-     *
-     * @param jobId null until the backend has started the job
-     * @param more whether the page continues the shown hits
-     */
-    private record Running(long id, @Nullable Long jobId, boolean more, int limit, long docsSearched) {}
-
-    /** The explanation of one hit for one query and similarity. */
-    private static final class Explain {
-        final long id;
-        final StartExplainParams params;
-
-        /** Null until the backend has started the job. */
-        @Nullable
-        Long jobId;
-
-        /** Null while the job runs. */
-        @Nullable
-        Explanation explanation;
-
-        @Nullable
-        String error;
-
-        Explain(long id, StartExplainParams params) {
-            this.id = id;
-            this.params = params;
-        }
-
-        boolean running() {
-            return explanation == null && error == null;
-        }
-    }
-
-    /** The fields with postings, in field number order. */
-    private final List<String> fields;
-
-    private final int maxDoc;
-    private Mode mode = Mode.CLASSIC;
-
-    /** The default field of a classic query, or the field of a term query. */
-    private int field;
-
-    private QueryOperator operator = QueryOperator.OR;
-    private ParserSettings parser;
-    private LikeSettings like;
-    private ScoringSettings scoring;
-    private HitFields hitFields;
-
-    /** Analyzes classic and standard queries and More-Like-This text. */
-    private AnalysisSettings analyzer = new AnalysisSettings();
+    /** The session's view shown; null before the session started. */
+    private @Nullable SearchView view;
 
     /** The popup that takes the keys, while it is open: one of the four forms, or null. */
     private @Nullable Object form;
 
-    private boolean exact;
+    /** The query line's editor: the view's line, or what was typed since. */
+    private final LineInput input = new LineInput("");
 
-    private Highlights highlights = Highlights.QUERY_FIELDS;
-
-    /** The highlight that runs for {@code v}, or the one that failed; null otherwise. */
-    private @Nullable Highlighting highlighting;
-
-    /** Whether the regex scan ignores case. */
-    private boolean caseInsensitive;
-
-    /** Whether the regex scan reads deleted documents too. */
-    private boolean includeDeleted;
-
-    /** How many documents {@code r} on a blank KNN line samples (ADR 0086). */
-    static final int RECALL_SAMPLE = 100;
-
-    /** The last recall check of the KNN mode, until the next search; null otherwise (ADR 0086). */
-    private @Nullable KnnRecall recall;
-
-    private long recallId;
-
-    /** The last regex scan, while the mode is {@link Mode#REGEX}; null otherwise. */
-    private @Nullable StoredScan scan;
-
-    private long scanId;
-    private LineInput input = new LineInput("");
-
-    /**
-     * Whether the input holds a binary term in hex, as the overview's top terms bring it. An edit
-     * makes it text again.
-     */
-    private boolean binary;
-
-    /** The fields with doc values and their types, in field number order (ADR 0033). */
-    private final List<IndexField> docValuesFields;
-
-    /** The field of a doc values query. */
-    private int docValuesField;
-
-    /** How the selected number field encodes its numbers. */
-    private DocValuesNumber number = DocValuesNumber.LONG;
-
-    /** Whether the values of a doc values query on bytes are hex; edits keep it. */
-    private boolean hex;
-
-    /** The fields with KNN vectors, in field number order (ADR 0040). */
-    private final List<IndexField> vectorFields;
-
-    /** The field of a KNN query. */
-    private int vectorField;
-
-    /** How many nearest documents an approximate KNN query finds. */
-    private int k = DEFAULT_K;
-
-    /** Whether a KNN query scores every document with a vector instead of searching the graph. */
-    private boolean knnExact;
-
-    /** The filter of a KNN query, in classic syntax with the classic mode's default field; blank for none. */
-    private LineInput knnFilter = new LineInput("");
+    /** The KNN filter line's editor. */
+    private final LineInput knnFilter = new LineInput("");
 
     /** The k being typed. */
     private LineInput kInput = new LineInput("");
 
     private EditLine editLine = EditLine.QUERY;
 
-    /** Why the doc values or KNN line could not be read, until the next search; or null. */
-    private @Nullable String lineError;
-
     private boolean editing;
+
     private Focus focus = Focus.HITS;
-    private @Nullable Submitted submitted;
-    private @Nullable Running running;
-    private @Nullable Explain explain;
-
-    /** Whether the documents screen waits for the next page to step to its first hit. */
-    private boolean stepPending;
-
-    /** The selected hit; -1 for none. */
-    private int selected = -1;
-
-    private final TableState table = new TableState();
 
     /** The first line of the details panel that is shown. */
     private int detailsScroll;
 
-    /** The id of the next search, explanation or scan. */
-    private long nextId = 1;
+    /** The serial of the last hand-off taken (ADR 0143 §5). */
+    private long handedOff;
 
-    /**
-     * What the index can do (ADR 0044): the modes and keys it lacks a feature for are refused and
-     * left out of the legend.
-     */
-    private Set<Feature> features = Feature.all();
+    private final Scrolls scrolls = new Scrolls();
 
-    /** The default field is the first one with positions, which is most likely text. */
-    public Search(List<IndexField> indexFields, int maxDoc) {
-        List<IndexField> searchable = indexFields.stream()
-                .filter(f -> f.indexOptions() != IndexOptions.NONE)
-                .toList();
-        this.fields = searchable.stream().map(IndexField::name).toList();
-        for (int i = 0; i < searchable.size(); i++) {
-            IndexOptions options = searchable.get(i).indexOptions();
-            if (options == IndexOptions.DOCS_AND_FREQS_AND_POSITIONS
-                    || options == IndexOptions.DOCS_AND_FREQS_AND_POSITIONS_AND_OFFSETS) {
-                field = i;
-                break;
-            }
-        }
-        this.maxDoc = maxDoc;
-        this.parser = ParserSettings.of(indexFields);
-        this.like = LikeSettings.of(indexFields);
-        this.scoring = ScoringSettings.of(indexFields);
-        this.hitFields = HitFields.of(indexFields);
-        this.docValuesFields = indexFields.stream()
-                .filter(f -> f.docValuesType() != DocValuesType.NONE)
-                .toList();
-        this.vectorFields =
-                indexFields.stream().filter(f -> f.vectorDimension() > 0).toList();
+    /** The search screen of an index that can do {@code features}, before its session started. */
+    public Search(Set<Feature> features) {
+        this.features = Set.copyOf(features);
     }
 
-    /**
-     * The screen for the reopened index (ADR 0019): the same query line, mode, field, operator, exact
-     * count and analyzer, without hits; a search is not run again by itself. The parser,
-     * More-Like-This, scoring and hit field settings are kept if {@code sameFields}, otherwise they
-     * start over for the new fields.
-     */
-    public Search reopened(List<IndexField> indexFields, int maxDoc, boolean sameFields) {
-        Search search = new Search(indexFields, maxDoc);
-        if (field < fields.size()) {
-            int row = search.fields.indexOf(fields.get(field));
-            if (row >= 0) {
-                search.field = row;
-            }
-        }
-        docValuesField().ifPresent(old -> {
-            for (int i = 0; i < search.docValuesFields.size(); i++) {
-                if (search.docValuesFields.get(i).name().equals(old.name())) {
-                    search.docValuesField = i;
-                }
-            }
-        });
-        vectorField().ifPresent(old -> {
-            for (int i = 0; i < search.vectorFields.size(); i++) {
-                if (search.vectorFields.get(i).name().equals(old.name())) {
-                    search.vectorField = i;
-                }
-            }
-        });
-        search.k = k;
-        search.knnExact = knnExact;
-        search.knnFilter = new LineInput(knnFilter.text());
-        search.number = number;
-        search.hex = hex;
-        search.mode = mode;
-        search.operator = operator;
-        search.exact = exact;
-        search.highlights = highlights;
-        search.caseInsensitive = caseInsensitive;
-        search.includeDeleted = includeDeleted;
-        search.input = new LineInput(input.text());
-        search.binary = binary;
-        search.analyzer = analyzer;
-        search.nextId = nextId;
-        search.features = features;
-        if (sameFields) {
-            search.parser = parser;
-            search.like = like;
-            search.scoring = scoring;
-            search.hitFields = hitFields;
-        }
-        return search;
-    }
-
-    /**
-     * Offers only {@code stored} as the fields per hit, those that a scan found documents store values
-     * in (ADR 0113), each shown as it was.
-     */
-    public void storedFieldsKnown(List<String> stored) {
-        hitFields = hitFields.storedOnly(stored);
-    }
-
-    /**
-     * Offers only the modes and keys that {@code features} allow (ADR 0044): without {@link
-     * Feature#HIGHLIGHT}, the hits aren't highlighted, and the mode is the first one left if its own
-     * is gone.
-     */
+    /** Offers only the keys that {@code features} allow (ADR 0044). */
     public Search withFeatures(Set<Feature> features) {
         this.features = Set.copyOf(features);
-        if (!features.contains(Feature.HIGHLIGHT)) {
-            highlights = Highlights.OFF;
-        }
-        List<Mode> modes = modes();
-        if (!modes.isEmpty() && !modes.contains(mode)) {
-            mode = modes.getFirst();
-        }
         return this;
     }
 
@@ -574,39 +255,94 @@ public final class Search {
         return features.containsAll(List.of(needed));
     }
 
-    /** Whether the similarity and sort apply (ADR 0064). */
-    private boolean scores() {
-        return supports(Feature.SCORING);
+    /** The session's id; only once it started. */
+    public long session() {
+        return Objects.requireNonNull(view).session();
     }
 
-    /** The modes the index has the features for, in the order {@code m} cycles through them. */
-    private List<Mode> modes() {
-        List<Mode> modes = new ArrayList<>();
-        for (Mode each : MODE_CYCLE) {
-            boolean available = switch (each) {
-                case CLASSIC -> supports(Feature.CLASSIC_SEARCH);
-                case TERM -> supports(Feature.TERM_SEARCH);
-                case STANDARD -> supports(Feature.STANDARD_SEARCH);
-                case LIKE, LIKE_TEXT -> supports(Feature.MORE_LIKE_THIS);
-                case DOC_VALUES -> supports(Feature.DOC_VALUES_SEARCH) && supports(Feature.DOC_VALUES);
-                // A runtime searches KNN vectors with its classic search (ADR 0049).
-                case KNN -> supports(Feature.KNN_VECTORS) && supports(Feature.CLASSIC_SEARCH);
-                case REGEX -> supports(Feature.STORED_SCAN);
-            };
-            if (available) {
-                modes.add(each);
-            }
+    /** The view shown; null before the session started. */
+    public @Nullable SearchView view() {
+        return view;
+    }
+
+    /** Whether the keys wait for the session to start. */
+    public boolean waiting() {
+        return view == null;
+    }
+
+    /** Whether a search, explanation, highlight, scan or check runs: what Esc stops. */
+    public boolean busy() {
+        return view != null && view.busy();
+    }
+
+    /**
+     * Shows {@code next}, unless a newer view of the session is shown; returns what it handed to the
+     * documents screen since the view before, once (ADR 0143 §5). A line that another screen set
+     * replaces what was typed.
+     */
+    public Optional<SearchHandOff> show(SearchView next) {
+        SearchView before = view;
+        if (before != null && before.session() == next.session() && before.version() >= next.version()) {
+            return Optional.empty();
         }
-        return modes;
+        view = next;
+        if (before == null || before.session() != next.session()) {
+            handedOff = next.handOff().map(SearchHandOff::serial).orElse(0L);
+            syncLines(next, true);
+            return Optional.empty();
+        }
+        if (!listOf(before).equals(listOf(next)) || mode(before) != mode(next)) {
+            focus = Focus.HITS;
+            detailsScroll = 0;
+        } else if (!before.document().equals(next.document())) {
+            detailsScroll = 0;
+        }
+        syncLines(
+                next, !before.line().equals(next.line()) || !before.knnFilter().equals(next.knnFilter()));
+        Optional<SearchHandOff> handOff = next.handOff().filter(h -> h.serial() > handedOff);
+        handOff.ifPresent(h -> handedOff = h.serial());
+        return handOff;
     }
 
-    /** The order in which {@code m} cycles through the modes. */
-    private static final List<Mode> MODE_CYCLE = List.of(
-            Mode.CLASSIC, Mode.STANDARD, Mode.TERM, Mode.DOC_VALUES, Mode.KNN, Mode.LIKE, Mode.LIKE_TEXT, Mode.REGEX);
+    /** The list a view shows: its hits' id, its scan's or its recall check's, for the focus to start over on a new one. */
+    private static String listOf(SearchView shown) {
+        if (shown.recall().isPresent()) {
+            return "recall:" + shown.recall().get().params();
+        }
+        if (shown.scan().isPresent()) {
+            return "scan:" + shown.scan().get().list();
+        }
+        return "hits:"
+                + shown.submitted()
+                        .flatMap(SearchSubmitted::hits)
+                        .map(SearchHitList::list)
+                        .orElse(-1L);
+    }
+
+    private static SearchMode mode(SearchView shown) {
+        return shown.mode();
+    }
+
+    /**
+     * The editors take the view's lines if {@code changed}: the session set them, as a search from
+     * another screen does, which closes the line being edited. Otherwise what was typed stays.
+     */
+    private void syncLines(SearchView shown, boolean changed) {
+        if (!changed) {
+            return;
+        }
+        editing = false;
+        if (!input.text().equals(shown.line())) {
+            input.set(shown.line());
+        }
+        if (!knnFilter.text().equals(shown.knnFilter())) {
+            knnFilter.set(shown.knnFilter());
+        }
+    }
 
     /** What {@code key} is called if the index lacks a feature it needs (ADR 0044); empty otherwise. */
     private Optional<String> unsupported(KeyEvent key) {
-        boolean regex = mode == Mode.REGEX;
+        boolean regex = view != null && view.mode() == SearchMode.REGEX;
         if (key.code() == KeyCode.ENTER) {
             return need("Open doc", Feature.DOCUMENTS);
         }
@@ -614,9 +350,10 @@ public final class Search {
             return Optional.empty();
         }
         return switch (key.codePoint()) {
-            case 'm' -> modes().size() > 1 ? Optional.empty() : Optional.of("Other modes");
+            case 'm' -> view == null || view.modes().size() > 1 ? Optional.empty() : Optional.of("Other modes");
             case 'b', 'B' -> need("Browse", Feature.FILTER);
-            case 's', 'S' -> regex || scores() ? Optional.empty() : Optional.of("Similarity and sort");
+            case 's', 'S' ->
+                regex || view == null || view.scores() ? Optional.empty() : Optional.of("Similarity and sort");
             case 'x' -> regex ? Optional.empty() : need("Explain", Feature.EXPLAIN);
             case 'H' -> regex ? Optional.empty() : need("Highlight", Feature.HIGHLIGHT);
             case 'v' -> regex ? Optional.empty() : need("View", Feature.HIGHLIGHT);
@@ -628,1042 +365,15 @@ public final class Search {
         return supports(feature) ? Optional.empty() : Optional.of(what);
     }
 
-    /** From now on, queries are analyzed with {@code settings}; the shown hits stay as they are. */
-    public void setAnalyzer(AnalysisSettings settings) {
-        this.analyzer = settings;
-    }
-
     /** Whether the query line or a popup takes the keys, Esc included. */
     public boolean prompting() {
         return editing || form != null;
     }
 
-    /** The search job to poll, while one runs: its search id and job id. */
-    public Optional<long[]> searchJob() {
-        return running != null && running.jobId() != null
-                ? Optional.of(new long[] {running.id(), running.jobId()})
-                : Optional.empty();
-    }
-
-    /** The explanation job to poll, while one runs: its explanation id and job id. */
-    public Optional<long[]> explainJob() {
-        return explain != null && explain.running() && explain.jobId != null
-                ? Optional.of(new long[] {explain.id, explain.jobId})
-                : Optional.empty();
-    }
-
-    /** The regex scan job to poll, while one runs: its scan id and job id. */
-    public Optional<long[]> storedScanJob() {
-        if (scan == null || scan.job().isEmpty()) {
-            return Optional.empty();
-        }
-        return Optional.of(new long[] {scanId, scan.job().getAsLong()});
-    }
-
-    /** The first hit the next poll of the regex scan asks for. */
-    public int storedScanFromHit() {
-        return scan == null ? 0 : scan.fromHit();
-    }
-
-    /** The recall check job to poll, while one runs: its check id and job id (ADR 0086). */
-    public Optional<long[]> knnRecallJob() {
-        if (recall == null || recall.job().isEmpty()) {
-            return Optional.empty();
-        }
-        return Optional.of(new long[] {recallId, recall.job().getAsLong()});
-    }
-
-    /** The jobs that have started and still run. */
-    List<Long> jobs() {
-        List<Long> jobs = new ArrayList<>();
-        searchJob().ifPresent(job -> jobs.add(job[1]));
-        knnRecallJob().ifPresent(job -> jobs.add(job[1]));
-        explainJob().ifPresent(job -> jobs.add(job[1]));
-        storedScanJob().ifPresent(job -> jobs.add(job[1]));
-        highlightJob().ifPresent(job -> jobs.add(job[1]));
-        return jobs;
-    }
-
-    /** The highlight job to poll, while one runs: its highlight id and job id. */
-    public Optional<long[]> highlightJob() {
-        return highlighting != null && highlighting.error == null && highlighting.jobId != null
-                ? Optional.of(new long[] {highlighting.id, highlighting.jobId})
-                : Optional.empty();
-    }
-
-    /** Whether a search, explanation, scan or highlight runs, started or not: what Esc stops. */
-    public boolean running() {
-        return running != null
-                || (explain != null && explain.running())
-                || (scan != null && scan.running())
-                || (recall != null && recall.running())
-                || (highlighting != null && highlighting.error == null);
-    }
-
-    /**
-     * Stops what runs: a first page that was not in yet becomes an error, a regex scan keeps the hits
-     * it has. Returns the jobs to cancel; one that hasn't started yet is cancelled when it starts.
-     */
-    public List<Long> cancel() {
-        List<Long> jobs = jobs();
-        if (scan != null) {
-            scan.cancelled();
-        }
-        if (recall != null) {
-            recall.cancelled();
-        }
-        if (running != null) {
-            fail(running, CANCELLED);
-        }
-        if (explain != null && explain.running()) {
-            explain.error = CANCELLED;
-        }
-        if (highlighting != null && highlighting.error == null) {
-            highlighting.error = CANCELLED;
-        }
-        return jobs;
-    }
-
-    /**
-     * What a jump leaves the screen at, for Backspace to show again (ADR 0054): the query line, the
-     * submitted search with its hits, the selection, the explanation, the highlight and the regex
-     * scan, which a jump into the screen or the next search replaces. The settings are not marked.
-     */
-    public static final class Mark {
-        private final Mode mode;
-        private final int field;
-        private final String input;
-        private final boolean binary;
-        private final int docValuesField;
-        private final DocValuesNumber number;
-        private final boolean hex;
-        private final int vectorField;
-        private final @Nullable String lineError;
-        private final @Nullable Submitted submitted;
-        private final @Nullable Running running;
-        private final int selected;
-        private final int detailsScroll;
-        private final Focus focus;
-        private final @Nullable Explain explain;
-        private final @Nullable Highlighting highlighting;
-        private final @Nullable StoredScan scan;
-        private final long scanId;
-        private final @Nullable KnnRecall recall;
-        private final long recallId;
-
-        private Mark(Search of) {
-            this.mode = of.mode;
-            this.field = of.field;
-            this.input = of.input.text();
-            this.binary = of.binary;
-            this.docValuesField = of.docValuesField;
-            this.number = of.number;
-            this.hex = of.hex;
-            this.vectorField = of.vectorField;
-            this.lineError = of.lineError;
-            this.submitted = of.submitted;
-            this.running = of.running;
-            this.selected = of.selected;
-            this.detailsScroll = of.detailsScroll;
-            this.focus = of.focus;
-            this.explain = of.explain;
-            this.highlighting = of.highlighting;
-            this.scan = of.scan;
-            this.scanId = of.scanId;
-            this.recall = of.recall;
-            this.recallId = of.recallId;
-        }
-    }
-
-    /** Where the screen is, for {@link #restore} to come back to (ADR 0054). */
-    public Mark mark() {
-        return new Mark(this);
-    }
-
-    /**
-     * Shows the screen as {@code mark} left it (ADR 0054). If it still shows that search, nothing
-     * changes; otherwise returns the jobs of the newer one to cancel, if any run. What the mark left
-     * running was stopped by the newer search, and shows so, as Esc would have.
-     */
-    public Optional<Request.Cancel> restore(Mark mark) {
-        if (submitted == mark.submitted && scan == mark.scan && recall == mark.recall && mode == mark.mode) {
-            return Optional.empty();
-        }
-        List<Long> cancel = jobs();
-        mode = mark.mode;
-        field = mark.field;
-        input.set(mark.input);
-        binary = mark.binary;
-        docValuesField = mark.docValuesField;
-        number = mark.number;
-        hex = mark.hex;
-        vectorField = mark.vectorField;
-        lineError = mark.lineError;
-        submitted = mark.submitted;
-        selected = mark.selected;
-        detailsScroll = mark.detailsScroll;
-        focus = mark.focus;
-        explain = mark.explain;
-        highlighting = mark.highlighting;
-        scan = mark.scan;
-        scanId = mark.scanId;
-        recall = mark.recall;
-        recallId = mark.recallId;
+    /** Closes the query line and the popup, as a jump into the screen does. */
+    public void closePrompt() {
         editing = false;
-        running = null;
-        stepPending = false;
-        // A next page that never came is fetched again on scroll; a first page shows as cancelled.
-        if (mark.running != null && !mark.running.more()) {
-            fail(mark.running, CANCELLED);
-        }
-        if (explain != null && explain.running()) {
-            explain.error = CANCELLED;
-        }
-        if (highlighting != null && highlighting.error == null) {
-            highlighting.error = CANCELLED;
-        }
-        if (scan != null) {
-            scan.cancelled();
-        }
-        if (recall != null) {
-            recall.cancelled();
-        }
-        return cancel.isEmpty() ? Optional.empty() : Optional.of(new Request.Cancel(cancel));
-    }
-
-    /** Searches for exactly {@code term} in {@code fieldName}, as the overview's top terms ask for. */
-    public Optional<Request> termQuery(String fieldName, BytesValue term) {
-        int row = fields.indexOf(fieldName);
-        if (row < 0) {
-            return Optional.empty();
-        }
-        field = row;
-        mode = Mode.TERM;
-        input.set(term.value());
-        binary = term.binary();
-        editing = false;
-        focus = Focus.HITS;
-        return submit();
-    }
-
-    /** Searches for documents like {@code docId}, as the documents screen asks for. */
-    public Optional<Request> moreLikeThis(int docId) {
-        mode = Mode.LIKE;
-        input.set(Integer.toString(docId));
-        binary = false;
-        editing = false;
-        focus = Focus.HITS;
-        return submit();
-    }
-
-    /**
-     * Searches {@code fieldName}'s doc values for {@code values} (ADR 0033), as the documents screen
-     * asks for: numbers in {@code docValuesNumber}, bytes in hex if {@code inHex}.
-     */
-    public Optional<Request> docValuesQuery(
-            String fieldName, DocValuesNumber docValuesNumber, boolean inHex, List<String> values) {
-        int row = -1;
-        for (int i = 0; i < docValuesFields.size(); i++) {
-            if (docValuesFields.get(i).name().equals(fieldName)) {
-                row = i;
-                break;
-            }
-        }
-        if (row < 0) {
-            return Optional.empty();
-        }
-        docValuesField = row;
-        mode = Mode.DOC_VALUES;
-        if (numberField()) {
-            number = docValuesNumber;
-        } else {
-            hex = inHex;
-        }
-        input.set(values.stream().map(DocValuesSyntax::quote).collect(Collectors.joining(" ")));
-        binary = false;
-        editing = false;
-        focus = Focus.HITS;
-        return submit();
-    }
-
-    /**
-     * Searches for the documents whose vectors in {@code fieldName} are nearest to document {@code
-     * docId}'s (ADR 0040), as the documents screen asks for, with the k, exactness and filter set
-     * before.
-     */
-    public Optional<Request> knnQuery(String fieldName, int docId) {
-        int row = -1;
-        for (int i = 0; i < vectorFields.size(); i++) {
-            if (vectorFields.get(i).name().equals(fieldName)) {
-                row = i;
-                break;
-            }
-        }
-        if (row < 0) {
-            return Optional.empty();
-        }
-        vectorField = row;
-        mode = Mode.KNN;
-        input.set(Integer.toString(docId));
-        binary = false;
-        editing = false;
-        focus = Focus.HITS;
-        return submit();
-    }
-
-    /** The vector field of the KNN mode. */
-    private Optional<IndexField> vectorField() {
-        return vectorField < vectorFields.size() ? Optional.of(vectorFields.get(vectorField)) : Optional.empty();
-    }
-
-    /** The doc values field of the doc values mode. */
-    private Optional<IndexField> docValuesField() {
-        return docValuesField < docValuesFields.size()
-                ? Optional.of(docValuesFields.get(docValuesField))
-                : Optional.empty();
-    }
-
-    /** Whether the doc values field holds numbers, which need {@link #number}. */
-    private boolean numberField() {
-        return docValuesField()
-                .map(f ->
-                        f.docValuesType() == DocValuesType.NUMERIC || f.docValuesType() == DocValuesType.SORTED_NUMERIC)
-                .orElse(false);
-    }
-
-    /** Whether the mode has a field to search. */
-    private boolean hasFields() {
-        return switch (mode) {
-            case DOC_VALUES -> !docValuesFields.isEmpty();
-            case KNN -> !vectorFields.isEmpty();
-            case REGEX -> true;
-            default -> !fields.isEmpty();
-        };
-    }
-
-    private static SearchQuery query(
-            @Nullable ClassicQuery classic,
-            @Nullable StandardQuery standard,
-            @Nullable TermQuery term,
-            @Nullable MoreLikeThisQuery moreLikeThis,
-            @Nullable DocValuesQuery docValues) {
-        return new SearchQuery(
-                Optional.ofNullable(classic),
-                Optional.ofNullable(standard),
-                Optional.ofNullable(term),
-                Optional.ofNullable(moreLikeThis),
-                Optional.ofNullable(docValues),
-                Optional.empty());
-    }
-
-    /** A classic query of {@code text}, with the classic mode's operator, options and analyzer. */
-    private ClassicQuery classic(String text, String defaultField) {
-        return new ClassicQuery(
-                text,
-                defaultField,
-                operator,
-                parser.options(),
-                parser.fuzzyMaxEdits(),
-                parser.splitOnWhitespace(),
-                parser.autoGeneratePhraseQueries(),
-                analyzer.analyzer());
-    }
-
-    /**
-     * The KNN query of the line and the filter line (ADR 0040); empty while the line is blank.
-     *
-     * @throws IllegalArgumentException if the line doesn't read, with the message to show
-     */
-    private Optional<SearchQuery> knnLine() {
-        Optional<IndexField> vectors = vectorField();
-        if (vectors.isEmpty() || input.text().isBlank()) {
-            return Optional.empty();
-        }
-        KnnSyntax.Target target =
-                KnnSyntax.target(input.text(), vectors.get().vectorEncoding().orElse(VectorEncoding.FLOAT32));
-        Optional<ClassicQuery> filter = knnFilter.text().isBlank() || field >= fields.size()
-                ? Optional.empty()
-                : Optional.of(classic(knnFilter.text(), fields.get(field)));
-        KnnQuery knn = new KnnQuery(
-                vectors.get().name(),
-                target instanceof KnnSyntax.Target.Doc doc ? OptionalInt.of(doc.docId()) : OptionalInt.empty(),
-                target instanceof KnnSyntax.Target.Vector vector ? Optional.of(vector.vector()) : Optional.empty(),
-                knnExact ? OptionalInt.empty() : OptionalInt.of(k),
-                knnExact,
-                filter);
-        return Optional.of(new SearchQuery(
-                Optional.empty(),
-                Optional.empty(),
-                Optional.empty(),
-                Optional.empty(),
-                Optional.empty(),
-                Optional.of(knn)));
-    }
-
-    /**
-     * The doc values query of the line; empty while the line is blank.
-     *
-     * @throws IllegalArgumentException if the line doesn't read, with the message to show
-     */
-    private Optional<SearchQuery> docValuesLine() {
-        Optional<IndexField> dvField = docValuesField();
-        if (dvField.isEmpty() || input.text().isBlank()) {
-            return Optional.empty();
-        }
-        DocValuesNumber encoding = numberField() ? number : null;
-        return Optional.of(query(
-                null, null, null, null, DocValuesSyntax.query(dvField.get().name(), encoding, hex, input.text())));
-    }
-
-    /**
-     * The query that the query line and the settings describe; empty while the line is blank, in
-     * More-Like-This mode while it is no document id, or in doc values or KNN mode while it doesn't
-     * read.
-     */
-    private Optional<SearchQuery> query() {
-        if (mode == Mode.DOC_VALUES || mode == Mode.KNN) {
-            try {
-                return mode == Mode.KNN ? knnLine() : docValuesLine();
-            } catch (IllegalArgumentException _) {
-                return Optional.empty();
-            }
-        }
-        if (field >= fields.size()) {
-            return Optional.empty();
-        }
-        String defaultField = fields.get(field);
-        String text = input.text();
-        if (text.isBlank()) {
-            return Optional.empty();
-        }
-        return switch (mode) {
-            case CLASSIC -> Optional.of(query(classic(text, defaultField), null, null, null, null));
-            case STANDARD ->
-                Optional.of(query(
-                        null,
-                        new StandardQuery(
-                                text,
-                                defaultField,
-                                operator,
-                                parser.options(),
-                                parser.pointFields(),
-                                analyzer.analyzer()),
-                        null,
-                        null,
-                        null));
-            case TERM ->
-                Optional.of(query(null, null, new TermQuery(defaultField, new BytesValue(text, binary)), null, null));
-            case LIKE -> {
-                int docId;
-                try {
-                    docId = Integer.parseInt(text.strip());
-                } catch (NumberFormatException _) {
-                    yield Optional.empty();
-                }
-                yield like.query(new LikeSource.Doc(docId), analyzer.analyzer())
-                        .map(q -> query(null, null, null, q, null));
-            }
-            case LIKE_TEXT ->
-                like.query(new LikeSource.Text(text), analyzer.analyzer()).map(q -> query(null, null, null, q, null));
-            case REGEX, DOC_VALUES, KNN -> Optional.empty();
-        };
-    }
-
-    /**
-     * Narrows the documents screen to the documents that match the query (ADR 0031), or have a stored
-     * value in which the pattern is found (ADR 0032), starting on the selected hit if there is one.
-     */
-    private Optional<Request> filter(boolean withDeleted) {
-        if (mode == Mode.REGEX) {
-            return patternFilter(withDeleted);
-        }
-        Optional<SearchQuery> query = query();
-        if (query.isEmpty()) {
-            return Optional.empty();
-        }
-        String text = input.text().strip();
-        String label = switch (mode) {
-            case TERM -> fields.get(field) + ":" + text;
-            case DOC_VALUES -> docValuesField().map(IndexField::name).orElse("") + ":" + text;
-            case KNN ->
-                "nearest " + vectorField().map(IndexField::name).orElse("") + " " + text
-                        + (knnFilter.text().isBlank()
-                                ? ""
-                                : " where " + knnFilter.text().strip());
-            case LIKE -> "like #" + text;
-            case LIKE_TEXT -> "like \"" + text + "\"";
-            default -> text;
-        };
-        return Optional.of(new Request.Filter(
-                new StartFilterParams(query, Optional.empty(), Optional.empty(), withDeleted),
-                label,
-                selectedHit().map(Hit::docId).orElse(0)));
-    }
-
-    /**
-     * The regex over stored values as a filter, with its fields and case setting; empty while the line
-     * is empty. The scan's own setting for deleted documents doesn't carry over.
-     */
-    private Optional<Request> patternFilter(boolean withDeleted) {
-        String pattern = input.text();
-        if (pattern.isEmpty()) {
-            return Optional.empty();
-        }
-        return Optional.of(new Request.Filter(
-                new StartFilterParams(
-                        Optional.empty(),
-                        Optional.of(new FilterPattern(pattern, caseInsensitive, hitFields.param())),
-                        Optional.empty(),
-                        withDeleted),
-                "/" + pattern + "/" + (caseInsensitive ? "i" : ""),
-                scan == null ? 0 : scan.selected().map(StoredScanHit::docId).orElse(0)));
-    }
-
-    /** Starts a search for the query line, stopping the jobs of the previous one. */
-    private Optional<Request> submit() {
-        if (mode == Mode.REGEX) {
-            return submitScan();
-        }
-        lineError = null;
-        if (mode == Mode.DOC_VALUES || mode == Mode.KNN) {
-            try {
-                if (mode == Mode.KNN) {
-                    knnLine();
-                } else {
-                    docValuesLine();
-                }
-            } catch (IllegalArgumentException e) {
-                List<Long> cancel = jobs();
-                forgetHits();
-                recall = null;
-                lineError = e.getMessage();
-                return cancel.isEmpty() ? Optional.empty() : Optional.of(new Request.Cancel(cancel));
-            }
-        }
-        Optional<SearchQuery> query = query();
-        if (query.isEmpty()) {
-            return Optional.empty();
-        }
-        StartSearchParams params = new StartSearchParams(
-                query.get(),
-                scoring.similarity(),
-                scoring.sortKeys(),
-                0,
-                SEARCH_PAGE,
-                exact,
-                hitFields.param(),
-                highlightOptions());
-        List<Long> cancel = jobs();
-        explain = null;
-        highlighting = null;
-        recall = null;
-        stepPending = false;
-        submitted = new Submitted(params);
-        long id = nextId++;
-        running = new Running(id, null, false, SEARCH_PAGE, 0);
-        selected = -1;
-        detailsScroll = 0;
-        return Optional.of(new Request.Start(id, params, cancel));
-    }
-
-    /** Starts a regex scan for the query line, stopping the jobs of the previous one; empty while the line is empty. */
-    private Optional<Request> submitScan() {
-        String pattern = input.text();
-        if (pattern.isEmpty()) {
-            return Optional.empty();
-        }
-        StartStoredScanParams params =
-                new StartStoredScanParams(pattern, caseInsensitive, hitFields.param(), includeDeleted);
-        List<Long> cancel = jobs();
-        scan = new StoredScan(params);
-        scanId = nextId++;
-        detailsScroll = 0;
-        return Optional.of(new Request.StoredScan(scanId, params, cancel));
-    }
-
-    /** Searches or scans again once a setting changed, if a query was submitted. */
-    private Optional<Request> resubmit() {
-        if (mode == Mode.REGEX) {
-            if (scan == null) {
-                return Optional.empty();
-            }
-        } else if (submitted == null && lineError == null) {
-            return Optional.empty();
-        }
-        return submit();
-    }
-
-    /**
-     * Searches again in another mode; forgets the hits, and stops their jobs, if the line is no query
-     * in that mode, so that they don't pass for its hits. Into or out of the regex mode, nothing runs
-     * by itself: a scan reads every document.
-     */
-    private Optional<Request> switchMode(Mode next) {
-        boolean regex = mode == Mode.REGEX || next == Mode.REGEX;
-        mode = next;
-        if (recall != null) {
-            // A recall check belongs to the KNN mode: the next mode doesn't show it.
-            List<Long> cancel = jobs();
-            recall = null;
-            if (submitted == null || query().isEmpty()) {
-                forgetHits();
-                return cancel.isEmpty() ? Optional.empty() : Optional.of(new Request.Cancel(cancel));
-            }
-            return submit();
-        }
-        if (regex) {
-            List<Long> cancel = jobs();
-            scan = null;
-            forgetHits();
-            return cancel.isEmpty() ? Optional.empty() : Optional.of(new Request.Cancel(cancel));
-        }
-        if (submitted == null) {
-            return Optional.empty();
-        }
-        if (query().isPresent()) {
-            return submit();
-        }
-        List<Long> cancel = jobs();
-        forgetHits();
-        return cancel.isEmpty() ? Optional.empty() : Optional.of(new Request.Cancel(cancel));
-    }
-
-    /** Forgets the submitted search, its hits and its explanation. */
-    private void forgetHits() {
-        lineError = null;
-        submitted = null;
-        running = null;
-        explain = null;
-        highlighting = null;
-        stepPending = false;
-        selected = -1;
-        detailsScroll = 0;
-    }
-
-    private Optional<HitList> hitList() {
-        return submitted == null ? Optional.empty() : Optional.ofNullable(submitted.hits);
-    }
-
-    private Optional<Hit> selectedHit() {
-        return hitList()
-                .filter(list -> !list.hits.isEmpty() && selected >= 0)
-                .map(list -> list.hits.get(Math.min(selected, list.hits.size() - 1)));
-    }
-
-    /** The next page of hits, once the selection is on the last row and more may follow. */
-    private Optional<Request> nextPage() {
-        if (running != null || submitted == null || submitted.hits == null) {
-            return Optional.empty();
-        }
-        HitList list = submitted.hits;
-        if (list.error != null || !list.more || Math.max(selected, 0) + 1 < list.hits.size()) {
-            return Optional.empty();
-        }
-        int offset = list.hits.size();
-        int limit = Math.min(SEARCH_PAGE, StartSearchParams.MAX_WINDOW - offset);
-        if (limit < 1) {
-            return Optional.empty();
-        }
-        StartSearchParams first = submitted.params;
-        StartSearchParams params = new StartSearchParams(
-                first.query(),
-                first.similarity(),
-                first.sort(),
-                offset,
-                limit,
-                first.exactTotalHits(),
-                first.fields(),
-                first.highlight());
-        long id = nextId++;
-        running = new Running(id, null, true, limit, 0);
-        return Optional.of(new Request.Start(id, params, List.of()));
-    }
-
-    /** Whether {@code searchId} is the search that runs. */
-    private boolean runs(long searchId) {
-        return running != null && running.id() == searchId;
-    }
-
-    /**
-     * The job of search {@code searchId} has started. Returns the job to cancel if that search was
-     * replaced or stopped meanwhile.
-     */
-    public OptionalLong searchStarted(long searchId, long jobId) {
-        if (!runs(searchId)) {
-            return OptionalLong.of(jobId);
-        }
-        running = new Running(
-                Objects.requireNonNull(running).id(), jobId, running.more(), running.limit(), running.docsSearched());
-        return OptionalLong.empty();
-    }
-
-    /**
-     * Shows the progress of search {@code searchId}, or its page of hits. Returns the next page if
-     * the selection already waits for it, or the next document if a step waited for the page.
-     */
-    public Optional<Request> searchProgress(long searchId, GetSearchResult result) {
-        if (!runs(searchId) || submitted == null) {
-            return Optional.empty();
-        }
-        Optional<SearchResults> found = result.results();
-        if (found.isEmpty()) {
-            running = new Running(
-                    Objects.requireNonNull(running).id(),
-                    running.jobId(),
-                    running.more(),
-                    running.limit(),
-                    result.docsSearched());
-            return Optional.empty();
-        }
-        SearchResults results = found.get();
-        Running page = running;
-        running = null;
-        boolean full = results.hits().size() == Objects.requireNonNull(page).limit();
-        if (page.more()) {
-            if (submitted.hits == null) {
-                return Optional.empty();
-            }
-            HitList list = submitted.hits;
-            list.hits.addAll(results.hits());
-            list.totalHits = results.totalHits();
-            list.relation = results.totalHitsRelation();
-            list.more = moreHits(full, list.hits.size(), list.totalHits, list.relation);
-            if (stepPending) {
-                stepPending = false;
-                return step(true);
-            }
-        } else {
-            submitted.hits = new HitList(
-                    results, moreHits(full, results.hits().size(), results.totalHits(), results.totalHitsRelation()));
-            submitted.error = null;
-            selected = 0;
-        }
-        return nextPage();
-    }
-
-    /** Shows why search {@code searchId} could not start or failed. */
-    public void searchFailed(long searchId, String error) {
-        if (runs(searchId)) {
-            fail(Objects.requireNonNull(running), error);
-        }
-    }
-
-    private void fail(Running page, String error) {
-        stepPending = false;
-        running = null;
-        if (submitted == null) {
-            return;
-        }
-        if (page.more()) {
-            if (submitted.hits != null) {
-                submitted.hits.error = error;
-            }
-        } else {
-            submitted.error = error;
-        }
-    }
-
-    /** Explains the selected hit for the shown query, unless it is explained already. */
-    private Optional<Request> explainSelected() {
-        Optional<Hit> hit = selectedHit();
-        if (submitted == null || hit.isEmpty()) {
-            return Optional.empty();
-        }
-        StartExplainParams params = new StartExplainParams(
-                submitted.params.query(),
-                submitted.params.similarity(),
-                hit.get().docId());
-        if (explain != null && explain.params.equals(params) && explain.error == null) {
-            return Optional.empty();
-        }
-        List<Long> cancel = new ArrayList<>();
-        explainJob().ifPresent(job -> cancel.add(job[1]));
-        explain = new Explain(nextId++, params);
-        detailsScroll = 0;
-        return Optional.of(new Request.Explain(explain.id, params, cancel));
-    }
-
-    private boolean explains(long explainId) {
-        return explain != null && explain.id == explainId && explain.running();
-    }
-
-    /** The job of explanation {@code explainId} has started. Returns the job to cancel if it was replaced or stopped. */
-    public OptionalLong explainStarted(long explainId, long jobId) {
-        if (!explains(explainId)) {
-            return OptionalLong.of(jobId);
-        }
-        Objects.requireNonNull(explain).jobId = jobId;
-        return OptionalLong.empty();
-    }
-
-    public void explainProgress(long explainId, GetExplainResult result) {
-        if (explains(explainId)) {
-            result.explanation().ifPresent(explanation -> Objects.requireNonNull(explain).explanation = explanation);
-        }
-    }
-
-    public void explainFailed(long explainId, String error) {
-        if (explains(explainId)) {
-            Objects.requireNonNull(explain).error = error;
-        }
-    }
-
-    /** How the hits are highlighted: absent while highlighting is off, and for queries without terms. */
-    private Optional<HighlightOptions> highlightOptions() {
-        if (highlights == Highlights.OFF || mode == Mode.DOC_VALUES || mode == Mode.KNN) {
-            return Optional.empty();
-        }
-        return Optional.of(
-                new HighlightOptions(HIGHLIGHT_PASSAGES, highlights == Highlights.QUERY_FIELDS, analyzer.analyzer()));
-    }
-
-    /**
-     * The submitted query and how its hits are highlighted, for the documents screen to mark the
-     * matches in a hit it opens (ADR 0043); absent while highlighting is off, for queries without
-     * terms, and for the regex scan.
-     */
-    public Optional<Documents.MatchQuery> matchesQuery() {
-        Submitted current = submitted;
-        if (current == null || mode == Mode.REGEX) {
-            return Optional.empty();
-        }
-        return current.params.highlight().map(options -> new Documents.MatchQuery(current.params.query(), options));
-    }
-
-    /**
-     * Finds every match in the value of the selected hit's first passage, to view it with them
-     * marked (ADR 0042); nothing for a hit without passages.
-     */
-    private Optional<Request> viewSelected() {
-        Optional<Hit> hit = selectedHit();
-        Optional<HighlightOptions> options =
-                Objects.requireNonNull(submitted).params.highlight();
-        if (hit.isEmpty() || hit.get().highlights().isEmpty() || options.isEmpty()) {
-            return Optional.empty();
-        }
-        HitHighlight first = hit.get().highlights().getFirst();
-        StartHighlightParams params = new StartHighlightParams(
-                submitted.params.query(), hit.get().docId(), Optional.of(first.field()), options.get());
-        List<Long> cancel = new ArrayList<>();
-        highlightJob().ifPresent(job -> cancel.add(job[1]));
-        highlighting =
-                new Highlighting(nextId++, params, first.passages().getFirst().valueIndex());
-        return Optional.of(new Request.Highlight(highlighting.id, params, cancel));
-    }
-
-    private boolean highlights(long highlightId) {
-        return highlighting != null && highlighting.id == highlightId && highlighting.error == null;
-    }
-
-    /** The job of highlight {@code highlightId} has started. Returns the job to cancel if it was replaced or stopped. */
-    public OptionalLong highlightStarted(long highlightId, long jobId) {
-        if (!highlights(highlightId)) {
-            return OptionalLong.of(jobId);
-        }
-        Objects.requireNonNull(highlighting).jobId = jobId;
-        return OptionalLong.empty();
-    }
-
-    /**
-     * Takes the matches of highlight {@code highlightId} once they are in, and asks to view the value
-     * with them marked: the value of the hit's first passage, or else the first with a match.
-     */
-    public Optional<Request> highlightProgress(long highlightId, GetHighlightResult result) {
-        Optional<DocumentHighlight> highlight = result.highlight();
-        if (!highlights(highlightId) || highlight.isEmpty()) {
-            return Optional.empty();
-        }
-        Highlighting done = highlighting;
-        String highlighted = Objects.requireNonNull(done).params.field().orElseThrow();
-        List<ValueHighlight> values = highlight.get().fields().stream()
-                .filter(matches -> matches.field().equals(highlighted))
-                .findFirst()
-                .map(FieldMatches::values)
-                .orElse(List.of());
-        Optional<ValueHighlight> value = values.stream()
-                .filter(v -> v.valueIndex() == done.valueIndex)
-                .findFirst()
-                .or(() -> values.stream().findFirst());
-        if (value.isEmpty()) {
-            done.error = "No match in " + TextFormat.escapeControl(highlighted) + " of document " + done.params.docId()
-                    + ".";
-            return Optional.empty();
-        }
-        highlighting = null;
-        return Optional.of(new Request.View(
-                done.params.docId(),
-                highlighted,
-                value.get().valueIndex(),
-                value.get().spans(),
-                value.get().matchCount()));
-    }
-
-    public void highlightFailed(long highlightId, String error) {
-        if (highlights(highlightId)) {
-            Objects.requireNonNull(highlighting).error = error;
-        }
-    }
-
-    /** The explanation that belongs to the selected hit and the shown search, if any. */
-    private Optional<Explain> shownExplanation() {
-        if (explain == null || submitted == null) {
-            return Optional.empty();
-        }
-        boolean shows = selectedHit().map(Hit::docId).orElse(-1) == explain.params.docId()
-                && explain.params.query().equals(submitted.params.query())
-                && explain.params.similarity().equals(submitted.params.similarity());
-        return shows ? Optional.of(explain) : Optional.empty();
-    }
-
-    private boolean scans(long id) {
-        return scan != null && scanId == id && scan.running();
-    }
-
-    /** The job of scan {@code id} has started. Returns the job to cancel if it was replaced or stopped. */
-    public OptionalLong storedScanStarted(long id, long jobId) {
-        if (!scans(id)) {
-            return OptionalLong.of(jobId);
-        }
-        Objects.requireNonNull(scan).started(jobId);
-        return OptionalLong.empty();
-    }
-
-    public void storedScanProgress(long id, GetStoredScanResult result) {
-        if (scans(id)) {
-            Objects.requireNonNull(scan).progress(result);
-        }
-    }
-
-    /** Shows why the regex scan could not start or failed. */
-    public void storedScanFailed(long id, String error) {
-        if (scans(id)) {
-            Objects.requireNonNull(scan).failed(error);
-        }
-    }
-
-    private boolean checksRecall(long id) {
-        return recall != null && recallId == id && recall.running();
-    }
-
-    /** The job of recall check {@code id} has started. Returns the job to cancel if it was replaced or stopped. */
-    public OptionalLong knnRecallStarted(long id, long jobId) {
-        if (!checksRecall(id)) {
-            return OptionalLong.of(jobId);
-        }
-        Objects.requireNonNull(recall).started(jobId);
-        return OptionalLong.empty();
-    }
-
-    public void knnRecallProgress(long id, GetKnnRecallResult result) {
-        if (checksRecall(id)) {
-            Objects.requireNonNull(recall).progress(result);
-        }
-    }
-
-    /** Shows why the recall check could not start or failed. */
-    public void knnRecallFailed(long id, String error) {
-        if (checksRecall(id)) {
-            Objects.requireNonNull(recall).failed(error);
-        }
-    }
-
-    /**
-     * {@code r} in the KNN mode (ADR 0086): checks the recall of the line's target, or with a blank
-     * line of {@value #RECALL_SAMPLE} sampled documents, with the k and filter of the mode, and stops
-     * what runs. The check is of the approximate search, even while {@code e} is on.
-     */
-    private Optional<Request> startRecall() {
-        Optional<IndexField> vectors = vectorField();
-        if (vectors.isEmpty()) {
-            return Optional.empty();
-        }
-        Optional<ClassicQuery> filter = knnFilter.text().isBlank() || field >= fields.size()
-                ? Optional.empty()
-                : Optional.of(classic(knnFilter.text(), fields.get(field)));
-        KnnQuery query;
-        OptionalInt sample = OptionalInt.empty();
-        if (input.text().isBlank()) {
-            query = new KnnQuery(
-                    vectors.get().name(), OptionalInt.empty(), Optional.empty(), OptionalInt.of(k), false, filter);
-            sample = OptionalInt.of(RECALL_SAMPLE);
-        } else {
-            KnnSyntax.Target target;
-            try {
-                target = KnnSyntax.target(
-                        input.text(), vectors.get().vectorEncoding().orElse(VectorEncoding.FLOAT32));
-            } catch (IllegalArgumentException e) {
-                List<Long> cancel = jobs();
-                forgetHits();
-                recall = null;
-                lineError = e.getMessage();
-                return cancel.isEmpty() ? Optional.empty() : Optional.of(new Request.Cancel(cancel));
-            }
-            query = new KnnQuery(
-                    vectors.get().name(),
-                    target instanceof KnnSyntax.Target.Doc doc ? OptionalInt.of(doc.docId()) : OptionalInt.empty(),
-                    target instanceof KnnSyntax.Target.Vector vector ? Optional.of(vector.vector()) : Optional.empty(),
-                    OptionalInt.of(k),
-                    false,
-                    filter);
-        }
-        lineError = null;
-        StartKnnRecallParams params = new StartKnnRecallParams(query, sample);
-        List<Long> cancel = jobs();
-        if (running != null) {
-            fail(running, CANCELLED);
-        }
-        recall = new KnnRecall(params);
-        recallId = nextId++;
-        focus = Focus.HITS;
-        detailsScroll = 0;
-        return Optional.of(new Request.Recall(recallId, params, cancel));
-    }
-
-    /**
-     * Enter on the recall check's rows: a missed document opens on the documents screen, a sampled
-     * target is searched for its nearest.
-     */
-    private Optional<Request> openRecallRow() {
-        Optional<KnnRecallTarget> target = Objects.requireNonNull(recall).selectedTarget();
-        if (target.isPresent() && target.get().docId().isPresent()) {
-            input.set(Integer.toString(target.get().docId().getAsInt()));
-            binary = false;
-            return submit();
-        }
-        return recall.selectedMiss().map(miss -> new Request.Document(miss.docId()));
-    }
-
-    /**
-     * Selects the previous or next hit and shows its document, for {@code [}/{@code ]} on the
-     * documents screen. Past the last hit, the next page is fetched first, if there is one.
-     */
-    public Optional<Request> step(boolean forward) {
-        if (mode == Mode.REGEX) {
-            if (scan == null) {
-                return Optional.empty();
-            }
-            OptionalInt docId = scan.step(forward);
-            return docId.isPresent() ? Optional.of(new Request.Document(docId.getAsInt())) : Optional.empty();
-        }
-        Optional<HitList> list = hitList();
-        if (list.isEmpty()) {
-            return Optional.empty();
-        }
-        int current = Math.max(selected, 0);
-        int row = forward ? current + 1 : current - 1;
-        if (row < 0) {
-            return Optional.empty();
-        }
-        if (row < list.get().hits.size()) {
-            selected = row;
-            detailsScroll = 0;
-            return selectedHit().map(hit -> new Request.Document(hit.docId()));
-        }
-        Optional<Request> request = nextPage();
-        if (request.isPresent()) {
-            stepPending = true;
-        }
-        return request;
+        form = null;
     }
 
     /**
@@ -1678,7 +388,7 @@ public final class Search {
      * b}/{@code B} browse the documents that match without or with the deleted ones (ADR 0031, ADR
      * 0032 for the regex), and Tab switches between the hits and the details.
      */
-    public Optional<Request> handleKey(KeyEvent key) {
+    public Optional<Input> handleKey(KeyEvent key) {
         if (form != null) {
             return formKey(key);
         }
@@ -1687,51 +397,61 @@ public final class Search {
         }
         Optional<String> unsupported = unsupported(key);
         if (unsupported.isPresent()) {
-            return unsupported.map(Request.Unsupported::new);
+            return unsupported.map(Input.Unsupported::new);
         }
-        if (mode == Mode.REGEX) {
-            Optional<Optional<Request>> handled = regexKey(key);
+        SearchView shown = view;
+        if (shown == null) {
+            return Optional.empty();
+        }
+        if (shown.mode() == SearchMode.REGEX) {
+            Optional<Optional<Input>> handled = regexKey(shown, key);
             if (handled.isPresent()) {
                 return handled.get();
             }
         }
         KeyCode code = key.code();
-        boolean recalls = mode == Mode.KNN && recall != null;
+        boolean recalls = shown.mode() == SearchMode.KNN && shown.recall().isPresent();
         if (code == KeyCode.ENTER) {
-            return enter(recalls);
+            return Optional.of(new Op.Open());
         }
         if (code == KeyCode.TAB) {
             focus = focus == Focus.HITS ? Focus.DETAILS : Focus.HITS;
-            return Optional.empty();
+            return Optional.of(new Input.Consumed());
         }
         if (code == KeyCode.CHAR) {
-            Optional<Optional<Request>> handled = charKey(key.codePoint());
+            Optional<Optional<Input>> handled = charKey(shown, key.codePoint());
             if (handled.isPresent()) {
                 return handled.get();
             }
         }
-        return moveKey(key, recalls);
-    }
-
-    /** Enter opens the selected hit, or the selected row of a recall check. */
-    private Optional<Request> enter(boolean recalls) {
-        return recalls ? openRecallRow() : selectedHit().map(hit -> new Request.Document(hit.docId()));
+        return moveKey(shown, key, recalls);
     }
 
     /** A key while a line of the query is edited: Enter submits, Esc stops. */
-    private Optional<Request> editKey(KeyEvent key) {
+    private Optional<Input> editKey(KeyEvent key) {
         switch (key.code()) {
             case ENTER -> {
                 editing = false;
-                if (editLine == EditLine.K) {
-                    k = parseK(kInput.text());
-                }
-                return submit();
+                Integer k = editLine == EditLine.K ? parseK(kInput.text()) : null;
+                return Optional.of(new Op.Submit(input.text(), knnFilter.text(), k));
             }
             case ESCAPE -> editing = false;
             default -> typeKey(key);
         }
-        return Optional.empty();
+        return Optional.of(new Input.Consumed());
+    }
+
+    /** {@code text} as a k: from 1 to the most a KNN query takes, the nearest of those if out of range; null if blank. */
+    static @Nullable Integer parseK(String text) {
+        if (text.isBlank()) {
+            return null;
+        }
+        try {
+            return Math.clamp(Long.parseLong(text.strip()), 1, KnnQuery.MAX_K);
+        } catch (NumberFormatException _) {
+            // More digits than a long has.
+            return KnnQuery.MAX_K;
+        }
     }
 
     /** Edits the line being edited. */
@@ -1747,127 +467,243 @@ public final class Search {
                 }
             }
             case QUERY -> {
-                if (!(mode == Mode.LIKE && nonDigit)
-                        && input.handleKey(key, LineInput::wordStart) == LineInput.Edit.CHANGED) {
-                    binary = false;
+                boolean like = view != null && view.mode() == SearchMode.LIKE;
+                if (!(like && nonDigit)) {
+                    input.handleKey(key, LineInput::wordStart);
                 }
             }
         }
     }
 
-    private Optional<Request> moveKey(KeyEvent key, boolean recalls) {
+    private Optional<Input> moveKey(SearchView shown, KeyEvent key, boolean recalls) {
         if (focus == Focus.DETAILS) {
             scrollDetails(key);
             return Optional.empty();
         }
         if (recalls) {
-            Objects.requireNonNull(recall).moveSelection(key);
-            return Optional.empty();
+            SearchRecall recall = shown.recall().orElseThrow();
+            return Selection.moved(recall.selected(), recall.rows(), key).stream()
+                    .<Input>mapToObj(row -> new Op.SelectRow(SearchList.RECALL, row))
+                    .findFirst();
         }
-        Optional<HitList> list = hitList();
+        Optional<SearchHitList> list = shown.submitted().flatMap(SearchSubmitted::hits);
         if (list.isEmpty()) {
             return Optional.empty();
         }
-        OptionalInt row = Selection.moved(Math.max(selected, 0), list.get().hits.size(), key);
-        if (row.isEmpty()) {
-            return Optional.empty();
-        }
-        if (row.getAsInt() != selected) {
-            selected = row.getAsInt();
-            detailsScroll = 0;
-        }
-        return nextPage();
+        OptionalInt row =
+                Selection.moved(list.get().selected().orElse(0), list.get().size(), key);
+        return row.isEmpty() ? Optional.empty() : Optional.of(new Op.SelectRow(SearchList.HITS, row.getAsInt()));
     }
 
-    /** {@code text} as a k: from 1 to {@link KnnQuery#MAX_K}, the nearest of those if out of range, {@link #k} if blank. */
-    private int parseK(String text) {
-        if (text.isBlank()) {
-            return k;
-        }
-        try {
-            return Math.clamp(Long.parseLong(text.strip()), 1, KnnQuery.MAX_K);
-        } catch (NumberFormatException _) {
-            // More digits than a long has.
-            return KnnQuery.MAX_K;
-        }
+    /** The toggles as the view has them, for a key to change one of. */
+    private static Op.SetOptions options(SearchView shown) {
+        return new Op.SetOptions(
+                shown.operator(),
+                shown.exactCount(),
+                shown.highlights(),
+                shown.caseInsensitive(),
+                shown.includeDeleted(),
+                shown.knnExact(),
+                shown.number(),
+                shown.hex());
+    }
+
+    /** Whether the mode parses a query, with the parser's options and operator. */
+    private static boolean parses(SearchMode mode) {
+        return mode == SearchMode.CLASSIC || mode == SearchMode.STANDARD || mode == SearchMode.KNN;
+    }
+
+    /** Whether the mode has a field to search. */
+    private static boolean hasFields(SearchView shown) {
+        return switch (shown.mode()) {
+            case DOC_VALUES -> !shown.docValuesFields().isEmpty();
+            case KNN -> !shown.vectorFields().isEmpty();
+            case REGEX -> true;
+            default -> !shown.fields().isEmpty();
+        };
     }
 
     /** The character keys of every mode but the regex one; empty for a key they don't take. */
     // Long cases that each end in a return read better as statements than with yield
     @SuppressWarnings("RefactorSwitch")
-    private Optional<Optional<Request>> charKey(int c) {
-        Optional<Request> none = Optional.empty();
-        boolean knn = mode == Mode.KNN;
+    private Optional<Optional<Input>> charKey(SearchView shown, int c) {
+        Optional<Input> consumed = Optional.of(new Input.Consumed());
+        SearchMode mode = shown.mode();
+        boolean knn = mode == SearchMode.KNN;
+        Op.SetOptions o = options(shown);
         switch (c) {
             case '/' -> {
-                edit(hasFields(), EditLine.QUERY);
-                return Optional.of(none);
+                edit(hasFields(shown), EditLine.QUERY);
+                return Optional.of(consumed);
             }
             case 'w' -> {
-                edit(knn && hasFields(), EditLine.FILTER);
-                return Optional.of(none);
+                edit(knn && hasFields(shown), EditLine.FILTER);
+                return Optional.of(consumed);
             }
             case 'k' -> {
-                return editK();
+                return editK(shown);
             }
             case 'e' -> {
-                return toggleKnnExact();
+                return knn
+                        ? Optional.of(Optional.of(new Op.SetOptions(
+                                o.operator(),
+                                o.exactCount(),
+                                o.highlights(),
+                                o.caseInsensitive(),
+                                o.includeDeleted(),
+                                !o.knnExact(),
+                                o.number(),
+                                o.hex())))
+                        : Optional.empty();
             }
             case 'K' -> {
-                return knn ? Optional.of(startRecall()) : Optional.empty();
+                return knn ? Optional.of(Optional.of(new Op.CheckRecall())) : Optional.empty();
             }
             case 'm' -> {
-                List<Mode> modes = modes();
-                return Optional.of(switchMode(modes.get((modes.indexOf(mode) + 1) % modes.size())));
+                List<SearchMode> modes = shown.modes();
+                return Optional.of(Optional.of(new Op.SetMode(modes.get((modes.indexOf(mode) + 1) % modes.size()))));
             }
             case 'p' -> {
-                openParserForm();
-                return Optional.of(none);
+                openParserForm(shown);
+                return Optional.of(consumed);
             }
             case 's' -> {
-                form = new ScoringForm(scoring);
-                return Optional.of(none);
+                SearchSettings settings = shown.settings();
+                form = new ScoringForm(
+                        ScoringSettings.of(settings.scoring(), ScoringSettings.fields(settings.sortable())));
+                return Optional.of(consumed);
             }
             case 'S' -> {
-                scoring = scoring.withFirstLevelReversed();
-                return Optional.of(resubmit());
+                return Optional.of(Optional.of(new Op.ReverseSort()));
             }
             case 'l' -> {
-                form = new FieldsForm(hitFields);
-                return Optional.of(none);
+                form = new FieldsForm(hitFields(shown.settings()));
+                return Optional.of(consumed);
             }
             case 'f', 'F' -> {
-                return Optional.of(cycleField(c == 'f'));
+                return Optional.of(
+                        nextField(shown, c == 'f').<Input>map(Op.SetField::new).or(() -> consumed));
             }
             case 'n' -> {
-                return nextNumberFormat();
+                return mode == SearchMode.DOC_VALUES && shown.numberField()
+                        ? Optional.of(Optional.of(new Op.SetOptions(
+                                o.operator(),
+                                o.exactCount(),
+                                o.highlights(),
+                                o.caseInsensitive(),
+                                o.includeDeleted(),
+                                o.knnExact(),
+                                nextNumber(o.number()),
+                                o.hex())))
+                        : Optional.empty();
             }
             case 'h' -> {
-                return toggleHex();
+                return mode == SearchMode.DOC_VALUES && !shown.numberField()
+                        ? Optional.of(Optional.of(new Op.SetOptions(
+                                o.operator(),
+                                o.exactCount(),
+                                o.highlights(),
+                                o.caseInsensitive(),
+                                o.includeDeleted(),
+                                o.knnExact(),
+                                o.number(),
+                                !o.hex())))
+                        : Optional.empty();
             }
             case 'a' -> {
-                return toggleOperator();
+                return parses(mode)
+                        ? Optional.of(Optional.of(new Op.SetOptions(
+                                o.operator() == QueryOperator.OR ? QueryOperator.AND : QueryOperator.OR,
+                                o.exactCount(),
+                                o.highlights(),
+                                o.caseInsensitive(),
+                                o.includeDeleted(),
+                                o.knnExact(),
+                                o.number(),
+                                o.hex())))
+                        : Optional.of(consumed);
             }
             case 't' -> {
-                exact = !exact;
-                return Optional.of(resubmit());
+                return Optional.of(Optional.of(new Op.SetOptions(
+                        o.operator(),
+                        !o.exactCount(),
+                        o.highlights(),
+                        o.caseInsensitive(),
+                        o.includeDeleted(),
+                        o.knnExact(),
+                        o.number(),
+                        o.hex())));
             }
             case 'x' -> {
-                return Optional.of(explainSelected());
+                return Optional.of(Optional.of(new Op.Explain()));
             }
             case 'H' -> {
-                return cycleHighlights();
+                if (mode == SearchMode.DOC_VALUES || knn) {
+                    return Optional.empty();
+                }
+                SearchHighlights next = switch (o.highlights()) {
+                    case QUERY_FIELDS -> SearchHighlights.ANY_FIELD;
+                    case ANY_FIELD -> SearchHighlights.OFF;
+                    case OFF -> SearchHighlights.QUERY_FIELDS;
+                };
+                return Optional.of(Optional.of(new Op.SetOptions(
+                        o.operator(),
+                        o.exactCount(),
+                        next,
+                        o.caseInsensitive(),
+                        o.includeDeleted(),
+                        o.knnExact(),
+                        o.number(),
+                        o.hex())));
             }
             case 'v' -> {
-                return Optional.of(viewSelected());
+                return Optional.of(Optional.of(new Op.View()));
             }
             case 'b', 'B' -> {
-                return Optional.of(filter(c == 'B'));
+                return Optional.of(Optional.of(new Op.Filter(c == 'B')));
             }
             default -> {
                 return Optional.empty();
             }
         }
+    }
+
+    /** The field after the mode's, or the one before, round; empty if the mode has none to step. */
+    private static Optional<String> nextField(SearchView shown, boolean forward) {
+        List<String> names;
+        Optional<String> current;
+        switch (shown.mode()) {
+            case DOC_VALUES -> {
+                names = shown.docValuesFields().stream().map(IndexField::name).toList();
+                current = shown.docValuesField();
+            }
+            case KNN -> {
+                names = shown.vectorFields().stream().map(IndexField::name).toList();
+                current = shown.vectorField();
+            }
+            case LIKE, LIKE_TEXT, REGEX -> {
+                return Optional.empty();
+            }
+            default -> {
+                names = shown.fields();
+                current = shown.field();
+            }
+        }
+        if (names.isEmpty()) {
+            return Optional.empty();
+        }
+        int at = Math.max(current.map(names::indexOf).orElse(0), 0);
+        int size = names.size();
+        return Optional.of(names.get(forward ? (at + 1) % size : (at + size - 1) % size));
+    }
+
+    /** The fields per hit as the popup edits them. */
+    private static HitFields hitFields(SearchSettings settings) {
+        return new HitFields(
+                settings.hitFields(),
+                settings.hitFields().stream()
+                        .map(settings.shownHitFields()::contains)
+                        .toList());
     }
 
     /** Starts editing {@code line}, if {@code allowed}. */
@@ -1878,108 +714,31 @@ public final class Search {
         }
     }
 
-    private Optional<Optional<Request>> editK() {
-        if (mode == Mode.KNN && hasFields()) {
+    private Optional<Optional<Input>> editK(SearchView shown) {
+        if (shown.mode() == SearchMode.KNN && hasFields(shown)) {
             editing = true;
             editLine = EditLine.K;
-            kInput = new LineInput(Integer.toString(k));
-            return Optional.of(Optional.empty());
-        }
-        return Optional.empty();
-    }
-
-    private Optional<Optional<Request>> toggleKnnExact() {
-        if (mode == Mode.KNN) {
-            knnExact = !knnExact;
-            return Optional.of(resubmit());
+            kInput = new LineInput(Integer.toString(shown.k()));
+            return Optional.of(Optional.of(new Input.Consumed()));
         }
         return Optional.empty();
     }
 
     /** The More Like This options for its modes, the parser's for those that parse a query. */
-    private void openParserForm() {
+    private void openParserForm(SearchView shown) {
         // The KNN filter is a classic query, with the classic mode's parser options and operator.
-        if (mode == Mode.LIKE || mode == Mode.LIKE_TEXT) {
-            form = new LikeForm(like);
-        } else if (parses()) {
-            form = new OptionsForm(parser, mode != Mode.STANDARD);
+        SearchMode mode = shown.mode();
+        SearchSettings settings = shown.settings();
+        if (mode == SearchMode.LIKE || mode == SearchMode.LIKE_TEXT) {
+            form = new LikeForm(LikeSettings.of(settings.like(), settings.likeFields()));
+        } else if (parses(mode)) {
+            form = new OptionsForm(
+                    ParserSettings.of(settings.parser(), settings.dateFields()), mode != SearchMode.STANDARD);
         }
-    }
-
-    /** Whether the mode parses a query, with the parser's options and operator. */
-    private boolean parses() {
-        return mode == Mode.CLASSIC || mode == Mode.STANDARD || mode == Mode.KNN;
-    }
-
-    /** Steps to the next field, or the one before: of the doc values, the vectors or the query. */
-    private Optional<Request> cycleField(boolean forward) {
-        boolean knn = mode == Mode.KNN;
-        if (mode == Mode.DOC_VALUES && !docValuesFields.isEmpty()) {
-            docValuesField = step(docValuesField, docValuesFields.size(), forward);
-            return resubmit();
-        }
-        if (knn && !vectorFields.isEmpty()) {
-            vectorField = step(vectorField, vectorFields.size(), forward);
-            Optional<Request> next = resubmit();
-            if (next.isEmpty() && recall != null) {
-                // A recall check belongs to its field: the next field doesn't show it.
-                List<Long> cancel = jobs();
-                recall = null;
-                return cancel.isEmpty() ? Optional.empty() : Optional.of(new Request.Cancel(cancel));
-            }
-            return next;
-        }
-        boolean likes = mode == Mode.LIKE || mode == Mode.LIKE_TEXT;
-        if (!fields.isEmpty() && !likes && mode != Mode.DOC_VALUES && !knn) {
-            field = step(field, fields.size(), forward);
-            return resubmit();
-        }
-        return Optional.empty();
-    }
-
-    /** The index after {@code index}, or before it, of {@code size}, round. */
-    private static int step(int index, int size, boolean forward) {
-        return forward ? (index + 1) % size : (index + size - 1) % size;
-    }
-
-    private Optional<Optional<Request>> nextNumberFormat() {
-        if (mode == Mode.DOC_VALUES && numberField()) {
-            number = nextNumber(number);
-            return Optional.of(resubmit());
-        }
-        return Optional.empty();
-    }
-
-    private Optional<Optional<Request>> toggleHex() {
-        if (mode == Mode.DOC_VALUES && !numberField()) {
-            hex = !hex;
-            return Optional.of(resubmit());
-        }
-        return Optional.empty();
-    }
-
-    private Optional<Optional<Request>> toggleOperator() {
-        if (parses()) {
-            operator = operator == QueryOperator.OR ? QueryOperator.AND : QueryOperator.OR;
-            return Optional.of(resubmit());
-        }
-        return Optional.of(Optional.empty());
-    }
-
-    private Optional<Optional<Request>> cycleHighlights() {
-        if (mode == Mode.DOC_VALUES || mode == Mode.KNN) {
-            return Optional.empty();
-        }
-        highlights = switch (highlights) {
-            case QUERY_FIELDS -> Highlights.ANY_FIELD;
-            case ANY_FIELD -> Highlights.OFF;
-            case OFF -> Highlights.QUERY_FIELDS;
-        };
-        return Optional.of(resubmit());
     }
 
     /** Passes a key to the open popup, and takes its outcome: a changed setting searches again. */
-    private Optional<Request> formKey(KeyEvent key) {
+    private Optional<Input> formKey(KeyEvent key) {
         Form.Event<?> event = switch (Objects.requireNonNull(form)) {
             case OptionsForm options -> options.handleKey(key);
             case LikeForm likeForm -> likeForm.handleKey(key);
@@ -1988,37 +747,20 @@ public final class Search {
             default -> throw new IllegalStateException(form.toString());
         };
         if (event instanceof Form.Event.None<?>) {
-            return Optional.empty();
+            return Optional.of(new Input.Consumed());
         }
         form = null;
         if (!(event instanceof Form.Event.Apply<?> apply)) {
-            return Optional.empty();
+            return Optional.of(new Input.Consumed());
         }
-        boolean changed = false;
-        switch (apply.draft()) {
-            case ParserSettings settings
-            when !settings.equals(parser) -> {
-                parser = settings;
-                changed = true;
-            }
-            case LikeSettings settings
-            when !settings.equals(like) -> {
-                like = settings;
-                changed = true;
-            }
-            case ScoringSettings settings
-            when !settings.equals(scoring) -> {
-                scoring = settings;
-                changed = true;
-            }
-            case HitFields settings
-            when !settings.equals(hitFields) -> {
-                hitFields = settings;
-                changed = true;
-            }
-            default -> {}
-        }
-        return changed ? resubmit() : Optional.empty();
+        return Optional.of(
+                switch (apply.draft()) {
+                    case ParserSettings parser -> new Op.SetParser(parser.toRecord());
+                    case LikeSettings like -> new Op.SetLike(like.toRecord());
+                    case ScoringSettings scoring -> new Op.SetScoring(scoring.toRecord());
+                    case HitFields fields -> new Op.SetHitFields(fields.shownNames());
+                    default -> new Input.Consumed();
+                });
     }
 
     /**
@@ -2028,41 +770,56 @@ public final class Search {
      * scoring, field, operator, count and explain keys do nothing. Empty for the keys the other modes
      * share: {@code m}, {@code l}, {@code b}/{@code B} and Tab.
      */
-    private Optional<Optional<Request>> regexKey(KeyEvent key) {
-        Optional<Request> none = Optional.empty();
+    private Optional<Optional<Input>> regexKey(SearchView shown, KeyEvent key) {
+        Optional<Input> consumed = Optional.of(new Input.Consumed());
+        Op.SetOptions o = options(shown);
         if (key.code() == KeyCode.ENTER) {
-            return Optional.of(scan == null ? none : scan.selected().map(hit -> new Request.Document(hit.docId())));
+            return Optional.of(Optional.of(new Op.Open()));
         }
         if (key.code() == KeyCode.CHAR) {
             switch (key.codePoint()) {
                 case '/' -> {
-                    editing = true;
-                    return Optional.of(none);
+                    edit(true, EditLine.QUERY);
+                    return Optional.of(consumed);
                 }
                 case 'i' -> {
-                    caseInsensitive = !caseInsensitive;
-                    return Optional.of(resubmit());
+                    return Optional.of(Optional.of(new Op.SetOptions(
+                            o.operator(),
+                            o.exactCount(),
+                            o.highlights(),
+                            !o.caseInsensitive(),
+                            o.includeDeleted(),
+                            o.knnExact(),
+                            o.number(),
+                            o.hex())));
                 }
                 case 'd' -> {
-                    includeDeleted = !includeDeleted;
-                    return Optional.of(resubmit());
+                    return Optional.of(Optional.of(new Op.SetOptions(
+                            o.operator(),
+                            o.exactCount(),
+                            o.highlights(),
+                            o.caseInsensitive(),
+                            !o.includeDeleted(),
+                            o.knnExact(),
+                            o.number(),
+                            o.hex())));
                 }
                 case 'p', 's', 'S', 'f', 'F', 'a', 't', 'x' -> {
-                    return Optional.of(none);
+                    return Optional.of(consumed);
                 }
                 case 'v' -> {
-                    if (scan == null) {
-                        return Optional.of(none);
-                    }
-                    return Optional.of(scan.selected()
-                            .map(hit -> new Request.View(
-                                    hit.docId(), hit.field(), hit.valueIndex(), hit.spans(), hit.matchCount())));
+                    return Optional.of(Optional.of(new Op.View()));
                 }
                 default -> {}
             }
         }
-        if (focus == Focus.HITS && key.code() != KeyCode.TAB && scan != null && scan.moveSelection(key)) {
-            return Optional.of(none);
+        Optional<SearchScan> scan = shown.scan();
+        if (focus == Focus.HITS && key.code() != KeyCode.TAB && scan.isPresent()) {
+            OptionalInt row =
+                    Selection.moved(scan.get().selected().orElse(0), scan.get().size(), key);
+            if (row.isPresent()) {
+                return Optional.of(Optional.of(new Op.SelectRow(SearchList.SCAN, row.getAsInt())));
+            }
         }
         return Optional.empty();
     }
@@ -2120,8 +877,9 @@ public final class Search {
 
     /** The keys of the mode (ADR 0120): those the index has the features for (ADR 0044). */
     public Keys keys() {
-        boolean like = mode == Mode.LIKE || mode == Mode.LIKE_TEXT;
-        boolean knn = mode == Mode.KNN;
+        SearchMode mode = view == null ? SearchMode.CLASSIC : view.mode();
+        boolean like = mode == SearchMode.LIKE || mode == SearchMode.LIKE_TEXT;
+        boolean knn = mode == SearchMode.KNN;
         Keys.Builder keys = Keys.builder()
                 .key(
                         FIND,
@@ -2135,8 +893,8 @@ public final class Search {
                             case TERM -> "term";
                             default -> "query";
                         })
-                .keyIf(modes().size() > 1, FIND, "m", "mode");
-        if (mode == Mode.REGEX) {
+                .keyIf(view != null && view.modes().size() > 1, FIND, "m", "mode");
+        if (mode == SearchMode.REGEX) {
             return keys.more(FIND, "i", "case")
                     .more(FIND, "d", "deleted")
                     .keyIf(supports(Feature.DOCUMENTS), SHOW, "⏎", "open doc")
@@ -2144,18 +902,20 @@ public final class Search {
                     .more(SHOW, "l", "stored fields")
                     .build();
         }
-        boolean highlights = supports(Feature.HIGHLIGHT) && mode != Mode.DOC_VALUES && !knn;
+        boolean highlights = supports(Feature.HIGHLIGHT) && mode != SearchMode.DOC_VALUES && !knn;
         // Enter on a sampled target of a recall check searches its nearest (ADR 0086).
-        boolean sampled = knn && recall != null && recall.params().sample().isPresent();
+        boolean sampled = knn
+                && view != null
+                && view.recall().filter(KnnRecallPanel::sampled).isPresent();
         return keys.moreIf(knn, FIND, "w", "filter")
                 .moreIf(knn, FIND, "k", "k")
                 .moreIf(knn, FIND, "e", "exact")
                 .moreIf(!like, FIND, "f/F", "field")
-                .moreIf(mode == Mode.DOC_VALUES, FIND, "n", "number")
-                .moreIf(mode == Mode.DOC_VALUES, FIND, "h", "hex")
-                .moreIf(mode == Mode.CLASSIC || mode == Mode.STANDARD || knn, FIND, "a", "AND/OR")
+                .moreIf(mode == SearchMode.DOC_VALUES, FIND, "n", "number")
+                .moreIf(mode == SearchMode.DOC_VALUES, FIND, "h", "hex")
+                .moreIf(mode == SearchMode.CLASSIC || mode == SearchMode.STANDARD || knn, FIND, "a", "AND/OR")
                 .moreIf(like, FIND, "p", "More Like This settings")
-                .moreIf(parses(), FIND, "p", "parser options")
+                .moreIf(parses(mode), FIND, "p", "parser options")
                 .keyIf(sampled, SHOW, "⏎", "nearest")
                 .keyIf(!sampled && supports(Feature.DOCUMENTS), SHOW, "⏎", "open doc")
                 .keyIf(highlights, SHOW, "v", "view")
@@ -2163,7 +923,7 @@ public final class Search {
                 .keyIf(supports(Feature.EXPLAIN), SHOW, "x", "explain")
                 .more(SHOW, "t", "count")
                 .more(SHOW, "l", "stored fields")
-                .keyIf(scores(), SORT, "s/S", "sort")
+                .keyIf(view != null && view.scores(), SORT, "s/S", "sort")
                 .moreIf(knn, DO, "K", "recall")
                 .keyIf(supports(Feature.FILTER), DO, "b/B", "browse")
                 .build();
@@ -2171,31 +931,36 @@ public final class Search {
 
     /** The jumps of the {@code g} menu (ADR 0120): the selected hit's document. */
     public List<GoMenu.Target> jumps() {
-        Optional<Integer> doc = mode == Mode.REGEX
-                ? Optional.ofNullable(scan).flatMap(StoredScan::selected).map(hit -> hit.docId())
-                : selectedHit().map(Hit::docId);
+        OptionalInt doc = view == null ? OptionalInt.empty() : view.document();
         return supports(Feature.DOCUMENTS) && doc.isPresent()
-                ? List.of(new GoMenu.Target(Jump.DOCUMENT, "document " + doc.get()))
+                ? List.of(new GoMenu.Target(Jump.DOCUMENT, "document " + doc.getAsInt()))
                 : List.of();
     }
 
     /** Where {@code g} and {@code jump} go: {@code g d} shows the selected hit's document, as Enter does. */
-    public Optional<Request> jump(Jump jump) {
+    public Optional<Input> jump(Jump jump) {
         if (jump != Jump.DOCUMENT) {
             return Optional.empty();
         }
         if (!supports(Feature.DOCUMENTS)) {
-            return Optional.of(new Request.Unsupported("Open doc"));
+            return Optional.of(new Input.Unsupported("Open doc"));
         }
-        if (mode == Mode.REGEX) {
-            return scan == null ? Optional.empty() : scan.selected().map(hit -> new Request.Document(hit.docId()));
+        SearchView shown = view;
+        if (shown == null || shown.document().isEmpty()) {
+            return Optional.empty();
         }
-        return selectedHit().map(hit -> new Request.Document(hit.docId()));
+        return Optional.of(new Input.ShowDocument(
+                shown.document().getAsInt(), shown.matches().orElse(null)));
     }
 
     public void render(Frame frame, Rect area) {
-        if (!hasFields()) {
-            String text = switch (mode) {
+        SearchView shown = view;
+        if (shown == null) {
+            frame.renderWidget(panel(" Query ", true), area);
+            return;
+        }
+        if (!hasFields(shown)) {
+            String text = switch (shown.mode()) {
                 case DOC_VALUES -> "No field has doc values, so there is nothing to search. m switches the mode.";
                 case KNN -> "No field has KNN vectors, so there is nothing to search. m switches the mode.";
                 default -> "No field has postings, so there is nothing to search.";
@@ -2205,11 +970,14 @@ public final class Search {
         }
         List<Rect> parts = Layout.vertical()
                 // The KNN mode has a second line, for the filter.
-                .constraints(Constraint.length(mode == Mode.KNN ? 4 : 3), Constraint.fill(3), Constraint.fill(2))
+                .constraints(
+                        Constraint.length(shown.mode() == SearchMode.KNN ? 4 : 3),
+                        Constraint.fill(3),
+                        Constraint.fill(2))
                 .split(area);
-        renderQuery(frame, parts.get(0));
-        renderHits(frame, parts.get(1));
-        renderDetails(frame, parts.get(2));
+        renderQuery(frame, parts.get(0), shown);
+        renderHits(frame, parts.get(1), shown);
+        renderDetails(frame, parts.get(2), shown);
         switch (form) {
             case OptionsForm options -> options.render(frame, area);
             case LikeForm likeForm -> likeForm.render(frame, area);
@@ -2219,13 +987,13 @@ public final class Search {
         }
     }
 
-    private void renderQuery(Frame frame, Rect area) {
-        String fieldName = field < fields.size() ? TextFormat.escapeControl(fields.get(field)) : "";
-        String title = queryTitle(fieldName);
+    private void renderQuery(Frame frame, Rect area, SearchView shown) {
+        String fieldName = shown.field().map(TextFormat::escapeControl).orElse("");
+        String title = queryTitle(shown, fieldName);
         Block block = panel(title, editing);
         Rect inner = block.inner(area);
         frame.renderWidget(block, area);
-        if (mode == Mode.KNN && inner.height() > 1) {
+        if (shown.mode() == SearchMode.KNN && inner.height() > 1) {
             renderKnnSecondLine(frame, new Rect(inner.x(), inner.y() + 1, inner.width(), 1), fieldName);
             inner = new Rect(inner.x(), inner.y(), inner.width(), 1);
         }
@@ -2234,7 +1002,7 @@ public final class Search {
             frame.renderWidget(Paragraph.from(Line.from(visible.text())), inner);
             frame.setCursorPosition(inner.x() + visible.cursorColumn(), inner.y());
         } else if (input.text().isEmpty()) {
-            String hint = switch (mode) {
+            String hint = switch (shown.mode()) {
                 case LIKE -> "Press / to type a document id, or g m on the documents screen.";
                 case LIKE_TEXT -> "Press / to type a text to find documents like it.";
                 case REGEX -> "Press / to type a regular expression.";
@@ -2248,37 +1016,50 @@ public final class Search {
         }
     }
 
-    private String queryTitle(String fieldName) {
-        String count = exact ? "exact count" : "count to 1000";
-        return switch (mode) {
+    private static String queryTitle(SearchView shown, String fieldName) {
+        String count = shown.exactCount() ? "exact count" : "count to 1000";
+        QueryOperator operator = shown.operator();
+        SearchSettings settings = shown.settings();
+        String highlights = highlightsTitle(shown.highlights());
+        return switch (shown.mode()) {
             case CLASSIC ->
-                " Classic query · default field " + fieldName + " · " + operator + " · " + count + highlightsTitle()
-                        + " ";
+                " Classic query · default field " + fieldName + " · " + operator + " · " + count + highlights + " ";
             case STANDARD ->
-                " Standard query · default field " + fieldName + " · " + operator + " · " + count + highlightsTitle()
-                        + " ";
+                " Standard query · default field " + fieldName + " · " + operator + " · " + count + highlights + " ";
             case TERM ->
-                " Term · field " + fieldName + (binary ? " · hex" : "") + " · " + count + highlightsTitle() + " ";
-            case LIKE -> " More like this document · " + like.fieldsText() + " · " + count + highlightsTitle() + " ";
-            case LIKE_TEXT -> " More like this text · " + like.fieldsText() + " · " + count + highlightsTitle() + " ";
+                " Term · field " + fieldName + (shown.binary() ? " · hex" : "") + " · " + count + highlights + " ";
+            case LIKE -> " More like this document · " + settings.likeFieldsText() + " · " + count + highlights + " ";
+            case LIKE_TEXT -> " More like this text · " + settings.likeFieldsText() + " · " + count + highlights + " ";
             case REGEX ->
-                " Regex over stored values · fields " + hitFields.text().orElse("all") + " · "
-                        + (caseInsensitive ? "ignore case" : "match case")
-                        + (includeDeleted ? " · deleted docs too" : "") + " ";
-            case DOC_VALUES -> docValuesTitle(count);
+                " Regex over stored values · fields " + settings.hitFieldsText().orElse("all") + " · "
+                        + (shown.caseInsensitive() ? "ignore case" : "match case")
+                        + (shown.includeDeleted() ? " · deleted docs too" : "") + " ";
+            case DOC_VALUES -> docValuesTitle(shown, count);
             case KNN ->
-                " KNN · " + vectorField().map(Search::vectorText).orElse("") + " · "
-                        + (knnExact ? "exact" : "k " + k + " · approximate") + " ";
+                " KNN · " + vectorField(shown).map(Search::vectorText).orElse("") + " · "
+                        + (shown.knnExact() ? "exact" : "k " + shown.k() + " · approximate") + " ";
         };
     }
 
-    private String docValuesTitle(String count) {
-        String name =
-                docValuesField().map(f -> TextFormat.escapeControl(f.name())).orElse("");
-        DocValuesType type = docValuesField().map(IndexField::docValuesType).orElse(DocValuesType.NONE);
-        String encoding = hex ? "hex" : "text";
-        if (numberField()) {
-            encoding = numberLabel(number);
+    private static Optional<IndexField> vectorField(SearchView shown) {
+        return shown.vectorFields().stream()
+                .filter(f -> shown.vectorField().filter(f.name()::equals).isPresent())
+                .findFirst();
+    }
+
+    private static Optional<IndexField> docValuesField(SearchView shown) {
+        return shown.docValuesFields().stream()
+                .filter(f -> shown.docValuesField().filter(f.name()::equals).isPresent())
+                .findFirst();
+    }
+
+    private static String docValuesTitle(SearchView shown, String count) {
+        Optional<IndexField> field = docValuesField(shown);
+        String name = field.map(f -> TextFormat.escapeControl(f.name())).orElse("");
+        DocValuesType type = field.map(IndexField::docValuesType).orElse(DocValuesType.NONE);
+        String encoding = shown.hex() ? "hex" : "text";
+        if (shown.numberField()) {
+            encoding = numberLabel(shown.number());
         }
         return " Doc values · field " + name + " (" + (type == DocValuesType.NONE ? "none" : type.name()) + ") · "
                 + encoding + " · " + count + " ";
@@ -2312,99 +1093,109 @@ public final class Search {
     private static String vectorText(IndexField field) {
         return TextFormat.escapeControl(field.name()) + " (" + field.vectorDimension() + "d"
                 + field.vectorEncoding()
-                        .map(e -> " " + Overview.vectorEncoding(e))
+                        .map(e -> " " + IndexFormat.vectorEncoding(e))
                         .orElse("")
                 + field.vectorSimilarity()
-                        .map(s -> ", " + Overview.vectorSimilarity(s))
+                        .map(s -> ", " + IndexFormat.vectorSimilarity(s))
                         .orElse("") + ")";
     }
 
-    private void renderHits(Frame frame, Rect area) {
+    private void renderHits(Frame frame, Rect area, SearchView shown) {
         boolean focused = focus == Focus.HITS && !editing;
-        if (mode == Mode.KNN && recall != null) {
-            recall.render(frame, area, focused);
+        Optional<SearchRecall> recall = shown.recall();
+        if (shown.mode() == SearchMode.KNN && recall.isPresent()) {
+            KnnRecallPanel.render(frame, area, focused, recall.get(), scrolls);
             return;
         }
-        if (mode == Mode.REGEX) {
-            if (scan != null) {
-                scan.render(frame, area, focused, maxDoc);
+        if (shown.mode() == SearchMode.REGEX) {
+            Optional<SearchScan> scan = shown.scan();
+            if (scan.isPresent()) {
+                StoredScanPanel.render(frame, area, focused, shown.maxDoc(), scan.get(), scrolls);
             } else {
                 frame.renderWidget(panel(" Hits ", focused), area);
             }
             return;
         }
-        String searching = searchingText();
-        if (lineError != null) {
-            String what = mode == Mode.KNN ? " Cannot read the target " : " Cannot read the values ";
+        String searching = searchingText(shown);
+        Optional<String> lineError = shown.lineError();
+        if (lineError.isPresent()) {
+            String what = shown.mode() == SearchMode.KNN ? " Cannot read the target " : " Cannot read the values ";
             message(
                     frame,
                     area,
                     what,
                     focused,
-                    Line.styled(lineError, Palette.current().error()));
+                    Line.styled(lineError.get(), Palette.current().error()));
             return;
         }
-        if (submitted == null) {
+        Optional<SearchSubmitted> submitted = shown.submitted();
+        if (submitted.isEmpty()) {
             frame.renderWidget(panel(" Hits ", focused), area);
             return;
         }
-        if (submitted.error != null) {
+        Optional<String> error = submitted.get().error();
+        if (error.isPresent()) {
             message(
                     frame,
                     area,
                     " Search failed ",
                     focused,
-                    Line.styled(submitted.error, Palette.current().error()));
+                    Line.styled(error.get(), Palette.current().error()));
             return;
         }
-        if (submitted.hits == null) {
+        Optional<SearchHitList> hits = submitted.get().hits();
+        if (hits.isEmpty()) {
             frame.renderWidget(panel(" " + (searching == null ? "" : searching) + " ", focused), area);
             return;
         }
-        renderHitList(frame, area, submitted.hits, hitsTitle(submitted.hits, searching), focused);
+        renderHitList(frame, area, shown, hits.get(), hitsTitle(shown, hits.get(), searching), focused);
     }
 
     /** How far the running search is, if one runs. */
-    private @Nullable String searchingText() {
-        if (running == null) {
+    private static @Nullable String searchingText(SearchView shown) {
+        Optional<SearchRunning> running = shown.running();
+        if (running.isEmpty()) {
             return null;
         }
-        long percent = maxDoc > 0 ? running.docsSearched() * 100 / maxDoc : 0;
+        int maxDoc = shown.maxDoc();
+        long percent = maxDoc > 0 ? running.get().docsSearched() * 100 / maxDoc : 0;
         return "searching… " + percent + "%";
     }
 
     /** The title of the hit list; the sort's arrows in the theme's sort marker style (ADR 0130). */
-    private Line hitsTitle(HitList list, @Nullable String searching) {
+    private static Line hitsTitle(SearchView shown, SearchHitList list, @Nullable String searching) {
         List<Span> spans = new ArrayList<>();
-        spans.add(Span.raw(" " + list.total() + " in " + list.tookMillis + " ms "));
-        Optional<String> sort = scoring.sortText();
+        spans.add(Span.raw(" " + list.total() + " in " + list.tookMillis() + " ms "));
+        Optional<String> sort = shown.settings().sortText();
         if (sort.isPresent()) {
             spans.add(Span.raw("· sorted by "));
             spans.addAll(Panels.sortMarked(sort.get()));
             spans.add(Span.raw(" "));
         }
         String state = "";
+        Optional<SearchHighlighting> highlighting = shown.highlighting();
         if (searching != null) {
             state += "· " + searching + " ";
-        } else if (highlighting != null && highlighting.error == null) {
+        } else if (highlighting.isPresent() && highlighting.get().error().isEmpty()) {
             state += "· finding the matches… ";
-        } else if (list.error != null) {
+        } else if (list.error().isPresent()) {
             state += "· cannot read more ";
-        } else if (!list.more && list.hits.size() >= StartSearchParams.MAX_WINDOW) {
+        } else if (list.capped()) {
             state += "· first " + StartSearchParams.MAX_WINDOW + " only ";
         }
         spans.add(Span.raw(state));
         return Line.from(spans);
     }
 
-    private void renderHitList(Frame frame, Rect area, HitList list, Line title, boolean focused) {
-        if (list.hits.isEmpty()) {
+    private void renderHitList(
+            Frame frame, Rect area, SearchView shown, SearchHitList list, Line title, boolean focused) {
+        if (list.hits().isEmpty()) {
             message(frame, area, title, focused, Line.from("No document matches."));
             return;
         }
-        int rankWidth = Math.max(Integer.toString(list.hits.size()).length(), 1);
-        int docWidth = Selection.numberWidth(list.hits.stream().mapToLong(Hit::docId));
-        List<String> sortTexts = list.hits.stream().map(Search::sortText).toList();
+        int rankWidth = Math.max(Integer.toString(list.size()).length(), 1);
+        int docWidth = Selection.numberWidth(list.hits().stream().mapToLong(Hit::docId));
+        List<String> sortTexts = list.hits().stream().map(Search::sortText).toList();
         int sortWidth = Math.min(
                 sortTexts.stream()
                         .mapToInt(text -> text.codePointCount(0, text.length()))
@@ -2412,17 +1203,12 @@ public final class Search {
                         .orElse(0),
                 MAX_SORT_WIDTH);
         boolean sorted = sortWidth > 0;
-        OptionalInt source = Objects.requireNonNull(submitted)
-                .params
-                .query()
-                .moreLikeThis()
-                .map(MoreLikeThisQuery::docId)
-                .orElse(OptionalInt.empty());
+        OptionalInt source = shown.submitted().orElseThrow().likeSource();
         List<Row> rows = new ArrayList<>();
-        for (int i = 0; i < list.hits.size(); i++) {
-            Hit hit = list.hits.get(i);
+        for (int i = 0; i < list.hits().size(); i++) {
+            Hit hit = list.hits().get(i);
             List<Cell> cells = new ArrayList<>();
-            cells.add(right(Integer.toString(i + 1), rankWidth));
+            cells.add(right(Integer.toString(list.offset() + i + 1), rankWidth));
             cells.add(right(Integer.toString(hit.docId()), docWidth));
             cells.add(right(TextFormat.score(hit.score(), 9), 9));
             if (sorted) {
@@ -2432,7 +1218,9 @@ public final class Search {
             cells.add(Cell.from(Line.from(fieldSpans(hit, isSource))));
             rows.add(Row.from(cells.toArray(Cell[]::new)));
         }
-        tailRow(list.more, list.error).ifPresent(rows::add);
+        if (list.offset() + list.hits().size() == list.size()) {
+            tailRow(list.more(), list.error().orElse(null)).ifPresent(rows::add);
+        }
         List<Cell> header = new ArrayList<>(List.of(Cell.from("#"), Cell.from("Doc"), Cell.from("    Score")));
         List<Constraint> widths = new ArrayList<>(
                 List.of(Constraint.length(rankWidth), Constraint.length(docWidth), Constraint.length(9)));
@@ -2442,7 +1230,6 @@ public final class Search {
         }
         header.add(Cell.from("Fields"));
         widths.add(Constraint.fill());
-        table.select(Math.clamp(selected, 0, list.hits.size() - 1));
         Table widget = Table.builder()
                 .rows(rows)
                 .header(Row.from(header.toArray(Cell[]::new))
@@ -2454,11 +1241,25 @@ public final class Search {
                 .highlightSpacing(Table.HighlightSpacing.NEVER)
                 .block(panel(title, focused))
                 .build();
-        frame.renderStatefulWidget(widget, area, table);
+        int selected = Math.clamp(
+                list.selected().orElse(0) - list.offset(), 0, list.hits().size() - 1);
+        scrolls.render(frame, area, widget, "hits:" + list.list(), list.offset(), selected);
+    }
+
+    /** The selected hit of {@code shown}, which its window carries. */
+    private static Optional<Hit> selectedHit(SearchView shown) {
+        Optional<SearchHitList> list = shown.submitted().flatMap(SearchSubmitted::hits);
+        if (list.isEmpty() || list.get().selected().isEmpty()) {
+            return Optional.empty();
+        }
+        int at = list.get().selected().getAsInt() - list.get().offset();
+        return at >= 0 && at < list.get().hits().size()
+                ? Optional.of(list.get().hits().get(at))
+                : Optional.empty();
     }
 
     /** A hit's fields: the first passage of each highlighted field, or else its stored fields. */
-    private List<Span> fieldSpans(Hit hit, boolean isSource) {
+    private static List<Span> fieldSpans(Hit hit, boolean isSource) {
         List<Span> fieldSpans = new ArrayList<>();
         if (isSource) {
             fieldSpans.add(Span.raw(SOURCE_MARK + " "));
@@ -2487,31 +1288,32 @@ public final class Search {
         frame.renderWidget(Panels.wrapped(List.of(line), panel(title, focused), area), area);
     }
 
-    private void renderDetails(Frame frame, Rect area) {
+    private void renderDetails(Frame frame, Rect area, SearchView shown) {
         boolean focused = focus == Focus.DETAILS && !editing;
         String title;
         List<Line> lines;
-        Optional<Explain> shown = shownExplanation();
-        if (shown.isPresent()) {
-            Explain explained = shown.get();
-            title = " Explanation of doc " + explained.params.docId() + " ";
+        Optional<SearchExplain> explained = shown.explain();
+        if (explained.isPresent()) {
+            title = " Explanation of doc " + explained.get().docId() + " ";
             lines = new ArrayList<>();
-            if (explained.error != null) {
-                lines.add(Line.styled(explained.error, Palette.current().error()));
-            } else if (explained.explanation != null) {
-                explanationLines(explained.explanation, 0, lines);
+            Optional<String> error = explained.get().error();
+            Optional<Explanation> explanation = explained.get().explanation();
+            if (error.isPresent()) {
+                lines.add(Line.styled(error.get(), Palette.current().error()));
+            } else if (explanation.isPresent()) {
+                explanationLines(explanation.get(), 0, lines);
             } else {
                 lines.add(Line.styled("Explaining…", Form.muted()));
             }
-        } else if (mode == Mode.REGEX) {
+        } else if (shown.mode() == SearchMode.REGEX) {
             title = " Scan ";
-            lines = scanLines();
-        } else if (mode == Mode.KNN && recall != null) {
+            lines = scanLines(shown);
+        } else if (shown.mode() == SearchMode.KNN && shown.recall().isPresent()) {
             title = " Recall ";
-            lines = recall.detailLines();
+            lines = KnnRecallPanel.detailLines(shown.recall().get());
         } else {
             title = " Query ";
-            lines = queryLines();
+            lines = queryLines(shown);
         }
         // TamboUI scrolls no further than to show the last line at the bottom, so the scroll stops
         // there too (ADR 0034 §10, the commits screen).
@@ -2529,9 +1331,9 @@ public final class Search {
     }
 
     /** The regex scan, or how it works. */
-    private List<Line> scanLines() {
-        if (scan != null) {
-            return scan.detailLines();
+    private static List<Line> scanLines(SearchView shown) {
+        if (shown.scan().isPresent()) {
+            return StoredScanPanel.detailLines(shown.scan().get());
         }
         return dimmed(List.of(
                 "A Java regular expression, found anywhere in each stored text value and in each",
@@ -2547,8 +1349,9 @@ public final class Search {
     }
 
     /** The parsed and rewritten query, or how to write one. */
-    private List<Line> queryLines() {
-        Optional<HitList> found = hitList();
+    private List<Line> queryLines(SearchView shown) {
+        Optional<SearchHitList> found = shown.submitted().flatMap(SearchSubmitted::hits);
+        SearchMode mode = shown.mode();
         if (found.isEmpty()) {
             List<Line> lines = dimmed(
                     switch (mode) {
@@ -2596,46 +1399,45 @@ public final class Search {
                                     "analyzer of the analysis screen (6), and the best terms of all fields make",
                                     "the query. p chooses the fields and the limits.");
                     });
-            lines.addAll(parserLines());
+            lines.addAll(parserLines(shown));
             lines.add(Line.empty());
-            lines.add(settingsLine());
+            lines.add(settingsLine(shown));
             return lines;
         }
-        HitList list = found.get();
-        List<Line> lines = highlightLines();
-        lines.add(Line.from("Parsed     " + TextFormat.escapeControl(list.query)));
-        lines.add(Line.from("Rewritten  " + TextFormat.escapeControl(list.rewrittenQuery)));
-        lines.addAll(parserLines());
+        SearchHitList list = found.get();
+        List<Line> lines = highlightLines(shown);
+        lines.add(Line.from("Parsed     " + TextFormat.escapeControl(list.query())));
+        lines.add(Line.from("Rewritten  " + TextFormat.escapeControl(list.rewrittenQuery())));
+        lines.addAll(parserLines(shown));
         lines.add(Line.empty());
-        Optional<MoreLikeThisQuery> source =
-                Objects.requireNonNull(submitted).params.query().moreLikeThis();
-        if (source.isPresent()) {
-            if (list.moreLikeThisTerms != null && !list.moreLikeThisTerms.isEmpty()) {
-                lines.addAll(likeTermLines(list.moreLikeThisTerms));
+        if (shown.submitted().orElseThrow().moreLikeThis()) {
+            List<LikeTerm> likeTerms = list.likeTerms().orElse(List.of());
+            if (!likeTerms.isEmpty()) {
+                lines.addAll(likeTermLines(likeTerms));
                 lines.add(Line.empty());
             }
-            OptionalInt docId = source.get().docId();
-            if (list.rewrittenQuery.startsWith("MatchNoDocsQuery")) {
+            OptionalInt docId = shown.submitted().orElseThrow().likeSource();
+            if (list.rewrittenQuery().startsWith("MatchNoDocsQuery")) {
                 lines.add(Line.styled(
                         docId.isPresent()
                                 ? "No term of the document passed the limits (p), or its fields have neither a term "
                                         + "vector nor stored text."
                                 : "No term of the text passed the limits (p), or none is in the chosen fields.",
                         Form.muted()));
-            } else if (docId.isPresent() && list.hits.stream().anyMatch(hit -> hit.docId() == docId.getAsInt())) {
+            } else if (docId.isPresent() && list.hits().stream().anyMatch(hit -> hit.docId() == docId.getAsInt())) {
                 lines.add(Line.styled(
                         SOURCE_MARK + " marks document " + docId.getAsInt() + ", the source.", Form.muted()));
             }
         }
-        if (!list.hits.isEmpty() && supports(Feature.EXPLAIN)) {
+        if (!list.hits().isEmpty() && supports(Feature.EXPLAIN)) {
             lines.add(Line.styled("x explains the selected hit.", Form.muted()));
         }
-        lines.add(settingsLine());
+        lines.add(settingsLine(shown));
         return lines;
     }
 
     /** How the hits are highlighted (ADR 0042), for the query line's title: nothing for the default. */
-    private String highlightsTitle() {
+    private static String highlightsTitle(SearchHighlights highlights) {
         return switch (highlights) {
             case QUERY_FIELDS -> "";
             case ANY_FIELD -> " · highlight any field's terms";
@@ -2643,19 +1445,28 @@ public final class Search {
         };
     }
 
+    /** How the details name a setting of the highlights. */
+    private static String highlightsText(SearchHighlights highlights) {
+        return switch (highlights) {
+            case QUERY_FIELDS -> "terms of the field";
+            case ANY_FIELD -> "terms of any field";
+            case OFF -> "off";
+        };
+    }
+
     /**
      * What the settings popups set, for the footer's {@code p/s/l settings}; {@code s} only if the
      * index has the features for it (ADR 0044).
      */
-    private Line settingsLine() {
-        String popups = switch (mode) {
+    private static Line settingsLine(SearchView shown) {
+        String popups = switch (shown.mode()) {
             case TERM, DOC_VALUES -> "s similarity and sort · l stored fields per hit";
             case REGEX -> "l fields to scan";
             case LIKE, LIKE_TEXT -> "p more like this · s similarity and sort · l stored fields per hit";
             case CLASSIC, STANDARD -> "p parser options · s similarity and sort · l stored fields per hit";
             case KNN -> "p filter's parser options · s similarity and sort · l stored fields per hit";
         };
-        if (!scores()) {
+        if (!shown.scores()) {
             popups = popups.replace("s similarity and sort · ", "");
         }
         return Line.styled(popups, Form.muted());
@@ -2666,30 +1477,84 @@ public final class Search {
      * the More-Like-This limits, a similarity other than Lucene's default, an analyzer other than the
      * standard one, and the stored fields per hit unless they are all of them.
      */
-    private List<Line> parserLines() {
+    private static List<Line> parserLines(SearchView shown) {
         List<Line> lines = new ArrayList<>();
-        scoring.similarityText().ifPresent(text -> lines.add(Line.from("Similarity " + text)));
-        hitFields.text().ifPresent(text -> lines.add(Line.from("Fields     " + text)));
-        if (mode != Mode.TERM && mode != Mode.DOC_VALUES && !analyzer.isStandard()) {
-            lines.add(Line.from("Analyzer   " + analyzer.text()));
+        SearchMode mode = shown.mode();
+        SearchSettings settings = shown.settings();
+        settings.similarityText().ifPresent(text -> lines.add(Line.from("Similarity " + text)));
+        settings.hitFieldsText().ifPresent(text -> lines.add(Line.from("Fields     " + text)));
+        if (mode != SearchMode.TERM && mode != SearchMode.DOC_VALUES) {
+            settings.analyzer().ifPresent(text -> lines.add(Line.from("Analyzer   " + text)));
         }
         switch (mode) {
             case TERM, REGEX, DOC_VALUES -> {
                 return lines;
             }
             case LIKE, LIKE_TEXT -> {
-                lines.add(Line.from("Like       " + like.limitsText()));
+                lines.add(Line.from("Like       " + settings.likeLimits()));
                 return lines;
             }
             default -> {}
         }
-        List<String> changed = parser.changed(mode != Mode.STANDARD);
-        if (!changed.isEmpty()) {
-            lines.add(Line.from("Options    " + String.join(" · ", changed)));
+        if (!settings.parserChanged().isEmpty()) {
+            lines.add(Line.from("Options    " + String.join(" · ", settings.parserChanged())));
         }
-        if (mode == Mode.STANDARD) {
-            lines.add(Line.from("Points     " + parser.pointsText()));
+        if (mode == SearchMode.STANDARD) {
+            lines.add(Line.from("Points     " + settings.points()));
         }
+        return lines;
+    }
+
+    /**
+     * The passages of the selected hit, per field with the source of its offsets (ADR 0042), and how
+     * the search for every match of {@code v} goes.
+     */
+    private static List<Line> highlightLines(SearchView shown) {
+        List<Line> lines = new ArrayList<>();
+        Optional<Hit> hit = selectedHit(shown);
+        if (hit.isEmpty() || hit.get().highlights().isEmpty()) {
+            return lines;
+        }
+        lines.add(Line.from(
+                Span.styled(
+                        "Highlights of doc " + hit.get().docId(),
+                        Palette.current().heading()),
+                Span.styled(" · " + highlightsText(shown.highlights()), Form.muted())));
+        for (HitHighlight highlight : hit.get().highlights()) {
+            lines.add(Line.from(
+                    Span.styled(
+                            TextFormat.escapeControl(highlight.field()),
+                            Palette.current().accent()),
+                    Span.styled(" · offsets from " + offsetSourceText(highlight.offsetSource()), Form.muted())));
+            for (HighlightPassage passage : highlight.passages()) {
+                List<Span> spans = new ArrayList<>();
+                spans.add(Span.styled("  [" + passage.valueIndex() + "] ", Form.muted()));
+                spans.addAll(passageSpans(hit.get(), highlight, passage));
+                lines.add(Line.from(spans));
+            }
+        }
+        Optional<SearchHighlighting> highlighting = shown.highlighting();
+        if (highlighting.isPresent() && highlighting.get().docId() == hit.get().docId()) {
+            Optional<String> error = highlighting.get().error();
+            if (error.isPresent()) {
+                lines.add(Line.styled(
+                        "Cannot view the matches: " + error.get(),
+                        Palette.current().error()));
+            } else {
+                lines.add(Line.styled(
+                        "Finding every match in "
+                                + TextFormat.escapeControl(highlighting.get().field()) + "["
+                                + highlighting.get().valueIndex() + "]…",
+                        Form.muted()));
+            }
+        } else {
+            HitHighlight first = hit.get().highlights().getFirst();
+            lines.add(Line.styled(
+                    "v views " + TextFormat.escapeControl(first.field()) + "["
+                            + first.passages().getFirst().valueIndex() + "] with every match marked.",
+                    Form.muted()));
+        }
+        lines.add(Line.empty());
         return lines;
     }
 
@@ -2751,13 +1616,6 @@ public final class Search {
         return lines;
     }
 
-    /** Whether hits may follow a page: it was full, the window is not used up, and the count says so. */
-    static boolean moreHits(boolean full, int fetched, long total, TotalHitsRelation relation) {
-        return full
-                && fetched < StartSearchParams.MAX_WINDOW
-                && (relation == TotalHitsRelation.GREATER_THAN_OR_EQUAL_TO || fetched < total);
-    }
-
     /** The values a hit was sorted by, one after the other; {@code –} for a missing value. */
     static String sortText(Hit hit) {
         return hit.sortValues().stream()
@@ -2772,7 +1630,7 @@ public final class Search {
      * A passage of a hit, with its matches marked, and {@code …} where its value goes on (ADR 0042).
      */
     static List<Span> passageSpans(Hit hit, HitHighlight highlight, HighlightPassage passage) {
-        return StoredScan.snippetSpans(
+        return StoredScanPanel.snippetSpans(
                 passage.snippet(), passage.spans(), valueLength(hit, highlight.field(), passage.valueIndex()));
     }
 
@@ -2791,58 +1649,6 @@ public final class Search {
             }
         }
         return -1;
-    }
-
-    /**
-     * The passages of the selected hit, per field with the source of its offsets (ADR 0042), and how
-     * the search for every match of {@code v} goes.
-     */
-    private List<Line> highlightLines() {
-        List<Line> lines = new ArrayList<>();
-        Optional<Hit> hit = selectedHit();
-        if (hit.isEmpty() || hit.get().highlights().isEmpty()) {
-            return lines;
-        }
-        lines.add(Line.from(
-                Span.styled(
-                        "Highlights of doc " + hit.get().docId(),
-                        Palette.current().heading()),
-                Span.styled(" · " + highlights.text, Form.muted())));
-        for (HitHighlight highlight : hit.get().highlights()) {
-            lines.add(Line.from(
-                    Span.styled(
-                            TextFormat.escapeControl(highlight.field()),
-                            Palette.current().accent()),
-                    Span.styled(" · offsets from " + offsetSourceText(highlight.offsetSource()), Form.muted())));
-            for (HighlightPassage passage : highlight.passages()) {
-                List<Span> spans = new ArrayList<>();
-                spans.add(Span.styled("  [" + passage.valueIndex() + "] ", Form.muted()));
-                spans.addAll(passageSpans(hit.get(), highlight, passage));
-                lines.add(Line.from(spans));
-            }
-        }
-        if (highlighting != null && highlighting.params.docId() == hit.get().docId()) {
-            if (highlighting.error != null) {
-                lines.add(Line.styled(
-                        "Cannot view the matches: " + highlighting.error,
-                        Palette.current().error()));
-            } else {
-                lines.add(Line.styled(
-                        "Finding every match in "
-                                + TextFormat.escapeControl(
-                                        highlighting.params.field().orElseThrow()) + "[" + highlighting.valueIndex
-                                + "]…",
-                        Form.muted()));
-            }
-        } else {
-            HitHighlight first = hit.get().highlights().getFirst();
-            lines.add(Line.styled(
-                    "v views " + TextFormat.escapeControl(first.field()) + "["
-                            + first.passages().getFirst().valueIndex() + "] with every match marked.",
-                    Form.muted()));
-        }
-        lines.add(Line.empty());
-        return lines;
     }
 
     public static String offsetSourceText(OffsetSource source) {
@@ -2883,8 +1689,8 @@ public final class Search {
 
     // For the tests.
 
-    Mode mode() {
-        return mode;
+    SearchMode mode() {
+        return Objects.requireNonNull(view).mode();
     }
 
     String inputText() {
@@ -2895,23 +1701,11 @@ public final class Search {
         return form != null;
     }
 
-    boolean hasScan() {
-        return scan != null;
+    Focus focus() {
+        return focus;
     }
 
-    DocValuesNumber number() {
-        return number;
-    }
-
-    void setNumber(DocValuesNumber value) {
-        number = value;
-    }
-
-    boolean hex() {
-        return hex;
-    }
-
-    Optional<String> docValuesFieldName() {
-        return docValuesField().map(IndexField::name);
+    int detailsScroll() {
+        return detailsScroll;
     }
 }

@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.server.runtime;
 
+import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
 import io.github.mfuerstenau.leia.runtime.Analysis;
 import io.github.mfuerstenau.leia.runtime.LuceneRuntime;
 import io.github.mfuerstenau.leia.server.jars.JarChain;
@@ -222,7 +223,7 @@ public final class Runtimes {
      * server's runtime doesn't count.
      */
     public List<KnownState> known() {
-        return RuntimeFolders.KNOWN.stream()
+        return RuntimeCatalog.KNOWN.stream()
                 .map(known -> new KnownState(
                         known,
                         leiasForMajor(known.indexMajors().getFirst())
@@ -240,7 +241,7 @@ public final class Runtimes {
      * @param folder how its folder was found; a runtime can be loaded without one, through the jars
      */
     public record KnownState(
-            RuntimeFolders.Known known, @Nullable String luceneVersion, RuntimeFolders.State folder) {}
+            RuntimeCatalog.Known known, @Nullable String luceneVersion, RuntimeFolders.State folder) {}
 
     /** The servers' runtimes, in the order they were given (ADR 0090). */
     public List<ServerRuntime> servers() {

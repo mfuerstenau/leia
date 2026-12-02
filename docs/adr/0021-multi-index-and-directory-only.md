@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-10-07
+- **Amended by:** ADR 0150 (the offer to open without a reader is the open window's view's `offerNoReader`, which the frontend words)
 
 ## Context
 

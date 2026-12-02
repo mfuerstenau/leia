@@ -10,9 +10,9 @@ import dev.tamboui.tui.TuiRunner;
 import dev.tamboui.tui.event.Event;
 import dev.tamboui.tui.pilot.Pilot;
 import dev.tamboui.tui.pilot.TuiTestRunner;
+import io.github.mfuerstenau.leia.client.app.AppBackend;
 import io.github.mfuerstenau.leia.client.history.History;
 import io.github.mfuerstenau.leia.protocol.Methods;
-import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
 import io.github.mfuerstenau.leia.protocol.jars.GetRuntimesParams;
 import io.github.mfuerstenau.leia.protocol.version.VersionParams;
@@ -51,31 +51,28 @@ class ServerPilotTest {
         Path server = testFile("leia.test.server9");
         Path index = testFile("leia.test.server9.index");
         try (LeiaBackend backend = LeiaBackend.start(testFile("leia.test.runtimes"), List.of(), List.of(server))) {
-            App app = new App(
-                            backend.call(Methods.VERSION, new VersionParams()).get(),
-                            null,
-                            History.inMemory(),
-                            DirectoryImpl.FS)
-                    .withCwd(tmp);
+            App app = new App(backend.call(Methods.VERSION, new VersionParams()).get(), null);
             app.runtimesLoaded(
                     backend.call(Methods.GET_RUNTIMES, new GetRuntimesParams()).get());
-            Session session = new Session(app, backend);
-            try (TuiTestRunner test = TuiTestRunner.runTest(
-                    (event, runner) -> handle(session, event, runner),
-                    session::render,
-                    new Size(WIDTH, HEIGHT),
-                    TuiConfig.builder()
-                            .backend(new TestBackend(WIDTH, HEIGHT))
-                            .tickRate(Duration.ofMillis(100))
-                            .build())) {
+            AppBackend client = AppBackend.start(backend, new AppBackend.Services(History.inMemory(), null, null, tmp));
+            Session session = new Session(app, client);
+            try (client;
+                    TuiTestRunner test = TuiTestRunner.runTest(
+                            (event, runner) -> handle(session, event, runner),
+                            session::render,
+                            new Size(WIDTH, HEIGHT),
+                            TuiConfig.builder()
+                                    .backend(new TestBackend(WIDTH, HEIGHT))
+                                    .tickRate(Duration.ofMillis(100))
+                                    .build())) {
+                session.listen(test.runner());
                 Pilot pilot = test.pilot();
                 assertThat(screen(app))
                         .contains("Server: OpenSearch 0.0.0-leiatest, Lucene 9.10.0 (8–9), in " + server);
 
-                test.runner().dispatch(new Session.Reply(opening -> {
-                    opening.opening(index.toString(), OpenMode.READER);
-                    return Optional.of(new Action.Open(index.toString(), opening.directory(), OpenMode.READER));
-                }));
+                test.runner()
+                        .dispatch(new Session.Reply(
+                                opening -> Optional.of(opening.openPath(index.toString(), OpenMode.READER))));
                 settle(test, app);
                 assertThat(app.hasIndex()).isTrue();
                 assertThat(screen(app))
@@ -104,7 +101,7 @@ class ServerPilotTest {
             Barrier barrier = new Barrier(new CountDownLatch(1));
             test.runner().dispatch(barrier);
             assertThat(barrier.handled().await(20, SECONDS)).isTrue();
-        } while (app.busy() && System.nanoTime() < deadline);
+        } while ((app.busy() || app.overviewWaiting()) && System.nanoTime() < deadline);
         assertThat(app.busy()).as("the open or close is done").isFalse();
     }
 

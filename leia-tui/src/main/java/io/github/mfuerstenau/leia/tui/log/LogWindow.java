@@ -11,280 +11,232 @@ import dev.tamboui.text.Text;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.widgets.block.Block;
 import dev.tamboui.widgets.paragraph.Paragraph;
-import io.github.mfuerstenau.leia.client.log.LogBuffer;
+import io.github.mfuerstenau.leia.protocol.app.log.LogCopy;
+import io.github.mfuerstenau.leia.protocol.app.log.LogLevel;
+import io.github.mfuerstenau.leia.protocol.app.log.LogLine;
+import io.github.mfuerstenau.leia.protocol.app.log.LogView;
 import io.github.mfuerstenau.leia.tui.Osc52;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
 import io.github.mfuerstenau.leia.tui.widgets.Panels;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.logging.Level;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The log window (ADR 0087), opened with {@code L} on any screen: the records of a {@link
- * LogBuffer} at or above a level, newest at the bottom, which it follows as they come. Stepping the
- * level with {@code -} and {@code +} also sets the level logged at, so that a more verbose level
- * shows records from then on.
+ * The log window (ADR 0087), opened with {@code L} on any screen: it draws the {@link LogView} of its
+ * session (ADR 0151), the records from a level on, newest at the bottom, which it follows as they
+ * come. {@code -} and {@code +} choose the level, which leia logs at from then on. It keeps the scroll,
+ * the column and the drawing; the session moves the window of lines it carries to the scroll.
  */
 public final class LogWindow {
 
-    /** The levels {@code +} and {@code -} step through, least verbose first. */
-    static final List<Level> LEVELS =
-            List.of(Level.SEVERE, Level.WARNING, Level.INFO, Level.CONFIG, Level.FINE, Level.FINER, Level.FINEST);
+    /** How many lines the view carries on either side of its anchor: more than a screen shows. */
+    public static final int WINDOW = 200;
 
     /** How far ← and → scroll sideways. */
     private static final int COLUMN_STEP = 20;
 
-    /** What continues a record on the lines below its first. */
-    private static final String INDENT = "    ";
-
     private static final String KEYS = "↑↓←→ scroll   g/G start/end   -/+ level   y copy   Esc close";
-    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm:ss.SSS");
 
-    /** What a key did to the window. */
-    public sealed interface Event {}
+    /** The levels, least verbose first, which {@code -} and {@code +} step through. */
+    private static final List<LogLevel> LEVELS = List.of(LogLevel.values());
 
-    /** Nothing for the caller to do. */
-    public record Nothing() implements Event {}
+    /** What a key asks of the app. */
+    public sealed interface Input {
 
-    /** Esc: close the window. */
-    public record Close() implements Event {}
+        /** The window took the key; nothing for the app to do. */
+        record Consumed() implements Input {}
 
-    /** {@code y}: put the shown records on the clipboard, as {@code leia.log} has them. */
-    public record Copy(String text) implements Event {}
+        /** Close the window, which closes its session. */
+        record Close() implements Input {}
+    }
 
-    /** A line of the window: a record's first line, or one that continues it. */
-    record Row(String text, Style style) {}
+    /** An operation of the session. */
+    public sealed interface Op extends Input {
 
-    private final LogBuffer buffer;
-    private final ZoneId zone;
-    private Level filter;
+        /** Show the records from {@code level} on. */
+        record SetLevel(LogLevel level) implements Op {}
 
-    /** The first row shown. */
+        /** Move the window of lines to the top line {@code top}, or to the end, which it then follows. */
+        record Scroll(int top, boolean follow) implements Op {}
+
+        /** The records shown, for the clipboard. */
+        record Copy() implements Op {}
+    }
+
+    /** The view shown; null before the session's first. */
+    private @Nullable LogView view;
+
+    /** The first line shown, unless the window follows the end. */
     private int scroll;
 
-    /** Whether the window shows the last row as records arrive. */
+    /**
+     * Whether the window shows the last line as records arrive: the window's own, since a frame drawn
+     * before a scroll's answer has come must not take the old view's word for it.
+     */
     private boolean follow = true;
 
-    /** The first column shown, for rows wider than the window. */
+    /** The first column shown, for lines wider than the window. */
     private int column;
 
-    /** How many rows the last frame showed, for paging and following. */
+    /** How many lines the last frame showed, for paging and following. */
     private int rows = 1;
 
     /** What the last copy did, until the next key. */
     private @Nullable String message;
 
-    /** The serial and filter that {@link #shown} and {@link #rowsShown} were built for. */
-    private long cachedSerial = -1;
-
-    private @Nullable Level cachedFilter;
-    private List<LogBuffer.Entry> shown = List.of();
-    private List<Row> rowsShown = List.of();
-
-    /** The serial of the buffer that the last frame showed. */
-    private long renderedSerial = -1;
-
-    /** A window on {@code buffer} that shows the records at or above {@code filter}. */
-    public LogWindow(LogBuffer buffer, Level filter) {
-        this(buffer, filter, ZoneId.systemDefault());
+    /** The session's id; 0 before its first view. */
+    public long session() {
+        return view == null ? 0 : view.session();
     }
 
-    LogWindow(LogBuffer buffer, Level filter, ZoneId zone) {
-        this.buffer = buffer;
-        this.zone = zone;
-        this.filter = nearest(filter);
+    /** The view shown; null before the session's first. */
+    public @Nullable LogView view() {
+        return view;
     }
 
-    /** The first of {@link #LEVELS} that shows {@code level}'s records, or FINEST for one below it. */
-    static Level nearest(Level level) {
-        return LEVELS.stream()
-                .filter(step -> step.intValue() <= level.intValue())
-                .findFirst()
-                .orElse(Level.FINEST);
+    /** Shows {@code next}, unless a newer view of the same session is shown, and says what a copy in it holds. */
+    public void show(LogView next) {
+        LogView before = view;
+        if (before != null && before.session() == next.session() && before.version() >= next.version()) {
+            return;
+        }
+        view = next;
+        next.copy().ifPresent(copy -> message = copied(copy));
     }
 
-    /** The level shown, which the app keeps for the next window. */
-    public Level filter() {
-        return filter;
+    private static String copied(LogCopy copy) {
+        if (copy.records() == 0) {
+            return "Nothing to copy.";
+        }
+        int length = TextFormat.utf8Length(copy.text());
+        String caveat = length > Osc52.LARGE_COPY ? "; terminals may drop copies this large" : "";
+        return "Copied " + TextFormat.count(copy.records(), "record") + ", " + TextFormat.size(length) + " (OSC 52)"
+                + caveat + ".";
     }
 
-    /** Whether records came since the last frame, so that it is drawn again. */
-    public boolean changed() {
-        return buffer.serial() != renderedSerial;
-    }
-
-    public Event handleKey(KeyEvent key) {
+    public Input handleKey(KeyEvent key) {
         message = null;
+        LogView shown = view;
         switch (key.code()) {
             case ESCAPE -> {
-                return new Close();
+                return new Input.Close();
             }
-            case DOWN -> scrollTo(scroll + 1);
-            case UP -> scrollTo(scroll - 1);
-            case PAGE_DOWN -> scrollTo(scroll + rows);
-            case PAGE_UP -> scrollTo(scroll - rows);
-            case HOME -> scrollTo(0);
-            case END -> scrollTo(Integer.MAX_VALUE);
             case RIGHT -> column += COLUMN_STEP;
             case LEFT -> column = Math.max(column - COLUMN_STEP, 0);
+            case DOWN, UP, PAGE_DOWN, PAGE_UP, HOME, END -> {
+                return shown == null ? new Input.Consumed() : scroll(key, shown);
+            }
             case CHAR -> {
+                if (shown == null) {
+                    return new Input.Consumed();
+                }
                 switch (key.codePoint()) {
-                    case 'j' -> scrollTo(scroll + 1);
-                    case 'k' -> scrollTo(scroll - 1);
-                    case 'g' -> scrollTo(0);
-                    case 'G' -> scrollTo(Integer.MAX_VALUE);
-                    case '-' -> step(1);
-                    case '+', '=' -> step(-1);
+                    case 'j', 'k', 'g', 'G' -> {
+                        return scroll(key, shown);
+                    }
+                    case '-' -> {
+                        return level(shown, 1);
+                    }
+                    case '+', '=' -> {
+                        return level(shown, -1);
+                    }
                     case 'y' -> {
-                        return copy();
+                        if (shown.lineCount() == 0) {
+                            message = "Nothing to copy.";
+                            return new Input.Consumed();
+                        }
+                        return new Op.Copy();
                     }
                     default -> {}
                 }
             }
             default -> {}
         }
-        return new Nothing();
+        return new Input.Consumed();
     }
 
-    private void scrollTo(int to) {
-        int last = lastScroll();
+    /** One level more verbose for {@code by} 1, one less for -1, within the levels. */
+    private static Input level(LogView shown, int by) {
+        int at = LEVELS.indexOf(shown.level());
+        LogLevel next = LEVELS.get(Math.clamp((long) at + by, 0, LEVELS.size() - 1));
+        return next == shown.level() ? new Input.Consumed() : new Op.SetLevel(next);
+    }
+
+    /** Scrolls up and down through the session, which moves the window of lines; at the end, it follows it. */
+    private Input scroll(KeyEvent key, LogView shown) {
+        int last = lastScroll(shown);
+        int from = follow ? last : Math.min(scroll, last);
+        int to = switch (key.code()) {
+            case DOWN -> from + 1;
+            case UP -> from - 1;
+            case PAGE_DOWN -> from + rows;
+            case PAGE_UP -> from - rows;
+            case HOME -> 0;
+            case END -> last;
+            case CHAR ->
+                switch (key.codePoint()) {
+                    case 'j' -> from + 1;
+                    case 'k' -> from - 1;
+                    case 'g' -> 0;
+                    case 'G' -> last;
+                    default -> from;
+                };
+            default -> from;
+        };
         scroll = Math.clamp(to, 0, last);
-        follow = scroll >= last;
-    }
-
-    /** The scroll that shows the last row at the bottom. */
-    private int lastScroll() {
-        return Math.max(rows().size() - rows, 0);
-    }
-
-    /** One level more verbose for {@code by} 1, one less for -1, and the log follows. */
-    private void step(int by) {
-        int at = LEVELS.indexOf(filter);
-        filter = LEVELS.get(Math.clamp((long) at + by, 0, LEVELS.size() - 1));
-        buffer.logFrom(filter);
-    }
-
-    private Event copy() {
-        List<LogBuffer.Entry> entries = entries();
-        if (entries.isEmpty()) {
-            message = "Nothing to copy.";
-            return new Nothing();
+        boolean following = scroll >= last;
+        if (scroll == from && following == follow) {
+            return new Input.Consumed();
         }
-        String text = copyText(entries);
-        int length = TextFormat.utf8Length(text);
-        String caveat = length > Osc52.LARGE_COPY ? "; terminals may drop copies this large" : "";
-        message = "Copied " + TextFormat.count(entries.size(), "record") + ", " + TextFormat.size(length) + " (OSC 52)"
-                + caveat + ".";
-        return new Copy(text);
+        follow = following;
+        return new Op.Scroll(scroll, following);
     }
 
-    /** {@code entries} as {@code leia.log}'s default format writes them, with the loggers' full names. */
-    String copyText(List<LogBuffer.Entry> entries) {
-        StringBuilder text = new StringBuilder();
-        for (LogBuffer.Entry entry : entries) {
-            text.append(head(entry, entry.logger())).append(entry.message()).append('\n');
-            String trace = entry.trace();
-            if (trace != null) {
-                text.append(trace);
-                if (!trace.endsWith("\n")) {
-                    text.append('\n');
-                }
-            }
-        }
-        return text.toString();
-    }
-
-    /** The time, the level and the logger, as the default format writes them before the message. */
-    private String head(LogBuffer.Entry entry, String logger) {
-        return TIME.format(entry.instant().atZone(zone)) + " "
-                + String.format("%-7s", entry.level().getLocalizedName()) + " [" + logger + "] ";
-    }
-
-    /** The records at or above the filter, oldest first. */
-    List<LogBuffer.Entry> entries() {
-        refresh();
-        return shown;
-    }
-
-    /** The rows of the records at or above the filter. */
-    List<Row> rows() {
-        refresh();
-        return rowsShown;
-    }
-
-    private void refresh() {
-        long serial = buffer.serial();
-        if (serial == cachedSerial && filter.equals(cachedFilter)) {
-            return;
-        }
-        cachedSerial = serial;
-        cachedFilter = filter;
-        shown = buffer.entries().stream()
-                .filter(entry -> entry.level().intValue() >= filter.intValue())
-                .toList();
-        List<Row> built = new ArrayList<>();
-        for (LogBuffer.Entry entry : shown) {
-            Style style = style(entry.level());
-            String logger = entry.logger().substring(entry.logger().lastIndexOf('.') + 1);
-            List<String> lines = new ArrayList<>(entry.message().lines().toList());
-            String trace = entry.trace();
-            if (trace != null) {
-                lines.addAll(trace.lines().toList());
-            }
-            String head = head(entry, logger);
-            for (int i = 0; i < Math.max(lines.size(), 1); i++) {
-                String line = i < lines.size() ? lines.get(i).replace("\t", INDENT) : "";
-                built.add(new Row(i == 0 ? head + line : INDENT + line, style));
-            }
-        }
-        rowsShown = List.copyOf(built);
+    /** The scroll that shows the last line at the bottom. */
+    private int lastScroll(LogView shown) {
+        return Math.max(shown.lineCount() - rows, 0);
     }
 
     /** SEVERE in red, WARNING in yellow, and FINE and below dim. */
-    static Style style(Level level) {
-        if (level.intValue() >= Level.SEVERE.intValue()) {
-            return Palette.current().error();
-        }
-        if (level.intValue() >= Level.WARNING.intValue()) {
-            return Palette.current().warning();
-        }
-        return level.intValue() < Level.CONFIG.intValue() ? Palette.current().muted() : Style.EMPTY;
+    static Style style(LogLevel level) {
+        return switch (level) {
+            case SEVERE -> Palette.current().error();
+            case WARNING -> Palette.current().warning();
+            case INFO, CONFIG -> Style.EMPTY;
+            case FINE, FINER, FINEST -> Palette.current().muted();
+        };
     }
 
-    /** The window's title, for the rows that the last frame showed. */
-    String title() {
-        List<Row> all = rows();
-        StringBuilder title = new StringBuilder(" Log: " + filter.getName() + " and above");
-        if (all.isEmpty()) {
+    /** The window's title, for the lines that the last frame showed. */
+    static String title(LogView shown, int scroll, int rows) {
+        StringBuilder title = new StringBuilder(" Log: " + shown.level() + " and above");
+        if (shown.lineCount() == 0) {
             title.append(", no records");
         } else {
             title.append(", lines ")
                     .append(scroll + 1)
                     .append('–')
-                    .append(Math.min(scroll + rows, all.size()))
+                    .append(Math.min(scroll + rows, shown.lineCount()))
                     .append(" of ")
-                    .append(all.size());
+                    .append(shown.lineCount());
         }
-        long dropped = buffer.dropped();
-        if (dropped > 0) {
-            title.append(" (").append(TextFormat.count(dropped, "older record")).append(" dropped)");
+        if (shown.dropped() > 0) {
+            title.append(" (")
+                    .append(TextFormat.count(shown.dropped(), "older record"))
+                    .append(" dropped)");
         }
-        Level logged = buffer.logged();
-        if (logged.intValue() != filter.intValue()) {
-            title.append(", logging at ").append(logged.getName());
+        if (shown.logged() != shown.level()) {
+            title.append(", logging at ").append(shown.logged());
         }
         return title.append(' ').toString();
     }
 
     /** Draws the window over most of {@code area}. */
     public void render(Frame frame, Rect area) {
-        renderedSerial = buffer.serial();
         int width = Math.max(area.width() - 4, 0);
         int height = Math.max(area.height() - 2, 0);
         Rect window = Panels.centered(area, width, height);
@@ -306,26 +258,37 @@ public final class LogWindow {
                 .constraints(Constraint.fill(), Constraint.length(footerHeight))
                 .split(inner);
         Rect list = parts.get(0);
-
-        List<Row> all = rows();
         rows = Math.max(list.height(), 1);
-        if (follow) {
-            scroll = lastScroll();
-        }
-        scroll = Math.min(scroll, lastScroll());
-        int widest = all.stream().mapToInt(row -> codePoints(row.text())).max().orElse(0);
-        // TamboUI's Paragraph doesn't scroll sideways, so the rows are cut here.
-        column = Math.clamp(column, 0, Math.max(widest - list.width(), 0));
+
+        LogView shown = view;
         List<Line> lines = new ArrayList<>();
-        if (all.isEmpty()) {
-            lines.add(Line.from(Span.styled(
-                    "No records at " + filter.getName() + " and above yet",
-                    Palette.current().muted())));
+        String title = " Log ";
+        if (shown == null) {
+            lines.add(
+                    Line.from(Span.styled("Reading the log…", Palette.current().muted())));
+        } else {
+            int last = lastScroll(shown);
+            scroll = follow ? last : Math.min(scroll, last);
+            // TamboUI's Paragraph doesn't scroll sideways, so the lines are cut here.
+            column = Math.clamp(column, 0, Math.max(shown.widest() - list.width(), 0));
+            title = title(shown, scroll, rows);
+            if (shown.lineCount() == 0) {
+                lines.add(Line.from(Span.styled(
+                        "No records at " + shown.level() + " and above yet",
+                        Palette.current().muted())));
+            }
+            for (int at = scroll; at < Math.min(scroll + rows, shown.lineCount()); at++) {
+                int index = at - shown.offset();
+                if (index < 0 || index >= shown.lines().size()) {
+                    // Outside the window the view carries, until the scroll's answer comes.
+                    lines.add(Line.from(""));
+                    continue;
+                }
+                LogLine line = shown.lines().get(index);
+                lines.add(Line.styled(fromColumn(line.text(), column), style(line.level())));
+            }
         }
-        for (Row row : all.subList(scroll, Math.min(scroll + rows, all.size()))) {
-            lines.add(Line.styled(fromColumn(row.text(), column), row.style()));
-        }
-        frame.renderWidget(Panels.box().title(title()).build(), window);
+        frame.renderWidget(Panels.box().title(title).build(), window);
         frame.renderWidget(Paragraph.from(Text.from(lines)), list);
         frame.renderWidget(Paragraph.from(Text.from(footer)), parts.get(1));
     }

@@ -1,8 +1,10 @@
 package io.github.mfuerstenau.leia.server.runtime;
 
+import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
+import io.github.mfuerstenau.leia.catalog.RuntimesDir;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
+import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.runtime.LuceneRuntime;
-import io.github.mfuerstenau.leia.server.RpcException;
 import io.github.mfuerstenau.leia.server.jars.JarChain;
 import java.io.IOException;
 import java.io.Reader;
@@ -131,7 +133,7 @@ public final class ServerRuntimes {
                 .orElseThrow(() -> new ServerException(
                         home, "it has no lucene-core jar, neither in " + home.resolve("lib") + " nor in itself"));
         LuceneJarVersion lucene = luceneVersion(home, lib);
-        RuntimeFolders.Known known = RuntimeFolders.KNOWN.stream()
+        RuntimeCatalog.Known known = RuntimeCatalog.KNOWN.stream()
                 .filter(candidate -> candidate.folder().equals("lucene" + lucene.major()))
                 .findFirst()
                 .orElseThrow(() ->
@@ -196,7 +198,7 @@ public final class ServerRuntimes {
      * leia-core for Lucene 10, from the first of {@code dirs} that has them. The folder's Lucene isn't
      * needed, so the folder needn't be complete. If no folder does, the first problem found.
      */
-    private static List<Path> adapterJars(Path home, List<RuntimesDir> dirs, RuntimeFolders.Known known)
+    private static List<Path> adapterJars(Path home, List<RuntimesDir> dirs, RuntimeCatalog.Known known)
             throws ServerException {
         ServerException missing = null;
         ServerException refused = null;
@@ -216,7 +218,7 @@ public final class ServerRuntimes {
         throw refused != null ? refused : missing;
     }
 
-    private static List<Path> adapterJars(Path home, RuntimesDir dir, Path folder, RuntimeFolders.Known known)
+    private static List<Path> adapterJars(Path home, RuntimesDir dir, Path folder, RuntimeCatalog.Known known)
             throws ServerException {
         Path adapter = folder.resolve(known.adapterJar());
         String install = "install the runtime " + known.folder() + " with D on leia's start screen, or with leia"
@@ -231,10 +233,10 @@ public final class ServerRuntimes {
         List<Path> jars = new ArrayList<>();
         jars.add(adapter);
         try {
-            List<RuntimeFolders.ListedJar> own = RuntimeFolders.listed(adapter).stream()
+            List<RuntimeCatalog.ListedJar> own = RuntimeCatalog.listed(adapter).stream()
                     .filter(listed -> listed.mavenPath() == null)
                     .toList();
-            for (RuntimeFolders.ListedJar listed : own) {
+            for (RuntimeCatalog.ListedJar listed : own) {
                 Path jar = folder.resolve(listed.name());
                 if (!Files.isRegularFile(jar)) {
                     throw new ServerException(home, "it needs " + jar + ", which isn't there; " + install);
@@ -249,7 +251,7 @@ public final class ServerRuntimes {
             }
         } catch (IOException e) {
             throw new ServerException(
-                    home, "cannot read " + RuntimeFolders.LIST + " of " + adapter + ": " + e.getMessage(), e);
+                    home, "cannot read " + RuntimeCatalog.LIST + " of " + adapter + ": " + e.getMessage(), e);
         }
         return jars;
     }
@@ -257,8 +259,8 @@ public final class ServerRuntimes {
     /** The Lucene version that {@code adapter} is built for, as the {@code lucene-core} of its list says. */
     private static String builtFor(Path adapter) {
         try {
-            return RuntimeFolders.listed(adapter).stream()
-                    .map(RuntimeFolders.ListedJar::name)
+            return RuntimeCatalog.listed(adapter).stream()
+                    .map(RuntimeCatalog.ListedJar::name)
                     .flatMap(name -> LuceneJarVersion.fromFileName(name).stream())
                     .map(LuceneJarVersion::version)
                     .findFirst()

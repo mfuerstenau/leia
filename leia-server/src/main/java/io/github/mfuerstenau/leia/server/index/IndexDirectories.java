@@ -1,14 +1,14 @@
 package io.github.mfuerstenau.leia.server.index;
 
+import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
+import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.runtime.DirectoryKind;
 import io.github.mfuerstenau.leia.runtime.LuceneRuntime;
 import io.github.mfuerstenau.leia.runtime.RuntimeIndex;
-import io.github.mfuerstenau.leia.server.RpcException;
 import io.github.mfuerstenau.leia.server.runtime.IndexVersion;
 import io.github.mfuerstenau.leia.server.runtime.OpenDirectories;
 import io.github.mfuerstenau.leia.server.runtime.OpenRuntime;
-import io.github.mfuerstenau.leia.server.runtime.RuntimeFolders;
 import io.github.mfuerstenau.leia.server.runtime.Runtimes;
 import io.github.mfuerstenau.leia.server.runtime.SegmentsHeader;
 import jakarta.inject.Inject;
@@ -76,17 +76,17 @@ public final class IndexDirectories {
                 return Optional.ofNullable(version)
                                 .map(found -> "The index was written by Lucene " + found.writtenBy()
                                         + "; reading it needs the runtime "
-                                        + RuntimeFolders.forMajor(found.major())
+                                        + RuntimeCatalog.forMajor(found.major())
                                                 .map(IndexDirectories::folder)
                                                 .orElse("for Lucene " + found.major()))
-                                .orElse("Reading the index needs the runtime " + folder(RuntimeFolders.LATEST))
+                                .orElse("Reading the index needs the runtime " + folder(RuntimeCatalog.LATEST))
                         + ", which isn't loaded: " + dir;
             }
         }
     }
 
     /** How a message names a runtime: its folder, such as {@code runtimes/lucene9}. */
-    static String folder(RuntimeFolders.Known known) {
+    static String folder(RuntimeCatalog.Known known) {
         return "runtimes/" + known.folder();
     }
 

@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.client.history;
 
+import io.github.mfuerstenau.leia.client.platform.Platform;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -26,6 +27,17 @@ public final class History {
     private History(List<String> paths, @Nullable Path file) {
         this.paths = paths;
         this.file = file;
+    }
+
+    /**
+     * The history of {@code platform}'s state folders (ADR 0122): read from the first that has one,
+     * written to the first user folder that can be; in memory if it has none. The TUI and {@code
+     * leia --rpc} share it.
+     */
+    public static History of(Platform platform) {
+        return platform.historyFile()
+                .map(write -> load(platform.historyReadFile().orElse(write), write))
+                .orElseGet(History::inMemory);
     }
 
     /** A history that is not kept in a file. */

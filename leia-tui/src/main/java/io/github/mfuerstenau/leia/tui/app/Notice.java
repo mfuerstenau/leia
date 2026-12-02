@@ -32,8 +32,8 @@ sealed interface Notice {
     /** {@code E} while an export runs. */
     record ExportRunning() implements Notice {}
 
-    /** A segment of an older commit that the open reader doesn't have (ADR 0051). */
-    record NotOpened(String segment) implements Notice {}
+    /** Why a jump goes nowhere, as a screen session's view says, such as a segment the open reader doesn't have (ADR 0051). */
+    record Note(String text) implements Notice {}
 
     /** {@code D} on the start screen, when there is no {@code runtimes/} to download into (ADR 0080). */
     record CannotDownload(String reason) implements Notice {}
@@ -68,10 +68,7 @@ sealed interface Notice {
                 Line.styled(
                         "Export failed: " + failed.error(), Palette.current().error());
             case ExportRunning _ -> Line.from("An export runs; Esc cancels it");
-            case NotOpened notOpened ->
-                Line.styled(
-                        notOpened.segment() + " isn't in the opened commit",
-                        Palette.current().warning());
+            case Note note -> Line.styled(note.text(), Palette.current().warning());
             case CannotDownload cannot ->
                 Line.styled(
                         "Cannot download runtimes: " + cannot.reason(),

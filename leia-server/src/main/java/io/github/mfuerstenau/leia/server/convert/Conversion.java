@@ -1,6 +1,8 @@
 package io.github.mfuerstenau.leia.server.convert;
 
+import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
+import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertChange;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPlan;
@@ -10,9 +12,7 @@ import io.github.mfuerstenau.leia.runtime.LuceneRuntime;
 import io.github.mfuerstenau.leia.runtime.RuntimeIndex;
 import io.github.mfuerstenau.leia.runtime.SegmentSource;
 import io.github.mfuerstenau.leia.runtime.Writer;
-import io.github.mfuerstenau.leia.server.RpcException;
 import io.github.mfuerstenau.leia.server.runtime.OpenRuntime;
-import io.github.mfuerstenau.leia.server.runtime.RuntimeFolders;
 import io.github.mfuerstenau.leia.server.runtime.Runtimes;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -119,7 +119,7 @@ final class Conversion {
     /** Every loaded runtime of leia's own that can write, newest first; no server's. */
     private static List<Target> writers(Runtimes runtimes) {
         List<Target> targets = new ArrayList<>();
-        for (RuntimeFolders.Known known : RuntimeFolders.KNOWN) {
+        for (RuntimeCatalog.Known known : RuntimeCatalog.KNOWN) {
             Optional<LuceneRuntime> runtime =
                     runtimes.leiasForMajor(known.indexMajors().getFirst());
             if (runtime.isPresent()) {

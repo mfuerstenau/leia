@@ -3,10 +3,10 @@ import io.github.mfuerstenau.leia.buildlogic.registerTestLucene10Folder
 import io.github.mfuerstenau.leia.buildlogic.registerTestRuntimes
 import io.github.mfuerstenau.leia.buildlogic.runtimeFolders
 
-// The headless client (ADR 0126): what any frontend of leia needs that isn't drawing or keys — the
-// platform's folders, the log, the history, the runtimes' install, the document export and the
-// decoding of values. Neither TamboUI nor Lucene: every index is read through LeiaBackend (AGENTS.md,
-// hard rule 2).
+// The headless client (ADR 0126), the facade of every frontend (ADR 0136): what any frontend of leia
+// needs that isn't drawing or keys — the platform's folders, the log, the history, the runtimes'
+// install, the document export and the decoding of values. Neither TamboUI nor Lucene nor leia-server:
+// every index is read through leia-protocol's Backend, which leia-app hands in (AGENTS.md, hard rule 2).
 plugins {
     id("leia.java-library-conventions")
     // FakeRepository, a Maven repository on loopback, for the install's tests here and in the
@@ -15,10 +15,10 @@ plugins {
 }
 
 dependencies {
-    // LeiaBackend, the runtime catalog and the runtimes' folders, and through its api the protocol
-    // records.
-    api(project(":leia-server"))
+    // Backend, the records and Methods: what a frontend calls, through this module's api.
     api(project(":leia-protocol"))
+    // The runtimes leia knows and their folders' lists, which the install writes (ADR 0078).
+    api(project(":leia-catalog"))
     // The document export writes its JSON with it (ADR 0030).
     implementation(platform(libs.jackson.bom))
     implementation(libs.jackson.databind)
@@ -26,8 +26,10 @@ dependencies {
     // its frontends, so not in leia.jar.
     compileOnlyApi(libs.jspecify)
 
-    testFixturesImplementation(project(":leia-server"))
     testFixturesImplementation(project(":leia-protocol"))
+    testFixturesImplementation(project(":leia-catalog"))
+    // A real backend for the tests of the export and the converter, as leia-app starts it.
+    testImplementation(project(":leia-server"))
     // Lucene 10 for the demo index, which the export's tests read through the backend.
     testRuntimeOnly(project(":leia-lucene10"))
 }

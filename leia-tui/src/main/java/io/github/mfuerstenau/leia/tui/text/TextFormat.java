@@ -2,12 +2,11 @@ package io.github.mfuerstenau.leia.tui.text;
 
 import dev.tamboui.text.CharWidth;
 import dev.tamboui.text.Span;
+import io.github.mfuerstenau.leia.client.values.ControlChars;
+import io.github.mfuerstenau.leia.client.values.Texts;
 import io.github.mfuerstenau.leia.client.values.Units;
 import io.github.mfuerstenau.leia.protocol.search.MatchSpan;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
-import java.time.Instant;
-import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
@@ -32,33 +31,17 @@ public final class TextFormat {
 
     /** {@code text} with control characters, line breaks included, escaped as Rust's {@code escape_default} does. */
     public static String escapeControl(String text) {
-        StringBuilder escaped = new StringBuilder(text.length());
-        text.codePoints().forEach(c -> {
-            if (!Character.isISOControl(c)) {
-                escaped.appendCodePoint(c);
-                return;
-            }
-            switch (c) {
-                case '\t' -> escaped.append("\\t");
-                case '\r' -> escaped.append("\\r");
-                case '\n' -> escaped.append("\\n");
-                default -> escaped.append("\\u{").append(Integer.toHexString(c)).append('}');
-            }
-        });
-        return escaped.toString();
+        return ControlChars.escape(text);
     }
 
     /** A byte string from the backend (ADR 0006): its text escaped, or {@code 0x} and the hex if {@code binary}. */
     public static String bytesText(String value, boolean binary) {
-        return binary ? "0x" + value : escapeControl(value);
+        return Texts.bytesText(value, binary);
     }
 
     /** At most the first {@code max} characters of {@code text}, and {@code …} if it is longer. */
     public static String firstChars(String text, int max) {
-        if (text.codePointCount(0, text.length()) <= max) {
-            return text;
-        }
-        return text.substring(0, text.offsetByCodePoints(0, max)) + "…";
+        return Texts.firstChars(text, max);
     }
 
     /**
@@ -175,13 +158,9 @@ public final class TextFormat {
         return text;
     }
 
-    private static final DateTimeFormatter UTC_TIME = DateTimeFormatter.ofPattern(
-                    "uuuu-MM-dd HH:mm:ss 'UTC'", Locale.ROOT)
-            .withZone(ZoneOffset.UTC);
-
     /** Milliseconds since the epoch as {@code 2001-09-09 01:46:40 UTC}. */
     public static String utcTime(long millis) {
-        return UTC_TIME.format(Instant.ofEpochMilli(millis));
+        return Units.utcTime(millis);
     }
 
     /**

@@ -3,6 +3,7 @@ package io.github.mfuerstenau.leia.server.runtime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
 import io.github.mfuerstenau.leia.runtime.Analysis;
 import io.github.mfuerstenau.leia.runtime.Check;
 import io.github.mfuerstenau.leia.runtime.Commits;
@@ -34,11 +35,11 @@ class RuntimesTest {
         assertThat(RuntimeFolders.runtimes())
                 .extracting(LuceneRuntime::luceneVersion)
                 .containsExactlyInAnyOrder("3.6.2", "5.5.5", "7.7.3", "9.12.3");
-        for (RuntimeFolders.Known known : RuntimeFolders.KNOWN) {
+        for (RuntimeCatalog.Known known : RuntimeCatalog.KNOWN) {
             assertThat(RuntimeFolders.state(known))
                     .as(known.folder())
                     .isEqualTo(
-                            known.equals(RuntimeFolders.LATEST)
+                            known.equals(RuntimeCatalog.LATEST)
                                     ? new RuntimeFolders.State.Missing()
                                     : new RuntimeFolders.State.Loaded());
         }
@@ -95,7 +96,7 @@ class RuntimesTest {
         // The old runtimes' class loaders see no jar of --jar (ADR 0068, ADR 0073).
         assertThat(new Runtimes().known())
                 .filteredOn(known -> known.luceneVersion() != null)
-                .hasSize(RuntimeFolders.KNOWN.size());
+                .hasSize(RuntimeCatalog.KNOWN.size());
         assertThat(RuntimeFolders.runtimes())
                 .allSatisfy(runtime -> assertThat(runtime.extensions()).isEmpty());
         assertThat(Runtimes.load(RuntimesTest.class.getClassLoader()).runtimes())
@@ -106,20 +107,20 @@ class RuntimesTest {
 
     @Test
     void namesTheFolderForEachMajor() {
-        assertThat(RuntimeFolders.forMajor(2)).map(RuntimeFolders.Known::folder).contains("lucene3");
-        assertThat(RuntimeFolders.forMajor(3)).map(RuntimeFolders.Known::folder).contains("lucene3");
-        assertThat(RuntimeFolders.forMajor(4)).map(RuntimeFolders.Known::folder).contains("lucene5");
-        assertThat(RuntimeFolders.forMajor(5)).map(RuntimeFolders.Known::folder).contains("lucene5");
-        assertThat(RuntimeFolders.forMajor(6)).map(RuntimeFolders.Known::folder).contains("lucene7");
-        assertThat(RuntimeFolders.forMajor(7)).map(RuntimeFolders.Known::folder).contains("lucene7");
-        assertThat(RuntimeFolders.forMajor(8)).map(RuntimeFolders.Known::folder).contains("lucene9");
-        assertThat(RuntimeFolders.forMajor(9)).map(RuntimeFolders.Known::folder).contains("lucene10");
-        assertThat(RuntimeFolders.forMajor(10))
-                .map(RuntimeFolders.Known::folder)
+        assertThat(RuntimeCatalog.forMajor(2)).map(RuntimeCatalog.Known::folder).contains("lucene3");
+        assertThat(RuntimeCatalog.forMajor(3)).map(RuntimeCatalog.Known::folder).contains("lucene3");
+        assertThat(RuntimeCatalog.forMajor(4)).map(RuntimeCatalog.Known::folder).contains("lucene5");
+        assertThat(RuntimeCatalog.forMajor(5)).map(RuntimeCatalog.Known::folder).contains("lucene5");
+        assertThat(RuntimeCatalog.forMajor(6)).map(RuntimeCatalog.Known::folder).contains("lucene7");
+        assertThat(RuntimeCatalog.forMajor(7)).map(RuntimeCatalog.Known::folder).contains("lucene7");
+        assertThat(RuntimeCatalog.forMajor(8)).map(RuntimeCatalog.Known::folder).contains("lucene9");
+        assertThat(RuntimeCatalog.forMajor(9)).map(RuntimeCatalog.Known::folder).contains("lucene10");
+        assertThat(RuntimeCatalog.forMajor(10))
+                .map(RuntimeCatalog.Known::folder)
                 .contains("lucene10");
-        assertThat(RuntimeFolders.forMajor(1)).isEmpty();
-        assertThat(RuntimeFolders.forMajor(11)).isEmpty();
-        assertThat(RuntimeFolders.LATEST.adapterJar()).isEqualTo("leia-lucene10.jar");
+        assertThat(RuntimeCatalog.forMajor(1)).isEmpty();
+        assertThat(RuntimeCatalog.forMajor(11)).isEmpty();
+        assertThat(RuntimeCatalog.LATEST.adapterJar()).isEqualTo("leia-lucene10.jar");
     }
 
     @Test

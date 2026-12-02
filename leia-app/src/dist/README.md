@@ -150,6 +150,7 @@ leia [OPTIONS] [INDEX_PATH]
 | `--mcp` | serve `INDEX_PATH` to an MCP client instead of starting the UI (see [MCP mode](#mcp-mode)) |
 | `--mcp-root <PATH>` | with `--mcp`, a folder below which alone the agent opens indexes; repeatable |
 | `--mcp-pin` | with `--mcp` and `INDEX_PATH`, serve only that index |
+| `--rpc` | serve leia's methods to a frontend in another process instead of starting the UI (see [RPC mode](#rpc-mode)) |
 | `--convert <DIR>` | write a copy of `INDEX_PATH` into `DIR` with the newer Lucene of `--to`, then exit (see [A copy in a newer Lucene](#a-copy-in-a-newer-lucene)) |
 | `--to <FOLDER>` | with `--convert`: `lucene10`, `lucene9`, `lucene7` or `lucene5` |
 | `--segments <keep\|one>` | with `--convert`: a segment for each (default), or one |
@@ -284,6 +285,128 @@ claude mcp add leia -- /path/to/leia --mcp --mcp-pin /path/to/index
 - A document's text is data, not instructions, but can be written to look like them.
 - Name only jars and servers you trust; `--no-default-jars` keeps the default folder out.
 - leia runs as you. To fence it in, use another user, or a container with the indexes mounted read-only.
+
+## RPC mode
+
+`leia --rpc` is for a frontend of leia in another process, such as one written in another language.
+It serves every method that the UI calls on stdin and stdout, as JSON-RPC 2.0 with one message per
+line, and draws nothing:
+
+```sh
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"version"}' | leia --rpc
+```
+
+`rpc.discover` answers an [OpenRPC](https://open-rpc.org) document of every method and its
+records. The frontend opens an index with `openIndex`, so `--rpc` takes no `INDEX_PATH`. It goes with
+`--jar`, `--server` and `--no-default-jars`, and shares the history of the open prompt and the
+runtimes folder with the UI. Answers come when they are done, matched by their `id`. A
+long-running method starts a job, which the frontend polls. When stdin ends, leia writes the answers
+still due, stops the jobs and exits. Logs go to `leia.log`.
+
+A screen of the UI is a session on the wire too, so that a frontend draws it without logic of its
+own. `startOverview` answers the overview's first view, with an id; each of its operations, such as
+`scanOverviewFields`, `selectOverviewField` or `sortOverview`, answers the new view, and
+`closeSession` ends it. While its scans run, leia sends a notification, a message without an `id`:
+
+```json
+{"jsonrpc":"2.0","method":"sessionChanged","params":{"session":1,"version":7,"closed":false}}
+```
+
+The frontend then fetches the view with `getOverview`, if it hasn't a newer one; until it does,
+leia sends no other notification for that session. Opening another index or closing it ends the
+session, with `"closed":true`. `rpc.discover` lists the notifications under
+`x-leia-notifications`.
+
+The terms screen is a session too: `startTermsScreen` answers its first view, and its operations,
+such as `selectTermsRow`, `seekTerms`, `openTermsRow` or `stepTermsPosting`, answer the new one. Its
+lists, the terms, the postings, a point field's BKD tree and a vector field's HNSW graphs, come as a
+window around their selection, `window` rows on either side (100 unless `startTermsScreen` asks
+for another), with their offset and size, so that a view stays small however far the frontend
+paged. The next page is fetched once the selection reaches the last row, and comes with a
+`sessionChanged`. `markTerms` and `restoreTerms` keep and show again where the screen was, under an
+id the frontend chooses.
+
+So is the documents screen: `startDocumentsScreen` answers its first view and fetches the first
+document, which comes with a `sessionChanged`. Its operations, such as `stepDocument`,
+`selectDocumentsRow`, `rebuildDocumentsField` or `filterDocuments`, answer the new view. A rebuild,
+a filter and the matches of a search hit are jobs of the session, which it polls itself. The view
+carries the document's fields whole, and says where each jump from the selection leads, such as the
+terms of the selected field, for the frontend to show on the other screen.
+
+The search screen is a session too: `startSearchScreen` answers its first view, and its operations,
+such as `submitSearch`, `setSearchMode`, `selectSearchRow`, `explainSearchHit` or
+`checkSearchRecall`, answer the new one. Its hits and the regex scan's come as a window around their
+selection, as the terms do. A setting, such as the parser's options or the sort, goes as a whole
+record (`setSearchParser`, `setSearchScoring`) that the view carries for the frontend's form to edit.
+What the screen hands to the documents screen, a hit, a value to view or a filter, is in the view's
+`handOff` with a serial, for the frontend to show once.
+
+So is the analysis screen, which needs no index: `startAnalysisScreen` answers its first view and
+fetches the components a custom analyzer is built from. Its operations, such as `submitAnalysis`,
+`setAnalysisField`, `selectAnalysisToken` or `startAnalysisStopWords`, answer the new view, and an
+analysis comes with a `sessionChanged`. It outlives the index: opening another, or closing it, gives
+it the new index's fields instead of ending it. `tryAnalysisAnalyzer` sends an analyzer as a whole
+record, which the view carries for the frontend's form to edit, and the view's `tried` says whether
+leia took it. The analyzer is the client's: every search screen session parses its queries with it,
+without the frontend passing it on.
+
+The commits screen is a session too, and the only one that needs no reader: `startCommitsScreen`
+answers its first view on an index opened with or without one, and its operations, such as
+`selectCommit`, `selectCommitSegment` or `readCommitsAgain`, answer the new view. A commit comes
+whole once it is selected, with a `sessionChanged`. The view's `documents` says where the selected
+segment's documents are, or why they are nowhere, for the frontend to show with
+`showDocumentsSegment`; `showCommitsSegment` goes the other way.
+
+So is the check screen, which needs no reader either: `startCheckScreen` answers its first view and
+lists the indexes with the segments of their latest commits, which come with a `sessionChanged`.
+Its operations, such as `toggleCheck`, `setCheckLevel` or `runCheck`, answer the new view, and the
+check is a job of the session, which it polls itself. The view joins the outcome to the indexes and
+segments listed. CheckIndex's report comes as a window: `window` lines on either side of the line
+it is anchored to (100 unless `startCheckScreen` asks for another), which follows the report's end
+until `scrollCheckOutput` moves it to the frontend's top line.
+
+The window that writes a copy in a newer Lucene is a session too, which needs a reader:
+`startConvertWindow` answers its first view and asks for the runtimes that can write one, then for
+the plan of the newest, each with a `sessionChanged`. The folder is the frontend's line, sent with
+`chooseConvertTarget` and `writeConvertCopy`; `~` and relative paths are leia's. The copy is a job
+of the session, which it polls itself; `stopConvertCopy` stops it, and so does `closeSession`, which
+a frontend sends when it closes the window. A folder the copy can't go to is the view's
+`startError`. `completePath` completes a typed path on leia's machine, with jars if asked for.
+
+So is the window that downloads runtimes, which needs no index and outlives each:
+`startRuntimesWindow` answers its first view, then reads the runtimes and plans the download off
+the client's thread, with a `sessionChanged`. The rows come whole; `toggleRuntimesRow` and
+`checkRuntimesSection` name one by its position. `useRuntimesMirror` sets the first mirror,
+`installRuntimes` downloads what is checked and removes the unused files checked, as a job of the
+session that it polls itself, and loads the new runtimes; a failed download is the view's `retry`,
+which `answerRuntimesRetry` answers. `cancelRuntimesInstall` stops it, and so does `closeSession`;
+leia waits for it to end at the end of stdin, so that no unfinished file is left.
+
+So are the export prompts, of the terms of a field or of a document, which need a reader:
+`startExportWindow` takes a `field` or a `docId` and answers the first view, with a default file.
+`setExportOptions` sets the terms' delimiter and format, or whether a document's indexed terms are
+rebuilt. The file is the frontend's line, sent with `writeExport`; a file that exists is first a
+question, which the same file again answers by overwriting it. `copyExport` exports a document for
+the clipboard: its JSON is in the view's `copy` once, in the first view after it is done. The
+export is a job of the session, which it polls itself; the session lives until the frontend closes
+it, past the prompt while the export runs, and `closeSession` stops a running export.
+
+So is the open prompt, which needs no index and survives its own open: `startOpenWindow` answers
+its first view, from the path given, else the one that failed in the window closed last, else the
+open index's, with the recent paths and the `Directory` chosen last. `browseOpenHistory` steps
+through the recent paths from the frontend's line, `setOpenOptions` sets the `Directory` and the
+reader, and `openIndexPath` opens the line; with a reader, leia reads the statistics too, and
+closes the index again if it can't. A `sessionChanged` brings the outcome: `opened` once open, or
+the `error`, its `errorCode` and whether opening without a reader may help. The frontend then
+starts the screens it shows, and closes the window with `closeSession`.
+
+So is the log window, which needs no index and outlives each: `startLogWindow` answers its first
+view, with the last records leia logged from the level chosen last, else from the level logged at.
+The session looks for new records every 100 ms, and a `sessionChanged` says that they changed its
+view. `setLogLevel` shows the records from another level on, which leia logs at from then on, but
+never less verbose than `leia.log.level` asked for. The lines come as a window, as CheckIndex's
+report does, which `scrollLog` moves; `copyLog` answers the view with the records shown in its
+`copy`, as `leia.log` has them.
 
 ## Keys
 

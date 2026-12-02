@@ -18,7 +18,7 @@
    - `…client.export`: `DocumentExport`, `DocumentExporter`;
    - `…client.values`: the decoding of doc values' numbers and of points, Rust's `{:?}` for floats, and the tokens of a rebuilt field in position order.
 
-   It depends on `leia-server` for `LeiaBackend` and the runtime catalog, on `leia-protocol` and on Jackson. A test checks that neither TamboUI nor Lucene is on its classpath.
+   It depends on `leia-server` for `LeiaBackend` and the runtime catalog, on `leia-protocol` and on Jackson. A test checks that neither TamboUI nor Lucene is on its classpath. *Amended: it depends on `leia-protocol`, whose `Backend` it calls, and on `leia-catalog`, and no longer on `leia-server` (ADR 0136).*
 2. **Long-running client work is a handle that a UI polls.** `InstallJob` and `ExportJob` each have an immutable `snapshot()`, `cancel()` and, for the install, `choose(…)` for the mirror question of ADR 0124. A UI needs no thread of its own and no callback onto its UI thread. It reads the snapshot on its tick, as it polls a backend job (ADR 0005). The install still doesn't run on the backend thread (ADR 0080 §4).
 3. **`leia-app`** is the composition root: `Launcher`, `Main` and `Cli`, the scripts, the user README, and the builds of `leia.jar`, `leiaFolder` and the zip. It hands the TUI over to `leia-tui` (`Tui.run`) and `--mcp` over to `leia-mcp`. Another UI is one more module that `leia-app` dispatches to.
 4. **`leia-tui` is the screens only.** It depends on `leia-client` for everything above. `ScreensOnlyTest` keeps downloads, hashing, JSON writing, the platform's folders and the install's threads out of it.
@@ -27,7 +27,7 @@
 ## Alternatives considered
 
 - **Everything behind `LeiaBackend.call`.** Rejected: the install must run before the backend loads a runtime jar (ADR 0098, Windows' file locks), and a backend job contradicts ADR 0080 §4.
-- **Several small modules** (`leia-platform`, `leia-install`, `leia-values`). Rejected for now: more build and public API surface, and the install needs the runtime catalog of `leia-server` anyway.
+- **Several small modules** (`leia-platform`, `leia-install`, `leia-values`). Rejected for now: more build and public API surface, and the install needs the runtime catalog of `leia-server` anyway. *Amended: the runtime catalog is the module `leia-catalog` (ADR 0136).*
 - **Keep the code in `leia-tui`, separated by package.** Rejected: another UI would still pull in TamboUI.
 - **The document export as a backend job.** Not now: Jackson would enter `leia-server`. `leia-client` checks the target as the server checks a terms export.
 

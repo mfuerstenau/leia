@@ -1,6 +1,6 @@
 package io.github.mfuerstenau.leia.client.runtimes;
 
-import io.github.mfuerstenau.leia.server.runtime.RuntimeFolders;
+import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -86,7 +86,7 @@ public final class InstallJob {
             jars = List.copyOf(jars);
         }
 
-        public RuntimeFolders.Known known() {
+        public RuntimeCatalog.Known known() {
             return plan.known();
         }
     }
@@ -145,7 +145,7 @@ public final class InstallJob {
 
     private final RuntimeInstall install;
     private final RuntimeInstall.Plan plan;
-    private final Set<RuntimeFolders.Known> chosen;
+    private final Set<RuntimeCatalog.Known> chosen;
     private final RuntimeInstall.Listener also;
     private final @Nullable MirrorChooser chooser;
     private final List<RuntimeInstall.Unused> remove;
@@ -163,7 +163,7 @@ public final class InstallJob {
     private InstallJob(
             RuntimeInstall install,
             RuntimeInstall.Plan plan,
-            Set<RuntimeFolders.Known> chosen,
+            Set<RuntimeCatalog.Known> chosen,
             RuntimeInstall.Listener also,
             @Nullable MirrorChooser chooser,
             @Nullable List<RuntimeInstall.Unused> remove) {
@@ -186,7 +186,7 @@ public final class InstallJob {
      * which only refreshes leia's own jars. After a failed download it asks through {@link
      * Snapshot#question}, and waits for {@link #choose}.
      */
-    public static InstallJob of(RuntimeInstall install, RuntimeInstall.Plan plan, Set<RuntimeFolders.Known> chosen) {
+    public static InstallJob of(RuntimeInstall install, RuntimeInstall.Plan plan, Set<RuntimeCatalog.Known> chosen) {
         return new InstallJob(install, plan, chosen, new RuntimeInstall.Listener() {}, null, null);
     }
 
@@ -197,7 +197,7 @@ public final class InstallJob {
     public static InstallJob of(
             RuntimeInstall install,
             RuntimeInstall.Plan plan,
-            Set<RuntimeFolders.Known> chosen,
+            Set<RuntimeCatalog.Known> chosen,
             RuntimeInstall.Listener also,
             MirrorChooser chooser) {
         return new InstallJob(install, plan, chosen, also, chooser, null);
@@ -211,7 +211,7 @@ public final class InstallJob {
     public static InstallJob of(
             RuntimeInstall install,
             RuntimeInstall.Plan plan,
-            Set<RuntimeFolders.Known> chosen,
+            Set<RuntimeCatalog.Known> chosen,
             List<RuntimeInstall.Unused> remove) {
         return new InstallJob(install, plan, chosen, new RuntimeInstall.Listener() {}, null, remove);
     }
@@ -356,8 +356,8 @@ public final class InstallJob {
     }
 
     /** How an install that threw ends: every chosen runtime failed, for {@code error}. */
-    static RuntimeInstall.Outcome failedOutcome(Set<RuntimeFolders.Known> chosen, RuntimeException error) {
-        Map<RuntimeFolders.Known, RuntimeInstall.Result> failed = new LinkedHashMap<>();
+    static RuntimeInstall.Outcome failedOutcome(Set<RuntimeCatalog.Known> chosen, RuntimeException error) {
+        Map<RuntimeCatalog.Known, RuntimeInstall.Result> failed = new LinkedHashMap<>();
         chosen.forEach(known -> failed.put(known, new RuntimeInstall.Result.Failed(String.valueOf(error))));
         return new RuntimeInstall.Outcome(failed);
     }
@@ -448,7 +448,7 @@ public final class InstallJob {
             long sum = 0;
             int count = 0;
             for (RuntimeInstall.RuntimePlan runtime : runtimes) {
-                for (RuntimeFolders.ListedJar jar : runtime.listed()) {
+                for (RuntimeCatalog.ListedJar jar : runtime.listed()) {
                     if (jar.mavenPath() != null) {
                         jars.put(
                                 key(runtime.known().folder(), jar.name()),

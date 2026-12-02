@@ -1,28 +1,27 @@
 package io.github.mfuerstenau.leia.tui.app;
 
-import io.github.mfuerstenau.leia.client.export.DocumentExporter;
-import io.github.mfuerstenau.leia.client.runtimes.InstallJob;
-import io.github.mfuerstenau.leia.client.runtimes.Mirror;
-import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeParams;
-import io.github.mfuerstenau.leia.protocol.analysis.StartAutoStopWordsParams;
-import io.github.mfuerstenau.leia.protocol.check.CheckTarget;
-import io.github.mfuerstenau.leia.protocol.convert.StartConvertParams;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsMatchQuery;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsSort;
+import io.github.mfuerstenau.leia.protocol.app.export.StartExportWindowParams;
+import io.github.mfuerstenau.leia.protocol.app.overview.OverviewSort;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsColumn;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsHit;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowKind;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.filter.StartFilterParams;
-import io.github.mfuerstenau.leia.protocol.filter.StepFilterParams;
-import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
+import io.github.mfuerstenau.leia.protocol.index.OpenIndexResult;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
-import io.github.mfuerstenau.leia.protocol.jars.AddJarsParams;
-import io.github.mfuerstenau.leia.protocol.knn.StartKnnRecallParams;
-import io.github.mfuerstenau.leia.protocol.search.StartExplainParams;
-import io.github.mfuerstenau.leia.protocol.search.StartHighlightParams;
-import io.github.mfuerstenau.leia.protocol.search.StartSearchParams;
-import io.github.mfuerstenau.leia.protocol.search.StartStoredScanParams;
-import io.github.mfuerstenau.leia.protocol.terms.PostingsFilter;
-import io.github.mfuerstenau.leia.protocol.terms.StartExportTermsParams;
-import io.github.mfuerstenau.leia.server.runtime.RuntimeFolders;
-import io.github.mfuerstenau.leia.tui.documents.DocFilter.FilterStep;
-import io.github.mfuerstenau.leia.tui.documents.Documents;
+import io.github.mfuerstenau.leia.protocol.search.DocValuesNumber;
+import io.github.mfuerstenau.leia.protocol.search.MatchSpan;
+import io.github.mfuerstenau.leia.tui.analysis.Analysis;
+import io.github.mfuerstenau.leia.tui.check.Check;
+import io.github.mfuerstenau.leia.tui.commits.Commits;
+import io.github.mfuerstenau.leia.tui.convert.ConvertWindow;
+import io.github.mfuerstenau.leia.tui.log.LogWindow;
+import io.github.mfuerstenau.leia.tui.prompt.ExportPrompt;
+import io.github.mfuerstenau.leia.tui.prompt.PathPrompt;
+import io.github.mfuerstenau.leia.tui.runtimes.RuntimeWindow;
+import io.github.mfuerstenau.leia.tui.search.Search;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -36,11 +35,30 @@ public sealed interface Action {
     record Quit() implements Action {}
 
     /**
-     * Open this index through this {@code Directory}, with or without a reader, and fetch its
-     * statistics if it has a reader. The prompt shows "Opening…" until {@link App#opened}, {@link
-     * App#openedWithoutReader} or {@link App#openFailed} reports the outcome.
+     * Start the session of an open window (ADR 0150), from {@code path} with {@code mode} if given,
+     * and report back with {@link App#openStarted} or {@link App#openCallFailed}.
      */
-    record Open(String path, DirectoryImpl directory, OpenMode mode) implements Action {}
+    record StartOpenWindow(@Nullable String path, @Nullable OpenMode mode) implements Action {}
+
+    /**
+     * Fetch the view of the open window's session (ADR 0150), and report back with {@link
+     * App#openFetched} or {@link App#openFetchFailed}.
+     */
+    record FetchOpen(long session) implements Action {}
+
+    /**
+     * Ask the open window's session for {@code op}, and report back with {@link App#openAnswered} or
+     * {@link App#openCallFailed}.
+     */
+    record OpenOp(long session, PathPrompt.Op op) implements Action {}
+
+    /**
+     * The open window's session opened {@code result}: close the session, start the sessions of the
+     * screens that show it, and report back with {@link App#opened} or {@link
+     * App#openedWithoutReader}, or with {@link App#statsFailed} if its statistics can't be read after
+     * all, which closes it again.
+     */
+    record StartScreens(long session, OpenIndexResult result) implements Action {}
 
     /** Close the open index, and report back with {@link App#closed}. */
     record Close() implements Action {}
@@ -52,258 +70,272 @@ public sealed interface Action {
     record Reopen() implements Action {}
 
     /**
-     * Start the term scan of this field for its top {@code topN} terms, and report back with {@link
-     * App#scanStarted} or {@link App#scanFailed}, under {@code scanId}.
+     * Fetch the view of the overview's screen session (ADR 0140), and report back with {@link
+     * App#overviewFetched} or {@link App#overviewFetchFailed}.
      */
-    record StartScan(long scanId, String field, int topN) implements Action {}
-
-    /** Cancel this scan job. The app has forgotten the scan already, so nothing is reported back. */
-    record CancelScan(long jobId) implements Action {}
+    record FetchOverview(long session) implements Action {}
 
     /**
-     * Start the scan of the stored fields (ADR 0113), and report back with {@link
-     * App#storedFieldsStarted} or {@link App#storedFieldsFailed}, under {@code scanId}.
+     * Select this row of the overview's fields, and report back with {@link App#overviewAnswered} or
+     * {@link App#overviewFailed}, as every operation of the overview's session does.
      */
-    record StartStoredFieldsScan(long scanId) implements Action {}
+    record SelectOverviewField(long session, int row) implements Action {}
+
+    /** Select this row of the selected field's top terms. */
+    record SelectOverviewTerm(long session, int row) implements Action {}
+
+    /** Scan these fields, one at a time. */
+    record ScanOverviewFields(long session, List<String> fields) implements Action {}
+
+    /** Scan the stored fields (ADR 0113). */
+    record ScanOverviewStoredFields(long session) implements Action {}
+
+    /** Show, and scan for, this many top terms. */
+    record SetOverviewTopN(long session, int topN) implements Action {}
+
+    /** Sort the overview's fields by {@code sort}, the other way if {@code descending}, or in its own direction if null. */
+    record SortOverview(
+            long session, OverviewSort sort, @Nullable Boolean descending) implements Action {}
+
+    /** Stop the overview's term scan that runs and forget the queued ones, or else the scan of the stored fields. */
+    record CancelOverview(long session) implements Action {}
 
     /**
-     * Fetch the commits of the index directory at this position, and report back with {@link
-     * App#commitsLoaded} or {@link App#commitsFailed}.
+     * Fetch the view of the commits screen's session (ADR 0145), and report back with {@link
+     * App#commitsFetched} or {@link App#commitsFetchFailed}.
      */
-    record LoadCommits(int index) implements Action {}
+    record FetchCommits(long session) implements Action {}
 
     /**
-     * Fetch a commit of the index directory at this position whole, by generation, and report back
-     * with {@link App#commitLoaded} or {@link App#commitFailed}.
+     * Ask the commits screen's session for {@code op}, and report back with {@link App#commitsAnswered}
+     * or {@link App#commitsFailed}.
      */
-    record LoadCommit(int index, long generation) implements Action {}
+    record CommitsOp(long session, Commits.Op op) implements Action {}
 
     /**
-     * Fetch a page of the terms of a field, and report back with {@link App#termsLoaded} or {@link
-     * App#termsFailed}.
-     *
-     * @param from where the page starts; empty for the first term
-     * @param more whether the page continues the shown terms
+     * Fetch the view of the terms screen's session (ADR 0140), and report back with {@link
+     * App#termsFetched} or {@link App#termsFetchFailed}.
      */
-    record LoadTerms(String field, @Nullable BytesValue from, boolean more) implements Action {}
+    record FetchTerms(long session) implements Action {}
 
     /**
-     * Fetch a page of the postings of a term, and report back with {@link App#postingsLoaded} or
-     * {@link App#postingsFailed}.
-     *
-     * @param more whether the page continues the shown postings
-     * @param filter the filter to read the postings through (ADR 0032)
+     * Select this row of a column of the terms screen, and report back with {@link App#termsAnswered}
+     * or {@link App#termsFailed}, as every operation of the terms screen's session does.
      */
-    record LoadPostings(
+    record SelectTermsRow(long session, TermsColumn column, int row) implements Action {}
+
+    /** Move the terms screen's focus to this column. */
+    record FocusTerms(long session, TermsColumn column) implements Action {}
+
+    /** Open the selected row of the focused column, or move the focus right. */
+    record OpenTermsRow(long session) implements Action {}
+
+    /** Walk back on the graphs (ADR 0085). */
+    record WalkBackTerms(long session) implements Action {}
+
+    /** Show the selected field's terms from {@code text} on. */
+    record SeekTerms(long session, String text) implements Action {}
+
+    /** Read the postings through this filter, or none if null (ADR 0032), and show only those in it or all of them. */
+    record FilterTerms(long session, @Nullable Long filter, boolean onlyFiltered) implements Action {}
+
+    /** Show a field's row of {@code kind}, its terms from {@code term} on if there is one (ADR 0052). */
+    record ShowTermsField(
+            long session,
             String field,
-            BytesValue term,
-            int fromDoc,
-            boolean more,
-            @Nullable PostingsFilter filter) implements Action {}
+            TermsRowKind kind,
+            @Nullable BytesValue term) implements Action {}
+
+    /** Show the graphs of {@code field} with the neighbours of document {@code docId}'s node (ADR 0085). */
+    record ShowTermsNode(long session, String field, int docId) implements Action {}
+
+    /** Step to the previous or next posting of the selected term. */
+    record StepTermsPosting(long session, boolean forward) implements Action {}
+
+    /** Keep where the terms screen is under {@code mark} (ADR 0053, ADR 0141). */
+    record MarkTerms(long session, long mark) implements Action {}
+
+    /** Show the terms screen as mark {@code mark} left it. */
+    record RestoreTerms(long session, long mark) implements Action {}
 
     /**
-     * Fetch the BKD tree of a point field, and report back with {@link App#pointTreeLoaded} or
-     * {@link App#pointTreeFailed} (ADR 0041).
+     * Fetch the view of the documents screen's session (ADR 0140, ADR 0142), and report back with
+     * {@link App#documentsFetched} or {@link App#documentsFetchFailed}.
      */
-    record LoadPointTree(String field, long serial) implements Action {}
+    record FetchDocuments(long session) implements Action {}
 
     /**
-     * Fetch a cell of the BKD tree {@code serial} of a point field, and report back with {@link
-     * App#pointCellLoaded} or {@link App#pointCellFailed} (ADR 0041).
+     * Show this document, and report back with {@link App#documentsAnswered} or {@link
+     * App#documentsFailed}, as every operation of the documents screen's session does.
      */
-    record LoadPointCell(String field, long serial, int segment, List<Integer> path) implements Action {}
+    record ShowDocument(long session, int docId) implements Action {}
 
-    /**
-     * Fetch the HNSW graphs of a vector field, and report back with {@link App#knnGraphLoaded} or
-     * {@link App#knnGraphFailed} (ADR 0085).
-     */
-    record LoadKnnGraph(String field, long serial) implements Action {}
+    /** Show the previous or next document, through the filter or within the pinned segment. */
+    record StepDocument(long session, boolean forward) implements Action {}
 
-    /**
-     * Fetch a page of the nodes of a level of the graphs {@code serial}, and report back with {@link
-     * App#knnNodesLoaded} or {@link App#knnNodesFailed} (ADR 0085).
-     */
-    record LoadKnnNodes(String field, long serial, int segment, int level, int offset) implements Action {}
+    /** Show the first document of the previous or next segment (ADR 0051). */
+    record StepDocumentsSegment(long session, boolean forward) implements Action {}
 
-    /**
-     * Fetch a node of the graphs {@code serial} with its neighbours, by segment and ordinal or by
-     * document, and report back with {@link App#knnNodeLoaded} or {@link App#knnNodeFailed} (ADR
-     * 0085).
-     */
-    record LoadKnnNode(
-            String field,
-            long serial,
-            @Nullable Integer segment,
-            @Nullable Integer ord,
-            @Nullable Integer docId,
-            boolean walk)
+    /** Pin the document's segment, or unpin it. */
+    record PinDocumentsSegment(long session, boolean pinned) implements Action {}
+
+    /** Show the first document of a segment of the open reader, pinned, as the commits screen asks. */
+    record ShowDocumentsSegment(long session, int index, String segment) implements Action {}
+
+    /** Select this row of the documents screen. */
+    record SelectDocumentsRow(long session, int row) implements Action {}
+
+    /** Select the field that {@code text} finds. */
+    record SeekDocumentsField(long session, String text) implements Action {}
+
+    /** Sort the rows, hide the empty ones, and read the doc values' numbers as asked. */
+    record ArrangeDocuments(
+            long session, DocumentsSort sort, boolean descending, boolean hideEmpty, DocValuesNumber numbers)
             implements Action {}
 
-    /**
-     * Cancel the jobs in {@code cancel}, fetch this document, and report back with {@link
-     * App#documentLoaded} or {@link App#documentFailed}. With {@code locate}, first find out whether
-     * it matches that filter, and report back with {@link App#filterStepped} or {@link
-     * App#filterFailed} (ADR 0031). With {@code matches}, also start finding the matches of a search
-     * in it, and report back with {@link App#documentMatchesStarted} or {@link
-     * App#documentMatchesFailed} (ADR 0043).
-     */
-    record LoadDocument(
-            int docId, List<Long> cancel, Documents.@Nullable Locate locate, Documents.@Nullable MatchesStart matches)
+    /** Fetch the selected field's term vector. */
+    record OpenDocumentsRow(long session) implements Action {}
+
+    /** Rebuild the selected field's indexed terms and points (ADR 0029). */
+    record RebuildDocumentsField(long session) implements Action {}
+
+    /** Stop the rebuild, or else the build of the filter. */
+    record CancelDocuments(long session) implements Action {}
+
+    /** Build a filter on {@code label} from {@code params}, which starts on {@code startDoc} (ADR 0031). */
+    record FilterDocuments(long session, String label, StartFilterParams params, int startDoc) implements Action {}
+
+    /** Forget the filter. */
+    record ClearDocumentsFilter(long session) implements Action {}
+
+    /** Show the document of a posting of the terms screen. */
+    record ShowDocumentsHit(long session, TermsHit hit) implements Action {}
+
+    /** Show a document that a point or vector of the terms screen points at. */
+    record ShowDocumentsPoint(long session, String field, int docId) implements Action {}
+
+    /** Show a hit of the search screen, finding the matches of {@code matches} in it (ADR 0043). */
+    record ShowDocumentsSearchHit(
+            long session, int docId, @Nullable DocumentsMatchQuery matches) implements Action {}
+
+    /** Show a hit of the search screen with a stored value to view with its matches (ADR 0042). */
+    record ViewDocumentsMatches(
+            long session,
+            int docId,
+            @Nullable DocumentsMatchQuery matches,
+            String field,
+            int index,
+            List<MatchSpan> spans,
+            int matchCount)
             implements Action {}
 
+    /** Keep where the documents screen is under {@code mark} (ADR 0053, ADR 0141). */
+    record MarkDocuments(long session, long mark) implements Action {}
+
+    /** Show the documents screen as mark {@code mark} left it. */
+    record RestoreDocuments(long session, long mark) implements Action {}
+
     /**
-     * Fetch a stored value whole, and report back with {@link App#storedValueLoaded} or {@link
-     * App#storedValueFailed}.
+     * Fetch a stored value whole for the viewer, and report back with {@link App#storedValueLoaded}
+     * or {@link App#storedValueFailed}.
      */
     record LoadStoredValue(int docId, String field, int index) implements Action {}
-
-    /**
-     * Fetch the term vector of a field of a document, and report back with {@link
-     * App#termVectorLoaded} or {@link App#termVectorFailed}.
-     */
-    record LoadTermVector(int docId, String field) implements Action {}
-
-    /**
-     * Fetch where a term occurs in a document, and report back with {@link App#positionsLoaded} or
-     * {@link App#positionsFailed}.
-     */
-    record LoadPositions(int docId, String field, BytesValue term) implements Action {}
 
     /** Put this text on the terminal's clipboard (OSC 52); nothing is reported back. */
     record Copy(String text) implements Action {}
 
     /**
-     * Cancel the jobs in {@code cancel}, then start rebuilding the terms {@code field} of a document
-     * was indexed with, and report back with {@link App#reconstructStarted} or {@link
-     * App#reconstructStartFailed} (ADR 0029).
+     * Start the session of an export window (ADR 0149), and report back with {@link
+     * App#exportStarted} or {@link App#exportCallFailed}.
      */
-    record StartReconstruct(int docId, String field, List<Long> cancel) implements Action {}
-
-    /** Cancel this rebuild job. The app has forgotten the rebuild already, so nothing is reported back. */
-    record CancelReconstruct(long jobId) implements Action {}
+    record StartExportWindow(StartExportWindowParams params) implements Action {}
 
     /**
-     * Cancel the job {@code cancel} and release the filter {@code release}, which this filter
-     * replaces, then start building filter {@code serial}, and report back with {@link
-     * App#filterStarted} or {@link App#filterFailed} (ADR 0031).
+     * Fetch the view of the export window's session (ADR 0149), and report back with {@link
+     * App#exportFetched} or {@link App#exportFetchFailed}.
      */
-    record StartFilter(
-            long serial,
-            StartFilterParams params,
-            @Nullable Long cancel,
-            @Nullable Long release) implements Action {}
+    record FetchExport(long session) implements Action {}
 
     /**
-     * Find a match of filter {@code serial}, and report back with {@link App#filterStepped} or {@link
-     * App#filterStepFailed}.
+     * Ask the export window's session for {@code op}, and report back with {@link App#exportAnswered}
+     * or {@link App#exportCallFailed}.
      */
-    record StepFilter(long serial, StepFilterParams params, FilterStep step) implements Action {}
+    record ExportOp(long session, ExportPrompt.Op op) implements Action {}
 
     /**
-     * Cancel the job that builds a filter, or release the filter. The app has forgotten it already,
-     * so nothing is reported back.
+     * The export ended: put its {@code copy}, if any, on the terminal's clipboard (OSC 52), and close
+     * its session; nothing is reported back.
      */
-    record ClearFilter(@Nullable Long cancel, @Nullable Long release) implements Action {}
+    record FinishExport(long session, @Nullable String copy) implements Action {}
 
     /**
-     * Start the export of a document that leia-client runs (ADR 0030, ADR 0126), and hand the app
-     * its job, and how it ended.
+     * Start the session of the window of {@code W} (ADR 0134, ADR 0147), and report back with {@link
+     * App#convertStarted} or {@link App#convertFailed}.
      */
-    record StartDocumentExport(long exportId, DocumentExporter.Request request) implements Action {}
+    record StartConvertWindow() implements Action {}
 
     /**
-     * Start export {@code exportId} of the terms of a field (ADR 0022), and report back with {@link
-     * App#exportStarted} or {@link App#exportFailed}.
+     * Fetch the view of the convert window's session (ADR 0147), and report back with {@link
+     * App#convertFetched} or {@link App#convertFetchFailed}.
      */
-    record StartExportTerms(long exportId, StartExportTermsParams params) implements Action {}
-
-    /** Cancel this export job. The app has forgotten the export already, so nothing is reported back. */
-    record CancelExport(long jobId) implements Action {}
+    record FetchConvert(long session) implements Action {}
 
     /**
-     * Ask for the runtimes that can write a copy of the open index, and the plan of {@code runtime}'s
-     * if one is given (ADR 0134); report back with {@link App#convertPlanned} or {@link App#convertFailed}.
+     * Ask the convert window's session for {@code op}, and report back with {@link App#convertAnswered}
+     * or {@link App#convertFailed}.
      */
-    record PlanConvert(@Nullable String runtime) implements Action {}
+    record ConvertOp(long session, ConvertWindow.Op op) implements Action {}
 
-    /** Start a copy of the open index, and report back with {@link App#convertStarted} or {@link App#convertFailed}. */
-    record StartConvert(StartConvertParams params) implements Action {}
-
-    /** Cancel the copy's job, which removes what it wrote; nothing is reported back. */
-    record CancelConvert(long jobId) implements Action {}
+    /** Close the screen session {@code session}, which stops its jobs (ADR 0140); nothing is reported back. */
+    record CloseSession(long session) implements Action {}
 
     /**
-     * Fetch what custom analyzers can be built from, and report back with {@link
-     * App#componentsLoaded} or {@link App#componentsFailed}.
+     * Start the analysis screen's session, which outlives each index (ADR 0144), and report back with
+     * {@link App#analysisStarted}.
      */
-    record LoadAnalysisComponents() implements Action {}
-
-    /** Analyze a text, and report back with {@link App#analyzed} or {@link App#analyzeFailed}. */
-    record Analyze(AnalyzeParams params) implements Action {}
+    record StartAnalysis() implements Action {}
 
     /**
-     * Start a search for auto stop words, and report back with {@link App#autoStopWordsStarted} or
-     * {@link App#autoStopWordsFailed}, under {@code id} (ADR 0039).
+     * Fetch the view of the analysis screen's session (ADR 0144), and report back with {@link
+     * App#analysisFetched} or {@link App#analysisFetchFailed}.
      */
-    record StartAutoStopWords(long id, StartAutoStopWordsParams params) implements Action {}
-
-    /** Cancel the job of a search for auto stop words; nothing is reported back. */
-    record CancelAutoStopWords(long jobId) implements Action {}
+    record FetchAnalysis(long session) implements Action {}
 
     /**
-     * Cancel the jobs in {@code cancel}, then start search {@code searchId}, and report back with
-     * {@link App#searchStarted} or {@link App#searchFailed}.
+     * Ask the analysis screen's session for {@code op}, and report back with {@link
+     * App#analysisAnswered} or {@link App#analysisFailed}.
      */
-    record StartSearch(long searchId, StartSearchParams params, List<Long> cancel) implements Action {}
+    record AnalysisOp(long session, Analysis.Op op) implements Action {}
 
     /**
-     * Cancel the jobs in {@code cancel}, then start explanation {@code explainId}, and report back
-     * with {@link App#explainStarted} or {@link App#explainFailed}.
+     * Fetch the view of the search screen's session (ADR 0143), and report back with {@link
+     * App#searchFetched} or {@link App#searchFetchFailed}.
      */
-    record StartExplain(long explainId, StartExplainParams params, List<Long> cancel) implements Action {}
+    record FetchSearch(long session) implements Action {}
 
     /**
-     * Cancel the jobs in {@code cancel}, then start highlight {@code highlightId} (ADR 0042), and
-     * report back with {@link App#highlightStarted} or {@link App#highlightFailed}.
+     * Ask the search screen's session for {@code op}, and report back with {@link App#searchAnswered}
+     * or {@link App#searchFailed}, as every operation of the search screen's session does.
      */
-    record StartHighlight(long highlightId, StartHighlightParams params, List<Long> cancel) implements Action {}
+    record SearchOp(long session, Search.Op op) implements Action {}
 
     /**
-     * Cancel the jobs in {@code cancel}, then start regex scan {@code scanId}, and report back with
-     * {@link App#storedScanStarted} or {@link App#storedScanFailed}.
+     * Start the check screen's session, as the screen is first shown (ADR 0146), and report back with
+     * {@link App#checkStarted} or {@link App#checkFailed}.
      */
-    record StartStoredScan(long scanId, StartStoredScanParams params, List<Long> cancel) implements Action {}
+    record StartCheckScreen() implements Action {}
 
     /**
-     * Cancel the jobs in {@code cancel}, then start recall check {@code recallId} (ADR 0086), and
-     * report back with {@link App#knnRecallStarted} or {@link App#knnRecallFailed}.
+     * Fetch the view of the check screen's session (ADR 0146), and report back with {@link
+     * App#checkFetched} or {@link App#checkFetchFailed}.
      */
-    record StartKnnRecall(long recallId, StartKnnRecallParams params, List<Long> cancel) implements Action {}
-
-    /** Cancel these search, explanation and scan jobs; the app has forgotten them, so nothing is reported back. */
-    record CancelSearch(List<Long> jobs) implements Action {}
+    record FetchCheck(long session) implements Action {}
 
     /**
-     * Fetch the indexes of the open path with the segments of their latest commit, for the check
-     * screen to mark, and report back with {@link App#checkTargetsLoaded} or {@link
-     * App#checkTargetsFailed} (ADR 0093).
+     * Ask the check screen's session for {@code op}, and report back with {@link App#checkAnswered} or
+     * {@link App#checkFailed}.
      */
-    record LoadCheckTargets() implements Action {}
-
-    /**
-     * Start check {@code checkId} of the open path at this level, absent for a Lucene without levels
-     * (ADR 0045), on this many threads, absent for a Lucene without threads or for all the processors
-     * (ADR 0093), of the indexes and segments of {@code only}, absent for everything, and report back
-     * with {@link App#checkStarted} or {@link App#checkFailed} (ADR 0022).
-     */
-    record StartCheck(
-            long checkId,
-            @Nullable Integer level,
-            @Nullable Integer threads,
-            @Nullable List<CheckTarget> only) implements Action {}
-
-    /** Cancel this check job. The app has stopped the check already, so nothing is reported back. */
-    record CancelCheck(long jobId) implements Action {}
+    record CheckOp(long session, Check.Op op) implements Action {}
 
     /**
      * Fetch the loaded jars, and report back with {@link App#jarsLoaded} or {@link App#jarsFailed}
@@ -315,30 +347,46 @@ public sealed interface Action {
      * Add these jars, and report back with {@link App#jarsAdded} or {@link App#addJarsFailed}. The
      * popup shows "Loading…" until the outcome is reported.
      */
-    record AddJars(AddJarsParams params) implements Action {}
+    record AddJars(List<String> paths) implements Action {
+
+        public AddJars {
+            paths = List.copyOf(paths);
+        }
+    }
 
     /**
-     * Find out on a thread of its own what these runtimes need downloaded, and read the jars of the
-     * {@code present} ones, which are only shown and never installed, and report back with {@link
-     * App#runtimesPlanned} or {@link App#runtimesPlanFailed} (ADR 0080, ADR 0081).
+     * Start the runtimes window's session (ADR 0148), and report back with {@link App#runtimesStarted}
+     * or {@link App#runtimesFailed}.
      */
-    record PlanRuntimes(List<RuntimeFolders.Known> runtimes, List<RuntimeFolders.Known> present) implements Action {}
+    record StartRuntimesWindow() implements Action {}
 
     /**
-     * Start {@code job}, the install of the runtimes the window chose (ADR 0080, ADR 0126), and
-     * report back with {@link App#runtimesInstalled} once it has ended.
+     * Fetch the view of the runtimes window's session (ADR 0148), and report back with {@link
+     * App#runtimesFetched} or {@link App#runtimesFetchFailed}.
      */
-    record InstallRuntimes(InstallJob job) implements Action {}
+    record FetchRuntimes(long session) implements Action {}
 
     /**
-     * Download from {@code mirror} first, from now on and next time: save it as the mirror chosen
-     * last (ADR 0124).
+     * Ask the runtimes window's session for {@code op}, and report back with {@link
+     * App#runtimesAnswered} or {@link App#runtimesFailed}.
      */
-    record UseMirror(Mirror mirror) implements Action {}
+    record RuntimesOp(long session, RuntimeWindow.Op op) implements Action {}
 
     /**
-     * Load the folders of {@code runtimes/} that aren't loaded yet, and report back with {@link
-     * App#runtimesReloaded} or {@link App#reloadRuntimesFailed} (ADR 0080).
+     * Start the log window's session (ADR 0151), and report back with {@link App#logStarted} or {@link
+     * App#logFailed}.
      */
-    record LoadRuntimes() implements Action {}
+    record StartLogWindow() implements Action {}
+
+    /**
+     * Fetch the view of the log window's session (ADR 0151), and report back with {@link App#logFetched}
+     * or {@link App#logFetchFailed}.
+     */
+    record FetchLog(long session) implements Action {}
+
+    /**
+     * Ask the log window's session for {@code op}, and report back with {@link App#logAnswered} or
+     * {@link App#logFailed}.
+     */
+    record LogOp(long session, LogWindow.Op op) implements Action {}
 }

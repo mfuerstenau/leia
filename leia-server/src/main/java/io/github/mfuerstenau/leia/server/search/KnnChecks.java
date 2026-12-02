@@ -1,11 +1,11 @@
 package io.github.mfuerstenau.leia.server.search;
 
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
+import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.document.KnnVector;
 import io.github.mfuerstenau.leia.protocol.index.VectorEncoding;
 import io.github.mfuerstenau.leia.protocol.index.VectorSimilarity;
 import io.github.mfuerstenau.leia.protocol.search.KnnQuery;
-import io.github.mfuerstenau.leia.server.RpcException;
 import java.util.List;
 
 /**

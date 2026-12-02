@@ -1,5 +1,7 @@
 package io.github.mfuerstenau.leia.mcp.tools;
 
+import io.github.mfuerstenau.leia.client.query.ParserSettings;
+import io.github.mfuerstenau.leia.client.query.ScoringSettings;
 import io.github.mfuerstenau.leia.mcp.Call;
 import io.github.mfuerstenau.leia.mcp.Description;
 import io.github.mfuerstenau.leia.mcp.Jobs;
@@ -17,7 +19,6 @@ import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
 import io.github.mfuerstenau.leia.protocol.index.OpenIndexResult;
 import io.github.mfuerstenau.leia.protocol.index.VectorEncoding;
-import io.github.mfuerstenau.leia.protocol.search.Bm25Similarity;
 import io.github.mfuerstenau.leia.protocol.search.ClassicQuery;
 import io.github.mfuerstenau.leia.protocol.search.DocValuesNumber;
 import io.github.mfuerstenau.leia.protocol.search.DocValuesQuery;
@@ -78,14 +79,16 @@ final class Queries {
         QueryOperator defaultOperator();
     }
 
-    /** Lucene's defaults of the classic parser, as the search screen starts with them. */
-    static final ParserOptions PARSER_DEFAULTS =
-            new ParserOptions(false, 0, 0, true, Optional.empty(), List.of(), Optional.empty(), Optional.empty());
+    /**
+     * Lucene's defaults of the classic parser, as the search screen starts with them: leia-client's
+     * {@link ParserSettings} without fields to set (ADR 0136).
+     */
+    static final ParserOptions PARSER_DEFAULTS = ParserSettings.of(List.of()).options();
 
-    static final int FUZZY_MAX_EDITS = 2;
+    static final int FUZZY_MAX_EDITS = ParserSettings.MAX_FUZZY_EDITS;
 
-    static final Similarity BM25 =
-            new Similarity(Optional.of(new Bm25Similarity(1.2f, 0.75f)), Optional.empty(), Optional.empty());
+    /** BM25 with Lucene's {@code k1} and {@code b}, as the search screen starts with it. */
+    static final Similarity BM25 = ScoringSettings.of(List.of()).similarity();
 
     record FieldAnalyzer(String field, String analyzer) {}
 

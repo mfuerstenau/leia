@@ -22,15 +22,17 @@ import dev.tamboui.widgets.table.Cell;
 import dev.tamboui.widgets.table.Row;
 import dev.tamboui.widgets.table.Table;
 import dev.tamboui.widgets.table.TableState;
+import io.github.mfuerstenau.leia.client.commits.CommitText;
+import io.github.mfuerstenau.leia.client.values.Optionals;
+import io.github.mfuerstenau.leia.protocol.app.commits.CommitsFetch;
+import io.github.mfuerstenau.leia.protocol.app.commits.CommitsJump;
+import io.github.mfuerstenau.leia.protocol.app.commits.CommitsView;
 import io.github.mfuerstenau.leia.protocol.commits.CodecFormats;
 import io.github.mfuerstenau.leia.protocol.commits.Commit;
 import io.github.mfuerstenau.leia.protocol.commits.CommitFile;
-import io.github.mfuerstenau.leia.protocol.commits.FieldFormats;
 import io.github.mfuerstenau.leia.protocol.commits.GetCommitResult;
-import io.github.mfuerstenau.leia.protocol.commits.GetCommitsResult;
 import io.github.mfuerstenau.leia.protocol.commits.Segment;
 import io.github.mfuerstenau.leia.protocol.commits.UnreadableCommit;
-import io.github.mfuerstenau.leia.tui.Optionals;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.GoMenu;
@@ -40,19 +42,13 @@ import io.github.mfuerstenau.leia.tui.widgets.Panels;
 import io.github.mfuerstenau.leia.tui.widgets.Selection;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.OptionalInt;
-import java.util.OptionalLong;
-import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
-import java.util.function.IntPredicate;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
@@ -63,10 +59,8 @@ import org.jspecify.annotations.Nullable;
  * the directory, so {@code r} reads them again to show commits written since. With several index
  * directories, a panel above chooses whose commits are shown (ADR 0021).
  *
- * <p>The Rust TUI got each reply before the next key; here a reply can come after the user moved
- * on. So a fetch that is under way is not asked for again. A reply can't be stale, though: the
- * backend answers its calls one by one and in order, and a new {@code Commits} is only made after
- * an open, reopen or close, which come after every earlier call.
+ * <p>It draws the {@link CommitsView} of the commits screen's session (ADR 0145), and turns its keys
+ * into the session's operations; the focus, the details shown and their scroll are its own.
  */
 public final class Commits {
 
@@ -80,42 +74,36 @@ public final class Commits {
 
     private static final int COLUMN_SPACING = 2;
 
-    /** What a segment written before Lucene 4 or 5 shows for its codec or id (ADR 0045). */
-    private static final String NONE = "–";
-
     /** Keys in the details are padded to the longest one, up to this width. */
     private static final int KEY_WIDTH = 28;
 
-    /** What the caller has to fetch for the commits screen. */
-    public sealed interface Request {
+    /** What a key asks the app for. */
+    public sealed interface Input {
 
-        /**
-         * The commits of the index directory at this position, reported back with {@link
-         * #commitsLoaded} or {@link #commitsFailed}.
-         */
-        record LoadList(int index) implements Request {}
+        /** The screen took the key. */
+        record Consumed() implements Input {}
 
-        /**
-         * One commit of the index directory at this position whole, by generation, reported back
-         * with {@link #commitLoaded} or {@link #commitFailed}.
-         */
-        record LoadCommit(int index, long generation) implements Request {}
-
-        /**
-         * The documents of the segment {@code segment} of the index directory at this position, from
-         * its first one, pinned to it (ADR 0051).
-         */
-        record ShowDocuments(int index, String segment) implements Request {}
+        /** The selected segment's documents, where the view's {@code documents} says they are. */
+        record ShowDocuments() implements Input {}
     }
 
-    /** What a fetch brought: the value, or why there is none. */
-    // Each variant uses T (ADR 0088)
-    @SuppressWarnings("java:S2326")
-    private sealed interface Fetched<T> {
+    /** An operation of the commits screen's session (ADR 0145). */
+    public sealed interface Op extends Input {
 
-        record Done<T>(T value) implements Fetched<T> {}
+        record SelectIndex(int row) implements Op {}
 
-        record Failed<T>(String error) implements Fetched<T> {}
+        record SelectCommit(int row) implements Op {}
+
+        record SelectSegment(int row) implements Op {}
+
+        record ReadAgain() implements Op {}
+
+        /** The documents screen's jump to a segment of the opened commit (ADR 0052). */
+        record ShowSegment(int index, String segment) implements Op {}
+
+        record Mark(long mark) implements Op {}
+
+        record Restore(long mark) implements Op {}
     }
 
     private enum Focus {
@@ -126,38 +114,12 @@ public final class Commits {
         DETAILS
     }
 
-    /** A commit of an index directory. */
-    private record CommitKey(int index, long generation) {}
+    /** What the details show, which their scroll belongs to. */
+    private record Subject(int index, int commit, int segment, boolean segmentDetails) {}
 
-    /** The index directories as shown: below the opened path. */
-    private final List<String> indexes;
-
-    /** Whether a reader is open, on one of the commits; not after opening without one (ADR 0021). */
-    private final boolean readerOpen;
-
-    /** The index directory whose commits are shown. */
-    private int indexRow;
-
+    private @Nullable CommitsView view;
     private final TableState indexTable = new TableState();
-
-    /** The commits of each index directory; null until they are fetched. */
-    private final List<Fetched<List<Commit>>> lists;
-
-    /** The {@code segments_N} files of each index directory that could not be read. */
-    private final List<List<UnreadableCommit>> unreadable;
-
-    /** The selected row of the commits panel: a commit, or after them an unreadable one. */
-    private int commitRow;
-
     private final TableState commitTable = new TableState();
-
-    /** The commits fetched whole, or why they could not be. */
-    private final Map<CommitKey, Fetched<GetCommitResult>> details = new HashMap<>();
-
-    /** The fetches that are under way. */
-    private final Set<Request> pending = new HashSet<>();
-
-    private int segmentRow;
     private final TableState segmentTable = new TableState();
     private Focus focus = Focus.COMMITS;
 
@@ -169,250 +131,111 @@ public final class Commits {
 
     private int detailsScroll;
 
-    /**
-     * The segment to select once the opened commit of the shown index directory is in, as the
-     * documents screen asked for (ADR 0052); or null.
-     */
-    private @Nullable String wantedSegment;
+    /** What the details showed when they were scrolled: another selection starts at the top. */
+    private @Nullable Subject scrolledFor;
 
-    /**
-     * The commits screen of these index directories, as shown; at least one. {@code readerOpen} says
-     * whether a reader is open on one of the commits.
-     */
-    public Commits(List<String> indexes, boolean readerOpen) {
-        this.indexes = List.copyOf(indexes);
-        this.readerOpen = readerOpen;
-        this.lists = new ArrayList<>();
-        this.unreadable = new ArrayList<>();
-        for (int i = 0; i < indexes.size(); i++) {
-            lists.add(null);
-            unreadable.add(List.of());
-        }
+    /** The session whose view is shown; 0 before the first. */
+    public long session() {
+        return view == null ? 0 : view.session();
     }
 
-    /** What to fetch when the screen is shown. */
-    public Optional<Request> initialRequest() {
-        return nextRequest();
+    /** The view shown; null before the session's first. */
+    public @Nullable CommitsView view() {
+        return view;
     }
 
-    /**
-     * The commit list first, then the selected commit whole. A fetch that failed is not repeated by
-     * itself; {@code r} repeats it.
-     */
-    private Optional<Request> nextRequest() {
-        int index = indexRow;
-        Request request;
-        if (lists.get(index) == null) {
-            request = new Request.LoadList(index);
-        } else {
-            Optional<Commit> commit = selectedCommit();
-            if (commit.isEmpty()) {
-                return Optional.empty();
-            }
-            long generation = commit.get().generation();
-            if (details.containsKey(new CommitKey(index, generation))) {
-                return Optional.empty();
-            }
-            request = new Request.LoadCommit(index, generation);
-        }
-        return pending.add(request) ? Optional.of(request) : Optional.empty();
-    }
-
-    /** Whether a fetch is under way. */
+    /** Whether a fetch of the session is under way. */
     public boolean loading() {
-        return !pending.isEmpty();
+        return view != null && view.loading();
     }
 
-    /** The commits of the shown index directory; empty if they aren't fetched or failed. */
-    private Optional<List<Commit>> commits() {
-        return lists.get(indexRow) instanceof Fetched.Done<List<Commit>> done
-                ? Optional.of(done.value())
-                : Optional.empty();
-    }
-
-    /**
-     * Shows the commits of the index directory at {@code index}, and those that could not be read;
-     * the selection stays on its commit, or else goes to the opened one.
-     */
-    public Optional<Request> commitsLoaded(int index, GetCommitsResult result) {
-        pending.remove(new Request.LoadList(index));
-        List<Commit> commits = result.commits();
-        List<UnreadableCommit> unreadableCommits = result.unreadable();
-        if (index == indexRow) {
-            Optional<Long> generation = selectedCommit().map(Commit::generation);
-            Optional<String> file = selectedUnreadable().map(UnreadableCommit::segmentsFile);
-            OptionalInt row = generation
-                    .map(g -> firstIndex(commits.size(), i -> commits.get(i).generation() == g))
-                    .orElse(OptionalInt.empty());
-            if (row.isEmpty() && file.isPresent()) {
-                OptionalInt at = firstIndex(
-                        unreadableCommits.size(),
-                        i -> unreadableCommits.get(i).segmentsFile().equals(file.get()));
-                row = at.isPresent() ? OptionalInt.of(commits.size() + at.getAsInt()) : at;
-            }
-            if (row.isEmpty() || wantedSegment != null) {
-                row = firstIndex(commits.size(), i -> commits.get(i).current());
-            }
-            commitRow = row.orElse(0);
+    /** Shows {@code next}, unless the view shown is of the same session and as new. */
+    public void show(CommitsView next) {
+        CommitsView before = view;
+        if (before != null && before.session() == next.session() && before.version() >= next.version()) {
+            return;
         }
-        lists.set(index, new Fetched.Done<>(List.copyOf(commits)));
-        unreadable.set(index, List.copyOf(unreadableCommits));
-        return nextRequest();
-    }
-
-    public void commitsFailed(int index, String error) {
-        pending.remove(new Request.LoadList(index));
-        lists.set(index, new Fetched.Failed<>(error));
-    }
-
-    public void commitLoaded(int index, long generation, GetCommitResult result) {
-        pending.remove(new Request.LoadCommit(index, generation));
-        details.put(new CommitKey(index, generation), new Fetched.Done<>(result));
-        if (wantedSegment != null
-                && index == indexRow
-                && selectedCommit()
-                        .filter(commit -> commit.generation() == generation)
-                        .isPresent()) {
-            selectSegment(result, wantedSegment);
-        }
-    }
-
-    /**
-     * Shows the segment {@code segment} of the opened commit of the index directory at {@code
-     * index}, with its details, as the documents screen asks for (ADR 0052). Returns what that
-     * needs fetched first; the segment is selected once it is in.
-     */
-    public Optional<Request> showSegment(int index, String segment) {
-        selectIndex(index);
-        OptionalInt current = commits()
-                .map(commits -> firstIndex(commits.size(), i -> commits.get(i).current()))
-                .orElse(OptionalInt.empty());
-        if (current.isPresent() && current.getAsInt() != commitRow) {
-            commitRow = current.getAsInt();
-            segmentRow = 0;
+        view = next;
+        if (before == null || before.session() != next.session()) {
+            focus = Focus.COMMITS;
+            segmentDetails = false;
             detailsScroll = 0;
+            scrolledFor = subject();
         }
-        focus(Focus.SEGMENTS);
-        wantedSegment = segment;
-        selectedResult().ifPresent(result -> selectSegment(result, segment));
-        return nextRequest();
+        syncScroll();
     }
 
     /**
-     * What a jump leaves the screen at, for Backspace to show again (ADR 0054): the selection, the
-     * panel and the details. The fetched commits are not marked; a jump doesn't replace them.
+     * Goes to the segments, as the documents screen's jump to a segment does (ADR 0052): the
+     * operation that shows it.
+     */
+    public Op showSegment(int index, String segment) {
+        focus(Focus.SEGMENTS);
+        return new Op.ShowSegment(index, segment);
+    }
+
+    /**
+     * What a jump leaves the screen at, for Backspace to show again (ADR 0054): the session's mark of
+     * the selection, and the panel and the details, which are the screen's.
      */
     public static final class Mark {
-        private final int indexRow;
-        private final int commitRow;
-        private final int segmentRow;
+        private final long id;
         private final Focus focus;
         private final boolean segmentDetails;
         private final int detailsScroll;
 
-        private Mark(Commits of) {
-            this.indexRow = of.indexRow;
-            this.commitRow = of.commitRow;
-            this.segmentRow = of.segmentRow;
+        private Mark(long id, Commits of) {
+            this.id = id;
             this.focus = of.focus;
             this.segmentDetails = of.segmentDetails;
             this.detailsScroll = of.detailsScroll;
         }
+
+        /** The session's mark of the selection. */
+        public long id() {
+            return id;
+        }
     }
 
-    /** Where the screen is, for {@link #restore} to come back to (ADR 0054). */
-    public Mark mark() {
-        return new Mark(this);
+    /** Where the screen is, under the session's mark {@code id}, which {@link Op.Mark} keeps. */
+    public Mark mark(long id) {
+        return new Mark(id, this);
     }
 
-    /**
-     * Selects what {@code mark} left selected (ADR 0054), and forgets the segment a jump asked for.
-     * What is missing comes with {@link #initialRequest}.
-     */
-    public void restore(Mark mark) {
-        indexRow = mark.indexRow;
-        commitRow = mark.commitRow;
-        segmentRow = mark.segmentRow;
+    /** Shows the panel and details of {@code mark} again: the operation that selects what it kept. */
+    public Op restore(Mark mark) {
         focus = mark.focus;
         segmentDetails = mark.segmentDetails;
         detailsScroll = mark.detailsScroll;
-        wantedSegment = null;
+        scrolledFor = null;
+        return new Op.Restore(mark.id);
     }
 
-    /** Selects the segment {@code name} of {@code result}, if it has it, and forgets the wanted one. */
-    private void selectSegment(GetCommitResult result, String name) {
-        wantedSegment = null;
-        firstIndex(
-                        result.segments().size(),
-                        i -> result.segments().get(i).name().equals(name))
-                .ifPresent(row -> {
-                    segmentRow = row;
-                    detailsScroll = 0;
-                });
+    private @Nullable Subject subject() {
+        CommitsView shown = view;
+        return shown == null
+                ? null
+                : new Subject(shown.indexRow(), shown.commitRow(), shown.segmentRow(), segmentDetails);
     }
 
-    public void commitFailed(int index, long generation, String error) {
-        pending.remove(new Request.LoadCommit(index, generation));
-        if (index == indexRow) {
-            wantedSegment = null;
+    /** The details start at the top when they show something else; after a restore, they keep the mark's. */
+    private void syncScroll() {
+        Subject now = subject();
+        if (scrolledFor == null) {
+            scrolledFor = now;
+        } else if (!scrolledFor.equals(now)) {
+            detailsScroll = 0;
+            scrolledFor = now;
         }
-        details.put(new CommitKey(index, generation), new Fetched.Failed<>(error));
     }
 
-    private static OptionalInt firstIndex(int size, IntPredicate matches) {
-        return IntStream.range(0, size).filter(matches).findFirst();
-    }
-
-    private Optional<Commit> selectedCommit() {
-        return commits().filter(commits -> commitRow < commits.size()).map(commits -> commits.get(commitRow));
-    }
-
-    /** The selected unreadable commit, if the selection is below the commits. */
-    private Optional<UnreadableCommit> selectedUnreadable() {
-        Optional<List<Commit>> commits = commits();
-        if (commits.isEmpty() || commitRow < commits.get().size()) {
-            return Optional.empty();
-        }
-        int row = commitRow - commits.get().size();
-        List<UnreadableCommit> shown = unreadable.get(indexRow);
-        return row < shown.size() ? Optional.of(shown.get(row)) : Optional.empty();
-    }
-
-    private Optional<Fetched<GetCommitResult>> selectedDetails() {
-        return selectedCommit().map(commit -> details.get(new CommitKey(indexRow, commit.generation())));
-    }
-
-    /** The selected commit whole, if it was fetched. */
-    private Optional<GetCommitResult> selectedResult() {
-        return selectedDetails()
-                .flatMap(fetched -> fetched instanceof Fetched.Done<GetCommitResult> done
-                        ? Optional.of(done.value())
-                        : Optional.empty());
-    }
-
-    private Optional<Segment> selectedSegment() {
-        return selectedResult()
-                .filter(result -> segmentRow < result.segments().size())
-                .map(result -> result.segments().get(segmentRow));
-    }
-
-    /** Shows the commits of another index directory, with the opened commit selected. */
-    private void selectIndex(int row) {
-        if (row == indexRow) {
-            return;
-        }
-        indexRow = row;
-        commitRow = commits()
-                .map(commits -> firstIndex(commits.size(), i -> commits.get(i).current())
-                        .orElse(0))
-                .orElse(0);
-        segmentRow = 0;
-        detailsScroll = 0;
+    private List<String> indexes() {
+        return view == null ? List.of() : view.indexes();
     }
 
     /** The panels that Tab goes through, in order. */
     private List<Focus> panels() {
-        return indexes.size() > 1
+        return indexes().size() > 1
                 ? List.of(Focus.INDEXES, Focus.COMMITS, Focus.SEGMENTS, Focus.DETAILS)
                 : List.of(Focus.COMMITS, Focus.SEGMENTS, Focus.DETAILS);
     }
@@ -420,112 +243,87 @@ public final class Commits {
     /**
      * Switches panels with Tab, moves the selection or scrolls the details, goes to the segments
      * with Enter, from a segment to its documents if a reader is open, and reads the commits again
-     * with {@code r}.
+     * with {@code r}. Empty for a key it doesn't take.
      */
-    public Optional<Request> handleKey(KeyEvent key) {
-        // A key moves on from the segment that was asked for.
-        wantedSegment = null;
+    public Optional<Input> handleKey(KeyEvent key) {
+        if (view == null) {
+            return Optional.empty();
+        }
+        syncScroll();
+        Optional<Input> input = key(key, view);
+        syncScroll();
+        return input;
+    }
+
+    private Optional<Input> key(KeyEvent key, CommitsView shown) {
         if (key.isChar('r')) {
-            return Optional.of(readAgain());
+            detailsScroll = 0;
+            return Optional.of(new Op.ReadAgain());
         }
         if (key.code() == KeyCode.TAB) {
             List<Focus> panels = panels();
             int at = Math.max(panels.indexOf(focus), 0);
             int next = key.hasShift() ? (at + panels.size() - 1) % panels.size() : (at + 1) % panels.size();
             focus(panels.get(next));
-            return Optional.empty();
+            return Optional.of(new Input.Consumed());
         }
         if (key.code() == KeyCode.ENTER) {
-            return enter(key);
+            return enter(key, shown);
         }
-        return move(key);
-    }
-
-    /** The commits stay until the new ones are in, so the selection can stay on its commit. */
-    private Request readAgain() {
-        int index = indexRow;
-        details.keySet().removeIf(commit -> commit.index() == index);
-        pending.removeIf(request -> request instanceof Request.LoadCommit commit && commit.index() == index);
-        detailsScroll = 0;
-        Request request = new Request.LoadList(index);
-        pending.add(request);
-        return request;
+        return move(key, shown);
     }
 
     /** Enter goes to the next panel, and from a segment to its documents. */
-    private Optional<Request> enter(KeyEvent key) {
+    private Optional<Input> enter(KeyEvent key, CommitsView shown) {
         switch (focus) {
             case INDEXES -> focus(Focus.COMMITS);
             case COMMITS -> focus(Focus.SEGMENTS);
             case SEGMENTS -> {
-                return readerOpen
-                        ? selectedSegment().map(segment -> new Request.ShowDocuments(indexRow, segment.name()))
+                return shown.readerOpen() && shown.documents().isPresent()
+                        ? Optional.of(new Input.ShowDocuments())
                         : Optional.empty();
             }
             case DETAILS -> {
-                return move(key);
+                return move(key, shown);
             }
         }
-        return Optional.empty();
+        return Optional.of(new Input.Consumed());
     }
 
-    private Optional<Request> move(KeyEvent key) {
+    private Optional<Input> move(KeyEvent key, CommitsView shown) {
         return switch (focus) {
-            case INDEXES -> {
-                OptionalInt row = Selection.moved(indexRow, indexes.size(), key);
-                if (row.isEmpty()) {
+            case INDEXES ->
+                Selection.moved(shown.indexRow(), shown.indexes().size(), key).stream()
+                        .<Input>mapToObj(Op.SelectIndex::new)
+                        .findFirst();
+            case COMMITS -> {
+                if (shown.list() != CommitsFetch.LOADED) {
                     yield Optional.empty();
                 }
-                selectIndex(row.getAsInt());
-                yield nextRequest();
+                int rows = shown.commits().size() + shown.unreadable().size();
+                yield Selection.moved(shown.commitRow(), rows, key).stream()
+                        .<Input>mapToObj(Op.SelectCommit::new)
+                        .findFirst();
             }
-            case COMMITS -> moveCommit(key);
-            case SEGMENTS -> {
-                moveSegment(key);
-                yield Optional.empty();
-            }
+            case SEGMENTS ->
+                shown.commit()
+                        .flatMap(result -> Selection.moved(
+                                        shown.segmentRow(), result.segments().size(), key)
+                                .stream()
+                                .<Input>mapToObj(Op.SelectSegment::new)
+                                .findFirst());
             case DETAILS -> {
                 scrollDetails(key);
-                yield Optional.empty();
+                yield Optional.of(new Input.Consumed());
             }
         };
-    }
-
-    private Optional<Request> moveCommit(KeyEvent key) {
-        Optional<List<Commit>> commits = commits();
-        if (commits.isEmpty()) {
-            return Optional.empty();
-        }
-        int len = commits.get().size() + unreadable.get(indexRow).size();
-        OptionalInt row = Selection.moved(commitRow, len, key);
-        if (row.isEmpty()) {
-            return Optional.empty();
-        }
-        if (row.getAsInt() != commitRow) {
-            commitRow = row.getAsInt();
-            segmentRow = 0;
-            detailsScroll = 0;
-        }
-        return nextRequest();
-    }
-
-    private void moveSegment(KeyEvent key) {
-        Optional<GetCommitResult> result = selectedResult();
-        if (result.isEmpty()) {
-            return;
-        }
-        OptionalInt row = Selection.moved(segmentRow, result.get().segments().size(), key);
-        if (row.isPresent() && row.getAsInt() != segmentRow) {
-            segmentRow = row.getAsInt();
-            detailsScroll = 0;
-        }
     }
 
     /** The screen's keys (ADR 0120). */
     public Keys keys() {
         String enter = "segments";
         if (focus == Focus.SEGMENTS) {
-            enter = readerOpen ? "documents" : null;
+            enter = view != null && view.readerOpen() ? "documents" : null;
         }
         Keys.Builder keys = Keys.builder();
         if (enter != null) {
@@ -536,32 +334,35 @@ public final class Commits {
 
     /** The jumps of the {@code g} menu (ADR 0120): the selected segment's documents, if a reader is open. */
     public List<GoMenu.Target> jumps() {
-        return readerOpen
-                ? selectedSegment()
-                        .map(segment -> List.of(new GoMenu.Target(Jump.DOCUMENT, "documents of " + segment.name())))
-                        .orElse(List.of())
-                : List.of();
+        CommitsView shown = view;
+        if (shown == null || !shown.readerOpen()) {
+            return List.of();
+        }
+        return shown.documents()
+                .map(jump -> List.of(new GoMenu.Target(Jump.DOCUMENT, "documents of " + jump.segment())))
+                .orElse(List.of());
     }
 
     /** Where {@code g} and {@code jump} go: {@code g d} shows the selected segment's documents (ADR 0051). */
-    public Optional<Request> jump(Jump jump) {
-        wantedSegment = null;
-        return jump == Jump.DOCUMENT && readerOpen
-                ? selectedSegment().map(segment -> new Request.ShowDocuments(indexRow, segment.name()))
+    public Optional<Input> jump(Jump jump) {
+        return jump == Jump.DOCUMENT && view != null && view.documents().isPresent()
+                ? Optional.of(new Input.ShowDocuments())
                 : Optional.empty();
     }
 
+    /** Where the selected segment's documents are, or why they are nowhere; empty without a selected segment. */
+    public Optional<CommitsJump> documents() {
+        return view == null ? Optional.empty() : view.documents();
+    }
+
     private void focus(Focus focus) {
-        boolean showsDetails = switch (focus) {
+        segmentDetails = switch (focus) {
             case INDEXES, COMMITS -> false;
             case SEGMENTS -> true;
             case DETAILS -> segmentDetails;
         };
-        if (showsDetails != segmentDetails) {
-            detailsScroll = 0;
-        }
-        segmentDetails = showsDetails;
         this.focus = focus;
+        syncScroll();
     }
 
     private void scrollDetails(KeyEvent key) {
@@ -590,20 +391,26 @@ public final class Commits {
     }
 
     public void render(Frame frame, Rect area) {
+        CommitsView shown = view;
+        if (shown == null) {
+            message(frame, area, " Commits ", true, "Reading the commits…");
+            return;
+        }
+        syncScroll();
         Rect rest = area;
-        if (indexes.size() > 1) {
-            int rows = Math.min(indexes.size(), INDEX_ROWS);
+        if (shown.indexes().size() > 1) {
+            int rows = Math.min(shown.indexes().size(), INDEX_ROWS);
             // Borders.
             List<Rect> parts = Layout.vertical()
                     .constraints(Constraint.length(rows + 2), Constraint.fill())
                     .split(area);
-            renderIndexes(frame, parts.get(0));
+            renderIndexes(frame, parts.get(0), shown);
             rest = parts.get(1);
         }
-        int unreadableCount = unreadable.get(indexRow).size();
-        int rows = commits()
-                .map(commits -> Math.clamp((long) commits.size() + unreadableCount, 1, COMMIT_ROWS))
-                .orElse(1);
+        int unreadableCount = shown.unreadable().size();
+        int rows = shown.list() == CommitsFetch.LOADED
+                ? Math.clamp((long) shown.commits().size() + unreadableCount, 1, COMMIT_ROWS)
+                : 1;
         // Borders and the header.
         List<Rect> parts = Layout.vertical()
                 .constraints(Constraint.length(rows + 3), Constraint.fill())
@@ -611,17 +418,17 @@ public final class Commits {
         List<Rect> below = Layout.horizontal()
                 .constraints(Constraint.fill(3), Constraint.fill(2))
                 .split(parts.get(1));
-        renderCommits(frame, parts.get(0));
-        renderSegments(frame, below.get(0));
-        renderDetails(frame, below.get(1));
+        renderCommits(frame, parts.get(0), shown);
+        renderSegments(frame, below.get(0), shown);
+        renderDetails(frame, below.get(1), shown);
     }
 
-    private void renderIndexes(Frame frame, Rect area) {
+    private void renderIndexes(Frame frame, Rect area, CommitsView shown) {
         boolean focused = focus == Focus.INDEXES;
-        String title = " Indexes (" + indexes.size() + ") ";
-        indexTable.select(indexRow);
+        String title = " Indexes (" + shown.indexes().size() + ") ";
+        indexTable.select(shown.indexRow());
         Table table = table(
-                        indexes.stream()
+                        shown.indexes().stream()
                                 .map(index -> Row.from(Cell.from(index)))
                                 .toList(),
                         focused)
@@ -631,22 +438,29 @@ public final class Commits {
         frame.renderStatefulWidget(table, area, indexTable);
     }
 
-    private void renderCommits(Frame frame, Rect area) {
+    private void renderCommits(Frame frame, Rect area, CommitsView shown) {
         boolean focused = focus == Focus.COMMITS;
-        List<Commit> commits;
-        switch (lists.get(indexRow)) {
-            case null -> {
+        switch (shown.list()) {
+            case NOT_LOADED -> {
                 message(frame, area, " Commits ", focused, "Reading the commits…");
                 return;
             }
-            case Fetched.Failed<List<Commit>> failed -> {
-                message(frame, area, " Commits ", focused, "Cannot list the commits: " + failed.error());
+            case FAILED -> {
+                message(
+                        frame,
+                        area,
+                        " Commits ",
+                        focused,
+                        "Cannot list the commits: " + shown.listError().orElse(""));
                 return;
             }
-            case Fetched.Done<List<Commit>> done -> commits = done.value();
+            case LOADED -> {
+                // Drawn below.
+            }
         }
-        List<UnreadableCommit> unreadableCommits = unreadable.get(indexRow);
-        String legend = readerOpen ? "● opened, r reads again" : "r reads again";
+        List<Commit> commits = shown.commits();
+        List<UnreadableCommit> unreadableCommits = shown.unreadable();
+        String legend = shown.readerOpen() ? "● opened, r reads again" : "r reads again";
         String title = unreadableCommits.isEmpty()
                 ? " Commits (" + commits.size() + "; " + legend + ") "
                 : " Commits (" + commits.size() + ", " + unreadableCommits.size() + " unreadable; " + legend + ") ";
@@ -689,7 +503,7 @@ public final class Commits {
                     right(Integer.toString(commit.maxDoc()), docsWidth),
                     right(Integer.toString(commit.delCount()), 7),
                     Cell.from(commit.luceneVersion()),
-                    Cell.from(userData(commit.userData()))));
+                    Cell.from(CommitText.userData(commit.userData()))));
         }
         // Below the commits.
         for (UnreadableCommit commit : unreadableCommits) {
@@ -704,7 +518,7 @@ public final class Commits {
                             Cell.from("unreadable: " + TextFormat.escapeControl(commit.message())))
                     .style(Palette.current().error()));
         }
-        commitTable.select(commitRow);
+        commitTable.select(shown.commitRow());
         Table table = table(rows, focused)
                 .widths(
                         Constraint.length(1),
@@ -721,9 +535,26 @@ public final class Commits {
         frame.renderStatefulWidget(table, area, commitTable);
     }
 
-    private void renderSegments(Frame frame, Rect area) {
+    /** The selected unreadable commit, if the selection is below the commits. */
+    private static Optional<UnreadableCommit> selectedUnreadable(CommitsView shown) {
+        if (shown.list() != CommitsFetch.LOADED
+                || shown.commitRow() < shown.commits().size()) {
+            return Optional.empty();
+        }
+        int row = shown.commitRow() - shown.commits().size();
+        return row < shown.unreadable().size() ? Optional.of(shown.unreadable().get(row)) : Optional.empty();
+    }
+
+    /** The selected segment of the selected commit, if it is in. */
+    private static Optional<Segment> selectedSegment(CommitsView shown) {
+        return shown.commit()
+                .filter(result -> shown.segmentRow() < result.segments().size())
+                .map(result -> result.segments().get(shown.segmentRow()));
+    }
+
+    private void renderSegments(Frame frame, Rect area, CommitsView shown) {
         boolean focused = focus == Focus.SEGMENTS;
-        Optional<UnreadableCommit> unreadableCommit = selectedUnreadable();
+        Optional<UnreadableCommit> unreadableCommit = selectedUnreadable(shown);
         if (unreadableCommit.isPresent()) {
             message(
                     frame,
@@ -733,22 +564,25 @@ public final class Commits {
                     unreadableCommit.get().segmentsFile() + " could not be read.");
             return;
         }
-        GetCommitResult result;
-        switch (selectedDetails().orElse(null)) {
-            case null -> {
-                if (selectedCommit().isPresent()) {
-                    message(frame, area, SEGMENTS_TITLE, focused, "Reading the commit…");
-                } else {
-                    frame.renderWidget(panel(SEGMENTS_TITLE, focused), area);
-                }
-                return;
+        if (shown.details() == CommitsFetch.NOT_LOADED) {
+            if (shown.list() == CommitsFetch.LOADED
+                    && shown.commitRow() < shown.commits().size()) {
+                message(frame, area, SEGMENTS_TITLE, focused, "Reading the commit…");
+            } else {
+                frame.renderWidget(panel(SEGMENTS_TITLE, focused), area);
             }
-            case Fetched.Failed<GetCommitResult> failed -> {
-                message(frame, area, SEGMENTS_TITLE, focused, "Cannot read the commit: " + failed.error());
-                return;
-            }
-            case Fetched.Done<GetCommitResult> done -> result = done.value();
+            return;
         }
+        if (shown.details() == CommitsFetch.FAILED) {
+            message(
+                    frame,
+                    area,
+                    SEGMENTS_TITLE,
+                    focused,
+                    "Cannot read the commit: " + shown.commitError().orElse(""));
+            return;
+        }
+        GetCommitResult result = shown.commit().orElseThrow();
         List<Segment> segments = result.segments();
         String title = " Segments of " + result.commit().segmentsFile() + " (" + segments.size() + ") ";
         if (segments.isEmpty()) {
@@ -762,17 +596,17 @@ public final class Commits {
             7,
             textWidth(segments, segment -> sizeOr(Optionals.orNull(segment.sizeInBytes()), "?"), 4),
             textWidth(segments, Segment::luceneVersion, 6),
-            textWidth(segments, segment -> segment.codec().orElse(NONE), 5),
+            textWidth(segments, segment -> segment.codec().orElse(CommitText.NONE), 5),
             3
         };
         // The columns on the right are also in the details, so they go first when the table is too wide.
         Block block = panel(Objects.requireNonNull(title), focused);
-        int shown =
+        int shownColumns =
                 Panels.shownColumns(widths, COLUMN_SPACING, block.inner(area).width(), 1);
         Row header = segmentCells(
                         new String[] {"Name", "Docs", "Base", "Deleted", "Size", "Lucene", "Codec", "CFS"},
                         widths,
-                        shown)
+                        shownColumns)
                 .style(Palette.current().heading());
         List<Row> rows = segments.stream()
                 .map(segment -> segmentCells(
@@ -783,15 +617,15 @@ public final class Commits {
                             Integer.toString(segment.delCount()),
                             sizeOr(Optionals.orNull(segment.sizeInBytes()), "?"),
                             segment.luceneVersion(),
-                            segment.codec().orElse(NONE),
+                            segment.codec().orElse(CommitText.NONE),
                             segment.compound() ? "yes" : "no"
                         },
                         widths,
-                        shown))
+                        shownColumns))
                 .toList();
-        segmentTable.select(segmentRow);
+        segmentTable.select(shown.segmentRow());
         Table table = table(rows, focused)
-                .widths(Arrays.stream(widths, 0, shown)
+                .widths(Arrays.stream(widths, 0, shownColumns)
                         .mapToObj(Constraint::length)
                         .toList())
                 .header(header)
@@ -800,24 +634,24 @@ public final class Commits {
         frame.renderStatefulWidget(table, area, segmentTable);
     }
 
-    private void renderDetails(Frame frame, Rect area) {
+    private void renderDetails(Frame frame, Rect area, CommitsView shown) {
         boolean focused = focus == Focus.DETAILS;
         String title = null;
         List<Line> lines = null;
         // The borders don't depend on the title, so the inner width is known before it.
         int width = panel(" Details ", focused).inner(area).width();
-        Optional<GetCommitResult> result = selectedResult();
+        Optional<GetCommitResult> result = shown.commit();
         if (result.isPresent() && segmentDetails) {
-            Optional<Segment> segment = selectedSegment();
+            Optional<Segment> segment = selectedSegment(shown);
             if (segment.isPresent()) {
                 title = " Segment " + segment.get().name() + " ";
                 lines = segmentLines(segment.get(), result.get(), width);
             }
         } else if (result.isPresent()) {
             title = " " + result.get().commit().segmentsFile() + " ";
-            lines = commitLines(result.get(), readerOpen, width);
+            lines = commitLines(result.get(), shown.readerOpen(), width);
         } else {
-            Optional<UnreadableCommit> commit = selectedUnreadable();
+            Optional<UnreadableCommit> commit = selectedUnreadable(shown);
             if (commit.isPresent()) {
                 title = " " + commit.get().segmentsFile() + " ";
                 lines = unreadableLines(commit.get());
@@ -881,15 +715,6 @@ public final class Commits {
         return bytes != null ? TextFormat.size(bytes) : unknown;
     }
 
-    /** The user data in one line: {@code key=value} pairs, separated by commas. */
-    static String userData(Map<String, String> userData) {
-        return new TreeMap<>(userData)
-                .entrySet().stream()
-                        .map(entry -> TextFormat.escapeControl(entry.getKey()) + "="
-                                + TextFormat.firstChars(TextFormat.escapeControl(entry.getValue()), 40))
-                        .collect(Collectors.joining(", "));
-    }
-
     /**
      * The details of a commit: what it is, where it stands to the opened one if {@code readerOpen},
      * its user data and all of its files, laid out within {@code width}, the panel's inner width.
@@ -930,11 +755,7 @@ public final class Commits {
      * inner width, which the fields of a format wrap to.
      */
     static List<Line> segmentLines(Segment segment, GetCommitResult details, int width) {
-        String docs = switch (segment.maxDoc()) {
-            case 0 -> "No documents";
-            case 1 -> "Document " + segment.docBase();
-            default -> "Documents " + segment.docBase() + "–" + (segment.docBase() + segment.maxDoc() - 1);
-        };
+        String docs = CommitText.documents(segment.docBase(), segment.maxDoc());
         String minVersion = segment.minLuceneVersion()
                 .filter(min -> !min.equals(segment.luceneVersion()))
                 .map(min -> " (parts from " + min + ")")
@@ -943,24 +764,26 @@ public final class Commits {
         List<Line> lines = new ArrayList<>();
         // Soft deletes came with Lucene 7.4, index sorting with 6.2, and blocks with 9.10 (9.0–9.9 wrote none).
         lines.add(Line.from(docs + " · " + segment.delCount() + " deleted"
-                + (atLeast(version, 7, 4) ? " · " + segment.softDelCount() + " soft-deleted" : "")));
+                + (CommitText.atLeast(version, 7, 4) ? " · " + segment.softDelCount() + " soft-deleted" : "")));
         lines.add(Line.from(
-                "Lucene " + version + minVersion + " · codec " + segment.codec().orElse(NONE)));
+                "Lucene " + version + minVersion + " · codec " + segment.codec().orElse(CommitText.NONE)));
         String blocks = segment.hasBlocks() ? "yes" : "no";
         lines.add(Line.from("Compound file " + (segment.compound() ? "yes" : "no")
-                + (atLeast(version, 9, 10) ? " · blocks " + blocks : "")
+                + (CommitText.atLeast(version, 9, 10) ? " · blocks " + blocks : "")
                 + " · size " + sizeOr(Optionals.orNull(segment.sizeInBytes()), "unknown")));
-        if (atLeast(version, 6, 2)) {
+        if (CommitText.atLeast(version, 6, 2)) {
             lines.add(Line.from("Sorted by " + segment.indexSort().orElse("document id (no index sort)")));
         }
         lines.add(Line.from("Generations: deletes " + generation(Optionals.orNull(segment.delGen())) + " · field infos "
                 + generation(Optionals.orNull(segment.fieldInfosGen())) + " · doc values "
                 + generation(Optionals.orNull(segment.docValuesGen()))
                 // Lucene 10.6 writes doc values overlays if its writer is set to (ADR 0132).
-                + (atLeast(version, 10, 6) ? " · overlays " + overlays(segment) : "")));
-        lines.add(Line.from("Id " + segment.id().orElse(NONE)));
+                + (CommitText.atLeast(version, 10, 6)
+                        ? " · overlays " + CommitText.overlays(segment.overlayFields(), segment.overlayLayers())
+                        : "")));
+        lines.add(Line.from("Id " + segment.id().orElse(CommitText.NONE)));
         Map<String, String> diagnostics = new TreeMap<>();
-        segment.diagnostics().forEach((key, value) -> diagnostics.put(key, diagnostic(key, value)));
+        segment.diagnostics().forEach((key, value) -> diagnostics.put(key, CommitText.diagnostic(key, value)));
         section(lines, "Diagnostics", diagnostics);
         section(lines, "Attributes", new TreeMap<>(segment.attributes()));
         // An index before Lucene 4 has no codec, and its segments' doc store is in the attributes (ADR 0045).
@@ -971,31 +794,6 @@ public final class Commits {
                 .toList();
         fileSection(lines, files, false, width);
         return lines;
-    }
-
-    /** The doc values overlays of {@code segment}, such as {@code 2 fields, 4 layers}; a dash without. */
-    private static String overlays(Segment segment) {
-        if (segment.overlayFields() == 0) {
-            return NONE;
-        }
-        return segment.overlayFields()
-                + (segment.overlayFields() == 1 ? " field, " : " fields, ")
-                + segment.overlayLayers()
-                + (segment.overlayLayers() == 1 ? " layer" : " layers");
-    }
-
-    /**
-     * Whether {@code version}, such as {@code 4.10.4} or {@code 2.x}, is {@code major.minor} or later;
-     * true for one that doesn't parse, so that nothing is left out.
-     */
-    static boolean atLeast(String version, int major, int minor) {
-        String[] parts = version.split("\\.", 3);
-        if (!parts[0].matches("\\d{1,4}")) {
-            return true;
-        }
-        int itsMajor = Integer.parseInt(parts[0]);
-        int itsMinor = parts.length > 1 && parts[1].matches("\\d{1,4}") ? Integer.parseInt(parts[1]) : 0;
-        return itsMajor != major ? itsMajor > major : itsMinor >= minor;
     }
 
     private static void formatSection(List<Line> lines, CodecFormats formats) {
@@ -1017,18 +815,6 @@ public final class Commits {
 
     private static String generation(@Nullable Long generation) {
         return generation != null ? Long.toString(generation) : "–";
-    }
-
-    /** A diagnostic's value; Lucene's {@code timestamp} in milliseconds also as a UTC time. */
-    static String diagnostic(String key, String value) {
-        if (!key.equals("timestamp")) {
-            return value;
-        }
-        try {
-            return value + " (" + TextFormat.utcTime(Long.parseLong(value)) + ")";
-        } catch (NumberFormatException _) {
-            return value;
-        }
     }
 
     /**
@@ -1074,23 +860,7 @@ public final class Commits {
                     Palette.current().error()));
             return;
         }
-        Map<String, Function<FieldFormats, Optional<String>>> kinds = new LinkedHashMap<>();
-        kinds.put("postings", FieldFormats::postings);
-        kinds.put("doc values", FieldFormats::docValues);
-        kinds.put("KNN vectors", FieldFormats::knnVectors);
-        Map<String, Map<String, List<String>>> formatsOfKind = new LinkedHashMap<>();
-        kinds.forEach((kind, format) -> {
-            Map<String, List<String>> fieldsOfFormat = new TreeMap<>();
-            for (FieldFormats field : segment.fieldFormats()) {
-                format.apply(field)
-                        .ifPresent(name -> fieldsOfFormat
-                                .computeIfAbsent(name, _ -> new ArrayList<>())
-                                .add(field.field()));
-            }
-            if (!fieldsOfFormat.isEmpty()) {
-                formatsOfKind.put(kind, fieldsOfFormat);
-            }
-        });
+        Map<String, Map<String, List<String>>> formatsOfKind = CommitText.fieldFormats(segment.fieldFormats());
         if (formatsOfKind.isEmpty()) {
             lines.add(Line.styled("none", Palette.current().muted()));
             return;
@@ -1116,14 +886,10 @@ public final class Commits {
      * doesn't fit, and then a name too long for its column wraps inside it.
      */
     private static void fileSection(List<Line> lines, List<CommitFile> files, boolean withSegment, int width) {
-        OptionalLong total = files.stream().allMatch(file -> file.size().isPresent())
-                ? OptionalLong.of(files.stream()
-                        .mapToLong(file -> file.size().getAsLong())
-                        .sum())
-                : OptionalLong.empty();
+        Long total = CommitText.totalSize(files);
         lines.add(Line.empty());
         lines.add(Line.styled(
-                "Files (" + files.size() + ", " + sizeOr(Optionals.orNull(total), "size unknown") + ")",
+                "Files (" + files.size() + ", " + sizeOr(total, "size unknown") + ")",
                 Palette.current().heading()));
         if (files.isEmpty()) {
             lines.add(Line.styled("none", Palette.current().muted()));

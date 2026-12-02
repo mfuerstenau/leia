@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.client.export;
 
+import io.github.mfuerstenau.leia.client.errors.Errors;
 import io.github.mfuerstenau.leia.client.export.DocumentExport.DocumentData;
 import io.github.mfuerstenau.leia.client.export.DocumentExporter.Request;
 import io.github.mfuerstenau.leia.client.export.DocumentExporter.Target;
@@ -10,7 +11,6 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
@@ -216,7 +216,7 @@ public final class ExportJob {
     }
 
     private void fail(Throwable error) {
-        Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
+        Throwable cause = Errors.cause(error);
         Snapshot last = snapshot();
         end(new Snapshot(
                 State.FAILED,

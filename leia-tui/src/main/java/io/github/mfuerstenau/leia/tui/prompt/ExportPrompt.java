@@ -12,297 +12,211 @@ import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.widgets.block.Block;
 import dev.tamboui.widgets.block.Title;
 import dev.tamboui.widgets.paragraph.Paragraph;
-import io.github.mfuerstenau.leia.client.export.DocumentExport;
-import io.github.mfuerstenau.leia.protocol.terms.StartExportTermsParams;
+import io.github.mfuerstenau.leia.client.platform.PathCompletion;
+import io.github.mfuerstenau.leia.protocol.app.export.ExportKind;
+import io.github.mfuerstenau.leia.protocol.app.export.ExportView;
+import io.github.mfuerstenau.leia.protocol.app.export.ExportWindowState;
 import io.github.mfuerstenau.leia.protocol.terms.TermDelimiter;
 import io.github.mfuerstenau.leia.protocol.terms.TermExportFormat;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
 import io.github.mfuerstenau.leia.tui.widgets.Panels;
-import java.nio.file.Files;
-import java.nio.file.InvalidPathException;
-import java.nio.file.LinkOption;
-import java.nio.file.Path;
-import java.time.Instant;
-import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
-import java.util.Locale;
-import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
  * The export prompts: of the terms screen (ADR 0022), for the file that the terms of a field are
- * written to and the delimiter, and of the documents screen (ADR 0030), for the file that a
- * document is written to as JSON and whether its indexed terms and points are rebuilt. The backend
- * writes the terms; the prompt only resolves the path and asks before overwriting a file that
- * exists. The UI writes the document, so its prompt checks the path first (rule 1).
+ * written to, the delimiter and the format, and of the documents screen (ADR 0030), for the file
+ * that a document is written to as JSON, or the clipboard, and whether its indexed terms and points
+ * are rebuilt. It draws the {@link ExportView} of its session (ADR 0149), which checks the file and
+ * runs the export; its keys become the session's operations. The line is the prompt's, and goes to
+ * the session with Enter. The prompt shows while the export is asked for and starting; the session
+ * goes on while it runs.
  */
 public final class ExportPrompt {
 
     /** The popup is at most this wide, borders included. */
     private static final int MAX_WIDTH = 100;
 
-    private static final DateTimeFormatter FILE_TIME =
-            DateTimeFormatter.ofPattern("uuuuMMdd'T'HHmmss'Z'", Locale.ROOT).withZone(ZoneOffset.UTC);
+    /** What a key asks the app for. */
+    public sealed interface Input {
 
-    /** What a key did to the prompt. */
-    public sealed interface Event {}
+        /** The prompt took the key; nothing for the app to do. */
+        record Consumed() implements Input {}
 
-    /** Nothing for the caller to do. */
-    public record Nothing() implements Event {}
-
-    /** Start the export. */
-    public record Submit(ExportRequest request) implements Event {}
-
-    /** Esc: close the prompt. */
-    public record Cancel() implements Event {}
-
-    /** The export a prompt asks for. */
-    public sealed interface ExportRequest {
-
-        /** The terms of a field, written by the backend (ADR 0022). */
-        record Terms(StartExportTermsParams params) implements ExportRequest {}
-
-        /** A document as JSON, written by the UI (ADR 0030), with its indexed terms rebuilt if {@code indexedTerms}. */
-        record Document(int docId, boolean indexedTerms, ExportTarget target) implements ExportRequest {}
+        /** Esc: close the prompt, which closes its session. */
+        record Close() implements Input {}
     }
 
-    /** Where a document export goes. */
-    public sealed interface ExportTarget {
+    /** An operation of the prompt's session. */
+    public sealed interface Op extends Input {
 
-        /** This absolute file, which exists if {@code overwrite}. */
-        record File(String path, boolean overwrite) implements ExportTarget {}
+        /** The options, each absolute, a null one unchanged. */
+        record Options(
+                @Nullable TermDelimiter delimiter,
+                @Nullable TermExportFormat format,
+                @Nullable Boolean indexedTerms) implements Op {}
 
-        /** The clipboard, through OSC 52. */
-        record Clipboard() implements ExportTarget {}
+        /** Export to {@code file}, as typed. */
+        record Write(String file) implements Op {}
+
+        /** Copy the document to the clipboard. */
+        record Copy() implements Op {}
     }
 
-    /** What is exported, and the prompt's choices for it. */
-    private sealed interface Kind {}
+    private final LineInput input = new LineInput("");
 
-    /** The terms of a field. */
-    private record TermsKind(String field, TermDelimiter delimiter, TermExportFormat format) implements Kind {}
+    /** The view shown; null before the session's first. */
+    private @Nullable ExportView view;
 
-    /**
-     * A document.
-     *
-     * @param indexDirs the index directories of the open path, opened or skipped, which it never writes to
-     * @param rebuilds whether the index can rebuild the indexed terms, so that Tab switches them
-     */
-    private record DocumentKind(int docId, boolean indexedTerms, List<String> indexDirs, boolean rebuilds)
-            implements Kind {}
+    /** The view's file that the line was last set to. */
+    private @Nullable String shownFile;
 
-    private Kind kind;
-    private final LineInput input;
-
-    /** Why the last export couldn't start, or that the file exists; or null. */
-    private @Nullable String error;
-
-    /** The file that the prompt said exists: Enter on it again overwrites it. Or null. */
-    private @Nullable String overwrite;
-
-    /** Set while the export is being started. */
-    private boolean busy;
-
-    /** The directory that {@code ~} stands for. */
-    private final @Nullable Path home;
-
-    /** The directory a relative path is resolved against. */
-    private final @Nullable Path cwd;
-
-    private ExportPrompt(Kind kind, String file, @Nullable Path home, @Nullable Path cwd) {
-        this.kind = kind;
-        this.input = new LineInput(file);
-        this.home = home;
-        this.cwd = cwd;
+    /** The session whose view is shown; 0 before the first. */
+    public long session() {
+        return view == null ? 0 : view.session();
     }
 
-    /** The prompt for the terms of {@code field}, prefilled with {@code terms_<field>_<UTC time>.out}. */
-    public static ExportPrompt terms(String field, @Nullable Path home, @Nullable Path cwd) {
-        return new ExportPrompt(
-                new TermsKind(field, TermDelimiter.TAB, TermExportFormat.LUKE),
-                defaultFile(field, System.currentTimeMillis()),
-                home,
-                cwd);
+    /** The view shown; null before the session's first. */
+    public @Nullable ExportView view() {
+        return view;
     }
 
-    /**
-     * The prompt for document {@code docId}, prefilled with {@code doc-<id>.json}, with its indexed
-     * terms rebuilt if the index {@code rebuilds} them; otherwise they stay off (ADR 0044). It never
-     * writes into {@code indexDirs}.
-     */
-    public static ExportPrompt document(
-            int docId, List<String> indexDirs, boolean rebuilds, @Nullable Path home, @Nullable Path cwd) {
-        return new ExportPrompt(
-                new DocumentKind(docId, rebuilds, List.copyOf(indexDirs), rebuilds),
-                DocumentExport.defaultFile(docId),
-                home,
-                cwd);
-    }
-
+    /** The line as typed. */
     public String input() {
         return input.text();
     }
 
-    public Optional<String> error() {
-        return Optional.ofNullable(error);
-    }
-
-    public boolean busy() {
-        return busy;
-    }
-
-    public void setBusy() {
-        busy = true;
-    }
-
-    /** Shows why the export couldn't start; the prompt can be edited again. */
-    public void setError(String error) {
-        busy = false;
-        overwrite = null;
-        this.error = error;
-    }
-
-    public Event handleKey(KeyEvent key) {
-        if (busy) {
-            return new Nothing();
+    /**
+     * Shows {@code next}, unless a newer view of the same session is shown. The line takes the view's
+     * file when it changed: the default, at first.
+     */
+    public void show(ExportView next) {
+        ExportView before = view;
+        if (before != null && before.session() == next.session() && before.version() >= next.version()) {
+            return;
         }
+        view = next;
+        if (!next.file().equals(shownFile)) {
+            shownFile = next.file();
+            input.set(next.file());
+        }
+    }
+
+    /** Whether the prompt is shown: until the export runs, or ends without having run. */
+    public boolean prompting() {
+        return view == null || view.state() == ExportWindowState.FORM || view.state() == ExportWindowState.STARTING;
+    }
+
+    /** Whether the prompt waits for its session: for its first view, or the export to start. */
+    public boolean busy() {
+        return view == null || view.busy();
+    }
+
+    /** The view's error, while it is about the file as typed; else null. */
+    public @Nullable String error() {
+        ExportView shown = view;
+        if (shown == null || shown.error().isEmpty()) {
+            return null;
+        }
+        if (shown.state() == ExportWindowState.FORM && !input.text().equals(shown.file())) {
+            return null;
+        }
+        String error = shown.error().get();
+        return shown.overwriteQuestion() && shown.state() == ExportWindowState.FORM
+                ? error + ". ⏎ again overwrites it."
+                : error;
+    }
+
+    /** What {@code key} asks for. */
+    public Input handleKey(KeyEvent key) {
+        ExportView shown = view;
+        if (shown == null || shown.busy() || shown.state() != ExportWindowState.FORM) {
+            return new Input.Consumed();
+        }
+        boolean terms = shown.kind() == ExportKind.TERMS;
         switch (key.code()) {
             case ESCAPE -> {
-                return new Cancel();
+                return new Input.Close();
             }
             case ENTER -> {
                 if (!input.text().isBlank()) {
-                    return submit();
+                    return new Op.Write(input.text());
                 }
             }
             case TAB -> {
-                kind = switch (kind) {
-                    case TermsKind terms ->
-                        new TermsKind(
-                                terms.field(),
-                                switch (terms.delimiter()) {
-                                    case TAB -> TermDelimiter.COMMA;
-                                    case COMMA -> TermDelimiter.SPACE;
-                                    case SPACE -> TermDelimiter.TAB;
-                                },
-                                terms.format());
-                    case DocumentKind document ->
-                        new DocumentKind(
-                                document.docId(),
-                                document.rebuilds() && !document.indexedTerms(),
-                                document.indexDirs(),
-                                document.rebuilds());
-                };
-                return new Nothing();
+                if (terms) {
+                    return new Op.Options(next(shown.delimiter().orElse(TermDelimiter.TAB)), null, null);
+                }
+                return shown.rebuilds() ? new Op.Options(null, null, !shown.indexedTerms()) : new Input.Consumed();
             }
             case CHAR -> {
                 if (key.hasCtrl() && key.codePoint() == 'y') {
-                    if (kind instanceof DocumentKind document) {
-                        return new Submit(new ExportRequest.Document(
-                                document.docId(), document.indexedTerms(), new ExportTarget.Clipboard()));
-                    }
-                    return new Nothing();
+                    return terms ? new Input.Consumed() : new Op.Copy();
                 }
                 if (key.hasCtrl() && key.codePoint() == 'f') {
-                    if (kind instanceof TermsKind terms) {
-                        kind = new TermsKind(
-                                terms.field(),
-                                terms.delimiter(),
-                                terms.format() == TermExportFormat.LUKE
-                                        ? TermExportFormat.FULL
-                                        : TermExportFormat.LUKE);
+                    if (!terms) {
+                        return new Input.Consumed();
                     }
-                    return new Nothing();
+                    TermExportFormat format = shown.format().orElse(TermExportFormat.LUKE);
+                    return new Op.Options(
+                            null,
+                            format == TermExportFormat.LUKE ? TermExportFormat.FULL : TermExportFormat.LUKE,
+                            null);
                 }
             }
             default -> {}
         }
-        if (input.handleKey(key, PathCompletion::componentStart) == LineInput.Edit.CHANGED) {
-            error = null;
-            overwrite = null;
-        }
-        return new Nothing();
+        input.handleKey(key, PathCompletion::componentStart);
+        return new Input.Consumed();
     }
 
-    /**
-     * The export of the typed path, or first the question whether to overwrite it. A document isn't
-     * written where it mustn't be.
-     */
-    private Event submit() {
-        Path path;
-        try {
-            path = resolved();
-        } catch (InvalidPathException e) {
-            overwrite = null;
-            error = "Not a path: " + e.getMessage();
-            return new Nothing();
-        }
-        String shown = path.toString();
-        if (kind instanceof DocumentKind document) {
-            Optional<String> refused = DocumentExport.checkTarget(path, true, document.indexDirs());
-            if (refused.isPresent()) {
-                overwrite = null;
-                error = refused.get();
-                return new Nothing();
-            }
-        }
-        boolean exists = Files.exists(path, LinkOption.NOFOLLOW_LINKS);
-        if (exists && !shown.equals(overwrite)) {
-            error = "File exists: " + shown + ". ⏎ again overwrites it.";
-            overwrite = shown;
-            return new Nothing();
-        }
-        return switch (kind) {
-            case TermsKind terms ->
-                new Submit(new ExportRequest.Terms(new StartExportTermsParams(
-                        terms.field(),
-                        shown,
-                        Optional.of(terms.delimiter()),
-                        Optional.of(exists),
-                        Optional.of(terms.format()))));
-            case DocumentKind document ->
-                new Submit(new ExportRequest.Document(
-                        document.docId(), document.indexedTerms(), new ExportTarget.File(shown, exists)));
+    /** The delimiter after {@code delimiter}: tab, comma, space. */
+    private static TermDelimiter next(TermDelimiter delimiter) {
+        return switch (delimiter) {
+            case TAB -> TermDelimiter.COMMA;
+            case COMMA -> TermDelimiter.SPACE;
+            case SPACE -> TermDelimiter.TAB;
         };
     }
 
-    /** The typed path with {@code ~} expanded, against the working directory if it is relative. */
-    private Path resolved() {
-        Path typed = Path.of(PathCompletion.expandHome(input.text().strip(), home));
-        return cwd != null && !typed.isAbsolute() ? cwd.resolve(typed) : typed;
+    /** A delimiter of the terms in words. */
+    static String delimiterName(TermDelimiter delimiter) {
+        return switch (delimiter) {
+            case TAB -> "tab";
+            case COMMA -> "comma";
+            case SPACE -> "space";
+        };
     }
 
     /** Draws the popup, centered in {@code area}. */
     public void render(Frame frame, Rect area) {
         int width = Math.clamp((long) area.width() - 4, 0, MAX_WIDTH);
         int innerWidth = Math.max(width - 2, 1);
-        List<Line> errorLines = error == null ? List.of() : errorLines(error, overwrite != null, innerWidth);
+        ExportView shown = view;
+        String error = error();
+        boolean question = shown != null && shown.overwriteQuestion() && error != null;
+        List<Line> errorLines = error == null ? List.of() : errorLines(error, question, innerWidth);
         // Input, error, hint, and the top and bottom border.
         int height = Math.min(1 + errorLines.size() + 1 + 2, area.height());
         Rect popup = Panels.centered(area, width, height);
         Panels.clear(frame, popup);
-        String title;
-        String choice;
-        String keys;
-        switch (kind) {
-            case TermsKind terms -> {
-                title = " Export the terms of " + terms.field() + " ";
-                choice = " Tab delimiter: " + delimiterName(terms.delimiter()) + " · Ctrl+F format: "
-                        + (terms.format() == TermExportFormat.FULL ? "full" : "Luke") + " ";
-                keys = "Enter export   Tab delimiter   Ctrl+F format   Esc cancel";
-            }
-            case DocumentKind document -> {
-                title = " Export document " + document.docId() + " as JSON ";
-                String indexedTerms = document.indexedTerms() ? "on" : "off";
-                choice = document.rebuilds()
-                        ? " Tab terms and points: " + indexedTerms + " "
-                        : " Terms and points: off ";
-                keys = document.rebuilds()
-                        ? "Enter export   Ctrl+Y copy   Tab terms and points   Esc cancel"
-                        : "Enter export   Ctrl+Y copy   Esc cancel";
-            }
+        String title = " Export ";
+        String choice = " ";
+        String keys = "Esc cancel";
+        if (shown != null && shown.kind() == ExportKind.TERMS) {
+            title = " Export the terms of " + shown.field().orElse("") + " ";
+            choice = " Tab delimiter: " + delimiterName(shown.delimiter().orElse(TermDelimiter.TAB))
+                    + " · Ctrl+F format: "
+                    + (shown.format().orElse(TermExportFormat.LUKE) == TermExportFormat.FULL ? "full" : "Luke") + " ";
+            keys = "Enter export   Tab delimiter   Ctrl+F format   Esc cancel";
+        } else if (shown != null) {
+            title = " Export document " + shown.docId().orElse(0) + " as JSON ";
+            String indexedTerms = shown.indexedTerms() ? "on" : "off";
+            choice = shown.rebuilds() ? " Tab terms and points: " + indexedTerms + " " : " Terms and points: off ";
+            keys = shown.rebuilds()
+                    ? "Enter export   Ctrl+Y copy   Tab terms and points   Esc cancel"
+                    : "Enter export   Ctrl+Y copy   Esc cancel";
         }
         Block block = Panels.box()
                 .title(title)
@@ -317,35 +231,16 @@ public final class ExportPrompt {
         Rect inputArea = parts.get(0);
         LineInput.Visible visible = input.visible(inputArea.width());
         frame.renderWidget(Paragraph.from(Line.from(visible.text())), inputArea);
-        if (!busy) {
+        if (!busy()) {
             frame.setCursorPosition(inputArea.x() + visible.cursorColumn(), inputArea.y());
         }
         if (!errorLines.isEmpty()) {
             frame.renderWidget(Paragraph.from(Text.from(errorLines)), parts.get(1));
         }
         String hint =
-                busy ? "Exporting…" : KeyLegend.withClear(keys, parts.get(2).width());
+                busy() ? "Exporting…" : KeyLegend.withClear(keys, parts.get(2).width());
         frame.renderWidget(
                 Paragraph.from(Line.from(Span.styled(hint, Palette.current().muted()))), parts.get(2));
-    }
-
-    public static String delimiterName(TermDelimiter delimiter) {
-        return switch (delimiter) {
-            case TAB -> "tab";
-            case COMMA -> "comma";
-            case SPACE -> "space";
-        };
-    }
-
-    /**
-     * {@code terms_<field>_<UTC time>.out}, as Luke names it, with every character of the field that
-     * doesn't belong in a file name as {@code _}.
-     */
-    static String defaultFile(String field, long millis) {
-        StringBuilder name = new StringBuilder();
-        field.codePoints()
-                .forEach(c -> name.appendCodePoint(Character.isLetterOrDigit(c) || c == '-' || c == '.' ? c : '_'));
-        return "terms_" + name + "_" + FILE_TIME.format(Instant.ofEpochMilli(millis)) + ".out";
     }
 
     /** The error in red, or the question whether to overwrite in yellow, wrapped at {@code width}. */

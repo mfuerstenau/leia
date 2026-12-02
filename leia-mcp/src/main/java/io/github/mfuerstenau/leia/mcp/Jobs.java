@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.mcp;
 
+import io.github.mfuerstenau.leia.client.jobs.PollCadence;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.RpcMethod;
 import io.github.mfuerstenau.leia.protocol.job.JobParams;
@@ -18,19 +19,12 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Runs a backend job behind one tool call (ADR 0100 §4): {@code start<Op>}, then {@code get<Op>}
- * at the TUI's cadence until it is done, and {@code cancelJob} if the request is cancelled or the
+ * at the cadence every frontend polls at ({@link PollCadence}, ADR 0136) until it is done, and {@code cancelJob} if the request is cancelled or the
  * job runs past {@link #LIMIT}. Cancellation stays cooperative (AGENTS.md, hard rule 7).
  */
 public final class Jobs {
 
     private static final Logger LOG = Logger.getLogger(Jobs.class.getName());
-
-    /** How many polls of a new job come at {@link #FIRST_POLL_INTERVAL}: most searches take a few milliseconds. */
-    static final int FIRST_POLLS = 10;
-
-    static final Duration FIRST_POLL_INTERVAL = Duration.ofMillis(10);
-
-    static final Duration POLL_INTERVAL = Duration.ofMillis(100);
 
     /** How long a job may run before it is cancelled and the call fails. */
     public static final Duration LIMIT = Duration.ofMinutes(5);
@@ -100,7 +94,7 @@ public final class Jobs {
                 onProgress.accept(now);
                 last = now;
             }
-            sleep(polls < FIRST_POLLS ? FIRST_POLL_INTERVAL : POLL_INTERVAL, call, jobId);
+            sleep(PollCadence.after(polls), call, jobId);
         }
     }
 

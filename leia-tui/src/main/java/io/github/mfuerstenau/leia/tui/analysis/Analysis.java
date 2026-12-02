@@ -20,15 +20,20 @@ import dev.tamboui.widgets.table.Cell;
 import dev.tamboui.widgets.table.Row;
 import dev.tamboui.widgets.table.Table;
 import dev.tamboui.widgets.table.TableState;
+import io.github.mfuerstenau.leia.client.query.AnalysisSettings;
+import io.github.mfuerstenau.leia.client.query.AnalyzerSettings;
 import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeParams;
 import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeResult;
-import io.github.mfuerstenau.leia.protocol.analysis.CharFilterStep;
-import io.github.mfuerstenau.leia.protocol.analysis.GetAnalysisComponentsResult;
-import io.github.mfuerstenau.leia.protocol.analysis.GetAutoStopWordsResult;
 import io.github.mfuerstenau.leia.protocol.analysis.StartAutoStopWordsParams;
 import io.github.mfuerstenau.leia.protocol.analysis.Token;
 import io.github.mfuerstenau.leia.protocol.analysis.TokenAttribute;
-import io.github.mfuerstenau.leia.protocol.analysis.TokenStage;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisAnalyzer;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisComponentsState;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisStep;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisStepKind;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisTokens;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisTried;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisView;
 import io.github.mfuerstenau.leia.tui.prompt.LineInput;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
@@ -49,17 +54,21 @@ import org.jspecify.annotations.Nullable;
  * The analysis screen (ADR 0014): the current analyzer, a text line, and what the analyzer makes of
  * the text, step by step: the text after each char filter, and the tokens after the tokenizer and
  * each token filter, with every attribute of the selected token. It works without an open index.
- * {@code b} builds the analyzer, which the search screen then parses and likes with. {@code a} on the
+ * {@code e} builds the analyzer, which the search screen then parses and likes with. {@code a} on the
  * documents screen brings a stored value here.
  *
  * <p>With an index open, {@code f}/{@code F} pick a field of it (ADR 0039): the text is analyzed for
- * that field, with its own analyzer if it has one, and {@code b} builds that. {@code D} drops it, and
+ * that field, with its own analyzer if it has one, and {@code e} builds that. {@code D} drops it, and
  * {@code w} finds auto stop words of the index's fields, in a job.
  *
- * <p>Its calls are not jobs, and the backend answers them in order, so the reply to the last
- * analysis asked for comes last and is the one shown.
+ * <p>What it shows is the {@link AnalysisView} of the analysis screen's session (ADR 0140, ADR 0144);
+ * this class turns the keys into the session's operations, holds the popups, the text line's editor,
+ * the focus and the scroll, and draws it.
  */
 public final class Analysis {
+
+    /** How many tokens before and after the selected one a view carries (ADR 0141). */
+    public static final int WINDOW = 100;
 
     /** Rows that PageUp and PageDown scroll the details. */
     private static final int PAGE = 10;
@@ -69,99 +78,88 @@ public final class Analysis {
 
     private static final int COLUMN_SPACING = 1;
 
-    /** What the caller has to fetch for the analysis screen. */
-    public sealed interface Request {
-
-        /** What custom analyzers can be built from, reported back with {@link #componentsLoaded} or {@link #componentsFailed}. */
-        record Components() implements Request {}
-
-        /** An analysis, reported back with {@link #analyzed} or {@link #analyzeFailed}. */
-        record Analyze(AnalyzeParams params) implements Request {}
-
-        /**
-         * A search for auto stop words, reported back with {@link #autoStopWordsStarted}, then {@link
-         * #autoStopWordsProgress} or {@link #autoStopWordsFailed}, under {@code id}.
-         */
-        record StartAutoStopWords(long id, StartAutoStopWordsParams params) implements Request {}
-
-        /** Stops the job of a search for auto stop words; nothing is reported back. */
-        record CancelAutoStopWords(long jobId) implements Request {}
-    }
-
     private enum Focus {
         STEPS,
         TOKENS,
         DETAILS
     }
 
-    /** What an analysis showed, and the text that was analyzed. */
-    private record Shown(String text, AnalyzeResult result) {}
+    /** What the tab and the analyzer form say when no loaded runtime has analysis (ADR 0071). */
+    static final String NO_ANALYSIS = "No loaded runtime has analysis";
 
-    /** Where the text came from, such as a stored value; shown while the text line holds it. */
-    private record Origin(String text, String label) {}
+    /** What a key asks for: nothing more, or an operation of the session. */
+    public sealed interface Input {
 
-    /** A step of the analysis: the text after a char filter, or the tokens after a stage. */
-    sealed interface Step {
-        record CharFilter(int index) implements Step {}
-
-        record Stage(int index) implements Step {}
+        /** The screen took the key itself. */
+        record Consumed() implements Input {}
     }
 
-    private AnalysisSettings settings = new AnalysisSettings();
+    /** An operation of the analysis screen's session (ADR 0144). */
+    public sealed interface Op extends Input {
 
-    /** The indexed fields of the open index; none without one, or without a reader. */
-    private List<String> fields = List.of();
+        record Submit(String text) implements Op {}
 
-    /** Why the open index can't find auto stop words; empty if it can. */
-    private @Nullable String unsupported = AutoStopWordsForm.NO_INDEX;
+        record AnalyzeValue(String label, String value) implements Op {}
 
-    /** The field the text is analyzed for; null for the default analyzer. */
-    private @Nullable String field;
+        record Repeat() implements Op {}
+
+        record SetField(@Nullable String field) implements Op {}
+
+        record TryAnalyzer(AnalysisAnalyzer analyzer) implements Op {}
+
+        record DropFieldAnalyzer() implements Op {}
+
+        record SelectStep(int row) implements Op {}
+
+        record SelectToken(int row) implements Op {}
+
+        record StartStopWords(StartAutoStopWordsParams params) implements Op {}
+
+        record StopStopWords() implements Op {}
+
+        record ClearStopWords() implements Op {}
+    }
+
+    /** The session's view shown; null before the session started. */
+    private @Nullable AnalysisView view;
 
     /** The auto stop words popup; null while it is closed. */
     private @Nullable AutoStopWordsForm stopWordsForm;
 
-    /** The id of the last search for auto stop words. */
-    private long stopWordsId;
-
-    /** The components, once fetched; null before. */
-    private @Nullable GetAnalysisComponentsResult components;
-
-    /** What the tab and the analyzer form say when no loaded runtime has analysis (ADR 0071). */
-    static final String NO_ANALYSIS = "No loaded runtime has analysis";
-
-    /** Why the components could not be fetched; null otherwise. */
-    private @Nullable String componentsError;
-
-    /** Whether no loaded runtime has analysis (ADR 0071): then there are no components to list. */
-    private boolean noAnalysis;
-
+    /** The text line's editor: the view's line, or what was typed since. */
     private final LineInput input = new LineInput("");
-    private @Nullable Origin origin;
+
     private boolean editing;
     private @Nullable AnalyzerForm form;
 
-    /** The analysis with the analyzer that the form applied, while the backend tries it; null otherwise. */
-    private @Nullable AnalysisSettings trying;
-
-    /** The last analysis; null before the first one or after it failed. */
-    private @Nullable Shown shown;
-
-    /** Why the last analysis failed; null otherwise. */
-    private @Nullable String error;
+    /** The serial of the last try of an analyzer taken (ADR 0144 §4). */
+    private long triedSeen;
 
     private Focus focus = Focus.TOKENS;
-    private int step = -1;
     private final TableState stepTable = new TableState();
-    private int token;
     private final TableState tokenTable = new TableState();
 
     /** The first line of the details panel that is shown. */
     private int detailsScroll;
 
-    /** The current analysis. */
-    public AnalysisSettings settings() {
-        return settings;
+    /** The session's id; only once it started. */
+    public long session() {
+        return Objects.requireNonNull(view).session();
+    }
+
+    /** The view shown; null before the session started. */
+    public @Nullable AnalysisView view() {
+        return view;
+    }
+
+    /** Whether the keys wait for the session to start. */
+    public boolean waiting() {
+        return view == null;
+    }
+
+    /** Whether an analysis is under way. */
+    public boolean busy() {
+        return view != null && view.running();
     }
 
     /** Whether the text line or a popup takes the keys, Esc included. */
@@ -170,150 +168,56 @@ public final class Analysis {
     }
 
     /**
-     * The open index changed (ADR 0039): its indexed fields, none without one or without a reader,
-     * and why it can't find auto stop words, empty if it can (ADR 0044). Another index drops the auto stop words, a reopen keeps them; the backend stopped the job of a
-     * search. A field that is gone is no longer the shown one.
+     * Shows {@code next}, unless a newer view of the session is shown. A line that the session set,
+     * such as a value from elsewhere, replaces what was typed. The analyzer form closes once the
+     * analyzer it tried was taken, and says why if it was refused.
      */
-    public void indexChanged(List<String> indexedFields, @Nullable String unsupported, boolean reopen) {
-        this.fields = List.copyOf(indexedFields);
-        this.unsupported = unsupported;
-        settings = settings.forIndex(reopen);
-        if (field != null && !fields.contains(field)) {
-            field = null;
+    public void show(AnalysisView next) {
+        AnalysisView before = view;
+        if (before != null && before.session() == next.session() && before.version() >= next.version()) {
+            return;
+        }
+        view = next;
+        if (before == null || before.session() != next.session()) {
+            triedSeen = next.tried().map(AnalysisTried::serial).orElse(0L);
+            input.set(next.line());
+            return;
+        }
+        if (!before.line().equals(next.line())) {
+            input.set(next.line());
+        }
+        if (!before.tokens().equals(next.tokens()) || !before.step().equals(next.step())) {
+            detailsScroll = 0;
+        }
+        AnalysisTried tried = next.tried().orElse(null);
+        if (tried != null && tried.serial() > triedSeen) {
+            triedSeen = tried.serial();
+            if (form != null) {
+                if (tried.error().isPresent()) {
+                    form.setError(tried.error().get());
+                } else {
+                    form = null;
+                }
+            }
+        }
+        if (form != null) {
+            next.components().components().ifPresent(form::setComponents);
+            if (next.components().state() == AnalysisComponentsState.NO_ANALYSIS) {
+                form.setNoAnalysis();
+            }
         }
         if (stopWordsForm != null) {
-            stopWordsForm.indexChanged(settings.stopWords());
+            stopWordsForm.show(next.stopWords());
         }
-    }
-
-    /** The field the text is analyzed for; empty for the default analyzer. */
-    Optional<String> field() {
-        return Optional.ofNullable(field);
-    }
-
-    /** The search for auto stop words that runs, as its id and job; empty if there is none. */
-    public Optional<long[]> autoStopWordsJob() {
-        return stopWordsForm != null && stopWordsForm.jobId().isPresent()
-                ? Optional.of(new long[] {stopWordsId, stopWordsForm.jobId().getAsLong()})
-                : Optional.empty();
-    }
-
-    /** The job of search {@code id} has started; one that is no longer wanted is stopped. */
-    public Optional<Request> autoStopWordsStarted(long id, long jobId) {
-        if (id != stopWordsId || stopWordsForm == null || !stopWordsForm.running()) {
-            return Optional.of(new Request.CancelAutoStopWords(jobId));
-        }
-        stopWordsForm.started(jobId);
-        return Optional.empty();
-    }
-
-    /** How far search {@code id} has got; the words it found become the current ones. */
-    public void autoStopWordsProgress(long id, GetAutoStopWordsResult result) {
-        if (id != stopWordsId || stopWordsForm == null) {
-            return;
-        }
-        stopWordsForm.progress(result);
-        if (result.stopWords().isPresent()) {
-            settings = settings.withStopWords(result.stopWords().orElse(null));
-        }
-    }
-
-    public void autoStopWordsFailed(long id, String error) {
-        if (id == stopWordsId && stopWordsForm != null) {
-            stopWordsForm.failed(error);
-        }
-    }
-
-    /** The components, the first time the screen is shown. */
-    public Optional<Request> initialRequest() {
-        return hasComponents() ? Optional.empty() : Optional.of(new Request.Components());
-    }
-
-    /** Whether the components were fetched, or failed to be. */
-    public boolean hasComponents() {
-        return components != null || componentsError != null || noAnalysis;
-    }
-
-    public void componentsLoaded(GetAnalysisComponentsResult result) {
-        if (form != null) {
-            form.setComponents(result);
-        }
-        components = result;
-        componentsError = null;
-        noAnalysis = false;
-    }
-
-    public void componentsFailed(String error) {
-        components = null;
-        componentsError = error;
-        noAnalysis = false;
-    }
-
-    /** No loaded runtime has analysis (ADR 0071), which isn't an error: the tab says so. */
-    public void noAnalysis() {
-        components = null;
-        componentsError = null;
-        noAnalysis = true;
-        if (form != null) {
-            form.setNoAnalysis();
-        }
-    }
-
-    /**
-     * Takes the analysis of {@code text}. An analyzer that the form applied becomes the current one,
-     * and the form closes.
-     */
-    public void analyzed(String text, AnalyzeResult result) {
-        if (trying != null) {
-            settings = trying;
-            trying = null;
-            form = null;
-        }
-        int steps = result.charFilters().size() + result.stages().size();
-        // The last stage is what the analyzer makes of the text; a new analysis starts there.
-        step = steps - 1;
-        token = 0;
-        detailsScroll = 0;
-        shown = new Shown(text, result);
-        error = null;
-    }
-
-    /**
-     * Shows why the analysis failed: in the form if it tried an analyzer, which stays open to fix it.
-     */
-    public void analyzeFailed(String error) {
-        if (trying != null && form != null) {
-            trying = null;
-            form.setError(error);
-            return;
-        }
-        trying = null;
-        shown = null;
-        this.error = error;
     }
 
     /**
      * Analyzes a value from elsewhere, such as a document's stored value, with the current analyzer;
-     * {@code label} says where it is from. A value longer than the backend takes is cut to its start.
+     * {@code label} says where it is from. The session cuts a value longer than the backend takes.
      */
-    public Optional<Request> analyzeValue(String label, String value) {
-        String text = withinLimit(value);
-        boolean cut = text.length() < value.length();
-        input.set(text);
-        origin = new Origin(text, cut ? label + " · first " + AnalyzeParams.MAX_TEXT_LENGTH + " characters" : label);
+    public Op analyzeValue(String label, String value) {
         editing = false;
-        return analyze(settings);
-    }
-
-    /** The analysis of the text line with {@code with}, for the shown field. */
-    private Optional<Request> analyze(AnalysisSettings with) {
-        return Optional.of(
-                new Request.Analyze(new AnalyzeParams(with.analyzer(), input.text(), Optional.ofNullable(field))));
-    }
-
-    /** The analysis again, if there is one to redo. */
-    private Optional<Request> again() {
-        return shown != null || error != null ? analyze(settings) : Optional.empty();
+        return new Op.AnalyzeValue(label, value);
     }
 
     /**
@@ -322,7 +226,11 @@ public final class Analysis {
      * {@code /} opens the line, {@code e} the popup, {@code r} analyzes again, and Tab switches between
      * the steps, the tokens and the token's details.
      */
-    public Optional<Request> handleKey(KeyEvent key) {
+    public Optional<Input> handleKey(KeyEvent key) {
+        AnalysisView shown = view;
+        if (shown == null) {
+            return Optional.empty();
+        }
         if (stopWordsForm != null) {
             return stopWordsKey(key);
         }
@@ -334,72 +242,75 @@ public final class Analysis {
         }
         if (key.isChar('/')) {
             editing = true;
-            return Optional.empty();
+            return consumed();
         }
         if (key.isChar('e')) {
             // A field's first analyzer starts from the default one.
-            form = new AnalyzerForm(settings.analyzer(field), components);
-            if (noAnalysis) {
-                form.setNoAnalysis();
+            AnalyzerForm opened = new AnalyzerForm(
+                    AnalyzerSettings.of(shown.analyzer()),
+                    shown.components().components().orElse(null));
+            if (shown.components().state() == AnalysisComponentsState.NO_ANALYSIS) {
+                opened.setNoAnalysis();
             }
-            return Optional.empty();
+            form = opened;
+            return consumed();
         }
         if (key.isChar('r')) {
-            return again();
+            return Optional.of(new Op.Repeat());
         }
-        if ((key.isChar('f') || key.isChar('F')) && !fields.isEmpty()) {
+        if ((key.isChar('f') || key.isChar('F')) && !shown.fields().isEmpty()) {
             List<@Nullable String> choices = new ArrayList<>();
             choices.add(null);
-            choices.addAll(fields);
-            field = AnalyzerSettings.cycled(field, key.isChar('f'), choices);
-            return again();
+            choices.addAll(shown.fields());
+            return Optional.of(
+                    new Op.SetField(AnalyzerSettings.cycled(shown.field().orElse(null), key.isChar('f'), choices)));
         }
-        if (key.isChar('D') && field != null && settings.hasOwn(field)) {
-            settings = settings.withoutAnalyzer(field);
-            return again();
+        if (key.isChar('D') && shown.own()) {
+            return Optional.of(new Op.DropFieldAnalyzer());
         }
         if (key.isChar('w')) {
-            stopWordsForm = new AutoStopWordsForm(fields, unsupported, settings.stopWords());
-            return Optional.empty();
+            stopWordsForm = new AutoStopWordsForm(
+                    shown.fields(),
+                    shown.stopWords(),
+                    shown.stopWordsUnsupported().orElse(null));
+            return consumed();
         }
         if (key.code() == KeyCode.TAB) {
             focus = nextFocus(focus, key.hasShift());
-            return Optional.empty();
+            return consumed();
         }
-        moveKey(key);
-        return Optional.empty();
+        return moveKey(shown, key);
     }
 
-    private Optional<Request> formKey(KeyEvent key) {
+    private static Optional<Input> consumed() {
+        return Optional.of(new Input.Consumed());
+    }
+
+    private Optional<Input> formKey(KeyEvent key) {
         return switch (Objects.requireNonNull(form).handleKey(key)) {
-            case Form.Event.None<AnalyzerSettings> _ -> Optional.empty();
+            case Form.Event.None<AnalyzerSettings> _ -> consumed();
             case Form.Event.Cancel<AnalyzerSettings> _ -> {
                 form = null;
-                yield Optional.empty();
+                yield consumed();
             }
-            case Form.Event.Apply<AnalyzerSettings> apply -> {
-                trying = settings.withAnalyzer(field, apply.draft());
-                yield analyze(trying);
-            }
+            case Form.Event.Apply<AnalyzerSettings> apply ->
+                Optional.of(new Op.TryAnalyzer(apply.draft().toRecord()));
         };
     }
 
     /** A key while the text is edited: Enter analyzes it, Esc stops. */
-    private Optional<Request> editKey(KeyEvent key) {
+    private Optional<Input> editKey(KeyEvent key) {
         switch (key.code()) {
             case ENTER -> {
-                if (input.text().length() > AnalyzeParams.MAX_TEXT_LENGTH) {
-                    shown = null;
-                    error = "The text is longer than " + AnalyzeParams.MAX_TEXT_LENGTH + " characters.";
-                    return Optional.empty();
-                }
-                editing = false;
-                return analyze(settings);
+                String text = input.text();
+                // The session refuses a text longer than the backend takes; the line stays open to cut it.
+                editing = text.length() > AnalyzeParams.MAX_TEXT_LENGTH;
+                return Optional.of(new Op.Submit(text));
             }
             case ESCAPE -> editing = false;
             default -> input.handleKey(key, LineInput::wordStart);
         }
-        return Optional.empty();
+        return consumed();
     }
 
     private static Focus nextFocus(Focus focus, boolean back) {
@@ -411,45 +322,42 @@ public final class Analysis {
     }
 
     /** Moves the selected step or token, or scrolls the details. */
-    private void moveKey(KeyEvent key) {
+    private Optional<Input> moveKey(AnalysisView shown, KeyEvent key) {
         switch (focus) {
             case STEPS -> {
-                OptionalInt moved = Selection.moved(Math.max(step, 0), stepsLen(), key);
-                if (moved.isPresent() && moved.getAsInt() != step && stepsLen() > 0) {
-                    step = moved.getAsInt();
-                    detailsScroll = 0;
+                int step = shown.step().orElse(0);
+                OptionalInt moved = Selection.moved(step, shown.steps().size(), key);
+                if (moved.isPresent() && !shown.steps().isEmpty() && moved.getAsInt() != step) {
+                    return Optional.of(new Op.SelectStep(moved.getAsInt()));
                 }
             }
             case TOKENS -> {
-                Optional<List<Token>> tokens = stageTokens();
-                if (tokens.isPresent()) {
-                    OptionalInt moved = Selection.moved(token, tokens.get().size(), key);
-                    if (moved.isPresent() && moved.getAsInt() != token) {
-                        token = moved.getAsInt();
-                        detailsScroll = 0;
+                AnalysisTokens tokens = shown.tokens().orElse(null);
+                if (tokens != null) {
+                    OptionalInt moved = Selection.moved(tokens.selected(), tokens.size(), key);
+                    if (moved.isPresent() && moved.getAsInt() != tokens.selected()) {
+                        return Optional.of(new Op.SelectToken(moved.getAsInt()));
                     }
                 }
             }
-            case DETAILS -> scrollDetails(key);
+            case DETAILS -> {
+                scrollDetails(key);
+                return consumed();
+            }
         }
+        return Optional.empty();
     }
 
-    private Optional<Request> stopWordsKey(KeyEvent key) {
+    private Optional<Input> stopWordsKey(KeyEvent key) {
         return switch (Objects.requireNonNull(stopWordsForm).handleKey(key)) {
-            case AutoStopWordsForm.Event.None _ -> Optional.empty();
+            case AutoStopWordsForm.Event.None _ -> consumed();
             case AutoStopWordsForm.Event.Close _ -> {
                 stopWordsForm = null;
-                yield again();
+                yield consumed();
             }
-            case AutoStopWordsForm.Event.Start start -> {
-                stopWordsId++;
-                yield Optional.of(new Request.StartAutoStopWords(stopWordsId, start.params()));
-            }
-            case AutoStopWordsForm.Event.Cancel cancel -> Optional.of(new Request.CancelAutoStopWords(cancel.jobId()));
-            case AutoStopWordsForm.Event.Clear _ -> {
-                settings = settings.withStopWords(null);
-                yield Optional.empty();
-            }
+            case AutoStopWordsForm.Event.Start start -> Optional.of(new Op.StartStopWords(start.params()));
+            case AutoStopWordsForm.Event.Stop _ -> Optional.of(new Op.StopStopWords());
+            case AutoStopWordsForm.Event.Clear _ -> Optional.of(new Op.ClearStopWords());
         };
     }
 
@@ -478,42 +386,22 @@ public final class Analysis {
         return (int) Math.min(value, Integer.MAX_VALUE);
     }
 
-    private int stepsLen() {
-        return shown == null
-                ? 0
-                : shown.result.charFilters().size() + shown.result.stages().size();
-    }
-
     /** The selected step; empty without an analysis. */
-    Optional<Step> step() {
-        if (shown == null || step < 0) {
+    Optional<AnalysisStep> step() {
+        AnalysisView shown = view;
+        if (shown == null || shown.step().isEmpty()) {
             return Optional.empty();
         }
-        int charFilters = shown.result.charFilters().size();
-        if (step < charFilters) {
-            return Optional.of(new Step.CharFilter(step));
-        }
-        return step - charFilters < shown.result.stages().size()
-                ? Optional.of(new Step.Stage(step - charFilters))
-                : Optional.empty();
-    }
-
-    /** The tokens of the selected stage; empty if a char filter is selected. */
-    private Optional<List<Token>> stageTokens() {
-        return step().flatMap(selected -> selected instanceof Step.Stage stage
-                ? Optional.of(Objects.requireNonNull(shown)
-                        .result
-                        .stages()
-                        .get(stage.index())
-                        .tokens())
-                : Optional.empty());
+        return Optional.of(shown.steps().get(shown.step().getAsInt()));
     }
 
     /** The selected token; empty if a char filter or an empty stage is selected. */
     Optional<Token> selectedToken() {
-        return stageTokens()
-                .filter(tokens -> !tokens.isEmpty())
-                .map(tokens -> tokens.get(Math.min(token, tokens.size() - 1)));
+        AnalysisTokens tokens = view == null ? null : view.tokens().orElse(null);
+        if (tokens == null || tokens.tokens().isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(tokens.tokens().get(tokens.selected() - tokens.offset()));
     }
 
     /** The keys of the text line or a popup while one takes the keys; empty otherwise. */
@@ -532,18 +420,20 @@ public final class Analysis {
 
     /** The screen's keys (ADR 0120). */
     public Keys keys() {
+        boolean fields = view != null && !view.fields().isEmpty();
         return Keys.builder()
                 .key(FIND, "/", "text")
-                .keyIf(!fields.isEmpty(), FIND, "f/F", "field")
+                .keyIf(fields, FIND, "f/F", "field")
                 .key(DO, "e", "analyzer")
-                .keyIf(field != null && settings.hasOwn(field), DO, "D", "default analyzer")
+                .keyIf(view != null && view.own(), DO, "D", "default analyzer")
                 .more(DO, "w", "stop words")
                 .key(DO, "r", "again")
                 .build();
     }
 
     public void render(Frame frame, Rect area) {
-        List<Line> analyzerLines = analyzerLines();
+        AnalysisView shown = view;
+        List<Line> analyzerLines = shown == null ? List.of() : analyzerLines(shown);
         int innerWidth = Math.max(area.width() - 2, 1);
         int analyzerHeight = Panels.wrap(analyzerLines, innerWidth).size();
         List<Rect> rows = Layout.vertical()
@@ -556,6 +446,7 @@ public final class Analysis {
                 Panels.wrapped(analyzerLines, panel(" Analyzer · e edits it ", false), rows.get(0)), rows.get(0));
         renderText(frame, rows.get(1));
         Rect body = rows.get(2);
+        String error = shown == null ? null : shown.error().orElse(null);
         if (error != null) {
             frame.renderWidget(
                     Panels.wrapped(
@@ -563,7 +454,7 @@ public final class Analysis {
                             panel(" Analysis failed ", false),
                             body),
                     body);
-        } else if (shown == null) {
+        } else if (shown == null || shown.steps().isEmpty()) {
             List<Line> hint = List.of(
                     Line.styled(
                             "Press / to type a text, then Enter to analyze it, or g a on the documents "
@@ -577,9 +468,9 @@ public final class Analysis {
         } else {
             // The names, the counts, the borders and a column to spare.
             List<Rect> columns = Layout.horizontal()
-                    .constraints(Constraint.length(stepNameWidth() + 10), Constraint.fill())
+                    .constraints(Constraint.length(stepNameWidth(shown) + 10), Constraint.fill())
                     .split(body);
-            renderSteps(frame, columns.get(0));
+            renderSteps(frame, columns.get(0), shown);
             List<Rect> parts = area.width() >= WIDE
                     ? Layout.horizontal()
                             .constraints(Constraint.fill(), Constraint.length(48))
@@ -587,7 +478,7 @@ public final class Analysis {
                     : Layout.vertical()
                             .constraints(Constraint.fill(3), Constraint.fill(2))
                             .split(columns.get(1));
-            renderStep(frame, parts.get(0));
+            renderStep(frame, parts.get(0), shown);
             renderDetails(frame, parts.get(1));
         }
         if (form != null) {
@@ -602,53 +493,50 @@ public final class Analysis {
      * The shown field and its analyzer, the other fields' own analyzers and the auto stop words, and
      * why the component names are missing.
      */
-    private List<Line> analyzerLines() {
-        List<Line> lines = new ArrayList<>(fieldLines());
-        othersLine().ifPresent(lines::add);
-        if (componentsError != null) {
-            lines.add(Line.styled(
-                    "Cannot list the components: " + componentsError,
-                    Palette.current().error()));
-        }
-        if (noAnalysis) {
+    private static List<Line> analyzerLines(AnalysisView shown) {
+        List<Line> lines = new ArrayList<>(fieldLines(shown));
+        othersLine(shown).ifPresent(lines::add);
+        shown.components()
+                .error()
+                .ifPresent(error -> lines.add(Line.styled(
+                        "Cannot list the components: " + error,
+                        Palette.current().error())));
+        if (shown.components().state() == AnalysisComponentsState.NO_ANALYSIS) {
             lines.add(Line.from(NO_ANALYSIS));
         }
         return lines;
     }
 
     /** The analyzer of the chosen field, or the default one for any field. */
-    private List<Line> fieldLines() {
+    private static List<Line> fieldLines(AnalysisView shown) {
+        String field = shown.field().orElse(null);
         if (field == null) {
             return List.of(Line.from(
-                    Span.raw(settings.analyzer(field).text()),
-                    Span.styled(fields.isEmpty() ? "" : "   for any field · f picks one", Form.muted())));
+                    Span.raw(shown.analyzerText()),
+                    Span.styled(shown.fields().isEmpty() ? "" : "   for any field · f picks one", Form.muted())));
         }
         List<Line> lines = new ArrayList<>();
         String name = TextFormat.escapeControl(field);
-        boolean own = settings.hasOwn(field);
         lines.add(Line.from(
                 Span.styled(name + ": ", Palette.current().label()),
-                Span.raw(settings.analyzer(field).text()),
-                Span.styled(own ? "   its own · D drops it" : "   the default one", Form.muted())));
-        List<String> words = settings.stopWords(field);
-        if (!words.isEmpty()) {
-            lines.add(
-                    Line.styled(AnalysisSettings.count(words.size(), "auto stop word") + " of " + name, Form.muted()));
+                Span.raw(shown.analyzerText()),
+                Span.styled(shown.own() ? "   its own · D drops it" : "   the default one", Form.muted())));
+        if (shown.fieldStopWords() > 0) {
+            lines.add(Line.styled(
+                    AnalysisSettings.count(shown.fieldStopWords(), "auto stop word") + " of " + name, Form.muted()));
         }
         return lines;
     }
 
     /** How many other fields have analyzers of their own, and the auto stop words. */
-    private Optional<Line> othersLine() {
-        long others = settings.fields().keySet().stream()
-                .filter(name -> !name.equals(field))
-                .count();
-        String stopWords = settings.stopWordsText();
+    private static Optional<Line> othersLine(AnalysisView shown) {
+        int others = shown.othersOwn();
+        String stopWords = shown.stopWordsText();
         if (others == 0 && stopWords.isEmpty()) {
             return Optional.empty();
         }
-        String noun = field == null ? "field" : "other field";
-        String text = others > 0 ? AnalysisSettings.count((int) others, noun) + " with its own" : "";
+        String noun = shown.field().isEmpty() ? "field" : "other field";
+        String text = others > 0 ? AnalysisSettings.count(others, noun) + " with its own" : "";
         if (!stopWords.isEmpty()) {
             text += text.isEmpty() ? stopWords.substring(3) : stopWords;
         }
@@ -656,9 +544,12 @@ public final class Analysis {
     }
 
     private void renderText(Frame frame, Rect area) {
-        String title = origin != null && origin.text.equals(input.text())
-                ? " Text · " + TextFormat.escapeControl(origin.label) + " "
-                : " Text ";
+        AnalysisView shown = view;
+        // Where the text came from, while the line still holds it.
+        String origin = shown != null && input.text().equals(shown.line())
+                ? shown.origin().orElse(null)
+                : null;
+        String title = origin != null ? " Text · " + TextFormat.escapeControl(origin) + " " : " Text ";
         Block block = panel(title, editing);
         Rect inner = block.inner(area);
         frame.renderWidget(block, area);
@@ -670,7 +561,8 @@ public final class Analysis {
             frame.renderWidget(Paragraph.from(Line.styled("Press / to type a text.", Form.muted())), inner);
         } else {
             Line line = Line.from(Span.raw(TextFormat.escapeControl(input.text())));
-            if (shown != null && !shown.text.equals(input.text())) {
+            String analyzed = shown == null ? null : shown.analyzedText().orElse(null);
+            if (analyzed != null && !analyzed.equals(input.text())) {
                 line = line.append(Span.styled("   (not analyzed yet: Enter)", Form.muted()));
             }
             frame.renderWidget(Paragraph.from(line), inner);
@@ -681,16 +573,10 @@ public final class Analysis {
      * How wide the step names are: as wide as the longest, from 16 to 23 columns, so that Lucene's
      * wrappers, such as {@code LimitTokenCountAnalyzer}, fit (ADR 0023).
      */
-    private int stepNameWidth() {
-        if (shown == null) {
-            return 16;
-        }
+    private static int stepNameWidth(AnalysisView shown) {
         int widest = 0;
-        for (CharFilterStep filter : shown.result.charFilters()) {
-            widest = Math.max(widest, chars(TextFormat.escapeControl(filter.name())));
-        }
-        for (TokenStage stage : shown.result.stages()) {
-            widest = Math.max(widest, chars(TextFormat.escapeControl(stage.name())));
+        for (AnalysisStep step : shown.steps()) {
+            widest = Math.max(widest, chars(TextFormat.escapeControl(step.name())));
         }
         return Math.clamp(widest, 16, 23);
     }
@@ -703,23 +589,21 @@ public final class Analysis {
         return focus == panel && !prompting();
     }
 
-    private void renderSteps(Frame frame, Rect area) {
-        int width = stepNameWidth();
+    private void renderSteps(Frame frame, Rect area, AnalysisView shown) {
+        int width = stepNameWidth(shown);
         boolean focused = focused(Focus.STEPS);
         List<Row> rows = new ArrayList<>();
-        for (CharFilterStep filter : Objects.requireNonNull(shown).result.charFilters()) {
-            rows.add(Row.from(Cell.from(Line.from(
-                    Span.raw(Form.padded(TextFormat.escapeControl(filter.name()), width) + " "),
-                    Span.styled(String.format("%6s", "text"), Form.muted())))));
+        for (AnalysisStep step : shown.steps()) {
+            String name = Form.padded(TextFormat.escapeControl(step.name()), width) + " ";
+            if (step.kind() == AnalysisStepKind.CHAR_FILTER) {
+                rows.add(Row.from(
+                        Cell.from(Line.from(Span.raw(name), Span.styled(String.format("%6s", "text"), Form.muted())))));
+            } else {
+                String count = step.tokens() + (step.truncated() ? "+" : "");
+                rows.add(Row.from(Cell.from(name + String.format("%6s", count))));
+            }
         }
-        for (TokenStage stage : shown.result.stages()) {
-            String count = stage.tokens().size() + (stage.truncated() ? "+" : "");
-            rows.add(Row.from(Cell.from(
-                    Form.padded(TextFormat.escapeControl(stage.name()), width) + " " + String.format("%6s", count))));
-        }
-        if (step >= 0) {
-            stepTable.select(step);
-        }
+        shown.step().ifPresent(stepTable::select);
         Table table = Table.builder()
                 .rows(rows)
                 .widths(Constraint.fill())
@@ -732,32 +616,30 @@ public final class Analysis {
     }
 
     /** The text after the selected char filter, or the tokens of the selected stage. */
-    private void renderStep(Frame frame, Rect area) {
+    private void renderStep(Frame frame, Rect area, AnalysisView shown) {
         boolean focused = focused(Focus.TOKENS);
-        Optional<Step> selected = step();
-        if (selected.isEmpty()) {
+        AnalysisStep selected = step().orElse(null);
+        if (selected == null) {
             frame.renderWidget(panel(" Tokens ", focused), area);
             return;
         }
-        if (selected.get() instanceof Step.CharFilter charFilter) {
-            CharFilterStep filter =
-                    Objects.requireNonNull(shown).result.charFilters().get(charFilter.index());
+        String name = TextFormat.escapeControl(selected.name());
+        if (selected.kind() == AnalysisStepKind.CHAR_FILTER) {
             frame.renderWidget(
                     Panels.wrapped(
-                            TextFormat.escapeControl(filter.text()),
-                            panel(" Text after " + TextFormat.escapeControl(filter.name()) + " ", focused),
+                            TextFormat.escapeControl(shown.charFilterText().orElse("")),
+                            panel(" Text after " + name + " ", focused),
                             area),
                     area);
             return;
         }
-        TokenStage stage = Objects.requireNonNull(shown).result.stages().get(((Step.Stage) selected.get()).index());
-        String title = " Tokens after " + TextFormat.escapeControl(stage.name()) + " · "
-                + stage.tokens().size() + " ";
-        if (stage.truncated()) {
+        AnalysisTokens tokens = shown.tokens().orElse(new AnalysisTokens(0, 0, 0, 0, List.of()));
+        String title = " Tokens after " + name + " · " + tokens.size() + " ";
+        if (selected.truncated()) {
             title += "· first " + AnalyzeResult.MAX_TOKENS + " only ";
         }
         Block block = panel(title, focused);
-        if (stage.tokens().isEmpty()) {
+        if (tokens.tokens().isEmpty()) {
             frame.renderWidget(
                     Paragraph.builder()
                             .text(Text.from(Line.styled("No token.", Form.muted())))
@@ -767,7 +649,7 @@ public final class Analysis {
             return;
         }
         List<Row> rows = new ArrayList<>();
-        for (Token each : stage.tokens()) {
+        for (Token each : tokens.tokens()) {
             Row row = Row.from(
                     Cell.from(positionText(each)),
                     Cell.from(TextFormat.escapeControl(each.term())),
@@ -776,16 +658,16 @@ public final class Analysis {
             // Stacked on the token before, such as a synonym.
             rows.add(each.positionIncrement() == 0 ? row.style(Palette.current().secondary()) : row);
         }
-        tokenTable.select(Math.min(token, stage.tokens().size() - 1));
+        tokenTable.select(tokens.selected() - tokens.offset());
         Table table = Table.builder()
                 .rows(rows)
                 .header(Row.from(Cell.from("Pos"), Cell.from("Term"), Cell.from("Offsets"), Cell.from("Type"))
                         .style(Palette.current().heading()))
                 .widths(
-                        Constraint.length(width(stage, each -> chars(positionText(each)))),
+                        Constraint.length(width(tokens.tokens(), each -> chars(positionText(each)))),
                         Constraint.fill(),
-                        Constraint.length(Math.max(width(stage, each -> chars(offsets(each))), 7)),
-                        Constraint.length(Math.max(width(stage, each -> chars(each.type())), 4)))
+                        Constraint.length(Math.max(width(tokens.tokens(), each -> chars(offsets(each))), 7)),
+                        Constraint.length(Math.max(width(tokens.tokens(), each -> chars(each.type())), 4)))
                 .columnSpacing(COLUMN_SPACING)
                 .highlightStyle(highlight(focused))
                 .highlightSymbol("")
@@ -796,8 +678,8 @@ public final class Analysis {
     }
 
     /** The widest value of a column, from 3 to 40. */
-    private static int width(TokenStage stage, ToIntFunction<Token> width) {
-        return Math.clamp(stage.tokens().stream().mapToInt(width).max().orElse(0), 3, 40);
+    private static int width(List<Token> tokens, ToIntFunction<Token> width) {
+        return Math.clamp(tokens.stream().mapToInt(width).max().orElse(0), 3, 40);
     }
 
     private static String offsets(Token token) {
@@ -810,7 +692,7 @@ public final class Analysis {
         Optional<Token> selected = selectedToken();
         Block block = panel(" Token ", focused);
         if (selected.isEmpty()) {
-            String hint = step().orElse(null) instanceof Step.CharFilter
+            String hint = step().map(AnalysisStep::kind).orElse(null) == AnalysisStepKind.CHAR_FILTER
                     ? "A char filter changes the text, before any token."
                     : "";
             frame.renderWidget(Panels.wrapped(List.of(Line.styled(hint, Form.muted())), block, area), area);
@@ -865,21 +747,6 @@ public final class Analysis {
         return text;
     }
 
-    /**
-     * The start of {@code text} that the backend takes, cut between two characters: it counts UTF-16
-     * code units, as Java's {@code String.length} does.
-     */
-    static String withinLimit(String text) {
-        if (text.length() <= AnalyzeParams.MAX_TEXT_LENGTH) {
-            return text;
-        }
-        int end = AnalyzeParams.MAX_TEXT_LENGTH;
-        if (Character.isLowSurrogate(text.charAt(end)) && Character.isHighSurrogate(text.charAt(end - 1))) {
-            end--;
-        }
-        return text.substring(0, end);
-    }
-
     /** The text in the text line, for the tests. */
     LineInput input() {
         return input;
@@ -887,6 +754,6 @@ public final class Analysis {
 
     /** Why the last analysis failed, for the tests. */
     Optional<String> error() {
-        return Optional.ofNullable(error);
+        return view == null ? Optional.empty() : view.error();
     }
 }

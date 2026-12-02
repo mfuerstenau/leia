@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-10-13
 - **Amends:** ADR 0052 (§2 The back stack, and Consequences)
-- **Amended by:** ADR 0054 (marks for the search and commits screens)
+- **Amended by:** ADR 0054 (marks for the search and commits screens), ADR 0141 (the terms screen's marks are kept by its screen session)
 
 ## Context
 

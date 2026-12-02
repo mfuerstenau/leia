@@ -9,6 +9,7 @@ import dev.tamboui.style.Style;
 import dev.tamboui.text.Line;
 import dev.tamboui.text.Span;
 import dev.tamboui.tui.event.KeyCode;
+import io.github.mfuerstenau.leia.client.values.IndexFormat;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.document.StoredType;
 import io.github.mfuerstenau.leia.protocol.document.StoredValue;
@@ -24,7 +25,6 @@ import io.github.mfuerstenau.leia.tui.documents.Viewer.Mode;
 import io.github.mfuerstenau.leia.tui.documents.Viewer.Segment;
 import io.github.mfuerstenau.leia.tui.documents.Viewer.Split;
 import io.github.mfuerstenau.leia.tui.documents.Viewer.Value;
-import io.github.mfuerstenau.leia.tui.overview.Overview;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import java.util.ArrayList;
 import java.util.List;
@@ -482,7 +482,7 @@ class ViewerTest {
 
     @Test
     void docValueTypesNameTheValue() {
-        Value value = Value.docValue(Overview.docValues(DocValuesType.BINARY), new BytesValue("ff", true));
+        Value value = Value.docValue(IndexFormat.docValues(DocValuesType.BINARY), new BytesValue("ff", true));
         assertThat(value.kind()).isEqualTo("binary doc value");
         assertThat(value.content().kind()).isEqualTo(Viewer.Content.Kind.BYTES);
         assertThat(value.content().bytes()).containsExactly((byte) 0xff);

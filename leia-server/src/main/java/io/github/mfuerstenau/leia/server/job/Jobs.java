@@ -1,7 +1,7 @@
 package io.github.mfuerstenau.leia.server.job;
 
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
-import io.github.mfuerstenau.leia.server.RpcException;
+import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.server.runtime.ServerRuntimes;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;

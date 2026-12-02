@@ -15,7 +15,7 @@ import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 
 /**
- * Checks that the runtime catalog `META-INF/leia/runtimes.json` of leia-server (ADR 0078) names
+ * Checks that the runtime catalog `META-INF/leia/runtimes.json` of leia-catalog (ADR 0078) names
  * exactly the folders of the runtime modules that the build puts into `runtimes/`, and that its
  * first entry, the jar chain's runtime (ADR 0071), is [latest]. The server checks the rest of its
  * schema when it reads it, which RuntimeCatalogTest covers.

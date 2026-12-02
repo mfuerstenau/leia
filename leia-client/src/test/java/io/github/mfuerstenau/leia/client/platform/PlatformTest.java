@@ -3,7 +3,7 @@ package io.github.mfuerstenau.leia.client.platform;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-import io.github.mfuerstenau.leia.server.runtime.RuntimesDir;
+import io.github.mfuerstenau.leia.catalog.RuntimesDir;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;

@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-10-18
 - **Amends:** ADR 0034 §7 (the log can also be read, and its level changed, inside leia)
+- **Amended by:** ADR 0151 (§1: the log reaches a frontend through protocol methods, the log window's session; §4: the level chosen last is the client's; §5: the session finds new records on the client's timer, not the app's tick)
 
 ## Context
 

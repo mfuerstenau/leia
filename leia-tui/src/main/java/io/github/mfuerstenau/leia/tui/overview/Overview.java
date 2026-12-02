@@ -21,53 +21,64 @@ import dev.tamboui.widgets.table.Cell;
 import dev.tamboui.widgets.table.Row;
 import dev.tamboui.widgets.table.Table;
 import dev.tamboui.widgets.table.TableState;
-import io.github.mfuerstenau.leia.protocol.document.BytesValue;
-import io.github.mfuerstenau.leia.protocol.document.StoredField;
-import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
+import io.github.mfuerstenau.leia.client.overview.FieldTerm;
+import io.github.mfuerstenau.leia.client.overview.OverviewViews;
+import io.github.mfuerstenau.leia.client.values.IndexFormat;
+import io.github.mfuerstenau.leia.protocol.app.overview.OverviewRow;
+import io.github.mfuerstenau.leia.protocol.app.overview.OverviewSort;
+import io.github.mfuerstenau.leia.protocol.app.overview.OverviewStoredFields;
+import io.github.mfuerstenau.leia.protocol.app.overview.OverviewTopTerms;
+import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
+import io.github.mfuerstenau.leia.protocol.app.overview.StartOverviewParams;
+import io.github.mfuerstenau.leia.protocol.app.overview.StoredFieldsScanState;
+import io.github.mfuerstenau.leia.protocol.app.overview.TermScanState;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
 import io.github.mfuerstenau.leia.protocol.index.IndexCommitStats;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
-import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
 import io.github.mfuerstenau.leia.protocol.index.SkippedIndex;
 import io.github.mfuerstenau.leia.protocol.index.TermStats;
-import io.github.mfuerstenau.leia.protocol.index.VectorEncoding;
-import io.github.mfuerstenau.leia.protocol.index.VectorSimilarity;
 import io.github.mfuerstenau.leia.protocol.terms.TopTerm;
-import io.github.mfuerstenau.leia.tui.Optionals;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.Panels;
-import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.OptionalInt;
-import java.util.OptionalLong;
 import java.util.TreeMap;
-import java.util.function.Function;
 import java.util.stream.Collectors;
-import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 
 /**
  * The overview screen: what {@code getIndexStats} reports about the open index, with a scrollable
- * table of its fields, and the term counts and top terms of the fields that were scanned.
+ * table of its fields, and the term counts and top terms of the fields that were scanned. It draws
+ * the view of the overview's screen session (ADR 0140), and turns the keys that move the selection
+ * or sort the table into {@link Input}s, the session's operations; the focus is its own.
  */
 public final class Overview {
+
+    /** What a key asks of the overview's session. */
+    public sealed interface Input {
+
+        /** Select this row of the fields. */
+        record SelectField(int row) implements Input {}
+
+        /** Select this row of the selected field's top terms. */
+        record SelectTerm(int row) implements Input {}
+
+        /** Sort by {@code sort}, the other way if {@code descending}, or in its own direction if null. */
+        record Sort(OverviewSort sort, @Nullable Boolean descending) implements Input {}
+
+        /** The key was used, such as Tab, which moves the focus, and asks for nothing. */
+        record Consumed() implements Input {}
+    }
 
     /** Rows that PageUp and PageDown move. */
     static final int PAGE = 10;
 
     /** How many top terms a scan asks for at first, as in Luke. */
-    public static final int DEFAULT_TOP_TERMS = 50;
-
-    /** The numbers of top terms that {@code +} and {@code -} step through; the backend allows up to 1000. */
-    private static final int[] TOP_TERMS_STEPS = {10, 20, 50, 100, 200, 500, 1000};
+    public static final int DEFAULT_TOP_TERMS = StartOverviewParams.DEFAULT_TOP_N;
 
     /** From this width on, the terms panel is next to the fields instead of below them. */
     static final int SIDE_BY_SIDE_WIDTH = 130;
@@ -116,138 +127,95 @@ public final class Overview {
     static final int NAME_MIN_WIDTH = 16;
     static final int COLUMN_SPACING = 2;
 
-    /** What the field table is sorted by. */
-    enum SortKey {
-        NUMBER,
-        NAME,
-        /** The unique term count; fields without one come last in either direction. */
-        TERMS,
-        /** The live documents with a stored value; fields without a count come last in either direction. */
-        STORED;
-
-        SortKey next() {
-            return switch (this) {
-                case NUMBER -> NAME;
-                case NAME -> TERMS;
-                case TERMS -> STORED;
-                case STORED -> NUMBER;
-            };
-        }
-
-        /** The direction a key starts in: the largest counts first, everything else ascending. */
-        boolean startsDescending() {
-            return this == TERMS || this == STORED;
-        }
-
-        /** The column whose header shows the sort. */
-        int column() {
-            return switch (this) {
-                case NUMBER -> NUMBER_COLUMN;
-                case NAME -> NAME_COLUMN;
-                case TERMS -> TERMS_COLUMN;
-                case STORED -> STORED_COLUMN;
-            };
-        }
-    }
-
     /** The table that the navigation keys move. */
     private enum Focus {
         FIELDS,
         TERMS
     }
 
-    private final GetIndexStatsResult stats;
+    private OverviewView view;
 
-    /** The index directories that were found below the opened path but left out (ADR 0021). */
-    private List<SkippedIndex> skipped = List.of();
-
-    /** The fields in table order, as indexes into {@code stats.fields()}. */
-    private List<Integer> order = List.of();
-
-    /** The text of every row's cells in table order, formatted again when a scan or the sort changes. */
+    /** The text of every row's cells in table order, formatted again when the view changes. */
     private List<String[]> fieldRows = List.of();
 
     /** The widest cell of each column, header included. */
     private int[] columnWidths = new int[COLUMNS.size()];
 
+    /** The view that the rows were formatted for. */
+    private @Nullable OverviewView formattedFor;
+
     private final TableState fields = new TableState();
-    private SortKey sort = SortKey.NUMBER;
-    private boolean descending;
-
-    /** Term scans by field name; a field that was never scanned has none. */
-    private final Map<String, FieldScan> scans = new HashMap<>();
-
-    /** The scan of the stored fields; none until one is started (ADR 0113). */
-    private @Nullable StoredFieldsState storedFields;
-
-    /** The stored fields by name, once the scan is done. */
-    private Map<String, StoredField> stored = Map.of();
-
-    /** How many top terms to show, and to scan for. */
-    private int topN;
-
+    private final TableState topTerms = new TableState();
     private Focus focus = Focus.FIELDS;
 
-    public Overview(GetIndexStatsResult stats, int topN) {
-        this.stats = stats;
-        this.topN = topN;
-        if (!stats.fields().isEmpty()) {
-            fields.select(0);
-        }
-        formatRows();
+    /** The overview that shows {@code view}. */
+    public Overview(OverviewView view) {
+        this.view = view;
     }
 
-    /** Lists the index directories that were found below the opened path but left out. */
-    public Overview withSkipped(List<SkippedIndex> skipped) {
-        this.skipped = List.copyOf(skipped);
-        return this;
+    /** The view shown. */
+    public OverviewView view() {
+        return view;
+    }
+
+    /** Shows {@code view}, a newer one of the same session; the focus stays. */
+    public void show(OverviewView view) {
+        this.view = view;
+    }
+
+    /** The overview's screen session. */
+    public long session() {
+        return view.session();
     }
 
     /** The statistics shown. */
     public GetIndexStatsResult stats() {
-        return stats;
+        return view.stats();
     }
 
     /**
-     * The overview of the reopened index (ADR 0019): sorted as before, with the same field selected
-     * if it is still there. The scans are not kept; their counts are stale. The skipped index
-     * directories stay, as a reopen doesn't look for indexes again.
+     * The overview of the reopened index (ADR 0019), whose session kept the sort and the selected
+     * field, and dropped the scans: the focus starts on the fields again.
      */
-    public Overview reopened(GetIndexStatsResult stats, int topN) {
-        Optional<String> selected = selectedField().map(IndexField::name);
-        Overview overview = new Overview(stats, topN).withSkipped(skipped);
-        overview.sort = sort;
-        overview.descending = descending;
-        overview.formatRows();
-        List<IndexField> fields = overview.stats.fields();
-        int row = selected.map(name -> IntStream.range(0, overview.order.size())
-                        .filter(i -> fields.get(overview.order.get(i)).name().equals(name))
-                        .findFirst()
-                        .orElse(0))
-                .orElse(0);
-        if (!fields.isEmpty()) {
-            overview.fields.select(row);
-        }
-        return overview;
+    public Overview reopened(OverviewView view) {
+        return new Overview(view);
     }
 
-    /** Sorts the rows and formats their cells. The selection stays on its field. */
+    /** Whether a scan runs, of terms or of the stored fields. */
+    public boolean busy() {
+        return view.busy();
+    }
+
+    /** Whether a term scan runs or waits. */
+    public boolean scanning() {
+        return view.scanning();
+    }
+
+    /** The column whose header shows the sort. */
+    private static int column(OverviewSort key) {
+        return switch (key) {
+            case NUMBER -> NUMBER_COLUMN;
+            case NAME -> NAME_COLUMN;
+            case TERMS -> TERMS_COLUMN;
+            case STORED -> STORED_COLUMN;
+        };
+    }
+
+    /** Formats the rows' cells again if the view changed. */
     private void formatRows() {
-        OptionalInt selected = selectedIndex();
-        order = sortedOrder();
-        selected.ifPresent(index -> fields.select(order.indexOf(index)));
-        OptionalLong total = totalTerms();
-        fieldRows = order.stream()
-                .map(index -> {
-                    IndexField field = stats.fields().get(index);
-                    return fieldCells(field, scans.get(field.name()), Optionals.orNull(total), storedCell(field));
-                })
+        if (view.equals(formattedFor)) {
+            return;
+        }
+        formattedFor = view;
+        Long total = view.totalTerms().isPresent() ? view.totalTerms().getAsLong() : null;
+        fieldRows = view.rows().stream()
+                .map(row -> fieldCells(OverviewViews.field(view, row), row, total, storedCell(row)))
                 .toList();
         columnWidths = new int[COLUMNS.size()];
         for (int column = 0; column < COLUMNS.size(); column++) {
             // Room for the sort marker, so that the columns don't move when the sort changes.
             int finalColumn = column;
-            boolean sortable = List.of(SortKey.values()).stream().anyMatch(key -> key.column() == finalColumn);
+            boolean sortable = List.of(OverviewSort.values()).stream().anyMatch(key -> column(key) == finalColumn);
             int width = CharWidth.of(COLUMNS.get(column).title()) + (sortable ? SORT_MARKER_WIDTH : 0);
             for (String[] row : fieldRows) {
                 width = Math.max(width, CharWidth.of(row[column]));
@@ -256,241 +224,69 @@ public final class Overview {
         }
     }
 
-    private List<Integer> sortedOrder() {
-        List<IndexField> fields = stats.fields();
-        Comparator<IndexField> byKey = switch (sort) {
-            case NUMBER -> directed(Comparator.comparingInt(IndexField::number));
-            case NAME -> directed(Comparator.comparing(IndexField::name));
-            case TERMS -> countsLast(this::termCount);
-            case STORED -> countsLast(this::storedCount);
-        };
-        Comparator<IndexField> comparator = byKey.thenComparingInt(IndexField::number);
-        return IntStream.range(0, fields.size())
-                .boxed()
-                .sorted((a, b) -> comparator.compare(fields.get(a), fields.get(b)))
-                .toList();
-    }
-
-    /** By {@code count}, in the direction chosen, the fields without one last in either direction. */
-    private Comparator<IndexField> countsLast(Function<IndexField, OptionalLong> count) {
-        return (a, b) -> {
-            OptionalLong countA = count.apply(a);
-            OptionalLong countB = count.apply(b);
-            if (countA.isPresent() && countB.isPresent()) {
-                int ordering = Long.compare(countA.getAsLong(), countB.getAsLong());
-                return descending ? -ordering : ordering;
-            }
-            return Boolean.compare(countA.isEmpty(), countB.isEmpty());
-        };
-    }
-
-    /** The live documents with a stored value in {@code field}, once the stored fields are scanned. */
-    private OptionalLong storedCount(IndexField field) {
-        StoredField found = stored.get(field.name());
-        return found == null ? OptionalLong.empty() : OptionalLong.of(found.liveDocs());
-    }
-
-    /** The Stored cell of {@code field}: {@code ?} before the scan, {@code -} if it stores no value. */
-    private String storedCell(IndexField field) {
-        return switch (storedFields) {
+    /** The Stored cell of {@code row}: {@code ?} before the scan, {@code -} if it stores no value. */
+    private String storedCell(OverviewRow row) {
+        return switch (view.storedFields().map(OverviewStoredFields::state).orElse(null)) {
             case null -> "?";
-            case StoredFieldsState.Running _ -> "…";
-            case StoredFieldsState.Failed _ -> "failed";
-            case StoredFieldsState.Done _ -> {
-                StoredField found = stored.get(field.name());
-                yield found == null ? "-" : Integer.toString(found.liveDocs());
-            }
+            case RUNNING -> "…";
+            case FAILED -> "failed";
+            case DONE ->
+                row.storedDocs().isPresent() ? Integer.toString(row.storedDocs().getAsInt()) : "-";
         };
-    }
-
-    /** The scan of the stored fields, if one was started (ADR 0113). */
-    public Optional<StoredFieldsState> storedFields() {
-        return Optional.ofNullable(storedFields);
-    }
-
-    /** Sets or, with a null {@code state}, forgets the scan of the stored fields. */
-    public void setStoredFields(@Nullable StoredFieldsState state) {
-        storedFields = state;
-        stored = state instanceof StoredFieldsState.Done done
-                ? done.fields().fields().stream().collect(Collectors.toMap(StoredField::name, field -> field))
-                : Map.of();
-        formatRows();
     }
 
     /** Whether the stored fields are being scanned. */
     public boolean scanningStoredFields() {
-        return storedFields instanceof StoredFieldsState.Running;
-    }
-
-    private <T> Comparator<T> directed(Comparator<T> comparator) {
-        return descending ? Collections.reverseOrder(comparator) : comparator;
-    }
-
-    /** The unique term count of a scanned field. */
-    private OptionalLong termCount(IndexField field) {
-        return scans.get(field.name()) instanceof FieldScan.Done done
-                ? OptionalLong.of(done.terms().uniqueTerms())
-                : OptionalLong.empty();
-    }
-
-    /** The number of terms of all fields, once every field with postings has been scanned. */
-    private OptionalLong totalTerms() {
-        List<IndexField> indexed =
-                stats.fields().stream().filter(Overview::hasPostings).toList();
-        if (indexed.isEmpty()) {
-            return OptionalLong.empty();
-        }
-        long total = 0;
-        for (IndexField field : indexed) {
-            OptionalLong count = termCount(field);
-            if (count.isEmpty()) {
-                return OptionalLong.empty();
-            }
-            total += count.getAsLong();
-        }
-        return OptionalLong.of(total);
-    }
-
-    /** Changes how many top terms are shown. A scan for fewer can be repeated, a scan for more is cut short. */
-    public void setTopN(int topN) {
-        this.topN = topN;
-    }
-
-    /** The next number of top terms up or down from {@code topN}, or {@code topN} at either end. */
-    public static int stepTopTerms(int topN, boolean up) {
-        if (up) {
-            for (int step : TOP_TERMS_STEPS) {
-                if (step > topN) {
-                    return step;
-                }
-            }
-        } else {
-            for (int i = TOP_TERMS_STEPS.length - 1; i >= 0; i--) {
-                if (TOP_TERMS_STEPS[i] < topN) {
-                    return TOP_TERMS_STEPS[i];
-                }
-            }
-        }
-        return topN;
+        return view.storedFields()
+                .filter(scan -> scan.state() == StoredFieldsScanState.RUNNING)
+                .isPresent();
     }
 
     /** The fields of the index, by field number. */
     public List<IndexField> fields() {
-        return stats.fields();
+        return view.stats().fields();
     }
 
     /** The field under the selection. */
     public Optional<IndexField> selectedField() {
-        OptionalInt index = selectedIndex();
-        return index.isPresent() ? Optional.of(stats.fields().get(index.getAsInt())) : Optional.empty();
+        return OverviewViews.selectedField(view);
     }
 
-    /** The index into {@code stats.fields()} of the field under the selection. */
-    private OptionalInt selectedIndex() {
-        Integer selected = fields.selected();
-        if (selected == null || order.isEmpty()) {
-            return OptionalInt.empty();
-        }
-        return OptionalInt.of(order.get(Math.min(selected, order.size() - 1)));
+    /** The selected row, if it needs a scan. */
+    public boolean selectedNeedsScan() {
+        return OverviewViews.selectedRow(view).filter(OverviewRow::needsScan).isPresent();
     }
 
     /** The field and the top term under the selection, while the top terms have the focus. */
     public Optional<FieldTerm> selectedTopTerm() {
-        if (focus != Focus.TERMS) {
-            return Optional.empty();
-        }
-        Optional<IndexField> field = selectedField();
-        if (field.isEmpty() || !(scans.get(field.get().name()) instanceof FieldScan.Done done)) {
-            return Optional.empty();
-        }
-        int shown = Math.min(done.terms().topTerms().size(), topN);
-        Integer selected = done.table().selected();
-        if (selected == null || shown == 0) {
-            return Optional.empty();
-        }
-        TopTerm top = done.terms().topTerms().get(Math.min(selected, shown - 1));
-        return Optional.of(new FieldTerm(field.get().name(), new BytesValue(top.term(), top.binary())));
+        return focus == Focus.TERMS ? OverviewViews.selectedTopTerm(view) : Optional.empty();
     }
 
-    /** A term of a field, as the terms and search screens take it. */
-    public record FieldTerm(String field, BytesValue term) {}
-
-    public Optional<FieldScan> scan(String field) {
-        return Optional.ofNullable(scans.get(field));
-    }
-
-    /** Sets or, with a null {@code scan}, forgets the term scan of {@code field}. */
-    public void setScan(String field, @Nullable FieldScan scan) {
-        if (scan != null) {
-            scans.put(field, scan);
-        } else {
-            scans.remove(field);
-        }
-        formatRows();
-    }
-
-    /**
-     * Whether {@code field} can be scanned: it has postings, and no scan, a failed one, or one for
-     * fewer than the top N terms.
-     */
-    public boolean needsScan(IndexField field) {
-        if (!hasPostings(field)) {
-            return false;
-        }
-        return switch (scans.get(field.name())) {
-            case null -> true;
-            case FieldScan.Failed _ -> true;
-            case FieldScan.Done done -> !FieldScan.hasTopTerms(done.terms(), done.topN(), topN);
-            case FieldScan.Queued _, FieldScan.Running _ -> false;
-        };
-    }
-
-    /**
-     * Whether {@code field} has postings: its statistics say so, or, for an index written by Lucene
-     * 3.x or before, which has none, its index options (ADR 0045).
-     */
-    static boolean hasPostings(IndexField field) {
-        return field.terms().isPresent() || field.indexOptions() != IndexOptions.NONE;
-    }
-
-    /** The fields that {@linkplain #needsScan need a scan}, in field order. */
+    /** The fields that need a scan, in field order. */
     public List<String> fieldsToScan() {
-        return stats.fields().stream()
-                .filter(this::needsScan)
-                .map(IndexField::name)
-                .toList();
+        return OverviewViews.fieldsToScan(view);
     }
 
     /**
-     * Moves the selection in the focused table, switches the focus with Tab or Shift+Tab, cycles the sort column
-     * with {@code s} and flips its direction with {@code S}. Returns whether the key was used.
+     * Moves the selection in the focused table, switches the focus with Tab or Shift+Tab, cycles the
+     * sort column with {@code s} and flips its direction with {@code S}: what the session is to do,
+     * if the key was used.
      */
-    public boolean handleKey(KeyEvent key) {
+    public Optional<Input> handleKey(KeyEvent key) {
         // Two panels: Tab and Shift+Tab both switch.
         if (key.code() == KeyCode.TAB) {
             focus = focus == Focus.FIELDS ? Focus.TERMS : Focus.FIELDS;
-            return true;
+            return Optional.of(new Input.Consumed());
         }
         if (key.isChar('s')) {
-            sort = sort.next();
-            descending = sort.startsDescending();
-            formatRows();
-            return true;
+            return Optional.of(new Input.Sort(OverviewViews.nextSort(view.sort()), null));
         }
         if (key.isChar('S')) {
-            descending = !descending;
-            formatRows();
-            return true;
+            return Optional.of(new Input.Sort(view.sort(), !view.descending()));
         }
-        TableState table = fields;
-        int rows = order.size();
-        Optional<IndexField> selected = selectedField();
-        if (focus == Focus.TERMS
-                && selected.isPresent()
-                && scans.get(selected.get().name()) instanceof FieldScan.Done done) {
-            table = done.table();
-            rows = Math.min(done.terms().topTerms().size(), topN);
-        }
+        Optional<OverviewTopTerms> shownTerms =
+                view.topTerms().filter(top -> !top.terms().isEmpty());
+        boolean terms = focus == Focus.TERMS && shownTerms.isPresent();
         int moved;
         switch (key.code()) {
             case DOWN -> moved = 1;
@@ -506,34 +302,31 @@ public final class Overview {
                     case 'g' -> moved = Integer.MIN_VALUE;
                     case 'G' -> moved = Integer.MAX_VALUE;
                     default -> {
-                        return false;
+                        return Optional.empty();
                     }
                 }
             }
             default -> {
-                return false;
+                return Optional.empty();
             }
         }
-        move(table, rows, moved);
-        return true;
+        if (terms) {
+            return Optional.of(
+                    new Input.SelectTerm(moved(shownTerms.orElseThrow().selected(), moved)));
+        }
+        return Optional.of(new Input.SelectField(moved(view.selectedRow().orElse(0), moved)));
     }
 
-    /** Moves the selection of a table of {@code rows} rows by {@code by}, within the rows. */
-    private static void move(TableState table, int rows, int by) {
-        if (rows == 0) {
-            table.clearSelection();
-            return;
-        }
-        Integer selected = table.selected();
-        long current = selected == null ? 0 : Math.min(selected, rows - 1);
-        long next = Math.clamp(current + by, 0, rows - 1);
-        table.select((int) next);
+    /** {@code current} moved by {@code by}, without overflowing; the session keeps it within the rows. */
+    private static int moved(int current, int by) {
+        return Math.clamp((long) current + by, Integer.MIN_VALUE, Integer.MAX_VALUE);
     }
 
     public void render(Frame frame, Rect area) {
         // Inside the block's left and right border.
         int innerWidth = Math.max(area.width() - 2, 0);
-        List<Line> summary = summaryLines(stats, skipped, innerWidth);
+        formatRows();
+        List<Line> summary = summaryLines(view.stats(), view.skipped(), innerWidth);
         int rows = summary.size();
         List<Rect> parts = Layout.vertical()
                 // The lines plus the block's top and bottom border.
@@ -563,8 +356,8 @@ public final class Overview {
         List<Cell> header = new ArrayList<>();
         for (int i = 0; i < shown; i++) {
             Column column = COLUMNS.get(i);
-            if (i == sort.column()) {
-                Line title = Panels.sortedTitle(column.title(), descending);
+            if (i == column(view.sort())) {
+                Line title = Panels.sortedTitle(column.title(), view.descending());
                 header.add(column.rightAligned() ? right(title, columnWidths[i]) : Cell.from(title));
             } else {
                 header.add(cell(column, column.title(), columnWidths[i]));
@@ -597,67 +390,82 @@ public final class Overview {
                 .highlightSpacing(Table.HighlightSpacing.NEVER)
                 .block(panel(fieldsTitle(), focus == Focus.FIELDS))
                 .build();
+        if (view.selectedRow().isEmpty()) {
+            fields.clearSelection();
+        } else {
+            fields.select(view.selectedRow().getAsInt());
+        }
         frame.renderStatefulWidget(table, area, fields);
     }
 
     /** The number of fields, and the total number of terms once every field with postings has been scanned. */
     private String fieldsTitle() {
-        int count = stats.fields().size();
-        OptionalLong total = totalTerms();
-        String counts = total.isPresent() ? count + ", " + total.getAsLong() + " terms" : Integer.toString(count);
-        String scanned = switch (storedFields) {
-            case null -> "";
-            case StoredFieldsState.Running running ->
-                ", stored fields " + running.docsScanned() + "/" + stats.maxDoc() + " docs…";
-            case StoredFieldsState.Done done -> ", " + done.fields().fields().size() + " stored";
-            case StoredFieldsState.Failed _ -> ", stored fields failed";
-        };
+        int count = view.stats().fields().size();
+        String counts = view.totalTerms().isPresent()
+                ? count + ", " + view.totalTerms().getAsLong() + " terms"
+                : Integer.toString(count);
+        String scanned = view.storedFields()
+                .map(stored -> switch (stored.state()) {
+                    case RUNNING ->
+                        ", stored fields " + stored.docsScanned().orElse(0) + "/"
+                                + view.stats().maxDoc() + " docs…";
+                    case DONE ->
+                        ", "
+                                + stored.fields()
+                                        .map(found -> found.fields().size())
+                                        .orElse(0) + " stored";
+                    case FAILED -> ", stored fields failed";
+                })
+                .orElse("");
         return " Fields (" + counts + scanned + ") ";
     }
 
     private void renderTerms(Frame frame, Rect area) {
         boolean focused = focus == Focus.TERMS;
-        Optional<IndexField> field = selectedField();
-        if (field.isEmpty()) {
+        Optional<OverviewRow> row = OverviewViews.selectedRow(view);
+        int topN = view.topN();
+        if (row.isEmpty()) {
             frame.renderWidget(panel(" Terms ", focused), area);
             return;
         }
-        String name = field.get().name();
-        boolean hasPostings = hasPostings(field.get());
+        IndexField field = OverviewViews.field(view, row.get());
+        String name = field.name();
+        boolean hasPostings = IndexFormat.hasPostings(field);
         String title = " Terms: " + name + " ";
-        List<Line> message;
-        switch (scans.get(name)) {
-            case FieldScan.Done done -> {
-                List<TopTerm> all = done.terms().topTerms();
-                List<TopTerm> topTerms = all.subList(0, Math.min(all.size(), topN));
-                title = " " + name + ": " + done.terms().uniqueTerms() + " terms, top " + topTerms.size() + " ";
-                if (!FieldScan.hasTopTerms(done.terms(), done.topN(), topN)) {
-                    title += "(⏎ top " + topN + ") ";
-                }
-                if (!topTerms.isEmpty()) {
-                    Table table = topTermsTable(topTerms)
-                            .highlightStyle(highlight(focused))
-                            .block(panel(title, focused))
-                            .build();
-                    frame.renderStatefulWidget(table, area, done.table());
-                    return;
-                }
-                message = List.of(Line.from("The field has no terms."));
+        OverviewRow selected = row.get();
+        if (selected.scan() == TermScanState.DONE) {
+            List<TopTerm> topTerms =
+                    view.topTerms().map(OverviewTopTerms::terms).orElse(List.of());
+            title = " " + name + ": " + selected.uniqueTerms().orElse(0) + " terms, top " + topTerms.size() + " ";
+            if (selected.needsScan()) {
+                title += "(⏎ top " + topN + ") ";
             }
-            case FieldScan.Running running ->
-                message = List.of(
-                        Line.from("Scanning… " + running.termsScanned() + " terms so far."), Line.from("Esc cancels."));
-            case FieldScan.Queued _ ->
-                message = List.of(Line.from("Queued after the running scan."), Line.from("Esc cancels."));
-            case FieldScan.Failed failed ->
-                message = List.of(Line.from("The scan failed: " + failed.error()), Line.from("Enter tries again."));
-            case null ->
-                message = hasPostings
+            if (!topTerms.isEmpty()) {
+                Table table = topTermsTable(topTerms)
+                        .highlightStyle(highlight(focused))
+                        .block(panel(title, focused))
+                        .build();
+                this.topTerms.select(view.topTerms().orElseThrow().selected());
+                frame.renderStatefulWidget(table, area, this.topTerms);
+                return;
+            }
+        }
+        List<Line> message = switch (selected.scan()) {
+            case DONE -> List.of(Line.from("The field has no terms."));
+            case RUNNING ->
+                List.of(
+                        Line.from("Scanning… " + selected.termsScanned().orElse(0) + " terms so far."),
+                        Line.from("Esc cancels."));
+            case QUEUED -> List.of(Line.from("Queued after the running scan."), Line.from("Esc cancels."));
+            case FAILED ->
+                List.of(Line.from("The scan failed: " + selected.error().orElse("")), Line.from("Enter tries again."));
+            case NOT_SCANNED ->
+                hasPostings
                         ? List.of(
                                 Line.from("Enter counts the terms and finds the top " + topN + "."),
                                 Line.from("a does so for every field."))
                         : List.of(Line.from("No postings: the field is not indexed."));
-        }
+        };
         frame.renderWidget(Panels.wrapped(message, panel(title, focused), area), area);
     }
 
@@ -744,8 +552,8 @@ public final class Overview {
      */
     private static List<Line> indexLines(GetIndexStatsResult stats, List<SkippedIndex> skipped, int panelWidth) {
         List<String> names = new ArrayList<>();
-        stats.indexes().forEach(index -> names.add(relative(stats.path(), index.path())));
-        skipped.forEach(index -> names.add(relative(stats.path(), index.path())));
+        stats.indexes().forEach(index -> names.add(IndexFormat.relative(stats.path(), index.path())));
+        skipped.forEach(index -> names.add(IndexFormat.relative(stats.path(), index.path())));
         int width = names.stream()
                 .mapToInt(name -> name.codePointCount(0, name.length()))
                 .max()
@@ -786,21 +594,6 @@ public final class Overview {
         return text + " ".repeat(Math.max(width - text.codePointCount(0, text.length()), 0));
     }
 
-    /** {@code path} below {@code root}, or {@code path} itself if it isn't below it; {@code .} for {@code root} itself. */
-    public static String relative(String root, String path) {
-        try {
-            Path rootPath = Path.of(root);
-            Path indexPath = Path.of(path);
-            if (!indexPath.startsWith(rootPath)) {
-                return path;
-            }
-            String rest = rootPath.relativize(indexPath).toString();
-            return rest.isEmpty() ? "." : rest;
-        } catch (IllegalArgumentException e) {
-            return path;
-        }
-    }
-
     private static String lucene(IndexCommitStats index) {
         String lucene =
                 "created by " + index.createdVersionMajor() + ", commit written by " + index.commitLuceneVersion();
@@ -835,12 +628,11 @@ public final class Overview {
     }
 
     /** The cells of a field's row. {@code totalTerms} is the number of terms of all fields, once known. */
-    private static String[] fieldCells(
-            IndexField field, @Nullable FieldScan scan, @Nullable Long totalTerms, String stored) {
+    private static String[] fieldCells(IndexField field, OverviewRow row, @Nullable Long totalTerms, String stored) {
         String points = field.pointDimensionCount() == 0
                 ? "-"
                 : field.pointDimensionCount() + "×" + field.pointNumBytes() + "B";
-        String vector = vector(field);
+        String vector = IndexFormat.vector(field);
         Optional<TermStats> stats = field.terms();
         String docs = stats.map(s -> Integer.toString(s.docCount())).orElse("-");
         String sumDocFreq = stats.map(s -> Long.toString(s.sumDocFreq())).orElse("-");
@@ -848,22 +640,23 @@ public final class Overview {
                 stats.map(s -> Long.toString(s.sumTotalTermFreq())).orElse("-");
         String terms;
         String share;
-        if (!hasPostings(field)) {
+        if (!IndexFormat.hasPostings(field)) {
             terms = "-";
             share = "-";
         } else {
-            terms = switch (scan) {
-                case null -> "?";
-                case FieldScan.Queued _ -> "queued";
-                case FieldScan.Running running -> running.termsScanned() + "…";
-                case FieldScan.Done done -> Long.toString(done.terms().uniqueTerms());
-                case FieldScan.Failed _ -> "failed";
+            terms = switch (row.scan()) {
+                case NOT_SCANNED -> "?";
+                case QUEUED -> "queued";
+                case RUNNING -> row.termsScanned().orElse(0) + "…";
+                case DONE -> Long.toString(row.uniqueTerms().orElse(0));
+                case FAILED -> "failed";
             };
             // The share of all terms, as Luke shows it.
             if (totalTerms == null) {
                 share = "?";
-            } else if (scan instanceof FieldScan.Done done && totalTerms > 0) {
-                share = String.format(Locale.ROOT, "%.2f", (double) done.terms().uniqueTerms() / totalTerms * 100.0);
+            } else if (row.uniqueTerms().isPresent() && totalTerms > 0) {
+                share = String.format(
+                        Locale.ROOT, "%.2f", (double) row.uniqueTerms().getAsLong() / totalTerms * 100.0);
             } else {
                 share = "0.00";
             }
@@ -871,9 +664,9 @@ public final class Overview {
         return new String[] {
             Integer.toString(field.number()),
             field.name(),
-            postings(field.indexOptions()),
-            flags(field),
-            docValues(field.docValuesType()),
+            IndexFormat.postings(field.indexOptions()),
+            IndexFormat.flags(field),
+            IndexFormat.docValues(field.docValuesType()),
             points,
             vector,
             terms,
@@ -882,78 +675,6 @@ public final class Overview {
             sumDocFreq,
             sumTotalTermFreq,
             stored
-        };
-    }
-
-    /**
-     * A field's vectors as the Vector column shows them (ADR 0040): dimensions, encoding and
-     * similarity, such as {@code 8d f32 cos}; {@code -} if it has none.
-     */
-    static String vector(IndexField field) {
-        if (field.vectorDimension() == 0) {
-            return "-";
-        }
-        String encoding = field.vectorEncoding()
-                .map(e -> switch (e) {
-                    case FLOAT32 -> " f32";
-                    case BYTE -> " byte";
-                })
-                .orElse("");
-        String similarity = field.vectorSimilarity()
-                .map(sim -> switch (sim) {
-                    case EUCLIDEAN -> " euc";
-                    case DOT_PRODUCT -> " dot";
-                    case COSINE -> " cos";
-                    case MAXIMUM_INNER_PRODUCT -> " mip";
-                })
-                .orElse("");
-        return field.vectorDimension() + "d" + encoding + similarity;
-    }
-
-    /** A vector similarity in words, such as {@code cosine}. */
-    public static String vectorSimilarity(VectorSimilarity similarity) {
-        return switch (similarity) {
-            case EUCLIDEAN -> "euclidean";
-            case DOT_PRODUCT -> "dot product";
-            case COSINE -> "cosine";
-            case MAXIMUM_INNER_PRODUCT -> "maximum inner product";
-        };
-    }
-
-    /** A vector encoding in words: {@code float} or {@code byte}. */
-    public static String vectorEncoding(VectorEncoding encoding) {
-        return switch (encoding) {
-            case FLOAT32 -> "float";
-            case BYTE -> "byte";
-        };
-    }
-
-    public static String postings(IndexOptions options) {
-        return switch (options) {
-            case NONE -> "-";
-            case DOCS -> "docs";
-            case DOCS_AND_FREQS -> "freqs";
-            case DOCS_AND_FREQS_AND_POSITIONS -> "positions";
-            case DOCS_AND_FREQS_AND_POSITIONS_AND_OFFSETS -> "offsets";
-            case DOCS_AND_CUSTOM_FREQS -> "custom freqs";
-        };
-    }
-
-    /** {@code N} norms, {@code V} term vectors, {@code P} payloads; {@code -} where absent. */
-    private static String flags(IndexField field) {
-        return (field.hasNorms() ? "N" : "-")
-                + (field.hasTermVectors() ? "V" : "-")
-                + (field.hasPayloads() ? "P" : "-");
-    }
-
-    public static String docValues(DocValuesType type) {
-        return switch (type) {
-            case NONE -> "-";
-            case NUMERIC -> "numeric";
-            case BINARY -> "binary";
-            case SORTED -> "sorted";
-            case SORTED_NUMERIC -> "sorted numeric";
-            case SORTED_SET -> "sorted set";
         };
     }
 }

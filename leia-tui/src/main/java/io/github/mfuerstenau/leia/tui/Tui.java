@@ -3,19 +3,17 @@ package io.github.mfuerstenau.leia.tui;
 import dev.tamboui.terminal.KeyboardProtocol;
 import dev.tamboui.tui.TuiConfig;
 import dev.tamboui.tui.TuiRunner;
+import io.github.mfuerstenau.leia.client.app.AppBackend;
 import io.github.mfuerstenau.leia.client.history.History;
 import io.github.mfuerstenau.leia.client.log.LeiaLog;
 import io.github.mfuerstenau.leia.client.platform.DefaultJars;
 import io.github.mfuerstenau.leia.client.platform.Platform;
 import io.github.mfuerstenau.leia.client.platform.RuntimesDirs;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeService;
-import io.github.mfuerstenau.leia.protocol.Methods;
+import io.github.mfuerstenau.leia.protocol.Backend;
 import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
-import io.github.mfuerstenau.leia.protocol.jars.GetRuntimesParams;
-import io.github.mfuerstenau.leia.protocol.version.VersionParams;
 import io.github.mfuerstenau.leia.protocol.version.VersionResult;
-import io.github.mfuerstenau.leia.server.LeiaBackend;
 import io.github.mfuerstenau.leia.tui.app.Action;
 import io.github.mfuerstenau.leia.tui.app.App;
 import io.github.mfuerstenau.leia.tui.app.Session;
@@ -24,7 +22,6 @@ import io.github.mfuerstenau.leia.tui.theme.Theme;
 import io.github.mfuerstenau.leia.tui.theme.ThemeFile;
 import io.github.mfuerstenau.leia.tui.theme.Themes;
 import java.io.PrintStream;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
@@ -62,7 +59,7 @@ public final class Tui {
             DefaultJars defaultJars,
             Themes themes,
             @Nullable Theme theme,
-            LeiaBackend backend,
+            Backend backend,
             LeiaLog.Opened log,
             @Nullable RuntimeService runtimes,
             Instant started) {}
@@ -106,31 +103,49 @@ public final class Tui {
             Start start, PrintStream out, PrintStream err, boolean exitAfterFirstFrame, TuiConfig.Builder terminal)
             throws Exception {
         Platform platform = start.platform();
-        LeiaBackend backend = start.backend();
+        Backend backend = start.backend();
         PrintStream log = start.log().stream();
-        VersionResult version =
-                backend.call(Methods.VERSION, new VersionParams()).get();
-        History history = platform.historyFile()
-                .map(write -> History.load(platform.historyReadFile().orElse(write), write))
-                .orElseGet(History::inMemory);
+        VersionResult version = Session.version(backend);
+        History history = History.of(platform);
         ThemeFile themeFile = new ThemeFile(
                 platform.themeFile().or(platform::themeWriteFile).orElse(null),
                 platform.themeWriteFile().orElse(null));
         Palette.use(themeFile.resolve(start.theme(), platform.env().apply("NO_COLOR"), start.themes()));
-        App app = new App(version, platform.home(), history, start.directory())
-                .withCwd(Path.of("").toAbsolutePath())
+        App app = new App(version, platform.home())
                 .withDefaultJars(start.defaultJars())
                 .withThemes(start.themes(), themeFile)
                 .withRuntimeFolders(start.runtimesDirs())
-                .withLog(start.log().buffer(), platform.logFile().orElse(null));
-        app.runtimesLoaded(
-                backend.call(Methods.GET_RUNTIMES, new GetRuntimesParams()).get());
-        Session session = new Session(app, backend, start.runtimes());
+                .withLogFile(platform.logFile().orElse(null));
+        app.runtimesLoaded(Session.runtimes(backend));
+        // The client's methods, the screen sessions among them (ADR 0140), with the history, the
+        // Directory that the open window starts with (ADR 0150) and the records that the log window
+        // shows (ADR 0151); it closes before the backend, whose
+        // calls it may wait for. Its close cancels a download that runs, and waits for it to leave no
+        // unfinished file (ADR 0080, ADR 0148).
+        try (AppBackend client = AppBackend.start(
+                backend,
+                new AppBackend.Services(history, start.runtimes(), start.directory())
+                        .withLog(start.log().buffer()))) {
+            return run(start, out, err, exitAfterFirstFrame, terminal, app, client, log);
+        }
+    }
+
+    // It keeps the CLI's own streams (ADR 0088)
+    @SuppressWarnings({"java:S106", "java:S107"})
+    private static int run(
+            Start start,
+            PrintStream out,
+            PrintStream err,
+            boolean exitAfterFirstFrame,
+            TuiConfig.Builder terminal,
+            App app,
+            AppBackend client,
+            PrintStream log)
+            throws Exception {
+        Session session = new Session(app, client);
         // The first frame shows the path being opened.
         String indexPath = start.indexPath();
-        if (indexPath != null) {
-            app.opening(indexPath, start.mode());
-        }
+        Action open = indexPath == null ? null : app.openPath(indexPath, start.mode());
         PrintStream stdout = System.out;
         PrintStream stderr = System.err;
         Instant[] firstFrame = new Instant[1];
@@ -138,6 +153,7 @@ public final class Tui {
         TuiConfig config = config(terminal, log);
         try (TuiRunner runner = TuiRunner.create(config)) {
             terminalReady = Instant.now();
+            session.listen(runner);
             // The terminal has its own streams now; anything else that prints goes to the log
             // instead of over the screen (ADR 0034 §7).
             System.setOut(log);
@@ -147,16 +163,18 @@ public final class Tui {
                 firstFrame[0] = Instant.now();
                 if (exitAfterFirstFrame) {
                     runner.quit();
-                } else if (indexPath != null) {
-                    runner.dispatch(Session.perform(new Action.Open(indexPath, app.directory(), start.mode())));
+                    return;
+                }
+                // The analysis screen needs no index, and its session outlives each (ADR 0144).
+                runner.dispatch(new Session.Reply(started -> Optional.of(started.startAnalysis())));
+                if (open != null) {
+                    runner.dispatch(Session.perform(open));
                 }
             });
             runner.run(session::handle, session::render);
         } finally {
             System.setOut(stdout);
             System.setErr(stderr);
-            // A download that runs is cancelled, and leaves no unfinished file behind (ADR 0080).
-            session.awaitInstall();
         }
         if (exitAfterFirstFrame) {
             out.printf(

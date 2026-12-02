@@ -7,6 +7,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
+import io.github.mfuerstenau.leia.client.query.AnalyzerSettings;
+import io.github.mfuerstenau.leia.client.query.AnalyzerSettings.Kind;
+import io.github.mfuerstenau.leia.client.query.AnalyzerSettings.Language;
+import io.github.mfuerstenau.leia.client.query.AnalyzerSettings.WordSetKind;
 import io.github.mfuerstenau.leia.protocol.analysis.AvailableAnalyzer;
 import io.github.mfuerstenau.leia.protocol.analysis.AvailableComponent;
 import io.github.mfuerstenau.leia.protocol.analysis.Collation;
@@ -32,9 +36,6 @@ import io.github.mfuerstenau.leia.tui.analysis.AnalyzerForm.LimitField;
 import io.github.mfuerstenau.leia.tui.analysis.AnalyzerForm.Row;
 import io.github.mfuerstenau.leia.tui.analysis.AnalyzerForm.Section;
 import io.github.mfuerstenau.leia.tui.analysis.AnalyzerForm.ShingleField;
-import io.github.mfuerstenau.leia.tui.analysis.AnalyzerSettings.Kind;
-import io.github.mfuerstenau.leia.tui.analysis.AnalyzerSettings.Language;
-import io.github.mfuerstenau.leia.tui.analysis.AnalyzerSettings.WordSetKind;
 import io.github.mfuerstenau.leia.tui.widgets.Form;
 import java.util.List;
 import java.util.Map;
@@ -318,7 +319,7 @@ class AnalyzerFormTest {
     private static AnalyzerForm presetForm() {
         AnalyzerForm form = new AnalyzerForm(new AnalyzerSettings(), components());
         press(form, key(' '));
-        form.draft().preset = "org.apache.lucene.analysis.x.EnglishAnalyzer";
+        form.draft().setPreset("org.apache.lucene.analysis.x.EnglishAnalyzer");
         return form;
     }
 
@@ -589,7 +590,7 @@ class AnalyzerFormTest {
         // ← cycles back to the default.
         form.select(new Row.JapaneseModeRow());
         press(form, key(KeyCode.LEFT));
-        assertThat(form.draft().japanese.mode()).isEmpty();
+        assertThat(form.draft().japanese().mode()).isEmpty();
 
         // Korean drops the Japanese options.
         form = new AnalyzerForm(applied(form), components());
@@ -597,7 +598,7 @@ class AnalyzerFormTest {
         press(form, key(' '));
         typed(form, "Korean");
         press(form, key(KeyCode.ENTER));
-        assertThat(form.draft().japanese).isEqualTo(AnalyzerSettings.noJapanese());
+        assertThat(form.draft().japanese()).isEqualTo(AnalyzerSettings.noJapanese());
         form.select(new Row.DecompoundMode());
         press(form, key(KeyCode.LEFT));
         form.select(new Row.UnknownWords());
@@ -615,8 +616,8 @@ class AnalyzerFormTest {
 
         // Without the list, the class name says which options there are.
         AnalyzerSettings japanese = new AnalyzerSettings();
-        japanese.kind = Kind.PRESET;
-        japanese.preset = AnalyzerSettings.JAPANESE_ANALYZER;
+        japanese.setKind(Kind.PRESET);
+        japanese.setPreset(AnalyzerSettings.JAPANESE_ANALYZER);
         AnalyzerForm unlisted = new AnalyzerForm(japanese, null);
         assertThat(unlisted.rows()).contains(new Row.JapaneseModeRow()).doesNotContain(new Row.DecompoundMode());
     }
@@ -652,12 +653,12 @@ class AnalyzerFormTest {
         for (int i = 0; i < 4; i++) {
             press(form, key(' '));
         }
-        assertThat(form.draft().collation.strength()).hasValue(CollationStrength.IDENTICAL);
+        assertThat(form.draft().collation().strength()).hasValue(CollationStrength.IDENTICAL);
         press(form, key(' '));
-        assertThat(form.draft().collation.strength()).isEmpty();
+        assertThat(form.draft().collation().strength()).isEmpty();
         form.select(new Row.CollationLocale());
         press(form, key('d'));
-        assertThat(form.draft().collation.locale()).isEmpty();
+        assertThat(form.draft().collation().locale()).isEmpty();
 
         // Another preset drops the collation, and has no collation rows.
         form = new AnalyzerForm(applied(form), components());
@@ -665,7 +666,7 @@ class AnalyzerFormTest {
         press(form, key(' '));
         typed(form, "JapaneseCompletion");
         press(form, key(KeyCode.ENTER));
-        assertThat(form.draft().collation).isEqualTo(AnalyzerSettings.noCollation());
+        assertThat(form.draft().collation()).isEqualTo(AnalyzerSettings.noCollation());
         assertThat(form.rows())
                 .doesNotContain(new Row.CollationLocale(), new Row.StopTags(Language.JAPANESE))
                 .contains(new Row.UserDictionary(Language.JAPANESE_COMPLETION), new Row.CompletionMode());
@@ -683,8 +684,8 @@ class AnalyzerFormTest {
 
         // Without the list, the class name says which options there are.
         AnalyzerSettings icu = new AnalyzerSettings();
-        icu.kind = Kind.PRESET;
-        icu.preset = "org.apache.lucene.analysis.icu.ICUCollationKeyAnalyzer";
+        icu.setKind(Kind.PRESET);
+        icu.setPreset("org.apache.lucene.analysis.icu.ICUCollationKeyAnalyzer");
         assertThat(new AnalyzerForm(icu, null).rows()).contains(new Row.Strength());
     }
 

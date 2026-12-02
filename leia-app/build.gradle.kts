@@ -3,8 +3,9 @@ import io.github.mfuerstenau.leia.buildlogic.registerRuntimeAdapters
 import io.github.mfuerstenau.leia.buildlogic.runtimeFolder
 import io.github.mfuerstenau.leia.buildlogic.runtimeFolders
 
-// The composition root (ADR 0126): the command line, which starts the TUI or, with --mcp, MCP mode
-// (ADR 0100), and the builds of leia.jar, the folder leia runs from and the distribution.
+// The composition root (ADR 0126): the command line, which starts the TUI, or with --mcp MCP mode
+// (ADR 0100), or with --rpc the methods for a frontend in another process (ADR 0138), and the
+// builds of leia.jar, the folder leia runs from and the distribution.
 plugins {
     id("leia.java-conventions")
     application
@@ -30,9 +31,11 @@ dependencies {
     // other runtime (ADR 0072, ADR 0073).
     implementation(project(":leia-tui"))
     implementation(project(":leia-mcp"))
+    implementation(project(":leia-rpc"))
     implementation(project(":leia-client"))
     implementation(project(":leia-server"))
     implementation(project(":leia-protocol"))
+    implementation(project(":leia-catalog"))
     // Tried first, with JLine as the fallback (ADR 0034 §1).
     runtimeOnly(platform(libs.tamboui.bom))
     runtimeOnly(libs.tamboui.panama.backend)
@@ -48,7 +51,7 @@ application {
 
 // The runtimes' folders, as leiaFolder puts them into runtimes/ beside leia.jar (ADR 0073), one per
 // runtime module. A new runtime is one more entry in RUNTIME_MODULES of build-logic, and in the
-// runtime catalog META-INF/leia/runtimes.json of leia-server (ADR 0078).
+// runtime catalog META-INF/leia/runtimes.json of leia-catalog (ADR 0078).
 val runtimeFolders = runtimeFolders()
 
 // leia's own jars of each runtime's folder, which leia.jar embeds under leia-runtimes/<folder>/ for

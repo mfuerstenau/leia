@@ -48,10 +48,19 @@ public interface MirrorChooser {
      * from each, the runtime fails and the install goes on, as for a script.
      */
     static MirrorChooser fallback() {
-        return (failure, mirrors, tried) -> mirrors.stream()
-                .filter(mirror -> !tried.contains(mirror.uri()))
-                .findFirst()
-                .<Choice>map(Choice.Retry::new)
-                .orElseGet(Choice.Skip::new);
+        return (failure, mirrors, tried) -> {
+            int next = firstUntried(mirrors, tried);
+            return next < 0 ? new Choice.Skip() : new Choice.Retry(mirrors.get(next));
+        };
+    }
+
+    /** The first of {@code mirrors}, in order, that a jar hasn't failed from; -1 once it failed from each. */
+    static int firstUntried(List<Mirror> mirrors, Set<URI> tried) {
+        for (int i = 0; i < mirrors.size(); i++) {
+            if (!tried.contains(mirrors.get(i).uri())) {
+                return i;
+            }
+        }
+        return -1;
     }
 }

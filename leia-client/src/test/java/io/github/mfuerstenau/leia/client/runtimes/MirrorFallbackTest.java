@@ -5,7 +5,7 @@ import static io.github.mfuerstenau.leia.client.runtimes.FakeRepository.known;
 import static io.github.mfuerstenau.leia.client.runtimes.FakeRepository.lucene;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.mfuerstenau.leia.server.runtime.RuntimeFolders;
+import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -71,7 +71,7 @@ class MirrorFallbackTest {
 
     @Test
     void goesOnWithTheNextMirrorAfterAWrongJarAndStaysWithIt() throws Exception {
-        RuntimeFolders.ListedJar firstJar = lucene(known("lucene7")).getFirst();
+        RuntimeCatalog.ListedJar firstJar = lucene(known("lucene7")).getFirst();
         first.served.put(firstJar.mavenPath(), "not lucene".getBytes(StandardCharsets.UTF_8));
 
         int status = download(
@@ -128,7 +128,7 @@ class MirrorFallbackTest {
 
     @Test
     void retriesFromTheMirrorChosenAndGoesOnWithIt() throws Exception {
-        RuntimeFolders.ListedJar firstJar = lucene(known("lucene7")).getFirst();
+        RuntimeCatalog.ListedJar firstJar = lucene(known("lucene7")).getFirst();
         first.served.remove(firstJar.mavenPath());
         Mirror chosen = mirror(second, "Chosen");
         List<MirrorChooser.Failure> failures = new ArrayList<>();
@@ -275,8 +275,8 @@ class MirrorFallbackTest {
     }
 
     private void assertInstalled(String folder) throws IOException {
-        RuntimeFolders.Known known = known(folder);
-        for (RuntimeFolders.ListedJar jar : lucene(known)) {
+        RuntimeCatalog.Known known = known(folder);
+        for (RuntimeCatalog.ListedJar jar : lucene(known)) {
             assertThat(Files.mismatch(
                             runtimes.resolve(folder).resolve(jar.name()),
                             built(known).resolve(jar.name())))

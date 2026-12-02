@@ -12,6 +12,7 @@ import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyModifiers;
 import dev.tamboui.tui.pilot.Pilot;
 import dev.tamboui.tui.pilot.TuiTestRunner;
+import io.github.mfuerstenau.leia.client.app.AppBackend;
 import io.github.mfuerstenau.leia.client.export.DocumentExport;
 import io.github.mfuerstenau.leia.client.export.DocumentExport.ExportedDocument;
 import io.github.mfuerstenau.leia.client.export.DocumentExport.ExportedField;
@@ -19,7 +20,6 @@ import io.github.mfuerstenau.leia.client.history.History;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.document.StoredValue;
 import io.github.mfuerstenau.leia.protocol.document.TermVectorTerm;
-import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
 import io.github.mfuerstenau.leia.protocol.version.VersionParams;
 import io.github.mfuerstenau.leia.protocol.version.VersionResult;
@@ -73,6 +73,7 @@ class SessionPilotTest {
 
     private Path historyFile;
     private LeiaBackend backend;
+    private AppBackend client;
     private App app;
     private TuiTestRunner test;
     private Pilot pilot;
@@ -84,8 +85,10 @@ class SessionPilotTest {
         VersionResult version =
                 backend.call(Methods.VERSION, new VersionParams()).get();
         historyFile = tmp.resolve("state").resolve("history");
-        app = new App(version, null, History.load(historyFile), DirectoryImpl.FS).withCwd(tmp);
-        Session session = new Session(app, backend);
+        app = new App(version, null);
+        // Relative export paths below tmp, as the client's working directory.
+        client = AppBackend.start(backend, new AppBackend.Services(History.load(historyFile), null, null, tmp));
+        Session session = new Session(app, client);
         test = TuiTestRunner.runTest(
                 (event, runner) -> handle(session, event, runner),
                 session::render,
@@ -95,12 +98,17 @@ class SessionPilotTest {
                         .backend(new TestBackend(WIDTH, HEIGHT))
                         .tickRate(Duration.ofMillis(100))
                         .build());
+        session.listen(test.runner());
         pilot = test.pilot();
+        // As Tui.run does: the analysis screen's session starts with the TUI (ADR 0144).
+        test.runner().dispatch(new Session.Reply(started -> Optional.of(started.startAnalysis())));
+        settle();
     }
 
     @AfterEach
     void stop() {
         test.close();
+        client.close();
         backend.close();
     }
 
@@ -132,7 +140,8 @@ class SessionPilotTest {
 
     private boolean running() {
         return app.busy()
-                || app.scanning()
+                || app.overviewBusy()
+                || app.overviewWaiting()
                 || app.loadingCommits()
                 || app.loadingTerms()
                 || app.loadingDocuments()
@@ -151,10 +160,7 @@ class SessionPilotTest {
 
     /** Opens {@code path} as the command line does. */
     private void openAtStart(Path path, OpenMode mode) throws InterruptedException {
-        test.runner().dispatch(new Session.Reply(app -> {
-            app.opening(path.toString(), mode);
-            return Optional.of(new Action.Open(path.toString(), app.directory(), mode));
-        }));
+        test.runner().dispatch(new Session.Reply(app -> Optional.of(app.openPath(path.toString(), mode))));
         settle();
     }
 
@@ -465,6 +471,39 @@ class SessionPilotTest {
     }
 
     @Test
+    void scansEveryFieldAndTheStoredFieldsThroughTheSession() throws Exception {
+        openAtStart(writeIndex(tmp.resolve("index"), 3), OpenMode.READER);
+
+        pilot.press('a');
+        settle();
+        assertThat(screen()).contains("Fields (1, 3 terms)");
+
+        pilot.press('f');
+        settle();
+        assertThat(screen()).contains("Fields (1, 3 terms, 1 stored)");
+    }
+
+    @Test
+    void stepsTheTopNAndSortsThroughTheSession() throws Exception {
+        openAtStart(writeIndex(tmp.resolve("index"), 30), OpenMode.READER);
+
+        // 50, 20, 10: each key waits for the answer before it.
+        pilot.press('-');
+        pilot.press('-');
+        pilot.press(KeyCode.ENTER);
+        settle();
+        assertThat(screen()).contains("id: 30 terms, top 10 ");
+
+        pilot.press('+');
+        settle();
+        assertThat(screen()).contains("id: 30 terms, top 10 (⏎ top 20)");
+
+        pilot.press('s');
+        settle();
+        assertThat(screen()).contains("Name ▲");
+    }
+
+    @Test
     void showsTheTermsAndSeeks() throws Exception {
         openAtStart(writeIndex(tmp.resolve("index"), 3), OpenMode.READER);
 
@@ -528,9 +567,10 @@ class SessionPilotTest {
         openAtStart(writeIndex(tmp.resolve("index"), 3), OpenMode.READER);
 
         // Back to back, unlike Pilot's keys: a scan ends only after a tick and a poll, which come later.
+        // Esc waits for the answer of the scan's start (ADR 0140), then stops it.
         test.runner().dispatch(TestScreens.key('a'));
         test.runner().dispatch(TestScreens.key(KeyCode.ESCAPE));
-        handled();
+        settle();
         assertThat(app.scanning()).isFalse();
         assertThat(test.runner().isRunning()).isTrue();
 
@@ -846,7 +886,7 @@ class SessionPilotTest {
         assertThat(index).as("the custom-codec index, from jarsTest").isNotNull();
 
         openAtStart(Path.of(index), OpenMode.READER);
-        assertThat(screen()).contains("MISSING_CODEC", "add a jar that has it", "with X, or start leia with --jar");
+        assertThat(screen()).contains("MISSING_CODEC", "Add a jar that has it", "with X, or start leia with --jar");
         pilot.press(KeyCode.ESCAPE);
         pilot.press('X');
         settle();

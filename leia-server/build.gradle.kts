@@ -1,6 +1,6 @@
-// A library for leia-tui, which calls the methods in-process through LeiaBackend (ADR 0034).
+// The backend (ADR 0034): LeiaBackend implements leia-protocol's Backend, and leia-app, the composition
+// root, starts it and hands it to a frontend, which knows only the interface (ADR 0136).
 import io.github.mfuerstenau.leia.buildlogic.RUNTIME_MODULES
-import io.github.mfuerstenau.leia.buildlogic.RuntimeCatalogCheck
 import io.github.mfuerstenau.leia.buildlogic.runtimeFolder
 import io.github.mfuerstenau.leia.buildlogic.runtimeFolderJars
 
@@ -13,6 +13,9 @@ dependencies {
     // classpath: every index is read through a runtime (ADR 0071, AGENTS.md, hard rule 6), which
     // noLuceneCheck below makes sure of.
     api(project(":leia-protocol"))
+    // The runtimes leia knows and their folders' lists (ADR 0078, ADR 0136); api, since startWith
+    // takes the runtimes folders as RuntimesDir.
+    api(project(":leia-catalog"))
     // The interface to the runtimes, which read every index (ADR 0044, ADR 0071).
     implementation(project(":leia-runtime"))
     // Lucene 10 behind the runtime interface, which reads the indexes of Lucene 9 and 10 and those of
@@ -256,19 +259,8 @@ val noLuceneCheck = tasks.register("noLuceneCheck") {
     }
 }
 
-// The runtime catalog names the folders that the build puts into runtimes/, Lucene 10's first (ADR
-// 0078).
-val runtimeCatalogCheck = tasks.register<RuntimeCatalogCheck>("runtimeCatalogCheck") {
-    description = "Checks that the runtime catalog names the folders of the runtime modules."
-    group = "verification"
-    catalog = layout.projectDirectory.file("src/main/resources/META-INF/leia/runtimes.json")
-    folders = RUNTIME_MODULES.map { runtimeFolder(it) }
-    latest = runtimeFolder("leia-lucene10")
-    report = layout.buildDirectory.file("reports/runtimeCatalogCheck.txt")
-}
-
 tasks.check {
-    dependsOn(jarsTest, runtimeLoadTest, serverTest, noLuceneCheck, runtimeCatalogCheck)
+    dependsOn(jarsTest, runtimeLoadTest, serverTest, noLuceneCheck)
 }
 
 // Version and build of leia, read at runtime by BuildInfo. The commit time (not the

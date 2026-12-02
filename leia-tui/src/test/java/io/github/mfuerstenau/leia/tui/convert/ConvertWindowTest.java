@@ -5,6 +5,7 @@ import static io.github.mfuerstenau.leia.tui.TestScreens.key;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.tamboui.tui.event.KeyCode;
+import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertChange;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPhase;
@@ -13,9 +14,8 @@ import io.github.mfuerstenau.leia.protocol.convert.ConvertResult;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertSegments;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertTarget;
 import io.github.mfuerstenau.leia.protocol.convert.GetConvertResult;
-import io.github.mfuerstenau.leia.protocol.convert.PlanConvertResult;
 import io.github.mfuerstenau.leia.protocol.convert.StartConvertParams;
-import io.github.mfuerstenau.leia.tui.TestScreens;
+import io.github.mfuerstenau.leia.protocol.job.JobParams;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -24,6 +24,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+/** The window of {@code W} (ADR 0134, ADR 0147) over its session: what it draws, and what its keys ask the session for. */
 class ConvertWindowTest {
 
     @TempDir
@@ -45,30 +46,26 @@ class ConvertWindowTest {
                 errors);
     }
 
-    private static ConvertWindow planned() {
-        ConvertWindow window = new ConvertWindow("/data/index", null, Path.of("/work"));
-        assertThat(window.planned(new PlanConvertResult(TARGETS, Optional.empty())))
-                .contains("lucene10");
-        assertThat(window.planned(new PlanConvertResult(TARGETS, Optional.of(plan(LUCENE10, List.of())))))
-                .isEmpty();
-        return window;
+    private static ConvertPlay planned(Path home) {
+        ConvertPlay play = new ConvertPlay(home, Path.of("/work"));
+        play.targets(TARGETS);
+        play.planned(plan(LUCENE10, List.of()));
+        return play;
     }
 
-    private static String screen(ConvertWindow window) {
-        return TestScreens.render(frame -> window.render(frame, frame.area()), 100, 30);
+    private static ConvertPlay planned() {
+        return planned(null);
     }
 
-    @Test
-    void theDefaultFolderIsBesideTheIndexNamedAfterTheRuntime() {
-        assertThat(ConvertWindow.defaultFolder("/data/index", "lucene10")).isEqualTo("/data/index-lucene10");
-        assertThat(ConvertWindow.defaultFolder("/data/index/", "lucene9")).isEqualTo("/data/index-lucene9");
+    private static void type(ConvertPlay play, String text) {
+        text.chars().forEach(c -> play.press(key((char) c)));
     }
 
     @Test
     void showsThePlanAndStartsTheCopyWithTheChoices() {
-        ConvertWindow window = planned();
+        ConvertPlay play = planned();
 
-        assertThat(screen(window))
+        assertThat(play.render())
                 .contains(
                         "/data/index-lucene10",
                         "Lucene 10.6.0 (lucene10)",
@@ -76,161 +73,162 @@ class ConvertWindowTest {
                         "body: positions dropped in _1",
                         "computed anew");
 
-        window.handleKey(ctrl('s'));
-        window.handleKey(ctrl('n'));
-        ConvertWindow.Event start = window.handleKey(key(KeyCode.ENTER));
+        play.press(ctrl('s'));
+        play.press(ctrl('n'));
+        assertThat(play.render()).contains("merged into one", "copied");
+        assertThat(play.press(key(KeyCode.ENTER))).isEqualTo(new ConvertWindow.Op.Write("/data/index-lucene10"));
 
-        assertThat(start)
-                .isEqualTo(new ConvertWindow.Start(new StartConvertParams(
+        assertThat(play.starting())
+                .isEqualTo(new StartConvertParams(
                         "/data/index-lucene10",
                         "lucene10",
                         Optional.of(ConvertSegments.ONE),
-                        Optional.of(ConvertNorms.COPY))));
-        assertThat(window.busy()).isTrue();
+                        Optional.of(ConvertNorms.COPY)));
+        assertThat(play.window.busy()).isTrue();
+        assertThat(play.render()).contains("Starting…");
     }
 
     @Test
     void theNextRuntimeAsksForItsPlanAndMovesTheDefaultFolder() {
-        ConvertWindow window = planned();
+        ConvertPlay play = planned();
 
-        ConvertWindow.Event next = window.handleKey(ctrl('t'));
+        assertThat(play.press(ctrl('t'))).isEqualTo(new ConvertWindow.Op.Choose("lucene9", "/data/index-lucene10"));
 
-        assertThat(next).isEqualTo(new ConvertWindow.Plan("lucene9"));
-        assertThat(screen(window)).contains("/data/index-lucene9", "Planning the copy");
+        assertThat(play.render()).contains("/data/index-lucene9", "Planning the copy");
         // A plan with errors can't be started.
-        window.planned(new PlanConvertResult(TARGETS, Optional.of(plan(LUCENE9, List.of("rank: two types")))));
-        assertThat(window.handleKey(key(KeyCode.ENTER))).isEqualTo(new ConvertWindow.Nothing());
-        assertThat(screen(window)).contains("rank: two types").doesNotContain("Enter write");
+        play.planned(plan(LUCENE9, List.of("rank: two types")));
+        assertThat(play.press(key(KeyCode.ENTER))).isEqualTo(new ConvertWindow.Input.Consumed());
+        assertThat(play.render()).contains("rank: two types").doesNotContain("Enter write");
     }
 
     @Test
     void followsTheJobAndStopsItOnEsc() {
-        ConvertWindow window = planned();
-        window.handleKey(key(KeyCode.ENTER));
-        window.started(7);
+        ConvertPlay play = planned();
+        play.press(key(KeyCode.ENTER));
+        play.started(7);
 
-        assertThat(window.job()).contains(7L);
-        window.progress(new GetConvertResult(1, 2, Optional.of(ConvertPhase.POSTINGS), 2048, Optional.empty()));
-        assertThat(screen(window)).contains("Copying segment 2 of 2: terms and postings, 2048 items");
+        play.progress(new GetConvertResult(1, 2, Optional.of(ConvertPhase.POSTINGS), 2048, Optional.empty()));
+        assertThat(play.render()).contains("Copying segment 2 of 2: terms and postings, 2048 items");
 
-        assertThat(window.handleKey(key(KeyCode.ESCAPE))).isEqualTo(new ConvertWindow.Cancel(7));
-        assertThat(window.job()).isEmpty();
-        assertThat(screen(window)).contains("nothing of the copy is left");
+        assertThat(play.press(key(KeyCode.ESCAPE))).isEqualTo(new ConvertWindow.Op.Stop());
+        assertThat(play.server.last(Methods.CANCEL_JOB).params()).isEqualTo(new JobParams(7));
+        assertThat(play.render()).contains("nothing of the copy is left");
+        assertThat(play.press(key(KeyCode.ESCAPE))).isEqualTo(new ConvertWindow.Input.Close());
     }
 
     @Test
     void saysWhereTheCopyWent() {
-        ConvertWindow window = planned();
-        window.handleKey(key(KeyCode.ENTER));
-        window.started(7);
+        ConvertPlay play = planned();
+        play.press(key(KeyCode.ENTER));
+        play.started(7);
 
-        window.progress(new GetConvertResult(
+        play.progress(new GetConvertResult(
                 1,
                 2,
                 Optional.of(ConvertPhase.COMMIT),
                 0,
                 Optional.of(new ConvertResult("/data/index-lucene10", "10.6.0", 2, 10, List.of()))));
 
-        assertThat(window.busy()).isFalse();
-        assertThat(screen(window))
+        assertThat(play.window.busy()).isFalse();
+        assertThat(play.render())
                 .contains(
                         "Wrote 10 documents in 2 segments with Lucene 10.6.0 to /data/index-lucene10",
                         "Enter open the copy   Esc close");
-        assertThat(window.handleKey(key(KeyCode.ENTER))).isEqualTo(new ConvertWindow.Open("/data/index-lucene10"));
-        assertThat(window.handleKey(key(KeyCode.ESCAPE))).isEqualTo(new ConvertWindow.Close());
+        assertThat(play.press(key(KeyCode.ENTER))).isEqualTo(new ConvertWindow.Input.Open("/data/index-lucene10"));
+        assertThat(play.press(key(KeyCode.ESCAPE))).isEqualTo(new ConvertWindow.Input.Close());
     }
 
     @Test
-    void aStartThatFailsGoesBackToTheForm() {
-        ConvertWindow window = planned();
-        window.handleKey(key(KeyCode.ENTER));
+    void aStartThatFailsGoesBackToTheFormUntilTheFolderIsAnother() {
+        ConvertPlay play = planned();
+        play.press(key(KeyCode.ENTER));
 
-        window.failed("The folder isn't empty: /data/index-lucene10");
+        play.startFailed("The folder isn't empty: /data/index-lucene10");
 
-        assertThat(window.busy()).isFalse();
-        assertThat(screen(window)).contains("The folder isn't empty", "Enter write");
-    }
-
-    private static void type(ConvertWindow window, String text) {
-        text.chars().forEach(c -> window.handleKey(key((char) c)));
-    }
-
-    private static StartConvertParams startParams(ConvertWindow.Event event) {
-        assertThat(event).isInstanceOf(ConvertWindow.Start.class);
-        return ((ConvertWindow.Start) event).params();
+        assertThat(play.window.busy()).isFalse();
+        assertThat(play.render()).contains("The folder isn't empty", "Enter write");
+        type(play, "x");
+        assertThat(play.render()).doesNotContain("The folder isn't empty");
+        play.press(key(KeyCode.BACKSPACE));
+        assertThat(play.render()).as("the folder it was about").contains("The folder isn't empty");
     }
 
     @Test
     void theFolderIsTypedWithTheKeysOfAShell() {
-        ConvertWindow window = planned();
+        ConvertPlay play = planned();
 
         // Ctrl+W deletes the last component, Ctrl+U the whole line.
-        window.handleKey(ctrl('w'));
-        assertThat(screen(window)).contains("Into       /data/").doesNotContain("index-lucene10");
-        window.handleKey(ctrl('u'));
-        type(window, "copies/new");
-        window.handleKey(ctrl('a'));
-        type(window, "../");
+        play.press(ctrl('w'));
+        assertThat(play.render()).contains("Into       /data/").doesNotContain("index-lucene10");
+        play.press(ctrl('u'));
+        type(play, "copies/new");
+        play.press(ctrl('a'));
+        type(play, "../");
 
-        assertThat(screen(window)).contains("Into       ../copies/new", "Type the folder");
-        assertThat(startParams(window.handleKey(key(KeyCode.ENTER))).path()).isEqualTo("/copies/new");
+        assertThat(play.render()).contains("Into       ../copies/new", "Type the folder");
+        play.press(key(KeyCode.ENTER));
+        assertThat(play.starting().path()).isEqualTo(Path.of("/copies/new").toString());
     }
 
     @Test
-    void aTypedFolderStaysWhenTheRuntimeChanges() {
-        ConvertWindow window = new ConvertWindow("/data/index", Path.of("/home/u"), Path.of("/work"));
-        window.planned(new PlanConvertResult(TARGETS, Optional.empty()));
-        window.handleKey(ctrl('u'));
-        type(window, "~/copy");
+    void aTypedFolderStaysWhenTheRuntimeChangesOrAViewComes() {
+        ConvertPlay play = new ConvertPlay(Path.of("/home/u"), Path.of("/work"));
+        play.targets(TARGETS);
+        play.press(ctrl('u'));
+        type(play, "~/cop");
+        // The plan arrives while the line is typed: the line stays.
+        play.planned(plan(LUCENE10, List.of()));
+        type(play, "y");
 
-        window.handleKey(ctrl('t'));
-        window.planned(new PlanConvertResult(TARGETS, Optional.of(plan(LUCENE9, List.of()))));
+        play.press(ctrl('t'));
+        play.planned(plan(LUCENE9, List.of()));
 
-        assertThat(screen(window)).contains("Into       ~/copy");
-        assertThat(startParams(window.handleKey(key(KeyCode.ENTER))).path()).isEqualTo("/home/u/copy");
+        assertThat(play.render()).contains("Into       ~/copy", "(lucene9)");
+        play.press(key(KeyCode.ENTER));
+        assertThat(play.starting().path()).isEqualTo(Path.of("/home/u/copy").toString());
     }
 
     @Test
     void tabListsTheFoldersThatMatchAndEnterChoosesOne() throws IOException {
         Files.createDirectories(tmp.resolve("copies-a"));
         Files.createDirectories(tmp.resolve("copies-b"));
-        ConvertWindow window = planned();
-        window.handleKey(ctrl('u'));
-        type(window, tmp + "/co");
+        ConvertPlay play = planned();
+        play.press(ctrl('u'));
+        type(play, tmp + "/co");
 
-        window.handleKey(key(KeyCode.TAB));
-        assertThat(screen(window)).contains("copies-a", "copies-b", "Enter choose");
-        window.handleKey(key(KeyCode.DOWN));
+        play.press(key(KeyCode.TAB));
+        assertThat(play.render()).contains("copies-a", "copies-b", "Enter choose");
+        play.press(key(KeyCode.DOWN));
         // Enter takes the name from the list; it doesn't start the copy.
-        assertThat(window.handleKey(key(KeyCode.ENTER))).isEqualTo(new ConvertWindow.Nothing());
-        type(window, "new");
+        assertThat(play.press(key(KeyCode.ENTER))).isEqualTo(new ConvertWindow.Input.Consumed());
+        type(play, "new");
 
-        assertThat(startParams(window.handleKey(key(KeyCode.ENTER))).path())
-                .isEqualTo(tmp.resolve("copies-b/new").toString());
+        play.press(key(KeyCode.ENTER));
+        assertThat(play.starting().path()).isEqualTo(tmp.resolve("copies-b/new").toString());
     }
 
     @Test
     void escClosesTheListBeforeTheWindow() throws IOException {
         Files.createDirectories(tmp.resolve("copies-a"));
         Files.createDirectories(tmp.resolve("copies-b"));
-        ConvertWindow window = planned();
-        window.handleKey(ctrl('u'));
-        type(window, tmp + "/co");
-        window.handleKey(key(KeyCode.TAB));
+        ConvertPlay play = planned();
+        play.press(ctrl('u'));
+        type(play, tmp + "/co");
+        play.press(key(KeyCode.TAB));
 
-        assertThat(window.handleKey(key(KeyCode.ESCAPE))).isEqualTo(new ConvertWindow.Nothing());
-        assertThat(screen(window)).doesNotContain("copies-b");
-        assertThat(window.handleKey(key(KeyCode.ESCAPE))).isEqualTo(new ConvertWindow.Close());
+        assertThat(play.press(key(KeyCode.ESCAPE))).isEqualTo(new ConvertWindow.Input.Consumed());
+        assertThat(play.render()).doesNotContain("copies-b");
+        assertThat(play.press(key(KeyCode.ESCAPE))).isEqualTo(new ConvertWindow.Input.Close());
     }
 
     @Test
     void withoutATargetItSaysHowToGetOne() {
-        ConvertWindow window = new ConvertWindow("/data/index", null, null);
+        ConvertPlay play = new ConvertPlay(null, null);
+        assertThat(play.render()).contains("Looking for the runtimes");
 
-        assertThat(window.planned(new PlanConvertResult(List.of(), Optional.empty())))
-                .isEmpty();
+        play.targets(List.of());
 
-        assertThat(screen(window)).contains("No runtime that writes is loaded");
-        assertThat(window.busy()).isFalse();
+        assertThat(play.render()).contains("No runtime that writes is loaded");
+        assertThat(play.window.busy()).isFalse();
     }
 }

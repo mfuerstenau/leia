@@ -21,97 +21,75 @@ import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.widgets.block.Block;
 import dev.tamboui.widgets.paragraph.Paragraph;
-import io.github.mfuerstenau.leia.client.export.DocumentExporter;
-import io.github.mfuerstenau.leia.client.export.ExportJob;
-import io.github.mfuerstenau.leia.client.history.History;
-import io.github.mfuerstenau.leia.client.log.LogBuffer;
+import io.github.mfuerstenau.leia.client.documents.DocumentsViews;
+import io.github.mfuerstenau.leia.client.overview.FieldTerm;
+import io.github.mfuerstenau.leia.client.overview.OverviewViews;
 import io.github.mfuerstenau.leia.client.platform.DefaultJars;
+import io.github.mfuerstenau.leia.client.platform.PathCompletion;
 import io.github.mfuerstenau.leia.client.platform.RuntimesDirs;
-import io.github.mfuerstenau.leia.client.runtimes.RuntimeInstall;
-import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeResult;
-import io.github.mfuerstenau.leia.protocol.analysis.GetAnalysisComponentsResult;
-import io.github.mfuerstenau.leia.protocol.analysis.GetAutoStopWordsResult;
-import io.github.mfuerstenau.leia.protocol.check.GetCheckIndexResult;
-import io.github.mfuerstenau.leia.protocol.check.GetCheckTargetsResult;
-import io.github.mfuerstenau.leia.protocol.commits.GetCommitResult;
-import io.github.mfuerstenau.leia.protocol.commits.GetCommitsResult;
-import io.github.mfuerstenau.leia.protocol.convert.GetConvertResult;
-import io.github.mfuerstenau.leia.protocol.convert.PlanConvertResult;
+import io.github.mfuerstenau.leia.client.terms.TermHit;
+import io.github.mfuerstenau.leia.client.terms.TermsViews;
+import io.github.mfuerstenau.leia.client.values.IndexFormat;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisView;
+import io.github.mfuerstenau.leia.protocol.app.check.CheckView;
+import io.github.mfuerstenau.leia.protocol.app.commits.CommitsJump;
+import io.github.mfuerstenau.leia.protocol.app.commits.CommitsView;
+import io.github.mfuerstenau.leia.protocol.app.convert.ConvertView;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsFilter;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsJump;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsMatchQuery;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsView;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsWalk;
+import io.github.mfuerstenau.leia.protocol.app.export.ExportView;
+import io.github.mfuerstenau.leia.protocol.app.export.StartExportWindowParams;
+import io.github.mfuerstenau.leia.protocol.app.log.LogView;
+import io.github.mfuerstenau.leia.protocol.app.open.OpenView;
+import io.github.mfuerstenau.leia.protocol.app.overview.OverviewStoredFields;
+import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
+import io.github.mfuerstenau.leia.protocol.app.overview.StoredFieldsScanState;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesView;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesWindowState;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchHandOff;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchView;
+import io.github.mfuerstenau.leia.protocol.app.session.SessionChanged;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsDocument;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsDocumentKind;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowKind;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsView;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
-import io.github.mfuerstenau.leia.protocol.document.GetDocumentResult;
-import io.github.mfuerstenau.leia.protocol.document.GetReconstructResult;
-import io.github.mfuerstenau.leia.protocol.document.GetStoredFieldsScanResult;
-import io.github.mfuerstenau.leia.protocol.document.StoredField;
-import io.github.mfuerstenau.leia.protocol.document.StoredFields;
 import io.github.mfuerstenau.leia.protocol.document.StoredValue;
-import io.github.mfuerstenau.leia.protocol.document.TermPosition;
-import io.github.mfuerstenau.leia.protocol.document.TermVectorTerm;
-import io.github.mfuerstenau.leia.protocol.filter.FilterMatch;
-import io.github.mfuerstenau.leia.protocol.filter.GetFilterResult;
 import io.github.mfuerstenau.leia.protocol.filter.StartFilterParams;
-import io.github.mfuerstenau.leia.protocol.filter.StepFilterParams;
 import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
 import io.github.mfuerstenau.leia.protocol.index.Feature;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
 import io.github.mfuerstenau.leia.protocol.index.IndexCommitStats;
 import io.github.mfuerstenau.leia.protocol.index.IndexEntry;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
-import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
 import io.github.mfuerstenau.leia.protocol.index.OpenIndexResult;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
 import io.github.mfuerstenau.leia.protocol.index.ReaderInfo;
-import io.github.mfuerstenau.leia.protocol.index.ReaderSegment;
 import io.github.mfuerstenau.leia.protocol.index.ReopenIndexResult;
 import io.github.mfuerstenau.leia.protocol.index.SkippedIndex;
-import io.github.mfuerstenau.leia.protocol.jars.AddJarsParams;
 import io.github.mfuerstenau.leia.protocol.jars.AddJarsResult;
 import io.github.mfuerstenau.leia.protocol.jars.GetRuntimesResult;
-import io.github.mfuerstenau.leia.protocol.jars.LoadRuntimesResult;
-import io.github.mfuerstenau.leia.protocol.jars.RuntimeFolder;
-import io.github.mfuerstenau.leia.protocol.jars.RuntimeState;
-import io.github.mfuerstenau.leia.protocol.knn.GetKnnGraphNodeResult;
-import io.github.mfuerstenau.leia.protocol.knn.GetKnnGraphNodesResult;
-import io.github.mfuerstenau.leia.protocol.knn.GetKnnGraphResult;
-import io.github.mfuerstenau.leia.protocol.knn.GetKnnRecallResult;
-import io.github.mfuerstenau.leia.protocol.points.GetPointCellResult;
-import io.github.mfuerstenau.leia.protocol.points.GetPointTreeResult;
-import io.github.mfuerstenau.leia.protocol.search.GetExplainResult;
-import io.github.mfuerstenau.leia.protocol.search.GetHighlightResult;
-import io.github.mfuerstenau.leia.protocol.search.GetSearchResult;
-import io.github.mfuerstenau.leia.protocol.search.GetStoredScanResult;
-import io.github.mfuerstenau.leia.protocol.terms.ExportTermsResult;
-import io.github.mfuerstenau.leia.protocol.terms.FieldTerms;
-import io.github.mfuerstenau.leia.protocol.terms.GetExportTermsResult;
-import io.github.mfuerstenau.leia.protocol.terms.GetFieldTermScanResult;
-import io.github.mfuerstenau.leia.protocol.terms.GetPostingsResult;
-import io.github.mfuerstenau.leia.protocol.terms.GetTermsResult;
 import io.github.mfuerstenau.leia.protocol.version.VersionResult;
-import io.github.mfuerstenau.leia.server.runtime.RuntimeFolders.Known;
-import io.github.mfuerstenau.leia.tui.Optionals;
 import io.github.mfuerstenau.leia.tui.about.AboutWindow;
 import io.github.mfuerstenau.leia.tui.about.RuntimeLines;
 import io.github.mfuerstenau.leia.tui.analysis.Analysis;
-import io.github.mfuerstenau.leia.tui.analysis.AutoStopWordsForm;
 import io.github.mfuerstenau.leia.tui.check.Check;
 import io.github.mfuerstenau.leia.tui.commits.Commits;
 import io.github.mfuerstenau.leia.tui.convert.ConvertWindow;
-import io.github.mfuerstenau.leia.tui.documents.DocFilter.FilterStep;
 import io.github.mfuerstenau.leia.tui.documents.Documents;
 import io.github.mfuerstenau.leia.tui.documents.Viewer;
 import io.github.mfuerstenau.leia.tui.jars.JarsPopup;
 import io.github.mfuerstenau.leia.tui.log.LogWindow;
-import io.github.mfuerstenau.leia.tui.overview.FieldScan;
 import io.github.mfuerstenau.leia.tui.overview.Overview;
-import io.github.mfuerstenau.leia.tui.overview.StoredFieldsState;
 import io.github.mfuerstenau.leia.tui.points.PointFormats;
 import io.github.mfuerstenau.leia.tui.prompt.ExportPrompt;
-import io.github.mfuerstenau.leia.tui.prompt.ExportPrompt.ExportTarget;
-import io.github.mfuerstenau.leia.tui.prompt.PathCompletion;
 import io.github.mfuerstenau.leia.tui.prompt.PathPrompt;
 import io.github.mfuerstenau.leia.tui.runtimes.RuntimeWindow;
 import io.github.mfuerstenau.leia.tui.search.Search;
 import io.github.mfuerstenau.leia.tui.terms.Terms;
-import io.github.mfuerstenau.leia.tui.text.TextFormat;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.theme.Theme;
 import io.github.mfuerstenau.leia.tui.theme.ThemeFile;
@@ -122,7 +100,6 @@ import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
 import io.github.mfuerstenau.leia.tui.widgets.Keys;
 import io.github.mfuerstenau.leia.tui.widgets.Logo;
 import io.github.mfuerstenau.leia.tui.widgets.Panels;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -132,15 +109,14 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
-import java.util.logging.Level;
 import org.jspecify.annotations.Nullable;
 
 /**
  * The application state: what is on screen and what a key does. It makes no calls itself: {@link
  * #handleKey} returns an {@link Action}, the {@link Session} makes the calls and reports back with
- * {@link #opened}, {@link #openedWithoutReader}, {@link #openFailed}, {@link #reopened}, {@link
- * #reopenUnchanged}, {@link #reopenFailed}, {@link #closed}, and the {@code scan*}, {@code commit*},
- * {@code terms*} and {@code postings*} methods.
+ * {@link #opened}, {@link #openedWithoutReader}, {@link #statsFailed}, {@link #reopened}, {@link
+ * #reopenUnchanged}, {@link #reopenFailed}, {@link #closed}, and the {@code open*}, {@code scan*},
+ * {@code commit*}, {@code terms*} and {@code postings*} methods.
  *
  * <p>While an action that it waits for runs, the app is {@linkplain #busy() busy} and takes no keys
  * but Ctrl+C: the Rust TUI blocked on its calls, so no key came in between.
@@ -184,11 +160,8 @@ public final class App {
     /** The directory that {@code ~} stands for in the prompt. */
     private final @Nullable Path home;
 
-    /** The recently opened paths, for the prompt (ADR 0020). */
-    private final History history;
-
-    /** The {@code Directory} the next prompt opens with: {@code --directory}, then the last one chosen. */
-    private DirectoryImpl directory;
+    /** The {@code Directory} the open index was opened through, as its open window said (ADR 0020, ADR 0150). */
+    private DirectoryImpl directory = DirectoryImpl.FS;
 
     /** What is open, or null. */
     private @Nullable Opened opened;
@@ -198,6 +171,23 @@ public final class App {
 
     /** The commits screen of the open index, with or without a reader; null without one. */
     private @Nullable Commits commits;
+
+    /** The operations, held keys and fetches of the commits screen's session (ADR 0145). */
+    private final ScreenCalls commitsCalls = new ScreenCalls();
+
+    private final ScreenCalls checkCalls = new ScreenCalls();
+
+    /** The operations, held keys and fetches of the convert window's session (ADR 0147). */
+    private final ScreenCalls convertCalls = new ScreenCalls();
+
+    /** The operations, held keys and fetches of the runtimes window's session (ADR 0148). */
+    private final ScreenCalls runtimesCalls = new ScreenCalls();
+
+    /** The operations, held keys and fetches of the log window's session (ADR 0151). */
+    private final ScreenCalls logCalls = new ScreenCalls();
+
+    /** The id of the next mark of the commits screen's session (ADR 0054). */
+    private long nextCommitsMark = 1;
 
     /** The terms screen of the open index; null without one, or without a reader. */
     private @Nullable Terms terms;
@@ -211,46 +201,77 @@ public final class App {
     /** The search screen of the open index; null without one, or without a reader. */
     private @Nullable Search search;
 
-    /** The check screen of the open path, with or without a reader; null without one. */
+    /**
+     * The check screen of the open path, with or without a reader; null without one. Its session
+     * starts when it is first shown (ADR 0146).
+     */
     private @Nullable Check check;
 
-    /** The analysis screen, which needs no index; its analyzer is kept when another index is opened. */
+    /**
+     * The analysis screen, which needs no index: its session starts with the TUI, and outlives each
+     * index (ADR 0144).
+     */
     private final Analysis analysis = new Analysis();
 
-    /** Calls of the analysis screen whose reply is still to come. */
-    private int analysisCalls;
+    /** The analysis screen's operations, held keys and fetches (ADR 0144). */
+    private final ScreenCalls analysisCalls = new ScreenCalls();
 
-    /** Document fetches (documents, stored values, term vectors, positions) whose reply is still to come. */
+    /** Whether the analysis screen's session was asked to start, and hasn't answered yet. */
+    private boolean analysisStarting;
+
+    /** The viewer's fetches of stored values whose reply is still to come. */
     private int documentFetches;
-
-    /**
-     * The term scan that runs in the backend, or null. There is at most one; the others wait in the
-     * queue.
-     *
-     * @param jobId null until the backend has started the job
-     */
-    private record RunningScan(
-            long id, String field, int topN, @Nullable Long jobId) {}
-
-    private @Nullable RunningScan scan;
-
-    /**
-     * The scan of the stored fields on the overview (ADR 0113), under an id of the term scans'.
-     *
-     * @param jobId null until the backend has started the job
-     */
-    private record RunningStoredFields(long id, @Nullable Long jobId) {}
-
-    private @Nullable RunningStoredFields storedFieldsScan;
-
-    /** Fields whose scan waits for the running one. */
-    private final ArrayDeque<String> queue = new ArrayDeque<>();
-
-    /** The id of the next scan. */
-    private long nextScanId = 1;
 
     /** How many top terms a scan asks for; kept when another index is opened. */
     private int topN = Overview.DEFAULT_TOP_TERMS;
+
+    /** The overview's operations, held keys and fetches (ADR 0140). */
+    private final ScreenCalls overviewCalls = new ScreenCalls();
+
+    /** The terms screen's operations, held keys and fetches (ADR 0140). */
+    private final ScreenCalls termsCalls = new ScreenCalls();
+
+    /** The text of the seek prompt to send once the terms screen's operation before is answered; null if none waits. */
+    private @Nullable String termsSeek;
+
+    /**
+     * Whether a step of the documents screen through a term's postings waits for the terms screen's
+     * session, which shows the document stepped to once its page is in.
+     */
+    private boolean termsStepping;
+
+    /** The posting the step started from: its place among the term's postings, or -1. */
+    private int termsStepFrom = -1;
+
+    /** The documents screen's operations, held keys and fetches (ADR 0140). */
+    private final ScreenCalls documentsCalls = new ScreenCalls();
+
+    /** The text of the field seek to send once the documents screen's operation before is answered; null if none waits. */
+    private @Nullable String documentsSeek;
+
+    /** The id of the next mark of the documents screen (ADR 0141). */
+    private long nextDocumentsMark = 1;
+
+    /**
+     * The newest version announced of each session whose screen shows no view yet: a session that
+     * starts with the index notifies before the app takes its first view (ADR 0140).
+     */
+    private final java.util.Map<Long, Long> unclaimed = new java.util.HashMap<>();
+
+    /** The search screen's operations, held keys and fetches (ADR 0143). */
+    private final ScreenCalls searchCalls = new ScreenCalls();
+
+    /** The id of the next mark of the search screen (ADR 0143). */
+    private long nextSearchMark = 1;
+
+    /** The filter of the documents screen last handed to the terms screen's session; null for none. */
+    private @Nullable Long termsFilter;
+
+    /** The id of the next mark of the terms screen (ADR 0141). */
+    private long nextTermsMark = 1;
+
+    /** What goes to the backend before the action that a key or reply returns, such as a mark of the terms screen. */
+    private final List<Action> queued = new ArrayList<>();
 
     /** The screen shown; kept when another index is opened. */
     private Screen screen = Screen.OVERVIEW;
@@ -278,9 +299,9 @@ public final class App {
      */
     private record Back(
             Screen screen,
-            Terms.@Nullable Mark terms,
-            Documents.@Nullable Mark documents,
-            Search.@Nullable Mark search,
+            @Nullable Long terms,
+            @Nullable Long documents,
+            @Nullable Long search,
             Commits.@Nullable Mark commits) {
 
         Back withoutMarks() {
@@ -288,17 +309,20 @@ public final class App {
         }
     }
 
-    /** The open-index prompt, or null. */
+    /** The open window's prompt (ADR 0150), or null. */
     private @Nullable PathPrompt prompt;
+
+    /** The operations, held keys and fetches of the open window's session (ADR 0150). */
+    private final ScreenCalls openCalls = new ScreenCalls();
+
+    /** The path that the open window opens once its session started: the command line's, or a copy's; or null. */
+    private @Nullable String openOnStart;
+
+    /** Whether the screens of what the open window opened are being started (ADR 0150). */
+    private boolean startingScreens;
 
     /** What the last reopen came to, on the tab line until the next key; or null. */
     private @Nullable Notice notice;
-
-    /**
-     * The path of a prompt that was closed after it failed to open it: the next prompt starts from
-     * it, so that it can be tried again once a jar is added (ADR 0024). Or null.
-     */
-    private @Nullable String failedPath;
 
     /** The default folder of jars, and whether its jars were loaded (ADR 0024). */
     private DefaultJars defaultJars = DefaultJars.none();
@@ -319,9 +343,6 @@ public final class App {
     /** The window of {@code W}: a copy of the open index in a newer Lucene (ADR 0134). */
     private @Nullable ConvertWindow convertWindow;
 
-    /** The last records of the log (ADR 0087). */
-    private LogBuffer log = LogBuffer.detached();
-
     /** The log window, while it is open; or null. */
     private @Nullable LogWindow logWindow;
 
@@ -331,62 +352,25 @@ public final class App {
     /** The menu that {@code g} opened, which takes the next key (ADR 0120); null while closed. */
     private @Nullable GoMenu goMenu;
 
-    /** The level the log window shows; it outlasts the window. */
-    private Level logFilter = log.logged();
-
     /** Where the log is written to, for the about screen; empty if it is dropped. */
     private @Nullable Path logFile;
 
     /** Whether an open, reopen or close runs. */
     private boolean busy;
 
-    /** The directory that a relative export path is resolved against. */
-    private @Nullable Path cwd;
-
-    /** Where to export the terms of a field (ADR 0022) or a document (ADR 0030) to, while it is asked; or null. */
+    /**
+     * The export window of the terms of a field (ADR 0022) or of a document (ADR 0030), from its
+     * prompt until the export ends (ADR 0149); or null. There is at most one. Its prompt shows until
+     * the export runs, and the tab line its progress after that.
+     */
     private @Nullable ExportPrompt exportPrompt;
 
-    /**
-     * The export that runs, or null. There is at most one. Each has an id, so that a reply for an
-     * export that was stopped or forgotten is dropped, and a job that starts for one is cancelled.
-     */
-    private sealed interface RunningExport {
-        long id();
-    }
+    /** The operations, held keys and fetches of the export window's session (ADR 0149). */
+    private final ScreenCalls exportCalls = new ScreenCalls();
 
-    /**
-     * The terms of a field, written by the backend (ADR 0022).
-     *
-     * @param jobId null until the backend has started the job
-     */
-    private record TermsExport(
-            long id, String field, @Nullable Long jobId, long termsWritten) implements RunningExport {}
-
-    /**
-     * A document, exported by leia-client (ADR 0030, ADR 0126): fetched, rebuilt, put together and
-     * written or copied. The prompt says "Exporting…" until the rebuild runs, or the export ends.
-     *
-     * @param job null until the session has started it
-     */
-    private record DocumentExporting(
-            long id, int docId, @Nullable ExportJob job) implements RunningExport {}
-
-    private @Nullable RunningExport export;
-
-    /** The id of the next export. */
-    private long nextExportId = 1;
-
-    public App(VersionResult version, @Nullable Path home, History history, DirectoryImpl directory) {
+    public App(VersionResult version, @Nullable Path home) {
         this.version = version;
         this.home = home;
-        this.history = history;
-        this.directory = directory;
-    }
-
-    /** Resolves relative export paths against {@code cwd}. */
-    public App withCwd(Path cwd) {
-        this.cwd = cwd;
-        return this;
     }
 
     /** The jars popup shows the default folder, and marks the jars that came from it. */
@@ -415,13 +399,8 @@ public final class App {
         return this;
     }
 
-    /**
-     * The log window shows the records of {@code log}, from the level it logs at, and the about
-     * screen says that {@code file} has them too.
-     */
-    public App withLog(LogBuffer log, @Nullable Path file) {
-        this.log = log;
-        this.logFilter = log.logged();
+    /** The about screen says that {@code file} has the log window's records too (ADR 0087). */
+    public App withLogFile(@Nullable Path file) {
         this.logFile = file;
         return this;
     }
@@ -429,11 +408,6 @@ public final class App {
     /** The about screen says which runtimes are loaded, and why the others aren't (ADR 0072, ADR 0073). */
     public void runtimesLoaded(GetRuntimesResult runtimes) {
         this.runtimes = runtimes;
-    }
-
-    /** The {@code Directory} the next open uses. */
-    public DirectoryImpl directory() {
-        return directory;
     }
 
     public boolean hasIndex() {
@@ -445,52 +419,57 @@ public final class App {
         return busy;
     }
 
-    private PathPrompt pathPrompt(String input) {
-        return new PathPrompt(input, home).withRecent(history.paths()).withDirectory(directory);
-    }
-
     /**
      * Shows {@code path} being opened with {@code mode}, for an open that no key started (the
-     * command line's path).
+     * command line's path, or a copy's): an open window whose session opens it once started (ADR
+     * 0150). Returns the start of the session.
      */
-    public void opening(String path, OpenMode mode) {
-        prompt = pathPrompt(path).withMode(mode);
-        prompt.setBusy();
+    public Action openPath(String path, OpenMode mode) {
+        prompt = new PathPrompt(home, path, true);
+        openOnStart = path;
         busy = true;
+        return openCalls.call(new Action.StartOpenWindow(path, mode));
     }
 
     /**
-     * Shows the new index, opened with a reader, and the index directories left out of it. The
-     * backend stopped the jobs of the previous one. Returns what the shown screen has to fetch first.
+     * Shows the new index, opened with a reader, and the index directories left out of it, with an
+     * overview without a session: for the tests, which open an index without a client.
      */
-    public Optional<Action> opened(GetIndexStatsResult stats, List<SkippedIndex> skipped) {
+    Optional<Action> opened(GetIndexStatsResult stats, List<SkippedIndex> skipped) {
         return opened(stats, skipped, Feature.all(), "");
     }
 
-    /**
-     * As {@link #opened(GetIndexStatsResult, List)}, for an index that can do only {@code features}:
-     * one that an old Lucene reads, whose version is {@code luceneRuntime} (ADR 0044). The screens it
-     * can't show are refused, and the overview is shown if the shown screen is one of them.
-     */
-    public Optional<Action> opened(
+    /** As {@link #opened(GetIndexStatsResult, List)}, for an index that can do only {@code features}. */
+    Optional<Action> opened(
             GetIndexStatsResult stats, List<SkippedIndex> skipped, Set<Feature> features, String luceneRuntime) {
         return opened(stats, skipped, features, luceneRuntime, null);
     }
 
-    /**
-     * As {@link #opened(GetIndexStatsResult, List, Set, String)}, for an index that the Lucene of
-     * {@code server}, an Elasticsearch or OpenSearch installation, reads (ADR 0090), which the tab line
-     * names with it.
-     */
-    public Optional<Action> opened(
+    /** As {@link #opened(GetIndexStatsResult, List, Set, String)}, for an index that a server's Lucene reads. */
+    Optional<Action> opened(
             GetIndexStatsResult stats,
             List<SkippedIndex> skipped,
             Set<Feature> features,
             String luceneRuntime,
             @Nullable String server) {
-        history.add(stats.path());
-        overview = new Overview(stats, topN).withSkipped(skipped);
-        forgetScans();
+        return opened(OverviewViews.initial(0, stats, skipped, topN), features, luceneRuntime, server);
+    }
+
+    /**
+     * Shows the new index, opened with a reader, through the first view of its overview's screen
+     * session (ADR 0140), with the index directories left out of it. The backend stopped the jobs of
+     * the previous one, whose session ended. The index can do only {@code features}: one that an old
+     * Lucene reads, whose version is {@code luceneRuntime} (ADR 0044), or the Lucene of {@code
+     * server}, an Elasticsearch or OpenSearch installation (ADR 0090), which the tab line names with
+     * it. The screens it can't show are refused, and the overview is shown if the shown screen is one
+     * of them. Returns what the shown screen has to fetch first.
+     */
+    public Optional<Action> opened(
+            OverviewView view, Set<Feature> features, String luceneRuntime, @Nullable String server) {
+        GetIndexStatsResult stats = view.stats();
+        List<SkippedIndex> skipped = view.skipped();
+        overview = new Overview(view);
+        forgetOverviewCalls();
         opened = new Opened(
                 stats.path(),
                 false,
@@ -507,45 +486,21 @@ public final class App {
             screen = Screen.OVERVIEW;
         }
         back.clear();
-        commits = new Commits(indexNames(opened), true);
-        check = new Check(stats.path(), opened.supports(Feature.CHECK_LEVELS), opened.supports(Feature.CHECK_THREADS));
+        commits = new Commits();
+        forgetCommitsCalls();
+        check = new Check();
+        forgetCheckCalls();
         pointFormats = new PointFormats();
-        terms = new Terms(stats.fields()).withPointFormats(pointFormats).withFeatures(opened.features());
-        documents = newDocuments(stats, opened);
-        analysis.indexChanged(indexedFields(stats), autoStopWordsReason(), false);
-        search = newSearch(stats);
-        prompt = null;
+        terms = new Terms(opened.features()).withPointFormats(pointFormats);
+        forgetTermsCalls();
+        documents = new Documents(opened.features()).withPointFormats(pointFormats);
+        forgetDocumentsCalls();
+        search = new Search(opened.features());
+        forgetSearchCalls();
+        forgetOpen();
         forgetExport();
         busy = false;
         return initialRequest();
-    }
-
-    /** The search screen of {@code stats}, which parses with the analysis screen's analyzer. */
-    private Search newSearch(GetIndexStatsResult stats) {
-        Search fresh = new Search(stats.fields(), stats.maxDoc())
-                .withFeatures(Objects.requireNonNull(opened).features());
-        fresh.setAnalyzer(analysis.settings());
-        return fresh;
-    }
-
-    /** The fields as far as they make up the schema: without their term statistics. */
-    private static List<IndexField> schema(List<IndexField> fields) {
-        return fields.stream()
-                .map(field -> new IndexField(
-                        field.name(),
-                        field.number(),
-                        field.indexOptions(),
-                        field.hasNorms(),
-                        field.hasPayloads(),
-                        field.hasTermVectors(),
-                        field.docValuesType(),
-                        field.pointDimensionCount(),
-                        field.pointNumBytes(),
-                        field.vectorDimension(),
-                        field.vectorEncoding(),
-                        field.vectorSimilarity(),
-                        Optional.empty()))
-                .toList();
     }
 
     /**
@@ -554,12 +509,14 @@ public final class App {
      * of the previous index. Returns what the shown screen has to fetch first.
      */
     public Optional<Action> openedWithoutReader(OpenIndexResult result) {
-        history.add(result.path());
         overview = null;
+        forgetOverviewCalls();
         terms = null;
+        forgetTermsCalls();
         documents = null;
+        forgetDocumentsCalls();
         search = null;
-        forgetScans();
+        forgetSearchCalls();
         opened = new Opened(
                 result.path(),
                 true,
@@ -568,14 +525,15 @@ public final class App {
                 result.skipped().stream().map(SkippedIndex::path).toList(),
                 result.features(),
                 null);
-        commits = new Commits(indexNames(opened), false);
-        check = new Check(result.path(), opened.supports(Feature.CHECK_LEVELS), opened.supports(Feature.CHECK_THREADS));
-        analysis.indexChanged(List.of(), autoStopWordsReason(), false);
+        commits = new Commits();
+        forgetCommitsCalls();
+        check = new Check();
+        forgetCheckCalls();
         if (screen != Screen.ANALYSIS && screen != Screen.CHECK) {
             screen = Screen.COMMITS;
         }
         back.clear();
-        prompt = null;
+        forgetOpen();
         forgetExport();
         busy = false;
         return initialRequest();
@@ -583,13 +541,35 @@ public final class App {
 
     /**
      * Shows the reopened index (ADR 0019) where the user was. The backend stopped the jobs of the old
-     * index, and forgot the filter, which {@link #rebuildFilter} builds again. The screens offer what
+     * index, and forgot the filter, which the documents screen's session builds again. The screens offer what
      * {@code features} allow: on an index that a runtime reads, a new commit can add fields with doc
      * values, points or KNN vectors (ADR 0060). Returns what the shown screen has to fetch first.
      */
-    public Optional<Action> reopened(GetIndexStatsResult stats, Set<Feature> features) {
+    Optional<Action> reopened(GetIndexStatsResult stats, Set<Feature> features) {
         if (overview == null) {
             return opened(stats, List.of());
+        }
+        return reopened(
+                OverviewViews.initial(
+                        overview.session(),
+                        stats,
+                        overview.view().skipped(),
+                        overview.view().topN()),
+                features);
+    }
+
+    /**
+     * Shows the reopened index (ADR 0019) where the user was, through the view of the overview's
+     * session, which took the new statistics, kept its sort and selection and dropped its scans (ADR
+     * 0140). The backend stopped the jobs of the old index, and forgot the filter, which the documents
+     * screen's session builds again (ADR 0032). The screens offer what {@code features} allow: on an index that a
+     * runtime reads, a new commit can add fields with doc values, points or KNN vectors (ADR 0060).
+     * Returns what the shown screen has to fetch first.
+     */
+    public Optional<Action> reopened(OverviewView view, Set<Feature> features) {
+        GetIndexStatsResult stats = view.stats();
+        if (overview == null) {
+            return opened(view, features, "", null);
         }
         List<IndexCommitStats> indexes = stats.indexes();
         String reopened;
@@ -618,67 +598,48 @@ public final class App {
         if (!supports(screen)) {
             screen = Screen.OVERVIEW;
         }
-        boolean sameFields = schema(overview.stats().fields()).equals(schema(stats.fields()));
-        analysis.indexChanged(indexedFields(stats), autoStopWordsReason(), true);
-        search = search != null
-                ? search.reopened(stats.fields(), stats.maxDoc(), sameFields).withFeatures(features)
-                : newSearch(stats);
-        overview = overview.reopened(stats, topN);
-        terms = terms != null
-                ? terms.reopened(stats.fields()).withFeatures(features)
-                : new Terms(stats.fields()).withPointFormats(pointFormats).withFeatures(opened.features());
-        forgetScans();
-        commits = new Commits(indexNames(opened), true);
+        // The search screen's session took the new fields itself, and notifies its view (ADR 0143).
+        search = search != null ? search.withFeatures(features) : new Search(features);
+        searchCalls.dropHeld();
+        overview = overview.reopened(view);
+        forgetOverviewCalls();
+        // The terms screen's session took the new fields itself, and notifies its view (ADR 0140).
+        terms = terms != null ? terms.withFeatures(features) : new Terms(features).withPointFormats(pointFormats);
+        termsCalls.dropHeld();
+        termsStepping = false;
+        // The commits screen's session read the commits again itself, and notifies its view (ADR 0145).
+        commitsCalls.dropHeld();
+        // The documents screen's session took the new index itself, and builds its filter again (ADR 0032).
+        boolean rebuildsFilter = documents != null
+                && documents.view() != null
+                && Objects.requireNonNull(documents.view())
+                        .filter()
+                        .filter(filter -> !filter.error())
+                        .isPresent();
         documents = documents != null
-                ? documents
-                        .reopened(stats.fields(), stats.maxDoc(), segmentStarts(stats))
-                        .withFeatures(features)
-                : newDocuments(stats, opened);
-        syncTermsFilter();
+                ? documents.withFeatures(features)
+                : new Documents(features).withPointFormats(pointFormats);
+        documentsCalls.dropHeld();
         // The marks hold the old reader's terms, postings and documents: back shows the latest state.
         List<Back> jumps = back.stream().map(Back::withoutMarks).toList();
         back.clear();
         back.addAll(jumps);
-        if (check != null) {
-            check.stoppedByReopen();
-        }
-        if (export != null) {
+        // The check screen's session says the check stopped, and lists the targets again (ADR 0146).
+        checkCalls.dropHeld();
+        if (exportPrompt != null) {
             reopened += "; export stopped";
+            // The reopen stopped it (ADR 0149): its session goes.
+            if (exportPrompt.session() > 0) {
+                queued.add(new Action.CloseSession(exportPrompt.session()));
+            }
         }
         forgetExport();
-        if (documents.filterToRebuild().isPresent()) {
+        if (rebuildsFilter) {
             reopened += "; rebuilding the filter";
         }
         notice = new Notice.Reopened(reopened);
         busy = false;
-        return initialRequest();
-    }
-
-    /** The documents screen of {@code stats}, which says which index directory a document is in. */
-    private Documents newDocuments(GetIndexStatsResult stats, Opened opened) {
-        List<String> names = indexNames(opened);
-        List<Documents.IndexStart> starts = new ArrayList<>();
-        for (int i = 0; i < Math.min(names.size(), stats.indexes().size()); i++) {
-            IndexCommitStats index = stats.indexes().get(i);
-            starts.add(new Documents.IndexStart(index.docBase(), names.get(i), index.createdVersionMajor()));
-        }
-        return new Documents(stats.fields(), stats.maxDoc())
-                .withIndexes(starts)
-                .withSegments(segmentStarts(stats))
-                .withPointFormats(pointFormats)
-                .withFeatures(opened.features());
-    }
-
-    /** The open reader's segments of every index directory, in document order (ADR 0051). */
-    private static List<Documents.SegmentStart> segmentStarts(GetIndexStatsResult stats) {
-        List<Documents.SegmentStart> segments = new ArrayList<>();
-        for (int i = 0; i < stats.indexes().size(); i++) {
-            for (ReaderSegment segment : stats.indexes().get(i).segments()) {
-                segments.add(new Documents.SegmentStart(
-                        i, segment.name(), segment.docBase(), segment.maxDoc(), segment.numDocs()));
-            }
-        }
-        return segments;
+        return initialRequest().or(this::fetchOverview);
     }
 
     /** The index has no newer commit; everything stays as it is. */
@@ -701,152 +662,296 @@ public final class App {
     }
 
     /**
-     * Shows {@code error} in the prompt, which keeps the path, so it can be corrected. If {@code
-     * noReaderHelps}, it says that opening without a reader may still show the commits (ADR 0021).
+     * The index opened, but its overview can't show it, so it was closed again rather than kept open
+     * unseen: says why.
      */
-    public void openFailed(String error, boolean noReaderHelps) {
-        if (prompt == null) {
-            prompt = pathPrompt("");
-        }
-        if (noReaderHelps) {
-            prompt.setErrorOfferingNoReader(error);
-        } else {
-            prompt.setError(error);
-        }
-        busy = false;
+    public void statsFailed(String error) {
+        closed();
+        forgetOpen();
+        notice = new Notice.Failed(error);
     }
 
     /** The backend stopped the jobs of the closed index. */
     public void closed() {
-        analysis.indexChanged(List.of(), AutoStopWordsForm.NO_INDEX, false);
         opened = null;
         overview = null;
+        forgetOverviewCalls();
         commits = null;
+        forgetCommitsCalls();
         check = null;
+        forgetCheckCalls();
+        convertWindow = null;
+        convertCalls.forget();
         terms = null;
+        forgetTermsCalls();
         documents = null;
+        forgetDocumentsCalls();
         search = null;
-        forgetScans();
+        forgetSearchCalls();
         forgetExport();
         back.clear();
         busy = false;
     }
 
-    /** The index directories as the screens show them: below the opened path (Rust's {@code index_names}). */
-    private static List<String> indexNames(Opened opened) {
-        return opened.indexes().stream()
-                .map(index -> Overview.relative(opened.path(), index))
-                .toList();
-    }
-
     /** What the shown screen has to fetch first, if anything. */
     private Optional<Action> initialRequest() {
-        if (screen == Screen.COMMITS && commits != null) {
-            return commits.initialRequest().flatMap(this::commitsAction);
-        }
-        if (screen == Screen.TERMS && terms != null) {
-            return terms.initialRequest().flatMap(this::termsAction);
-        }
-        if (screen == Screen.DOCUMENTS && documents != null) {
-            return documentsAction(documents.initialRequest().orElse(null));
-        }
-        if (screen == Screen.ANALYSIS) {
-            return analysisAction(analysis.initialRequest().orElse(null));
-        }
-        if (screen == Screen.CHECK && check != null) {
-            return check.initialRequest().flatMap(this::checkAction);
+        if (screen == Screen.CHECK && check != null && check.view() == null && !checkCalls.waiting()) {
+            // The check screen's session starts when it is first shown (ADR 0146).
+            return Optional.of(checkCalls.call(new Action.StartCheckScreen()));
         }
         return Optional.empty();
     }
 
-    /** Turns what the check screen needs into an action. */
-    private Optional<Action> checkAction(Check.Request request) {
-        return switch (request) {
-            case Check.Request.Start start ->
-                Optional.of(new Action.StartCheck(start.checkId(), start.level(), start.threads(), start.only()));
-            case Check.Request.LoadTargets _ -> Optional.of(new Action.LoadCheckTargets());
-            case Check.Request.Unsupported unsupported -> {
+    /**
+     * What the check screen does with a key that isn't one of the app's (ADR 0146). While an operation
+     * of its session waits for its answer, the key waits too.
+     */
+    private Optional<Action> checkKey(KeyEvent key) {
+        if (checkCalls.waiting()) {
+            checkCalls.hold(key);
+            return Optional.empty();
+        }
+        return checkInput(Objects.requireNonNull(check).handleKey(key).orElse(null));
+    }
+
+    /** Turns what a key on the check screen asks for into an operation of its session, or a notice. */
+    private Optional<Action> checkInput(Check.@Nullable Input input) {
+        return switch (input) {
+            case null -> Optional.empty();
+            case Check.Input.Consumed _ -> Optional.empty();
+            case Check.Input.Unsupported unsupported -> {
                 // Not reason(): an index without a reader may lack levels too.
                 notice = new Notice.NotSupported(unsupported.what(), "not for " + oldLucene());
                 yield Optional.empty();
             }
+            case Check.Op op -> checkCall(op);
         };
     }
 
-    /**
-     * Turns what the analysis screen needs into an action. The search screen then has the analysis
-     * screen's analysis, which a key may have changed, such as dropping a field's analyzer or the
-     * auto stop words (ADR 0039).
-     */
-    private Optional<Action> analysisAction(Analysis.@Nullable Request request) {
-        syncAnalyzer();
-        if (request == null) {
+    /** {@code op}, an operation of the check screen's session: its keys wait for its answer. */
+    private Optional<Action> checkCall(Check.Op op) {
+        if (check == null || check.view() == null) {
             return Optional.empty();
         }
-        return Optional.of(
-                switch (request) {
-                    case Analysis.Request.Components _ -> {
-                        analysisCalls++;
-                        yield new Action.LoadAnalysisComponents();
-                    }
-                    case Analysis.Request.Analyze analyze -> {
-                        analysisCalls++;
-                        yield new Action.Analyze(analyze.params());
-                    }
-                    case Analysis.Request.StartAutoStopWords start ->
-                        new Action.StartAutoStopWords(start.id(), start.params());
-                    case Analysis.Request.CancelAutoStopWords cancel -> new Action.CancelAutoStopWords(cancel.jobId());
-                });
+        return Optional.of(checkCalls.call(new Action.CheckOp(check.session(), op)));
     }
 
-    /** The search screen parses and likes with the analysis screen's analysis. */
-    private void syncAnalyzer() {
-        if (search != null) {
-            search.setAnalyzer(analysis.settings());
+    /** The check screen's session started on its first showing (ADR 0146): its first view. */
+    public Optional<Action> checkStarted(CheckView view) {
+        checkCalls.answered();
+        if (check == null) {
+            return Optional.empty();
         }
+        claim(view.session(), checkCalls);
+        return checkShown(view).or(this::fetchCheck);
     }
 
-    /** The job of the search for auto stop words {@code id} has started (ADR 0039). */
-    public Optional<Action> autoStopWordsStarted(long id, long jobId) {
-        return analysisAction(analysis.autoStopWordsStarted(id, jobId).orElse(null));
+    /**
+     * An operation of the check screen's session answered its view: shows it, and takes the keys that
+     * waited for it, up to the next operation, which it returns.
+     */
+    public Optional<Action> checkAnswered(CheckView view) {
+        checkCalls.answered();
+        return checkShown(view).or(this::fetchCheck);
     }
 
-    public void autoStopWordsProgress(long id, GetAutoStopWordsResult result) {
-        analysis.autoStopWordsProgress(id, result);
-        syncAnalyzer();
+    /**
+     * An operation of the check screen's session, or its start, failed: the keys that waited for it
+     * are dropped, and the error, if any, is a notice; none for a session that ended meanwhile.
+     */
+    public Optional<Action> checkFailed(@Nullable String error) {
+        checkCalls.failed();
+        if (error != null) {
+            notice = new Notice.Failed(error);
+        }
+        return Optional.empty();
     }
 
-    public void autoStopWordsFailed(long id, String error) {
-        analysis.autoStopWordsFailed(id, error);
+    /** The fetch of the check screen's view answered: shows it, and fetches again if a newer one was announced meanwhile. */
+    public Optional<Action> checkFetched(CheckView view) {
+        checkCalls.fetched();
+        return checkShown(view).or(this::fetchCheck);
     }
 
-    /** The indexed fields of {@code stats}, which the analysis screen offers (ADR 0039). */
-    private static List<String> indexedFields(GetIndexStatsResult stats) {
-        return stats.fields().stream()
-                .filter(field -> field.indexOptions() != IndexOptions.NONE)
-                .map(IndexField::name)
-                .toList();
+    /** The fetch of the check screen's view failed, such as for a session that ended meanwhile. */
+    public void checkFetchFailed() {
+        checkCalls.fetched();
     }
 
-    public void componentsLoaded(GetAnalysisComponentsResult components) {
-        analysisCalls--;
-        analysis.componentsLoaded(components);
+    /** Shows {@code view}, then the keys that waited. */
+    private Optional<Action> checkShown(CheckView view) {
+        if (check == null) {
+            return Optional.empty();
+        }
+        check.show(view);
+        if (checkCalls.waiting()) {
+            return Optional.empty();
+        }
+        return replayCheckKeys();
     }
 
-    public void componentsFailed(String error) {
-        analysisCalls--;
-        analysis.componentsFailed(error);
+    /** The fetch of the check screen's newest view, unless it is shown or fetched. */
+    private Optional<Action> fetchCheck() {
+        CheckView shown = check == null ? null : check.view();
+        if (shown == null || !checkCalls.fetchDue(shown.version())) {
+            return Optional.empty();
+        }
+        checkCalls.fetching();
+        return Optional.of(new Action.FetchCheck(shown.session()));
     }
 
-    /** No loaded runtime has analysis (ADR 0071): {@code getAnalysisComponents} is {@code NOT_SUPPORTED}. */
-    public void noAnalysis() {
-        analysisCalls--;
-        analysis.noAnalysis();
+    /** Takes the keys that waited, until one asks for something, while the check screen is shown: Esc as the app takes it. */
+    private Optional<Action> replayCheckKeys() {
+        while (!checkCalls.waiting() && checkCalls.holding()) {
+            KeyEvent key = Objects.requireNonNull(checkCalls.nextHeld());
+            if (screen != Screen.CHECK || check == null) {
+                checkCalls.dropHeld();
+                return Optional.empty();
+            }
+            Optional<Action> next = key.code() == KeyCode.ESCAPE
+                    ? escapeKey()
+                    : checkInput(check.handleKey(key).orElse(null));
+            if (next.isPresent()) {
+                if (!checkCalls.waiting()) {
+                    // Another screen's action: the check screen's keys after it are gone.
+                    checkCalls.dropHeld();
+                }
+                return next;
+            }
+        }
+        return Optional.empty();
     }
 
-    /** Whether the analysis screen waits for a reply. */
+    /** Forgets the operations, held keys and fetches of the check screen before, as its session went. */
+    private void forgetCheckCalls() {
+        checkCalls.forget();
+    }
+
+    /**
+     * What the analysis screen does with a key that isn't one of the app's (ADR 0144). While an
+     * operation of its session waits for its answer, the key waits too; the line and the popups take
+     * their keys at once.
+     */
+    private Optional<Action> analysisKey(KeyEvent key) {
+        if (!analysis.prompting() && analysisWaiting()) {
+            analysisCalls.hold(key);
+            return Optional.empty();
+        }
+        return analysisInput(analysis.handleKey(key).orElse(null));
+    }
+
+    /** Whether the analysis screen's keys wait: for an operation's answer, or for its session to start. */
+    private boolean analysisWaiting() {
+        return analysisCalls.waiting() || analysis.waiting();
+    }
+
+    /** Turns what a key on the analysis screen asks for into an operation of its session. */
+    private Optional<Action> analysisInput(Analysis.@Nullable Input input) {
+        return switch (input) {
+            case null -> Optional.empty();
+            case Analysis.Input.Consumed _ -> Optional.empty();
+            case Analysis.Op op -> analysisCall(op);
+        };
+    }
+
+    /** {@code op}, an operation of the analysis screen's session: its keys wait for its answer. */
+    private Optional<Action> analysisCall(Analysis.Op op) {
+        if (analysis.view() == null) {
+            return Optional.empty();
+        }
+        return Optional.of(analysisCalls.call(new Action.AnalysisOp(analysis.session(), op)));
+    }
+
+    /** Starts the analysis screen's session, once, as the TUI starts (ADR 0144). */
+    public Action startAnalysis() {
+        analysisStarting = true;
+        return new Action.StartAnalysis();
+    }
+
+    /** The analysis screen's session started with the TUI (ADR 0144): its first view. */
+    public Optional<Action> analysisStarted(AnalysisView view) {
+        analysisStarting = false;
+        claim(view.session(), analysisCalls);
+        return analysisShown(view).or(this::fetchAnalysis);
+    }
+
+    /**
+     * An operation of the analysis screen's session answered its view: shows it, and takes the keys
+     * that waited for it, up to the next operation, which it returns.
+     */
+    public Optional<Action> analysisAnswered(AnalysisView view) {
+        analysisCalls.answered();
+        return analysisShown(view).or(this::fetchAnalysis);
+    }
+
+    /** An operation of the analysis screen's session failed: the keys that waited for it are dropped, and the error is a notice. */
+    public Optional<Action> analysisFailed(@Nullable String error) {
+        analysisCalls.failed();
+        if (error != null) {
+            notice = new Notice.Failed(error);
+        }
+        return Optional.empty();
+    }
+
+    /** The fetch of the analysis screen's view answered: shows it, and fetches again if a newer one was announced meanwhile. */
+    public Optional<Action> analysisFetched(AnalysisView view) {
+        analysisCalls.fetched();
+        return analysisShown(view).or(this::fetchAnalysis);
+    }
+
+    /** The analysis screen's session could not start: the screen stays empty, and says why. */
+    public void analysisStartFailed(String error) {
+        analysisStarting = false;
+        notice = new Notice.Failed(error);
+    }
+
+    /** The fetch of the analysis screen's view failed. */
+    public void analysisFetchFailed() {
+        analysisCalls.fetched();
+    }
+
+    /** Shows {@code view}, then the keys that waited. */
+    private Optional<Action> analysisShown(AnalysisView view) {
+        analysis.show(view);
+        if (analysisCalls.waiting()) {
+            return Optional.empty();
+        }
+        return replayAnalysisKeys();
+    }
+
+    /** The fetch of the analysis screen's newest view, unless it is shown or fetched. */
+    private Optional<Action> fetchAnalysis() {
+        AnalysisView shown = analysis.view();
+        if (shown == null || !analysisCalls.fetchDue(shown.version())) {
+            return Optional.empty();
+        }
+        analysisCalls.fetching();
+        return Optional.of(new Action.FetchAnalysis(shown.session()));
+    }
+
+    /** Takes the keys that waited, until one asks for something, while the analysis screen is shown. */
+    private Optional<Action> replayAnalysisKeys() {
+        while (!analysisWaiting() && analysisCalls.holding()) {
+            KeyEvent key = Objects.requireNonNull(analysisCalls.nextHeld());
+            if (screen != Screen.ANALYSIS) {
+                analysisCalls.dropHeld();
+                return Optional.empty();
+            }
+            Optional<Action> next = analysisInput(analysis.handleKey(key).orElse(null));
+            if (next.isPresent()) {
+                if (!analysisCalls.waiting()) {
+                    // Another screen's action: the analysis screen's keys after it are gone.
+                    analysisCalls.dropHeld();
+                }
+                return next;
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** Whether the analysis screen waits: for its session to start, an operation's answer, a fetch, or an analysis. */
     boolean analyzing() {
-        return analysisCalls > 0;
+        return analysisStarting || analysisCalls.waiting() || analysisCalls.fetchingNow() || analysis.busy();
     }
 
     public void jarsLoaded(List<String> loaded) {
@@ -861,18 +966,11 @@ public final class App {
         }
     }
 
-    /**
-     * Shows what the jars added. Returns the analysis components to fetch again if new jars were
-     * loaded and the components had been fetched: the jars may have added some.
-     */
-    public Optional<Action> jarsAdded(AddJarsResult result) {
+    /** Shows what the jars added; the analysis screen's session fetches its components again itself (ADR 0144 §8). */
+    public void jarsAdded(AddJarsResult result) {
         if (jars != null) {
             jars.added(result);
         }
-        if (result.jars().isEmpty() || !analysis.hasComponents()) {
-            return Optional.empty();
-        }
-        return analysisAction(new Analysis.Request.Components());
     }
 
     public void addJarsFailed(String error) {
@@ -886,69 +984,103 @@ public final class App {
         return jars != null && jars.waiting();
     }
 
-    /**
-     * What {@code install} found for the runtimes of {@link Action.PlanRuntimes}: {@code plan} for
-     * those to offer, {@code present} for those that are only shown.
-     */
-    public void runtimesPlanned(
-            RuntimeInstall install, RuntimeInstall.Plan plan, List<RuntimeInstall.RuntimePlan> present) {
-        runtimesPlanned(install, plan, present, List.of());
-    }
-
-    /** {@link #runtimesPlanned}, with the mirrors that were left out and why (ADR 0124). */
-    public void runtimesPlanned(
-            RuntimeInstall install,
-            RuntimeInstall.Plan plan,
-            List<RuntimeInstall.RuntimePlan> present,
-            List<String> mirrorProblems) {
-        runtimesPlanned(install, plan, present, List.of(), mirrorProblems);
-    }
-
-    /**
-     * {@link #runtimesPlanned}, with the unused files of {@code runtimes/} that the window proposes
-     * to remove (ADR 0133).
-     */
-    public void runtimesPlanned(
-            RuntimeInstall install,
-            RuntimeInstall.Plan plan,
-            List<RuntimeInstall.RuntimePlan> present,
-            List<RuntimeInstall.Unused> unused,
-            List<String> mirrorProblems) {
-        if (runtimeWindow != null) {
-            runtimeWindow.planned(install, plan, present, unused, mirrorProblems);
+    /** The runtimes window's session started: its first view; if the window went meanwhile, the close of the session. */
+    public Optional<Action> runtimesStarted(RuntimesView view) {
+        runtimesCalls.answered();
+        if (runtimeWindow == null) {
+            return Optional.of(new Action.CloseSession(view.session()));
         }
-    }
-
-    public void runtimesPlanFailed(String message) {
-        if (runtimeWindow != null) {
-            runtimeWindow.planFailed(message);
-        }
+        claim(view.session(), runtimesCalls);
+        return runtimesShown(view).or(this::fetchRuntimes);
     }
 
     /**
-     * The download has ended. Returns {@link Action.LoadRuntimes} if a runtime was installed, so that
-     * the backend loads it (ADR 0080).
+     * An operation of the runtimes window's session answered its view: shows it, and takes the keys
+     * that waited for it, up to the next operation, which it returns.
      */
-    public Optional<Action> runtimesInstalled(RuntimeInstall.Outcome outcome) {
-        // The window takes no Esc while it installs, so it is still open.
-        if (runtimeWindow != null && runtimeWindow.finished(outcome)) {
-            return Optional.of(new Action.LoadRuntimes());
+    public Optional<Action> runtimesAnswered(RuntimesView view) {
+        runtimesCalls.answered();
+        return runtimesShown(view).or(this::fetchRuntimes);
+    }
+
+    /**
+     * An operation of the runtimes window's session, or its start, failed: the keys that waited for
+     * it are dropped, a window without a session closes, and the error, if any, is a notice; none for
+     * a session that ended meanwhile.
+     */
+    public Optional<Action> runtimesFailed(@Nullable String error) {
+        runtimesCalls.failed();
+        if (runtimeWindow != null && runtimeWindow.view() == null) {
+            runtimeWindow = null;
+            if (error != null) {
+                notice = new Notice.CannotDownload(error);
+            }
+            return Optional.empty();
+        }
+        if (error != null) {
+            notice = new Notice.Failed(error);
         }
         return Optional.empty();
     }
 
-    /** What the backend made of the new runtimes; the about screen shows their states now. */
-    public void runtimesReloaded(LoadRuntimesResult result) {
-        runtimes = new GetRuntimesResult(result.runtimes(), runtimes == null ? List.of() : runtimes.servers());
-        if (runtimeWindow != null) {
-            runtimeWindow.loaded(result);
-        }
+    /** The fetch of the runtimes window's view answered: shows it, and fetches again if a newer one was announced meanwhile. */
+    public Optional<Action> runtimesFetched(RuntimesView view) {
+        runtimesCalls.fetched();
+        return runtimesShown(view).or(this::fetchRuntimes);
     }
 
-    public void reloadRuntimesFailed(String message) {
-        if (runtimeWindow != null) {
-            runtimeWindow.loadFailed(message);
+    /** The fetch of the runtimes window's view failed, such as for a session that was closed meanwhile. */
+    public void runtimesFetchFailed() {
+        runtimesCalls.fetched();
+    }
+
+    /**
+     * Shows {@code view} in the window of {@code D}, then the keys that waited. Once the window is
+     * done, the about screen shows the runtimes' states as the load left them.
+     */
+    private Optional<Action> runtimesShown(RuntimesView view) {
+        RuntimeWindow window = runtimeWindow;
+        if (window == null || (window.view() != null && window.session() != view.session())) {
+            return Optional.empty();
         }
+        window.show(view);
+        if (view.state() == RuntimesWindowState.DONE && !view.loadLines().isEmpty()) {
+            runtimes = new GetRuntimesResult(view.runtimes(), runtimes == null ? List.of() : runtimes.servers());
+        }
+        if (runtimesCalls.waiting()) {
+            return Optional.empty();
+        }
+        return replayRuntimesKeys();
+    }
+
+    /** The fetch of the runtimes window's newest view, unless it is shown or fetched. */
+    private Optional<Action> fetchRuntimes() {
+        RuntimesView shown = runtimeWindow == null ? null : runtimeWindow.view();
+        if (shown == null || !runtimesCalls.fetchDue(shown.version())) {
+            return Optional.empty();
+        }
+        runtimesCalls.fetching();
+        return Optional.of(new Action.FetchRuntimes(shown.session()));
+    }
+
+    /** Takes the keys that waited, until one asks for something, while the window of {@code D} is open. */
+    private Optional<Action> replayRuntimesKeys() {
+        while (!runtimesCalls.waiting() && runtimesCalls.holding()) {
+            KeyEvent key = Objects.requireNonNull(runtimesCalls.nextHeld());
+            if (runtimeWindow == null) {
+                runtimesCalls.dropHeld();
+                return Optional.empty();
+            }
+            Optional<Action> next = runtimesInput(runtimeWindow.handleKey(key));
+            if (next.isPresent()) {
+                if (!runtimesCalls.waiting()) {
+                    // The window closed: the keys after it are gone.
+                    runtimesCalls.dropHeld();
+                }
+                return next;
+            }
+        }
+        return Optional.empty();
     }
 
     /** Whether the window that downloads runtimes shows something that moves. */
@@ -958,354 +1090,812 @@ public final class App {
 
     /** A tick of the UI's clock; returns whether something moved, so that the screen is drawn again. */
     boolean tick() {
-        boolean logged = documentExportTick() || (logWindow != null && logWindow.changed());
         if (runtimeWindow == null) {
-            return logged;
-        }
-        runtimeWindow.tick();
-        return runtimeWindow.animating() || logged;
-    }
-
-    /**
-     * Follows a document export that runs (ADR 0126): its prompt closes once the rebuild runs, as a
-     * terms export's does once its job runs. Returns whether one runs, whose progress the tab line
-     * shows.
-     */
-    private boolean documentExportTick() {
-        if (!(export instanceof DocumentExporting exporting) || exporting.job() == null) {
             return false;
         }
-        if (exportPrompt != null && exporting.job().snapshot().state() == ExportJob.State.REBUILDING) {
-            exportPrompt = null;
-        }
-        return true;
+        runtimeWindow.tick();
+        return runtimeWindow.animating();
     }
 
     /**
-     * {@code D} on the start screen: opens the window that downloads runtimes (ADR 0080), for the
-     * runtimes that are missing or incomplete. Those are never loaded, so no jar that is open gets
-     * written. A loaded, refused or restart one is planned only to be shown, apart from the install's
-     * plan, so that the install never sees it (ADR 0081).
+     * {@code D} on the start screen: opens the window that downloads runtimes (ADR 0080), whose
+     * session reads the runtimes' states and plans the missing and incomplete ones to download, and
+     * the others only to show (ADR 0081, ADR 0148).
      */
     private Optional<Action> openRuntimeWindow() {
         if (runtimeFolders.dir().isEmpty()) {
             notice = new Notice.CannotDownload("leia doesn't run from leia.jar, so it has no runtimes folder");
             return Optional.empty();
         }
-        List<RuntimeFolder> states = runtimes == null ? List.of() : runtimes.runtimes();
-        List<String> needing = states.stream()
-                .filter(runtime ->
-                        runtime.state() == RuntimeState.MISSING || runtime.state() == RuntimeState.INCOMPLETE)
-                .map(RuntimeFolder::folder)
-                .toList();
-        List<String> there = states.stream()
-                .filter(runtime -> runtime.state() == RuntimeState.LOADED
-                        || runtime.state() == RuntimeState.RESTART
-                        || runtime.state() == RuntimeState.REFUSED)
-                .map(RuntimeFolder::folder)
-                .toList();
-        List<Known> known = io.github.mfuerstenau.leia.server.runtime.RuntimeFolders.KNOWN.stream()
-                .filter(runtime -> needing.contains(runtime.folder()))
-                .toList();
-        List<Known> present = io.github.mfuerstenau.leia.server.runtime.RuntimeFolders.KNOWN.stream()
-                .filter(runtime -> there.contains(runtime.folder()))
-                .toList();
-        runtimeWindow = new RuntimeWindow(states);
-        return Optional.of(new Action.PlanRuntimes(known, present));
+        runtimeWindow = new RuntimeWindow();
+        return Optional.of(runtimesCalls.call(new Action.StartRuntimesWindow()));
     }
 
     /**
-     * Shows what the analyzer made of {@code text}. An analyzer that the builder applied is now the
-     * current one. Returns the components to fetch if there are none yet, as when {@code a} on the
-     * documents screen opened the screen.
+     * What the commits screen does with a key that isn't one of the app's (ADR 0145). While an
+     * operation of its session waits for its answer, the key waits too.
      */
-    public Optional<Action> analyzed(String text, AnalyzeResult result) {
-        analysisCalls--;
-        analysis.analyzed(text, result);
-        return analysisAction(analysis.initialRequest().orElse(null));
-    }
-
-    public Optional<Action> analyzeFailed(String error) {
-        analysisCalls--;
-        analysis.analyzeFailed(error);
-        return analysisAction(analysis.initialRequest().orElse(null));
-    }
-
-    /**
-     * Turns what the commits screen needs into an action; a segment's documents switch to the
-     * documents screen, pinned to the segment (ADR 0051), if the open reader has it.
-     */
-    private Optional<Action> commitsAction(Commits.Request request) {
-        return switch (request) {
-            case Commits.Request.LoadList list -> Optional.of(new Action.LoadCommits(list.index()));
-            case Commits.Request.LoadCommit commit ->
-                Optional.of(new Action.LoadCommit(commit.index(), commit.generation()));
-            case Commits.Request.ShowDocuments show -> {
-                if (documents == null) {
-                    yield Optional.<Action>empty();
-                }
-                Optional<Documents.SegmentStart> segment = documents.segment(show.index(), show.segment());
-                if (segment.isEmpty()) {
-                    // A segment of an older commit, merged away since.
-                    notice = new Notice.NotOpened(show.segment());
-                    yield Optional.<Action>empty();
-                }
-                jump(Screen.DOCUMENTS);
-                yield documentsAction(documents.showSegment(segment.get()));
-            }
-        };
-    }
-
-    /** Shows the commits of the index directory at {@code index}. Returns the selected commit to fetch. */
-    public Optional<Action> commitsLoaded(int index, GetCommitsResult result) {
-        return commits == null
-                ? Optional.empty()
-                : commits.commitsLoaded(index, result).flatMap(this::commitsAction);
-    }
-
-    public void commitsFailed(int index, String error) {
-        if (commits != null) {
-            commits.commitsFailed(index, error);
+    private Optional<Action> commitsKey(KeyEvent key) {
+        if (commitsCalls.waiting()) {
+            commitsCalls.hold(key);
+            return Optional.empty();
         }
+        return commitsInput(Objects.requireNonNull(commits).handleKey(key).orElse(null));
     }
 
-    public void commitLoaded(int index, long generation, GetCommitResult result) {
-        if (commits != null) {
-            commits.commitLoaded(index, generation, result);
-        }
-    }
-
-    public void commitFailed(int index, long generation, String error) {
-        if (commits != null) {
-            commits.commitFailed(index, generation, error);
-        }
-    }
-
-    /**
-     * Turns what the terms screen needs into an action; a document to show switches to the documents
-     * screen, and an export opens its prompt.
-     */
-    private Optional<Action> termsAction(Terms.Request request) {
-        return switch (request) {
-            case Terms.Request.LoadTerms load ->
-                Optional.of(new Action.LoadTerms(load.field(), load.from(), load.more()));
-            case Terms.Request.LoadPostings load ->
-                Optional.of(
-                        new Action.LoadPostings(load.field(), load.term(), load.fromDoc(), load.more(), load.filter()));
-            case Terms.Request.Document document -> {
-                if (documents == null) {
-                    yield Optional.<Action>empty();
-                }
-                documents.showHit(document.hit());
-                jump(Screen.DOCUMENTS);
-                yield loadDocument(document.hit().docId());
-            }
-            case Terms.Request.LoadPointTree load -> Optional.of(new Action.LoadPointTree(load.field(), load.serial()));
-            case Terms.Request.LoadPointCell load ->
-                Optional.of(new Action.LoadPointCell(load.field(), load.serial(), load.segment(), load.path()));
-            case Terms.Request.PointDocument document -> {
-                if (documents == null) {
-                    yield Optional.<Action>empty();
-                }
-                documents.showPoint(document.field());
-                jump(Screen.DOCUMENTS);
-                yield loadDocument(document.docId());
-            }
-            case Terms.Request.LoadKnnGraph load -> Optional.of(new Action.LoadKnnGraph(load.field(), load.serial()));
-            case Terms.Request.LoadKnnNodes load ->
-                Optional.of(new Action.LoadKnnNodes(
-                        load.field(), load.serial(), load.segment(), load.level(), load.offset()));
-            case Terms.Request.LoadKnnNode load ->
-                Optional.of(new Action.LoadKnnNode(
-                        load.field(), load.serial(), load.segment(), load.ord(), load.docId(), load.walk()));
-            case Terms.Request.VectorDocument document -> {
-                if (documents == null) {
-                    yield Optional.<Action>empty();
-                }
-                documents.showPoint(document.field());
-                jump(Screen.DOCUMENTS);
-                yield loadDocument(document.docId());
-            }
-            case Terms.Request.Search searched -> {
-                if (search == null) {
-                    yield Optional.<Action>empty();
-                }
-                jump(Screen.SEARCH);
-                yield search.termQuery(searched.field(), searched.term()).flatMap(this::searchAction);
-            }
-            case Terms.Request.Export asked -> {
-                if (export != null) {
-                    notice = new Notice.ExportRunning();
-                } else {
-                    exportPrompt = ExportPrompt.terms(asked.field(), home, cwd);
-                }
-                yield Optional.<Action>empty();
-            }
-            case Terms.Request.Unsupported unsupported -> notSupported(unsupported.what());
+    /** Turns what a key on the commits screen asks for into an operation of its session, or the documents' jump. */
+    private Optional<Action> commitsInput(Commits.@Nullable Input input) {
+        return switch (input) {
+            case null -> Optional.empty();
+            case Commits.Input.Consumed _ -> Optional.empty();
+            case Commits.Input.ShowDocuments _ -> showSegmentDocuments();
+            case Commits.Op op -> commitsCall(op);
         };
     }
 
     /**
-     * Turns what the search screen needs into an action; a document or value to show, or a filter to
-     * browse, switches to the documents screen.
+     * The documents of the selected segment, pinned to it (ADR 0051), where the commits screen's view
+     * says they are; or why they are nowhere.
      */
-    private Optional<Action> searchAction(Search.Request request) {
-        return switch (request) {
-            case Search.Request.Start start ->
-                Optional.of(new Action.StartSearch(start.searchId(), start.params(), start.cancel()));
-            case Search.Request.Explain explain ->
-                Optional.of(new Action.StartExplain(explain.explainId(), explain.params(), explain.cancel()));
-            case Search.Request.Highlight highlight ->
-                Optional.of(new Action.StartHighlight(highlight.highlightId(), highlight.params(), highlight.cancel()));
-            case Search.Request.StoredScan storedScan ->
-                Optional.of(new Action.StartStoredScan(storedScan.scanId(), storedScan.params(), storedScan.cancel()));
-            case Search.Request.Recall recall ->
-                Optional.of(new Action.StartKnnRecall(recall.recallId(), recall.params(), recall.cancel()));
-            case Search.Request.Cancel cancel -> Optional.of(new Action.CancelSearch(cancel.jobs()));
-            case Search.Request.Filter filter -> startFilter(filter.label(), filter.params(), filter.startDoc());
-            case Search.Request.Document document -> {
-                if (documents == null) {
+    private Optional<Action> showSegmentDocuments() {
+        CommitsJump to = commits == null ? null : commits.documents().orElse(null);
+        if (to == null) {
+            return Optional.empty();
+        }
+        if (to.does().isEmpty()) {
+            to.note().ifPresent(note -> notice = new Notice.Note(note));
+            return Optional.empty();
+        }
+        DocumentsView shown = documents == null ? null : documents.view();
+        if (shown == null) {
+            return Optional.empty();
+        }
+        jump(Screen.DOCUMENTS);
+        return documentsCall(new Action.ShowDocumentsSegment(shown.session(), to.index(), to.segment()));
+    }
+
+    /** {@code op}, an operation of the commits screen's session: its keys wait for its answer. */
+    private Optional<Action> commitsCall(Commits.Op op) {
+        if (commits == null || commits.view() == null) {
+            return Optional.empty();
+        }
+        return Optional.of(commitsCalls.call(new Action.CommitsOp(commits.session(), op)));
+    }
+
+    /** Queues {@code op}, an operation of the commits screen's session, to go before what the app returns. */
+    private void queueCommitsCall(Commits.Op op) {
+        if (commits != null && commits.view() != null) {
+            queued.add(commitsCalls.call(new Action.CommitsOp(commits.session(), op)));
+        }
+    }
+
+    /** The commits screen's session started with the index (ADR 0145): its first view. */
+    public Optional<Action> commitsStarted(CommitsView view) {
+        if (commits == null) {
+            return Optional.empty();
+        }
+        claim(view.session(), commitsCalls);
+        return commitsShown(view).or(this::fetchCommits);
+    }
+
+    /**
+     * An operation of the commits screen's session answered its view: shows it, and takes the keys
+     * that waited for it, up to the next operation, which it returns.
+     */
+    public Optional<Action> commitsAnswered(CommitsView view) {
+        commitsCalls.answered();
+        return commitsShown(view).or(this::fetchCommits);
+    }
+
+    /**
+     * An operation of the commits screen's session failed: the keys that waited for it are dropped,
+     * and the error, if any, is a notice; none for a session that ended meanwhile.
+     */
+    public Optional<Action> commitsFailed(@Nullable String error) {
+        commitsCalls.failed();
+        if (error != null) {
+            notice = new Notice.Failed(error);
+        }
+        return Optional.empty();
+    }
+
+    /** The fetch of the commits screen's view answered: shows it, and fetches again if a newer one was announced meanwhile. */
+    public Optional<Action> commitsFetched(CommitsView view) {
+        commitsCalls.fetched();
+        return commitsShown(view).or(this::fetchCommits);
+    }
+
+    /** The fetch of the commits screen's view failed, such as for a session that ended meanwhile. */
+    public void commitsFetchFailed() {
+        commitsCalls.fetched();
+    }
+
+    /** Shows {@code view}, then the keys that waited. */
+    private Optional<Action> commitsShown(CommitsView view) {
+        if (commits == null) {
+            return Optional.empty();
+        }
+        commits.show(view);
+        if (commitsCalls.waiting()) {
+            return Optional.empty();
+        }
+        return replayCommitsKeys();
+    }
+
+    /** The fetch of the commits screen's newest view, unless it is shown or fetched. */
+    private Optional<Action> fetchCommits() {
+        CommitsView shown = commits == null ? null : commits.view();
+        if (shown == null || !commitsCalls.fetchDue(shown.version())) {
+            return Optional.empty();
+        }
+        commitsCalls.fetching();
+        return Optional.of(new Action.FetchCommits(shown.session()));
+    }
+
+    /** Takes the keys that waited, until one asks for something, while the commits screen is shown. */
+    private Optional<Action> replayCommitsKeys() {
+        while (!commitsCalls.waiting() && commitsCalls.holding()) {
+            KeyEvent key = Objects.requireNonNull(commitsCalls.nextHeld());
+            if (screen != Screen.COMMITS || commits == null) {
+                commitsCalls.dropHeld();
+                return Optional.empty();
+            }
+            Optional<Action> next = commitsInput(commits.handleKey(key).orElse(null));
+            if (next.isPresent()) {
+                if (!commitsCalls.waiting()) {
+                    // Another screen's action: the commits screen's keys after it are gone.
+                    commitsCalls.dropHeld();
+                }
+                return next;
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** Forgets the operations, held keys and fetches of the commits screen before, as its session went. */
+    private void forgetCommitsCalls() {
+        commitsCalls.forget();
+    }
+
+    /** Whether the terms screen's keys wait: for an operation's answer, or for its session's tree or graphs. */
+    private boolean termsWaiting() {
+        return termsCalls.waiting() || terms == null || terms.waiting();
+    }
+
+    /**
+     * What the terms screen does with a key that isn't one of the app's (ADR 0140). While an operation
+     * of its session waits for its answer, or the selected row's tree or graphs are fetched, the key
+     * waits too; the seek prompt takes its keys at once.
+     */
+    private Optional<Action> termsKey(KeyEvent key) {
+        Terms shown = Objects.requireNonNull(terms);
+        if (!shown.prompting() && termsWaiting()) {
+            termsCalls.hold(key);
+            return Optional.empty();
+        }
+        return termsInput(shown.handleKey(key).orElse(null));
+    }
+
+    /** Turns what a key on the terms screen asks for into an operation of its session, or a jump. */
+    private Optional<Action> termsInput(Terms.@Nullable Input input) {
+        Terms shown = Objects.requireNonNull(terms);
+        long session = shown.session();
+        return switch (input) {
+            case null -> Optional.empty();
+            case Terms.Input.Consumed _ -> Optional.empty();
+            case Terms.Input.SelectRow select ->
+                termsCall(new Action.SelectTermsRow(session, select.column(), select.row()));
+            case Terms.Input.Focus focus -> termsCall(new Action.FocusTerms(session, focus.column()));
+            case Terms.Input.Open _ -> termsCall(new Action.OpenTermsRow(session));
+            case Terms.Input.WalkBack _ -> termsCall(new Action.WalkBackTerms(session));
+            case Terms.Input.Seek seek -> {
+                if (termsCalls.waiting()) {
+                    // Only the latest text goes once the operation before is answered.
+                    termsSeek = seek.text();
                     yield Optional.<Action>empty();
                 }
-                documents.showSearchHit(
-                        document.docId(),
-                        Objects.requireNonNull(search).matchesQuery().orElse(null));
-                jump(Screen.DOCUMENTS);
-                yield loadDocument(document.docId());
+                yield termsCall(new Action.SeekTerms(session, seek.text()));
             }
-            case Search.Request.View view -> {
-                if (documents == null) {
-                    yield Optional.<Action>empty();
-                }
-                documents.showSearchHit(
-                        view.docId(),
-                        Objects.requireNonNull(search).matchesQuery().orElse(null));
-                jump(Screen.DOCUMENTS);
-                Optional<Action> action = documentsAction(documents
-                        .viewMatches(view.docId(), view.field(), view.index(), view.spans(), view.matchCount())
-                        .orElse(null));
-                documents.forgetUnsentMatches();
-                yield action;
-            }
-            case Search.Request.Unsupported unsupported -> notSupported(unsupported.what());
+            case Terms.Input.Filter filter ->
+                termsCall(new Action.FilterTerms(session, termsFilter, filter.onlyFiltered()));
+            case Terms.Input.Export export -> startExport(StartExportWindowParams.terms(export.field()));
+            case Terms.Input.Document document -> showTermsDocument(document.document(), document.hit());
+            case Terms.Input.Search searched -> searchFrom(new Search.Op.Term(searched.field(), searched.term()));
+            case Terms.Input.Unsupported unsupported -> notSupported(unsupported.what());
         };
     }
 
-    /** Whether the search screen runs a search, an explanation or a regex scan. */
+    /** Shows {@code document} on the documents screen, with {@code hit}, the posting that points at it, if one does. */
+    private Optional<Action> showTermsDocument(TermsDocument document, @Nullable TermHit hit) {
+        if (documents == null || documents.view() == null) {
+            return Optional.empty();
+        }
+        jump(Screen.DOCUMENTS);
+        long session = documents.session();
+        if (document.kind() == TermsDocumentKind.POSTING && hit != null) {
+            return documentsCall(new Action.ShowDocumentsHit(session, DocumentsViews.termsHit(hit)));
+        }
+        return documentsCall(new Action.ShowDocumentsPoint(session, document.field(), document.docId()));
+    }
+
+    /** {@code action}, an operation of the terms screen's session: its keys wait for its answer. */
+    private Optional<Action> termsCall(Action action) {
+        return Optional.of(termsCalls.call(action));
+    }
+
+    /** Queues {@code action}, an operation of the terms screen's session, to go before what the app returns. */
+    private void queueTermsCall(Action action) {
+        queued.add(termsCalls.call(action));
+    }
+
+    /** What goes to the backend before the action returned last, in order; taken once. */
+    public List<Action> takeQueued() {
+        List<Action> taken = List.copyOf(queued);
+        queued.clear();
+        return taken;
+    }
+
+    /** The terms screen's session started (ADR 0140): its first view. */
+    public void termsStarted(TermsView view) {
+        if (terms != null) {
+            terms.show(view);
+            claim(view.session(), termsCalls);
+            fetchTerms().ifPresent(queued::add);
+        }
+    }
+
+    /** Announces what session {@code session} notified before its screen took its first view. */
+    private void claim(long session, ScreenCalls calls) {
+        Long version = unclaimed.remove(session);
+        if (version != null) {
+            calls.announced(version);
+        }
+    }
+
+    /**
+     * An operation of the terms screen's session answered its view (ADR 0140): shows it, finishes a
+     * step of the documents screen, and takes the keys that waited for it, up to the next operation,
+     * which it returns.
+     */
+    public Optional<Action> termsAnswered(TermsView view) {
+        termsCalls.answered();
+        return termsShown(view).or(this::fetchTerms);
+    }
+
+    /**
+     * An operation of the terms screen's session failed: the keys that waited for it are dropped,
+     * and the error, if any, is a notice; none for a session that ended meanwhile.
+     */
+    public Optional<Action> termsFailed(@Nullable String error) {
+        termsCalls.failed();
+        termsSeek = null;
+        termsStepping = false;
+        if (error != null) {
+            notice = new Notice.Failed(error);
+        }
+        return Optional.empty();
+    }
+
+    /** The fetch of the terms screen's view answered: shows it, and fetches again if a newer one was announced meanwhile. */
+    public Optional<Action> termsFetched(TermsView view) {
+        termsCalls.fetched();
+        return termsShown(view).or(this::fetchTerms);
+    }
+
+    /** The fetch of the terms screen's view failed, such as for a session that ended meanwhile. */
+    public void termsFetchFailed() {
+        termsCalls.fetched();
+    }
+
+    /** Shows {@code view}; then the document a step waited for, the seek that waited, or the keys that did. */
+    private Optional<Action> termsShown(TermsView view) {
+        if (terms == null) {
+            return Optional.empty();
+        }
+        terms.show(view);
+        TermsView shown = Objects.requireNonNull(terms.view());
+        if (termsStepping && !shown.stepping()) {
+            termsStepping = false;
+            Optional<TermHit> hit = TermsViews.hit(shown);
+            if (hit.isPresent()
+                    && hit.get().index() != termsStepFrom
+                    && documents != null
+                    && documents.view() != null) {
+                return documentsCall(
+                        new Action.ShowDocumentsHit(documents.session(), DocumentsViews.termsHit(hit.get())));
+            }
+        }
+        if (termsCalls.waiting()) {
+            return Optional.empty();
+        }
+        String seek = termsSeek;
+        if (seek != null) {
+            termsSeek = null;
+            return termsCall(new Action.SeekTerms(terms.session(), seek));
+        }
+        return replayTermsKeys();
+    }
+
+    /** The fetch of the terms screen's newest view, unless it is shown or fetched. */
+    private Optional<Action> fetchTerms() {
+        if (terms == null
+                || terms.view() == null
+                || !termsCalls.fetchDue(Objects.requireNonNull(terms.view()).version())) {
+            return Optional.empty();
+        }
+        termsCalls.fetching();
+        return Optional.of(new Action.FetchTerms(terms.session()));
+    }
+
+    /** Takes the keys that waited, until one asks for something, while the terms screen is shown. */
+    private Optional<Action> replayTermsKeys() {
+        while (!termsWaiting() && termsCalls.holding()) {
+            KeyEvent key = Objects.requireNonNull(termsCalls.nextHeld());
+            if (screen != Screen.TERMS || terms == null) {
+                termsCalls.dropHeld();
+                return Optional.empty();
+            }
+            Optional<Action> next = termsInput(terms.handleKey(key).orElse(null));
+            if (next.isPresent()) {
+                if (!termsCalls.waiting()) {
+                    // Another screen's action: the terms screen's keys after it are gone.
+                    termsCalls.dropHeld();
+                }
+                return next;
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** Forgets the operations, held keys and fetches of the terms screen before, as its session went. */
+    private void forgetTermsCalls() {
+        termsCalls.forget();
+        termsSeek = null;
+        termsStepping = false;
+        termsFilter = null;
+    }
+
+    /** Steps through the postings of the shown term, as the documents screen's {@code [} and {@code ]} do. */
+    private Optional<Action> stepTerms(boolean forward) {
+        if (terms == null || terms.view() == null) {
+            return Optional.empty();
+        }
+        termsStepping = true;
+        termsStepFrom = TermsViews.hit(Objects.requireNonNull(terms.view()))
+                .map(TermHit::index)
+                .orElse(-1);
+        return termsCall(new Action.StepTermsPosting(terms.session(), forward));
+    }
+
+    /** Shows {@code field}'s row of {@code kind} on the terms screen, as another screen asks (ADR 0052). */
+    private Optional<Action> showTerms(String field, TermsRowKind kind, @Nullable BytesValue term) {
+        if (terms == null || terms.view() == null) {
+            return Optional.empty();
+        }
+        jump(Screen.TERMS);
+        terms.closePrompt();
+        termsCalls.dropHeld();
+        return termsCall(new Action.ShowTermsField(terms.session(), field, kind, term));
+    }
+
+    /**
+     * What another screen searches for on the search screen (ADR 0143): it shows the search screen,
+     * with its line closed, and asks its session.
+     */
+    private Optional<Action> searchFrom(Search.Op op) {
+        if (search == null || search.view() == null) {
+            return Optional.empty();
+        }
+        jump(Screen.SEARCH);
+        search.closePrompt();
+        searchCalls.dropHeld();
+        return searchCall(op);
+    }
+
+    /** Whether the search screen runs a search, an explanation, a highlight, a scan or a check. */
     boolean searching() {
-        return search != null && search.running();
+        return search != null && search.busy();
     }
 
-    private static Optional<Action> cancelSearchJob(@Nullable Long job) {
-        return job != null ? Optional.of(new Action.CancelSearch(List.of(job))) : Optional.empty();
+    /** Whether the search screen's keys wait: for an operation's answer, or for its session to start. */
+    private boolean searchWaiting() {
+        return searchCalls.waiting() || search == null || search.waiting();
     }
 
-    /** The job of search {@code searchId} has started; the job of a search that is gone is cancelled. */
-    public Optional<Action> searchStarted(long searchId, long jobId) {
-        return cancelSearchJob(
-                search == null ? Long.valueOf(jobId) : Optionals.orNull(search.searchStarted(searchId, jobId)));
-    }
-
-    /** Shows the progress of search {@code searchId}, or its hits. Returns the next page to fetch, or the document to step to. */
-    public Optional<Action> searchProgress(long searchId, GetSearchResult result) {
-        return search == null
-                ? Optional.empty()
-                : search.searchProgress(searchId, result).flatMap(this::searchAction);
-    }
-
-    public void searchFailed(long searchId, String error) {
-        if (search != null) {
-            search.searchFailed(searchId, error);
+    /**
+     * What the search screen does with a key that isn't one of the app's (ADR 0143). While an
+     * operation of its session waits for its answer, the key waits too; the line and the popups take
+     * their keys at once.
+     */
+    private Optional<Action> searchKey(KeyEvent key) {
+        Search shown = Objects.requireNonNull(search);
+        if (!shown.prompting() && searchWaiting()) {
+            searchCalls.hold(key);
+            return Optional.empty();
         }
+        return searchInput(shown.handleKey(key).orElse(null));
     }
 
-    /** The job of explanation {@code explainId} has started; the job of one that is gone is cancelled. */
-    public Optional<Action> explainStarted(long explainId, long jobId) {
-        return cancelSearchJob(
-                search == null ? Long.valueOf(jobId) : Optionals.orNull(search.explainStarted(explainId, jobId)));
+    /** Turns what a key on the search screen asks for into an operation of its session, or a jump. */
+    private Optional<Action> searchInput(Search.@Nullable Input input) {
+        return switch (input) {
+            case null -> Optional.empty();
+            case Search.Input.Consumed _ -> Optional.empty();
+            case Search.Input.Unsupported unsupported -> notSupported(unsupported.what());
+            case Search.Input.ShowDocument show -> showSearchHit(show.docId(), show.matches());
+            case Search.Op op -> searchCall(op);
+        };
     }
 
-    public void explainProgress(long explainId, GetExplainResult result) {
-        if (search != null) {
-            search.explainProgress(explainId, result);
+    /** {@code op}, an operation of the search screen's session: its keys wait for its answer. */
+    private Optional<Action> searchCall(Search.Op op) {
+        if (search == null || search.view() == null) {
+            return Optional.empty();
         }
+        return Optional.of(searchCalls.call(new Action.SearchOp(search.session(), op)));
     }
 
-    public void explainFailed(long explainId, String error) {
-        if (search != null) {
-            search.explainFailed(explainId, error);
-        }
-    }
-
-    /** The job of highlight {@code highlightId} has started; the job of one that is gone is cancelled. */
-    public Optional<Action> highlightStarted(long highlightId, long jobId) {
-        return cancelSearchJob(
-                search == null ? Long.valueOf(jobId) : Optionals.orNull(search.highlightStarted(highlightId, jobId)));
-    }
-
-    /** Takes the matches of highlight {@code highlightId}; once they are in, views the value with them. */
-    public Optional<Action> highlightProgress(long highlightId, GetHighlightResult result) {
-        return search == null
-                ? Optional.empty()
-                : search.highlightProgress(highlightId, result).flatMap(this::searchAction);
-    }
-
-    public void highlightFailed(long highlightId, String error) {
-        if (search != null) {
-            search.highlightFailed(highlightId, error);
-        }
-    }
-
-    /** The job of regex scan {@code scanId} has started; the job of one that is gone is cancelled. */
-    public Optional<Action> storedScanStarted(long scanId, long jobId) {
-        return cancelSearchJob(
-                search == null ? Long.valueOf(jobId) : Optionals.orNull(search.storedScanStarted(scanId, jobId)));
-    }
-
-    public void storedScanProgress(long scanId, GetStoredScanResult result) {
-        if (search != null) {
-            search.storedScanProgress(scanId, result);
-        }
-    }
-
-    public void storedScanFailed(long scanId, String error) {
-        if (search != null) {
-            search.storedScanFailed(scanId, error);
-        }
-    }
-
-    /** The job of recall check {@code recallId} has started; the job of one that is gone is cancelled. */
-    public Optional<Action> knnRecallStarted(long recallId, long jobId) {
-        return cancelSearchJob(
-                search == null ? Long.valueOf(jobId) : Optionals.orNull(search.knnRecallStarted(recallId, jobId)));
-    }
-
-    public void knnRecallProgress(long recallId, GetKnnRecallResult result) {
-        if (search != null) {
-            search.knnRecallProgress(recallId, result);
-        }
-    }
-
-    public void knnRecallFailed(long recallId, String error) {
-        if (search != null) {
-            search.knnRecallFailed(recallId, error);
+    /** Queues {@code op}, an operation of the search screen's session, to go before what the app returns. */
+    private void queueSearchCall(Search.Op op) {
+        if (search != null && search.view() != null) {
+            queued.add(searchCalls.call(new Action.SearchOp(search.session(), op)));
         }
     }
 
     /**
-     * Fetches a document for the documents screen, which stops rebuilding a field of the shown one,
-     * finds out whether it matches the filter if that isn't known yet, and finds the matches of the
-     * search hit it is (ADR 0043).
+     * The search screen's session started (ADR 0143): its first view; it analyzes with the analysis
+     * screen's analyzer, if that isn't the standard one.
      */
-    private Optional<Action> loadDocument(int docId) {
-        List<Long> cancel = new ArrayList<>();
-        Objects.requireNonNull(documents).stopRebuild().ifPresent(cancel::add);
-        Optional<Documents.MatchesStart> matches = documents.matchesFor(docId, cancel);
-        Optional<Documents.Locate> locate = documents.filterToLocate(docId);
-        documents.want(docId);
-        documentFetches++;
-        return Optional.of(
-                new Action.LoadDocument(docId, List.copyOf(cancel), locate.orElse(null), matches.orElse(null)));
+    public Optional<Action> searchStarted(SearchView view) {
+        claim(view.session(), searchCalls);
+        return searchShown(view).or(this::fetchSearch);
+    }
+
+    /**
+     * An operation of the search screen's session answered its view: shows it, and takes the keys
+     * that waited for it, up to the next operation, which it returns.
+     */
+    public Optional<Action> searchAnswered(SearchView view) {
+        searchCalls.answered();
+        return searchShown(view).or(this::fetchSearch);
+    }
+
+    /**
+     * An operation of the search screen's session failed: the keys that waited for it are dropped,
+     * and the error, if any, is a notice; none for a session that ended meanwhile.
+     */
+    public Optional<Action> searchFailed(@Nullable String error) {
+        searchCalls.failed();
+        if (error != null) {
+            notice = new Notice.Failed(error);
+        }
+        return Optional.empty();
+    }
+
+    /** The fetch of the search screen's view answered: shows it, and fetches again if a newer one was announced meanwhile. */
+    public Optional<Action> searchFetched(SearchView view) {
+        searchCalls.fetched();
+        return searchShown(view).or(this::fetchSearch);
+    }
+
+    /** The fetch of the search screen's view failed, such as for a session that ended meanwhile. */
+    public void searchFetchFailed() {
+        searchCalls.fetched();
+    }
+
+    /**
+     * Shows {@code view}, and shows on the documents screen what it handed over since the view
+     * before (ADR 0143 §5); then the keys that waited.
+     */
+    private Optional<Action> searchShown(SearchView view) {
+        if (search == null) {
+            return Optional.empty();
+        }
+        search.show(view).flatMap(this::handOff).ifPresent(queued::add);
+        if (searchCalls.waiting()) {
+            return Optional.empty();
+        }
+        return replaySearchKeys();
+    }
+
+    /** Shows on the documents screen what the search screen handed over: a hit, a value or a filter. */
+    private Optional<Action> handOff(SearchHandOff handOff) {
+        return switch (handOff.kind()) {
+            case DOCUMENT -> showSearchHit(handOff.docId(), handOff.matches().orElse(null));
+            case VIEW -> {
+                if (documents == null || documents.view() == null) {
+                    yield Optional.<Action>empty();
+                }
+                jump(Screen.DOCUMENTS);
+                yield documentsCall(new Action.ViewDocumentsMatches(
+                        documents.session(),
+                        handOff.docId(),
+                        handOff.matches().orElse(null),
+                        handOff.field().orElseThrow(),
+                        handOff.index().orElseThrow(),
+                        handOff.spans(),
+                        handOff.matchCount().orElseThrow()));
+            }
+            case FILTER ->
+                startFilter(handOff.label().orElseThrow(), handOff.filter().orElseThrow(), handOff.docId());
+        };
+    }
+
+    /** Shows a hit of the search screen on the documents screen, with the matches of {@code matches} (ADR 0043). */
+    private Optional<Action> showSearchHit(int docId, @Nullable DocumentsMatchQuery matches) {
+        if (documents == null || documents.view() == null) {
+            return Optional.empty();
+        }
+        jump(Screen.DOCUMENTS);
+        return documentsCall(new Action.ShowDocumentsSearchHit(documents.session(), docId, matches));
+    }
+
+    /** The fetch of the search screen's newest view, unless it is shown or fetched. */
+    private Optional<Action> fetchSearch() {
+        if (search == null
+                || search.view() == null
+                || !searchCalls.fetchDue(Objects.requireNonNull(search.view()).version())) {
+            return Optional.empty();
+        }
+        searchCalls.fetching();
+        return Optional.of(new Action.FetchSearch(search.session()));
+    }
+
+    /** Takes the keys that waited, until one asks for something, while the search screen is shown. */
+    private Optional<Action> replaySearchKeys() {
+        while (!searchWaiting() && searchCalls.holding()) {
+            KeyEvent key = Objects.requireNonNull(searchCalls.nextHeld());
+            if (screen != Screen.SEARCH || search == null) {
+                searchCalls.dropHeld();
+                return Optional.empty();
+            }
+            Optional<Action> next = searchInput(search.handleKey(key).orElse(null));
+            if (next.isPresent()) {
+                if (!searchCalls.waiting()) {
+                    // Another screen's action: the search screen's keys after it are gone.
+                    searchCalls.dropHeld();
+                }
+                return next;
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** Forgets the operations, held keys and fetches of the search screen before, as its session went. */
+    private void forgetSearchCalls() {
+        searchCalls.forget();
+    }
+
+    /** Whether the documents screen's keys wait: for an operation's answer, or for its session to start. */
+    private boolean documentsWaiting() {
+        return documentsCalls.waiting() || documents == null || documents.waiting();
+    }
+
+    /**
+     * What the documents screen does with a key that isn't one of the app's (ADR 0140). While an
+     * operation of its session waits for its answer, the key waits too; the prompts and the viewer
+     * take their keys at once.
+     */
+    private Optional<Action> documentsKey(KeyEvent key) {
+        Documents shown = Objects.requireNonNull(documents);
+        if (!shown.prompting() && documentsWaiting()) {
+            documentsCalls.hold(key);
+            return Optional.empty();
+        }
+        return documentsInput(shown.handleKey(key).orElse(null));
+    }
+
+    /**
+     * Turns what a key on the documents screen asks for into an operation of its session, a jump, or
+     * a fetch of the viewer's.
+     */
+    // The dispatch over the sealed Input (ADR 0088)
+    @SuppressWarnings("java:S1479")
+    private Optional<Action> documentsInput(Documents.@Nullable Input input) {
+        Documents shown = Objects.requireNonNull(documents);
+        long session = shown.session();
+        return switch (input) {
+            case null -> Optional.empty();
+            case Documents.Input.Consumed _ -> Optional.empty();
+            case Documents.Input.ShowDocument show -> documentsCall(new Action.ShowDocument(session, show.docId()));
+            case Documents.Input.Step step -> documentsCall(new Action.StepDocument(session, step.forward()));
+            case Documents.Input.Walk walk when walk.walk() == DocumentsWalk.TERM_DOCS -> stepTerms(walk.forward());
+            case Documents.Input.Walk walk -> searchCall(new Search.Op.Step(walk.forward()));
+            case Documents.Input.StepSegment step ->
+                documentsCall(new Action.StepDocumentsSegment(session, step.forward()));
+            case Documents.Input.Pin pin -> documentsCall(new Action.PinDocumentsSegment(session, pin.pinned()));
+            case Documents.Input.SelectRow select ->
+                documentsCall(new Action.SelectDocumentsRow(session, select.row()));
+            case Documents.Input.Seek seek -> {
+                if (documentsCalls.waiting()) {
+                    // Only the latest text goes once the operation before is answered.
+                    documentsSeek = seek.text();
+                    yield Optional.<Action>empty();
+                }
+                yield documentsCall(new Action.SeekDocumentsField(session, seek.text()));
+            }
+            case Documents.Input.Arrange arrange ->
+                documentsCall(new Action.ArrangeDocuments(
+                        session, arrange.sort(), arrange.descending(), arrange.hideEmpty(), arrange.numbers()));
+            case Documents.Input.OpenRow _ -> documentsCall(new Action.OpenDocumentsRow(session));
+            case Documents.Input.Rebuild _ -> documentsCall(new Action.RebuildDocumentsField(session));
+            case Documents.Input.ClearFilter _ -> documentsCall(new Action.ClearDocumentsFilter(session));
+            case Documents.Input.Export asked -> startExport(StartExportWindowParams.document(asked.docId()));
+            case Documents.Input.Jump jump -> documentsJump(jump.jump());
+            case Documents.Input.FetchValue fetch -> {
+                documentFetches++;
+                yield Optional.of(new Action.LoadStoredValue(fetch.docId(), fetch.field(), fetch.index()));
+            }
+            case Documents.Input.Copy copy -> Optional.of(new Action.Copy(copy.text()));
+            case Documents.Input.Analyze analyze -> analyzeValue(analyze.docId(), analyze.field(), analyze.text());
+            case Documents.Input.GoTo _ -> {
+                goMenu = new GoMenu(shown.jumps());
+                yield Optional.empty();
+            }
+            case Documents.Input.Help _ -> {
+                openKeys();
+                yield Optional.empty();
+            }
+            case Documents.Input.Unsupported unsupported -> notSupported(unsupported.what());
+        };
+    }
+
+    /** Analyzes a value of document {@code docId} on the analysis screen (ADR 0014). */
+    private Optional<Action> analyzeValue(int docId, String field, String text) {
+        jump(Screen.ANALYSIS);
+        analysisCalls.dropHeld();
+        return analysisCall(analysis.analyzeValue("doc " + docId + " · " + field, text));
+    }
+
+    /** Goes where a jump from the documents screen leads, as its view says (ADR 0052, ADR 0141 §5). */
+    private Optional<Action> documentsJump(DocumentsJump to) {
+        return switch (to.kind()) {
+            case TERMS -> {
+                String field = to.field().orElseThrow();
+                TermsRowKind row = to.row().orElse(TermsRowKind.TERMS);
+                if (row != TermsRowKind.GRAPH) {
+                    yield showTerms(field, row, to.term().orElse(null));
+                }
+                if (terms == null || terms.view() == null) {
+                    yield Optional.<Action>empty();
+                }
+                jump(Screen.TERMS);
+                terms.closePrompt();
+                termsCalls.dropHeld();
+                yield termsCall(new Action.ShowTermsNode(
+                        terms.session(), field, to.docId().orElseThrow()));
+            }
+            case SEARCH ->
+                searchFrom(new Search.Op.DocValues(
+                        to.field().orElseThrow(), to.number().orElseThrow(), to.hex(), to.values()));
+            case ANALYSIS ->
+                analyzeValue(
+                        to.docId().orElseThrow(),
+                        to.field().orElseThrow(),
+                        to.text().orElseThrow());
+            case COMMIT -> {
+                if (commits == null || commits.view() == null) {
+                    yield Optional.<Action>empty();
+                }
+                jump(Screen.COMMITS);
+                commitsCalls.dropHeld();
+                yield commitsCall(commits.showSegment(
+                        to.index().orElseThrow(), to.segment().orElseThrow()));
+            }
+            case SIMILAR -> searchFrom(new Search.Op.Like(to.docId().orElseThrow()));
+            case NEAREST ->
+                searchFrom(new Search.Op.Nearest(
+                        to.field().orElseThrow(), to.docId().orElseThrow()));
+        };
+    }
+
+    /** {@code action}, an operation of the documents screen's session: its keys wait for its answer. */
+    private Optional<Action> documentsCall(Action action) {
+        return Optional.of(documentsCalls.call(action));
+    }
+
+    /** Queues {@code action}, an operation of the documents screen's session, to go before what the app returns. */
+    private void queueDocumentsCall(Action action) {
+        queued.add(documentsCalls.call(action));
+    }
+
+    /** The documents screen's session started (ADR 0140): its first view. */
+    public Optional<Action> documentsStarted(DocumentsView view) {
+        claim(view.session(), documentsCalls);
+        return documentsShown(view).or(this::fetchDocuments);
+    }
+
+    /**
+     * An operation of the documents screen's session answered its view (ADR 0140): shows it, and
+     * takes the keys that waited for it, up to the next operation, which it returns.
+     */
+    public Optional<Action> documentsAnswered(DocumentsView view) {
+        documentsCalls.answered();
+        return documentsShown(view).or(this::fetchDocuments);
+    }
+
+    /**
+     * An operation of the documents screen's session failed: the keys that waited for it are
+     * dropped, and the error, if any, is a notice; none for a session that ended meanwhile.
+     */
+    public Optional<Action> documentsFailed(@Nullable String error) {
+        documentsCalls.failed();
+        documentsSeek = null;
+        if (error != null) {
+            notice = new Notice.Failed(error);
+        }
+        return Optional.empty();
+    }
+
+    /** The fetch of the documents screen's view answered: shows it, and fetches again if a newer one was announced meanwhile. */
+    public Optional<Action> documentsFetched(DocumentsView view) {
+        documentsCalls.fetched();
+        return documentsShown(view).or(this::fetchDocuments);
+    }
+
+    /** The fetch of the documents screen's view failed, such as for a session that ended meanwhile. */
+    public void documentsFetchFailed() {
+        documentsCalls.fetched();
+    }
+
+    /**
+     * Shows {@code view}, hands its filter to the terms screen, and fetches the value the viewer
+     * opened on; then the seek that waited, or the keys that did.
+     */
+    private Optional<Action> documentsShown(DocumentsView view) {
+        if (documents == null) {
+            return Optional.empty();
+        }
+        Optional<Documents.Input> opened = documents.show(view);
+        syncTermsFilter();
+        opened.flatMap(this::documentsInput).ifPresent(queued::add);
+        if (documentsCalls.waiting()) {
+            return Optional.empty();
+        }
+        String seek = documentsSeek;
+        if (seek != null) {
+            documentsSeek = null;
+            return documentsCall(new Action.SeekDocumentsField(documents.session(), seek));
+        }
+        return replayDocumentsKeys();
+    }
+
+    /** The fetch of the documents screen's newest view, unless it is shown or fetched. */
+    private Optional<Action> fetchDocuments() {
+        if (documents == null
+                || documents.view() == null
+                || !documentsCalls.fetchDue(
+                        Objects.requireNonNull(documents.view()).version())) {
+            return Optional.empty();
+        }
+        documentsCalls.fetching();
+        return Optional.of(new Action.FetchDocuments(documents.session()));
+    }
+
+    /** Takes the keys that waited, until one asks for something, while the documents screen is shown. */
+    private Optional<Action> replayDocumentsKeys() {
+        while (!documentsWaiting() && documentsCalls.holding()) {
+            KeyEvent key = Objects.requireNonNull(documentsCalls.nextHeld());
+            if (screen != Screen.DOCUMENTS || documents == null) {
+                documentsCalls.dropHeld();
+                return Optional.empty();
+            }
+            Optional<Action> next = documentsInput(documents.handleKey(key).orElse(null));
+            if (next.isPresent()) {
+                if (!documentsCalls.waiting()) {
+                    // Another screen's action: the documents screen's keys after it are gone.
+                    documentsCalls.dropHeld();
+                }
+                return next;
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** Forgets the operations, held keys and fetches of the documents screen before, as its session went. */
+    private void forgetDocumentsCalls() {
+        documentsCalls.forget();
+        documentsSeek = null;
     }
 
     /**
@@ -1314,180 +1904,32 @@ public final class App {
      * search screen asks for.
      */
     public Optional<Action> startFilter(String label, StartFilterParams params, int startDoc) {
-        if (documents == null) {
+        if (documents == null || documents.view() == null) {
             return Optional.empty();
         }
         jump(Screen.DOCUMENTS);
-        return documentsAction(documents.startFilter(label, params, startDoc));
+        return documentsCall(new Action.FilterDocuments(documents.session(), label, params, startDoc));
     }
 
     /**
-     * Builds the filter of the documents screen again after a reopen (ADR 0032): the backend forgot
-     * it with the old index. Reported back with {@link #filterStarted} or {@link #filterFailed}.
+     * Hands the filter of the documents screen, once it is built, to the terms screen's session, which
+     * marks its postings with it (ADR 0032); the operation goes before what the app returns.
      */
-    public Optional<Action> rebuildFilter() {
-        if (documents == null) {
-            return Optional.empty();
-        }
-        return documentsAction(
-                documents.filterToRebuild().map(Documents.Request.class::cast).orElse(null));
-    }
-
-    /** Hands the filter of the documents screen, once it is built, to the terms screen, which marks its postings with it (ADR 0032). */
     private void syncTermsFilter() {
-        if (terms != null) {
-            terms.setFilter(documents != null ? Optionals.orNull(documents.filterId()) : null);
+        if (terms == null || terms.view() == null) {
+            return;
         }
-    }
-
-    /** Turns what the documents screen needs into an action; a search or an analysis switches to that screen. */
-    private Optional<Action> documentsAction(Documents.@Nullable Request request) {
-        // A key or a step may have built, failed or cleared the filter.
-        syncTermsFilter();
-        if (request == null || documents == null) {
-            return Optional.empty();
+        DocumentsView shown = documents == null ? null : documents.view();
+        OptionalLong id = shown == null
+                ? OptionalLong.empty()
+                : shown.filter().map(DocumentsFilter::id).orElse(OptionalLong.empty());
+        Long filter = id.isPresent() ? id.getAsLong() : null;
+        if (Objects.equals(filter, termsFilter)) {
+            return;
         }
-        return switch (request) {
-            case Documents.Request.Document document -> loadDocument(document.docId());
-            case Documents.Request.TermVector load -> {
-                documentFetches++;
-                yield Optional.of(new Action.LoadTermVector(load.docId(), load.field()));
-            }
-            case Documents.Request.Positions load -> {
-                documentFetches++;
-                yield Optional.of(new Action.LoadPositions(load.docId(), load.field(), load.term()));
-            }
-            case Documents.Request.StoredValue load -> {
-                documentFetches++;
-                yield Optional.of(new Action.LoadStoredValue(load.docId(), load.field(), load.index()));
-            }
-            case Documents.Request.Copy copy -> Optional.of(new Action.Copy(copy.text()));
-            case Documents.Request.Reconstruct rebuild ->
-                Optional.of(new Action.StartReconstruct(rebuild.docId(), rebuild.field(), rebuild.cancel()));
-            case Documents.Request.StartFilter start ->
-                Optional.of(new Action.StartFilter(start.serial(), start.params(), start.cancel(), start.release()));
-            case Documents.Request.StepFilter step -> {
-                documentFetches++;
-                yield Optional.of(new Action.StepFilter(step.serial(), step.params(), step.step()));
-            }
-            case Documents.Request.ClearFilter clear ->
-                Optional.of(new Action.ClearFilter(clear.cancel(), clear.release()));
-            case Documents.Request.Unsupported unsupported -> notSupported(unsupported.what());
-            case Documents.Request.Export asked -> {
-                if (export != null) {
-                    notice = new Notice.ExportRunning();
-                } else {
-                    exportPrompt = ExportPrompt.document(
-                            asked.docId(),
-                            indexDirs(),
-                            Objects.requireNonNull(opened).supports(Feature.RECONSTRUCT),
-                            home,
-                            cwd);
-                }
-                yield Optional.empty();
-            }
-            case Documents.Request.Step step
-            when step.walk() == Documents.Walk.TERM_DOCS ->
-                terms == null ? Optional.empty() : terms.step(step.forward()).flatMap(this::termsAction);
-            case Documents.Request.Analyze analyze -> {
-                jump(Screen.ANALYSIS);
-                yield analysisAction(
-                        analysis.analyzeValue("doc " + analyze.docId() + " · " + analyze.field(), analyze.text())
-                                .orElse(null));
-            }
-            case Documents.Request.Step step ->
-                search == null ? Optional.empty() : search.step(step.forward()).flatMap(this::searchAction);
-            case Documents.Request.MoreLikeThis like -> {
-                if (search == null) {
-                    yield Optional.<Action>empty();
-                }
-                jump(Screen.SEARCH);
-                yield search.moreLikeThis(like.docId()).flatMap(this::searchAction);
-            }
-            case Documents.Request.SearchKnn knn -> {
-                if (search == null) {
-                    yield Optional.<Action>empty();
-                }
-                jump(Screen.SEARCH);
-                yield search.knnQuery(knn.field(), knn.docId()).flatMap(this::searchAction);
-            }
-            case Documents.Request.SearchDocValues values -> {
-                if (search == null) {
-                    yield Optional.<Action>empty();
-                }
-                jump(Screen.SEARCH);
-                yield search.docValuesQuery(values.field(), values.number(), values.hex(), values.values())
-                        .flatMap(this::searchAction);
-            }
-            case Documents.Request.ShowCommit show -> {
-                if (commits == null) {
-                    yield Optional.<Action>empty();
-                }
-                jump(Screen.COMMITS);
-                yield commits.showSegment(show.index(), show.segment()).flatMap(this::commitsAction);
-            }
-            case Documents.Request.BrowseTerms browse -> {
-                if (terms == null) {
-                    yield Optional.<Action>empty();
-                }
-                jump(Screen.TERMS);
-                yield terms.show(browse.field(), browse.term(), browse.points()).flatMap(this::termsAction);
-            }
-            case Documents.Request.BrowseGraph browse -> {
-                if (terms == null) {
-                    yield Optional.<Action>empty();
-                }
-                jump(Screen.TERMS);
-                yield terms.showNode(browse.field(), browse.docId()).flatMap(this::termsAction);
-            }
-            case Documents.Request.GoTo _ -> {
-                goMenu = new GoMenu(documents.jumps());
-                yield Optional.empty();
-            }
-            case Documents.Request.Help _ -> {
-                openKeys();
-                yield Optional.empty();
-            }
-        };
-    }
-
-    /** Shows the document, if it is the one asked for. Returns where the term occurs in it, if the terms screen opened it. */
-    public Optional<Action> documentLoaded(GetDocumentResult document) {
-        documentFetches--;
-        if (documents == null || !documents.loaded(document)) {
-            return Optional.empty();
-        }
-        // A ←/→ through the filter pressed while this one was fetched goes on from it.
-        Optional<Documents.Request> next = documents.queuedStep();
-        if (next.isEmpty()) {
-            next = documents.positionsRequest();
-        }
-        return documentsAction(next.or(documents::openPendingView).orElse(null));
-    }
-
-    /** The job of document matches {@code matchesId} has started; the job of ones that are gone is cancelled. */
-    public Optional<Action> documentMatchesStarted(long matchesId, long jobId) {
-        return cancelSearchJob(
-                documents == null ? Long.valueOf(jobId) : Optionals.orNull(documents.matchesStarted(matchesId, jobId)));
-    }
-
-    public void documentMatchesProgress(long matchesId, GetHighlightResult result) {
-        if (documents != null) {
-            documents.matchesProgress(matchesId, result);
-        }
-    }
-
-    public void documentMatchesFailed(long matchesId, String error) {
-        if (documents != null) {
-            documents.matchesFailed(matchesId, error);
-        }
-    }
-
-    public void documentFailed(int docId, String error) {
-        documentFetches--;
-        if (documents != null) {
-            documents.failed(docId, error);
-        }
+        termsFilter = filter;
+        boolean only = filter != null && Objects.requireNonNull(terms.view()).onlyFiltered();
+        queueTermsCall(new Action.FilterTerms(terms.session(), filter, only));
     }
 
     public void storedValueLoaded(int docId, String field, int index, StoredValue value) {
@@ -1504,42 +1946,24 @@ public final class App {
         }
     }
 
-    public void termVectorLoaded(int docId, String field, List<TermVectorTerm> terms) {
-        documentFetches--;
-        if (documents != null) {
-            documents.termVectorLoaded(docId, field, terms);
-        }
-    }
-
-    public void termVectorFailed(int docId, String field, String error) {
-        documentFetches--;
-        if (documents != null) {
-            documents.termVectorFailed(docId, field, error);
-        }
-    }
-
-    public void positionsLoaded(int docId, String field, BytesValue term, List<TermPosition> positions) {
-        documentFetches--;
-        if (documents != null) {
-            documents.positionsLoaded(docId, field, term, positions);
-        }
-    }
-
-    public void positionsFailed(int docId, String field, BytesValue term, String error) {
-        documentFetches--;
-        if (documents != null) {
-            documents.positionsFailed(docId, field, term, error);
-        }
-    }
-
-    /** Whether the documents screen waits for a fetch. */
+    /** Whether the documents screen waits for a fetch, its session's or the viewer's. */
     boolean loadingDocuments() {
-        return documentFetches > 0;
+        return documentFetches > 0
+                || (documents != null && documents.loading())
+                || documentsCalls.waiting()
+                || documentsCalls.fetchingNow();
     }
 
-    /** Whether an export runs: of terms, or of a document from its fetch to its write. */
+    /**
+     * Whether an export starts or runs, or its window waits for its session; not while its prompt
+     * only asks for the file.
+     */
     boolean exporting() {
-        return export != null;
+        return exportPrompt != null
+                && (exportCalls.waiting()
+                        || exportCalls.fetchingNow()
+                        || exportPrompt.busy()
+                        || !exportPrompt.prompting());
     }
 
     /** Whether the documents screen rebuilds a field, or builds its filter. */
@@ -1548,424 +1972,165 @@ public final class App {
     }
 
     /**
-     * The job of the rebuild of {@code field} of {@code docId} has started. If that rebuild was
-     * stopped meanwhile, returns the action that cancels the job.
+     * Opens the export window of {@code params} (ADR 0149), whose prompt asks for the file; one at a
+     * time.
      */
-    public Optional<Action> reconstructStarted(int docId, String field, long jobId) {
-        if (documents != null && documents.reconstructStarted(docId, field, jobId)) {
+    private Optional<Action> startExport(StartExportWindowParams params) {
+        if (exportPrompt != null) {
+            notice = new Notice.ExportRunning();
             return Optional.empty();
         }
-        return Optional.of(new Action.CancelReconstruct(jobId));
+        exportPrompt = new ExportPrompt();
+        return Optional.of(exportCalls.call(new Action.StartExportWindow(params)));
     }
 
-    public void reconstructStartFailed(int docId, String field, String error) {
-        if (documents != null) {
-            documents.reconstructStartFailed(docId, field, error);
-        }
-    }
-
-    /** Shows the progress of rebuild job {@code jobId}, or the rebuilt field. */
-    public void reconstructProgress(long jobId, GetReconstructResult result) {
-        if (documents != null) {
-            documents.reconstructProgress(jobId, result);
-        }
-    }
-
-    public void reconstructFailed(long jobId, String error) {
-        if (documents != null) {
-            documents.reconstructFailed(jobId, error);
-        }
-    }
-
-    /**
-     * The job that builds filter {@code serial} has started. If that filter was replaced or cleared
-     * meanwhile, returns the action that cancels the job.
-     */
-    public Optional<Action> filterStarted(long serial, long jobId) {
-        if (documents != null && documents.filterStarted(serial, jobId)) {
-            return Optional.empty();
-        }
-        return Optional.of(new Action.ClearFilter(jobId, null));
-    }
-
-    /**
-     * Takes the progress of the job that builds filter {@code serial}. Returns the step to the first
-     * document to show once it is built.
-     */
-    public Optional<Action> filterProgress(long serial, GetFilterResult result) {
-        return documents == null
-                ? Optional.empty()
-                : documentsAction(documents.filterProgress(serial, result).orElse(null));
-    }
-
-    /** Building filter {@code serial}, or locating a document in it, failed. */
-    public void filterFailed(long serial, String error) {
-        if (documents != null) {
-            documents.filterFailed(serial, error);
-        }
-        syncTermsFilter();
-    }
-
-    /** Takes what {@code stepFilter} found. Returns the document to show, if any. */
-    public Optional<Action> filterStepped(
-            long serial, StepFilterParams params, FilterStep step, @Nullable FilterMatch found) {
-        documentFetches--;
-        return filterFound(serial, params, step, found);
-    }
-
-    /** Stepping through filter {@code serial} failed. */
-    public void filterStepFailed(long serial, String error) {
-        documentFetches--;
-        filterFailed(serial, error);
-    }
-
-    /**
-     * Takes what {@code stepFilter} found for a document being loaded, which is counted with the
-     * document (ADR 0031).
-     */
-    public void filterLocated(long serial, StepFilterParams params, @Nullable FilterMatch found) {
-        filterFound(serial, params, FilterStep.LOCATE, found);
-    }
-
-    private Optional<Action> filterFound(
-            long serial, StepFilterParams params, FilterStep step, @Nullable FilterMatch found) {
-        return documents == null
-                ? Optional.empty()
-                : documentsAction(
-                        documents.filterStepped(serial, params, step, found).orElse(null));
-    }
-
-    /** Starts the export the prompt asks for: the prompt says "Exporting…" until it has started. */
-    private Optional<Action> startExport(ExportPrompt.ExportRequest request) {
-        return switch (request) {
-            case ExportPrompt.ExportRequest.Terms termsRequest -> {
-                Objects.requireNonNull(exportPrompt).setBusy();
-                long id = nextExportId++;
-                export = new TermsExport(id, termsRequest.params().field(), null, 0);
-                yield Optional.of(new Action.StartExportTerms(id, termsRequest.params()));
-            }
-            case ExportPrompt.ExportRequest.Document document -> {
-                Objects.requireNonNull(exportPrompt).setBusy();
-                long id = nextExportId++;
-                export = new DocumentExporting(id, document.docId(), null);
-                yield Optional.of(new Action.StartDocumentExport(id, exportRequest(document)));
-            }
-        };
-    }
-
-    /** What leia-client is to export for {@code document}, and where to (ADR 0126). */
-    private DocumentExporter.Request exportRequest(ExportPrompt.ExportRequest.Document document) {
-        Documents shown = Objects.requireNonNull(documents);
-        Opened open = Objects.requireNonNull(opened);
-        DocumentExporter.Target target = switch (document.target()) {
-            case ExportTarget.File file ->
-                new DocumentExporter.Target.File(Path.of(file.path()), file.overwrite(), indexDirs());
-            case ExportTarget.Clipboard _ -> new DocumentExporter.Target.Text();
-        };
-        return new DocumentExporter.Request(
-                document.docId(),
-                open.supports(Feature.TERM_VECTORS),
-                document.indexedTerms(),
-                shown::field,
-                open.path(),
-                shown.indexOf(document.docId()).orElse(null),
-                target);
-    }
-
-    /** The index directories of the open path, opened or skipped: an export never writes there. */
-    private List<String> indexDirs() {
-        if (opened == null) {
-            return List.of();
-        }
-        List<String> dirs = new ArrayList<>(opened.indexes());
-        dirs.addAll(opened.skipped());
-        return List.copyOf(dirs);
-    }
-
-    /** The file as it would be typed: below the working directory, relative to it. */
-    private String shownPath(String path) {
-        return cwd == null ? path : Overview.relative(cwd.toString(), path);
-    }
-
+    /** Forgets the export window, whose session went or goes. */
     private void forgetExport() {
         exportPrompt = null;
-        export = null;
+        exportCalls.forget();
+    }
+
+    /** The export window's session started: its first view; if the window went meanwhile, the close of the session. */
+    public Optional<Action> exportStarted(ExportView view) {
+        exportCalls.answered();
+        if (exportPrompt == null) {
+            return Optional.of(new Action.CloseSession(view.session()));
+        }
+        claim(view.session(), exportCalls);
+        return exportShown(view).or(this::fetchExport);
     }
 
     /**
-     * The session has started document export {@code exportId}; if that export was stopped or
-     * forgotten meanwhile, {@code job} is cancelled.
+     * An operation of the export window's session answered its view: shows it, and takes the keys
+     * that waited for it, up to the next operation, which it returns.
      */
-    public void documentExportStarted(long exportId, ExportJob job) {
-        if (export instanceof DocumentExporting exporting && exporting.id() == exportId && exporting.job() == null) {
-            export = new DocumentExporting(exportId, exporting.docId(), job);
-            return;
-        }
-        job.cancel();
+    public Optional<Action> exportAnswered(ExportView view) {
+        exportCalls.answered();
+        return exportShown(view).or(this::fetchExport);
     }
 
     /**
-     * The job of terms export {@code exportId} runs: the prompt closes, and the tab line shows the
-     * progress. If that export was stopped or forgotten meanwhile, returns the action that cancels the
-     * job.
+     * An operation of the export window's session, or its start, failed: the keys that waited for it
+     * are dropped, a window without a session closes, and the error, if any, is a notice; none for a
+     * session that ended meanwhile.
      */
-    public Optional<Action> exportStarted(long exportId, long jobId) {
-        if (export instanceof TermsExport termsExport && termsExport.id() == exportId && termsExport.jobId() == null) {
-            exportPrompt = null;
-            export = new TermsExport(exportId, termsExport.field(), jobId, 0);
-            return Optional.empty();
-        }
-        return Optional.of(new Action.CancelExport(jobId));
-    }
-
-    /** Shows the progress of terms export {@code exportId}, or where it wrote the terms. */
-    public void termsExportProgress(long exportId, GetExportTermsResult result) {
-        if (!(export instanceof TermsExport termsExport) || termsExport.id() != exportId) {
-            return;
-        }
-        Optional<ExportTermsResult> exported = result.result();
-        if (exported.isPresent()) {
+    public Optional<Action> exportCallFailed(@Nullable String error) {
+        exportCalls.failed();
+        if (exportPrompt != null && exportPrompt.view() == null) {
             forgetExport();
-            notice = new Notice.Exported(
-                    "Exported " + TextFormat.count(exported.get().terms(), "term") + " to "
-                            + shownPath(exported.get().path()));
-            return;
         }
-        export = new TermsExport(exportId, termsExport.field(), termsExport.jobId(), result.termsWritten());
-    }
-
-    /**
-     * Document export {@code exportId} has ended, as {@code done} says; a failure the session hands
-     * over with {@link #exportFailed}. Returns the copy of a document exported as text.
-     */
-    public Optional<Action> documentExportDone(long exportId, ExportJob.Snapshot done) {
-        if (!(export instanceof DocumentExporting exporting) || exporting.id() != exportId) {
-            return Optional.empty();
-        }
-        int docId = exporting.docId();
-        return switch (done.state()) {
-            case DONE -> {
-                forgetExport();
-                String text = done.text();
-                if (text != null) {
-                    long bytes = text.getBytes(StandardCharsets.UTF_8).length;
-                    notice = new Notice.Exported("Copied document " + docId + " as JSON, " + TextFormat.size(bytes));
-                    yield Optional.of(new Action.Copy(text));
-                }
-                Path path = done.path();
-                notice = new Notice.Exported(
-                        "Exported document " + docId + " to " + shownPath(path != null ? path.toString() : ""));
-                yield Optional.empty();
-            }
-            case FAILED -> {
-                String error = done.error();
-                exportFailed(exportId, error != null ? error : "the export failed");
-                yield Optional.empty();
-            }
-            default -> Optional.empty();
-        };
-    }
-
-    /** Shows why export {@code exportId} couldn't start in its prompt, or why it failed once running. */
-    public void exportFailed(long exportId, String error) {
-        if (export == null || export.id() != exportId) {
-            return;
-        }
-        export = null;
-        if (exportPrompt != null) {
-            exportPrompt.setError(error);
-        } else {
+        if (error != null) {
             notice = new Notice.ExportFailed(error);
         }
-    }
-
-    private static Terms.Request.LoadTerms request(Action.LoadTerms load) {
-        return new Terms.Request.LoadTerms(load.field(), load.from(), load.more());
-    }
-
-    private static Terms.Request.LoadPostings request(Action.LoadPostings load) {
-        return new Terms.Request.LoadPostings(load.field(), load.term(), load.fromDoc(), load.more(), load.filter());
-    }
-
-    /** Shows a page of terms. Returns what the terms screen needs next. */
-    public Optional<Action> termsLoaded(Action.LoadTerms load, GetTermsResult result) {
-        return terms == null
-                ? Optional.empty()
-                : terms.termsLoaded(request(load), result).flatMap(this::termsAction);
-    }
-
-    public Optional<Action> termsFailed(Action.LoadTerms load, String error) {
-        return terms == null
-                ? Optional.empty()
-                : terms.termsFailed(request(load), error).flatMap(this::termsAction);
-    }
-
-    /** Shows a page of postings. Returns what the terms screen needs next. */
-    public Optional<Action> postingsLoaded(Action.LoadPostings load, GetPostingsResult result) {
-        return terms == null
-                ? Optional.empty()
-                : terms.postingsLoaded(request(load), result).flatMap(this::termsAction);
-    }
-
-    /** Shows the BKD tree of a point field. Returns what the keys held for it ask for. */
-    public Optional<Action> pointTreeLoaded(Action.LoadPointTree load, GetPointTreeResult result) {
-        return terms == null
-                ? Optional.empty()
-                : terms.pointTreeLoaded(new Terms.Request.LoadPointTree(load.field(), load.serial()), result)
-                        .flatMap(this::termsAction);
-    }
-
-    public Optional<Action> pointTreeFailed(Action.LoadPointTree load, String error) {
-        return terms == null
-                ? Optional.empty()
-                : terms.pointTreeFailed(new Terms.Request.LoadPointTree(load.field(), load.serial()), error)
-                        .flatMap(this::termsAction);
-    }
-
-    /** Shows a cell of a BKD tree. */
-    public Optional<Action> pointCellLoaded(Action.LoadPointCell load, GetPointCellResult result) {
-        if (terms != null) {
-            terms.pointCellLoaded(request(load), result);
-        }
         return Optional.empty();
     }
 
-    public Optional<Action> pointCellFailed(Action.LoadPointCell load, String error) {
-        if (terms != null) {
-            terms.pointCellFailed(request(load), error);
-        }
-        return Optional.empty();
+    /** The fetch of the export window's view answered: shows it, and fetches again if a newer one was announced meanwhile. */
+    public Optional<Action> exportFetched(ExportView view) {
+        exportCalls.fetched();
+        return exportShown(view).or(this::fetchExport);
     }
 
-    private static Terms.Request.LoadPointCell request(Action.LoadPointCell load) {
-        return new Terms.Request.LoadPointCell(load.field(), load.serial(), load.segment(), load.path());
+    /** The fetch of the export window's view failed, such as for a session that ended meanwhile. */
+    public void exportFetchFailed() {
+        exportCalls.fetched();
     }
 
     /**
-     * Shows the HNSW graphs of a vector field (ADR 0085). Returns the node the terms screen waited for,
-     * or what the keys held for the graphs ask for.
+     * Shows {@code view} in the export window, then the keys that waited. An export that ended says
+     * so in a notice, puts a copy on the clipboard, and closes its session.
      */
-    public Optional<Action> knnGraphLoaded(Action.LoadKnnGraph load, GetKnnGraphResult result) {
-        return terms == null
-                ? Optional.empty()
-                : terms.knnGraphLoaded(new Terms.Request.LoadKnnGraph(load.field(), load.serial()), result)
-                        .flatMap(this::termsAction);
+    private Optional<Action> exportShown(ExportView view) {
+        ExportPrompt window = exportPrompt;
+        if (window == null || (window.view() != null && window.session() != view.session())) {
+            return Optional.empty();
+        }
+        window.show(view);
+        switch (view.state()) {
+            case DONE -> {
+                forgetExport();
+                notice = new Notice.Exported(view.doneText().orElse("Exported"));
+                return Optional.of(
+                        new Action.FinishExport(view.session(), view.copy().orElse(null)));
+            }
+            case FAILED -> {
+                forgetExport();
+                notice = new Notice.ExportFailed(view.error().orElse("the export failed"));
+                return Optional.of(new Action.FinishExport(view.session(), null));
+            }
+            case FORM, STARTING, RUNNING -> {
+                // Goes on.
+            }
+        }
+        if (exportCalls.waiting()) {
+            return Optional.empty();
+        }
+        return replayExportKeys();
     }
 
-    public Optional<Action> knnGraphFailed(Action.LoadKnnGraph load, String error) {
-        return terms == null
-                ? Optional.empty()
-                : terms.knnGraphFailed(new Terms.Request.LoadKnnGraph(load.field(), load.serial()), error)
-                        .flatMap(this::termsAction);
+    /** The fetch of the export window's newest view, unless it is shown or fetched. */
+    private Optional<Action> fetchExport() {
+        ExportView shown = exportPrompt == null ? null : exportPrompt.view();
+        if (shown == null || !exportCalls.fetchDue(shown.version())) {
+            return Optional.empty();
+        }
+        exportCalls.fetching();
+        return Optional.of(new Action.FetchExport(shown.session()));
     }
 
-    /** Shows a page of a level's nodes. */
-    public Optional<Action> knnNodesLoaded(Action.LoadKnnNodes load, GetKnnGraphNodesResult result) {
-        if (terms != null) {
-            terms.knnNodesLoaded(request(load), result);
+    /** Takes the keys that waited, until one asks for something, while the export prompt shows. */
+    private Optional<Action> replayExportKeys() {
+        while (!exportCalls.waiting() && exportCalls.holding()) {
+            KeyEvent key = Objects.requireNonNull(exportCalls.nextHeld());
+            if (exportPrompt == null || !exportPrompt.prompting()) {
+                exportCalls.dropHeld();
+                return Optional.empty();
+            }
+            Optional<Action> next = exportInput(exportPrompt.handleKey(key));
+            if (next.isPresent()) {
+                if (!exportCalls.waiting()) {
+                    // The prompt closed: the keys after it are gone.
+                    exportCalls.dropHeld();
+                }
+                return next;
+            }
         }
         return Optional.empty();
-    }
-
-    public Optional<Action> knnNodesFailed(Action.LoadKnnNodes load, String error) {
-        if (terms != null) {
-            terms.knnNodesFailed(request(load), error);
-        }
-        return Optional.empty();
-    }
-
-    /** Shows a node's neighbours. */
-    public Optional<Action> knnNodeLoaded(Action.LoadKnnNode load, GetKnnGraphNodeResult result) {
-        if (terms != null) {
-            terms.knnNodeLoaded(request(load), result);
-        }
-        return Optional.empty();
-    }
-
-    public Optional<Action> knnNodeFailed(Action.LoadKnnNode load, String error) {
-        if (terms != null) {
-            terms.knnNodeFailed(request(load), error);
-        }
-        return Optional.empty();
-    }
-
-    private static Terms.Request.LoadKnnNodes request(Action.LoadKnnNodes load) {
-        return new Terms.Request.LoadKnnNodes(load.field(), load.serial(), load.segment(), load.level(), load.offset());
-    }
-
-    private static Terms.Request.LoadKnnNode request(Action.LoadKnnNode load) {
-        return new Terms.Request.LoadKnnNode(
-                load.field(), load.serial(), load.segment(), load.ord(), load.docId(), load.walk());
-    }
-
-    public void postingsFailed(Action.LoadPostings load, String error) {
-        if (terms != null) {
-            terms.postingsFailed(request(load), error);
-        }
-    }
-
-    private void forgetScans() {
-        scan = null;
-        queue.clear();
-        storedFieldsScan = null;
     }
 
     /** Whether a term scan runs or waits. */
     boolean scanning() {
-        return scan != null;
+        return overview != null && overview.scanning();
+    }
+
+    /** Whether a scan of the overview runs, of terms or of the stored fields. */
+    boolean overviewBusy() {
+        return overview != null && overview.busy();
+    }
+
+    /** Whether an operation of the overview, or a fetch of its view, waits for its answer. */
+    boolean overviewWaiting() {
+        return overviewCalls.waiting() || overviewCalls.fetchingNow();
+    }
+
+    /** How many top terms the next overview shows; kept when another index is opened. */
+    public int overviewTopN() {
+        return topN;
+    }
+
+    /** The overview's screen session; empty without an overview. */
+    public OptionalLong overviewSession() {
+        return overview == null ? OptionalLong.empty() : OptionalLong.of(overview.session());
     }
 
     /** Whether the commits screen waits for a fetch. */
     boolean loadingCommits() {
-        return commits != null && commits.loading();
+        return commits != null && (commits.loading() || commitsCalls.waiting() || commitsCalls.fetchingNow());
     }
 
     /** Whether the terms screen waits for a fetch. */
     boolean loadingTerms() {
-        return terms != null && terms.loading();
-    }
-
-    /**
-     * The jobs to poll, once they have started: the running term scan, the rebuild and the filter of
-     * the documents screen, the export, the search screen's jobs and the check.
-     */
-    public List<Poll> polls() {
-        List<Poll> polls = new ArrayList<>();
-        if (scan != null && scan.jobId() != null) {
-            polls.add(new Poll.Scan(scan.id(), scan.jobId()));
-        }
-        if (storedFieldsScan != null && storedFieldsScan.jobId() != null) {
-            polls.add(new Poll.StoredFields(storedFieldsScan.id(), storedFieldsScan.jobId()));
-        }
-        if (documents != null) {
-            documents.reconstructJob().ifPresent(jobId -> polls.add(new Poll.Reconstruct(jobId)));
-            documents.matchesJob().ifPresent(job -> polls.add(new Poll.DocumentMatches(job[0], job[1])));
-            documents
-                    .filterJob()
-                    .ifPresent(jobId -> polls.add(new Poll.Filter(
-                            Objects.requireNonNull(documents).filterSerial().getAsLong(), jobId)));
-        }
-        if (export instanceof TermsExport termsExport && termsExport.jobId() != null) {
-            polls.add(new Poll.ExportTerms(termsExport.id(), termsExport.jobId()));
-        }
-        if (convertWindow != null) {
-            convertWindow.job().ifPresent(jobId -> polls.add(new Poll.Convert(jobId)));
-        }
-        if (search != null) {
-            search.searchJob().ifPresent(job -> polls.add(new Poll.Search(job[0], job[1])));
-            search.explainJob().ifPresent(job -> polls.add(new Poll.Explain(job[0], job[1])));
-            search.highlightJob().ifPresent(job -> polls.add(new Poll.Highlight(job[0], job[1])));
-            search.storedScanJob()
-                    .ifPresent(job -> polls.add(new Poll.StoredScan(
-                            job[0], job[1], Objects.requireNonNull(search).storedScanFromHit())));
-            search.knnRecallJob().ifPresent(job -> polls.add(new Poll.KnnRecall(job[0], job[1])));
-        }
-        if (check != null) {
-            Check running = check;
-            running.job().ifPresent(job -> polls.add(new Poll.Check(job[0], job[1], running.fromLine())));
-        }
-        analysis.autoStopWordsJob().ifPresent(job -> polls.add(new Poll.AutoStopWords(job[0], job[1])));
-        return polls;
+        return terms != null && (terms.loading() || termsCalls.waiting() || termsCalls.fetchingNow());
     }
 
     /** Whether the check screen runs a check. */
@@ -1973,97 +2138,204 @@ public final class App {
         return check != null && check.running();
     }
 
-    /** Shows the indexes and segments of the check screen. */
-    public void checkTargetsLoaded(GetCheckTargetsResult result) {
-        if (check != null) {
-            check.targetsLoaded(result);
-        }
-    }
-
-    public void checkTargetsFailed(String error) {
-        if (check != null) {
-            check.targetsFailed(error);
-        }
-    }
-
-    /** The job of check {@code checkId} has started; the job of a check that was stopped is cancelled. */
-    public Optional<Action> checkStarted(long checkId, long jobId) {
-        if (check == null) {
-            return Optional.of(new Action.CancelCheck(jobId));
-        }
-        OptionalLong cancel = check.started(checkId, jobId);
-        return cancel.isPresent() ? Optional.of(new Action.CancelCheck(cancel.getAsLong())) : Optional.empty();
-    }
-
-    /** Shows the new output lines of check {@code checkId}, and its outcome once it is there. */
-    public void checkProgress(long checkId, GetCheckIndexResult result) {
-        if (check != null) {
-            check.progress(checkId, result);
-        }
-    }
-
-    public void checkFailed(long checkId, String error) {
-        if (check != null) {
-            check.failed(checkId, error);
-        }
-    }
-
     /**
-     * The job of scan {@code scanId} has started. If that scan was cancelled or forgotten meanwhile,
-     * returns the action that cancels the job.
+     * An operation of the overview's session answered its view (ADR 0140): shows it, and takes the
+     * keys that waited for it, up to the next operation, which it returns.
      */
-    public Optional<Action> scanStarted(long scanId, long jobId) {
-        if (scan == null || scan.id() != scanId) {
-            return Optional.of(new Action.CancelScan(jobId));
-        }
-        scan = new RunningScan(scan.id(), scan.field(), scan.topN(), jobId);
-        return Optional.empty();
-    }
-
-    /**
-     * Shows the progress of scan {@code scanId}, or its outcome. Returns the next scan to start, once
-     * this one is done.
-     */
-    public Optional<Action> scanProgress(long scanId, GetFieldTermScanResult result) {
-        if (scan == null || scan.id() != scanId || overview == null) {
-            return Optional.empty();
-        }
-        Optional<FieldTerms> scanned = result.terms();
-        if (scanned.isPresent()) {
-            overview.setScan(scan.field(), FieldScan.done(scanned.get(), scan.topN()));
-            scan = null;
-            return startNextScan();
-        }
-        overview.setScan(scan.field(), new FieldScan.Running(result.termsScanned()));
-        return Optional.empty();
-    }
-
-    /** Shows why scan {@code scanId} failed. Returns the next scan to start. */
-    public Optional<Action> scanFailed(long scanId, String error) {
-        if (scan == null || scan.id() != scanId) {
-            return Optional.empty();
-        }
-        if (overview != null) {
-            overview.setScan(scan.field(), new FieldScan.Failed(error));
-        }
-        scan = null;
-        return startNextScan();
-    }
-
-    /**
-     * Forgets the running scan and the queued ones. Returns the action that cancels the running job,
-     * if it has started; otherwise {@link #scanStarted} cancels it once it has.
-     */
-    private Optional<Action> cancelScans() {
-        Long jobId = Objects.requireNonNull(scan).jobId();
-        if (overview != null) {
-            overview.setScan(scan.field(), null);
-            for (String field : queue) {
-                overview.setScan(field, null);
+    public Optional<Action> overviewAnswered(OverviewView view) {
+        overviewCalls.answered();
+        showOverview(view);
+        if (!overviewCalls.waiting()) {
+            Optional<Action> next = replayOverviewKeys();
+            if (next.isPresent()) {
+                return next;
             }
         }
-        forgetScans();
-        return jobId == null ? Optional.empty() : Optional.of(new Action.CancelScan(jobId));
+        return fetchOverview();
+    }
+
+    /**
+     * An operation of the overview's session failed: the keys that waited for it are dropped, and
+     * the error, if any, is a notice; none for a session that ended meanwhile.
+     */
+    public void overviewFailed(@Nullable String error) {
+        overviewCalls.failed();
+        if (error != null) {
+            notice = new Notice.Failed(error);
+        }
+    }
+
+    /** The fetch of the overview's view answered: shows it, and fetches again if a newer one was announced meanwhile. */
+    public Optional<Action> overviewFetched(OverviewView view) {
+        overviewCalls.fetched();
+        showOverview(view);
+        return fetchOverview();
+    }
+
+    /** The fetch of the overview's view failed, such as for a session that ended meanwhile. */
+    public void overviewFetchFailed() {
+        overviewCalls.fetched();
+    }
+
+    /**
+     * A screen session's view changed (ADR 0140): the overview's or the terms screen's is fetched,
+     * unless it has that version or a fetch is under way. Another session's notification, such as the
+     * end of the previous index's overview, is ignored.
+     */
+    public Optional<Action> sessionChanged(SessionChanged change) {
+        LogWindow logging = logWindow;
+        if (logging != null && logging.view() != null && change.session() == logging.session()) {
+            if (change.closed()) {
+                forgetLog();
+                return Optional.empty();
+            }
+            logCalls.announced(change.version());
+            return fetchLog();
+        }
+        PathPrompt opening = prompt;
+        if (opening != null && opening.view() != null && change.session() == opening.session()) {
+            if (change.closed()) {
+                forgetOpen();
+                return Optional.empty();
+            }
+            openCalls.announced(change.version());
+            return fetchOpen();
+        }
+        RuntimeWindow downloading = runtimeWindow;
+        if (downloading != null && downloading.view() != null && change.session() == downloading.session()) {
+            if (change.closed()) {
+                runtimeWindow = null;
+                runtimesCalls.forget();
+                return Optional.empty();
+            }
+            runtimesCalls.announced(change.version());
+            return fetchRuntimes();
+        }
+        ExportPrompt exportWindow = exportPrompt;
+        if (exportWindow != null && exportWindow.view() != null && change.session() == exportWindow.session()) {
+            if (change.closed()) {
+                // The index went: so does its export (ADR 0149).
+                forgetExport();
+                return Optional.empty();
+            }
+            exportCalls.announced(change.version());
+            return fetchExport();
+        }
+        ConvertWindow converting = convertWindow;
+        if (converting != null && converting.view() != null && change.session() == converting.session()) {
+            if (change.closed()) {
+                // The index went: so does the copy of it (ADR 0147).
+                convertWindow = null;
+                convertCalls.forget();
+                return Optional.empty();
+            }
+            convertCalls.announced(change.version());
+            return fetchConvert();
+        }
+        if (change.closed()) {
+            return Optional.empty();
+        }
+        if (overview != null && change.session() == overview.session()) {
+            overviewCalls.announced(change.version());
+            return fetchOverview();
+        }
+        if (terms != null && terms.view() != null && change.session() == terms.session()) {
+            termsCalls.announced(change.version());
+            return fetchTerms();
+        }
+        if (documents != null && documents.view() != null && change.session() == documents.session()) {
+            documentsCalls.announced(change.version());
+            return fetchDocuments();
+        }
+        if (search != null && search.view() != null && change.session() == search.session()) {
+            searchCalls.announced(change.version());
+            return fetchSearch();
+        }
+        if (analysis.view() != null && change.session() == analysis.session()) {
+            analysisCalls.announced(change.version());
+            return fetchAnalysis();
+        }
+        if (commits != null && commits.view() != null && change.session() == commits.session()) {
+            commitsCalls.announced(change.version());
+            return fetchCommits();
+        }
+        if (check != null && check.view() != null && change.session() == check.session()) {
+            checkCalls.announced(change.version());
+            return fetchCheck();
+        }
+        unclaimed.merge(change.session(), change.version(), Math::max);
+        return Optional.empty();
+    }
+
+    /** The fetch of the overview's newest view, unless it is shown, fetched, or a reopen is under way. */
+    private Optional<Action> fetchOverview() {
+        if (overview == null || busy || !overviewCalls.fetchDue(overview.view().version())) {
+            return Optional.empty();
+        }
+        overviewCalls.fetching();
+        return Optional.of(new Action.FetchOverview(overview.session()));
+    }
+
+    /**
+     * Shows {@code view}, unless it is of another session or older than the one shown. The search
+     * screen learns of stored fields scanned, and a failed scan of them is a notice.
+     */
+    private void showOverview(OverviewView view) {
+        if (overview == null
+                || view.session() != overview.session()
+                || view.version() <= overview.view().version()) {
+            return;
+        }
+        Optional<StoredFieldsScanState> before = overview.view().storedFields().map(OverviewStoredFields::state);
+        overview.show(view);
+        topN = view.topN();
+        Optional<OverviewStoredFields> stored = view.storedFields();
+        Optional<StoredFieldsScanState> after = stored.map(OverviewStoredFields::state);
+        if (after.equals(before)) {
+            return;
+        }
+        if (after.equals(Optional.of(StoredFieldsScanState.DONE)) && search != null) {
+            queueSearchCall(new Search.Op.SetStoredFields(OverviewViews.storedFieldNames(view)));
+        } else if (after.equals(Optional.of(StoredFieldsScanState.FAILED))) {
+            notice = new Notice.StoredFieldsFailed(
+                    stored.flatMap(OverviewStoredFields::error).orElse(""));
+        }
+    }
+
+    /** Forgets the operations, held keys and fetches of the overview before, as its session went. */
+    private void forgetOverviewCalls() {
+        overviewCalls.forget();
+    }
+
+    /** {@code action}, an operation of the overview's session: the overview's keys wait for its answer. */
+    private Optional<Action> overviewCall(Action action) {
+        return Optional.of(overviewCalls.call(action));
+    }
+
+    /**
+     * Takes the keys that waited, until one asks for something: Esc as the app takes it, the
+     * overview's own only while the overview is shown.
+     */
+    private Optional<Action> replayOverviewKeys() {
+        while (!overviewCalls.waiting() && overviewCalls.holding()) {
+            KeyEvent key = Objects.requireNonNull(overviewCalls.nextHeld());
+            Optional<Action> next;
+            if (key.code() == KeyCode.ESCAPE) {
+                next = escapeKey();
+            } else if (screen != Screen.OVERVIEW || overview == null) {
+                continue;
+            } else {
+                next = overviewKey(key);
+            }
+            if (next.isPresent()) {
+                if (!overviewCalls.waiting()) {
+                    // Another screen's action: the overview's keys after it are gone.
+                    overviewCalls.dropHeld();
+                }
+                return next;
+            }
+        }
+        return Optional.empty();
     }
 
     /** Starts the scan of the stored fields, unless it runs (ADR 0113). */
@@ -2072,12 +2344,11 @@ public final class App {
             notice = new Notice.NotSupported("Stored fields", reason());
             return Optional.empty();
         }
-        if (storedFieldsScan != null) {
+        Overview shown = Objects.requireNonNull(overview);
+        if (shown.scanningStoredFields()) {
             return Optional.empty();
         }
-        storedFieldsScan = new RunningStoredFields(nextScanId++, null);
-        Objects.requireNonNull(overview).setStoredFields(new StoredFieldsState.Running(0));
-        return Optional.of(new Action.StartStoredFieldsScan(storedFieldsScan.id()));
+        return overviewCall(new Action.ScanOverviewStoredFields(shown.session()));
     }
 
     /**
@@ -2095,102 +2366,35 @@ public final class App {
             return Optional.empty();
         }
         String name = field.get().name();
-        if (overview.storedFields().orElse(null) instanceof StoredFieldsState.Done done
-                && done.fields().fields().stream()
-                        .noneMatch(stored -> stored.name().equals(name))) {
+        if (OverviewViews.storesNothing(overview.view(), name)) {
             notice = new Notice.NotStored(name);
             return Optional.empty();
         }
-        return startFilter(
-                "stored:" + name,
-                new StartFilterParams(Optional.empty(), Optional.empty(), Optional.of(name), withDeleted),
-                0);
+        return startFilter("stored:" + name, OverviewViews.storingFilter(name, withDeleted), 0);
     }
 
-    /**
-     * The job of stored fields scan {@code scanId} has started. If that scan was cancelled or
-     * forgotten meanwhile, returns the action that cancels the job.
-     */
-    public Optional<Action> storedFieldsStarted(long scanId, long jobId) {
-        if (storedFieldsScan == null || storedFieldsScan.id() != scanId) {
-            return Optional.of(new Action.CancelScan(jobId));
-        }
-        storedFieldsScan = new RunningStoredFields(scanId, jobId);
-        return Optional.empty();
-    }
-
-    /**
-     * Shows the progress of stored fields scan {@code scanId}, or its outcome, which the search screen
-     * then offers as the fields per hit.
-     */
-    public Optional<Action> storedFieldsProgress(long scanId, GetStoredFieldsScanResult result) {
-        if (storedFieldsScan == null || storedFieldsScan.id() != scanId || overview == null) {
-            return Optional.empty();
-        }
-        Optional<StoredFields> fields = result.fields();
-        if (fields.isPresent()) {
-            overview.setStoredFields(new StoredFieldsState.Done(fields.get()));
-            storedFieldsScan = null;
-            if (search != null) {
-                search.storedFieldsKnown(
-                        fields.get().fields().stream().map(StoredField::name).toList());
-            }
-            return Optional.empty();
-        }
-        overview.setStoredFields(new StoredFieldsState.Running(result.docsScanned()));
-        return Optional.empty();
-    }
-
-    /** Shows why stored fields scan {@code scanId} failed. */
-    public Optional<Action> storedFieldsFailed(long scanId, String error) {
-        if (storedFieldsScan == null || storedFieldsScan.id() != scanId) {
-            return Optional.empty();
-        }
-        if (overview != null) {
-            overview.setStoredFields(new StoredFieldsState.Failed(error));
-        }
-        storedFieldsScan = null;
-        notice = new Notice.StoredFieldsFailed(error);
-        return Optional.empty();
-    }
-
-    /** Forgets the stored fields scan. Returns the action that cancels its job, if it has started. */
-    private Optional<Action> cancelStoredFields() {
-        Long jobId = Objects.requireNonNull(storedFieldsScan).jobId();
-        if (overview != null) {
-            overview.setStoredFields(null);
-        }
-        storedFieldsScan = null;
-        return jobId == null ? Optional.empty() : Optional.of(new Action.CancelScan(jobId));
-    }
-
-    /** Queues the scans of {@code fields}, and returns the scan to start if none runs. */
+    /** Scans {@code fields}, one at a time, the others queued; nothing if none needs a scan. */
     private Optional<Action> requestScans(List<String> fields) {
         if (!Objects.requireNonNull(opened).supports(Feature.TOP_TERMS)) {
             notice = new Notice.NotSupported("Top terms", reason());
             return Optional.empty();
         }
-        for (String field : fields) {
-            Objects.requireNonNull(overview).setScan(field, new FieldScan.Queued());
-            queue.addLast(field);
-        }
-        return scan != null ? Optional.empty() : startNextScan();
-    }
-
-    private Optional<Action> startNextScan() {
-        String field = queue.pollFirst();
-        if (field == null) {
+        if (fields.isEmpty()) {
             return Optional.empty();
         }
-        if (overview != null) {
-            overview.setScan(field, new FieldScan.Running(0));
-        }
-        scan = new RunningScan(nextScanId++, field, topN, null);
-        return Optional.of(new Action.StartScan(scan.id(), field, topN));
+        return overviewCall(
+                new Action.ScanOverviewFields(Objects.requireNonNull(overview).session(), fields));
     }
 
-    /** What the overview does with a key that isn't one of the app's. */
+    /**
+     * What the overview does with a key that isn't one of the app's. While an operation of its
+     * session waits for its answer, the key waits too.
+     */
     private Optional<Action> overviewKey(KeyEvent key) {
+        if (overviewCalls.waiting()) {
+            overviewCalls.hold(key);
+            return Optional.empty();
+        }
         if (key.code() == KeyCode.ENTER) {
             return overviewEnter();
         }
@@ -2206,13 +2410,23 @@ public final class App {
         if (key.isChar('b') || key.isChar('B')) {
             return filterByStoredField(key.isChar('B'));
         }
+        Overview shown = Objects.requireNonNull(overview);
         if (key.isChar('+') || key.isChar('=') || key.isChar('-')) {
-            topN = Overview.stepTopTerms(topN, !key.isChar('-'));
-            Objects.requireNonNull(overview).setTopN(topN);
-            return Optional.empty();
+            int stepped = OverviewViews.stepTopN(shown.view().topN(), !key.isChar('-'));
+            return stepped == shown.view().topN()
+                    ? Optional.empty()
+                    : overviewCall(new Action.SetOverviewTopN(shown.session(), stepped));
         }
-        Objects.requireNonNull(overview).handleKey(key);
-        return Optional.empty();
+        long session = shown.session();
+        return switch (shown.handleKey(key).orElse(null)) {
+            case null -> Optional.empty();
+            case Overview.Input.Consumed _ -> Optional.empty();
+            case Overview.Input.SelectField select ->
+                overviewCall(new Action.SelectOverviewField(session, select.row()));
+            case Overview.Input.SelectTerm select -> overviewCall(new Action.SelectOverviewTerm(session, select.row()));
+            case Overview.Input.Sort sort ->
+                overviewCall(new Action.SortOverview(session, sort.sort(), sort.descending()));
+        };
     }
 
     /** The jumps of the {@code g} menu on the overview (ADR 0120): the selected top term's docs and a search for it. */
@@ -2232,7 +2446,7 @@ public final class App {
 
     /** {@code g t} and {@code g s} on the overview: the selected top term's docs, or a search for it. */
     private Optional<Action> overviewJump(Jump to) {
-        Optional<Overview.FieldTerm> top = Objects.requireNonNull(overview).selectedTopTerm();
+        Optional<FieldTerm> top = Objects.requireNonNull(overview).selectedTopTerm();
         if (top.isEmpty()) {
             return Optional.empty();
         }
@@ -2245,29 +2459,23 @@ public final class App {
         if (!searchesTerms()) {
             return notSupported("Search term");
         }
-        if (search == null) {
-            return Optional.empty();
-        }
-        jump(Screen.SEARCH);
-        return search.termQuery(top.get().field(), top.get().term()).flatMap(this::searchAction);
+        return searchFrom(new Search.Op.Term(top.get().field(), top.get().term()));
     }
 
     /** Enter on the overview: the docs of the selected top term, or else a scan of the selected field. */
     private Optional<Action> overviewEnter() {
-        Optional<Overview.FieldTerm> top = Objects.requireNonNull(overview).selectedTopTerm();
+        Optional<FieldTerm> top = Objects.requireNonNull(overview).selectedTopTerm();
         if (top.isEmpty()) {
-            return overview.selectedField()
-                    .filter(overview::needsScan)
-                    .flatMap(field -> requestScans(List.of(field.name())));
+            return overview.selectedNeedsScan()
+                    ? requestScans(
+                            List.of(overview.selectedField().orElseThrow().name()))
+                    : Optional.empty();
         }
         if (!Objects.requireNonNull(opened).supports(Feature.TERMS)) {
             notice = new Notice.NotSupported("Term's docs", reason());
             return Optional.empty();
         }
-        jump(Screen.TERMS);
-        return Objects.requireNonNull(terms)
-                .browse(top.get().field(), top.get().term())
-                .flatMap(this::termsAction);
+        return showTerms(top.get().field(), TermsRowKind.TERMS, top.get().term());
     }
 
     public Optional<Action> handleKey(KeyEvent key) {
@@ -2300,7 +2508,7 @@ public final class App {
         if (prompt != null) {
             return promptKey(key);
         }
-        if (exportPrompt != null) {
+        if (exportPrompt != null && exportPrompt.prompting()) {
             return exportPromptKey(key);
         }
         if (screenPrompting()) {
@@ -2318,16 +2526,134 @@ public final class App {
         return charKey(key);
     }
 
+    /**
+     * What the log window does with a key (ADR 0151). While an operation of its session waits for its
+     * answer, the key waits too, Esc included.
+     */
     private Optional<Action> logWindowKey(KeyEvent key) {
-        return switch (Objects.requireNonNull(logWindow).handleKey(key)) {
-            case LogWindow.Copy copy -> Optional.of(new Action.Copy(copy.text()));
-            case LogWindow.Close _ -> {
-                logFilter = logWindow.filter();
-                logWindow = null;
-                yield Optional.empty();
+        if (logCalls.waiting()) {
+            logCalls.hold(key);
+            return Optional.empty();
+        }
+        return logInput(Objects.requireNonNull(logWindow).handleKey(key));
+    }
+
+    /** Turns what a key in the log window asks for into an operation of its session, or closes it. */
+    private Optional<Action> logInput(LogWindow.Input input) {
+        long session = Objects.requireNonNull(logWindow).session();
+        return switch (input) {
+            case LogWindow.Input.Consumed _ -> Optional.empty();
+            case LogWindow.Input.Close _ -> {
+                forgetLog();
+                yield session == 0 ? Optional.empty() : Optional.of(new Action.CloseSession(session));
             }
-            case LogWindow.Nothing _ -> Optional.empty();
+            case LogWindow.Op op -> Optional.of(logCalls.call(new Action.LogOp(session, op)));
         };
+    }
+
+    /** {@code L}: opens the log window over whatever is shown (ADR 0087), whose session starts (ADR 0151). */
+    private Optional<Action> openLog() {
+        if (logWindow != null) {
+            return Optional.empty();
+        }
+        logWindow = new LogWindow();
+        return Optional.of(logCalls.call(new Action.StartLogWindow()));
+    }
+
+    /** The log window went, or its session ended. */
+    private void forgetLog() {
+        logWindow = null;
+        logCalls.forget();
+    }
+
+    /** The log window's session started: its first view; if the window went meanwhile, the close of the session. */
+    public Optional<Action> logStarted(LogView view) {
+        logCalls.answered();
+        if (logWindow == null) {
+            return Optional.of(new Action.CloseSession(view.session()));
+        }
+        claim(view.session(), logCalls);
+        return logShown(view).or(this::fetchLog);
+    }
+
+    /**
+     * An operation of the log window's session answered its view: shows it, puts a copy in it on the
+     * clipboard, and takes the keys that waited for it, up to the next operation, which it returns.
+     */
+    public Optional<Action> logAnswered(LogView view) {
+        logCalls.answered();
+        return logShown(view).or(this::fetchLog);
+    }
+
+    /**
+     * An operation of the log window's session, or its start, failed: the keys that waited for it are
+     * dropped, a window without a session closes, and the error, if any, is a notice; none for a
+     * session that ended meanwhile.
+     */
+    public Optional<Action> logFailed(@Nullable String error) {
+        logCalls.failed();
+        if (logWindow != null && logWindow.view() == null) {
+            logWindow = null;
+        }
+        if (error != null) {
+            notice = new Notice.Failed(error);
+        }
+        return Optional.empty();
+    }
+
+    /** The fetch of the log window's view answered: shows it, and fetches again if a newer one was announced meanwhile. */
+    public Optional<Action> logFetched(LogView view) {
+        logCalls.fetched();
+        return logShown(view).or(this::fetchLog);
+    }
+
+    /** The fetch of the log window's view failed, such as for a session that was closed meanwhile. */
+    public void logFetchFailed() {
+        logCalls.fetched();
+    }
+
+    /** Shows {@code view} in the log window, puts a copy in it on the clipboard, then takes the keys that waited. */
+    private Optional<Action> logShown(LogView view) {
+        LogWindow window = logWindow;
+        if (window == null || (window.view() != null && window.session() != view.session())) {
+            return Optional.empty();
+        }
+        window.show(view);
+        view.copy().filter(copy -> copy.records() > 0).ifPresent(copy -> queued.add(new Action.Copy(copy.text())));
+        if (logCalls.waiting()) {
+            return Optional.empty();
+        }
+        return replayLogKeys();
+    }
+
+    /** The fetch of the log window's newest view, unless it is shown or fetched. */
+    private Optional<Action> fetchLog() {
+        LogView shown = logWindow == null ? null : logWindow.view();
+        if (shown == null || !logCalls.fetchDue(shown.version())) {
+            return Optional.empty();
+        }
+        logCalls.fetching();
+        return Optional.of(new Action.FetchLog(shown.session()));
+    }
+
+    /** Takes the keys that waited, until one asks for something, while the log window is open. */
+    private Optional<Action> replayLogKeys() {
+        while (!logCalls.waiting() && logCalls.holding()) {
+            KeyEvent key = Objects.requireNonNull(logCalls.nextHeld());
+            if (logWindow == null) {
+                logCalls.dropHeld();
+                return Optional.empty();
+            }
+            Optional<Action> next = logInput(logWindow.handleKey(key));
+            if (next.isPresent()) {
+                if (!logCalls.waiting()) {
+                    // The window closed: the keys after it are gone.
+                    logCalls.dropHeld();
+                }
+                return next;
+            }
+        }
+        return Optional.empty();
     }
 
     /** The key after {@code g}: a jump of the shown screen, {@code g} for the top, or any other to close it. */
@@ -2371,10 +2697,17 @@ public final class App {
         return switch (screen) {
             case OVERVIEW -> overview != null ? overviewJump(to) : Optional.empty();
             case DOCUMENTS ->
-                documents != null ? documentsAction(documents.jump(to).orElse(null)) : Optional.empty();
-            case TERMS -> terms != null ? terms.jump(to).flatMap(this::termsAction) : Optional.empty();
-            case COMMITS -> commits != null ? commits.jump(to).flatMap(this::commitsAction) : Optional.empty();
-            case SEARCH -> search != null ? search.jump(to).flatMap(this::searchAction) : Optional.empty();
+                documents != null && !documentsWaiting()
+                        ? documentsInput(documents.jump(to).orElse(null))
+                        : Optional.empty();
+            case TERMS ->
+                terms != null && !termsWaiting() ? termsInput(terms.jump(to).orElse(null)) : Optional.empty();
+            case COMMITS ->
+                commits != null && !commitsCalls.waiting()
+                        ? commitsInput(commits.jump(to).orElse(null))
+                        : Optional.empty();
+            case SEARCH ->
+                search != null && !searchWaiting() ? searchInput(search.jump(to).orElse(null)) : Optional.empty();
             case ANALYSIS, CHECK -> Optional.empty();
         };
     }
@@ -2450,8 +2783,7 @@ public final class App {
     private Optional<Action> aboutWindowKey(KeyEvent key) {
         if (key.code() == KeyCode.CHAR && key.codePoint() == 'L' && !key.hasCtrl()) {
             // The log opens over the about window, which stays under it.
-            logWindow = new LogWindow(log, logFilter);
-            return Optional.empty();
+            return openLog();
         }
         return switch (Objects.requireNonNull(aboutWindow).handleKey(key)) {
             case AboutWindow.Copy copy -> Optional.of(new Action.Copy(copy.text()));
@@ -2482,86 +2814,169 @@ public final class App {
     }
 
     private Optional<Action> runtimeWindowKey(KeyEvent key) {
-        return switch (Objects.requireNonNull(runtimeWindow).handleKey(key)) {
-            case RuntimeWindow.Install install -> Optional.of(new Action.InstallRuntimes(install.job()));
-            case RuntimeWindow.UseMirror use -> Optional.of(new Action.UseMirror(use.mirror()));
-            case RuntimeWindow.Close _ -> {
+        if (runtimesCalls.waiting()) {
+            runtimesCalls.hold(key);
+            return Optional.empty();
+        }
+        return runtimesInput(Objects.requireNonNull(runtimeWindow).handleKey(key));
+    }
+
+    /** Turns what a key in the window of {@code D} asks for into an operation of its session, or closes it. */
+    private Optional<Action> runtimesInput(RuntimeWindow.Input input) {
+        long session = Objects.requireNonNull(runtimeWindow).session();
+        return switch (input) {
+            case RuntimeWindow.Input.Consumed _ -> Optional.empty();
+            case RuntimeWindow.Input.Close _ -> {
                 runtimeWindow = null;
-                yield Optional.empty();
+                runtimesCalls.forget();
+                yield session == 0 ? Optional.empty() : Optional.of(new Action.CloseSession(session));
             }
-            case RuntimeWindow.Nothing _ -> Optional.empty();
+            case RuntimeWindow.Op op -> Optional.of(runtimesCalls.call(new Action.RuntimesOp(session, op)));
         };
     }
 
+    /**
+     * What the window of {@code W} does with a key (ADR 0147). While an operation of its session waits
+     * for its answer, the key waits too, Esc included.
+     */
     private Optional<Action> convertWindowKey(KeyEvent key) {
-        return switch (Objects.requireNonNull(convertWindow).handleKey(key)) {
-            case ConvertWindow.Plan plan -> Optional.of(new Action.PlanConvert(plan.runtime()));
-            case ConvertWindow.Start start -> Optional.of(new Action.StartConvert(start.params()));
-            case ConvertWindow.Cancel cancel -> Optional.of(new Action.CancelConvert(cancel.jobId()));
-            case ConvertWindow.Close _ -> {
+        if (convertCalls.waiting()) {
+            convertCalls.hold(key);
+            return Optional.empty();
+        }
+        return convertInput(Objects.requireNonNull(convertWindow).handleKey(key));
+    }
+
+    /** Turns what a key in the window of {@code W} asks for into an operation of its session, or closes it. */
+    private Optional<Action> convertInput(ConvertWindow.Input input) {
+        ConvertWindow window = Objects.requireNonNull(convertWindow);
+        long session = window.session();
+        return switch (input) {
+            case ConvertWindow.Input.Consumed _ -> Optional.empty();
+            case ConvertWindow.Input.Close _ -> {
                 convertWindow = null;
-                yield Optional.empty();
+                convertCalls.forget();
+                yield Optional.of(new Action.CloseSession(session));
             }
-            case ConvertWindow.Open open -> {
-                // As o would: the open prompt shows the copy being opened, and its error if it fails.
+            case ConvertWindow.Input.Open open -> {
+                // As o would: the open prompt shows the copy being opened, and its error if it fails. The
+                // open ends the window's session.
                 convertWindow = null;
-                opening(open.path(), OpenMode.READER);
-                yield Optional.of(new Action.Open(open.path(), directory, OpenMode.READER));
+                convertCalls.forget();
+                yield Optional.of(openPath(open.path(), OpenMode.READER));
             }
-            case ConvertWindow.Nothing _ -> Optional.empty();
+            case ConvertWindow.Op op -> Optional.of(convertCalls.call(new Action.ConvertOp(session, op)));
         };
     }
 
     /** Whether the window of {@code W} waits for the backend. */
     public boolean converting() {
-        return convertWindow != null && convertWindow.busy();
+        return convertWindow != null && (convertCalls.waiting() || convertCalls.fetchingNow() || convertWindow.busy());
     }
 
-    /** Opens the window of {@code W}, which first asks for the runtimes that can write a copy (ADR 0134). */
+    /** Opens the window of {@code W}, whose session first asks for the runtimes that can write a copy (ADR 0134, ADR 0147). */
     private Optional<Action> openConvert() {
         if (opened == null) {
             return Optional.empty();
         }
-        convertWindow = new ConvertWindow(opened.path(), home, cwd);
-        return Optional.of(new Action.PlanConvert(null));
+        convertWindow = new ConvertWindow(home);
+        return Optional.of(convertCalls.call(new Action.StartConvertWindow()));
     }
 
-    /** The runtimes that can write a copy, and a plan. Returns the plan to ask for next. */
-    public Optional<Action> convertPlanned(PlanConvertResult result) {
-        return convertWindow == null
-                ? Optional.empty()
-                : convertWindow.planned(result).map(Action.PlanConvert::new);
-    }
-
-    /** Planning, starting or running the copy failed. */
-    public void convertFailed(String message) {
-        if (convertWindow != null) {
-            convertWindow.failed(message);
-        }
-    }
-
-    /** The copy's job runs; if its window was closed meanwhile, returns the action that cancels it. */
-    public Optional<Action> convertStarted(long jobId) {
+    /** The convert window's session started: its first view; if the window went meanwhile, the close of the session. */
+    public Optional<Action> convertStarted(ConvertView view) {
+        convertCalls.answered();
         if (convertWindow == null) {
-            return Optional.of(new Action.CancelConvert(jobId));
+            return Optional.of(new Action.CloseSession(view.session()));
         }
-        convertWindow.started(jobId);
+        claim(view.session(), convertCalls);
+        return convertShown(view).or(this::fetchConvert);
+    }
+
+    /**
+     * An operation of the convert window's session answered its view: shows it, and takes the keys
+     * that waited for it, up to the next operation, which it returns.
+     */
+    public Optional<Action> convertAnswered(ConvertView view) {
+        convertCalls.answered();
+        return convertShown(view).or(this::fetchConvert);
+    }
+
+    /**
+     * An operation of the convert window's session, or its start, failed: the keys that waited for it
+     * are dropped, a window without a session closes, and the error, if any, is a notice; none for a
+     * session that ended meanwhile.
+     */
+    public Optional<Action> convertFailed(@Nullable String error) {
+        convertCalls.failed();
+        if (convertWindow != null && convertWindow.view() == null) {
+            convertWindow = null;
+        }
+        if (error != null) {
+            notice = new Notice.Failed(error);
+        }
         return Optional.empty();
     }
 
-    /** Where the copy is, or its outcome. */
-    public void convertProgress(GetConvertResult result) {
-        if (convertWindow != null) {
-            convertWindow.progress(result);
+    /** The fetch of the convert window's view answered: shows it, and fetches again if a newer one was announced meanwhile. */
+    public Optional<Action> convertFetched(ConvertView view) {
+        convertCalls.fetched();
+        return convertShown(view).or(this::fetchConvert);
+    }
+
+    /** The fetch of the convert window's view failed, such as for a session that ended meanwhile. */
+    public void convertFetchFailed() {
+        convertCalls.fetched();
+    }
+
+    /** Shows {@code view} in the window of {@code W}, then the keys that waited. */
+    private Optional<Action> convertShown(ConvertView view) {
+        ConvertWindow window = convertWindow;
+        if (window == null || (window.view() != null && window.session() != view.session())) {
+            return Optional.empty();
         }
+        window.show(view);
+        if (convertCalls.waiting()) {
+            return Optional.empty();
+        }
+        return replayConvertKeys();
+    }
+
+    /** The fetch of the convert window's newest view, unless it is shown or fetched. */
+    private Optional<Action> fetchConvert() {
+        ConvertView shown = convertWindow == null ? null : convertWindow.view();
+        if (shown == null || !convertCalls.fetchDue(shown.version())) {
+            return Optional.empty();
+        }
+        convertCalls.fetching();
+        return Optional.of(new Action.FetchConvert(shown.session()));
+    }
+
+    /** Takes the keys that waited, until one asks for something, while the window of {@code W} is open. */
+    private Optional<Action> replayConvertKeys() {
+        while (!convertCalls.waiting() && convertCalls.holding()) {
+            KeyEvent key = Objects.requireNonNull(convertCalls.nextHeld());
+            if (convertWindow == null) {
+                convertCalls.dropHeld();
+                return Optional.empty();
+            }
+            Optional<Action> next = convertInput(convertWindow.handleKey(key));
+            if (next.isPresent()) {
+                if (!convertCalls.waiting()) {
+                    // The window closed, or the copy opens: the keys after it are gone.
+                    convertCalls.dropHeld();
+                }
+                return next;
+            }
+        }
+        return Optional.empty();
     }
 
     private Optional<Action> jarsKey(KeyEvent key) {
         return switch (Objects.requireNonNull(jars).handleKey(key)) {
             case JarsPopup.Submit submit -> {
                 jars.setBusy();
-                yield Optional.of(
-                        new Action.AddJars(new AddJarsParams(List.of(PathCompletion.expandHome(submit.path(), home)))));
+                yield Optional.of(new Action.AddJars(List.of(PathCompletion.expandHome(submit.path(), home))));
             }
             case JarsPopup.Close _ -> {
                 jars = null;
@@ -2571,32 +2986,172 @@ public final class App {
         };
     }
 
+    /** What the open prompt does with a key: while an operation of its session waits, the key waits too. */
     private Optional<Action> promptKey(KeyEvent key) {
-        return switch (Objects.requireNonNull(prompt).handleKey(key)) {
-            case PathPrompt.Submit submit -> {
-                prompt.setBusy();
-                directory = prompt.directory();
+        if (openCalls.waiting()) {
+            openCalls.hold(key);
+            return Optional.empty();
+        }
+        return openInput(Objects.requireNonNull(prompt).handleKey(key));
+    }
+
+    /** What the app does with what the open prompt asks for. */
+    private Optional<Action> openInput(PathPrompt.Input input) {
+        PathPrompt window = Objects.requireNonNull(prompt);
+        long session = window.session();
+        return switch (input) {
+            case PathPrompt.Input.Consumed _ -> Optional.empty();
+            case PathPrompt.Input.Close _ -> {
+                forgetOpen();
+                yield session > 0 ? Optional.of(new Action.CloseSession(session)) : Optional.empty();
+            }
+            case PathPrompt.Op.Open open -> {
                 busy = true;
-                yield Optional.of(
-                        new Action.Open(PathCompletion.expandHome(submit.path(), home), directory, prompt.mode()));
+                yield Optional.of(openCalls.call(new Action.OpenOp(session, open)));
             }
-            case PathPrompt.Cancel _ -> {
-                failedPath = prompt.error().isPresent() ? prompt.input() : null;
-                prompt = null;
-                yield Optional.empty();
-            }
-            case PathPrompt.Nothing _ -> Optional.empty();
+            case PathPrompt.Op op -> Optional.of(openCalls.call(new Action.OpenOp(session, op)));
         };
     }
 
-    private Optional<Action> exportPromptKey(KeyEvent key) {
-        return switch (Objects.requireNonNull(exportPrompt).handleKey(key)) {
-            case ExportPrompt.Submit submit -> startExport(submit.request());
-            case ExportPrompt.Cancel _ -> {
-                exportPrompt = null;
-                yield Optional.empty();
+    /** Forgets the open window, whose session went or goes. */
+    private void forgetOpen() {
+        prompt = null;
+        openCalls.forget();
+        openOnStart = null;
+        startingScreens = false;
+    }
+
+    /**
+     * The open window's session started: its first view, then the open of the path asked for at
+     * once, if any; if the window went meanwhile, the close of the session.
+     */
+    public Optional<Action> openStarted(OpenView view) {
+        openCalls.answered();
+        if (prompt == null) {
+            return Optional.of(new Action.CloseSession(view.session()));
+        }
+        claim(view.session(), openCalls);
+        String path = openOnStart;
+        openOnStart = null;
+        if (path != null) {
+            Objects.requireNonNull(prompt).show(view);
+            return Optional.of(openCalls.call(new Action.OpenOp(view.session(), new PathPrompt.Op.Open(path))));
+        }
+        return openShown(view).or(this::fetchOpen);
+    }
+
+    /** An operation of the open window's session answered its view: shows it, and takes the keys that waited. */
+    public Optional<Action> openAnswered(OpenView view) {
+        openCalls.answered();
+        return openShown(view).or(this::fetchOpen);
+    }
+
+    /**
+     * An operation of the open window's session, or its start, failed: the keys that waited for it
+     * are dropped, and the error, if any, is the tab line's.
+     */
+    public Optional<Action> openCallFailed(@Nullable String error) {
+        openCalls.failed();
+        busy = false;
+        if (prompt != null && prompt.view() == null) {
+            forgetOpen();
+        }
+        if (error != null) {
+            notice = new Notice.Failed(error);
+        }
+        return Optional.empty();
+    }
+
+    /** The fetch of the open window's view answered: shows it, and fetches again if a newer one was announced meanwhile. */
+    public Optional<Action> openFetched(OpenView view) {
+        openCalls.fetched();
+        return openShown(view).or(this::fetchOpen);
+    }
+
+    /** The fetch of the open window's view failed, such as for a session that ended meanwhile. */
+    public void openFetchFailed() {
+        openCalls.fetched();
+    }
+
+    /**
+     * Shows {@code view} in the open window, then the keys that waited. Once it opened, the screens
+     * that show the index start; an open that closed the index again leaves none open.
+     */
+    private Optional<Action> openShown(OpenView view) {
+        PathPrompt window = prompt;
+        if (window == null || (window.session() != 0 && window.session() != view.session())) {
+            return Optional.empty();
+        }
+        window.show(view);
+        if (view.indexClosed() && opened != null) {
+            closed();
+        }
+        switch (view.state()) {
+            case OPENED -> {
+                if (startingScreens || view.opened().isEmpty()) {
+                    return Optional.empty();
+                }
+                startingScreens = true;
+                directory = view.directory();
+                busy = true;
+                return Optional.of(
+                        new Action.StartScreens(view.session(), view.opened().get()));
             }
-            case ExportPrompt.Nothing _ -> Optional.empty();
+            case OPENING -> busy = true;
+            case FORM -> busy = false;
+        }
+        if (openCalls.waiting()) {
+            return Optional.empty();
+        }
+        return replayOpenKeys();
+    }
+
+    /** The fetch of the open window's newest view, unless it is shown or fetched. */
+    private Optional<Action> fetchOpen() {
+        OpenView shown = prompt == null ? null : prompt.view();
+        if (shown == null || !openCalls.fetchDue(shown.version())) {
+            return Optional.empty();
+        }
+        openCalls.fetching();
+        return Optional.of(new Action.FetchOpen(shown.session()));
+    }
+
+    /** Takes the keys that waited, until one asks for something, while the open prompt shows. */
+    private Optional<Action> replayOpenKeys() {
+        while (!openCalls.waiting() && openCalls.holding()) {
+            KeyEvent key = Objects.requireNonNull(openCalls.nextHeld());
+            if (prompt == null || busy) {
+                openCalls.dropHeld();
+                return Optional.empty();
+            }
+            Optional<Action> next = openInput(prompt.handleKey(key));
+            if (next.isPresent()) {
+                return next;
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** What the export prompt does with a key: while an operation of its session waits, the key waits too. */
+    private Optional<Action> exportPromptKey(KeyEvent key) {
+        if (exportCalls.waiting()) {
+            exportCalls.hold(key);
+            return Optional.empty();
+        }
+        return exportInput(Objects.requireNonNull(exportPrompt).handleKey(key));
+    }
+
+    /** What the app does with what the export prompt asks for. */
+    private Optional<Action> exportInput(ExportPrompt.Input input) {
+        ExportPrompt window = Objects.requireNonNull(exportPrompt);
+        long session = window.session();
+        return switch (input) {
+            case ExportPrompt.Input.Consumed _ -> Optional.empty();
+            case ExportPrompt.Input.Close _ -> {
+                forgetExport();
+                yield session > 0 ? Optional.of(new Action.CloseSession(session)) : Optional.empty();
+            }
+            case ExportPrompt.Op op -> Optional.of(exportCalls.call(new Action.ExportOp(session, op)));
         };
     }
 
@@ -2613,63 +3168,54 @@ public final class App {
 
     private Optional<Action> screenPromptKey(KeyEvent key) {
         return switch (screen) {
-            case TERMS -> Objects.requireNonNull(terms).handleKey(key).flatMap(this::termsAction);
-            case DOCUMENTS ->
-                documentsAction(Objects.requireNonNull(documents).handleKey(key).orElse(null));
-            case ANALYSIS -> analysisAction(analysis.handleKey(key).orElse(null));
-            case SEARCH -> Objects.requireNonNull(search).handleKey(key).flatMap(this::searchAction);
+            case TERMS -> termsKey(key);
+            case DOCUMENTS -> documentsKey(key);
+            case ANALYSIS -> analysisKey(key);
+            case SEARCH -> searchKey(key);
             default -> Optional.empty();
         };
     }
 
     /**
      * Esc stops the scans first, then the export, then the shown screen's jobs, and quits only when
-     * there are none.
+     * there are none. While an operation of the overview's session waits for its answer, such as a
+     * scan asked for, Esc waits too, so that it stops what the answer starts; so it does on the check
+     * screen, for a check asked for (ADR 0146).
      */
     private Optional<Action> escapeKey() {
-        if (scan != null) {
-            return cancelScans();
+        if (overviewCalls.waiting()) {
+            overviewCalls.hold(KeyEvent.ofKey(KeyCode.ESCAPE));
+            return Optional.empty();
         }
-        if (storedFieldsScan != null) {
-            return cancelStoredFields();
+        if (screen == Screen.CHECK && checkCalls.waiting()) {
+            checkCalls.hold(KeyEvent.ofKey(KeyCode.ESCAPE));
+            return Optional.empty();
         }
-        if (export != null) {
+        if (overview != null && overview.busy()) {
+            return overviewCall(new Action.CancelOverview(overview.session()));
+        }
+        if (exportPrompt != null) {
             return cancelExport();
         }
         if (screen == Screen.SEARCH && searching()) {
             // A job that hasn't started yet is cancelled once it starts.
-            List<Long> jobs = Objects.requireNonNull(search).cancel();
-            return jobs.isEmpty() ? Optional.empty() : Optional.of(new Action.CancelSearch(jobs));
+            return searchCall(new Search.Op.Cancel());
         }
-        if (screen == Screen.DOCUMENTS && documents != null && documents.rebuilding()) {
-            return documents.stopRebuild().stream().boxed().findFirst().map(Action.CancelReconstruct::new);
-        }
-        if (screen == Screen.DOCUMENTS && documents != null && documents.filterBuilding()) {
-            return documentsAction(documents.clearFilter().orElse(null));
+        if (screen == Screen.DOCUMENTS && documents != null && (documents.rebuilding() || documents.filterBuilding())) {
+            return documentsCall(new Action.CancelDocuments(documents.session()));
         }
         if (screen == Screen.CHECK && checking()) {
-            // A job that hasn't started yet is cancelled once it starts.
-            return Objects.requireNonNull(check).cancel().stream()
-                    .boxed()
-                    .findFirst()
-                    .map(Action.CancelCheck::new);
+            // The session cancels a job that hasn't started yet once it starts.
+            return checkCall(new Check.Op.Cancel());
         }
         return Optional.of(new Action.Quit());
     }
 
+    /** Esc while an export runs: its session closes, which stops it (ADR 0149). */
     private Optional<Action> cancelExport() {
-        Long job = null;
-        RunningExport running = export;
-        switch (running) {
-            case DocumentExporting exporting
-            when exporting.job() != null -> exporting.job().cancel();
-            case TermsExport termsExport -> job = termsExport.jobId();
-            case null, default -> {
-                // Nothing runs yet: a job that starts for it is cancelled then.
-            }
-        }
-        export = null;
-        return job != null ? Optional.of(new Action.CancelExport(job)) : Optional.empty();
+        long session = Objects.requireNonNull(exportPrompt).session();
+        forgetExport();
+        return session > 0 ? Optional.of(new Action.CloseSession(session)) : Optional.empty();
     }
 
     private Optional<Action> charKey(KeyEvent key) {
@@ -2698,8 +3244,12 @@ public final class App {
                     return initialRequest();
                 }
             }
-            case 'o' -> openPrompt();
-            case 'L' -> logWindow = new LogWindow(log, logFilter);
+            case 'o' -> {
+                return openPrompt();
+            }
+            case 'L' -> {
+                return openLog();
+            }
             case '?' -> openKeys();
             case 'g' -> openGoMenu();
             case 'X' -> {
@@ -2746,18 +3296,12 @@ public final class App {
     }
 
     /**
-     * Starts from the path that failed to open, then from the open index, so a sibling is a Ctrl+W
-     * away.
+     * Opens the open window (ADR 0150), whose session starts from the path that failed to open, then
+     * from the open index, so a sibling is a Ctrl+W away.
      */
-    private void openPrompt() {
-        String path = "";
-        if (failedPath != null) {
-            path = failedPath;
-        } else if (opened != null) {
-            path = opened.path();
-        }
-        failedPath = null;
-        prompt = pathPrompt(path);
+    private Optional<Action> openPrompt() {
+        prompt = new PathPrompt(home);
+        return Optional.of(openCalls.call(new Action.StartOpenWindow(null, null)));
     }
 
     private Optional<Action> reopenKey() {
@@ -2777,22 +3321,22 @@ public final class App {
             return overviewKey(key);
         }
         if (screen == Screen.COMMITS && commits != null) {
-            return commits.handleKey(key).flatMap(this::commitsAction);
+            return commitsKey(key);
         }
         if (screen == Screen.TERMS && terms != null) {
-            return terms.handleKey(key).flatMap(this::termsAction);
+            return termsKey(key);
         }
         if (screen == Screen.DOCUMENTS && documents != null) {
-            return documentsAction(documents.handleKey(key).orElse(null));
+            return documentsKey(key);
         }
         if (screen == Screen.ANALYSIS) {
-            return analysisAction(analysis.handleKey(key).orElse(null));
+            return analysisKey(key);
         }
         if (screen == Screen.SEARCH && search != null) {
-            return search.handleKey(key).flatMap(this::searchAction);
+            return searchKey(key);
         }
         if (screen == Screen.CHECK && check != null) {
-            return check.handleKey(key).flatMap(this::checkAction);
+            return checkKey(key);
         }
         return Optional.empty();
     }
@@ -2849,11 +3393,6 @@ public final class App {
         return old == null ? "this index" : old.substring(0, old.indexOf(','));
     }
 
-    /** Why the open index can't find auto stop words; empty if it can (ADR 0039). */
-    private @Nullable String autoStopWordsReason() {
-        return Objects.requireNonNull(opened).supports(Feature.AUTO_STOP_WORDS) ? null : reason();
-    }
-
     /** The tab line says that the index lacks {@code what} until the next key; nothing goes to the backend. */
     private Optional<Action> notSupported(String what) {
         notice = new Notice.NotSupported(what, reason());
@@ -2886,6 +3425,10 @@ public final class App {
     private void leaving(Screen to) {
         if (screen == Screen.TERMS && to != Screen.TERMS && terms != null) {
             terms.leave();
+            termsCalls.dropHeld();
+        }
+        if (screen == Screen.DOCUMENTS && to != Screen.DOCUMENTS) {
+            documentsCalls.dropHeld();
         }
     }
 
@@ -2904,21 +3447,41 @@ public final class App {
     /** Keeps where the shown screen is, for Backspace to go back to. */
     private void pushBack() {
         Documents leaving = screen == Screen.DOCUMENTS ? documents : null;
-        Optional<Documents.Walk> walk = leaving == null ? Optional.empty() : leaving.walk();
+        Optional<DocumentsWalk> walk = leaving == null ? Optional.empty() : leaving.walk();
         boolean leavesTerms = screen == Screen.TERMS
-                || walk.filter(Documents.Walk.TERM_DOCS::equals).isPresent();
+                || walk.filter(DocumentsWalk.TERM_DOCS::equals).isPresent();
         // A search hit's [/] step the search screen, as a term's document's step the terms screen.
         boolean leavesSearch = screen == Screen.SEARCH
-                || walk.filter(Documents.Walk.SEARCH_HITS::equals).isPresent();
-        back.push(new Back(
-                screen,
-                leavesTerms && terms != null ? terms.mark() : null,
-                leaving != null ? leaving.mark() : null,
-                leavesSearch && search != null ? search.mark() : null,
-                screen == Screen.COMMITS && commits != null ? commits.mark() : null));
+                || walk.filter(DocumentsWalk.SEARCH_HITS::equals).isPresent();
+        Long documentsMark = null;
+        if (leaving != null && leaving.view() != null) {
+            documentsMark = nextDocumentsMark++;
+            queueDocumentsCall(new Action.MarkDocuments(leaving.session(), documentsMark));
+        }
+        Long termsMark = null;
+        if (leavesTerms && terms != null && terms.view() != null) {
+            termsMark = nextTermsMark++;
+            queueTermsCall(new Action.MarkTerms(terms.session(), termsMark));
+        }
+        Long searchMark = null;
+        if (leavesSearch && search != null && search.view() != null) {
+            searchMark = nextSearchMark++;
+            queueSearchCall(new Search.Op.Mark(searchMark));
+        }
+        back.push(new Back(screen, termsMark, documentsMark, searchMark, commitsMark()));
         if (back.size() > BACK_DEPTH) {
             back.removeLast();
         }
+    }
+
+    /** The commits screen's place, under a new mark of its session, if a jump leaves it (ADR 0054). */
+    private Commits.@Nullable Mark commitsMark() {
+        if (screen != Screen.COMMITS || commits == null || commits.view() == null) {
+            return null;
+        }
+        Commits.Mark mark = commits.mark(nextCommitsMark++);
+        queueCommitsCall(new Commits.Op.Mark(mark.id()));
+        return mark;
     }
 
     /**
@@ -2937,32 +3500,31 @@ public final class App {
 
     /** Shows the screen of {@code to} again as it was, with what it fetches. */
     private Optional<Action> restore(Back to) {
-        if (terms != null && to.terms() != null) {
-            terms.restore(to.terms());
+        Long termsMark = to.terms();
+        if (terms != null && termsMark != null) {
+            terms.closePrompt();
+            termsCalls.dropHeld();
+            queueTermsCall(new Action.RestoreTerms(terms.session(), termsMark));
         }
-        if (commits != null && to.commits() != null) {
-            commits.restore(to.commits());
+        Commits.Mark commitsMark = to.commits();
+        if (commits != null && commits.view() != null && commitsMark != null) {
+            commitsCalls.dropHeld();
+            queueCommitsCall(commits.restore(commitsMark));
         }
-        Optional<Search.Request.Cancel> searchCancel =
-                search != null && to.search() != null ? search.restore(to.search()) : Optional.empty();
-        Optional<Action> document = documents != null && to.documents() != null
-                ? documentsAction(documents.restore(to.documents()).orElse(null))
-                : Optional.empty();
+        Long searchMark = to.search();
+        if (search != null && search.view() != null && searchMark != null) {
+            search.closePrompt();
+            searchCalls.dropHeld();
+            queueSearchCall(new Search.Op.Restore(searchMark));
+        }
+        Long documentsMark = to.documents();
+        if (documents != null && documents.view() != null && documentsMark != null) {
+            documentsCalls.dropHeld();
+            queueDocumentsCall(new Action.RestoreDocuments(documents.session(), documentsMark));
+        }
         leaving(to.screen());
         screen = to.screen();
-        if (searchCancel.isPresent()) {
-            // The newer search's jobs are cancelled with the fetch, if the document needs one.
-            if (document.orElse(null) instanceof Action.LoadDocument load) {
-                List<Long> cancel = new ArrayList<>(load.cancel());
-                cancel.addAll(searchCancel.get().jobs());
-                return Optional.of(
-                        new Action.LoadDocument(load.docId(), List.copyOf(cancel), load.locate(), load.matches()));
-            }
-            if (document.isEmpty()) {
-                return searchCancel.flatMap(this::searchAction);
-            }
-        }
-        return document.isPresent() ? document : initialRequest();
+        return initialRequest();
     }
 
     /** Whether {@code screen} is there to go back to: the open index supports it, and it was made. */
@@ -3000,7 +3562,7 @@ public final class App {
             renderTabs(frame, rows.get(0));
         }
         frame.renderWidget(Paragraph.from(Text.from(footer)), rows.get(2));
-        if (exportPrompt != null) {
+        if (exportPrompt != null && exportPrompt.prompting()) {
             exportPrompt.render(frame, body);
         }
         if (prompt != null) {
@@ -3120,9 +3682,9 @@ public final class App {
     /** What Esc stops, in the order {@link #escapeKey} stops it; none if nothing runs. */
     private Keys stopKeys() {
         String stops = null;
-        if (scan != null || storedFieldsScan != null) {
+        if (overview != null && overview.busy()) {
             stops = "cancel scan";
-        } else if (export != null) {
+        } else if (exportPrompt != null) {
             stops = "cancel export";
         } else if (screen == Screen.SEARCH && searching()) {
             stops = "cancel";
@@ -3170,7 +3732,7 @@ public final class App {
     /** The overview's keys: those of the selected top term, or else of the selected field. */
     private Keys overviewKeys() {
         Keys.Builder keys = Keys.builder().key(SORT, "s/S", "sort");
-        if (scan != null || storedFieldsScan != null) {
+        if (overview != null && overview.busy()) {
             return keys.build();
         }
         if (Objects.requireNonNull(overview).selectedTopTerm().isPresent()) {
@@ -3228,7 +3790,7 @@ public final class App {
         if (opened.indexes().size() > 1) {
             lines.add(labelLine("Indexes", Integer.toString(opened.indexes().size())));
             for (String index : opened.indexes()) {
-                lines.add(Line.from("  " + Overview.relative(opened.path(), index)));
+                lines.add(Line.from("  " + IndexFormat.relative(opened.path(), index)));
             }
         }
         frame.renderWidget(wrapped(lines, " Index ", body), body);
@@ -3236,32 +3798,12 @@ public final class App {
 
     /** What the tab line says about the running export, once its prompt is closed. */
     private Optional<String> exportLine() {
-        if (exportPrompt != null) {
+        ExportPrompt window = exportPrompt;
+        if (window == null || window.prompting()) {
             return Optional.empty();
         }
-        return switch (export) {
-            case null -> Optional.empty();
-            case TermsExport termsExport ->
-                Optional.of("Exporting " + termsExport.field() + ": "
-                        + TextFormat.count(termsExport.termsWritten(), "term"));
-            case DocumentExporting exporting -> documentExportLine(exporting);
-        };
-    }
-
-    /** What the tab line says about a document export: the rebuild's progress, or the write. */
-    private static Optional<String> documentExportLine(DocumentExporting exporting) {
-        if (exporting.job() == null) {
-            return Optional.empty();
-        }
-        ExportJob.Snapshot snapshot = exporting.job().snapshot();
-        return switch (snapshot.state()) {
-            case REBUILDING ->
-                Optional.of("Exporting doc " + exporting.docId() + ": " + snapshot.scanned()
-                        + (snapshot.total() != null ? "/" + snapshot.total() : "")
-                        + " terms and points");
-            case WRITING -> Optional.of("Exporting doc " + exporting.docId() + ": writing…");
-            default -> Optional.empty();
-        };
+        ExportView view = Objects.requireNonNull(window.view());
+        return view.progressText();
     }
 
     private Span tabSpan(Screen tab) {

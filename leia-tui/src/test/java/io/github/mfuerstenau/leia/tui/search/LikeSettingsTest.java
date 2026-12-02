@@ -5,13 +5,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
+import io.github.mfuerstenau.leia.client.query.AnalyzerSettings;
+import io.github.mfuerstenau.leia.client.query.LikeSettings;
+import io.github.mfuerstenau.leia.client.query.LikeSettings.LikeSource;
 import io.github.mfuerstenau.leia.protocol.analysis.Analyzer;
 import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
 import io.github.mfuerstenau.leia.protocol.search.MoreLikeThisQuery;
-import io.github.mfuerstenau.leia.tui.analysis.AnalyzerSettings;
-import io.github.mfuerstenau.leia.tui.search.LikeSettings.LikeSource;
 import io.github.mfuerstenau.leia.tui.widgets.Form;
 import java.util.List;
 import java.util.Optional;
@@ -151,9 +152,9 @@ class LikeSettingsTest {
         LikeForm again = new LikeForm(words);
         press(again, KeyCode.DOWN, 7);
         press(again, key(' '), key(KeyCode.BACKSPACE), key(KeyCode.ESCAPE));
-        assertThat(again.draft().stopWords).hasSize(3);
+        assertThat(again.draft().stopWords()).hasSize(3);
         again.handleKey(key('d'));
-        assertThat(applied(again).stopWords).isEmpty();
+        assertThat(applied(again).stopWords()).isEmpty();
 
         assertThat(LikeSettings.stopWordsText(List.of("w0", "w1", "w2", "w3", "w4")))
                 .isEqualTo("5 stop words");
@@ -183,7 +184,7 @@ class LikeSettingsTest {
         form.handleKey(key(KeyCode.END));
         press(form, KeyCode.UP, 7);
         form.handleKey(key(KeyCode.LEFT));
-        assertThat(form.draft().maxQueryTerms).isEqualTo(1);
+        assertThat(form.draft().maxQueryTerms()).isEqualTo(1);
         assertThat(form.handleKey(key(KeyCode.ESCAPE))).isEqualTo(new Form.Event.Cancel<>());
     }
 }

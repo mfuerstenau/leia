@@ -15,53 +15,53 @@ import dev.tamboui.widgets.block.Block;
 import dev.tamboui.widgets.gauge.LineGauge;
 import dev.tamboui.widgets.paragraph.Paragraph;
 import dev.tamboui.widgets.spinner.Spinner;
-import io.github.mfuerstenau.leia.client.runtimes.InstallJob;
-import io.github.mfuerstenau.leia.client.runtimes.LocalCaches;
-import io.github.mfuerstenau.leia.client.runtimes.Mirror;
-import io.github.mfuerstenau.leia.client.runtimes.MirrorChooser;
-import io.github.mfuerstenau.leia.client.runtimes.RuntimeInstall;
-import io.github.mfuerstenau.leia.protocol.jars.LoadRuntimesResult;
+import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.InstallAnswer;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.InstallJarProgress;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.InstallJarState;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.InstallOutcome;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.InstallRemoved;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.InstallRuntimeProgress;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimeJar;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesLine;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesProgress;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesRetry;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesRow;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesRowKind;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesTotal;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesView;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesWindowState;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.UnusedFile;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.UnusedKind;
 import io.github.mfuerstenau.leia.protocol.jars.RuntimeFolder;
 import io.github.mfuerstenau.leia.protocol.jars.RuntimeState;
-import io.github.mfuerstenau.leia.server.runtime.RuntimeFolders;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
 import io.github.mfuerstenau.leia.tui.widgets.Panels;
 import io.github.mfuerstenau.leia.tui.widgets.Selection;
-import java.net.URI;
-import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
  * The window that downloads runtimes inside leia (ADR 0080), opened with {@code D} on the start
  * screen: the user checks the runtimes to download, none at first, sees what each one downloads from
- * where, and watches the download, which Esc cancels. It offers only the runtimes that need a
- * download; {@link RuntimeInstall#install} refreshes the others it was planned for without asking.
- * Once the download is done, the backend loads the new runtimes, and the window says what came of it.
+ * where, and watches the download, which Esc cancels. Once the download is done, the backend loads
+ * the new runtimes, and the window says what came of it.
  *
  * <p>The runtimes that are there already, loaded, to be loaded on a restart, or refused, are listed
- * too, checked and greyed out, for their jars' URLs and SHA-256s (ADR 0081). They can't be chosen:
- * their plans are kept apart from the install's {@link RuntimeInstall.Plan}, so that no install
- * ever writes their listed jars, which may be open.
+ * too, checked and greyed out, for their jars' URLs and SHA-256s (ADR 0081). After them come the
+ * unused files of {@code runtimes/}, checked, but for a newer leia's, which Enter removes, together
+ * with the download or alone (ADR 0133).
  *
- * <p>After them come the {@link RuntimeInstall.Unused unused files}: the jars and unfinished
- * downloads that no runtime lists, and folders of runtimes that leia doesn't know, checked, but for
- * a newer leia's. No class loader holds them, so Enter removes the checked ones, together with the
- * download or alone (ADR 0133).
- *
- * <p>The plan and the install run on threads of their own; the window draws the install's {@link
- * InstallJob#snapshot snapshots}, and answers and cancels it through its {@link InstallJob} (ADR
- * 0126). Everything else is touched on the UI thread only.
+ * <p>It draws the {@link RuntimesView} of its session (ADR 0148), which plans, installs, asks after a
+ * failed download and loads; it keeps the cursor, the details' scroll, the spinner and the mirror
+ * picker, and turns its keys into the session's operations.
  */
 public final class RuntimeWindow {
 
@@ -76,424 +76,197 @@ public final class RuntimeWindow {
     private static final String CHOOSE_KEYS =
             "␣ check   a all   n none   ↑↓ move   [/] details   m mirror   ⏎ download   Esc close";
     private static final String VIEW_KEYS = "↑↓ move   [/] details   Esc close";
-    private static final String NOTHING_CHECKED = "Nothing checked: Space checks a runtime; Esc closes";
-    private static final String NOTHING_CHECKED_TO_REMOVE = "Nothing checked: Space checks a row; Esc closes";
-    private static final String NOTHING_TO_DOWNLOAD_NOTHING_CHECKED =
-            "Nothing to download, and nothing checked to remove; Space checks a row; Esc closes";
     private static final String[] SPINNER = Spinner.dots().frames();
 
-    private enum Phase {
-        PLANNING,
-        PLAN_FAILED,
-        CHOOSE,
-        INSTALLING,
-        /** A download failed; the install waits for the mirror to retry from (ADR 0124). */
-        RETRY,
-        LOADING,
-        DONE
+    /** What a key asks the app for. */
+    public sealed interface Input {
+
+        /** The window took the key; nothing for the app to do. */
+        record Consumed() implements Input {}
+
+        /** Close the window, which closes its session. */
+        record Close() implements Input {}
     }
 
-    /** What a key did to the window. */
-    public sealed interface Event {}
+    /** An operation of the window's session. */
+    public sealed interface Op extends Input {
 
-    /** Nothing for the caller to do. */
-    public record Nothing() implements Event {}
+        /** Check or uncheck {@code row}. */
+        record Toggle(int row) implements Op {}
 
-    /**
-     * Enter: start {@code job}, the install of the runtimes chosen. The window shows its snapshots
-     * from now on, answers its questions and cancels it (ADR 0126).
-     */
-    public record Install(InstallJob job) implements Event {}
+        /** Check, or uncheck, every row of the section of {@code row}. */
+        record Section(int row, boolean checked) implements Op {}
 
-    /** Esc: close the window. */
-    public record Close() implements Event {}
+        /** Begin the downloads with the mirror of {@code uri}, now and next time. */
+        record UseMirror(String uri) implements Op {}
 
-    /** The user chose the mirror to download from first, now and next time (ADR 0124). */
-    public record UseMirror(Mirror mirror) implements Event {}
+        /** Install what is checked. */
+        record Install() implements Op {}
 
-    private final Set<RuntimeFolders.Known> checked = new LinkedHashSet<>();
-    private final Map<String, RuntimeFolder> states = new LinkedHashMap<>();
+        /** Answer the failed download: retry it from {@code mirror}, or stop. */
+        record Answer(InstallAnswer answer, @Nullable String mirror) implements Op {}
 
-    private Phase phase = Phase.PLANNING;
-    private @Nullable RuntimeInstall install;
-    private RuntimeInstall.@Nullable Plan plan;
-    private List<RuntimeInstall.RuntimePlan> offered = List.of();
-    private List<RuntimeInstall.RuntimePlan> present = List.of();
-    private List<RuntimeInstall.Unused> unused = List.of();
-    private final Set<Path> removing = new LinkedHashSet<>();
-    private @Nullable String planError;
+        /** Cancel the install. */
+        record Cancel() implements Op {}
+    }
+
+    /** The view shown; null before the session's first. */
+    private @Nullable RuntimesView view;
+
     private int cursor;
     private int detailsScroll;
-    private @Nullable String hint;
-    private @Nullable InstallJob job;
-    private RuntimeInstall.@Nullable Outcome outcome;
-    private List<Line> loadLines = List.of();
     private int ticks;
-    private List<String> mirrorProblems = List.of();
+
+    /** The mirrors, chosen from with {@code m} or after a failed download. */
     private @Nullable MirrorPicker picker;
-    private MirrorChooser.@Nullable Failure failure;
-    private final Map<URI, String> jarFailures = new LinkedHashMap<>();
 
-    /** A window that waits for its plan, with the runtimes' states as {@code getRuntimes} has them. */
-    public RuntimeWindow(List<RuntimeFolder> runtimes) {
-        runtimes.forEach(runtime -> states.put(runtime.folder(), runtime));
+    /** The failed download the picker asks about; null for the picker of {@code m}. */
+    private @Nullable RuntimesRetry asked;
+
+    /** Whether a key moved on from the view's hint. */
+    private boolean hintHidden;
+
+    /** The session whose view is shown; 0 before the first. */
+    public long session() {
+        return view == null ? 0 : view.session();
+    }
+
+    /** The view shown; null before the session's first. */
+    public @Nullable RuntimesView view() {
+        return view;
+    }
+
+    /** The row of the cursor. */
+    int cursor() {
+        return cursor;
     }
 
     /**
-     * What {@code install} found: the window lets the user choose now. {@code present} are the plans
-     * of the runtimes that are there already, which are only shown.
+     * Shows {@code next}, unless a newer view of the same session is shown. A failed download that
+     * waits for an answer shows the mirrors to retry from, with the cursor on the first the jar
+     * hasn't failed from (ADR 0124).
      */
-    public void planned(RuntimeInstall install, RuntimeInstall.Plan plan, List<RuntimeInstall.RuntimePlan> present) {
-        planned(install, plan, present, List.of());
-    }
-
-    /**
-     * {@link #planned(RuntimeInstall, RuntimeInstall.Plan, List)}, with the mirrors that were left
-     * out and why, which the window names.
-     */
-    public void planned(
-            RuntimeInstall install,
-            RuntimeInstall.Plan plan,
-            List<RuntimeInstall.RuntimePlan> present,
-            List<String> mirrorProblems) {
-        planned(install, plan, present, List.of(), mirrorProblems);
-    }
-
-    /**
-     * {@link #planned(RuntimeInstall, RuntimeInstall.Plan, List, List)}, with the files that no
-     * runtime lists, which the window proposes to remove (ADR 0133).
-     */
-    public void planned(
-            RuntimeInstall install,
-            RuntimeInstall.Plan plan,
-            List<RuntimeInstall.RuntimePlan> present,
-            List<RuntimeInstall.Unused> unused,
-            List<String> mirrorProblems) {
-        this.unused = List.copyOf(unused);
-        removing.clear();
-        this.unused.stream().filter(RuntimeInstall.Unused::proposed).forEach(each -> removing.add(each.path()));
-        this.mirrorProblems = List.copyOf(mirrorProblems);
-        this.install = install;
-        this.plan = plan;
-        this.offered = plan.needingDownload();
-        this.present = List.copyOf(present);
-        phase = Phase.CHOOSE;
-    }
-
-    /** Why the runtimes couldn't be planned. */
-    public void planFailed(String message) {
-        planError = message;
-        phase = Phase.PLAN_FAILED;
-    }
-
-    /**
-     * The install has ended. Returns whether a runtime was installed, so that the backend loads the
-     * new runtimes; the window waits for {@link #loaded} or {@link #loadFailed} then.
-     */
-    public boolean finished(RuntimeInstall.Outcome outcome) {
-        if (phase != Phase.INSTALLING && phase != Phase.RETRY) {
-            return false;
-        }
-        picker = null;
-        this.outcome = outcome;
-        boolean installed =
-                outcome.results().values().stream().anyMatch(RuntimeInstall.Result.Installed.class::isInstance);
-        phase = installed ? Phase.LOADING : Phase.DONE;
-        return installed;
-    }
-
-    /** What the backend made of the new runtimes; only while the window waits for it. */
-    public void loaded(LoadRuntimesResult result) {
-        if (phase != Phase.LOADING) {
+    public void show(RuntimesView next) {
+        RuntimesView before = view;
+        if (before != null && before.session() == next.session() && before.version() >= next.version()) {
             return;
         }
-        List<Line> lines = new ArrayList<>();
-        for (RuntimeFolder runtime : result.runtimes()) {
-            boolean fresh = result.loaded().contains(runtime.folder());
-            boolean taken = Objects.requireNonNull(outcome).results().keySet().stream()
-                    .anyMatch(known -> known.folder().equals(runtime.folder()));
-            if (fresh && runtime.state() == RuntimeState.LOADED) {
-                lines.add(Line.styled(
-                        "Loaded " + runtime.folder()
-                                + runtime.luceneVersion()
-                                        .map(v -> " (Lucene " + v + ")")
-                                        .orElse(""),
-                        Palette.current().success()));
-            } else if (runtime.state() == RuntimeState.RESTART) {
-                lines.add(Line.styled(
-                        runtime.folder() + ": restart leia to load it, since jars are loaded already",
-                        Palette.current().warning()));
-            } else if (taken && runtime.state() == RuntimeState.REFUSED) {
-                lines.add(Line.styled(
-                        "Refused " + runtime.folder() + ": " + runtime.problem().orElse(""),
-                        Palette.current().error()));
-            } else if (taken && runtime.state() == RuntimeState.INCOMPLETE) {
-                lines.add(Line.styled(
-                        runtime.folder() + " is still incomplete: "
-                                + runtime.problem().orElse("") + " is missing",
-                        Palette.current().error()));
+        view = next;
+        cursor = Math.clamp(cursor, 0, Math.max(next.rows().size() - 1, 0));
+        RuntimesRetry retry = next.retry().orElse(null);
+        if (retry != null) {
+            if (!retry.equals(asked)) {
+                asked = retry;
+                picker = MirrorPicker.afterFailures(retry.mirrors(), retry.firstUntried());
             }
+        } else if (asked != null || next.state() != RuntimesWindowState.CHOOSE) {
+            asked = null;
+            picker = null;
         }
-        if (!result.loaded().isEmpty()) {
-            lines.add(Line.from("Open the index again (o) to read it with the new runtime."));
-        }
-        loadLines = lines;
-        phase = Phase.DONE;
-    }
-
-    /** Why the backend couldn't load the new runtimes. */
-    public void loadFailed(String message) {
-        if (phase != Phase.LOADING) {
-            return;
-        }
-        loadLines = List.of(Line.styled(
-                "Cannot load the runtimes: " + message, Palette.current().error()));
-        phase = Phase.DONE;
     }
 
     /** Whether the window shows something that moves: a spinner, or the download's progress. */
     public boolean animating() {
-        return phase == Phase.PLANNING || phase == Phase.INSTALLING || phase == Phase.LOADING;
+        return view == null
+                || switch (view.state()) {
+                    case PLANNING, INSTALLING, LOADING -> true;
+                    default -> false;
+                };
     }
 
-    /** Whether a download runs, which closing the window would leave running. */
-    public boolean installing() {
-        return phase == Phase.INSTALLING || phase == Phase.RETRY;
-    }
-
-    /**
-     * A jar's download failed, and the install waits for the mirror to retry it from (ADR 0124):
-     * the window shows the mirrors, with the cursor on the first that the jar hasn't failed from.
-     */
-    private void asked(InstallJob.Question question) {
-        MirrorChooser.Failure failed = question.failure();
-        if (this.failure == null
-                || !this.failure.jar().equals(failed.jar())
-                || !this.failure.folder().equals(failed.folder())) {
-            jarFailures.clear();
-        }
-        jarFailures.put(failed.mirror().uri(), failed.reason());
-        Map<URI, String> reasons = new LinkedHashMap<>();
-        question.tried().forEach(uri -> reasons.put(uri, jarFailures.getOrDefault(uri, "failed")));
-        this.failure = failed;
-        picker = MirrorPicker.afterFailures(question.mirrors(), reasons);
-        phase = Phase.RETRY;
-    }
-
-    /** The bytes the gauge shows as downloaded, for the tests. */
-    long gaugeDone() {
-        return Objects.requireNonNull(job).snapshot().done();
-    }
-
-    /** The bytes the gauge shows in all, for the tests. */
-    long gaugeTotal() {
-        return Objects.requireNonNull(job).snapshot().total();
-    }
-
-    /** The mirror the downloads begin with. */
-    public Optional<Mirror> mirror() {
-        return install == null
-                ? Optional.empty()
-                : Optional.of(install.mirrors().getFirst());
-    }
-
-    /**
-     * A tick: the spinner moves on, and the window shows the question of an install that waits for
-     * one (ADR 0124).
-     */
+    /** A tick: the spinner moves on. */
     public void tick() {
         ticks++;
-        if (phase == Phase.INSTALLING && job != null) {
-            InstallJob.Question question = job.snapshot().question();
-            if (question != null) {
-                asked(question);
-            }
-        }
     }
 
-    public Event handleKey(KeyEvent key) {
+    /** What {@code key} asks for. */
+    public Input handleKey(KeyEvent key) {
+        RuntimesView shown = view;
         boolean close = key.code() == KeyCode.ESCAPE || key.isChar('q');
-        return switch (phase) {
-            case CHOOSE -> picker != null ? pick(key) : choose(key);
+        if (shown == null) {
+            return close ? new Input.Close() : new Input.Consumed();
+        }
+        return switch (shown.state()) {
+            case CHOOSE -> {
+                Input input = picker != null ? pick(key) : choose(shown, key);
+                // An operation answers with its own hint, if any; any other key moves on from it.
+                hintHidden = !(input instanceof Op);
+                yield input;
+            }
             case RETRY -> retry(key);
             case INSTALLING -> {
                 // Closed once the install has ended, and the backend has loaded what it installed.
-                if (key.code() == KeyCode.ESCAPE) {
-                    Objects.requireNonNull(job).cancel();
-                }
-                yield new Nothing();
+                boolean cancelled =
+                        shown.progress().map(RuntimesProgress::cancelled).orElse(false);
+                yield key.code() == KeyCode.ESCAPE && !cancelled ? new Op.Cancel() : new Input.Consumed();
             }
-            case PLANNING, PLAN_FAILED, LOADING -> close ? new Close() : new Nothing();
-            case DONE -> close || key.code() == KeyCode.ENTER ? new Close() : new Nothing();
+            case PLANNING, PLAN_FAILED, LOADING -> close ? new Input.Close() : new Input.Consumed();
+            case DONE -> close || key.code() == KeyCode.ENTER ? new Input.Close() : new Input.Consumed();
         };
     }
 
     /** A key to the mirrors that {@code m} opened: the one chosen is the first from now on. */
-    private Event pick(KeyEvent key) {
+    private Input pick(KeyEvent key) {
         return switch (Objects.requireNonNull(picker).handleKey(key)) {
             case MirrorPicker.Chosen chosen -> {
                 picker = null;
-                install = Objects.requireNonNull(install).withFirst(chosen.mirror());
-                yield new UseMirror(chosen.mirror());
+                yield new Op.UseMirror(chosen.uri());
             }
             case MirrorPicker.Back _ -> {
                 picker = null;
-                yield new Nothing();
+                yield new Input.Consumed();
             }
-            case MirrorPicker.Nothing _ -> new Nothing();
+            case MirrorPicker.Nothing _ -> new Input.Consumed();
         };
     }
 
     /** A key after a failed download: a mirror to retry from, or Esc, which stops the download. */
-    private Event retry(KeyEvent key) {
-        return switch (Objects.requireNonNull(picker).handleKey(key)) {
-            case MirrorPicker.Chosen chosen -> {
-                answer(new MirrorChooser.Choice.Retry(chosen.mirror()));
-                // The install goes on with it, and so does the next one (ADR 0124).
-                yield new UseMirror(chosen.mirror());
-            }
-            case MirrorPicker.Back _ -> {
-                answer(new MirrorChooser.Choice.Abort());
-                yield new Nothing();
-            }
-            case MirrorPicker.Nothing _ -> new Nothing();
+    private Input retry(KeyEvent key) {
+        if (picker == null) {
+            return new Input.Consumed();
+        }
+        return switch (picker.handleKey(key)) {
+            case MirrorPicker.Chosen chosen -> new Op.Answer(InstallAnswer.RETRY, chosen.uri());
+            case MirrorPicker.Back _ -> new Op.Answer(InstallAnswer.ABORT, null);
+            case MirrorPicker.Nothing _ -> new Input.Consumed();
         };
     }
 
-    /** Answers the install's question, unless a cancel answered it meanwhile. */
-    private void answer(MirrorChooser.Choice choice) {
-        picker = null;
-        phase = Phase.INSTALLING;
-        try {
-            Objects.requireNonNull(job).choose(choice);
-        } catch (IllegalStateException _) {
-            // The install doesn't wait any longer: it was cancelled.
-        }
-    }
-
-    private Event choose(KeyEvent key) {
-        hint = null;
+    private Input choose(RuntimesView shown, KeyEvent key) {
         if (key.code() == KeyCode.ESCAPE || key.isChar('q')) {
-            return new Close();
+            return new Input.Close();
         }
-        if (key.isChar('m') && !Objects.requireNonNull(plan).runtimes().isEmpty()) {
-            picker = new MirrorPicker(Objects.requireNonNull(install).mirrors(), Map.of(), 0);
-            return new Nothing();
+        if (key.isChar('m') && shown.downloads()) {
+            picker = new MirrorPicker(shown.mirrors(), Map.of(), 0);
+            return new Input.Consumed();
         }
         if (key.code() == KeyCode.ENTER) {
-            return startChosen();
+            return new Op.Install();
         }
-        if (key.isChar(' ') && cursor < rowCount()) {
-            toggle();
-        } else if (key.isChar('a')) {
-            if (inUnused()) {
-                unused.forEach(each -> removing.add(each.path()));
-            } else {
-                offered.forEach(runtime -> checked.add(runtime.known()));
-            }
-        } else if (key.isChar('n')) {
-            if (inUnused()) {
-                removing.clear();
-            } else {
-                checked.clear();
-            }
-        } else {
-            scrollOrMove(key);
+        boolean rows = !shown.rows().isEmpty();
+        if (key.isChar(' ')) {
+            return rows ? new Op.Toggle(cursor) : new Input.Consumed();
         }
-        return new Nothing();
-    }
-
-    private Event startChosen() {
-        if (checked.isEmpty() && refreshed().isEmpty() && removing.isEmpty()) {
-            if (unused.isEmpty()) {
-                hint = offered.isEmpty() ? "Nothing to download; Esc closes" : NOTHING_CHECKED;
-            } else {
-                hint = offered.isEmpty() ? NOTHING_TO_DOWNLOAD_NOTHING_CHECKED : NOTHING_CHECKED_TO_REMOVE;
-            }
-            return new Nothing();
+        if (key.isChar('a') || key.isChar('n')) {
+            return rows ? new Op.Section(cursor, key.isChar('a')) : new Input.Consumed();
         }
-        return start();
-    }
-
-    /** Whether the cursor is in the section of the unused files. */
-    private boolean inUnused() {
-        return cursor >= offered.size() + present.size() && cursor < rowCount();
-    }
-
-    /** The unused files that are checked, in the list's order. */
-    private List<RuntimeInstall.Unused> removable() {
-        return unused.stream().filter(each -> removing.contains(each.path())).toList();
-    }
-
-    /** Checks or unchecks the runtime at the cursor; a present one has nothing to download. */
-    private void toggle() {
-        if (cursor < offered.size()) {
-            RuntimeFolders.Known known = offered.get(cursor).known();
-            if (!checked.remove(known)) {
-                checked.add(known);
-            }
-            return;
-        }
-        if (inUnused()) {
-            Path path = unused.get(cursor - offered.size() - present.size()).path();
-            if (!removing.remove(path)) {
-                removing.add(path);
-            }
-            return;
-        }
-        String folder = present.get(cursor - offered.size()).known().folder();
-        hint = folder + " is " + stateWord(folder) + "; there is nothing to download for it";
+        scrollOrMove(shown, key);
+        return new Input.Consumed();
     }
 
     /** Scrolls the details, or moves the cursor. */
-    private void scrollOrMove(KeyEvent key) {
+    private void scrollOrMove(RuntimesView shown, KeyEvent key) {
         if (key.isChar(']') || (key.hasShift() && key.code() == KeyCode.DOWN)) {
             detailsScroll++;
         } else if (key.isChar('[') || (key.hasShift() && key.code() == KeyCode.UP)) {
             detailsScroll = Math.max(detailsScroll - 1, 0);
         } else {
-            OptionalInt moved = Selection.moved(cursor, rowCount(), key);
+            OptionalInt moved = Selection.moved(cursor, shown.rows().size(), key);
             if (moved.isPresent() && moved.getAsInt() != cursor) {
                 cursor = moved.getAsInt();
                 detailsScroll = 0;
             }
         }
-    }
-
-    /** The rows of the list: the offered runtimes, the present ones, then the unused files. */
-    private int rowCount() {
-        return offered.size() + present.size() + unused.size();
-    }
-
-    /** How a present runtime's row and hint name its state. */
-    private String stateWord(String folder) {
-        RuntimeFolder state = states.get(folder);
-        if (state == null) {
-            return "complete";
-        }
-        return switch (state.state()) {
-            case LOADED -> "loaded";
-            case REFUSED -> "refused";
-            default -> "complete";
-        };
-    }
-
-    /** The planned runtimes that need no download, which every install refreshes. */
-    private List<RuntimeInstall.RuntimePlan> refreshed() {
-        return Objects.requireNonNull(plan).runtimes().stream()
-                .filter(runtime -> !runtime.needsDownload())
-                .toList();
-    }
-
-    /**
-     * Starts the install of the checked runtimes, and of those that need no download, and then the
-     * removal of the checked unused files.
-     */
-    private Install start() {
-        job = InstallJob.of(
-                Objects.requireNonNull(install), Objects.requireNonNull(plan), Set.copyOf(checked), removable());
-        phase = Phase.INSTALLING;
-        return new Install(job);
     }
 
     /** Draws the window, centred in {@code area}. */
@@ -508,21 +281,32 @@ public final class RuntimeWindow {
         if (inner.width() <= 0 || inner.height() <= 0) {
             return;
         }
-        List<Line> header = header();
-        List<Line> footer = footer(inner.width());
+        RuntimesView shown = view;
+        if (shown == null) {
+            frame.renderWidget(
+                    Paragraph.from(Line.from(SPINNER[ticks % SPINNER.length] + " Reading runtimes/…")), inner);
+            return;
+        }
+        RuntimesWindowState state = shown.state();
+        List<Line> header = header(shown);
+        List<Line> footer = footer(shown, inner.width());
         List<Line> wrappedHeader = Panels.wrap(header, Math.max(inner.width() - 1, 1));
         // Below the header goes the list or the jars, but only once there is a plan.
         int headerHeight = Math.min(
                 wrappedHeader.size(),
-                phase != Phase.PLANNING && phase != Phase.PLAN_FAILED
+                state != RuntimesWindowState.PLANNING && state != RuntimesWindowState.PLAN_FAILED
                         ? Math.max(inner.height() / 3, 1)
                         : inner.height());
         int footerCap = Math.max(inner.height() / 3, 1);
         int footerHeight = Math.min(footer.size(), footerCap);
-        int gaugeHeight =
-                phase == Phase.INSTALLING || phase == Phase.RETRY || phase == Phase.LOADING || phase == Phase.DONE
-                        ? 1
-                        : 0;
+        RuntimesProgress progress = shown.progress().orElse(null);
+        int gaugeHeight = progress != null
+                        && (state == RuntimesWindowState.INSTALLING
+                                || state == RuntimesWindowState.RETRY
+                                || state == RuntimesWindowState.LOADING
+                                || state == RuntimesWindowState.DONE)
+                ? 1
+                : 0;
         List<Rect> rows = Layout.vertical()
                 .constraints(
                         Constraint.length(headerHeight),
@@ -531,262 +315,271 @@ public final class RuntimeWindow {
                         Constraint.length(footerHeight))
                 .split(inner);
         frame.renderWidget(Paragraph.from(Text.from(wrappedHeader)), rows.get(0));
-        if (phase == Phase.CHOOSE && picker != null) {
+        if (state == RuntimesWindowState.CHOOSE && picker != null) {
             picker.render(frame, rows.get(2), " Mirror to download from ");
-        } else if (phase == Phase.CHOOSE) {
-            if (!Objects.requireNonNull(plan).runtimes().isEmpty() || !present.isEmpty() || !unused.isEmpty()) {
-                renderChoose(frame, rows.get(2));
+        } else if (state == RuntimesWindowState.CHOOSE) {
+            if (shown.downloads() || !shown.rows().isEmpty()) {
+                renderChoose(frame, rows.get(2), shown);
             }
-        } else if (phase == Phase.RETRY) {
-            frame.renderWidget(gauge(), rows.get(1));
+        } else if (state == RuntimesWindowState.RETRY && progress != null) {
+            frame.renderWidget(gauge(progress), rows.get(1));
             List<Rect> parts = Layout.vertical()
                     .constraints(Constraint.percentage(40), Constraint.fill())
                     .split(rows.get(2));
-            renderProgress(frame, parts.get(0));
-            Objects.requireNonNull(picker)
-                    .render(
-                            frame,
-                            parts.get(1),
-                            " Retry " + Objects.requireNonNull(failure).jar() + " from ");
-        } else if (gaugeHeight > 0) {
-            frame.renderWidget(gauge(), rows.get(1));
-            renderProgress(frame, rows.get(2));
+            renderProgress(frame, parts.get(0), progress);
+            if (picker != null) {
+                picker.render(
+                        frame,
+                        parts.get(1),
+                        " Retry " + shown.retry().map(RuntimesRetry::jar).orElse("") + " from ");
+            }
+        } else if (gaugeHeight > 0 && progress != null) {
+            frame.renderWidget(gauge(progress), rows.get(1));
+            renderProgress(frame, rows.get(2), progress);
         }
         frame.renderWidget(Paragraph.from(Text.from(footer)), rows.get(3));
     }
 
-    private List<Line> header() {
-        return switch (phase) {
+    private List<Line> header(RuntimesView shown) {
+        return switch (shown.state()) {
             case PLANNING -> List.of(Line.from(SPINNER[ticks % SPINNER.length] + " Reading runtimes/…"));
             case PLAN_FAILED ->
                 List.of(Line.styled(
-                        "Cannot plan the download: " + planError,
+                        "Cannot plan the download: " + shown.planError().orElse(""),
                         Palette.current().error()));
-            case CHOOSE -> chooseHeader();
-            case RETRY ->
-                List.of(
+            case CHOOSE -> chooseHeader(shown);
+            case RETRY -> {
+                RuntimesRetry retry = shown.retry().orElse(null);
+                yield List.of(
                         Line.styled(
-                                Objects.requireNonNull(failure).folder() + "/" + failure.jar() + " from "
-                                        + failure.mirror().name() + " failed: " + failure.reason(),
+                                retry == null
+                                        ? ""
+                                        : retry.folder() + "/" + retry.jar() + " from "
+                                                + retry.mirror().name() + " failed: " + retry.reason(),
                                 Palette.current().error()),
                         Line.from("Choose a mirror to retry it from, and to go on with; Esc stops the download."));
+            }
             case INSTALLING ->
-                List.of(Line.from(Span.styled(
-                        Objects.requireNonNull(job).snapshot().cancelled()
-                                ? "Cancelling…"
-                                : job.snapshot().jarCount() == 0 && !removable().isEmpty()
-                                        ? "Removing " + removalTotal() + " from "
-                                                + Objects.requireNonNull(install)
-                                                        .runtimesDir()
-                                        : "Downloading "
-                                                + TextFormat.count(
-                                                        job.snapshot().jarCount(), "jar") + " into "
-                                                + Objects.requireNonNull(install)
-                                                        .runtimesDir(),
-                        Palette.current().heading())));
-            default -> doneHeader();
+                List.of(Line.from(
+                        Span.styled(installingText(shown), Palette.current().heading())));
+            case LOADING, DONE -> doneHeader(shown);
         };
     }
 
-    private List<Line> chooseHeader() {
-        if (Objects.requireNonNull(plan).runtimes().isEmpty()) {
+    private String installingText(RuntimesView shown) {
+        RuntimesProgress progress = shown.progress().orElse(null);
+        if (progress != null && progress.cancelled()) {
+            return "Cancelling…";
+        }
+        if ((progress == null || progress.jarCount() == 0) && removing(shown)) {
+            return "Removing " + removalTotal(shown.removal()) + " from " + shown.runtimesDir();
+        }
+        return "Downloading " + TextFormat.count(progress == null ? 0 : progress.jarCount(), "jar") + " into "
+                + shown.runtimesDir();
+    }
+
+    /** Whether an unused file is checked, to be removed. */
+    private static boolean removing(RuntimesView shown) {
+        return shown.rows().stream().anyMatch(row -> row.kind() == RuntimesRowKind.UNUSED && row.checked());
+    }
+
+    private static boolean hasUnused(RuntimesView shown) {
+        return shown.rows().stream().anyMatch(row -> row.kind() == RuntimesRowKind.UNUSED);
+    }
+
+    private static boolean hasPresent(RuntimesView shown) {
+        return shown.rows().stream().anyMatch(row -> row.kind() == RuntimesRowKind.PRESENT);
+    }
+
+    private static List<Line> chooseHeader(RuntimesView shown) {
+        if (!shown.downloads()) {
             List<Line> nothing = new ArrayList<>();
             nothing.add(Line.from("Every runtime is loaded or complete; there is nothing to download."));
-            if (!unused.isEmpty()) {
+            if (hasUnused(shown)) {
                 nothing.add(Line.from(Span.styled(
-                        "To remove: " + removalTotal(), Palette.current().heading())));
+                        "To remove: " + removalTotal(shown.removal()),
+                        Palette.current().heading())));
             }
             return nothing;
         }
         List<Line> header = new ArrayList<>();
-        header.add(Line.from(Objects.requireNonNull(install).source()
-                + ", and checks each against the SHA-256 and size that" + " leia's build recorded."));
-        for (String problem : mirrorProblems) {
+        header.add(Line.from(
+                shown.source() + ", and checks each against the SHA-256 and size that" + " leia's build recorded."));
+        for (String problem : shown.mirrorProblems()) {
             header.add(
                     Line.styled("Mirror left out: " + problem, Palette.current().warning()));
         }
-        List<RuntimeInstall.RuntimePlan> refreshed = refreshed();
-        if (!refreshed.isEmpty()) {
+        if (!shown.refreshed().isEmpty()) {
             header.add(Line.from("Need no download, and are installed from leia.jar with them: "
-                    + String.join(
-                            ", ",
-                            refreshed.stream()
-                                    .map(runtime -> runtime.known().folder())
-                                    .toList())));
+                    + String.join(", ", shown.refreshed())));
         }
         header.add(Line.from(Span.styled(
-                checkedTotal() + (unused.isEmpty() ? "" : "; to remove: " + removalTotal()),
+                checkedTotal(shown.checked())
+                        + (hasUnused(shown) ? "; to remove: " + removalTotal(shown.removal()) : ""),
                 Palette.current().heading())));
         return header;
     }
 
-    private List<Line> doneHeader() {
+    private List<Line> doneHeader(RuntimesView shown) {
         List<Line> header = new ArrayList<>();
-        header.add(Line.from(Span.styled(
-                "Done: " + Objects.requireNonNull(install).runtimesDir(),
-                Palette.current().heading())));
-        for (String line : Objects.requireNonNull(outcome).summary()) {
+        header.add(Line.from(
+                Span.styled("Done: " + shown.runtimesDir(), Palette.current().heading())));
+        for (String line : shown.summary()) {
             header.add(
                     line.contains(": failed: ")
                             ? Line.from(Span.styled(line, Palette.current().error()))
                             : Line.from(line));
         }
-        RuntimeInstall.Removed removed = Objects.requireNonNull(job).snapshot().removed();
+        InstallRemoved removed =
+                shown.outcome().flatMap(InstallOutcome::removed).orElse(null);
         if (removed != null) {
             if (!removed.removed().isEmpty()) {
-                header.add(Line.from("Removed " + TextFormat.count(removed.fileCount(), "file") + ", "
-                        + TextFormat.size(removed.bytes()) + " from "
-                        + Objects.requireNonNull(install).runtimesDir()));
+                header.add(Line.from("Removed " + TextFormat.count(removed.files(), "file") + ", "
+                        + TextFormat.size(removed.bytes()) + " from " + shown.runtimesDir()));
             }
             removed.failures()
                     .forEach(failure -> header.add(
                             Line.from(Span.styled(failure, Palette.current().error()))));
         }
-        if (phase == Phase.LOADING) {
+        if (shown.state() == RuntimesWindowState.LOADING) {
             header.add(Line.from(SPINNER[ticks % SPINNER.length] + " Loading the new runtimes…"));
         } else {
-            header.addAll(loadLines);
+            shown.loadLines().forEach(line -> header.add(loadLine(line)));
         }
         return header;
     }
 
-    private List<Line> footer(int width) {
-        return switch (phase) {
+    private List<Line> footer(RuntimesView shown, int width) {
+        return switch (shown.state()) {
             case PLANNING, PLAN_FAILED -> KeyLegend.lines(CLOSE_KEYS, width);
             case CHOOSE -> {
                 if (picker != null) {
                     yield KeyLegend.lines(picker.keys() + (picker.typing() ? "" : "   Esc back"), width);
                 }
                 List<Line> footer = new ArrayList<>();
-                Optional.ofNullable(hint)
-                        .ifPresent(text -> footer.add(Line.from(
-                                Span.styled(" " + text, Palette.current().warning()))));
-                footer.addAll(KeyLegend.lines(chooseKeys(), width));
+                if (!hintHidden) {
+                    shown.hint()
+                            .ifPresent(text -> footer.add(Line.from(
+                                    Span.styled(" " + text, Palette.current().warning()))));
+                }
+                footer.addAll(KeyLegend.lines(chooseKeys(shown), width));
                 yield footer;
             }
             case INSTALLING -> KeyLegend.lines("Esc cancel", width);
             case RETRY ->
-                KeyLegend.lines(Objects.requireNonNull(picker).keys() + (picker.typing() ? "" : "   Esc stop"), width);
-            default -> KeyLegend.lines("⏎/Esc close", width);
+                picker == null
+                        ? List.of()
+                        : KeyLegend.lines(picker.keys() + (picker.typing() ? "" : "   Esc stop"), width);
+            case LOADING, DONE -> KeyLegend.lines("⏎/Esc close", width);
         };
     }
 
     /** The keys of the list: what Enter does depends on whether there is a download and files to remove. */
-    private String chooseKeys() {
-        boolean download = !Objects.requireNonNull(plan).runtimes().isEmpty();
-        if (unused.isEmpty()) {
-            return download ? CHOOSE_KEYS : present.isEmpty() ? CLOSE_KEYS : VIEW_KEYS;
+    private static String chooseKeys(RuntimesView shown) {
+        boolean download = shown.downloads();
+        if (!hasUnused(shown)) {
+            return download ? CHOOSE_KEYS : hasPresent(shown) ? VIEW_KEYS : CLOSE_KEYS;
         }
         return "␣ check   a all   n none   ↑↓ move   [/] details" + (download ? "   m mirror" : "")
                 + (download ? "   ⏎ download/remove" : "   ⏎ remove") + "   Esc close";
     }
 
     /** The files and bytes of the checked unused files, such as {@code 2 files, 5 B}. */
-    private String removalTotal() {
-        List<RuntimeInstall.Unused> chosen = removable();
-        return TextFormat.count(
-                        chosen.stream().mapToInt(RuntimeInstall.Unused::files).sum(), "file") + ", "
-                + TextFormat.size(
-                        chosen.stream().mapToLong(RuntimeInstall.Unused::size).sum());
+    private static String removalTotal(RuntimesTotal total) {
+        return TextFormat.count(total.files(), "file") + ", " + TextFormat.size(total.bytes());
     }
 
     /** The jars and bytes of the checked runtimes. */
-    private String checkedTotal() {
-        List<RuntimeInstall.RuntimePlan> runtimes = checkedRuntimes();
-        int jars = runtimes.stream()
-                .mapToInt(runtime -> runtime.downloads().size())
-                .sum();
-        long size = runtimes.stream()
-                .mapToLong(RuntimeInstall.RuntimePlan::downloadSize)
-                .sum();
-        return "Checked: " + TextFormat.count(runtimes.size(), "runtime") + ", " + TextFormat.count(jars, "jar") + ", "
-                + TextFormat.size(size);
+    private static String checkedTotal(RuntimesTotal total) {
+        return "Checked: " + TextFormat.count(total.runtimes(), "runtime") + ", "
+                + TextFormat.count(total.files(), "jar") + ", " + TextFormat.size(total.bytes());
     }
 
-    private List<RuntimeInstall.RuntimePlan> checkedRuntimes() {
-        return offered.stream()
-                .filter(runtime -> checked.contains(runtime.known()))
-                .toList();
+    private static Line loadLine(RuntimesLine line) {
+        return switch (line.tone()) {
+            case PLAIN -> Line.from(line.text());
+            case SUCCESS -> Line.styled(line.text(), Palette.current().success());
+            case WARNING -> Line.styled(line.text(), Palette.current().warning());
+            case ERROR -> Line.styled(line.text(), Palette.current().error());
+        };
     }
 
-    /** A row for each runtime: the offered ones first, then the present ones. */
-    private List<String> runtimeTexts() {
+    /** A row for each runtime: the offered ones first, then the present ones, then the unused files. */
+    private static List<String> rowTexts(RuntimesView shown) {
         List<String> texts = new ArrayList<>();
-        for (RuntimeInstall.RuntimePlan runtime : offered) {
-            texts.add((checked.contains(runtime.known()) ? "[x] " : "[ ] ")
-                    + runtime.known().name()
-                    + " · indexes of " + majors(runtime.known().indexMajors()) + " · "
-                    + TextFormat.count(
-                            runtime.downloads().size() - runtime.localCopies().size(), "jar") + ", "
-                    + TextFormat.size(runtime.downloadSize()));
-        }
-        for (RuntimeInstall.RuntimePlan runtime : present) {
-            String folder = runtime.known().folder();
-            String state = states.containsKey(folder) && states.get(folder).state() == RuntimeState.RESTART
-                    ? "loads on restart"
-                    : stateWord(folder);
-            texts.add("[x] " + runtime.known().name() + " · indexes of "
-                    + majors(runtime.known().indexMajors()) + " · " + state);
-        }
-        for (RuntimeInstall.Unused each : unused) {
-            texts.add((removing.contains(each.path()) ? "[x] " : "[ ] ")
-                    + each.label() + " · "
-                    + (each.kind() == RuntimeInstall.Unused.Kind.FOLDER
-                            ? TextFormat.count(each.files(), "file") + ", "
-                            : "")
-                    + TextFormat.size(each.size()));
+        for (RuntimesRow row : shown.rows()) {
+            String check = row.checked() ? "[x] " : "[ ] ";
+            texts.add(
+                    switch (row.kind()) {
+                        case OFFERED ->
+                            check + row.name() + " · indexes of " + majors(row.indexMajors()) + " · "
+                                    + TextFormat.count(row.jars(), "jar") + ", " + TextFormat.size(row.size());
+                        case PRESENT ->
+                            check + row.name() + " · indexes of " + majors(row.indexMajors()) + " · "
+                                    + row.state().orElse("");
+                        case UNUSED ->
+                            check + row.name() + " · "
+                                    + (row.unused().map(UnusedFile::kind).orElse(UnusedKind.JAR) == UnusedKind.FOLDER
+                                            ? TextFormat.count(row.jars(), "file") + ", "
+                                            : "")
+                                    + TextFormat.size(row.size());
+                    });
         }
         return texts;
     }
 
-    private void renderChoose(Frame frame, Rect area) {
-        Block listBlock = Panels.panel(unused.isEmpty() ? " Runtimes " : " Runtimes and unused files ", true);
-        List<String> texts = runtimeTexts();
+    private void renderChoose(Frame frame, Rect area, RuntimesView shown) {
+        Block listBlock = Panels.panel(hasUnused(shown) ? " Runtimes and unused files " : " Runtimes ", true);
+        List<String> texts = rowTexts(shown);
         int listWidth = texts.stream().mapToInt(CharWidth::of).max().orElse(0) + 2;
         List<Rect> parts = area.width() >= WIDE
                 ? Layout.horizontal()
                         .constraints(Constraint.length(Math.min(listWidth, area.width() / 2)), Constraint.fill())
                         .split(area)
                 : Layout.vertical()
-                        .constraints(Constraint.length(Math.min(rowCount() + 2, area.height() / 2)), Constraint.fill())
+                        .constraints(
+                                Constraint.length(Math.min(shown.rows().size() + 2, area.height() / 2)),
+                                Constraint.fill())
                         .split(area);
-        List<Line> rows = new ArrayList<>();
+        List<Line> lines = new ArrayList<>();
         for (int i = 0; i < texts.size(); i++) {
             // A present runtime's row is greyed out: it can't be chosen.
-            Style style = i < offered.size() || i >= offered.size() + present.size()
-                    ? Style.EMPTY
-                    : Palette.current().muted();
-            rows.add(Line.from(Span.styled(
+            Style style = shown.rows().get(i).kind() == RuntimesRowKind.PRESENT
+                    ? Palette.current().muted()
+                    : Style.EMPTY;
+            lines.add(Line.from(Span.styled(
                     texts.get(i), i == cursor ? Panels.highlight(true).patch(style) : style)));
         }
         Rect listInner = listBlock.inner(parts.get(0));
         int listTop = Math.max(cursor - Math.max(listInner.height() - 1, 0), 0);
         frame.renderWidget(
                 Paragraph.builder()
-                        .text(Text.from(rows.subList(Math.min(listTop, rows.size()), rows.size())))
+                        .text(Text.from(lines.subList(Math.min(listTop, lines.size()), lines.size())))
                         .block(listBlock)
                         .build(),
                 parts.get(0));
-        if (rowCount() == 0) {
+        if (shown.rows().isEmpty()) {
             return;
         }
-        if (inUnused()) {
-            renderUnused(frame, parts.get(1), unused.get(cursor - offered.size() - present.size()));
-            return;
+        RuntimesRow current = shown.rows().get(cursor);
+        Block detailsBlock;
+        List<Line> details;
+        if (current.kind() == RuntimesRowKind.UNUSED && current.unused().isPresent()) {
+            UnusedFile unused = current.unused().get();
+            detailsBlock = Panels.panel(" " + unused.label() + " ", false);
+            details = unusedDetails(unused);
+        } else {
+            detailsBlock = Panels.panel(" " + current.name() + " · runtimes/" + current.folder() + " ", false);
+            details = current.kind() == RuntimesRowKind.OFFERED ? details(current) : presentDetails(current);
         }
-        boolean isOffered = cursor < offered.size();
-        RuntimeInstall.RuntimePlan current = isOffered ? offered.get(cursor) : present.get(cursor - offered.size());
-        Block detailsBlock = Panels.panel(
-                " " + current.known().name() + " · runtimes/" + current.known().folder() + " ", false);
-        List<Line> details = Panels.wrap(
-                isOffered ? details(current) : presentDetails(current),
-                Math.max(detailsBlock.inner(parts.get(1)).width(), 1));
+        List<Line> wrapped =
+                Panels.wrap(details, Math.max(detailsBlock.inner(parts.get(1)).width(), 1));
         int maxScroll =
-                Math.max(details.size() - detailsBlock.inner(parts.get(1)).height(), 0);
+                Math.max(wrapped.size() - detailsBlock.inner(parts.get(1)).height(), 0);
         detailsScroll = Math.min(detailsScroll, maxScroll);
         frame.renderWidget(
                 Paragraph.builder()
-                        .text(Text.from(details))
+                        .text(Text.from(wrapped))
                         .block(detailsBlock)
                         .scroll(detailsScroll)
                         .build(),
@@ -794,10 +587,9 @@ public final class RuntimeWindow {
     }
 
     /** The details of an unused row: its path, size and why it is unused, and a folder's files. */
-    private void renderUnused(Frame frame, Rect area, RuntimeInstall.Unused each) {
-        Block block = Panels.panel(" " + each.label() + " ", false);
+    private static List<Line> unusedDetails(UnusedFile each) {
         List<Line> lines = new ArrayList<>();
-        lines.add(Line.from(each.path().toString()));
+        lines.add(Line.from(each.path()));
         lines.add(Line.from(TextFormat.count(each.files(), "file") + ", " + TextFormat.size(each.size())));
         lines.add(Line.from(each.reason() + "."));
         if (!each.proposed()) {
@@ -805,63 +597,51 @@ public final class RuntimeWindow {
                     "Unchecked: probably a newer leia's runtime, which it would need again.",
                     Palette.current().warning()));
         }
-        if (each.kind() == RuntimeInstall.Unused.Kind.FOLDER) {
+        if (each.kind() == UnusedKind.FOLDER) {
             lines.add(Line.empty());
             lines.add(Line.from(Span.styled("Files:", Palette.current().heading())));
             each.names().forEach(name -> lines.add(Line.from("  " + name)));
         }
-        List<Line> wrapped = Panels.wrap(lines, Math.max(block.inner(area).width(), 1));
-        int maxScroll = Math.max(wrapped.size() - block.inner(area).height(), 0);
-        detailsScroll = Math.min(detailsScroll, maxScroll);
-        frame.renderWidget(
-                Paragraph.builder()
-                        .text(Text.from(wrapped))
-                        .block(block)
-                        .scroll(detailsScroll)
-                        .build(),
-                area);
+        return lines;
     }
 
-    /** What {@code runtime} downloads from where, what it keeps, and what comes from leia.jar. */
-    private List<Line> details(RuntimeInstall.RuntimePlan runtime) {
+    /** What an offered runtime downloads from where, what it keeps, and what comes from leia.jar. */
+    private static List<Line> details(RuntimesRow runtime) {
         List<Line> lines = new ArrayList<>();
+        List<RuntimeJar> copies = runtime.downloads().stream()
+                .filter(jar -> jar.localFile().isPresent())
+                .toList();
         // First, so that they are in sight: these jars cost no download (ADR 0125).
-        if (!runtime.localCopies().isEmpty()) {
+        if (!copies.isEmpty()) {
             lines.add(Line.from(Span.styled(
                     "Copied from local caches, not downloaded:",
                     Palette.current().heading())));
-            for (RuntimeInstall.Download download : runtime.localCopies()) {
-                LocalCaches.Local local = Objects.requireNonNull(download.local());
-                lines.add(Line.from("• " + download.jar().name() + ", "
-                        + TextFormat.size(download.jar().size()) + ", from "
-                        + local.cache().name()));
-                lines.add(Line.styled(local.file().toString(), Palette.current().muted()));
+            for (RuntimeJar jar : copies) {
+                lines.add(Line.from("• " + jar.name() + ", " + TextFormat.size(jar.size()) + ", from "
+                        + jar.localCache().orElse("")));
+                lines.add(Line.styled(
+                        jar.localFile().orElse(""), Palette.current().muted()));
             }
             lines.add(Line.empty());
         }
         lines.add(Line.from(Span.styled(
-                "To download into runtimes/" + runtime.known().folder() + ":",
+                "To download into runtimes/" + runtime.folder() + ":",
                 Palette.current().heading())));
-        for (RuntimeInstall.Download download : runtime.downloads()) {
-            if (download.local() != null) {
+        for (RuntimeJar jar : runtime.downloads()) {
+            if (jar.localFile().isPresent()) {
                 continue;
             }
             // Unindented: a URL or a SHA-256 wraps on a narrow screen, and loses its indent then.
-            lines.add(Line.from("• " + download.jar().name() + ", "
-                    + TextFormat.size(download.jar().size())));
-            // From the mirror the downloads begin with, which m may have changed since the plan.
-            lines.add(Line.from(Optional.ofNullable(download.jar().mavenPath())
-                    .map(path -> Objects.requireNonNull(install).repository().resolve(path))
-                    .orElse(download.uri())
-                    .toString()));
-            lines.add(Line.from(Span.styled(
-                    "SHA-256 " + download.jar().sha256(), Palette.current().muted())));
+            lines.add(Line.from("• " + jar.name() + ", " + TextFormat.size(jar.size())));
+            lines.add(Line.from(jar.url()));
+            lines.add(Line.from(
+                    Span.styled("SHA-256 " + jar.sha256(), Palette.current().muted())));
         }
         if (!runtime.kept().isEmpty()) {
             lines.add(Line.empty());
             lines.add(Line.from(
                     Span.styled("Already there and matching:", Palette.current().heading())));
-            runtime.kept().forEach(jar -> lines.add(Line.from("  " + jar.name())));
+            runtime.kept().forEach(jar -> lines.add(Line.from("  " + jar)));
         }
         ownJars(runtime, lines);
         return lines;
@@ -871,9 +651,9 @@ public final class RuntimeWindow {
      * What a present runtime's folder holds: its state, each Lucene jar with where it comes from, and
      * what comes from leia.jar.
      */
-    private List<Line> presentDetails(RuntimeInstall.RuntimePlan runtime) {
-        String folder = runtime.known().folder();
-        RuntimeFolder state = states.get(folder);
+    private static List<Line> presentDetails(RuntimesRow runtime) {
+        String folder = runtime.folder();
+        RuntimeFolder state = runtime.runtime().orElse(null);
         List<Line> lines = new ArrayList<>();
         if (state != null && state.state() == RuntimeState.LOADED) {
             lines.add(Line.from("Loaded"
@@ -890,24 +670,15 @@ public final class RuntimeWindow {
         lines.add(Line.empty());
         lines.add(Line.from(Span.styled(
                 "Lucene jars in runtimes/" + folder + ":", Palette.current().heading())));
-        Set<String> mismatched = new LinkedHashSet<>();
-        runtime.downloads().forEach(download -> mismatched.add(download.jar().name()));
-        for (RuntimeFolders.ListedJar jar : runtime.listed()) {
-            String mavenPath = jar.mavenPath();
-            if (mavenPath == null) {
-                continue;
-            }
+        for (RuntimeJar jar : runtime.listed()) {
             // Unindented, as in the details of an offered runtime.
             lines.add(Line.from("• " + jar.name() + ", " + TextFormat.size(jar.size())));
-            if (mismatched.contains(jar.name())) {
+            if (jar.mismatched()) {
                 lines.add(Line.styled(
                         "Not there, or doesn't match the list; the loader checks only that it is there",
                         Palette.current().warning()));
             }
-            lines.add(Line.from(Objects.requireNonNull(install)
-                    .repository()
-                    .resolve(mavenPath)
-                    .toString()));
+            lines.add(Line.from(jar.url()));
             lines.add(Line.from(
                     Span.styled("SHA-256 " + jar.sha256(), Palette.current().muted())));
         }
@@ -916,7 +687,7 @@ public final class RuntimeWindow {
     }
 
     /** Adds what of {@code runtime} comes from leia.jar to {@code lines}. */
-    private static void ownJars(RuntimeInstall.RuntimePlan runtime, List<Line> lines) {
+    private static void ownJars(RuntimesRow runtime, List<Line> lines) {
         lines.add(Line.empty());
         lines.add(Line.from(Span.styled("From leia.jar:", Palette.current().heading())));
         runtime.ownJars().forEach(jar -> lines.add(Line.from("  " + jar)));
@@ -925,15 +696,17 @@ public final class RuntimeWindow {
     /** Such as {@code 8}, {@code 6 and 7}. */
     private static String majors(List<Integer> majors) {
         List<String> names = majors.stream().map(String::valueOf).toList();
+        if (names.isEmpty()) {
+            return "";
+        }
         return names.size() == 1
                 ? names.getFirst()
                 : String.join(", ", names.subList(0, names.size() - 1)) + " and " + names.getLast();
     }
 
-    private LineGauge gauge() {
-        InstallJob.Snapshot snapshot = Objects.requireNonNull(job).snapshot();
-        long total = snapshot.total();
-        long done = snapshot.done();
+    private static LineGauge gauge(RuntimesProgress progress) {
+        long total = progress.total();
+        long done = progress.done();
         double ratio = total == 0 ? 1 : Math.min((double) done / total, 1);
         return LineGauge.builder()
                 .ratio(ratio)
@@ -943,13 +716,12 @@ public final class RuntimeWindow {
                 .build();
     }
 
-    private void renderProgress(Frame frame, Rect area) {
+    private void renderProgress(Frame frame, Rect area, RuntimesProgress progress) {
         Block block = Panels.panel(" Jars ", true);
         Rect inner = block.inner(area);
-        InstallJob.Snapshot snapshot = Objects.requireNonNull(job).snapshot();
-        List<Line> lines = Panels.wrap(lines(snapshot, SPINNER[ticks % SPINNER.length]), Math.max(inner.width(), 1));
+        List<Line> lines = Panels.wrap(lines(progress, SPINNER[ticks % SPINNER.length]), Math.max(inner.width(), 1));
         // The active jar stays in sight.
-        int active = activeLine(snapshot);
+        int active = activeLine(progress);
         int top = Math.clamp((long) active - inner.height() / 2, 0, Math.max(lines.size() - inner.height(), 0));
         frame.renderWidget(
                 Paragraph.builder()
@@ -961,15 +733,15 @@ public final class RuntimeWindow {
     }
 
     /** The line of the active jar in {@link #lines}, or 0. */
-    private static int activeLine(InstallJob.Snapshot snapshot) {
+    private static int activeLine(RuntimesProgress progress) {
         int line = 0;
-        for (InstallJob.RuntimeProgress runtime : snapshot.runtimes()) {
+        for (InstallRuntimeProgress runtime : progress.runtimes()) {
             line++;
-            if (runtime.failure() != null) {
+            if (runtime.failure().isPresent()) {
                 line++;
             }
-            for (InstallJob.JarProgress jar : runtime.jars()) {
-                if (jar.state() == InstallJob.JarState.ACTIVE) {
+            for (InstallJarProgress jar : runtime.jars()) {
+                if (jar.state() == InstallJarState.ACTIVE) {
                     return line;
                 }
                 line += 1 + jar.failures().size();
@@ -979,17 +751,16 @@ public final class RuntimeWindow {
     }
 
     /** A line per runtime, its failure if any, and a line per Lucene jar of it. */
-    private static List<Line> lines(InstallJob.Snapshot snapshot, String spinner) {
+    private static List<Line> lines(RuntimesProgress progress, String spinner) {
         List<Line> lines = new ArrayList<>();
-        for (InstallJob.RuntimeProgress runtime : snapshot.runtimes()) {
+        for (InstallRuntimeProgress runtime : progress.runtimes()) {
             lines.add(Line.from(Span.styled(
-                    runtime.known().name() + " · runtimes/" + runtime.known().folder(),
+                    name(runtime.folder()) + " · runtimes/" + runtime.folder(),
                     Palette.current().heading())));
-            if (runtime.failure() != null) {
-                lines.add(Line.from(Span.styled(
-                        "  ✗ " + runtime.failure(), Palette.current().error())));
-            }
-            for (InstallJob.JarProgress jar : runtime.jars()) {
+            runtime.failure()
+                    .ifPresent(failure -> lines.add(Line.from(
+                            Span.styled("  ✗ " + failure, Palette.current().error()))));
+            for (InstallJarProgress jar : runtime.jars()) {
                 lines.add(line(jar, spinner));
                 jar.failures()
                         .forEach(failed -> lines.add(Line.styled(
@@ -999,8 +770,18 @@ public final class RuntimeWindow {
         return lines;
     }
 
-    private static Line line(InstallJob.JarProgress jar, String spinner) {
+    /** The name of the runtime in {@code folder}, such as {@code Lucene 9}. */
+    private static String name(String folder) {
+        return RuntimeCatalog.KNOWN.stream()
+                .filter(known -> known.folder().equals(folder))
+                .map(RuntimeCatalog.Known::name)
+                .findFirst()
+                .orElse(folder);
+    }
+
+    private static Line line(InstallJarProgress jar, String spinner) {
         String size = TextFormat.size(jar.size());
+        Optional<String> source = jar.source();
         return switch (jar.state()) {
             case WAITING ->
                 Line.from(Span.styled(
@@ -1013,12 +794,11 @@ public final class RuntimeWindow {
                 Line.from(
                         Span.styled("  ✓ ", Palette.current().success()),
                         Span.raw(jar.name() + ", " + size + " downloaded"
-                                + (jar.source() != null ? " from " + jar.source() : "")));
+                                + source.map(s -> " from " + s).orElse("")));
             case COPIED ->
                 Line.from(
                         Span.styled("  ✓ ", Palette.current().success()),
-                        Span.raw(jar.name() + ", " + size + " copied from "
-                                + Objects.requireNonNullElse(jar.source(), "")));
+                        Span.raw(jar.name() + ", " + size + " copied from " + source.orElse("")));
             case KEPT -> Line.from(Span.raw("  = " + jar.name() + ", " + size + " kept"));
             case FAILED ->
                 Line.from(Span.styled(

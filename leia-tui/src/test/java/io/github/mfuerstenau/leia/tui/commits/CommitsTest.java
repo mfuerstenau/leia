@@ -10,6 +10,8 @@ import dev.tamboui.text.Span;
 import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.KeyModifiers;
+import io.github.mfuerstenau.leia.client.values.Optionals;
+import io.github.mfuerstenau.leia.protocol.app.commits.CommitsJump;
 import io.github.mfuerstenau.leia.protocol.commits.CodecFormats;
 import io.github.mfuerstenau.leia.protocol.commits.Commit;
 import io.github.mfuerstenau.leia.protocol.commits.CommitFile;
@@ -18,7 +20,6 @@ import io.github.mfuerstenau.leia.protocol.commits.GetCommitResult;
 import io.github.mfuerstenau.leia.protocol.commits.GetCommitsResult;
 import io.github.mfuerstenau.leia.protocol.commits.Segment;
 import io.github.mfuerstenau.leia.protocol.commits.UnreadableCommit;
-import io.github.mfuerstenau.leia.tui.Optionals;
 import io.github.mfuerstenau.leia.tui.TestScreens;
 import java.util.List;
 import java.util.Map;
@@ -154,24 +155,20 @@ class CommitsTest {
         return new GetCommitsResult(List.of(commits), List.of());
     }
 
-    private static Optional<Commits.Request> loadList(int index) {
-        return Optional.of(new Commits.Request.LoadList(index));
-    }
-
-    private static Optional<Commits.Request> loadCommit(int index, long generation) {
-        return Optional.of(new Commits.Request.LoadCommit(index, generation));
-    }
-
     private static final KeyEvent BACK_TAB = KeyEvent.ofKey(KeyCode.TAB, KeyModifiers.SHIFT);
 
-    /** The commits 4 (opened) and 3, as the server lists them. */
-    private static Commits loaded() {
-        Commits commits = new Commits(List.of("index"), true);
-        assertThat(commits.initialRequest()).isEqualTo(loadList(0));
-        assertThat(commits.commitsLoaded(0, list(commit(4, true), commit(3, false))))
-                .isEqualTo(loadCommit(0, 4));
-        commits.commitLoaded(0, 4, details(4, true));
-        return commits;
+    private static final Commits.Input SHOW_DOCUMENTS = new Commits.Input.ShowDocuments();
+
+    /** The commits 4 (opened) and 3 of {@code index}, with commit 4 read. */
+    private static CommitsPlay loaded() {
+        CommitsPlay play = new CommitsPlay(List.of("index"), true);
+        play.listed(0, list(commit(4, true), commit(3, false)));
+        play.read(0, details(4, true));
+        return play;
+    }
+
+    private static String render(CommitsPlay play, int width, int height) {
+        return render(play.screen, width, height);
     }
 
     private static String render(Commits commits, int width, int height) {
@@ -180,51 +177,53 @@ class CommitsTest {
 
     @Test
     void fetchesTheCommitsThenTheSelectedOne() {
-        Commits commits = new Commits(List.of("index"), true);
-        assertThat(commits.initialRequest()).isEqualTo(loadList(0));
-        assertThat(commits.commitsLoaded(0, list(commit(4, true), commit(3, false))))
-                .isEqualTo(loadCommit(0, 4));
-        commits.commitLoaded(0, 4, details(4, true));
-        assertThat(commits.initialRequest()).isEmpty();
+        CommitsPlay play = new CommitsPlay(List.of("index"), true);
+        assertThat(play.calls()).containsExactly("getCommits");
+        play.listed(0, list(commit(4, true), commit(3, false)));
+        assertThat(play.readsCommit(0, 4)).isTrue();
+        play.read(0, details(4, true));
 
-        assertThat(commits.handleKey(key(KeyCode.DOWN))).isEqualTo(loadCommit(0, 3));
-        commits.commitFailed(0, 3, "gone");
+        play.press(key(KeyCode.DOWN));
+        assertThat(play.readsCommit(0, 3)).isTrue();
+        play.readFailed(0, 3, "gone");
         // A failed commit is not fetched again by moving back to it.
-        assertThat(commits.handleKey(key(KeyCode.UP))).isEmpty();
-        assertThat(commits.handleKey(key(KeyCode.DOWN))).isEmpty();
+        play.press(key(KeyCode.UP));
+        play.press(key(KeyCode.DOWN));
+        assertThat(play.calls()).containsExactly("getCommits", "getCommit", "getCommit");
     }
 
     @Test
     void aCommitIsNotFetchedAgainWhileItsFetchIsUnderWay() {
-        Commits commits = loaded();
-        assertThat(commits.handleKey(key(KeyCode.DOWN))).isEqualTo(loadCommit(0, 3));
+        CommitsPlay play = loaded();
+        play.press(key(KeyCode.DOWN));
         // Back and forth before the reply is in.
-        assertThat(commits.handleKey(key(KeyCode.UP))).isEmpty();
-        assertThat(commits.handleKey(key(KeyCode.DOWN))).isEmpty();
-        assertThat(render(commits, 120, 24)).contains("Reading the commit…");
+        play.press(key(KeyCode.UP));
+        play.press(key(KeyCode.DOWN));
+        assertThat(play.calls()).containsExactly("getCommits", "getCommit", "getCommit");
+        assertThat(render(play, 120, 24)).contains("Reading the commit…");
 
-        commits.commitLoaded(0, 3, details(3, false));
-        assertThat(render(commits, 120, 24)).contains("Segments of segments_3 (2)");
+        play.read(0, details(3, false));
+        assertThat(render(play, 120, 24)).contains("Segments of segments_3 (2)");
     }
 
     @Test
     void selectsTheOpenedCommitFirst() {
-        Commits commits = new Commits(List.of("index"), true);
-        commits.initialRequest();
-        assertThat(commits.commitsLoaded(0, list(commit(5, false), commit(4, true))))
-                .isEqualTo(loadCommit(0, 4));
+        CommitsPlay play = new CommitsPlay(List.of("index"), true);
+        play.listed(0, list(commit(5, false), commit(4, true)));
+        assertThat(play.readsCommit(0, 4)).isTrue();
     }
 
     @Test
     void readsTheCommitsAgainAndKeepsTheSelection() {
-        Commits commits = loaded();
-        commits.handleKey(key(KeyCode.DOWN));
-        commits.commitLoaded(0, 3, details(3, false));
+        CommitsPlay play = loaded();
+        play.press(key(KeyCode.DOWN));
+        play.read(0, details(3, false));
 
-        assertThat(commits.handleKey(key('r'))).isEqualTo(loadList(0));
+        play.press(key('r'));
+        assertThat(play.lists(0)).isTrue();
         // A newer commit came in; the selection stays on commit 3 and fetches it again.
-        assertThat(commits.commitsLoaded(0, list(commit(5, false), commit(4, true), commit(3, false))))
-                .isEqualTo(loadCommit(0, 3));
+        play.listed(0, list(commit(5, false), commit(4, true), commit(3, false)));
+        assertThat(play.readsCommit(0, 3)).isTrue();
     }
 
     @Test
@@ -242,17 +241,17 @@ class CommitsTest {
 
     @Test
     void theDetailsShowTheCommitOrTheSegment() {
-        Commits commits = loaded();
-        String screen = render(commits, 140, 30);
+        CommitsPlay play = loaded();
+        String screen = render(play, 140, 30);
         assertThat(screen)
                 .contains("Generation 4 · version 12")
                 .contains("The opened commit.")
                 .contains("Files (4, size unknown)")
                 .contains("_1.fdt      missing  _1");
 
-        commits.handleKey(key(KeyCode.ENTER));
-        commits.handleKey(key(KeyCode.DOWN));
-        screen = render(commits, 140, 50);
+        play.press(key(KeyCode.ENTER));
+        play.press(key(KeyCode.DOWN));
+        screen = render(play, 140, 50);
         assertThat(screen)
                 .contains("Segment _1")
                 .contains("Documents 400–499 · 3 deleted")
@@ -263,80 +262,85 @@ class CommitsTest {
                 .contains("Files (1, size unknown)");
 
         // Tab to the details keeps the segment.
-        commits.handleKey(key(KeyCode.TAB));
-        assertThat(render(commits, 140, 40)).contains("Segment _1");
+        play.press(key(KeyCode.TAB));
+        assertThat(render(play, 140, 40)).contains("Segment _1");
     }
 
     @Test
     void enterOnASegmentShowsItsDocuments() {
-        Commits commits = loaded();
-        assertThat(commits.keys().text()).contains("⏎ segments");
-        commits.handleKey(key(KeyCode.ENTER));
-        commits.handleKey(key(KeyCode.DOWN));
-        assertThat(commits.keys().text()).contains("⏎ documents");
-        assertThat(commits.handleKey(key(KeyCode.ENTER))).contains(new Commits.Request.ShowDocuments(0, "_1"));
+        CommitsPlay play = loaded();
+        assertThat(play.screen.keys().text()).contains("⏎ segments");
+        play.press(key(KeyCode.ENTER));
+        play.press(key(KeyCode.DOWN));
+        assertThat(play.screen.keys().text()).contains("⏎ documents");
+        assertThat(play.press(key(KeyCode.ENTER))).contains(SHOW_DOCUMENTS);
+        assertThat(play.screen.documents()).hasValue(CommitsJump.to(0, "_1", "documents of _1"));
 
         // Without a reader, there are no documents to show.
-        Commits withoutReader = new Commits(List.of("index"), false);
-        withoutReader.initialRequest();
-        withoutReader.commitsLoaded(0, list(commit(4, false)));
-        withoutReader.commitLoaded(0, 4, details(4, false));
-        withoutReader.handleKey(key(KeyCode.ENTER));
-        assertThat(withoutReader.handleKey(key(KeyCode.ENTER))).isEmpty();
-        assertThat(withoutReader.keys().text()).doesNotContain("⏎");
+        CommitsPlay withoutReader = new CommitsPlay(List.of("index"), false);
+        withoutReader.listed(0, list(commit(4, false)));
+        withoutReader.read(0, details(4, false));
+        withoutReader.press(key(KeyCode.ENTER));
+        assertThat(withoutReader.press(key(KeyCode.ENTER))).isEmpty();
+        assertThat(withoutReader.screen.keys().text()).doesNotContain("⏎");
+        assertThat(withoutReader.screen.jumps()).isEmpty();
     }
 
     @Test
     void showSegmentSelectsTheOpenedCommitAndTheSegment() {
-        Commits commits = loaded();
-        commits.handleKey(key(KeyCode.DOWN));
-        commits.commitLoaded(0, 3, details(3, false));
+        CommitsPlay play = loaded();
+        play.press(key(KeyCode.DOWN));
+        play.read(0, details(3, false));
 
         // Commit 4 is in already: the segment is selected at once, with its details.
-        assertThat(commits.showSegment(0, "_1")).isEmpty();
-        assertThat(render(commits, 140, 40)).contains("Segments of segments_4").contains("Segment _1");
-        assertThat(commits.keys().text()).contains("⏎ documents");
-        assertThat(commits.handleKey(key(KeyCode.ENTER))).contains(new Commits.Request.ShowDocuments(0, "_1"));
+        play.apply(play.screen.showSegment(0, "_1"));
+        assertThat(render(play, 140, 40)).contains("Segments of segments_4").contains("Segment _1");
+        assertThat(play.screen.keys().text()).contains("⏎ documents");
+        assertThat(play.press(key(KeyCode.ENTER))).contains(SHOW_DOCUMENTS);
+        assertThat(play.screen.documents()).hasValue(CommitsJump.to(0, "_1", "documents of _1"));
     }
 
     @Test
     void showSegmentWaitsForTheCommitsOfItsIndex() {
-        Commits commits = new Commits(List.of("a", "b"), true);
-        assertThat(commits.initialRequest()).isEqualTo(loadList(0));
-        assertThat(commits.showSegment(1, "_1")).isEqualTo(loadList(1));
+        CommitsPlay play = new CommitsPlay(List.of("a", "b"), true);
+        play.apply(play.screen.showSegment(1, "_1"));
+        assertThat(play.lists(1)).isTrue();
         // The opened commit, not the first one, though nothing was selected yet.
-        assertThat(commits.commitsLoaded(1, list(commit(7, false), commit(6, true))))
-                .isEqualTo(loadCommit(1, 6));
-        commits.commitLoaded(1, 6, details(6, true));
-        assertThat(render(commits, 140, 40)).contains("Segments of segments_6").contains("Segment _1");
+        play.listed(1, list(commit(7, false), commit(6, true)));
+        assertThat(play.readsCommit(1, 6)).isTrue();
+        play.read(1, details(6, true));
+        assertThat(render(play, 140, 40)).contains("Segments of segments_6").contains("Segment _1");
     }
 
     @Test
     void showSegmentOverridesTheSelectionWhileTheCommitsAreReadAgain() {
-        Commits commits = loaded();
-        commits.handleKey(key(KeyCode.DOWN));
-        assertThat(commits.handleKey(key('r'))).isEqualTo(loadList(0));
+        CommitsPlay play = loaded();
+        play.press(key(KeyCode.DOWN));
+        play.press(key('r'));
         // The list is still the old one; commit 4 is fetched again after r.
-        assertThat(commits.showSegment(0, "_1")).isEqualTo(loadCommit(0, 4));
+        play.apply(play.screen.showSegment(0, "_1"));
+        assertThat(play.readsCommit(0, 4)).isTrue();
         // The new list keeps the opened commit selected, not commit 3.
-        assertThat(commits.commitsLoaded(0, list(commit(5, true), commit(4, false), commit(3, false))))
-                .isEqualTo(loadCommit(0, 5));
-        commits.commitLoaded(0, 4, details(4, false));
-        commits.commitLoaded(0, 5, details(5, true));
-        assertThat(render(commits, 140, 40)).contains("Segments of segments_5").contains("Segment _1");
+        play.listed(0, list(commit(5, true), commit(4, false), commit(3, false)));
+        assertThat(play.readsCommit(0, 5)).isTrue();
+        play.read(0, details(4, false));
+        play.read(0, details(5, true));
+        assertThat(render(play, 140, 40)).contains("Segments of segments_5").contains("Segment _1");
     }
 
     @Test
     void restoreSelectsWhatTheMarkLeft() {
-        Commits commits = loaded();
-        commits.showSegment(0, "_0");
-        Commits.Mark mark = commits.mark();
-        commits.showSegment(0, "_1");
-        assertThat(render(commits, 140, 40)).contains("Segment _1");
+        CommitsPlay play = loaded();
+        play.apply(play.screen.showSegment(0, "_0"));
+        Commits.Mark mark = play.screen.mark(1);
+        play.apply(new Commits.Op.Mark(mark.id()));
+        play.apply(play.screen.showSegment(0, "_1"));
+        assertThat(render(play, 140, 40)).contains("Segment _1");
 
-        commits.restore(mark);
-        assertThat(render(commits, 140, 40)).contains("Segment _0").doesNotContain("Segment _1");
-        assertThat(commits.handleKey(key(KeyCode.ENTER))).contains(new Commits.Request.ShowDocuments(0, "_0"));
+        play.apply(play.screen.restore(mark));
+        assertThat(render(play, 140, 40)).contains("Segment _0").doesNotContain("Segment _1");
+        assertThat(play.press(key(KeyCode.ENTER))).contains(SHOW_DOCUMENTS);
+        assertThat(play.screen.documents()).hasValue(CommitsJump.to(0, "_0", "documents of _0"));
     }
 
     /** The first lines of the details of a segment that Lucene {@code version} wrote. */
@@ -389,21 +393,10 @@ class CommitsTest {
     }
 
     @Test
-    void comparesLuceneVersions() {
-        assertThat(Commits.atLeast("9.10.0", 9, 10)).isTrue();
-        assertThat(Commits.atLeast("9.9.2", 9, 10)).isFalse();
-        assertThat(Commits.atLeast("10.0.0", 9, 10)).isTrue();
-        assertThat(Commits.atLeast("2.x", 6, 2)).isFalse();
-        assertThat(Commits.atLeast("unknown", 6, 2)).isTrue();
-    }
-
-    @Test
     void withoutAReaderNoCommitIsMarkedOpened() {
-        Commits commits = new Commits(List.of("index"), false);
-        commits.commitsLoaded(0, list(commit(4, false), commit(3, false)));
-        assertThat(render(commits, 120, 24))
-                .contains("Commits (2; r reads again)")
-                .doesNotContain("● opened");
+        CommitsPlay play = new CommitsPlay(List.of("index"), false);
+        play.listed(0, list(commit(4, false), commit(3, false)));
+        assertThat(render(play, 120, 24)).contains("Commits (2; r reads again)").doesNotContain("● opened");
     }
 
     @Test
@@ -491,9 +484,10 @@ class CommitsTest {
                         "_2_Lucene99HnswVectorsFormat_  1.2 KiB", "0.vemf", "_2.si" + " ".repeat(24) + "    400 B");
 
         // At 100 columns the details are 38 wide inside: no size breaks off its row.
-        Commits commits = loaded();
-        commits.commitLoaded(0, 4, details);
-        String screen = render(commits, 100, 30);
+        CommitsPlay play = new CommitsPlay(List.of("index"), true);
+        play.listed(0, list(commit(4, true)));
+        play.read(0, details);
+        String screen = render(play, 100, 30);
         assertThat(screen).contains("_0.cfe" + " ".repeat(23) + "    842 B").doesNotContain("│B ");
     }
 
@@ -555,22 +549,22 @@ class CommitsTest {
 
     @Test
     void showsWhyACommitCouldNotBeRead() {
-        Commits commits = loaded();
-        commits.handleKey(key(KeyCode.DOWN));
-        commits.commitFailed(0, 3, "Corrupt commit");
+        CommitsPlay play = loaded();
+        play.press(key(KeyCode.DOWN));
+        play.readFailed(0, 3, "Corrupt commit");
 
-        assertThat(render(commits, 120, 20)).contains("Cannot read the commit: Corrupt commit");
+        assertThat(render(play, 120, 20)).contains("Cannot read the commit: Corrupt commit");
     }
 
     @Test
     void showsTheCommitsThatCouldNotBeRead() {
-        Commits commits = new Commits(List.of("index"), true);
-        commits.initialRequest();
+        CommitsPlay play = new CommitsPlay(List.of("index"), true);
         GetCommitsResult result = new GetCommitsResult(
                 List.of(), List.of(new UnreadableCommit("segments_2", "Corrupt index, missing file: _0.si")));
-        assertThat(commits.commitsLoaded(0, result)).isEmpty();
+        play.listed(0, result);
+        assertThat(play.calls()).containsExactly("getCommits");
 
-        String screen = render(commits, 120, 24);
+        String screen = render(play, 120, 24);
         assertThat(screen)
                 .contains("Commits (0, 1 unreadable; ● opened, r reads again)")
                 .contains("segments_2")
@@ -578,23 +572,27 @@ class CommitsTest {
                 // The selection is on it, and the details say why, whole and with its line breaks.
                 .contains("segments_2 could not be read.")
                 .contains("Could not be read:");
-        assertThat(commits.handleKey(key(KeyCode.DOWN))).isEmpty();
+        play.press(key(KeyCode.DOWN));
+        assertThat(play.calls()).containsExactly("getCommits");
     }
 
     @Test
     void theDetailsShowAnUnreadableCommitWhole() {
-        Commits commits = loaded();
+        CommitsPlay play = new CommitsPlay(List.of("index"), true);
         String message = "Corrupt index, missing file: /data/products/broken/_0.si "
                 + "(resource=MMapIndexInput(path=\"/data/products/broken/_0.si\"))\n"
                 + "Suppressed: checksum failed";
         List<UnreadableCommit> unreadable = List.of(new UnreadableCommit("segments_5", message));
-        commits.commitsLoaded(0, new GetCommitsResult(List.of(commit(4, true), commit(3, false)), unreadable));
+        play.listed(0, new GetCommitsResult(List.of(commit(4, true), commit(3, false)), unreadable));
+        play.read(0, details(4, true));
         // Past the two commits to the unreadable one, which needs nothing fetched.
-        assertThat(commits.handleKey(key(KeyCode.DOWN))).isEqualTo(loadCommit(0, 3));
-        assertThat(commits.handleKey(key(KeyCode.DOWN))).isEmpty();
-        assertThat(commits.handleKey(key(KeyCode.DOWN))).isEmpty();
+        play.press(key(KeyCode.DOWN));
+        assertThat(play.readsCommit(0, 3)).isTrue();
+        play.press(key(KeyCode.DOWN));
+        play.press(key(KeyCode.DOWN));
+        assertThat(play.calls()).containsExactly("getCommits", "getCommit", "getCommit");
 
-        String screen = render(commits, 100, 24);
+        String screen = render(play, 100, 24);
         assertThat(screen)
                 .contains("┌ segments_5 ")
                 // Wrapped in the details, not cut at their width, and the line break kept.
@@ -603,67 +601,70 @@ class CommitsTest {
                 .contains("││Suppressed: checksum failed");
 
         // Reading the commits again keeps the selection on it.
-        assertThat(commits.handleKey(key('r'))).isEqualTo(loadList(0));
-        commits.commitsLoaded(0, new GetCommitsResult(List.of(commit(6, false), commit(4, true)), unreadable));
-        assertThat(render(commits, 100, 24)).contains("┌ segments_5 ");
+        play.press(key('r'));
+        play.listed(0, new GetCommitsResult(List.of(commit(6, false), commit(4, true)), unreadable));
+        assertThat(render(play, 100, 24)).contains("┌ segments_5 ");
         // Back up to the commits.
-        assertThat(commits.handleKey(key(KeyCode.UP))).isEqualTo(loadCommit(0, 4));
+        play.press(key(KeyCode.UP));
+        assertThat(play.readsCommit(0, 4)).isTrue();
     }
 
     @Test
     void showsTheCommitsOfTheSelectedIndex() {
-        Commits commits = new Commits(List.of("a", "b"), true);
-        assertThat(commits.initialRequest()).isEqualTo(loadList(0));
-        commits.commitsLoaded(0, list(commit(4, true)));
-        commits.handleKey(BACK_TAB);
-        assertThat(commits.handleKey(key(KeyCode.DOWN))).isEqualTo(loadList(1));
-        assertThat(commits.commitsLoaded(1, list(commit(7, false), commit(6, true))))
-                .isEqualTo(loadCommit(1, 6));
-        commits.commitLoaded(1, 6, details(6, true));
-        String screen = render(commits, 120, 30);
+        CommitsPlay play = new CommitsPlay(List.of("a", "b"), true);
+        play.listed(0, list(commit(4, true)));
+        play.press(BACK_TAB);
+        play.press(key(KeyCode.DOWN));
+        assertThat(play.lists(1)).isTrue();
+        play.listed(1, list(commit(7, false), commit(6, true)));
+        assertThat(play.readsCommit(1, 6)).isTrue();
+        play.read(1, details(6, true));
+        String screen = render(play, 120, 30);
         assertThat(screen).contains("Indexes (2)").contains("Segments of segments_6");
 
         // Back to the first, whose commit is still being fetched (in Rust: was not fetched yet, so
         // it was asked for here).
-        assertThat(commits.handleKey(key(KeyCode.UP))).isEmpty();
-        assertThat(render(commits, 120, 30)).contains("Reading the commit…");
-        commits.commitLoaded(0, 4, details(4, true));
+        play.press(key(KeyCode.UP));
+        assertThat(render(play, 120, 30)).contains("Reading the commit…");
+        play.read(0, details(4, true));
         // Tab goes round the four panels, back to the indexes; b has all it needs.
         for (int i = 0; i < 4; i++) {
-            commits.handleKey(key(KeyCode.TAB));
+            play.press(key(KeyCode.TAB));
         }
-        assertThat(commits.handleKey(key(KeyCode.DOWN))).isEmpty();
-        assertThat(render(commits, 120, 30)).contains("Segments of segments_6");
+        int calls = play.calls().size();
+        play.press(key(KeyCode.DOWN));
+        assertThat(play.calls()).hasSize(calls);
+        assertThat(render(play, 120, 30)).contains("Segments of segments_6");
     }
 
     @Test
     void theDetailsScrollNoFurtherThanTheirLastLine() {
-        Commits commits = loaded();
+        CommitsPlay play = loaded();
+        Commits commits = play.screen;
         // From the commits back to the details, which keep showing the commit; its 12 lines need 2
         // scrolled away in a panel 10 lines high.
-        commits.handleKey(BACK_TAB);
-        commits.handleKey(key('G'));
+        play.press(BACK_TAB);
+        play.press(key('G'));
         String screen = render(commits, 140, 17);
         assertThat(screen)
                 .doesNotContain("2 segments · 500 docs")
                 .contains("The opened commit.")
                 .contains("segments_4    300 B");
         // The next key moves at once.
-        commits.handleKey(key(KeyCode.UP));
+        play.press(key(KeyCode.UP));
         assertThat(render(commits, 140, 17))
                 .contains("2 segments · 500 docs")
                 .doesNotContain("Generation 4 · version 12");
-        commits.handleKey(key('g'));
+        play.press(key('g'));
         assertThat(render(commits, 140, 17)).contains("Generation 4 · version 12");
     }
 
     /** The commit 4 with one segment of {@code size} bytes, read. */
     private static Commits withSegmentOfSize(long size) {
-        Commits commits = new Commits(List.of("index"), true);
-        commits.commitsLoaded(0, list(commit(4, true)));
-        commits.commitLoaded(
-                0, 4, new GetCommitResult(commit(4, true), List.of(segment("_0", 0, 400, size)), List.of()));
-        return commits;
+        CommitsPlay play = new CommitsPlay(List.of("index"), true);
+        play.listed(0, list(commit(4, true)));
+        play.read(0, new GetCommitResult(commit(4, true), List.of(segment("_0", 0, 400, size)), List.of()));
+        return play.screen;
     }
 
     @Test
@@ -691,9 +692,9 @@ class CommitsTest {
 
     @Test
     void showsAGenerationOfFourDigitsWhole() {
-        Commits commits = new Commits(List.of("index"), true);
-        commits.commitsLoaded(0, list(commit(1234, true)));
+        CommitsPlay play = new CommitsPlay(List.of("index"), true);
+        play.listed(0, list(commit(1234, true)));
 
-        assertThat(render(commits, 120, 24)).contains("●  1234  segments_1234");
+        assertThat(render(play, 120, 24)).contains("●  1234  segments_1234");
     }
 }

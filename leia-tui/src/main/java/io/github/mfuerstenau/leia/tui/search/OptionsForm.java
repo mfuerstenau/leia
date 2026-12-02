@@ -6,10 +6,11 @@ import dev.tamboui.text.Line;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.widgets.block.Block;
 import dev.tamboui.widgets.paragraph.Paragraph;
+import io.github.mfuerstenau.leia.client.query.ParserSettings;
+import io.github.mfuerstenau.leia.client.query.ParserSettings.PointSetting;
 import io.github.mfuerstenau.leia.protocol.search.DateResolution;
 import io.github.mfuerstenau.leia.protocol.search.PointType;
 import io.github.mfuerstenau.leia.tui.prompt.LineInput;
-import io.github.mfuerstenau.leia.tui.search.ParserSettings.PointSetting;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
 import io.github.mfuerstenau.leia.tui.widgets.Form;
 import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
@@ -106,11 +107,11 @@ public final class OptionsForm {
 
     /** The index of the first point row; the standard parser's only. */
     private int firstPoint() {
-        return fixedRows().size() + draft.dateFields.size();
+        return fixedRows().size() + draft.dateFields().size();
     }
 
     private int rowCount() {
-        return firstPoint() + (classic ? 0 : draft.points.size());
+        return firstPoint() + (classic ? 0 : draft.points().size());
     }
 
     private Row row(int index) {
@@ -122,7 +123,7 @@ public final class OptionsForm {
 
     /** The field of a {@link Row#FIELD_DATE} row. */
     private String dateField(int index) {
-        return draft.dateFields.get(index - fixedRows().size());
+        return draft.dateFields().get(index - fixedRows().size());
     }
 
     /**
@@ -200,14 +201,14 @@ public final class OptionsForm {
     }
 
     private @Nullable String text(Row row) {
-        return row == Row.LOCALE ? draft.locale : draft.timeZone;
+        return row == Row.LOCALE ? draft.locale() : draft.timeZone();
     }
 
     private void setText(Row row, @Nullable String text) {
         if (row == Row.LOCALE) {
-            draft.locale = text;
+            draft.setLocale(text);
         } else {
-            draft.timeZone = text;
+            draft.setTimeZone(text);
         }
     }
 
@@ -216,7 +217,7 @@ public final class OptionsForm {
         if (isText(row)) {
             setText(row, null);
         } else if (row == Row.FIELD_DATE) {
-            draft.fieldDateResolutions.remove(dateField(index));
+            draft.fieldDateResolutions().remove(dateField(index));
         }
     }
 
@@ -226,9 +227,9 @@ public final class OptionsForm {
 
     private int number(Row row) {
         return switch (row) {
-            case PHRASE_SLOP -> draft.phraseSlop;
-            case FUZZY_MAX_EDITS -> draft.fuzzyMaxEdits;
-            default -> draft.fuzzyPrefixLength;
+            case PHRASE_SLOP -> draft.phraseSlop();
+            case FUZZY_MAX_EDITS -> draft.fuzzyMaxEdits();
+            default -> draft.fuzzyPrefixLength();
         };
     }
 
@@ -238,9 +239,9 @@ public final class OptionsForm {
 
     private void setNumber(Row row, int value) {
         switch (row) {
-            case PHRASE_SLOP -> draft.phraseSlop = value;
-            case FUZZY_MAX_EDITS -> draft.fuzzyMaxEdits = value;
-            default -> draft.fuzzyPrefixLength = value;
+            case PHRASE_SLOP -> draft.setPhraseSlop(value);
+            case FUZZY_MAX_EDITS -> draft.setFuzzyMaxEdits(value);
+            default -> draft.setFuzzyPrefixLength(value);
         }
     }
 
@@ -258,36 +259,37 @@ public final class OptionsForm {
             return;
         }
         switch (row) {
-            case LEADING_WILDCARD -> draft.allowLeadingWildcard = !draft.allowLeadingWildcard;
-            case POSITION_INCREMENTS -> draft.enablePositionIncrements = !draft.enablePositionIncrements;
+            case LEADING_WILDCARD -> draft.setAllowLeadingWildcard(!draft.allowLeadingWildcard());
+            case POSITION_INCREMENTS -> draft.setEnablePositionIncrements(!draft.enablePositionIncrements());
             // Lucene generates phrases only while it splits on whitespace.
             case SPLIT_ON_WHITESPACE -> {
-                draft.splitOnWhitespace = !draft.splitOnWhitespace;
-                draft.autoGeneratePhraseQueries &= draft.splitOnWhitespace;
+                draft.setSplitOnWhitespace(!draft.splitOnWhitespace());
+                draft.setAutoGeneratePhraseQueries(draft.autoGeneratePhraseQueries() && draft.splitOnWhitespace());
             }
             case AUTO_PHRASES -> {
-                draft.autoGeneratePhraseQueries = !draft.autoGeneratePhraseQueries;
-                draft.splitOnWhitespace |= draft.autoGeneratePhraseQueries;
+                draft.setAutoGeneratePhraseQueries(!draft.autoGeneratePhraseQueries());
+                draft.setSplitOnWhitespace(draft.splitOnWhitespace() || draft.autoGeneratePhraseQueries());
             }
-            case DATE_RESOLUTION -> draft.dateResolution = cycled(resolutions(), draft.dateResolution, step);
+            case DATE_RESOLUTION -> draft.setDateResolution(cycled(resolutions(), draft.dateResolution(), step));
             case FIELD_DATE -> {
                 String field = dateField(index);
                 @Nullable
-                DateResolution resolution = cycled(resolutions(), draft.fieldDateResolutions.get(field), step);
+                DateResolution resolution =
+                        cycled(resolutions(), draft.fieldDateResolutions().get(field), step);
                 if (resolution == null) {
-                    draft.fieldDateResolutions.remove(field);
+                    draft.fieldDateResolutions().remove(field);
                 } else {
-                    draft.fieldDateResolutions.put(field, resolution);
+                    draft.fieldDateResolutions().put(field, resolution);
                 }
             }
             case POINT -> {
                 int point = index - firstPoint();
-                PointSetting setting = draft.points.get(point);
+                PointSetting setting = draft.points().get(point);
                 List<@Nullable PointType> cycle = setting.bytes() == 4
                         ? Arrays.asList(PointType.INT, PointType.FLOAT, null)
                         : Arrays.asList(PointType.LONG, PointType.DOUBLE, null);
                 @Nullable PointType type = cycled(cycle, setting.pointType(), step);
-                draft.points.set(point, new PointSetting(setting.field(), setting.bytes(), type));
+                draft.points().set(point, new PointSetting(setting.field(), setting.bytes(), type));
             }
             default -> {}
         }
@@ -327,53 +329,55 @@ public final class OptionsForm {
             switch (row) {
                 case LEADING_WILDCARD -> {
                     label = "Leading wildcard";
-                    value = onOff(draft.allowLeadingWildcard);
+                    value = onOff(draft.allowLeadingWildcard());
                 }
                 case PHRASE_SLOP -> {
                     label = "Phrase slop";
-                    value = Integer.toString(draft.phraseSlop);
+                    value = Integer.toString(draft.phraseSlop());
                 }
                 case FUZZY_MAX_EDITS -> {
                     label = "Fuzzy max edits";
-                    value = Integer.toString(draft.fuzzyMaxEdits);
+                    value = Integer.toString(draft.fuzzyMaxEdits());
                 }
                 case FUZZY_PREFIX_LENGTH -> {
                     label = "Fuzzy prefix length";
-                    value = Integer.toString(draft.fuzzyPrefixLength);
+                    value = Integer.toString(draft.fuzzyPrefixLength());
                 }
                 case POSITION_INCREMENTS -> {
                     label = "Position increments";
-                    value = onOff(draft.enablePositionIncrements);
+                    value = onOff(draft.enablePositionIncrements());
                 }
                 case SPLIT_ON_WHITESPACE -> {
                     label = "Split on whitespace";
-                    value = onOff(draft.splitOnWhitespace);
+                    value = onOff(draft.splitOnWhitespace());
                 }
                 case AUTO_PHRASES -> {
                     label = "Auto phrase queries";
-                    value = onOff(draft.autoGeneratePhraseQueries);
+                    value = onOff(draft.autoGeneratePhraseQueries());
                 }
                 case DATE_RESOLUTION -> {
                     label = "Resolution";
-                    value = draft.dateResolution == null ? "none: text" : draft.dateResolution.name();
+                    value = draft.dateResolution() == null
+                            ? "none: text"
+                            : draft.dateResolution().name();
                 }
                 case LOCALE -> {
                     label = "Locale";
-                    value = textValue(draft.locale);
+                    value = textValue(draft.locale());
                 }
                 case TIME_ZONE -> {
                     label = "Time zone";
-                    value = textValue(draft.timeZone);
+                    value = textValue(draft.timeZone());
                 }
                 case FIELD_DATE -> {
                     String field = dateField(i);
                     label = TextFormat.escapeControl(field);
-                    value = Optional.ofNullable(draft.fieldDateResolutions.get(field))
+                    value = Optional.ofNullable(draft.fieldDateResolutions().get(field))
                             .map(Enum::name)
                             .orElse("default");
                 }
                 case POINT -> {
-                    PointSetting point = draft.points.get(i - firstPoint());
+                    PointSetting point = draft.points().get(i - firstPoint());
                     label = TextFormat.escapeControl(point.field());
                     value = ParserSettings.typeName(point.pointType());
                 }
@@ -384,7 +388,7 @@ public final class OptionsForm {
             }
             lines.add(Form.row(label, value, i == shown));
         }
-        if (!classic && draft.points.isEmpty()) {
+        if (!classic && draft.points().isEmpty()) {
             lines.add(Line.empty());
             lines.add(Line.styled("No one-dimensional point fields", Form.muted()));
         }
@@ -399,7 +403,9 @@ public final class OptionsForm {
     private void addHeading(List<Line> lines, Row row, int i) {
         addHeading(lines, row == Row.DATE_RESOLUTION, "Range bounds as dates");
         addHeading(
-                lines, i == fixedRows().size() && !draft.dateFields.isEmpty(), "Per field, over the resolution above");
+                lines,
+                i == fixedRows().size() && !draft.dateFields().isEmpty(),
+                "Per field, over the resolution above");
         addHeading(lines, !classic && i == firstPoint(), "Point types, guessed: the index doesn't say");
     }
 

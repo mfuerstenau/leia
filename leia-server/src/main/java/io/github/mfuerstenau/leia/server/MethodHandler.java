@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.server;
 
+import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.RpcMethod;
 
 /**

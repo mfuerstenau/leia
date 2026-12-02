@@ -1,7 +1,7 @@
 package io.github.mfuerstenau.leia.client.runtimes;
 
 import com.sun.net.httpserver.HttpServer;
-import io.github.mfuerstenau.leia.server.runtime.RuntimeFolders;
+import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -40,8 +40,8 @@ public final class FakeRepository implements AutoCloseable {
     private volatile CountDownLatch gate = new CountDownLatch(0);
 
     public FakeRepository() throws IOException {
-        for (RuntimeFolders.Known known : RuntimeFolders.KNOWN) {
-            for (RuntimeFolders.ListedJar jar : listed(known)) {
+        for (RuntimeCatalog.Known known : RuntimeCatalog.KNOWN) {
+            for (RuntimeCatalog.ListedJar jar : listed(known)) {
                 if (jar.mavenPath() != null) {
                     served.put(jar.mavenPath(), Files.readAllBytes(built(known).resolve(jar.name())));
                 }
@@ -97,21 +97,21 @@ public final class FakeRepository implements AutoCloseable {
         server.stop(0);
     }
 
-    public static RuntimeFolders.Known known(String folder) {
-        return RuntimeFolders.KNOWN.stream()
+    public static RuntimeCatalog.Known known(String folder) {
+        return RuntimeCatalog.KNOWN.stream()
                 .filter(known -> known.folder().equals(folder))
                 .findFirst()
                 .orElseThrow();
     }
 
     /** The list in the embedded adapter of {@code known}. */
-    public static List<RuntimeFolders.ListedJar> listed(RuntimeFolders.Known known) throws IOException {
-        String name = RuntimeFolders.EMBEDDED + known.folder() + "/" + known.adapterJar();
+    public static List<RuntimeCatalog.ListedJar> listed(RuntimeCatalog.Known known) throws IOException {
+        String name = RuntimeCatalog.EMBEDDED + known.folder() + "/" + known.adapterJar();
         try (InputStream adapter = FakeRepository.class.getClassLoader().getResourceAsStream(name);
                 JarInputStream jar = new JarInputStream(adapter)) {
             for (JarEntry entry = jar.getNextJarEntry(); entry != null; entry = jar.getNextJarEntry()) {
-                if (entry.getName().equals(RuntimeFolders.LIST)) {
-                    return RuntimeFolders.listedJars(jar);
+                if (entry.getName().equals(RuntimeCatalog.LIST)) {
+                    return RuntimeCatalog.listedJars(jar);
                 }
             }
         }
@@ -119,7 +119,7 @@ public final class FakeRepository implements AutoCloseable {
     }
 
     /** The Lucene jars of {@code known}, as its list names them. */
-    public static List<RuntimeFolders.ListedJar> lucene(RuntimeFolders.Known known) throws IOException {
+    public static List<RuntimeCatalog.ListedJar> lucene(RuntimeCatalog.Known known) throws IOException {
         return listed(known).stream().filter(jar -> jar.mavenPath() != null).toList();
     }
 
@@ -127,8 +127,8 @@ public final class FakeRepository implements AutoCloseable {
      * The folder of {@code known} as the build puts it together: the tests' runtimes have the old
      * ones only, Lucene 10's is a folder of its own.
      */
-    public static Path built(RuntimeFolders.Known known) {
-        return known.equals(RuntimeFolders.LATEST)
+    public static Path built(RuntimeCatalog.Known known) {
+        return known.equals(RuntimeCatalog.LATEST)
                 ? Path.of(System.getProperty("leia.test.lucene10"))
                 : TEST_RUNTIMES.resolve(known.folder());
     }

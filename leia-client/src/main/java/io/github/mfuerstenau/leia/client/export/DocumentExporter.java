@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.client.export;
 
+import io.github.mfuerstenau.leia.protocol.Backend;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.document.GetDocumentParams;
 import io.github.mfuerstenau.leia.protocol.document.GetDocumentResult;
@@ -14,7 +15,6 @@ import io.github.mfuerstenau.leia.protocol.document.TermVectorTerm;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.job.JobParams;
 import io.github.mfuerstenau.leia.protocol.job.JobStarted;
-import io.github.mfuerstenau.leia.server.LeiaBackend;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
@@ -47,7 +47,7 @@ public final class DocumentExporter {
         CompletionStage<Void> cancelJob(long jobId);
 
         /** The calls to {@code backend}. */
-        static Calls of(LeiaBackend backend) {
+        static Calls of(Backend backend) {
             return new Calls() {
                 @Override
                 public CompletionStage<GetDocumentResult> document(int docId) {

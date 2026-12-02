@@ -1,5 +1,10 @@
 // Shared setup for every leia Java module: Java 25 toolchain, strict compiler, Error Prone with its
-// default checks and NullAway, JUnit, Spotless.
+// default checks and NullAway, JUnit, Spotless, and the check of the layers (ADR 0136).
+import io.github.mfuerstenau.leia.buildlogic.Declared
+import io.github.mfuerstenau.leia.buildlogic.LAYERS
+import io.github.mfuerstenau.leia.buildlogic.Layer
+import io.github.mfuerstenau.leia.buildlogic.LayerCheck
+import io.github.mfuerstenau.leia.buildlogic.MAIN_BUCKETS
 import net.ltgt.gradle.errorprone.CheckSeverity
 import net.ltgt.gradle.errorprone.errorprone
 
@@ -70,4 +75,36 @@ spotless {
         trimTrailingWhitespace()
         endWithNewline()
     }
+}
+
+// The layers of ADR 0136, from the table in build-logic's Layers.kt: the main dependencies this module
+// declares, and for the facade and the frontends the projects their main class paths reach.
+val layerCheck = tasks.register<LayerCheck>("layerCheck") {
+    description = "Checks that the module's main dependencies keep to the layers of ADR 0136."
+    group = "verification"
+    module = project.path
+    val buckets = configurations.matching { it.name in MAIN_BUCKETS }
+    declared = provider {
+        buckets.flatMap { bucket ->
+            bucket.dependencies.map { dependency ->
+                when (dependency) {
+                    is ProjectDependency -> Declared(bucket.name, dependency.path, true)
+                    else -> Declared(bucket.name, "${dependency.group}:${dependency.name}", false)
+                }.encode()
+            }
+        }
+    }
+    if (LAYERS[project.path] == Layer.FACADE || LAYERS[project.path] == Layer.FRONTEND) {
+        val roots = listOf("compileClasspath", "runtimeClasspath").map { name ->
+            configurations.named(name).flatMap { it.incoming.resolutionResult.rootComponent }
+        }
+        reached = roots[0].zip(roots[1]) { compile, runtime -> LayerCheck.projects(compile) + LayerCheck.projects(runtime) }
+    } else {
+        reached = emptySet()
+    }
+    report = layout.buildDirectory.file("reports/layerCheck.txt")
+}
+
+tasks.named("check") {
+    dependsOn(layerCheck)
 }

@@ -1,7 +1,9 @@
 package io.github.mfuerstenau.leia.mcp;
 
 import io.github.mfuerstenau.leia.mcp.tools.Tools;
+import io.github.mfuerstenau.leia.protocol.Backend;
 import io.github.mfuerstenau.leia.protocol.Methods;
+import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.RpcMethod;
 import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
 import io.github.mfuerstenau.leia.protocol.index.OpenIndexParams;
@@ -9,8 +11,6 @@ import io.github.mfuerstenau.leia.protocol.index.OpenIndexResult;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
 import io.github.mfuerstenau.leia.protocol.job.JobStarted;
 import io.github.mfuerstenau.leia.protocol.version.VersionResult;
-import io.github.mfuerstenau.leia.server.LeiaBackend;
-import io.github.mfuerstenau.leia.server.RpcException;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
@@ -45,7 +45,7 @@ import tools.jackson.databind.node.ObjectNode;
 /**
  * MCP mode (ADR 0100): reads JSON-RPC requests from stdin, one per line, and answers on stdout.
  * The main thread reads and answers what needs no backend; the tool calls run up to {@link
- * #MAX_CALLS} at a time on the worker threads {@code leia-mcp-N}, through {@link LeiaBackend#call}
+ * #MAX_CALLS} at a time on the worker threads {@code leia-mcp-N}, through {@link Backend#call}
  * as the UI's calls do, and a tool that is {@link McpTool#exclusive} alone (ADR 0101). Their calls
  * of the backend take turns on its thread, and their jobs run side by side.
  */
@@ -78,7 +78,7 @@ public final class McpServer {
             leia reads a Lucene index, never writes it. It serves one index, which the user chose; call \
             index_info to see it and its fields.\s""" + TOOLS_INSTRUCTIONS;
 
-    private final LeiaBackend backend;
+    private final Backend backend;
     private final VersionResult version;
     private final Session session;
     private final List<McpTool<?, ?>> tools;
@@ -104,7 +104,7 @@ public final class McpServer {
      * @param pinned {@code --mcp-pin}: without {@code open_index}, so that the index stays (ADR 0102)
      */
     public McpServer(
-            LeiaBackend backend,
+            Backend backend,
             VersionResult version,
             DirectoryImpl defaultDirectory,
             @Nullable Path home,
@@ -113,7 +113,7 @@ public final class McpServer {
         this(backend, version, new Session(defaultDirectory, home, roots), pinned ? Tools.PINNED : Tools.ALL);
     }
 
-    McpServer(LeiaBackend backend, VersionResult version, Session session, List<McpTool<?, ?>> tools) {
+    McpServer(Backend backend, VersionResult version, Session session, List<McpTool<?, ?>> tools) {
         this.backend = backend;
         this.version = version;
         this.session = session;
