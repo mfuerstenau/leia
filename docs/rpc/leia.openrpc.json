@@ -4964,6 +4964,292 @@
       "x-leia-side": "client"
     },
     {
+      "name": "startCheckScreen",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "window",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "CheckView",
+        "schema": {
+          "$ref": "#/components/schemas/CheckView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/StartCheckScreenParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "getCheckScreen",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "CheckView",
+        "schema": {
+          "$ref": "#/components/schemas/CheckView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "toggleCheck",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "index",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        {
+          "name": "segment",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "CheckView",
+        "schema": {
+          "$ref": "#/components/schemas/CheckView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/CheckToggleParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "toggleCheckAll",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "CheckView",
+        "schema": {
+          "$ref": "#/components/schemas/CheckView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "setCheckLevel",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "level",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "CheckView",
+        "schema": {
+          "$ref": "#/components/schemas/CheckView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/CheckLevelParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "setCheckThreads",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "threads",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "CheckView",
+        "schema": {
+          "$ref": "#/components/schemas/CheckView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/CheckThreadsParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "runCheck",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "CheckView",
+        "schema": {
+          "$ref": "#/components/schemas/CheckView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "cancelCheck",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "CheckView",
+        "schema": {
+          "$ref": "#/components/schemas/CheckView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "listCheckTargetsAgain",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "CheckView",
+        "schema": {
+          "$ref": "#/components/schemas/CheckView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "scrollCheckOutput",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "top",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        {
+          "name": "follow",
+          "required": true,
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "CheckView",
+        "schema": {
+          "$ref": "#/components/schemas/CheckView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/CheckScrollParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
       "name": "closeSession",
       "paramStructure": "by-name",
       "params": [
@@ -5711,6 +5997,170 @@
         ],
         "additionalProperties": false
       },
+      "CheckIndexRow": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "target": {
+            "$ref": "#/components/schemas/CheckTargetIndex"
+          },
+          "mark": {
+            "$ref": "#/components/schemas/CheckMark"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/IndexCheck"
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckSegmentRow"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "target",
+          "mark",
+          "problems",
+          "segments"
+        ],
+        "additionalProperties": false
+      },
+      "CheckLevel": {
+        "type": "object",
+        "properties": {
+          "level": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "level",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "CheckLevelParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "level": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "session",
+          "level"
+        ],
+        "additionalProperties": false
+      },
+      "CheckLineTone": {
+        "type": "string",
+        "enum": [
+          "PLAIN",
+          "WARNING",
+          "ERROR"
+        ]
+      },
+      "CheckListing": {
+        "type": "string",
+        "enum": [
+          "NOT_LOADED",
+          "LOADING",
+          "LOADED",
+          "FAILED"
+        ]
+      },
+      "CheckMark": {
+        "type": "string",
+        "enum": [
+          "NONE",
+          "SOME",
+          "ALL"
+        ]
+      },
+      "CheckOutputLine": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "tone": {
+            "$ref": "#/components/schemas/CheckLineTone"
+          }
+        },
+        "required": [
+          "text",
+          "tone"
+        ],
+        "additionalProperties": false
+      },
+      "CheckScrollParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "top": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "follow": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "session",
+          "top",
+          "follow"
+        ],
+        "additionalProperties": false
+      },
+      "CheckSegmentRow": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "$ref": "#/components/schemas/CheckTargetSegment"
+          },
+          "marked": {
+            "type": "boolean"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/SegmentCheck"
+          }
+        },
+        "required": [
+          "target",
+          "marked"
+        ],
+        "additionalProperties": false
+      },
+      "CheckState": {
+        "type": "string",
+        "enum": [
+          "IDLE",
+          "RUNNING",
+          "DONE",
+          "FAILED",
+          "STOPPED"
+        ]
+      },
       "CheckTarget": {
         "type": "object",
         "properties": {
@@ -5776,6 +6226,195 @@
         "required": [
           "name",
           "maxDoc"
+        ],
+        "additionalProperties": false
+      },
+      "CheckThreadsParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "threads": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "session",
+          "threads"
+        ],
+        "additionalProperties": false
+      },
+      "CheckToggleParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "segment": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session",
+          "index"
+        ],
+        "additionalProperties": false
+      },
+      "CheckTone": {
+        "type": "string",
+        "enum": [
+          "PLAIN",
+          "OK",
+          "BAD"
+        ]
+      },
+      "CheckUnlisted": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "named": {
+            "type": "boolean"
+          },
+          "check": {
+            "$ref": "#/components/schemas/IndexCheck"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "named",
+          "check",
+          "summary",
+          "problems"
+        ],
+        "additionalProperties": false
+      },
+      "CheckView": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "levels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckLevel"
+            }
+          },
+          "level": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "threadChoices": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "threads": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "listing": {
+            "$ref": "#/components/schemas/CheckListing"
+          },
+          "listingText": {
+            "type": "string"
+          },
+          "indexes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckIndexRow"
+            }
+          },
+          "marked": {
+            "type": "boolean"
+          },
+          "check": {
+            "$ref": "#/components/schemas/CheckState"
+          },
+          "status": {
+            "type": "string"
+          },
+          "tone": {
+            "$ref": "#/components/schemas/CheckTone"
+          },
+          "unlisted": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckUnlisted"
+            }
+          },
+          "lineCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "widest": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "follow": {
+            "type": "boolean"
+          },
+          "anchor": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckOutputLine"
+            }
+          }
+        },
+        "required": [
+          "session",
+          "version",
+          "levels",
+          "level",
+          "threadChoices",
+          "threads",
+          "listing",
+          "indexes",
+          "marked",
+          "check",
+          "status",
+          "tone",
+          "unlisted",
+          "lineCount",
+          "widest",
+          "follow",
+          "anchor",
+          "offset",
+          "lines"
         ],
         "additionalProperties": false
       },
@@ -12955,6 +13594,16 @@
             "items": {
               "$ref": "#/components/schemas/CheckTarget"
             }
+          }
+        },
+        "additionalProperties": false
+      },
+      "StartCheckScreenParams": {
+        "type": "object",
+        "properties": {
+          "window": {
+            "type": "integer",
+            "format": "int32"
           }
         },
         "additionalProperties": false

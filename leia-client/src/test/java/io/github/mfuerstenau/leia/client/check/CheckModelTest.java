@@ -2,9 +2,10 @@ package io.github.mfuerstenau.leia.client.check;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.mfuerstenau.leia.client.check.CheckModel.Mark;
 import io.github.mfuerstenau.leia.client.check.CheckModel.Request;
 import io.github.mfuerstenau.leia.client.check.CheckModel.State;
+import io.github.mfuerstenau.leia.protocol.app.check.CheckLineTone;
+import io.github.mfuerstenau.leia.protocol.app.check.CheckMark;
 import io.github.mfuerstenau.leia.protocol.check.CheckIndexResult;
 import io.github.mfuerstenau.leia.protocol.check.CheckTarget;
 import io.github.mfuerstenau.leia.protocol.check.CheckTargetIndex;
@@ -22,12 +23,12 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The check screen's model (ADR 0022, ADR 0093, ADR 0136): the targets and their marks, the level
- * and the threads, the check as a job with an id, and what its outcome says of each target; the
- * scroll, the focus and the drawing are the frontend's.
+ * and the threads, the check as a job with an id, its output, and what its outcome says of each
+ * target; the cursor, the scroll, the focus and the drawing are the frontend's (ADR 0146).
  */
 class CheckModelTest {
 
-    private static CheckTargetIndex target(String path, String... segments) {
+    static CheckTargetIndex target(String path, String... segments) {
         return new CheckTargetIndex(
                 path,
                 false,
@@ -38,7 +39,7 @@ class CheckModelTest {
                 segments.length == 0 ? Optional.of("no segments* file found") : Optional.empty());
     }
 
-    private static IndexCheck checked(String path, boolean clean, List<SegmentCheck> segments) {
+    static IndexCheck checked(String path, boolean clean, List<SegmentCheck> segments) {
         return new IndexCheck(
                 path,
                 false,
@@ -56,7 +57,7 @@ class CheckModelTest {
                 List.of());
     }
 
-    private static SegmentCheck segment(String name, @Nullable String error) {
+    static SegmentCheck segment(String name, @Nullable String error) {
         return new SegmentCheck(
                 name, 10, Optional.of("Lucene103"), true, 4, 2048, false, true, Optional.ofNullable(error));
     }
@@ -87,7 +88,7 @@ class CheckModelTest {
         assertThat(model.listAgain()).isEmpty();
         model.targetsLoaded(new GetCheckTargetsResult(List.of(target("/data/a", "_0"))));
         assertThat(model.listing()).isEmpty();
-        assertThat(model.rows()).containsExactly(new CheckModel.Row(0, -1), new CheckModel.Row(0, 0));
+        assertThat(model.indexes()).hasSize(1);
 
         model.stoppedByReopen();
         assertThat(model.initialRequest()).hasValue(new Request.LoadTargets());
@@ -100,12 +101,11 @@ class CheckModelTest {
         assertThat(only(model)).isNull();
         model.cancel();
 
-        model.toggle();
+        model.toggle(0, null);
         CheckTargetIndex a = model.indexes().getFirst();
-        assertThat(model.mark(a)).isEqualTo(Mark.ALL);
-        model.moveCursor(2);
-        model.toggle();
-        assertThat(model.mark(a)).isEqualTo(Mark.SOME);
+        assertThat(model.mark(a)).isEqualTo(CheckMark.ALL);
+        model.toggle(0, "_1");
+        assertThat(model.mark(a)).isEqualTo(CheckMark.SOME);
         assertThat(model.isMarked(a, "_1")).isFalse();
         assertThat(model.anyMarked()).isTrue();
         assertThat(only(model)).isEqualTo(List.of(new CheckTarget("/data/a", Optional.of(List.of("_0", "_2")))));
@@ -129,7 +129,7 @@ class CheckModelTest {
         model.initialRequest();
         model.targetsLoaded(new GetCheckTargetsResult(List.of(target("/data/c"))));
 
-        model.toggle();
+        model.toggle(0, null);
 
         assertThat(only(model)).isEqualTo(List.of(new CheckTarget("/data/c", Optional.empty())));
     }
@@ -137,7 +137,7 @@ class CheckModelTest {
     @Test
     void theMarksSurviveAReloadForWhatIsStillThere() {
         CheckModel model = loaded();
-        model.toggle();
+        model.toggle(0, null);
         model.listAgain();
         model.targetsLoaded(new GetCheckTargetsResult(List.of(target("/data/a", "_0", "_2"), target("/data/b", "_0"))));
 
@@ -145,15 +145,12 @@ class CheckModelTest {
     }
 
     @Test
-    void theCursorStaysOnTheRows() {
+    void aSegmentThatIsNotListedTogglesNothing() {
         CheckModel model = loaded();
-        model.moveCursor(-3);
-        assertThat(model.cursor()).isZero();
-        model.cursorTo(Integer.MAX_VALUE);
-        assertThat(model.cursor()).isEqualTo(5);
-        model.listAgain();
-        model.targetsLoaded(new GetCheckTargetsResult(List.of(target("/data/a", "_0"))));
-        assertThat(model.cursor()).isEqualTo(1);
+
+        model.toggle(1, "_9");
+
+        assertThat(model.anyMarked()).isFalse();
     }
 
     @Test
@@ -161,10 +158,10 @@ class CheckModelTest {
         CheckModel model = loaded();
         model.start();
 
-        model.toggle();
+        model.toggle(0, null);
         model.toggleAll();
-        assertThat(model.nextLevel()).isEmpty();
-        assertThat(model.nextThreads()).isEmpty();
+        model.setLevel(2);
+        model.setThreads(1);
         assertThat(model.listAgain()).isEmpty();
         assertThat(model.start()).isEmpty();
 
@@ -174,27 +171,46 @@ class CheckModelTest {
     }
 
     @Test
-    void theLevelAndTheThreadsCycleWhereTheLuceneHasThem() {
+    void theLevelsAndTheThreadsToChooseFromWhereTheLuceneHasThem() {
         CheckModel model = loaded();
         assertThat(model.level()).isEqualTo(1);
-        model.nextLevel();
-        assertThat(model.level()).isEqualTo(2);
-        model.nextLevel();
-        model.nextLevel();
-        assertThat(model.level()).isEqualTo(1);
-        for (int threads : new int[] {1, 2, 4, 6, 1}) {
-            assertThat(model.nextThreads()).isEmpty();
-            assertThat(model.threads()).isEqualTo(threads);
-        }
-        assertThat(model.start()).hasValue(new Request.Start(1, 1, 1, null));
+        assertThat(model.threads()).isEqualTo(6);
+        assertThat(model.levelChoices()).containsExactly(1, 2, 3);
+        assertThat(model.threadChoices()).containsExactly(1, 2, 4, 6);
+        model.setLevel(3);
+        model.setThreads(2);
+        assertThat(model.start()).hasValue(new Request.Start(1, 3, 2, null));
 
         CheckModel old = new CheckModel(false, false, 6);
-        assertThat(old.nextLevel()).hasValue(new Request.Unsupported("Level"));
-        assertThat(old.nextThreads()).hasValue(new Request.Unsupported("Threads"));
+        assertThat(old.levelChoices()).isEmpty();
+        assertThat(old.threadChoices()).isEmpty();
         assertThat(old.start()).hasValue(new Request.Start(1, null, null, null));
-        assertThat(CheckModel.nextThreads(1, 1)).isEqualTo(1);
-        assertThat(CheckModel.nextThreads(8, 8)).isEqualTo(1);
+        assertThat(new CheckModel(true, true, 8).threadChoices()).containsExactly(1, 2, 4, 8);
+        assertThat(new CheckModel(true, true, 1).threadChoices()).containsExactly(1);
         assertThat(CheckModel.levelName(3)).isEqualTo("slow");
+    }
+
+    @Test
+    void theOutputKeepsItsWidestLineAsShownAndStartsAnewWithEachCheck() {
+        CheckModel model = loaded();
+        model.start();
+        model.started(1, 7);
+        model.progress(1, new GetCheckIndexResult(0, List.of("ab", "\tx", "äöü"), Optional.empty()));
+
+        assertThat(model.widest()).isEqualTo(5);
+
+        model.progress(1, new GetCheckIndexResult(3, List.of(), Optional.of(new CheckIndexResult(List.of(), 1))));
+        model.start();
+        assertThat(model.lines()).isEmpty();
+        assertThat(model.widest()).isZero();
+    }
+
+    @Test
+    void anOutputLineReadsAsAnErrorOrAWarning() {
+        assertThat(CheckModel.lineTone("  ERROR [x]")).isEqualTo(CheckLineTone.ERROR);
+        assertThat(CheckModel.lineTone("test: ... FAILED")).isEqualTo(CheckLineTone.ERROR);
+        assertThat(CheckModel.lineTone("  WARNING: y")).isEqualTo(CheckLineTone.WARNING);
+        assertThat(CheckModel.lineTone("OK")).isEqualTo(CheckLineTone.PLAIN);
     }
 
     @Test

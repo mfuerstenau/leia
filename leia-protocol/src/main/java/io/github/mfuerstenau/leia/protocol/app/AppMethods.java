@@ -9,6 +9,12 @@ import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisSubmitParams;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisValueParams;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisView;
 import io.github.mfuerstenau.leia.protocol.app.analysis.StartAnalysisScreenParams;
+import io.github.mfuerstenau.leia.protocol.app.check.CheckLevelParams;
+import io.github.mfuerstenau.leia.protocol.app.check.CheckScrollParams;
+import io.github.mfuerstenau.leia.protocol.app.check.CheckThreadsParams;
+import io.github.mfuerstenau.leia.protocol.app.check.CheckToggleParams;
+import io.github.mfuerstenau.leia.protocol.app.check.CheckView;
+import io.github.mfuerstenau.leia.protocol.app.check.StartCheckScreenParams;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsMarkParams;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsRowParams;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsSegmentParams;
@@ -795,6 +801,75 @@ public final class AppMethods {
             new RpcMethod<>("restoreCommits", CommitsMarkParams.class, CommitsView.class);
 
     /**
+     * Starts the check screen of the open index (ADR 0140, ADR 0146), and answers its first view; it
+     * lists the indexes with the segments of their latest commits. It needs no reader. Fails with {@code
+     * NO_INDEX_OPEN} without an index, and {@code INVALID_PARAMS} for a window out of range.
+     */
+    public static final RpcMethod<StartCheckScreenParams, CheckView> START_CHECK_SCREEN =
+            new RpcMethod<>("startCheckScreen", StartCheckScreenParams.class, CheckView.class);
+
+    /**
+     * The check screen's view now.
+     */
+    public static final RpcMethod<SessionParams, CheckView> GET_CHECK_SCREEN =
+            new RpcMethod<>("getCheckScreen", SessionParams.class, CheckView.class);
+
+    /**
+     * Marks or clears an index with all its segments, or one of its segments; not while a check runs.
+     * Fails with {@code INVALID_PARAMS} for an index out of range; a segment it doesn't list toggles
+     * nothing.
+     */
+    public static final RpcMethod<CheckToggleParams, CheckView> TOGGLE_CHECK =
+            new RpcMethod<>("toggleCheck", CheckToggleParams.class, CheckView.class);
+
+    /**
+     * Marks everything, or clears the marks if everything is marked; not while a check runs.
+     */
+    public static final RpcMethod<SessionParams, CheckView> TOGGLE_CHECK_ALL =
+            new RpcMethod<>("toggleCheckAll", SessionParams.class, CheckView.class);
+
+    /**
+     * Sets the level of the next check; not while a check runs. Fails with {@code NOT_SUPPORTED} for a
+     * Lucene without levels, and {@code INVALID_PARAMS} for a level out of range.
+     */
+    public static final RpcMethod<CheckLevelParams, CheckView> SET_CHECK_LEVEL =
+            new RpcMethod<>("setCheckLevel", CheckLevelParams.class, CheckView.class);
+
+    /**
+     * Sets the threads of the next check; not while a check runs. Fails with {@code NOT_SUPPORTED} for a
+     * Lucene that checks on one thread, and {@code INVALID_PARAMS} for threads out of range.
+     */
+    public static final RpcMethod<CheckThreadsParams, CheckView> SET_CHECK_THREADS =
+            new RpcMethod<>("setCheckThreads", CheckThreadsParams.class, CheckView.class);
+
+    /**
+     * Starts a check of what is marked, or of everything, unless one runs; its output starts anew, and
+     * follows its end. The session polls it, and notifies as its output arrives.
+     */
+    public static final RpcMethod<SessionParams, CheckView> RUN_CHECK =
+            new RpcMethod<>("runCheck", SessionParams.class, CheckView.class);
+
+    /**
+     * Stops the running check at once; a job that starts later is cancelled then.
+     */
+    public static final RpcMethod<SessionParams, CheckView> CANCEL_CHECK =
+            new RpcMethod<>("cancelCheck", SessionParams.class, CheckView.class);
+
+    /**
+     * Lists the indexes and segments again, keeping the marks of those still there; not while a check
+     * runs or they are being listed.
+     */
+    public static final RpcMethod<SessionParams, CheckView> LIST_CHECK_TARGETS_AGAIN =
+            new RpcMethod<>("listCheckTargetsAgain", SessionParams.class, CheckView.class);
+
+    /**
+     * Moves the window of the output to the frontend's top line, or to the end, which it then follows
+     * (ADR 0146).
+     */
+    public static final RpcMethod<CheckScrollParams, CheckView> SCROLL_CHECK_OUTPUT =
+            new RpcMethod<>("scrollCheckOutput", CheckScrollParams.class, CheckView.class);
+
+    /**
      * Closes a screen session of any screen, and stops its jobs (ADR 0140). Answers whether there was
      * one: a session that ended already is no error.
      */
@@ -903,6 +978,16 @@ public final class AppMethods {
             SHOW_COMMITS_SEGMENT,
             MARK_COMMITS,
             RESTORE_COMMITS,
+            START_CHECK_SCREEN,
+            GET_CHECK_SCREEN,
+            TOGGLE_CHECK,
+            TOGGLE_CHECK_ALL,
+            SET_CHECK_LEVEL,
+            SET_CHECK_THREADS,
+            RUN_CHECK,
+            CANCEL_CHECK,
+            LIST_CHECK_TARGETS_AGAIN,
+            SCROLL_CHECK_OUTPUT,
             CLOSE_SESSION);
 
     private AppMethods() {}

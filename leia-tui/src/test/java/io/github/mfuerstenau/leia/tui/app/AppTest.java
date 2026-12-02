@@ -31,6 +31,7 @@ import io.github.mfuerstenau.leia.protocol.check.CheckTargetIndex;
 import io.github.mfuerstenau.leia.protocol.check.CheckTargetSegment;
 import io.github.mfuerstenau.leia.protocol.check.GetCheckIndexResult;
 import io.github.mfuerstenau.leia.protocol.check.GetCheckTargetsResult;
+import io.github.mfuerstenau.leia.protocol.check.StartCheckIndexParams;
 import io.github.mfuerstenau.leia.protocol.commits.Commit;
 import io.github.mfuerstenau.leia.protocol.commits.GetCommitParams;
 import io.github.mfuerstenau.leia.protocol.commits.GetCommitResult;
@@ -1208,7 +1209,12 @@ class AppTest {
     }
 
     private static Optional<Action> openedWithoutReader(App app) {
-        return app.openedWithoutReader(new OpenIndexResult(
+        return app.openedWithoutReader(withoutReader());
+    }
+
+    /** {@code /data/broken}, opened without a reader. */
+    private static OpenIndexResult withoutReader() {
+        return new OpenIndexResult(
                 "/data/broken",
                 OpenMode.DIRECTORY_ONLY,
                 OptionalInt.empty(),
@@ -1217,7 +1223,7 @@ class AppTest {
                 List.of(),
                 Feature.withoutReader(),
                 "10.5.2",
-                Optional.empty()));
+                Optional.empty());
     }
 
     /**
@@ -1294,9 +1300,10 @@ class AppTest {
     /** A notice keeps a column between it and the tabs, and ends in an ellipsis if it is cut. */
     @Test
     void aNoticeKeepsAGapAndShowsThatItWasCut() {
-        App app = oldLuceneApp(Feature.CHECK_INDEX);
-        app.handleKey(key('7'));
-        app.handleKey(key('t'));
+        ClientPlay play = oldLucenePlay(Feature.CHECK_INDEX);
+        App app = play.app;
+        play.key(key('7'));
+        play.key(key('t'));
 
         // The tabs and the notice (27 columns) just fit at 96, with the gap between them.
         assertThat(TestScreens.render(app::render, 96, 20)).contains("7 Check Threads: not for Lucene 2.x");
@@ -3083,116 +3090,138 @@ class AppTest {
         assertThat(render(app)).doesNotContain("too late").contains("Exporting…");
     }
 
-    /** The threads of a check on a Lucene that has them: all the processors, the JVM's being the server's. */
-    private static int processors() {
-        return Runtime.getRuntime().availableProcessors();
+    /** The index {@code /data/idx} with the segments {@code _0} and {@code _1}, as the check screen lists them. */
+    private static final GetCheckTargetsResult CHECK_TARGETS = new GetCheckTargetsResult(List.of(new CheckTargetIndex(
+            "/data/idx",
+            false,
+            Optional.of("segments_2"),
+            List.of(
+                    new CheckTargetSegment("_0", 3, OptionalLong.of(2048)),
+                    new CheckTargetSegment("_1", 5, OptionalLong.of(4096))),
+            Optional.empty())));
+
+    private static StartCheckIndexParams lastCheck(ClientPlay play) {
+        return (StartCheckIndexParams)
+                play.server.last(Methods.START_CHECK_INDEX).params();
     }
 
     @Test
     void checksTheIndexOnScreen7() {
-        App app = appWithFields();
-        // The first showing fetches the segments, for the list to mark.
-        assertThat(app.handleKey(key('7'))).hasValue(new Action.LoadCheckTargets());
-        String screen = render(app);
-        assertThat(screen).contains("Lucene's CheckIndex", "⏎ check all   Space mark   a mark all");
+        ClientPlay play = playWithFields();
+        App app = play.app;
+        // The first showing starts the session, which lists the segments to mark (ADR 0146).
+        assertThat(play.key(key('7'))).isEmpty();
+        assertThat(play.server.pending(Methods.GET_CHECK_TARGETS)).hasSize(1);
+        assertThat(render(app)).contains("Lucene's CheckIndex", "⏎ check all   Space mark   a mark all");
 
-        app.handleKey(key('l'));
-        assertThat(app.handleKey(key(KeyCode.ENTER))).hasValue(new Action.StartCheck(1, 2, processors(), null));
+        play.key(key('l'));
+        assertThat(play.key(key(KeyCode.ENTER))).isEmpty();
         assertThat(app.checking()).isTrue();
-        assertThat(app.polls()).isEmpty();
-        assertThat(app.checkStarted(1, 5)).isEmpty();
-        assertThat(app.polls()).containsExactly(new Poll.Check(1, 5, 0));
-        app.checkProgress(
-                1, new GetCheckIndexResult(2, List.of("Checking /data/idx", "1 of 1: name=_0"), Optional.empty()));
-        assertThat(app.polls()).containsExactly(new Poll.Check(1, 5, 2));
-        assertThat(render(app)).contains("Esc cancel check");
+        assertThat(lastCheck(play))
+                .isEqualTo(new StartCheckIndexParams(
+                        OptionalInt.of(2), OptionalInt.of(ClientPlay.PROCESSORS), Optional.empty()));
+        long job = play.jobStarted(Methods.START_CHECK_INDEX);
+        play.answered(
+                Methods.GET_CHECK_INDEX,
+                new GetCheckIndexResult(2, List.of("Checking /data/idx", "1 of 1: name=_0"), Optional.empty()));
+        assertThat(render(app)).contains("Esc cancel check", "1 of 1: name=_0");
 
         // Esc cancels the check rather than quitting.
-        assertThat(app.handleKey(key(KeyCode.ESCAPE))).hasValue(new Action.CancelCheck(5));
-        assertThat(app.polls()).isEmpty();
+        assertThat(play.key(key(KeyCode.ESCAPE))).isEmpty();
+        assertThat(play.server.last(Methods.CANCEL_JOB).params()).isEqualTo(new JobParams(job));
         assertThat(render(app)).contains("Cancelled.");
-        assertThat(app.handleKey(key(KeyCode.ESCAPE))).hasValue(new Action.Quit());
+        assertThat(play.key(key(KeyCode.ESCAPE))).hasValue(new Action.Quit());
     }
 
     @Test
     void theCheckScreenListsTheSegmentsAndChecksWhatIsMarked() {
-        App app = appWithFields();
-        assertThat(app.handleKey(key('7'))).hasValue(new Action.LoadCheckTargets());
-        app.checkTargetsLoaded(new GetCheckTargetsResult(List.of(new CheckTargetIndex(
-                "/data/idx",
-                false,
-                Optional.of("segments_2"),
-                List.of(
-                        new CheckTargetSegment("_0", 3, OptionalLong.of(2048)),
-                        new CheckTargetSegment("_1", 5, OptionalLong.of(4096))),
-                Optional.empty()))));
+        ClientPlay play = playWithFields();
+        App app = play.app;
+        play.key(key('7'));
+        play.answered(Methods.GET_CHECK_TARGETS, CHECK_TARGETS);
         assertThat(wide(app)).contains("[ ] .  segments_2, 2 segments", "[ ] _1  5 docs, 4.0 KiB");
 
         // Space on the second segment: only it is checked.
-        app.handleKey(key('j'));
-        app.handleKey(key('j'));
-        app.handleKey(key(' '));
-        assertThat(app.handleKey(key(KeyCode.ENTER)))
-                .hasValue(new Action.StartCheck(
-                        1, 1, processors(), List.of(new CheckTarget("/data/idx", Optional.of(List.of("_1"))))));
-        app.checkStarted(1, 5);
-        app.handleKey(key(KeyCode.ESCAPE));
+        play.key(key('j'));
+        play.key(key('j'));
+        play.key(key(' '));
+        play.key(key(KeyCode.ENTER));
+        assertThat(lastCheck(play).only()).hasValue(List.of(new CheckTarget("/data/idx", Optional.of(List.of("_1")))));
+        play.jobStarted(Methods.START_CHECK_INDEX);
+        play.key(key(KeyCode.ESCAPE));
 
-        // Showing the screen again doesn't fetch the list again, but a reopen does: at once on the
-        // screen, otherwise when it is shown.
-        app.handleKey(key('1'));
-        assertThat(app.handleKey(key('7'))).isEmpty();
-        assertThat(app.reopened(stats("/data/idx"), Feature.all())).hasValue(new Action.LoadCheckTargets());
-        app.handleKey(key('1'));
-        app.reopened(stats("/data/idx"), Feature.all());
-        assertThat(app.handleKey(key('7'))).hasValue(new Action.LoadCheckTargets());
-        app.checkTargetsFailed("gone");
+        // Showing the screen again doesn't list the segments again, but a reopen does, at once.
+        play.key(key('1'));
+        play.key(key('7'));
+        assertThat(play.server.calls(Methods.GET_CHECK_TARGETS)).hasSize(1);
+        play.reopen(withFields(stats("/data/idx"), field("id", 0), field("body", 1)), Feature.all());
+        assertThat(play.server.calls(Methods.GET_CHECK_TARGETS)).hasSize(2);
+        play.server
+                .pending(Methods.GET_CHECK_TARGETS)
+                .getLast()
+                .fail(new RpcException(ErrorCode.INDEX_NOT_READABLE, "gone"));
+        play.deliver();
         assertThat(wide(app)).contains("Cannot list the segments: gone");
     }
 
     @Test
     void escBeforeTheCheckStartsStopsItAndItsJobIsCancelledOnceItStarts() {
-        App app = appWithFields();
-        app.handleKey(key('7'));
-        assertThat(app.handleKey(key(KeyCode.ENTER))).hasValue(new Action.StartCheck(1, 1, processors(), null));
-        assertThat(app.handleKey(key(KeyCode.ESCAPE))).isEmpty();
+        ClientPlay play = playWithFields();
+        play.key(key('7'));
+        play.key(key(KeyCode.ENTER));
+
+        assertThat(play.key(key(KeyCode.ESCAPE))).isEmpty();
+
+        assertThat(play.app.checking()).isFalse();
+        assertThat(play.server.calls(Methods.CANCEL_JOB)).isEmpty();
+        long job = play.jobStarted(Methods.START_CHECK_INDEX);
+        assertThat(play.server.last(Methods.CANCEL_JOB).params()).isEqualTo(new JobParams(job));
+        assertThat(render(play.app)).contains("Cancelled.");
+    }
+
+    @Test
+    void escBeforeTheRunIsAnsweredWaitsAndCancelsTheCheck() {
+        ClientPlay play = playWithFields();
+        play.key(key('7'));
+        App app = play.app;
+
+        Action run = app.handleKey(key(KeyCode.ENTER)).orElseThrow();
+        assertThat(app.handleKey(key(KeyCode.ESCAPE)))
+                .as("Esc waits for the run's answer")
+                .isEmpty();
+        play.perform(Optional.of(run));
+
         assertThat(app.checking()).isFalse();
-        assertThat(app.checkStarted(1, 8)).hasValue(new Action.CancelCheck(8));
-        assertThat(app.polls()).isEmpty();
-        // A failure of the stopped check doesn't show.
-        app.checkFailed(1, "too late");
-        assertThat(render(app)).contains("Cancelled.").doesNotContain("too late");
+        assertThat(render(app)).contains("Cancelled.");
     }
 
     @Test
     void checksWithoutAReaderAndStopsOnReopen() {
-        App app = app();
-        openedWithoutReader(app);
-        app.handleKey(key('1'));
-        assertThat(render(app)).contains("only the commits (4) and check (7) work");
-        app.handleKey(key('7'));
-        assertThat(app.handleKey(key(KeyCode.ENTER))).hasValue(new Action.StartCheck(1, 1, processors(), null));
-        app.checkStarted(1, 1);
+        ClientPlay play = new ClientPlay(app());
+        play.openWithoutReader(withoutReader());
+        play.key(key('1'));
+        assertThat(render(play.app)).contains("only the commits (4) and check (7) work");
+        play.key(key('7'));
+        play.key(key(KeyCode.ENTER));
+        play.jobStarted(Methods.START_CHECK_INDEX);
+        assertThat(render(play.app)).contains("Checking…");
 
-        // Opening the path again keeps the screen, with a new check.
-        openedWithoutReader(app);
-        assertThat(app.polls()).isEmpty();
-        assertThat(render(app)).contains("Lucene's CheckIndex");
-        // The job of the old check is cancelled if it starts late.
-        assertThat(app.checkStarted(1, 2)).hasValue(new Action.CancelCheck(2));
+        // Opening the path again keeps the screen, with a new session and no check.
+        play.openWithoutReader(withoutReader());
+        assertThat(play.server.calls(Methods.GET_CHECK_TARGETS)).hasSize(2);
+        assertThat(render(play.app)).contains("Lucene's CheckIndex").doesNotContain("Checking…");
 
-        app = appWithFields();
-        app.handleKey(key('7'));
-        app.handleKey(key(KeyCode.ENTER));
-        app.checkStarted(1, 2);
-        app.reopened(stats("/data/idx"), Feature.all());
-        assertThat(app.polls()).isEmpty();
-        assertThat(render(app)).contains("Stopped: the index was reopened.");
+        play = playWithFields();
+        play.key(key('7'));
+        play.key(key(KeyCode.ENTER));
+        play.jobStarted(Methods.START_CHECK_INDEX);
+        play.reopen(stats("/data/idx"), Feature.all());
+        assertThat(render(play.app)).contains("Stopped: the index was reopened.");
 
         // Closed, there is no check screen.
-        app.closed();
-        app.handleKey(key('7'));
-        assertThat(render(app)).doesNotContain("CheckIndex");
+        play.app.closed();
+        play.key(key('7'));
+        assertThat(render(play.app)).doesNotContain("CheckIndex");
     }
 
     @Test

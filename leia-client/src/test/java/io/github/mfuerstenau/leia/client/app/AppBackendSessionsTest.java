@@ -25,6 +25,12 @@ import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisStopWordsParams;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisSubmitParams;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisView;
 import io.github.mfuerstenau.leia.protocol.app.analysis.StartAnalysisScreenParams;
+import io.github.mfuerstenau.leia.protocol.app.check.CheckLevelParams;
+import io.github.mfuerstenau.leia.protocol.app.check.CheckListing;
+import io.github.mfuerstenau.leia.protocol.app.check.CheckState;
+import io.github.mfuerstenau.leia.protocol.app.check.CheckToggleParams;
+import io.github.mfuerstenau.leia.protocol.app.check.CheckView;
+import io.github.mfuerstenau.leia.protocol.app.check.StartCheckScreenParams;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsRowParams;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsView;
 import io.github.mfuerstenau.leia.protocol.app.commits.StartCommitsParams;
@@ -54,6 +60,8 @@ import io.github.mfuerstenau.leia.protocol.app.terms.TermsColumn;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsNodeParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsView;
+import io.github.mfuerstenau.leia.protocol.check.CheckTargetIndex;
+import io.github.mfuerstenau.leia.protocol.check.GetCheckTargetsResult;
 import io.github.mfuerstenau.leia.protocol.commits.GetCommitsResult;
 import io.github.mfuerstenau.leia.protocol.document.GetDocumentParams;
 import io.github.mfuerstenau.leia.protocol.document.GetDocumentResult;
@@ -832,5 +840,72 @@ class AppBackendSessionsTest {
 
         assertThat(view.readerOpen()).isTrue();
         assertThat(server.calls(Methods.GET_INDEX_STATS)).hasSize(1);
+    }
+
+    private static final GetCheckTargetsResult CHECK_TARGETS = new GetCheckTargetsResult(
+            List.of(new CheckTargetIndex("/data/a", false, Optional.of("segments_2"), List.of(), Optional.empty())));
+
+    private CheckView awaitCheck(long session, java.util.function.Predicate<CheckView> wanted) throws Exception {
+        for (int i = 0; i < 100; i++) {
+            CheckView view = get(app.call(AppMethods.GET_CHECK_SCREEN, new SessionParams(session)));
+            if (wanted.test(view)) {
+                return view;
+            }
+            Thread.sleep(20);
+        }
+        throw new AssertionError("The check screen's view never came");
+    }
+
+    @Test
+    void theCheckScreenNeedsAnIndexButNoReaderAndAWindowInRange() throws Exception {
+        server.answer(Methods.GET_CHECK_TARGETS, _ -> CHECK_TARGETS);
+        assertThat(failure(app.call(AppMethods.START_CHECK_SCREEN, new StartCheckScreenParams())))
+                .isEqualTo(ErrorCode.NO_INDEX_OPEN);
+        open(OpenMode.DIRECTORY_ONLY, Set.of(Feature.COMMITS, Feature.CHECK_LEVELS));
+        assertThat(failure(app.call(AppMethods.START_CHECK_SCREEN, new StartCheckScreenParams(0))))
+                .isEqualTo(ErrorCode.INVALID_PARAMS);
+
+        long session = get(app.call(AppMethods.START_CHECK_SCREEN, new StartCheckScreenParams()))
+                .session();
+
+        CheckView listed = awaitCheck(session, view -> view.listing() == CheckListing.LOADED);
+        assertThat(listed.indexes().getFirst().name()).isEqualTo("a");
+        assertThat(listed.levels()).hasSize(3);
+        assertThat(listed.threadChoices()).as("without CHECK_THREADS").isEmpty();
+        assertThat(server.calls(Methods.GET_INDEX_STATS)).isEmpty();
+        assertThat(get(app.call(AppMethods.SET_CHECK_LEVEL, new CheckLevelParams(session, 2)))
+                        .level())
+                .isEqualTo(2);
+        assertThat(get(app.call(AppMethods.TOGGLE_CHECK, new CheckToggleParams(session, 0, (String) null)))
+                        .marked())
+                .isTrue();
+        assertThat(failure(app.call(AppMethods.TOGGLE_CHECK, new CheckToggleParams(session, 1, (String) null))))
+                .isEqualTo(ErrorCode.INVALID_PARAMS);
+    }
+
+    @Test
+    void aReopenStopsTheCheckAndListsAgainAndAnOpenEndsTheSession() throws Exception {
+        server.answer(Methods.GET_CHECK_TARGETS, _ -> CHECK_TARGETS);
+        server.unanswered(Methods.START_CHECK_INDEX);
+        open(OpenMode.DIRECTORY_ONLY, Set.of(Feature.COMMITS));
+        long session = get(app.call(AppMethods.START_CHECK_SCREEN, new StartCheckScreenParams()))
+                .session();
+        awaitCheck(session, view -> view.listing() == CheckListing.LOADED);
+        assertThat(get(app.call(AppMethods.RUN_CHECK, new SessionParams(session)))
+                        .check())
+                .isEqualTo(CheckState.RUNNING);
+        server.answer(Methods.REOPEN_INDEX, _ -> reopened(true, OpenMode.DIRECTORY_ONLY));
+
+        get(app.call(Methods.REOPEN_INDEX, new ReopenIndexParams()));
+
+        CheckView stopped = awaitCheck(session, view -> view.check() == CheckState.STOPPED);
+        assertThat(stopped.status()).isEqualTo("Stopped: the index was reopened.");
+        awaitCheck(session, view -> view.listing() == CheckListing.LOADED);
+        assertThat(server.calls(Methods.GET_CHECK_TARGETS)).hasSize(2);
+        changes.clear();
+        open(OpenMode.READER, Feature.all());
+        assertThat(nextChange().closed()).isTrue();
+        assertThat(failure(app.call(AppMethods.GET_CHECK_SCREEN, new SessionParams(session))))
+                .isEqualTo(ErrorCode.SESSION_NOT_FOUND);
     }
 }

@@ -1,6 +1,8 @@
 package io.github.mfuerstenau.leia.client.check;
 
 import io.github.mfuerstenau.leia.client.values.Units;
+import io.github.mfuerstenau.leia.protocol.app.check.CheckLineTone;
+import io.github.mfuerstenau.leia.protocol.app.check.CheckMark;
 import io.github.mfuerstenau.leia.protocol.check.CheckIndexResult;
 import io.github.mfuerstenau.leia.protocol.check.CheckTarget;
 import io.github.mfuerstenau.leia.protocol.check.CheckTargetIndex;
@@ -27,8 +29,9 @@ import org.jspecify.annotations.Nullable;
  * The model of the check screen (ADR 0022, ADR 0093, ADR 0136): Lucene's {@code CheckIndex} on the
  * indexes of the open path, with or without a reader. It lists each index with the segments of its
  * latest commit, to mark what to check (everything if nothing is marked), holds the level and the
- * threads of the next check, runs the check as a job, and joins its outcome to what is listed. A
- * frontend sends its {@link Request}s, draws the state and turns its input into the operations here.
+ * threads of the next check, runs the check as a job, and joins its outcome to what is listed. Its
+ * session, {@link CheckSession}, performs its {@link Request}s and hands its state out as a view
+ * (ADR 0146); the cursor is the frontend's, so the marks are toggled by position and name.
  *
  * <p>Each check has an id, which its start, its polls and its replies carry: a reply for a check
  * that was stopped or replaced is dropped, and a job that starts for one is cancelled.
@@ -53,9 +56,6 @@ public final class CheckModel {
 
         /** Fetch the indexes with their segments, and report back with {@link #targetsLoaded} or {@link #targetsFailed}. */
         record LoadTargets() implements Request {}
-
-        /** An operation the index doesn't support, such as a level for a Lucene without levels (ADR 0045). */
-        record Unsupported(String what) implements Request {}
     }
 
     /** The indexes and segments to mark. */
@@ -91,21 +91,6 @@ public final class CheckModel {
         record Stopped(String message) implements State {}
     }
 
-    /** A row of the list: an index, or one of its segments ({@code segment} -1 for the index itself). */
-    public record Row(int index, int segment) {
-
-        public boolean isIndex() {
-            return segment < 0;
-        }
-    }
-
-    /** How much of an index is marked. */
-    public enum Mark {
-        NONE,
-        SOME,
-        ALL
-    }
-
     /**
      * Whether the check has levels, as the feature {@code CHECK_LEVELS} says: Lucene 10 and 5.5 have
      * them, Lucene 3.6 doesn't (ADR 0045, ADR 0046).
@@ -128,9 +113,12 @@ public final class CheckModel {
     /** The marked indexes that have no segments to mark, by path. */
     private final Set<String> markedWhole = new HashSet<>();
 
-    private int cursor;
     private State state = new State.Idle();
     private final List<String> lines = new ArrayList<>();
+
+    /** The widest of the output's lines as shown, in code points. */
+    private int widest;
+
     private long nextId = 1;
 
     /**
@@ -175,9 +163,39 @@ public final class CheckModel {
         return List.copyOf(lines);
     }
 
-    /** The row the cursor is on. */
-    public int cursor() {
-        return cursor;
+    /** The lines of the output from {@code from} to before {@code to}. */
+    public List<String> lines(int from, int to) {
+        return List.copyOf(lines.subList(from, to));
+    }
+
+    /** The widest of the output's lines as shown ({@link #outputText}), in code points. */
+    public int widest() {
+        return widest;
+    }
+
+    /** The levels a check can run at, from the first to the slowest; none without levels. */
+    public List<Integer> levelChoices() {
+        if (!levels) {
+            return List.of();
+        }
+        List<Integer> choices = new ArrayList<>();
+        for (int level = StartCheckIndexParams.MIN_LEVEL; level <= StartCheckIndexParams.MAX_LEVEL; level++) {
+            choices.add(level);
+        }
+        return List.copyOf(choices);
+    }
+
+    /** The threads a check can run on, 1, 2, 4, … up to the processors; none without threads. */
+    public List<Integer> threadChoices() {
+        if (!threadsSupported) {
+            return List.of();
+        }
+        List<Integer> choices = new ArrayList<>();
+        for (int threads = 1; threads < processors; threads *= 2) {
+            choices.add(threads);
+        }
+        choices.add(processors);
+        return List.copyOf(choices);
     }
 
     /** Fetches the indexes with their segments, the first time the screen is shown. */
@@ -211,7 +229,6 @@ public final class CheckModel {
         markedSegments.forEach((index, names) -> names.retainAll(segmentNames.get(index)));
         markedWhole.removeIf(index ->
                 !segmentNames.containsKey(index) || !segmentNames.get(index).isEmpty());
-        cursorTo(cursor);
     }
 
     public void targetsFailed(String error) {
@@ -243,6 +260,7 @@ public final class CheckModel {
         long id = nextId++;
         state = new State.Running(id, null);
         lines.clear();
+        widest = 0;
         return Optional.of(new Request.Start(
                 id,
                 levels ? Integer.valueOf(level) : null,
@@ -250,31 +268,23 @@ public final class CheckModel {
                 only().orElse(null)));
     }
 
-    /** The next level, from the slowest back to the first, unless a check runs. */
-    public Optional<Request> nextLevel() {
-        if (!levels) {
-            return Optional.of(new Request.Unsupported("Level"));
-        }
+    /** The level of the next check, one of {@link #levelChoices}, unless a check runs. */
+    public void setLevel(int level) {
         if (!running()) {
-            level = level >= StartCheckIndexParams.MAX_LEVEL ? StartCheckIndexParams.MIN_LEVEL : level + 1;
+            this.level = level;
         }
-        return Optional.empty();
     }
 
-    /** The next number of threads, {@link #nextThreads(int, int) doubled}, unless a check runs. */
-    public Optional<Request> nextThreads() {
-        if (!threadsSupported) {
-            return Optional.of(new Request.Unsupported("Threads"));
-        }
+    /** The threads of the next check, from 1 to the processors, unless a check runs. */
+    public void setThreads(int threads) {
         if (!running()) {
-            threads = nextThreads(threads, processors);
+            this.threads = threads;
         }
-        return Optional.empty();
     }
 
-    /** 1, 2, 4, 8, … up to {@code processors}, then 1 again. */
-    public static int nextThreads(int threads, int processors) {
-        return threads >= processors ? 1 : Math.min(threads * 2, processors);
+    /** The processors of the JVM that checks, the most threads a check runs on. */
+    public int processors() {
+        return processors;
     }
 
     /** The job to poll, once the backend has started it: its check id and job id. */
@@ -307,6 +317,10 @@ public final class CheckModel {
             return;
         }
         lines.addAll(result.lines());
+        for (String line : result.lines()) {
+            String text = outputText(line);
+            widest = Math.max(widest, text.codePointCount(0, text.length()));
+        }
         result.result().ifPresent(outcome -> state = new State.Done(outcome));
     }
 
@@ -354,71 +368,53 @@ public final class CheckModel {
         };
     }
 
-    /** The rows of the list: each index, then its segments. */
-    public List<Row> rows() {
-        List<CheckTargetIndex> indexes = indexes();
-        List<Row> rows = new ArrayList<>();
-        for (int i = 0; i < indexes.size(); i++) {
-            rows.add(new Row(i, -1));
-            for (int s = 0; s < indexes.get(i).segments().size(); s++) {
-                rows.add(new Row(i, s));
-            }
-        }
-        return rows;
-    }
-
     /** The listed indexes; none before they are fetched. */
     public List<CheckTargetIndex> indexes() {
         return targets instanceof Targets.Loaded(List<CheckTargetIndex> indexes) ? indexes : List.of();
-    }
-
-    /** Moves the cursor by {@code by} rows, staying on the list. */
-    public void moveCursor(int by) {
-        cursorTo(cursor + by);
-    }
-
-    /** Puts the cursor on {@code row}, or the nearest row there is. */
-    public void cursorTo(int row) {
-        cursor = Math.clamp(row, 0, Math.max(rows().size() - 1, 0));
     }
 
     public boolean isMarked(CheckTargetIndex index, String segment) {
         return markedSegments.getOrDefault(index.path(), Set.of()).contains(segment);
     }
 
-    public Mark mark(CheckTargetIndex index) {
+    public CheckMark mark(CheckTargetIndex index) {
         if (index.segments().isEmpty()) {
-            return markedWhole.contains(index.path()) ? Mark.ALL : Mark.NONE;
+            return markedWhole.contains(index.path()) ? CheckMark.ALL : CheckMark.NONE;
         }
         long marked = index.segments().stream()
                 .filter(segment -> isMarked(index, segment.name()))
                 .count();
         if (marked == 0) {
-            return Mark.NONE;
+            return CheckMark.NONE;
         }
-        return marked == index.segments().size() ? Mark.ALL : Mark.SOME;
+        return marked == index.segments().size() ? CheckMark.ALL : CheckMark.SOME;
     }
 
     public boolean anyMarked() {
-        return indexes().stream().anyMatch(index -> mark(index) != Mark.NONE);
+        return indexes().stream().anyMatch(index -> mark(index) != CheckMark.NONE);
     }
 
-    /** Marks or clears the row of the cursor: an index with all its segments, or one segment; not while a check runs. */
-    public void toggle() {
-        List<Row> rows = rows();
-        if (running() || rows.isEmpty()) {
+    /**
+     * Marks or clears the listed index at {@code position} with all its segments, or its segment {@code
+     * segment}; nothing for a segment it doesn't list, or while a check runs.
+     *
+     * @throws IndexOutOfBoundsException unless {@code position} is one of the listed indexes
+     */
+    public void toggle(int position, @Nullable String segment) {
+        CheckTargetIndex index = indexes().get(position);
+        if (running()) {
             return;
         }
-        Row row = rows.get(cursor);
-        CheckTargetIndex index = indexes().get(row.index());
-        if (!row.isIndex()) {
-            String name = index.segments().get(row.segment()).name();
-            Set<String> marked = markedSegments.computeIfAbsent(index.path(), _ -> new LinkedHashSet<>());
-            if (!marked.remove(name)) {
-                marked.add(name);
-            }
-        } else {
-            setIndex(index, mark(index) != Mark.ALL);
+        if (segment == null) {
+            setIndex(index, mark(index) != CheckMark.ALL);
+            return;
+        }
+        if (index.segments().stream().noneMatch(listed -> listed.name().equals(segment))) {
+            return;
+        }
+        Set<String> marked = markedSegments.computeIfAbsent(index.path(), _ -> new LinkedHashSet<>());
+        if (!marked.remove(segment)) {
+            marked.add(segment);
         }
     }
 
@@ -427,7 +423,7 @@ public final class CheckModel {
         if (running()) {
             return;
         }
-        boolean all = indexes().stream().allMatch(index -> mark(index) == Mark.ALL);
+        boolean all = indexes().stream().allMatch(index -> mark(index) == CheckMark.ALL);
         indexes().forEach(index -> setIndex(index, !all));
     }
 
@@ -578,6 +574,15 @@ public final class CheckModel {
             case 2 -> "integrity";
             default -> "slow";
         };
+    }
+
+    /** How an output line as shown reads: an error, a warning, or plain. */
+    public static CheckLineTone lineTone(String text) {
+        String trimmed = text.stripLeading();
+        if (trimmed.startsWith("ERROR") || text.contains("FAILED")) {
+            return CheckLineTone.ERROR;
+        }
+        return trimmed.startsWith("WARNING") ? CheckLineTone.WARNING : CheckLineTone.PLAIN;
     }
 
     /** An output line as shown: tabs as spaces, other control characters dropped. */

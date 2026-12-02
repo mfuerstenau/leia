@@ -3,6 +3,7 @@ package io.github.mfuerstenau.leia.tui.app;
 import io.github.mfuerstenau.leia.client.analysis.AnalysisModel;
 import io.github.mfuerstenau.leia.client.analysis.AnalysisSession;
 import io.github.mfuerstenau.leia.client.analysis.SharedAnalysis;
+import io.github.mfuerstenau.leia.client.check.CheckSession;
 import io.github.mfuerstenau.leia.client.commits.CommitsSession;
 import io.github.mfuerstenau.leia.client.documents.DocumentsSession;
 import io.github.mfuerstenau.leia.client.overview.OverviewSession;
@@ -16,6 +17,7 @@ import io.github.mfuerstenau.leia.protocol.NotificationSink;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.RpcNotification;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisView;
+import io.github.mfuerstenau.leia.protocol.app.check.CheckView;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsView;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsView;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
@@ -50,6 +52,7 @@ import io.github.mfuerstenau.leia.protocol.terms.GetTermsResult;
 import io.github.mfuerstenau.leia.protocol.terms.Posting;
 import io.github.mfuerstenau.leia.protocol.terms.TermEntry;
 import io.github.mfuerstenau.leia.tui.analysis.Analysis;
+import io.github.mfuerstenau.leia.tui.check.Check;
 import io.github.mfuerstenau.leia.tui.commits.Commits;
 import io.github.mfuerstenau.leia.tui.search.Search;
 import io.github.mfuerstenau.leia.tui.terms.Terms;
@@ -89,6 +92,14 @@ final class ClientPlay {
     private @Nullable SearchSession searchSession;
     private @Nullable AnalysisSession analysisSession;
     private @Nullable CommitsSession commitsSession;
+
+    /** The check screen's session, once the app started it (ADR 0146). */
+    private @Nullable CheckSession checkSession;
+
+    /** The open path and its features, which the check screen's session starts with. */
+    private String openPath = "";
+
+    private Set<Feature> openFeatures = Set.of();
 
     /** The client's analysis, as {@code Sessions} holds it (ADR 0144 §3). */
     private final SharedAnalysis analysis = new SharedAnalysis((settings, source) -> {
@@ -287,6 +298,7 @@ final class ClientPlay {
             searchSession.ended();
         }
         endCommits();
+        endCheck(stats.path(), features);
         indexChanged(stats, features, false);
         OverviewSession started = new OverviewSession(
                 nextSession++, server, Runnable::run, scheduler, sink, stats, skipped, app.overviewTopN());
@@ -320,6 +332,27 @@ final class ClientPlay {
                         .toList();
     }
 
+    /** The processors of the JVM that checks, as the check screen's session is told. */
+    static final int PROCESSORS = 4;
+
+    /** Ends the check screen's session of the index before, as {@code Sessions} does, and keeps what the next one starts with. */
+    private void endCheck(String path, Set<Feature> features) {
+        if (checkSession != null) {
+            checkSession.ended();
+            checkSession = null;
+        }
+        openPath = path;
+        openFeatures = features;
+    }
+
+    /** The check screen's session, once the app started it. */
+    CheckSession checkSession() {
+        if (checkSession == null) {
+            throw new IllegalStateException("No check screen's session");
+        }
+        return checkSession;
+    }
+
     /** Ends the commits screen's session of the index before, as {@code Sessions} does. */
     private void endCommits() {
         if (commitsSession != null) {
@@ -350,6 +383,7 @@ final class ClientPlay {
             searchSession = null;
         }
         endCommits();
+        endCheck(result.path(), result.features());
         List<String> indexes = result.indexes().stream()
                 .map(index -> IndexFormat.relative(result.path(), index.path()))
                 .toList();
@@ -409,6 +443,9 @@ final class ClientPlay {
         }
         if (commitsSession != null) {
             commitsSession.reopened(stats);
+        }
+        if (checkSession != null) {
+            checkSession.reopened(stats);
         }
         changes.removeIf(change -> change.session() == session().id());
         return perform(app.reopened(session().view(), features));
@@ -475,6 +512,10 @@ final class ClientPlay {
         Optional<Optional<Action>> committed = answerCommits(action);
         if (committed.isPresent()) {
             return committed;
+        }
+        Optional<Optional<Action>> checked = answerCheck(action);
+        if (checked.isPresent()) {
+            return checked;
         }
         if (!(action instanceof Action.FetchOverview
                 || action instanceof Action.SelectOverviewField
@@ -618,6 +659,51 @@ final class ClientPlay {
         } catch (RpcException e) {
             return Optional.of(app.analysisFailed(e.getMessage()));
         }
+    }
+
+    /** The app's answer of an action of the check screen's session, its start among them; empty if it isn't one. */
+    private Optional<Optional<Action>> answerCheck(Action action) {
+        if (action instanceof Action.StartCheckScreen) {
+            checkSession = new CheckSession(
+                    nextSession++,
+                    server,
+                    Runnable::run,
+                    scheduler,
+                    sink,
+                    openPath,
+                    openFeatures.contains(Feature.CHECK_LEVELS),
+                    openFeatures.contains(Feature.CHECK_THREADS),
+                    PROCESSORS,
+                    Check.WINDOW);
+            return Optional.of(app.checkStarted(checkSession.start()));
+        }
+        CheckSession check = checkSession;
+        if (check == null) {
+            return Optional.empty();
+        }
+        try {
+            return switch (action) {
+                case Action.FetchCheck _ -> Optional.of(app.checkFetched(check.view()));
+                case Action.CheckOp op -> Optional.of(app.checkAnswered(checkOp(check, op.op())));
+                default -> Optional.empty();
+            };
+        } catch (RpcException e) {
+            return Optional.of(app.checkFailed(e.getMessage()));
+        }
+    }
+
+    /** What {@code op} answers, as {@code Session} asks the check screen's session for it. */
+    static CheckView checkOp(CheckSession check, Check.Op op) throws RpcException {
+        return switch (op) {
+            case Check.Op.Toggle toggle -> check.toggle(toggle.index(), toggle.segment());
+            case Check.Op.ToggleAll _ -> check.toggleAll();
+            case Check.Op.SetLevel level -> check.setLevel(level.level());
+            case Check.Op.SetThreads threads -> check.setThreads(threads.threads());
+            case Check.Op.Run _ -> check.run();
+            case Check.Op.Cancel _ -> check.cancel();
+            case Check.Op.ListAgain _ -> check.listAgain();
+            case Check.Op.ScrollOutput scroll -> check.scroll(scroll.top(), scroll.follow());
+        };
     }
 
     /** The app's answer of an action of the commits screen's session; empty if it isn't one. */

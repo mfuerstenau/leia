@@ -21,7 +21,6 @@ import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.widgets.block.Block;
 import dev.tamboui.widgets.paragraph.Paragraph;
-import io.github.mfuerstenau.leia.client.check.CheckModel;
 import io.github.mfuerstenau.leia.client.documents.DocumentsViews;
 import io.github.mfuerstenau.leia.client.export.DocumentExporter;
 import io.github.mfuerstenau.leia.client.export.ExportJob;
@@ -40,6 +39,7 @@ import io.github.mfuerstenau.leia.client.terms.TermHit;
 import io.github.mfuerstenau.leia.client.terms.TermsViews;
 import io.github.mfuerstenau.leia.client.values.IndexFormat;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisView;
+import io.github.mfuerstenau.leia.protocol.app.check.CheckView;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsJump;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsView;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsFilter;
@@ -57,8 +57,6 @@ import io.github.mfuerstenau.leia.protocol.app.terms.TermsDocument;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsDocumentKind;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowKind;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsView;
-import io.github.mfuerstenau.leia.protocol.check.GetCheckIndexResult;
-import io.github.mfuerstenau.leia.protocol.check.GetCheckTargetsResult;
 import io.github.mfuerstenau.leia.protocol.convert.GetConvertResult;
 import io.github.mfuerstenau.leia.protocol.convert.PlanConvertResult;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
@@ -190,6 +188,8 @@ public final class App {
     /** The operations, held keys and fetches of the commits screen's session (ADR 0145). */
     private final ScreenCalls commitsCalls = new ScreenCalls();
 
+    private final ScreenCalls checkCalls = new ScreenCalls();
+
     /** The id of the next mark of the commits screen's session (ADR 0054). */
     private long nextCommitsMark = 1;
 
@@ -205,7 +205,10 @@ public final class App {
     /** The search screen of the open index; null without one, or without a reader. */
     private @Nullable Search search;
 
-    /** The check screen of the open path, with or without a reader; null without one. */
+    /**
+     * The check screen of the open path, with or without a reader; null without one. Its session
+     * starts when it is first shown (ADR 0146).
+     */
     private @Nullable Check check;
 
     /**
@@ -539,7 +542,8 @@ public final class App {
         back.clear();
         commits = new Commits();
         forgetCommitsCalls();
-        check = new Check(stats.path(), opened.supports(Feature.CHECK_LEVELS), opened.supports(Feature.CHECK_THREADS));
+        check = new Check();
+        forgetCheckCalls();
         pointFormats = new PointFormats();
         terms = new Terms(opened.features()).withPointFormats(pointFormats);
         forgetTermsCalls();
@@ -578,7 +582,8 @@ public final class App {
                 null);
         commits = new Commits();
         forgetCommitsCalls();
-        check = new Check(result.path(), opened.supports(Feature.CHECK_LEVELS), opened.supports(Feature.CHECK_THREADS));
+        check = new Check();
+        forgetCheckCalls();
         if (screen != Screen.ANALYSIS && screen != Screen.CHECK) {
             screen = Screen.COMMITS;
         }
@@ -674,9 +679,8 @@ public final class App {
         List<Back> jumps = back.stream().map(Back::withoutMarks).toList();
         back.clear();
         back.addAll(jumps);
-        if (check != null) {
-            check.stoppedByReopen();
-        }
+        // The check screen's session says the check stopped, and lists the targets again (ADR 0146).
+        checkCalls.dropHeld();
         if (export != null) {
             reopened += "; export stopped";
         }
@@ -732,6 +736,7 @@ public final class App {
         commits = null;
         forgetCommitsCalls();
         check = null;
+        forgetCheckCalls();
         terms = null;
         forgetTermsCalls();
         documents = null;
@@ -745,24 +750,136 @@ public final class App {
 
     /** What the shown screen has to fetch first, if anything. */
     private Optional<Action> initialRequest() {
-        if (screen == Screen.CHECK && check != null) {
-            return check.initialRequest().flatMap(this::checkAction);
+        if (screen == Screen.CHECK && check != null && check.view() == null && !checkCalls.waiting()) {
+            // The check screen's session starts when it is first shown (ADR 0146).
+            return Optional.of(checkCalls.call(new Action.StartCheckScreen()));
         }
         return Optional.empty();
     }
 
-    /** Turns what the check screen needs into an action. */
-    private Optional<Action> checkAction(CheckModel.Request request) {
-        return switch (request) {
-            case CheckModel.Request.Start start ->
-                Optional.of(new Action.StartCheck(start.checkId(), start.level(), start.threads(), start.only()));
-            case CheckModel.Request.LoadTargets _ -> Optional.of(new Action.LoadCheckTargets());
-            case CheckModel.Request.Unsupported unsupported -> {
+    /**
+     * What the check screen does with a key that isn't one of the app's (ADR 0146). While an operation
+     * of its session waits for its answer, the key waits too.
+     */
+    private Optional<Action> checkKey(KeyEvent key) {
+        if (checkCalls.waiting()) {
+            checkCalls.hold(key);
+            return Optional.empty();
+        }
+        return checkInput(Objects.requireNonNull(check).handleKey(key).orElse(null));
+    }
+
+    /** Turns what a key on the check screen asks for into an operation of its session, or a notice. */
+    private Optional<Action> checkInput(Check.@Nullable Input input) {
+        return switch (input) {
+            case null -> Optional.empty();
+            case Check.Input.Consumed _ -> Optional.empty();
+            case Check.Input.Unsupported unsupported -> {
                 // Not reason(): an index without a reader may lack levels too.
                 notice = new Notice.NotSupported(unsupported.what(), "not for " + oldLucene());
                 yield Optional.empty();
             }
+            case Check.Op op -> checkCall(op);
         };
+    }
+
+    /** {@code op}, an operation of the check screen's session: its keys wait for its answer. */
+    private Optional<Action> checkCall(Check.Op op) {
+        if (check == null || check.view() == null) {
+            return Optional.empty();
+        }
+        return Optional.of(checkCalls.call(new Action.CheckOp(check.session(), op)));
+    }
+
+    /** The check screen's session started on its first showing (ADR 0146): its first view. */
+    public Optional<Action> checkStarted(CheckView view) {
+        checkCalls.answered();
+        if (check == null) {
+            return Optional.empty();
+        }
+        claim(view.session(), checkCalls);
+        return checkShown(view).or(this::fetchCheck);
+    }
+
+    /**
+     * An operation of the check screen's session answered its view: shows it, and takes the keys that
+     * waited for it, up to the next operation, which it returns.
+     */
+    public Optional<Action> checkAnswered(CheckView view) {
+        checkCalls.answered();
+        return checkShown(view).or(this::fetchCheck);
+    }
+
+    /**
+     * An operation of the check screen's session, or its start, failed: the keys that waited for it
+     * are dropped, and the error, if any, is a notice; none for a session that ended meanwhile.
+     */
+    public Optional<Action> checkFailed(@Nullable String error) {
+        checkCalls.failed();
+        if (error != null) {
+            notice = new Notice.Failed(error);
+        }
+        return Optional.empty();
+    }
+
+    /** The fetch of the check screen's view answered: shows it, and fetches again if a newer one was announced meanwhile. */
+    public Optional<Action> checkFetched(CheckView view) {
+        checkCalls.fetched();
+        return checkShown(view).or(this::fetchCheck);
+    }
+
+    /** The fetch of the check screen's view failed, such as for a session that ended meanwhile. */
+    public void checkFetchFailed() {
+        checkCalls.fetched();
+    }
+
+    /** Shows {@code view}, then the keys that waited. */
+    private Optional<Action> checkShown(CheckView view) {
+        if (check == null) {
+            return Optional.empty();
+        }
+        check.show(view);
+        if (checkCalls.waiting()) {
+            return Optional.empty();
+        }
+        return replayCheckKeys();
+    }
+
+    /** The fetch of the check screen's newest view, unless it is shown or fetched. */
+    private Optional<Action> fetchCheck() {
+        CheckView shown = check == null ? null : check.view();
+        if (shown == null || !checkCalls.fetchDue(shown.version())) {
+            return Optional.empty();
+        }
+        checkCalls.fetching();
+        return Optional.of(new Action.FetchCheck(shown.session()));
+    }
+
+    /** Takes the keys that waited, until one asks for something, while the check screen is shown: Esc as the app takes it. */
+    private Optional<Action> replayCheckKeys() {
+        while (!checkCalls.waiting() && checkCalls.holding()) {
+            KeyEvent key = Objects.requireNonNull(checkCalls.nextHeld());
+            if (screen != Screen.CHECK || check == null) {
+                checkCalls.dropHeld();
+                return Optional.empty();
+            }
+            Optional<Action> next = key.code() == KeyCode.ESCAPE
+                    ? escapeKey()
+                    : checkInput(check.handleKey(key).orElse(null));
+            if (next.isPresent()) {
+                if (!checkCalls.waiting()) {
+                    // Another screen's action: the check screen's keys after it are gone.
+                    checkCalls.dropHeld();
+                }
+                return next;
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** Forgets the operations, held keys and fetches of the check screen before, as its session went. */
+    private void forgetCheckCalls() {
+        checkCalls.forget();
     }
 
     /**
@@ -2091,7 +2208,7 @@ public final class App {
 
     /**
      * The jobs to poll, once they have started: the running term scan, the rebuild and the filter of
-     * the documents screen, the export, the search screen's jobs and the check.
+     * the documents screen, the export and the search screen's jobs; the check screen's session polls its check.
      */
     public List<Poll> polls() {
         List<Poll> polls = new ArrayList<>();
@@ -2101,51 +2218,12 @@ public final class App {
         if (convertWindow != null) {
             convertWindow.job().ifPresent(jobId -> polls.add(new Poll.Convert(jobId)));
         }
-        if (check != null) {
-            Check running = check;
-            running.job().ifPresent(job -> polls.add(new Poll.Check(job[0], job[1], running.fromLine())));
-        }
         return polls;
     }
 
     /** Whether the check screen runs a check. */
     boolean checking() {
         return check != null && check.running();
-    }
-
-    /** Shows the indexes and segments of the check screen. */
-    public void checkTargetsLoaded(GetCheckTargetsResult result) {
-        if (check != null) {
-            check.targetsLoaded(result);
-        }
-    }
-
-    public void checkTargetsFailed(String error) {
-        if (check != null) {
-            check.targetsFailed(error);
-        }
-    }
-
-    /** The job of check {@code checkId} has started; the job of a check that was stopped is cancelled. */
-    public Optional<Action> checkStarted(long checkId, long jobId) {
-        if (check == null) {
-            return Optional.of(new Action.CancelCheck(jobId));
-        }
-        OptionalLong cancel = check.started(checkId, jobId);
-        return cancel.isPresent() ? Optional.of(new Action.CancelCheck(cancel.getAsLong())) : Optional.empty();
-    }
-
-    /** Shows the new output lines of check {@code checkId}, and its outcome once it is there. */
-    public void checkProgress(long checkId, GetCheckIndexResult result) {
-        if (check != null) {
-            check.progress(checkId, result);
-        }
-    }
-
-    public void checkFailed(long checkId, String error) {
-        if (check != null) {
-            check.failed(checkId, error);
-        }
     }
 
     /**
@@ -2219,6 +2297,10 @@ public final class App {
         if (commits != null && commits.view() != null && change.session() == commits.session()) {
             commitsCalls.announced(change.version());
             return fetchCommits();
+        }
+        if (check != null && check.view() != null && change.session() == check.session()) {
+            checkCalls.announced(change.version());
+            return fetchCheck();
         }
         unclaimed.merge(change.session(), change.version(), Math::max);
         return Optional.empty();
@@ -2795,11 +2877,16 @@ public final class App {
     /**
      * Esc stops the scans first, then the export, then the shown screen's jobs, and quits only when
      * there are none. While an operation of the overview's session waits for its answer, such as a
-     * scan asked for, Esc waits too, so that it stops what the answer starts.
+     * scan asked for, Esc waits too, so that it stops what the answer starts; so it does on the check
+     * screen, for a check asked for (ADR 0146).
      */
     private Optional<Action> escapeKey() {
         if (overviewCalls.waiting()) {
             overviewCalls.hold(KeyEvent.ofKey(KeyCode.ESCAPE));
+            return Optional.empty();
+        }
+        if (screen == Screen.CHECK && checkCalls.waiting()) {
+            checkCalls.hold(KeyEvent.ofKey(KeyCode.ESCAPE));
             return Optional.empty();
         }
         if (overview != null && overview.busy()) {
@@ -2816,11 +2903,8 @@ public final class App {
             return documentsCall(new Action.CancelDocuments(documents.session()));
         }
         if (screen == Screen.CHECK && checking()) {
-            // A job that hasn't started yet is cancelled once it starts.
-            return Objects.requireNonNull(check).cancel().stream()
-                    .boxed()
-                    .findFirst()
-                    .map(Action.CancelCheck::new);
+            // The session cancels a job that hasn't started yet once it starts.
+            return checkCall(new Check.Op.Cancel());
         }
         return Optional.of(new Action.Quit());
     }
@@ -2960,7 +3044,7 @@ public final class App {
             return searchKey(key);
         }
         if (screen == Screen.CHECK && check != null) {
-            return check.handleKey(key).flatMap(this::checkAction);
+            return checkKey(key);
         }
         return Optional.empty();
     }

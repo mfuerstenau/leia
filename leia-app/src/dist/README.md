@@ -357,6 +357,14 @@ whole once it is selected, with a `sessionChanged`. The view's `documents` says 
 segment's documents are, or why they are nowhere, for the frontend to show with
 `showDocumentsSegment`; `showCommitsSegment` goes the other way.
 
+So is the check screen, which needs no reader either: `startCheckScreen` answers its first view and
+lists the indexes with the segments of their latest commits, which come with a `sessionChanged`.
+Its operations, such as `toggleCheck`, `setCheckLevel` or `runCheck`, answer the new view, and the
+check is a job of the session, which it polls itself. The view joins the outcome to the indexes and
+segments listed. CheckIndex's report comes as a window: `window` lines on either side of the line
+it is anchored to (100 unless `startCheckScreen` asks for another), which follows the report's end
+until `scrollCheckOutput` moves it to the frontend's top line.
+
 ## Keys
 
 | Key | Action |

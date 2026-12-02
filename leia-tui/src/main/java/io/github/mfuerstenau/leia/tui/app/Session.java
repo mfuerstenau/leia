@@ -14,7 +14,6 @@ import io.github.mfuerstenau.leia.client.jobs.PollCadence;
 import io.github.mfuerstenau.leia.client.runtimes.InstallJob;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeInstall;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeService;
-import io.github.mfuerstenau.leia.client.values.Optionals;
 import io.github.mfuerstenau.leia.protocol.Backend;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
@@ -31,6 +30,12 @@ import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisSubmitParams;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisValueParams;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisView;
 import io.github.mfuerstenau.leia.protocol.app.analysis.StartAnalysisScreenParams;
+import io.github.mfuerstenau.leia.protocol.app.check.CheckLevelParams;
+import io.github.mfuerstenau.leia.protocol.app.check.CheckScrollParams;
+import io.github.mfuerstenau.leia.protocol.app.check.CheckThreadsParams;
+import io.github.mfuerstenau.leia.protocol.app.check.CheckToggleParams;
+import io.github.mfuerstenau.leia.protocol.app.check.CheckView;
+import io.github.mfuerstenau.leia.protocol.app.check.StartCheckScreenParams;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsMarkParams;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsRowParams;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsSegmentParams;
@@ -88,9 +93,6 @@ import io.github.mfuerstenau.leia.protocol.app.terms.TermsSeekParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsShowParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsStepParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsView;
-import io.github.mfuerstenau.leia.protocol.check.GetCheckIndexParams;
-import io.github.mfuerstenau.leia.protocol.check.GetCheckTargetsParams;
-import io.github.mfuerstenau.leia.protocol.check.StartCheckIndexParams;
 import io.github.mfuerstenau.leia.protocol.convert.PlanConvertParams;
 import io.github.mfuerstenau.leia.protocol.document.GetStoredValueParams;
 import io.github.mfuerstenau.leia.protocol.index.CloseIndexParams;
@@ -109,11 +111,11 @@ import io.github.mfuerstenau.leia.protocol.version.VersionParams;
 import io.github.mfuerstenau.leia.protocol.version.VersionResult;
 import io.github.mfuerstenau.leia.tui.Osc52;
 import io.github.mfuerstenau.leia.tui.analysis.Analysis;
+import io.github.mfuerstenau.leia.tui.check.Check;
 import io.github.mfuerstenau.leia.tui.commits.Commits;
 import io.github.mfuerstenau.leia.tui.search.Search;
 import io.github.mfuerstenau.leia.tui.terms.Terms;
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletionStage;
@@ -122,6 +124,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.LongFunction;
@@ -257,18 +260,10 @@ public final class Session {
     /**
      * Polls a job that has just started, or a set of jobs that changed, every 10 ms for the first
      * {@link PollCadence#FIRST_POLLS} polls, as the Rust TUI did; the tick polls every 100 ms after that (ADR
-     * 0034 §10). A regex scan's next hit and a check's next output line don't count as a change.
+     * 0034 §10).
      */
     private void startFirstPolls(TuiRunner runner) {
-        List<Poll> polls = new ArrayList<>();
-        for (Poll poll : ui.polls()) {
-            polls.add(
-                    switch (poll) {
-                        case Poll.Check check -> new Poll.Check(check.checkId(), check.jobId(), 0);
-                        default -> poll;
-                    });
-        }
-        if (poller.watch(polls)) {
+        if (poller.watch(ui.polls())) {
             scheduleFirstPoll(runner);
         }
     }
@@ -439,6 +434,21 @@ public final class Session {
                             }
                         });
             case Action.CommitsOp op -> commitsCall(commitsOp(op.session(), op.op()), runner);
+            case Action.StartCheckScreen _ ->
+                checkCall(
+                        backend.call(AppMethods.START_CHECK_SCREEN, new StartCheckScreenParams(Check.WINDOW)),
+                        runner,
+                        App::checkStarted);
+            case Action.FetchCheck fetch ->
+                backend.call(AppMethods.GET_CHECK_SCREEN, new SessionParams(fetch.session()))
+                        .whenComplete((view, error) -> {
+                            if (error == null) {
+                                reply(runner, app -> app.checkFetched(view));
+                            } else if (rpcException(error, runner) != null) {
+                                reply(runner, changing(App::checkFetchFailed));
+                            }
+                        });
+            case Action.CheckOp op -> checkCall(checkOp(op.session(), op.op()), runner, App::checkAnswered);
             case Action.StartAnalysis _ ->
                 backend.call(AppMethods.START_ANALYSIS_SCREEN, new StartAnalysisScreenParams(Analysis.WINDOW))
                         .whenComplete((view, error) -> {
@@ -598,24 +608,6 @@ public final class Session {
                             }
                         });
             case Action.SearchOp op -> searchCall(searchOp(op.session(), op.op()), runner);
-            case Action.LoadCheckTargets _ ->
-                complete(
-                        backend.call(Methods.GET_CHECK_TARGETS, new GetCheckTargetsParams()),
-                        runner,
-                        result -> changing(app -> app.checkTargetsLoaded(result)),
-                        message -> changing(app -> app.checkTargetsFailed(message)));
-            case Action.StartCheck start ->
-                startJob(
-                        backend.call(
-                                Methods.START_CHECK_INDEX,
-                                new StartCheckIndexParams(
-                                        Optionals.optionalInt(start.level()),
-                                        Optionals.optionalInt(start.threads()),
-                                        Optional.ofNullable(start.only()))),
-                        runner,
-                        app -> jobId -> app.checkStarted(start.checkId(), jobId),
-                        app -> message -> app.checkFailed(start.checkId(), message));
-            case Action.CancelCheck cancel -> cancelJobs(List.of(cancel.jobId()), runner);
             case Action.StartExportTerms start ->
                 startJob(
                         backend.call(Methods.START_EXPORT_TERMS, start.params()),
@@ -882,15 +874,6 @@ public final class Session {
                 continue;
             }
             switch (poll) {
-                case Poll.Check checking ->
-                    fetch(
-                            poll,
-                            backend.call(
-                                    Methods.GET_CHECK_INDEX,
-                                    new GetCheckIndexParams(checking.jobId(), checking.fromLine())),
-                            runner,
-                            result -> changing(app -> app.checkProgress(checking.checkId(), result)),
-                            message -> changing(app -> app.checkFailed(checking.checkId(), message)));
                 case Poll.Convert converting ->
                     fetch(
                             poll,
@@ -1125,6 +1108,44 @@ public final class Session {
                 backend.call(AppMethods.MARK_SEARCH, new SearchMarkParams(session, mark.mark()));
             case Search.Op.Restore restore ->
                 backend.call(AppMethods.RESTORE_SEARCH, new SearchMarkParams(session, restore.mark()));
+        };
+    }
+
+    /**
+     * The answer of the start or an operation of the check screen's session (ADR 0146): its view, which
+     * {@code answered} shows, or why it failed; nothing to say for a session that ended meanwhile.
+     */
+    private void checkCall(
+            CompletionStage<CheckView> call, TuiRunner runner, BiFunction<App, CheckView, Optional<Action>> answered) {
+        call.whenComplete((view, error) -> {
+            if (error == null) {
+                reply(runner, app -> answered.apply(app, view));
+                return;
+            }
+            RpcException rpc = rpcException(error, runner);
+            if (rpc != null) {
+                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : Errors.describe(rpc);
+                reply(runner, app -> app.checkFailed(message));
+            }
+        });
+    }
+
+    /** The call of {@code op} on the check screen's session {@code session} (ADR 0146). */
+    private CompletionStage<CheckView> checkOp(long session, Check.Op op) {
+        return switch (op) {
+            case Check.Op.Toggle toggle ->
+                backend.call(AppMethods.TOGGLE_CHECK, new CheckToggleParams(session, toggle.index(), toggle.segment()));
+            case Check.Op.ToggleAll _ -> backend.call(AppMethods.TOGGLE_CHECK_ALL, new SessionParams(session));
+            case Check.Op.SetLevel level ->
+                backend.call(AppMethods.SET_CHECK_LEVEL, new CheckLevelParams(session, level.level()));
+            case Check.Op.SetThreads threads ->
+                backend.call(AppMethods.SET_CHECK_THREADS, new CheckThreadsParams(session, threads.threads()));
+            case Check.Op.Run _ -> backend.call(AppMethods.RUN_CHECK, new SessionParams(session));
+            case Check.Op.Cancel _ -> backend.call(AppMethods.CANCEL_CHECK, new SessionParams(session));
+            case Check.Op.ListAgain _ -> backend.call(AppMethods.LIST_CHECK_TARGETS_AGAIN, new SessionParams(session));
+            case Check.Op.ScrollOutput scroll ->
+                backend.call(
+                        AppMethods.SCROLL_CHECK_OUTPUT, new CheckScrollParams(session, scroll.top(), scroll.follow()));
         };
     }
 

@@ -16,17 +16,17 @@ import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.widgets.block.Block;
 import dev.tamboui.widgets.paragraph.Paragraph;
-import io.github.mfuerstenau.leia.client.check.CheckModel;
-import io.github.mfuerstenau.leia.client.check.CheckModel.Mark;
-import io.github.mfuerstenau.leia.client.check.CheckModel.Request;
-import io.github.mfuerstenau.leia.client.check.CheckModel.Row;
-import io.github.mfuerstenau.leia.client.check.CheckModel.State;
-import io.github.mfuerstenau.leia.client.values.IndexFormat;
-import io.github.mfuerstenau.leia.protocol.check.CheckIndexResult;
+import io.github.mfuerstenau.leia.protocol.app.check.CheckIndexRow;
+import io.github.mfuerstenau.leia.protocol.app.check.CheckLevel;
+import io.github.mfuerstenau.leia.protocol.app.check.CheckLineTone;
+import io.github.mfuerstenau.leia.protocol.app.check.CheckMark;
+import io.github.mfuerstenau.leia.protocol.app.check.CheckOutputLine;
+import io.github.mfuerstenau.leia.protocol.app.check.CheckSegmentRow;
+import io.github.mfuerstenau.leia.protocol.app.check.CheckState;
+import io.github.mfuerstenau.leia.protocol.app.check.CheckUnlisted;
+import io.github.mfuerstenau.leia.protocol.app.check.CheckView;
 import io.github.mfuerstenau.leia.protocol.check.CheckTargetIndex;
 import io.github.mfuerstenau.leia.protocol.check.CheckTargetSegment;
-import io.github.mfuerstenau.leia.protocol.check.GetCheckIndexResult;
-import io.github.mfuerstenau.leia.protocol.check.GetCheckTargetsResult;
 import io.github.mfuerstenau.leia.protocol.check.IndexCheck;
 import io.github.mfuerstenau.leia.protocol.check.SegmentCheck;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
@@ -36,7 +36,6 @@ import io.github.mfuerstenau.leia.tui.widgets.Panels;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.OptionalLong;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -46,11 +45,15 @@ import org.jspecify.annotations.Nullable;
  * check is done; the output below shows {@code CheckIndex}'s report as it arrives and follows its
  * end.
  *
- * <p>What it lists, marks and checks is leia-client's {@link CheckModel} (ADR 0136); this class
- * keeps the focus, the scroll of both panels and the drawing. Esc stops the check at once (ADR 0034
+ * <p>What it lists, marks and checks is the {@link CheckView} of the check screen's session in
+ * leia-client (ADR 0136, ADR 0146); its keys become the session's operations. This class keeps the
+ * cursor, the focus, the scroll of both panels and the drawing. Esc stops the check at once (ADR 0034
  * §10).
  */
 public final class Check {
+
+    /** How many lines of the output the view carries on either side of its anchor: more than a screen shows. */
+    public static final int WINDOW = 200;
 
     /** The summary takes at most this share of the screen, in percent. */
     private static final int SUMMARY_SHARE = 50;
@@ -65,21 +68,62 @@ public final class Check {
         OUTPUT
     }
 
+    /** What a key asks for. */
+    public sealed interface Input {
+
+        /** The key was this screen's, and asks for nothing of the session. */
+        record Consumed() implements Input {}
+
+        /** The key asks for what this Lucene's check doesn't have, such as levels (ADR 0045). */
+        record Unsupported(String what) implements Input {}
+    }
+
+    /** An operation of the check screen's session (ADR 0146). */
+    public sealed interface Op extends Input {
+
+        /** Marks or clears the index at {@code index}, or its segment {@code segment} if not null. */
+        record Toggle(int index, @Nullable String segment) implements Op {}
+
+        record ToggleAll() implements Op {}
+
+        record SetLevel(int level) implements Op {}
+
+        record SetThreads(int threads) implements Op {}
+
+        /** Starts a check of what is marked, or of everything. */
+        record Run() implements Op {}
+
+        record Cancel() implements Op {}
+
+        record ListAgain() implements Op {}
+
+        /** Moves the output's window to the top line {@code top}, or to the end, which it then follows. */
+        record ScrollOutput(int top, boolean follow) implements Op {}
+    }
+
+    /** A row of the list: an index, or one of its segments ({@code segment} null for the index itself). */
+    private record Row(int index, @Nullable String segment) {}
+
     /** A line of the list: the row it belongs to, or -1 for a line above the rows. */
     private record Entry(Line line, int row) {}
 
-    private final CheckModel model;
-
-    /** The opened path, which the index directories are shown relative to. */
-    private final String path;
+    /** The view shown; null before the session's first. */
+    private @Nullable CheckView view;
 
     private Focus focus = Focus.TARGETS;
+
+    /** The row the cursor is on. */
+    private int cursor;
+
     private int summaryScroll;
 
-    /** The first output line shown. */
+    /** The first output line shown, unless the output follows its end. */
     private int outputScroll;
 
-    /** Whether the output shows its end as lines arrive. */
+    /**
+     * Whether the output shows its end as lines arrive. The session's view says so too, but a frame
+     * drawn before a scroll's answer has come must not take the old view's word for it.
+     */
     private boolean follow = true;
 
     /** The first column of the output shown, for lines wider than the panel. */
@@ -88,146 +132,185 @@ public final class Check {
     /** How many output lines the last frame showed, for paging and following. */
     private int outputRows = 1;
 
-    /**
-     * The check screen of the path opened as {@code path}, with {@code l} and levels if {@code levels},
-     * and {@code t} and threads if {@code threads}.
-     */
-    public Check(String path, boolean levels, boolean threads) {
-        this(path, levels, threads, Runtime.getRuntime().availableProcessors());
+    /** The check screen's session, or 0 before its first view. */
+    public long session() {
+        return view == null ? 0 : view.session();
     }
 
-    /** As {@link #Check(String, boolean, boolean)}, for a JVM with {@code processors}. */
-    Check(String path, boolean levels, boolean threads, int processors) {
-        this.path = path;
-        this.model = new CheckModel(levels, threads, processors);
+    /** The view shown; null before the session's first. */
+    public @Nullable CheckView view() {
+        return view;
     }
 
-    /** Fetches the indexes with their segments, the first time the screen is shown. */
-    public Optional<Request> initialRequest() {
-        return model.initialRequest();
+    /** Shows {@code next}, unless a newer view of the same session is shown. */
+    public void show(CheckView next) {
+        CheckView before = view;
+        if (before != null && before.session() == next.session() && before.version() >= next.version()) {
+            return;
+        }
+        view = next;
+        if (before == null || before.session() != next.session()) {
+            focus = Focus.TARGETS;
+            cursor = 0;
+            summaryScroll = 0;
+            outputScroll = 0;
+            outputColumn = 0;
+            follow = next.follow();
+        }
+        List<Row> rows = rows(next);
+        if (!rows.isEmpty()) {
+            // While the targets are listed again, the cursor stays where it was.
+            cursor = Math.clamp(cursor, 0, rows.size() - 1);
+        }
     }
 
-    /** Shows the indexes and segments, keeping the marks of those that are still there. */
-    public void targetsLoaded(GetCheckTargetsResult result) {
-        model.targetsLoaded(result);
-    }
-
-    public void targetsFailed(String error) {
-        model.targetsFailed(error);
-    }
-
+    /** Whether a check runs. */
     public boolean running() {
-        return model.running();
+        return view != null && view.check() == CheckState.RUNNING;
     }
 
-    /** The job to poll, once the backend has started it: its check id and job id. */
-    public Optional<long[]> job() {
-        return model.job();
-    }
-
-    /** The first line the next poll asks for: the lines there are. */
-    public int fromLine() {
-        return model.fromLine();
-    }
-
-    /**
-     * The job of check {@code checkId} has started. If that check was stopped meanwhile, returns the
-     * job to cancel.
-     */
-    public OptionalLong started(long checkId, long jobId) {
-        return model.started(checkId, jobId);
-    }
-
-    /** Adds the new lines of check {@code checkId}, and shows the outcome once it is there. */
-    public void progress(long checkId, GetCheckIndexResult result) {
-        model.progress(checkId, result);
-    }
-
-    public void failed(long checkId, String error) {
-        model.failed(checkId, error);
-    }
-
-    /**
-     * Esc: stops the running check at once. Returns its job to cancel, if it has started; a job that
-     * starts later is cancelled then.
-     */
-    public OptionalLong cancel() {
-        return model.cancel();
-    }
-
-    /** A reopen stopped the backend's jobs, the running check among them. */
-    public void stoppedByReopen() {
-        model.stoppedByReopen();
-    }
-
-    public Optional<Request> handleKey(KeyEvent key) {
+    public Optional<Input> handleKey(KeyEvent key) {
+        CheckView shown = view;
+        if (shown == null) {
+            return Optional.empty();
+        }
         KeyCode code = key.code();
         if (code == KeyCode.ENTER) {
-            Optional<Request> start = model.start();
-            if (start.isPresent()) {
-                summaryScroll = 0;
-                outputScroll = 0;
-                outputColumn = 0;
-                follow = true;
-                // The arrow keys scroll the report from now on.
-                focus = Focus.OUTPUT;
+            if (running()) {
+                return consumed();
             }
-            return start;
+            summaryScroll = 0;
+            outputScroll = 0;
+            outputColumn = 0;
+            // A new check's output follows its end, as its session's does.
+            follow = true;
+            // The arrow keys scroll the report from now on.
+            focus = Focus.OUTPUT;
+            return Optional.of(new Op.Run());
         }
         if (key.isChar('l')) {
-            return model.nextLevel();
+            return nextLevel(shown);
         }
         if (key.isChar('t')) {
-            return model.nextThreads();
+            return nextThreads(shown);
         }
         if (key.isChar('r')) {
-            return model.listAgain();
+            return Optional.of(new Op.ListAgain());
         }
         if (code == KeyCode.TAB) {
             focus = focus == Focus.TARGETS ? Focus.OUTPUT : Focus.TARGETS;
-            return Optional.empty();
+            return consumed();
         }
-        if (focus == Focus.TARGETS) {
-            if (model.rows().isEmpty()) {
-                scrollSummary(key);
-            } else {
-                targetsKey(key);
+        if (focus == Focus.OUTPUT) {
+            return scrollOutput(key, shown);
+        }
+        List<Row> rows = rows(shown);
+        if (rows.isEmpty()) {
+            scrollSummary(key);
+            return consumed();
+        }
+        return targetsKey(key, rows);
+    }
+
+    private static Optional<Input> consumed() {
+        return Optional.of(new Input.Consumed());
+    }
+
+    /** {@code l}: the next level, from the slowest back to the first; nothing while a check runs. */
+    private Optional<Input> nextLevel(CheckView shown) {
+        List<CheckLevel> levels = shown.levels();
+        if (levels.isEmpty()) {
+            return Optional.of(new Input.Unsupported("Level"));
+        }
+        if (running()) {
+            return consumed();
+        }
+        int at = 0;
+        for (int i = 0; i < levels.size(); i++) {
+            if (levels.get(i).level() == shown.level()) {
+                at = i;
             }
-        } else {
-            scrollOutput(key);
         }
-        return Optional.empty();
+        return Optional.of(new Op.SetLevel(levels.get((at + 1) % levels.size()).level()));
+    }
+
+    /** {@code t}: the next of the thread choices, after the last the first; nothing while a check runs. */
+    private Optional<Input> nextThreads(CheckView shown) {
+        List<Integer> choices = shown.threadChoices();
+        if (choices.isEmpty()) {
+            return Optional.of(new Input.Unsupported("Threads"));
+        }
+        if (running()) {
+            return consumed();
+        }
+        int next = choices.stream()
+                .filter(threads -> threads > shown.threads())
+                .findFirst()
+                .orElse(choices.getFirst());
+        return Optional.of(new Op.SetThreads(next));
     }
 
     /** Moves the cursor, and marks with Space and {@code a}, unless a check runs. */
-    private void targetsKey(KeyEvent key) {
+    private Optional<Input> targetsKey(KeyEvent key, List<Row> rows) {
         switch (key.code()) {
-            case DOWN -> model.moveCursor(1);
-            case UP -> model.moveCursor(-1);
-            case PAGE_DOWN -> model.moveCursor(PAGE);
-            case PAGE_UP -> model.moveCursor(-PAGE);
-            case HOME -> model.cursorTo(0);
-            case END -> model.cursorTo(Integer.MAX_VALUE);
-            case CHAR -> charKey(key.codePoint());
+            case DOWN -> moveCursor(1, rows);
+            case UP -> moveCursor(-1, rows);
+            case PAGE_DOWN -> moveCursor(PAGE, rows);
+            case PAGE_UP -> moveCursor(-PAGE, rows);
+            case HOME -> cursorTo(0, rows);
+            case END -> cursorTo(Integer.MAX_VALUE, rows);
+            case CHAR -> {
+                return charKey(key.codePoint(), rows);
+            }
             default -> {
                 // Not a key of the list.
             }
         }
+        return consumed();
     }
 
     /** The character keys of the list; Space is one too. */
-    private void charKey(int codePoint) {
+    private Optional<Input> charKey(int codePoint, List<Row> rows) {
         switch (codePoint) {
-            case 'j' -> model.moveCursor(1);
-            case 'k' -> model.moveCursor(-1);
-            case 'g' -> model.cursorTo(0);
-            case 'G' -> model.cursorTo(Integer.MAX_VALUE);
-            case ' ' -> model.toggle();
-            case 'a' -> model.toggleAll();
+            case 'j' -> moveCursor(1, rows);
+            case 'k' -> moveCursor(-1, rows);
+            case 'g' -> cursorTo(0, rows);
+            case 'G' -> cursorTo(Integer.MAX_VALUE, rows);
+            case ' ' -> {
+                if (running()) {
+                    return consumed();
+                }
+                Row row = rows.get(cursor);
+                return Optional.of(new Op.Toggle(row.index(), row.segment()));
+            }
+            case 'a' -> {
+                return running() ? consumed() : Optional.of(new Op.ToggleAll());
+            }
             default -> {
                 // Not a key of the list.
             }
         }
+        return consumed();
+    }
+
+    private void moveCursor(int by, List<Row> rows) {
+        cursorTo(cursor + by, rows);
+    }
+
+    private void cursorTo(int row, List<Row> rows) {
+        cursor = Math.clamp(row, 0, Math.max(rows.size() - 1, 0));
+    }
+
+    /** The rows of the list: each index, then its segments. */
+    private static List<Row> rows(CheckView shown) {
+        List<Row> rows = new ArrayList<>();
+        for (int i = 0; i < shown.indexes().size(); i++) {
+            rows.add(new Row(i, null));
+            for (CheckSegmentRow segment : shown.indexes().get(i).segments()) {
+                rows.add(new Row(i, segment.target().name()));
+            }
+        }
+        return rows;
     }
 
     private void scrollSummary(KeyEvent key) {
@@ -251,74 +334,95 @@ public final class Check {
         summaryScroll = Math.max(summaryScroll, 0);
     }
 
-    private void scrollOutput(KeyEvent key) {
+    /**
+     * Scrolls the output: sideways here, up and down through the session, which moves the window of
+     * lines the view carries; at the end, the output follows it.
+     */
+    private Optional<Input> scrollOutput(KeyEvent key, CheckView shown) {
         int page = Math.max(outputRows, 1);
-        int last = lastOutputScroll();
+        int last = lastOutputScroll(shown);
+        int from = follow ? last : Math.min(outputScroll, last);
         int scroll;
         switch (key.code()) {
-            case DOWN -> scroll = outputScroll + 1;
-            case UP -> scroll = outputScroll - 1;
-            case PAGE_DOWN -> scroll = outputScroll + page;
-            case PAGE_UP -> scroll = outputScroll - page;
+            case DOWN -> scroll = from + 1;
+            case UP -> scroll = from - 1;
+            case PAGE_DOWN -> scroll = from + page;
+            case PAGE_UP -> scroll = from - page;
             case HOME -> scroll = 0;
             case END -> scroll = last;
             case RIGHT -> {
                 outputColumn += COLUMN_STEP;
-                return;
+                return consumed();
             }
             case LEFT -> {
                 outputColumn = Math.max(outputColumn - COLUMN_STEP, 0);
-                return;
+                return consumed();
             }
             case CHAR -> {
                 switch (key.codePoint()) {
-                    case 'j' -> scroll = outputScroll + 1;
-                    case 'k' -> scroll = outputScroll - 1;
+                    case 'j' -> scroll = from + 1;
+                    case 'k' -> scroll = from - 1;
                     case 'g' -> scroll = 0;
                     case 'G' -> scroll = last;
                     default -> {
-                        return;
+                        return consumed();
                     }
                 }
             }
             default -> {
-                return;
+                return consumed();
             }
         }
         outputScroll = Math.clamp(scroll, 0, last);
-        follow = outputScroll >= last;
+        boolean following = outputScroll >= last;
+        if (outputScroll == from && following == follow) {
+            return consumed();
+        }
+        follow = following;
+        return Optional.of(new Op.ScrollOutput(outputScroll, following));
     }
 
     /** The scroll that shows the last line at the bottom. */
-    private int lastOutputScroll() {
-        return Math.max(model.fromLine() - outputRows, 0);
+    private int lastOutputScroll(CheckView shown) {
+        return Math.max(shown.lineCount() - outputRows, 0);
     }
 
     /** The keys of the screen (ADR 0120); while it runs, the app's Esc cancels it. */
     public Keys keys() {
-        if (model.running()) {
+        CheckView shown = view;
+        if (shown == null || running()) {
             return Keys.builder().more(MOVE, "←→", "scroll the output").build();
         }
         // The title says the level and the threads.
         return Keys.builder()
                 .more(MOVE, "←→", "scroll the output")
-                .key(DO, "⏎", "check " + (model.anyMarked() ? "marked" : "all"))
+                .key(DO, "⏎", "check " + (shown.marked() ? "marked" : "all"))
                 .key(DO, "Space", "mark")
                 .key(DO, "a", "mark all")
-                .moreIf(model.levels(), DO, "l", "level")
-                .moreIf(model.threadsSupported(), DO, "t", "threads")
+                .moreIf(!shown.levels().isEmpty(), DO, "l", "level")
+                .moreIf(!shown.threadChoices().isEmpty(), DO, "t", "threads")
                 .key(DO, "r", "list again")
                 .build();
     }
 
     public void render(Frame frame, Rect area) {
-        List<Entry> summary = summaryEntries();
+        CheckView shown = view;
+        if (shown == null) {
+            frame.renderWidget(
+                    Paragraph.builder()
+                            .text(Text.from(Line.from("Listing the segments…")))
+                            .block(panel(" Check ", true))
+                            .build(),
+                    area);
+            return;
+        }
+        List<Entry> summary = summaryEntries(shown);
         int maxSummary = Math.max(area.height() * SUMMARY_SHARE / 100, 3);
         // Wrapped, plus the borders.
         int innerWidth = Math.max(area.width() - 2, 1);
         List<Line> wrapped = new ArrayList<>();
         int cursorLine = -1;
-        int cursorEntry = model.rows().isEmpty() ? -1 : model.cursor();
+        int cursorEntry = rows(shown).isEmpty() ? -1 : cursor;
         for (Entry entry : summary) {
             if (entry.row() == cursorEntry && cursorLine < 0) {
                 cursorLine = wrapped.size();
@@ -348,88 +452,87 @@ public final class Check {
                 Paragraph.builder()
                         .text(Text.from(wrapped))
                         .scroll(summaryScroll)
-                        .block(panel(" Check" + title() + " ", focus == Focus.TARGETS))
+                        .block(panel(" Check" + title(shown) + " ", focus == Focus.TARGETS))
                         .build(),
                 summaryArea);
 
         outputRows = Math.max(outputArea.height() - 2, 1);
         if (follow) {
-            outputScroll = lastOutputScroll();
+            outputScroll = lastOutputScroll(shown);
         }
-        outputScroll = Math.min(outputScroll, lastOutputScroll());
-        List<String> lines = model.lines();
-        String title = lines.isEmpty()
+        outputScroll = Math.min(outputScroll, lastOutputScroll(shown));
+        int count = shown.lineCount();
+        String title = count == 0
                 ? " Output "
-                : " Output: lines " + (outputScroll + 1) + "–" + Math.min(outputScroll + outputRows, lines.size())
-                        + " of " + lines.size() + " ";
+                : " Output: lines " + (outputScroll + 1) + "–" + Math.min(outputScroll + outputRows, count) + " of "
+                        + count + " ";
         Block block = panel(title, focus == Focus.OUTPUT);
         int inner = block.inner(outputArea).width();
-        List<String> texts = lines.stream().map(CheckModel::outputText).toList();
-        int widest = texts.stream()
-                .mapToInt(text -> text.codePointCount(0, text.length()))
-                .max()
-                .orElse(0);
         // TamboUI's Paragraph doesn't scroll sideways, so the lines are cut here.
-        outputColumn = Math.clamp(outputColumn, 0, Math.max(widest - inner, 0));
-        List<Line> shown = texts.subList(outputScroll, Math.min(outputScroll + outputRows, texts.size())).stream()
-                .map(text -> Line.styled(fromColumn(text, outputColumn), outputStyle(text)))
-                .toList();
+        outputColumn = Math.clamp(outputColumn, 0, Math.max(shown.widest() - inner, 0));
+        List<Line> lines = new ArrayList<>();
+        for (int line = outputScroll; line < Math.min(outputScroll + outputRows, count); line++) {
+            // The window covers what is shown once the scroll's answer is in.
+            int at = line - shown.offset();
+            lines.add(
+                    at >= 0 && at < shown.lines().size()
+                            ? outputLine(shown.lines().get(at))
+                            : Line.from(""));
+        }
         frame.renderWidget(
-                Paragraph.builder().text(Text.from(shown)).block(block).build(), outputArea);
+                Paragraph.builder().text(Text.from(lines)).block(block).build(), outputArea);
+    }
+
+    private Line outputLine(CheckOutputLine line) {
+        return Line.styled(fromColumn(line.text(), outputColumn), outputStyle(line.tone()));
     }
 
     /** The level and threads of the next check, in the panel's title: {@code (level 2, integrity · 4 threads)}. */
-    private String title() {
+    private static String title(CheckView shown) {
         List<String> parts = new ArrayList<>();
-        if (model.levels()) {
-            parts.add("level " + model.level() + ", " + CheckModel.levelName(model.level()));
-        }
-        if (model.threadsSupported()) {
-            parts.add(TextFormat.count(model.threads(), "thread"));
+        shown.levels().stream()
+                .filter(level -> level.level() == shown.level())
+                .findFirst()
+                .ifPresent(level -> parts.add("level " + level.level() + ", " + level.name()));
+        if (!shown.threadChoices().isEmpty()) {
+            parts.add(TextFormat.count(shown.threads(), "thread"));
         }
         return parts.isEmpty() ? "" : " (" + String.join(" · ", parts) + ")";
     }
 
-    private List<Entry> summaryEntries() {
+    private static List<Entry> summaryEntries(CheckView shown) {
         List<Entry> entries = new ArrayList<>();
-        for (Line line : headlines()) {
+        for (Line line : headlines(shown)) {
             entries.add(new Entry(line, -1));
         }
-        List<Row> rows = model.rows();
-        List<CheckTargetIndex> indexes = model.indexes();
-        for (int r = 0; r < rows.size(); r++) {
-            Row row = rows.get(r);
-            CheckTargetIndex index = indexes.get(row.index());
-            if (row.isIndex()) {
-                IndexCheck outcome = model.outcome(index);
-                entries.add(new Entry(indexRow(index, outcome), r));
-                if (outcome != null) {
-                    addProblems(entries, outcome, r);
-                }
-            } else {
-                CheckTargetSegment segment = index.segments().get(row.segment());
-                SegmentCheck result = model.outcome(index, segment);
-                entries.add(new Entry(segmentRow(index, segment, result), r));
-                if (result != null && result.error().isPresent()) {
+        int r = 0;
+        for (CheckIndexRow index : shown.indexes()) {
+            entries.add(new Entry(indexRow(index), r));
+            for (String problem : index.problems()) {
+                entries.add(new Entry(
+                        Line.styled("    " + problem, Palette.current().error()), r));
+            }
+            r++;
+            for (CheckSegmentRow segment : index.segments()) {
+                entries.add(new Entry(segmentRow(segment), r));
+                Optional<String> error = segment.outcome().flatMap(SegmentCheck::error);
+                if (error.isPresent()) {
                     entries.add(new Entry(
                             Line.styled(
-                                    "        " + result.error().get(),
-                                    Palette.current().error()),
+                                    "        " + error.get(), Palette.current().error()),
                             r));
                 }
+                r++;
             }
         }
         // What was checked but isn't listed, such as an index that came after the list was fetched.
-        if (model.state() instanceof State.Done(CheckIndexResult result)) {
-            boolean several = result.indexes().size() > 1;
-            for (IndexCheck index : model.unlisted()) {
-                indexLines(index, several).forEach(line -> entries.add(new Entry(line, -1)));
-            }
+        for (CheckUnlisted index : shown.unlisted()) {
+            indexLines(index).forEach(line -> entries.add(new Entry(line, -1)));
         }
         return entries;
     }
 
-    private static String box(Mark mark) {
+    private static String box(CheckMark mark) {
         return switch (mark) {
             case NONE -> "[ ]";
             case SOME -> "[-]";
@@ -438,17 +541,16 @@ public final class Check {
     }
 
     /** The row of an index, with its marks and, once checked, whether it passed. */
-    private Line indexRow(CheckTargetIndex index, @Nullable IndexCheck outcome) {
+    private static Line indexRow(CheckIndexRow row) {
+        CheckTargetIndex index = row.target();
         List<Span> spans = new ArrayList<>();
-        spans.add(Span.raw(box(model.mark(index)) + " "));
-        if (outcome != null) {
-            spans.add(
-                    outcome.clean()
-                            ? Span.styled("✓ ", Palette.current().success())
-                            : Span.styled("✗ ", Palette.current().error()));
-        }
-        spans.add(Span.styled(
-                IndexFormat.relative(path, index.path()), Palette.current().heading()));
+        spans.add(Span.raw(box(row.mark()) + " "));
+        row.outcome()
+                .ifPresent(outcome -> spans.add(
+                        outcome.clean()
+                                ? Span.styled("✓ ", Palette.current().success())
+                                : Span.styled("✗ ", Palette.current().error())));
+        spans.add(Span.styled(row.name(), Palette.current().heading()));
         if (index.skipped()) {
             spans.add(Span.raw(" (skipped when opened)"));
         }
@@ -461,15 +563,15 @@ public final class Check {
         return Line.from(spans);
     }
 
-    private Line segmentRow(CheckTargetIndex index, CheckTargetSegment segment, @Nullable SegmentCheck outcome) {
+    private static Line segmentRow(CheckSegmentRow row) {
+        CheckTargetSegment segment = row.target();
         List<Span> spans = new ArrayList<>();
-        spans.add(Span.raw("    " + box(model.isMarked(index, segment.name()) ? Mark.ALL : Mark.NONE) + " "));
-        if (outcome != null) {
-            spans.add(
-                    outcome.error().isEmpty()
-                            ? Span.styled("✓ ", Palette.current().success())
-                            : Span.styled("✗ ", Palette.current().error()));
-        }
+        spans.add(Span.raw("    " + box(row.marked() ? CheckMark.ALL : CheckMark.NONE) + " "));
+        row.outcome()
+                .ifPresent(outcome -> spans.add(
+                        outcome.error().isEmpty()
+                                ? Span.styled("✓ ", Palette.current().success())
+                                : Span.styled("✗ ", Palette.current().error())));
         spans.add(Span.styled(segment.name(), Palette.current().heading()));
         spans.add(Span.raw("  " + TextFormat.count(segment.maxDoc(), "doc")
                 + segment.sizeBytes().stream()
@@ -479,54 +581,52 @@ public final class Check {
         return Line.from(spans);
     }
 
-    /** What is wrong with a checked index besides its broken segments, under its row. */
-    private static void addProblems(List<Entry> entries, IndexCheck outcome, int row) {
-        for (String problem : CheckModel.indexProblems(outcome)) {
-            entries.add(
-                    new Entry(Line.styled("    " + problem, Palette.current().error()), row));
-        }
-    }
-
     /** The lines above the list: what the screen does, or how the check went. */
-    private List<Line> headlines() {
+    private static List<Line> headlines(CheckView view) {
         List<Line> shown = new ArrayList<>();
-        String status = model.statusText();
-        shown.add(
-                switch (model.state()) {
-                    case State.Failed _ -> Line.styled(status, Palette.current().error());
-                    case State.Done(CheckIndexResult result) ->
-                        Line.styled(
-                                status,
-                                Palette.current()
-                                        .heading()
-                                        .patch(
-                                                CheckModel.passed(result)
-                                                        ? Palette.current().success()
-                                                        : Palette.current().error()));
-                    case State.Idle _, State.Running _, State.Stopped _ -> Line.from(status);
-                });
-        model.listing().ifPresent(listing -> shown.add(Line.from(listing)));
+        String status = view.status();
+        if (view.check() == CheckState.FAILED) {
+            shown.add(Line.styled(status, Palette.current().error()));
+        } else {
+            shown.add(
+                    switch (view.tone()) {
+                        case BAD ->
+                            Line.styled(
+                                    status,
+                                    Palette.current()
+                                            .heading()
+                                            .patch(Palette.current().error()));
+                        case OK ->
+                            Line.styled(
+                                    status,
+                                    Palette.current()
+                                            .heading()
+                                            .patch(Palette.current().success()));
+                        case PLAIN -> Line.from(status);
+                    });
+        }
+        view.listingText().ifPresent(listing -> shown.add(Line.from(listing)));
         return shown;
     }
 
-    private List<Line> indexLines(IndexCheck index, boolean named) {
+    private static List<Line> indexLines(CheckUnlisted unlisted) {
+        IndexCheck index = unlisted.check();
         List<Span> head = new ArrayList<>();
         head.add(
                 index.clean()
                         ? Span.styled("✓ ", Palette.current().success())
                         : Span.styled("✗ ", Palette.current().error()));
-        if (named) {
-            head.add(Span.styled(
-                    IndexFormat.relative(path, index.path()), Palette.current().heading()));
+        if (unlisted.named()) {
+            head.add(Span.styled(unlisted.name(), Palette.current().heading()));
             if (index.skipped()) {
                 head.add(Span.raw(" (skipped when opened)"));
             }
             head.add(Span.raw(": "));
         }
-        head.add(Span.raw(CheckModel.indexSummary(index)));
+        head.add(Span.raw(unlisted.summary()));
         List<Line> shown = new ArrayList<>();
         shown.add(Line.from(head));
-        for (String problem : CheckModel.indexProblems(index)) {
+        for (String problem : unlisted.problems()) {
             shown.add(Line.styled("    " + problem, Palette.current().error()));
         }
         for (SegmentCheck segment : index.segments()) {
@@ -540,12 +640,12 @@ public final class Check {
     }
 
     /** Errors in red, warnings in yellow. */
-    static Style outputStyle(String text) {
-        String trimmed = text.stripLeading();
-        if (trimmed.startsWith("ERROR") || text.contains("FAILED")) {
-            return Palette.current().error();
-        }
-        return trimmed.startsWith("WARNING") ? Palette.current().warning() : Style.EMPTY;
+    static Style outputStyle(CheckLineTone tone) {
+        return switch (tone) {
+            case ERROR -> Palette.current().error();
+            case WARNING -> Palette.current().warning();
+            case PLAIN -> Style.EMPTY;
+        };
     }
 
     /** {@code text} from its code point {@code column} on. */

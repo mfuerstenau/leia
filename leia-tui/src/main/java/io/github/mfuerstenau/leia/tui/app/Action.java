@@ -10,7 +10,6 @@ import io.github.mfuerstenau.leia.protocol.app.overview.OverviewSort;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsColumn;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsHit;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowKind;
-import io.github.mfuerstenau.leia.protocol.check.CheckTarget;
 import io.github.mfuerstenau.leia.protocol.convert.StartConvertParams;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.filter.StartFilterParams;
@@ -20,6 +19,7 @@ import io.github.mfuerstenau.leia.protocol.search.DocValuesNumber;
 import io.github.mfuerstenau.leia.protocol.search.MatchSpan;
 import io.github.mfuerstenau.leia.protocol.terms.StartExportTermsParams;
 import io.github.mfuerstenau.leia.tui.analysis.Analysis;
+import io.github.mfuerstenau.leia.tui.check.Check;
 import io.github.mfuerstenau.leia.tui.commits.Commits;
 import io.github.mfuerstenau.leia.tui.search.Search;
 import java.util.List;
@@ -283,26 +283,22 @@ public sealed interface Action {
     record SearchOp(long session, Search.Op op) implements Action {}
 
     /**
-     * Fetch the indexes of the open path with the segments of their latest commit, for the check
-     * screen to mark, and report back with {@link App#checkTargetsLoaded} or {@link
-     * App#checkTargetsFailed} (ADR 0093).
+     * Start the check screen's session, as the screen is first shown (ADR 0146), and report back with
+     * {@link App#checkStarted} or {@link App#checkFailed}.
      */
-    record LoadCheckTargets() implements Action {}
+    record StartCheckScreen() implements Action {}
 
     /**
-     * Start check {@code checkId} of the open path at this level, absent for a Lucene without levels
-     * (ADR 0045), on this many threads, absent for a Lucene without threads or for all the processors
-     * (ADR 0093), of the indexes and segments of {@code only}, absent for everything, and report back
-     * with {@link App#checkStarted} or {@link App#checkFailed} (ADR 0022).
+     * Fetch the view of the check screen's session (ADR 0146), and report back with {@link
+     * App#checkFetched} or {@link App#checkFetchFailed}.
      */
-    record StartCheck(
-            long checkId,
-            @Nullable Integer level,
-            @Nullable Integer threads,
-            @Nullable List<CheckTarget> only) implements Action {}
+    record FetchCheck(long session) implements Action {}
 
-    /** Cancel this check job. The app has stopped the check already, so nothing is reported back. */
-    record CancelCheck(long jobId) implements Action {}
+    /**
+     * Ask the check screen's session for {@code op}, and report back with {@link App#checkAnswered} or
+     * {@link App#checkFailed}.
+     */
+    record CheckOp(long session, Check.Op op) implements Action {}
 
     /**
      * Fetch the loaded jars, and report back with {@link App#jarsLoaded} or {@link App#jarsFailed}

@@ -4,6 +4,7 @@ import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
 import io.github.mfuerstenau.leia.client.analysis.AnalysisModel;
 import io.github.mfuerstenau.leia.client.analysis.AnalysisSession;
 import io.github.mfuerstenau.leia.client.analysis.SharedAnalysis;
+import io.github.mfuerstenau.leia.client.check.CheckSession;
 import io.github.mfuerstenau.leia.client.commits.CommitsSession;
 import io.github.mfuerstenau.leia.client.documents.DocumentsSession;
 import io.github.mfuerstenau.leia.client.overview.OverviewSession;
@@ -19,6 +20,8 @@ import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.RpcNotification;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisView;
 import io.github.mfuerstenau.leia.protocol.app.analysis.StartAnalysisScreenParams;
+import io.github.mfuerstenau.leia.protocol.app.check.CheckView;
+import io.github.mfuerstenau.leia.protocol.app.check.StartCheckScreenParams;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsView;
 import io.github.mfuerstenau.leia.protocol.app.commits.StartCommitsParams;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsView;
@@ -221,6 +224,34 @@ final class Sessions {
         return session.start();
     }
 
+    /**
+     * Starts the check screen of the open index, with or without a reader (ADR 0146), and answers its
+     * first view, which lists the indexes with their segments. The check runs on the processors of the
+     * client's JVM, which is the server's in the TUI and under {@code --rpc}.
+     *
+     * @throws RpcException {@code NO_INDEX_OPEN}, or {@code INVALID_PARAMS} for a window out of range
+     */
+    CheckView startCheck(StartCheckScreenParams params) throws RpcException {
+        int window = params.window().orElse(StartCheckScreenParams.DEFAULT_WINDOW);
+        CheckSession.checkWindow(window);
+        OpenedIndex.State state = indexState();
+        OpenedIndex.Stamp stamp = opened.stamp();
+        long id = nextId++;
+        CheckSession session = new CheckSession(
+                id,
+                server,
+                thread,
+                thread,
+                forward,
+                state.path(),
+                state.features().contains(Feature.CHECK_LEVELS),
+                state.features().contains(Feature.CHECK_THREADS),
+                Runtime.getRuntime().availableProcessors(),
+                window);
+        sessions.put(id, new Entry(session, stamp));
+        return session.start();
+    }
+
     /** What the analysis screen offers of the open index: its indexed fields, and why it can't find auto stop words. */
     private record IndexInfo(List<String> fields, @Nullable String unsupported) {}
 
@@ -322,6 +353,15 @@ final class Sessions {
      */
     CommitsSession commits(long id) throws RpcException {
         return session(id, CommitsSession.class, "commits");
+    }
+
+    /**
+     * The check screen's session {@code id}, as the index is now.
+     *
+     * @throws RpcException {@code SESSION_NOT_FOUND} if there is none, it ended, or it is another screen's
+     */
+    CheckSession check(long id) throws RpcException {
+        return session(id, CheckSession.class, "check");
     }
 
     /** Jars or runtimes were loaded: the analysis screens fetch their components again (ADR 0144 §8). */
