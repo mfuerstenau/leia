@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-02
-- **Amended by:** ADR 0148 (§2: the runtimes window's session needs no index, and outlives each)
+- **Amended by:** ADR 0148 (§2: the runtimes window's session needs no index, and outlives each), ADR 0149 (§2: the export window's session outlives its prompt while the export runs)
 - **Amends:** ADR 0140 (§2: a window's session, started when the window opens and closed when it closes; §4: the text of a line editor goes with the operations that need it)
 
 ## Context

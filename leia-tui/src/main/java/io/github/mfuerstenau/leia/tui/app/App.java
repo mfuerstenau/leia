@@ -22,10 +22,6 @@ import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.widgets.block.Block;
 import dev.tamboui.widgets.paragraph.Paragraph;
 import io.github.mfuerstenau.leia.client.documents.DocumentsViews;
-import io.github.mfuerstenau.leia.client.export.DocumentExporter;
-import io.github.mfuerstenau.leia.client.export.ExportJob;
-import io.github.mfuerstenau.leia.client.export.ExportModel;
-import io.github.mfuerstenau.leia.client.export.ExportModel.Target;
 import io.github.mfuerstenau.leia.client.history.History;
 import io.github.mfuerstenau.leia.client.log.LogBuffer;
 import io.github.mfuerstenau.leia.client.overview.FieldTerm;
@@ -46,6 +42,8 @@ import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsJump;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsMatchQuery;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsView;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsWalk;
+import io.github.mfuerstenau.leia.protocol.app.export.ExportView;
+import io.github.mfuerstenau.leia.protocol.app.export.StartExportWindowParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewStoredFields;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
 import io.github.mfuerstenau.leia.protocol.app.overview.StoredFieldsScanState;
@@ -74,8 +72,6 @@ import io.github.mfuerstenau.leia.protocol.index.ReopenIndexResult;
 import io.github.mfuerstenau.leia.protocol.index.SkippedIndex;
 import io.github.mfuerstenau.leia.protocol.jars.AddJarsResult;
 import io.github.mfuerstenau.leia.protocol.jars.GetRuntimesResult;
-import io.github.mfuerstenau.leia.protocol.terms.ExportTermsResult;
-import io.github.mfuerstenau.leia.protocol.terms.GetExportTermsResult;
 import io.github.mfuerstenau.leia.protocol.version.VersionResult;
 import io.github.mfuerstenau.leia.tui.about.AboutWindow;
 import io.github.mfuerstenau.leia.tui.about.RuntimeLines;
@@ -94,7 +90,6 @@ import io.github.mfuerstenau.leia.tui.prompt.PathPrompt;
 import io.github.mfuerstenau.leia.tui.runtimes.RuntimeWindow;
 import io.github.mfuerstenau.leia.tui.search.Search;
 import io.github.mfuerstenau.leia.tui.terms.Terms;
-import io.github.mfuerstenau.leia.tui.text.TextFormat;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.theme.Theme;
 import io.github.mfuerstenau.leia.tui.theme.ThemeFile;
@@ -105,7 +100,6 @@ import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
 import io.github.mfuerstenau.leia.tui.widgets.Keys;
 import io.github.mfuerstenau.leia.tui.widgets.Logo;
 import io.github.mfuerstenau.leia.tui.widgets.Panels;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -368,53 +362,21 @@ public final class App {
     /** Whether an open, reopen or close runs. */
     private boolean busy;
 
-    /** The directory that a relative export path is resolved against. */
-    private @Nullable Path cwd;
-
-    /** Where to export the terms of a field (ADR 0022) or a document (ADR 0030) to, while it is asked; or null. */
+    /**
+     * The export window of the terms of a field (ADR 0022) or of a document (ADR 0030), from its
+     * prompt until the export ends (ADR 0149); or null. There is at most one. Its prompt shows until
+     * the export runs, and the tab line its progress after that.
+     */
     private @Nullable ExportPrompt exportPrompt;
 
-    /**
-     * The export that runs, or null. There is at most one. Each has an id, so that a reply for an
-     * export that was stopped or forgotten is dropped, and a job that starts for one is cancelled.
-     */
-    private sealed interface RunningExport {
-        long id();
-    }
-
-    /**
-     * The terms of a field, written by the backend (ADR 0022).
-     *
-     * @param jobId null until the backend has started the job
-     */
-    private record TermsExport(
-            long id, String field, @Nullable Long jobId, long termsWritten) implements RunningExport {}
-
-    /**
-     * A document, exported by leia-client (ADR 0030, ADR 0126): fetched, rebuilt, put together and
-     * written or copied. The prompt says "Exporting…" until the rebuild runs, or the export ends.
-     *
-     * @param job null until the session has started it
-     */
-    private record DocumentExporting(
-            long id, int docId, @Nullable ExportJob job) implements RunningExport {}
-
-    private @Nullable RunningExport export;
-
-    /** The id of the next export. */
-    private long nextExportId = 1;
+    /** The operations, held keys and fetches of the export window's session (ADR 0149). */
+    private final ScreenCalls exportCalls = new ScreenCalls();
 
     public App(VersionResult version, @Nullable Path home, History history, DirectoryImpl directory) {
         this.version = version;
         this.home = home;
         this.history = history;
         this.directory = directory;
-    }
-
-    /** Resolves relative export paths against {@code cwd}. */
-    public App withCwd(Path cwd) {
-        this.cwd = cwd;
-        return this;
     }
 
     /** The jars popup shows the default folder, and marks the jars that came from it. */
@@ -684,8 +646,12 @@ public final class App {
         back.addAll(jumps);
         // The check screen's session says the check stopped, and lists the targets again (ADR 0146).
         checkCalls.dropHeld();
-        if (export != null) {
+        if (exportPrompt != null) {
             reopened += "; export stopped";
+            // The reopen stopped it (ADR 0149): its session goes.
+            if (exportPrompt.session() > 0) {
+                queued.add(new Action.CloseSession(exportPrompt.session()));
+            }
         }
         forgetExport();
         if (rebuildsFilter) {
@@ -1150,27 +1116,12 @@ public final class App {
 
     /** A tick of the UI's clock; returns whether something moved, so that the screen is drawn again. */
     boolean tick() {
-        boolean logged = documentExportTick() || (logWindow != null && logWindow.changed());
+        boolean logged = logWindow != null && logWindow.changed();
         if (runtimeWindow == null) {
             return logged;
         }
         runtimeWindow.tick();
         return runtimeWindow.animating() || logged;
-    }
-
-    /**
-     * Follows a document export that runs (ADR 0126): its prompt closes once the rebuild runs, as a
-     * terms export's does once its job runs. Returns whether one runs, whose progress the tab line
-     * shows.
-     */
-    private boolean documentExportTick() {
-        if (!(export instanceof DocumentExporting exporting) || exporting.job() == null) {
-            return false;
-        }
-        if (exportPrompt != null && exporting.job().snapshot().state() == ExportJob.State.REBUILDING) {
-            exportPrompt = null;
-        }
-        return true;
     }
 
     /**
@@ -1374,14 +1325,7 @@ public final class App {
             }
             case Terms.Input.Filter filter ->
                 termsCall(new Action.FilterTerms(session, termsFilter, filter.onlyFiltered()));
-            case Terms.Input.Export export -> {
-                if (this.export != null) {
-                    notice = new Notice.ExportRunning();
-                } else {
-                    exportPrompt = ExportPrompt.terms(export.field(), home, cwd);
-                }
-                yield Optional.<Action>empty();
-            }
+            case Terms.Input.Export export -> startExport(StartExportWindowParams.terms(export.field()));
             case Terms.Input.Document document -> showTermsDocument(document.document(), document.hit());
             case Terms.Input.Search searched -> searchFrom(new Search.Op.Term(searched.field(), searched.term()));
             case Terms.Input.Unsupported unsupported -> notSupported(unsupported.what());
@@ -1803,19 +1747,7 @@ public final class App {
             case Documents.Input.OpenRow _ -> documentsCall(new Action.OpenDocumentsRow(session));
             case Documents.Input.Rebuild _ -> documentsCall(new Action.RebuildDocumentsField(session));
             case Documents.Input.ClearFilter _ -> documentsCall(new Action.ClearDocumentsFilter(session));
-            case Documents.Input.Export asked -> {
-                if (export != null) {
-                    notice = new Notice.ExportRunning();
-                } else {
-                    exportPrompt = ExportPrompt.document(
-                            asked.docId(),
-                            indexDirs(),
-                            Objects.requireNonNull(opened).supports(Feature.RECONSTRUCT),
-                            home,
-                            cwd);
-                }
-                yield Optional.empty();
-            }
+            case Documents.Input.Export asked -> startExport(StartExportWindowParams.document(asked.docId()));
             case Documents.Input.Jump jump -> documentsJump(jump.jump());
             case Documents.Input.FetchValue fetch -> {
                 documentFetches++;
@@ -2049,9 +1981,16 @@ public final class App {
                 || documentsCalls.fetchingNow();
     }
 
-    /** Whether an export runs: of terms, or of a document from its fetch to its write. */
+    /**
+     * Whether an export starts or runs, or its window waits for its session; not while its prompt
+     * only asks for the file.
+     */
     boolean exporting() {
-        return export != null;
+        return exportPrompt != null
+                && (exportCalls.waiting()
+                        || exportCalls.fetchingNow()
+                        || exportPrompt.busy()
+                        || !exportPrompt.prompting());
     }
 
     /** Whether the documents screen rebuilds a field, or builds its filter. */
@@ -2059,152 +1998,131 @@ public final class App {
         return documents != null && (documents.rebuilding() || documents.filterBuilding());
     }
 
-    /** Starts the export the prompt asks for: the prompt says "Exporting…" until it has started. */
-    private Optional<Action> startExport(ExportModel.Request request) {
-        return switch (request) {
-            case ExportModel.Request.Terms termsRequest -> {
-                Objects.requireNonNull(exportPrompt).setBusy();
-                long id = nextExportId++;
-                export = new TermsExport(id, termsRequest.params().field(), null, 0);
-                yield Optional.of(new Action.StartExportTerms(id, termsRequest.params()));
-            }
-            case ExportModel.Request.Document document -> {
-                Objects.requireNonNull(exportPrompt).setBusy();
-                long id = nextExportId++;
-                export = new DocumentExporting(id, document.docId(), null);
-                yield Optional.of(new Action.StartDocumentExport(id, exportRequest(document)));
-            }
-        };
-    }
-
-    /** What leia-client is to export for {@code document}, and where to (ADR 0126). */
-    private DocumentExporter.Request exportRequest(ExportModel.Request.Document document) {
-        DocumentsView shown =
-                Objects.requireNonNull(Objects.requireNonNull(documents).view());
-        List<IndexField> schema = Objects.requireNonNull(overview).stats().fields();
-        Opened open = Objects.requireNonNull(opened);
-        DocumentExporter.Target target = switch (document.target()) {
-            case Target.File file ->
-                new DocumentExporter.Target.File(Path.of(file.path()), file.overwrite(), indexDirs());
-            case Target.Clipboard _ -> new DocumentExporter.Target.Text();
-        };
-        return new DocumentExporter.Request(
-                document.docId(),
-                open.supports(Feature.TERM_VECTORS),
-                document.indexedTerms(),
-                name -> schema.stream()
-                        .filter(field -> field.name().equals(name))
-                        .findFirst(),
-                open.path(),
-                shown.docId() == document.docId() ? shown.index().orElse(null) : null,
-                target);
-    }
-
-    /** The index directories of the open path, opened or skipped: an export never writes there. */
-    private List<String> indexDirs() {
-        if (opened == null) {
-            return List.of();
+    /**
+     * Opens the export window of {@code params} (ADR 0149), whose prompt asks for the file; one at a
+     * time.
+     */
+    private Optional<Action> startExport(StartExportWindowParams params) {
+        if (exportPrompt != null) {
+            notice = new Notice.ExportRunning();
+            return Optional.empty();
         }
-        List<String> dirs = new ArrayList<>(opened.indexes());
-        dirs.addAll(opened.skipped());
-        return List.copyOf(dirs);
+        exportPrompt = new ExportPrompt();
+        return Optional.of(exportCalls.call(new Action.StartExportWindow(params)));
     }
 
-    /** The file as it would be typed: below the working directory, relative to it. */
-    private String shownPath(String path) {
-        return cwd == null ? path : IndexFormat.relative(cwd.toString(), path);
-    }
-
+    /** Forgets the export window, whose session went or goes. */
     private void forgetExport() {
         exportPrompt = null;
-        export = null;
+        exportCalls.forget();
+    }
+
+    /** The export window's session started: its first view; if the window went meanwhile, the close of the session. */
+    public Optional<Action> exportStarted(ExportView view) {
+        exportCalls.answered();
+        if (exportPrompt == null) {
+            return Optional.of(new Action.CloseSession(view.session()));
+        }
+        claim(view.session(), exportCalls);
+        return exportShown(view).or(this::fetchExport);
     }
 
     /**
-     * The session has started document export {@code exportId}; if that export was stopped or
-     * forgotten meanwhile, {@code job} is cancelled.
+     * An operation of the export window's session answered its view: shows it, and takes the keys
+     * that waited for it, up to the next operation, which it returns.
      */
-    public void documentExportStarted(long exportId, ExportJob job) {
-        if (export instanceof DocumentExporting exporting && exporting.id() == exportId && exporting.job() == null) {
-            export = new DocumentExporting(exportId, exporting.docId(), job);
-            return;
-        }
-        job.cancel();
+    public Optional<Action> exportAnswered(ExportView view) {
+        exportCalls.answered();
+        return exportShown(view).or(this::fetchExport);
     }
 
     /**
-     * The job of terms export {@code exportId} runs: the prompt closes, and the tab line shows the
-     * progress. If that export was stopped or forgotten meanwhile, returns the action that cancels the
-     * job.
+     * An operation of the export window's session, or its start, failed: the keys that waited for it
+     * are dropped, a window without a session closes, and the error, if any, is a notice; none for a
+     * session that ended meanwhile.
      */
-    public Optional<Action> exportStarted(long exportId, long jobId) {
-        if (export instanceof TermsExport termsExport && termsExport.id() == exportId && termsExport.jobId() == null) {
-            exportPrompt = null;
-            export = new TermsExport(exportId, termsExport.field(), jobId, 0);
-            return Optional.empty();
-        }
-        return Optional.of(new Action.CancelExport(jobId));
-    }
-
-    /** Shows the progress of terms export {@code exportId}, or where it wrote the terms. */
-    public void termsExportProgress(long exportId, GetExportTermsResult result) {
-        if (!(export instanceof TermsExport termsExport) || termsExport.id() != exportId) {
-            return;
-        }
-        Optional<ExportTermsResult> exported = result.result();
-        if (exported.isPresent()) {
+    public Optional<Action> exportCallFailed(@Nullable String error) {
+        exportCalls.failed();
+        if (exportPrompt != null && exportPrompt.view() == null) {
             forgetExport();
-            notice = new Notice.Exported(
-                    "Exported " + TextFormat.count(exported.get().terms(), "term") + " to "
-                            + shownPath(exported.get().path()));
-            return;
         }
-        export = new TermsExport(exportId, termsExport.field(), termsExport.jobId(), result.termsWritten());
-    }
-
-    /**
-     * Document export {@code exportId} has ended, as {@code done} says; a failure the session hands
-     * over with {@link #exportFailed}. Returns the copy of a document exported as text.
-     */
-    public Optional<Action> documentExportDone(long exportId, ExportJob.Snapshot done) {
-        if (!(export instanceof DocumentExporting exporting) || exporting.id() != exportId) {
-            return Optional.empty();
-        }
-        int docId = exporting.docId();
-        return switch (done.state()) {
-            case DONE -> {
-                forgetExport();
-                String text = done.text();
-                if (text != null) {
-                    long bytes = text.getBytes(StandardCharsets.UTF_8).length;
-                    notice = new Notice.Exported("Copied document " + docId + " as JSON, " + TextFormat.size(bytes));
-                    yield Optional.of(new Action.Copy(text));
-                }
-                Path path = done.path();
-                notice = new Notice.Exported(
-                        "Exported document " + docId + " to " + shownPath(path != null ? path.toString() : ""));
-                yield Optional.empty();
-            }
-            case FAILED -> {
-                String error = done.error();
-                exportFailed(exportId, error != null ? error : "the export failed");
-                yield Optional.empty();
-            }
-            default -> Optional.empty();
-        };
-    }
-
-    /** Shows why export {@code exportId} couldn't start in its prompt, or why it failed once running. */
-    public void exportFailed(long exportId, String error) {
-        if (export == null || export.id() != exportId) {
-            return;
-        }
-        export = null;
-        if (exportPrompt != null) {
-            exportPrompt.setError(error);
-        } else {
+        if (error != null) {
             notice = new Notice.ExportFailed(error);
         }
+        return Optional.empty();
+    }
+
+    /** The fetch of the export window's view answered: shows it, and fetches again if a newer one was announced meanwhile. */
+    public Optional<Action> exportFetched(ExportView view) {
+        exportCalls.fetched();
+        return exportShown(view).or(this::fetchExport);
+    }
+
+    /** The fetch of the export window's view failed, such as for a session that ended meanwhile. */
+    public void exportFetchFailed() {
+        exportCalls.fetched();
+    }
+
+    /**
+     * Shows {@code view} in the export window, then the keys that waited. An export that ended says
+     * so in a notice, puts a copy on the clipboard, and closes its session.
+     */
+    private Optional<Action> exportShown(ExportView view) {
+        ExportPrompt window = exportPrompt;
+        if (window == null || (window.view() != null && window.session() != view.session())) {
+            return Optional.empty();
+        }
+        window.show(view);
+        switch (view.state()) {
+            case DONE -> {
+                forgetExport();
+                notice = new Notice.Exported(view.doneText().orElse("Exported"));
+                return Optional.of(
+                        new Action.FinishExport(view.session(), view.copy().orElse(null)));
+            }
+            case FAILED -> {
+                forgetExport();
+                notice = new Notice.ExportFailed(view.error().orElse("the export failed"));
+                return Optional.of(new Action.FinishExport(view.session(), null));
+            }
+            case FORM, STARTING, RUNNING -> {
+                // Goes on.
+            }
+        }
+        if (exportCalls.waiting()) {
+            return Optional.empty();
+        }
+        return replayExportKeys();
+    }
+
+    /** The fetch of the export window's newest view, unless it is shown or fetched. */
+    private Optional<Action> fetchExport() {
+        ExportView shown = exportPrompt == null ? null : exportPrompt.view();
+        if (shown == null || !exportCalls.fetchDue(shown.version())) {
+            return Optional.empty();
+        }
+        exportCalls.fetching();
+        return Optional.of(new Action.FetchExport(shown.session()));
+    }
+
+    /** Takes the keys that waited, until one asks for something, while the export prompt shows. */
+    private Optional<Action> replayExportKeys() {
+        while (!exportCalls.waiting() && exportCalls.holding()) {
+            KeyEvent key = Objects.requireNonNull(exportCalls.nextHeld());
+            if (exportPrompt == null || !exportPrompt.prompting()) {
+                exportCalls.dropHeld();
+                return Optional.empty();
+            }
+            Optional<Action> next = exportInput(exportPrompt.handleKey(key));
+            if (next.isPresent()) {
+                if (!exportCalls.waiting()) {
+                    // The prompt closed: the keys after it are gone.
+                    exportCalls.dropHeld();
+                }
+                return next;
+            }
+        }
+        return Optional.empty();
     }
 
     /** Whether a term scan runs or waits. */
@@ -2240,18 +2158,6 @@ public final class App {
     /** Whether the terms screen waits for a fetch. */
     boolean loadingTerms() {
         return terms != null && (terms.loading() || termsCalls.waiting() || termsCalls.fetchingNow());
-    }
-
-    /**
-     * The jobs to poll, once they have started: the running term scan, the rebuild and the filter of
-     * the documents screen, the export and the search screen's jobs; the check screen's session polls its check.
-     */
-    public List<Poll> polls() {
-        List<Poll> polls = new ArrayList<>();
-        if (export instanceof TermsExport termsExport && termsExport.jobId() != null) {
-            polls.add(new Poll.ExportTerms(termsExport.id(), termsExport.jobId()));
-        }
-        return polls;
     }
 
     /** Whether the check screen runs a check. */
@@ -2313,6 +2219,16 @@ public final class App {
             }
             runtimesCalls.announced(change.version());
             return fetchRuntimes();
+        }
+        ExportPrompt exportWindow = exportPrompt;
+        if (exportWindow != null && exportWindow.view() != null && change.session() == exportWindow.session()) {
+            if (change.closed()) {
+                // The index went: so does its export (ADR 0149).
+                forgetExport();
+                return Optional.empty();
+            }
+            exportCalls.announced(change.version());
+            return fetchExport();
         }
         ConvertWindow converting = convertWindow;
         if (converting != null && converting.view() != null && change.session() == converting.session()) {
@@ -2601,7 +2517,7 @@ public final class App {
         if (prompt != null) {
             return promptKey(key);
         }
-        if (exportPrompt != null) {
+        if (exportPrompt != null && exportPrompt.prompting()) {
             return exportPromptKey(key);
         }
         if (screenPrompting()) {
@@ -2981,14 +2897,26 @@ public final class App {
         };
     }
 
+    /** What the export prompt does with a key: while an operation of its session waits, the key waits too. */
     private Optional<Action> exportPromptKey(KeyEvent key) {
-        return switch (Objects.requireNonNull(exportPrompt).handleKey(key)) {
-            case ExportPrompt.Submit submit -> startExport(submit.request());
-            case ExportPrompt.Cancel _ -> {
-                exportPrompt = null;
-                yield Optional.empty();
+        if (exportCalls.waiting()) {
+            exportCalls.hold(key);
+            return Optional.empty();
+        }
+        return exportInput(Objects.requireNonNull(exportPrompt).handleKey(key));
+    }
+
+    /** What the app does with what the export prompt asks for. */
+    private Optional<Action> exportInput(ExportPrompt.Input input) {
+        ExportPrompt window = Objects.requireNonNull(exportPrompt);
+        long session = window.session();
+        return switch (input) {
+            case ExportPrompt.Input.Consumed _ -> Optional.empty();
+            case ExportPrompt.Input.Close _ -> {
+                forgetExport();
+                yield session > 0 ? Optional.of(new Action.CloseSession(session)) : Optional.empty();
             }
-            case ExportPrompt.Nothing _ -> Optional.empty();
+            case ExportPrompt.Op op -> Optional.of(exportCalls.call(new Action.ExportOp(session, op)));
         };
     }
 
@@ -3031,7 +2959,7 @@ public final class App {
         if (overview != null && overview.busy()) {
             return overviewCall(new Action.CancelOverview(overview.session()));
         }
-        if (export != null) {
+        if (exportPrompt != null) {
             return cancelExport();
         }
         if (screen == Screen.SEARCH && searching()) {
@@ -3048,19 +2976,11 @@ public final class App {
         return Optional.of(new Action.Quit());
     }
 
+    /** Esc while an export runs: its session closes, which stops it (ADR 0149). */
     private Optional<Action> cancelExport() {
-        Long job = null;
-        RunningExport running = export;
-        switch (running) {
-            case DocumentExporting exporting
-            when exporting.job() != null -> exporting.job().cancel();
-            case TermsExport termsExport -> job = termsExport.jobId();
-            case null, default -> {
-                // Nothing runs yet: a job that starts for it is cancelled then.
-            }
-        }
-        export = null;
-        return job != null ? Optional.of(new Action.CancelExport(job)) : Optional.empty();
+        long session = Objects.requireNonNull(exportPrompt).session();
+        forgetExport();
+        return session > 0 ? Optional.of(new Action.CloseSession(session)) : Optional.empty();
     }
 
     private Optional<Action> charKey(KeyEvent key) {
@@ -3409,7 +3329,7 @@ public final class App {
             renderTabs(frame, rows.get(0));
         }
         frame.renderWidget(Paragraph.from(Text.from(footer)), rows.get(2));
-        if (exportPrompt != null) {
+        if (exportPrompt != null && exportPrompt.prompting()) {
             exportPrompt.render(frame, body);
         }
         if (prompt != null) {
@@ -3531,7 +3451,7 @@ public final class App {
         String stops = null;
         if (overview != null && overview.busy()) {
             stops = "cancel scan";
-        } else if (export != null) {
+        } else if (exportPrompt != null) {
             stops = "cancel export";
         } else if (screen == Screen.SEARCH && searching()) {
             stops = "cancel";
@@ -3645,32 +3565,12 @@ public final class App {
 
     /** What the tab line says about the running export, once its prompt is closed. */
     private Optional<String> exportLine() {
-        if (exportPrompt != null) {
+        ExportPrompt window = exportPrompt;
+        if (window == null || window.prompting()) {
             return Optional.empty();
         }
-        return switch (export) {
-            case null -> Optional.empty();
-            case TermsExport termsExport ->
-                Optional.of("Exporting " + termsExport.field() + ": "
-                        + TextFormat.count(termsExport.termsWritten(), "term"));
-            case DocumentExporting exporting -> documentExportLine(exporting);
-        };
-    }
-
-    /** What the tab line says about a document export: the rebuild's progress, or the write. */
-    private static Optional<String> documentExportLine(DocumentExporting exporting) {
-        if (exporting.job() == null) {
-            return Optional.empty();
-        }
-        ExportJob.Snapshot snapshot = exporting.job().snapshot();
-        return switch (snapshot.state()) {
-            case REBUILDING ->
-                Optional.of("Exporting doc " + exporting.docId() + ": " + snapshot.scanned()
-                        + (snapshot.total() != null ? "/" + snapshot.total() : "")
-                        + " terms and points");
-            case WRITING -> Optional.of("Exporting doc " + exporting.docId() + ": writing…");
-            default -> Optional.empty();
-        };
+        ExportView view = Objects.requireNonNull(window.view());
+        return view.progressText();
     }
 
     private Span tabSpan(Screen tab) {

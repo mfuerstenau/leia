@@ -89,7 +89,8 @@ Goal: the modules are layered and checked by the build, and the frontends talk t
   - [ ] The windows, a session each (ADR 0147 on):
     - [x] Convert: `ConvertSession`, `ConvertView` and its seven methods, started with the window and closed with it, the folder sent with the operations that need it and its `startError`, the copy a job polled by the session, the TUI's window of `W` on them; and `completePath`, a typed path completed on the client's machine (ADR 0147)
     - [x] Runtimes: `RuntimesSession`, `RuntimesView` and its eight methods, outliving the index, its plan off the client's thread, the rows whole with their details as records and the cursor the frontend's, the install a job polled by the session, one at a time, and awaited by the client's close, the load of the new runtimes, the TUI's window of `D` on them (ADR 0148)
-    - [ ] The export and open prompts (`ExportModel`, `OpenModel`), the clipboard's text in the view once
+    - [x] Export: `ExportSession`, `ExportView` and its five methods, started with the prompt and living until the export ends, the terms' job and the document's `ExportJob` followed by the session, the progress and outcome worded in the view, the clipboard's text in one view, the TUI's prompts of `E` on them; the TUI polls no job of its own anymore (ADR 0149)
+    - [ ] Open: `OpenSession` (`OpenModel`), which opens through `AppBackend`'s tracked path, reads the stats, adds the history and keeps the failed path; the TUI's prompt of `o` on it (ADR 0150)
     - [ ] The log (`LogModel`), refreshed on the client's timer, never on each record
 - [ ] Stage 4 (a repository of its own): `leia-egui`, its serde types generated from the schema, spawning `leia --rpc`; first the overview
 

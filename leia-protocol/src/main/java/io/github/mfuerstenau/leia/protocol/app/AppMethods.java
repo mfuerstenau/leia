@@ -40,8 +40,12 @@ import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsStepParams;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsView;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsViewMatchesParams;
 import io.github.mfuerstenau.leia.protocol.app.documents.StartDocumentsParams;
+import io.github.mfuerstenau.leia.protocol.app.export.ExportOptionsParams;
+import io.github.mfuerstenau.leia.protocol.app.export.ExportView;
+import io.github.mfuerstenau.leia.protocol.app.export.ExportWriteParams;
 import io.github.mfuerstenau.leia.protocol.app.export.GetDocumentExportResult;
 import io.github.mfuerstenau.leia.protocol.app.export.StartDocumentExportParams;
+import io.github.mfuerstenau.leia.protocol.app.export.StartExportWindowParams;
 import io.github.mfuerstenau.leia.protocol.app.history.AddHistoryParams;
 import io.github.mfuerstenau.leia.protocol.app.history.GetHistoryParams;
 import io.github.mfuerstenau.leia.protocol.app.history.GetHistoryResult;
@@ -932,6 +936,48 @@ public final class AppMethods {
             new RpcMethod<>("backConvertWindow", SessionParams.class, ConvertView.class);
 
     /**
+     * Starts the export window of the terms of a field or of a document of the open index (ADR 0022,
+     * ADR 0030, ADR 0140, ADR 0149), and answers its first view, with the default file. It lives
+     * until the frontend closes it, past its prompt while the export runs, which {@code closeSession}
+     * stops. Fails with {@code NO_INDEX_OPEN} without an index, {@code NO_READER} for one opened
+     * without a reader, {@code INVALID_PARAMS} unless exactly one of the field and the document is
+     * given, {@code FIELD_NOT_FOUND} for a field the index doesn't have and {@code DOC_NOT_FOUND} for
+     * a document out of range.
+     */
+    public static final RpcMethod<StartExportWindowParams, ExportView> START_EXPORT_WINDOW =
+            new RpcMethod<>("startExportWindow", StartExportWindowParams.class, ExportView.class);
+
+    /**
+     * The export window's view now.
+     */
+    public static final RpcMethod<SessionParams, ExportView> GET_EXPORT_WINDOW =
+            new RpcMethod<>("getExportWindow", SessionParams.class, ExportView.class);
+
+    /**
+     * Sets the options of the export, each absolute; only in the form. Fails with {@code
+     * INVALID_PARAMS} for an option of the other kind of export, and {@code NOT_SUPPORTED} for the
+     * indexed terms of a document where the index can't rebuild them.
+     */
+    public static final RpcMethod<ExportOptionsParams, ExportView> SET_EXPORT_OPTIONS =
+            new RpcMethod<>("setExportOptions", ExportOptionsParams.class, ExportView.class);
+
+    /**
+     * Starts the export into the file; only in the form. A file that exists is first the view's
+     * question, which the same file again answers by overwriting it; a file that can't be written,
+     * or in an index directory of the open path, is the view's {@code error}. The session polls the
+     * export, and notifies as it goes on.
+     */
+    public static final RpcMethod<ExportWriteParams, ExportView> WRITE_EXPORT =
+            new RpcMethod<>("writeExport", ExportWriteParams.class, ExportView.class);
+
+    /**
+     * Starts the export of the document as text for the clipboard, which the view's {@code copy}
+     * hands out once it is done; only in the form, and for a document.
+     */
+    public static final RpcMethod<SessionParams, ExportView> COPY_EXPORT =
+            new RpcMethod<>("copyExport", SessionParams.class, ExportView.class);
+
+    /**
      * Starts the runtimes window (ADR 0080, ADR 0133, ADR 0148), and answers its first view; it reads
      * the runtimes' states from the server, then plans them on a thread of its own, since the plan
      * hashes the jars that are there. Needs no index, and outlives each. Fails with {@code
@@ -1126,6 +1172,11 @@ public final class AppMethods {
             WRITE_CONVERT_COPY,
             STOP_CONVERT_COPY,
             BACK_CONVERT_WINDOW,
+            START_EXPORT_WINDOW,
+            GET_EXPORT_WINDOW,
+            SET_EXPORT_OPTIONS,
+            WRITE_EXPORT,
+            COPY_EXPORT,
             START_RUNTIMES_WINDOW,
             GET_RUNTIMES_WINDOW,
             TOGGLE_RUNTIMES_ROW,

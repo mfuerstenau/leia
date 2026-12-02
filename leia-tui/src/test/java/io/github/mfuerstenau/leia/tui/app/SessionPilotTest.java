@@ -86,8 +86,9 @@ class SessionPilotTest {
         VersionResult version =
                 backend.call(Methods.VERSION, new VersionParams()).get();
         historyFile = tmp.resolve("state").resolve("history");
-        app = new App(version, null, History.load(historyFile), DirectoryImpl.FS).withCwd(tmp);
-        client = AppBackend.start(backend, new AppBackend.Services(History.inMemory()));
+        app = new App(version, null, History.load(historyFile), DirectoryImpl.FS);
+        // Relative export paths below tmp, as the client's working directory.
+        client = AppBackend.start(backend, new AppBackend.Services(History.inMemory(), null, null, tmp));
         Session session = new Session(app, client);
         test = TuiTestRunner.runTest(
                 (event, runner) -> handle(session, event, runner),

@@ -1,8 +1,8 @@
 package io.github.mfuerstenau.leia.tui.app;
 
-import io.github.mfuerstenau.leia.client.export.DocumentExporter;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsMatchQuery;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsSort;
+import io.github.mfuerstenau.leia.protocol.app.export.StartExportWindowParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewSort;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsColumn;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsHit;
@@ -13,11 +13,11 @@ import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
 import io.github.mfuerstenau.leia.protocol.search.DocValuesNumber;
 import io.github.mfuerstenau.leia.protocol.search.MatchSpan;
-import io.github.mfuerstenau.leia.protocol.terms.StartExportTermsParams;
 import io.github.mfuerstenau.leia.tui.analysis.Analysis;
 import io.github.mfuerstenau.leia.tui.check.Check;
 import io.github.mfuerstenau.leia.tui.commits.Commits;
 import io.github.mfuerstenau.leia.tui.convert.ConvertWindow;
+import io.github.mfuerstenau.leia.tui.prompt.ExportPrompt;
 import io.github.mfuerstenau.leia.tui.runtimes.RuntimeWindow;
 import io.github.mfuerstenau.leia.tui.search.Search;
 import java.util.List;
@@ -224,19 +224,28 @@ public sealed interface Action {
     record Copy(String text) implements Action {}
 
     /**
-     * Start the export of a document that leia-client runs (ADR 0030, ADR 0126), and hand the app
-     * its job, and how it ended.
+     * Start the session of an export window (ADR 0149), and report back with {@link
+     * App#exportStarted} or {@link App#exportCallFailed}.
      */
-    record StartDocumentExport(long exportId, DocumentExporter.Request request) implements Action {}
+    record StartExportWindow(StartExportWindowParams params) implements Action {}
 
     /**
-     * Start export {@code exportId} of the terms of a field (ADR 0022), and report back with {@link
-     * App#exportStarted} or {@link App#exportFailed}.
+     * Fetch the view of the export window's session (ADR 0149), and report back with {@link
+     * App#exportFetched} or {@link App#exportFetchFailed}.
      */
-    record StartExportTerms(long exportId, StartExportTermsParams params) implements Action {}
+    record FetchExport(long session) implements Action {}
 
-    /** Cancel this export job. The app has forgotten the export already, so nothing is reported back. */
-    record CancelExport(long jobId) implements Action {}
+    /**
+     * Ask the export window's session for {@code op}, and report back with {@link App#exportAnswered}
+     * or {@link App#exportCallFailed}.
+     */
+    record ExportOp(long session, ExportPrompt.Op op) implements Action {}
+
+    /**
+     * The export ended: put its {@code copy}, if any, on the terminal's clipboard (OSC 52), and close
+     * its session; nothing is reported back.
+     */
+    record FinishExport(long session, @Nullable String copy) implements Action {}
 
     /**
      * Start the session of the window of {@code W} (ADR 0134, ADR 0147), and report back with {@link

@@ -3,8 +3,8 @@ package io.github.mfuerstenau.leia.client.app;
 import io.github.mfuerstenau.leia.client.errors.Errors;
 import io.github.mfuerstenau.leia.client.export.DocumentExport;
 import io.github.mfuerstenau.leia.client.export.DocumentExporter;
+import io.github.mfuerstenau.leia.client.export.DocumentExports;
 import io.github.mfuerstenau.leia.client.export.ExportJob;
-import io.github.mfuerstenau.leia.client.values.IndexFormat;
 import io.github.mfuerstenau.leia.protocol.Backend;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.RpcException;
@@ -13,19 +13,12 @@ import io.github.mfuerstenau.leia.protocol.app.export.GetDocumentExportResult;
 import io.github.mfuerstenau.leia.protocol.app.export.StartDocumentExportParams;
 import io.github.mfuerstenau.leia.protocol.index.Feature;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
-import io.github.mfuerstenau.leia.protocol.index.IndexCommitStats;
-import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
 import io.github.mfuerstenau.leia.protocol.job.JobParams;
 import io.github.mfuerstenau.leia.protocol.job.JobStarted;
 import java.nio.file.Path;
-import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
-import java.util.function.Function;
-import java.util.stream.Collectors;
-import org.jspecify.annotations.Nullable;
 
 /**
  * {@code startDocumentExport} and {@code getDocumentExport} (ADR 0137): a {@link DocumentExporter}
@@ -71,20 +64,16 @@ final class ExportHandler {
         }
         DocumentExporter.Target target = target(params, index);
         GetIndexStatsResult stats = IndexStats.of(server);
-        if (params.docId() < 0 || params.docId() >= stats.maxDoc()) {
-            throw new RpcException(
-                    ErrorCode.DOC_NOT_FOUND,
-                    "No document " + params.docId() + ": the index has documents 0 to " + (stats.maxDoc() - 1));
+        String missing = DocumentExports.noDocument(stats, params.docId());
+        if (missing != null) {
+            throw new RpcException(ErrorCode.DOC_NOT_FOUND, missing);
         }
-        Map<String, IndexField> fields =
-                stats.fields().stream().collect(Collectors.toMap(IndexField::name, Function.identity(), (a, _) -> a));
-        ExportJob export = exporter.start(new DocumentExporter.Request(
+        ExportJob export = exporter.start(DocumentExports.request(
+                stats,
                 params.docId(),
                 index.features().contains(Feature.TERM_VECTORS),
                 params.indexedTerms(),
-                name -> Optional.ofNullable(fields.get(name)),
                 index.path(),
-                indexDirectory(stats, params.docId()),
                 target));
         return new JobStarted(jobs.add(new Job(export)));
     }
@@ -157,20 +146,5 @@ final class ExportHandler {
             throw new RpcException(ErrorCode.OUTPUT_NOT_WRITABLE, refused.get());
         }
         return new DocumentExporter.Target.File(file, params.overwrite(), index.indexDirs());
-    }
-
-    /** The index directory {@code docId} is in, as the screens name it; null with only one. */
-    private static @Nullable String indexDirectory(GetIndexStatsResult stats, int docId) {
-        List<IndexCommitStats> indexes = stats.indexes();
-        if (indexes.size() < 2) {
-            return null;
-        }
-        IndexCommitStats in = indexes.getFirst();
-        for (IndexCommitStats index : indexes) {
-            if (index.docBase() <= docId) {
-                in = index;
-            }
-        }
-        return IndexFormat.relative(stats.path(), in.path());
     }
 }

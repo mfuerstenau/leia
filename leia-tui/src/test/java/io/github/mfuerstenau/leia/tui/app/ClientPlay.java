@@ -6,6 +6,9 @@ import io.github.mfuerstenau.leia.client.analysis.SharedAnalysis;
 import io.github.mfuerstenau.leia.client.check.CheckSession;
 import io.github.mfuerstenau.leia.client.commits.CommitsSession;
 import io.github.mfuerstenau.leia.client.documents.DocumentsSession;
+import io.github.mfuerstenau.leia.client.export.DocumentExporter;
+import io.github.mfuerstenau.leia.client.export.ExportModel;
+import io.github.mfuerstenau.leia.client.export.ExportSession;
 import io.github.mfuerstenau.leia.client.overview.OverviewSession;
 import io.github.mfuerstenau.leia.client.search.SearchSession;
 import io.github.mfuerstenau.leia.client.session.ManualScheduler;
@@ -20,6 +23,7 @@ import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisView;
 import io.github.mfuerstenau.leia.protocol.app.check.CheckView;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsView;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsView;
+import io.github.mfuerstenau.leia.protocol.app.export.ExportView;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchView;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionChanged;
@@ -54,8 +58,11 @@ import io.github.mfuerstenau.leia.protocol.terms.TermEntry;
 import io.github.mfuerstenau.leia.tui.analysis.Analysis;
 import io.github.mfuerstenau.leia.tui.check.Check;
 import io.github.mfuerstenau.leia.tui.commits.Commits;
+import io.github.mfuerstenau.leia.tui.prompt.ExportPrompt;
 import io.github.mfuerstenau.leia.tui.search.Search;
 import io.github.mfuerstenau.leia.tui.terms.Terms;
+import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashMap;
@@ -101,6 +108,15 @@ final class ClientPlay {
 
     private Set<Feature> openFeatures = Set.of();
 
+    /** The statistics of the open index, which an export window's session starts with (ADR 0149). */
+    private @Nullable GetIndexStatsResult openStats;
+
+    /** The export window's session, once the app started it (ADR 0149). */
+    private @Nullable ExportSession exportSession;
+
+    /** What an export's relative path is resolved against, and its words relative to; null for none. */
+    private @Nullable Path cwd;
+
     /** The client's analysis, as {@code Sessions} holds it (ADR 0144 §3). */
     private final SharedAnalysis analysis = new SharedAnalysis((settings, source) -> {
         if (searchSession != null) {
@@ -131,6 +147,20 @@ final class ClientPlay {
     /** What {@code getPostings} answers: documents 0 and 2. */
     private GetPostingsResult postings = new GetPostingsResult(
             2, 2, List.of(new Posting(0, false, null, null), new Posting(2, false, null, null)), OptionalInt.empty());
+
+    /** An export's relative paths are resolved against {@code cwd}, as the client's working directory. */
+    ClientPlay withCwd(Path cwd) {
+        this.cwd = cwd;
+        return this;
+    }
+
+    /** The export window's session, once the app started it. */
+    ExportSession exportSession() {
+        if (exportSession == null) {
+            throw new IllegalStateException("No export window");
+        }
+        return exportSession;
+    }
 
     ClientPlay(App app) {
         this.app = app;
@@ -299,6 +329,11 @@ final class ClientPlay {
         }
         endCommits();
         endCheck(stats.path(), features);
+        if (exportSession != null) {
+            exportSession.ended();
+            exportSession = null;
+        }
+        openStats = stats;
         indexChanged(stats, features, false);
         OverviewSession started = new OverviewSession(
                 nextSession++, server, Runnable::run, scheduler, sink, stats, skipped, app.overviewTopN());
@@ -447,6 +482,10 @@ final class ClientPlay {
         if (checkSession != null) {
             checkSession.reopened(stats);
         }
+        if (exportSession != null) {
+            exportSession.reopened(stats, features);
+        }
+        openStats = stats;
         changes.removeIf(change -> change.session() == session().id());
         return perform(app.reopened(session().view(), features));
     }
@@ -516,6 +555,10 @@ final class ClientPlay {
         Optional<Optional<Action>> checked = answerCheck(action);
         if (checked.isPresent()) {
             return checked;
+        }
+        Optional<Optional<Action>> exported = answerExport(action);
+        if (exported.isPresent()) {
+            return exported;
         }
         if (!(action instanceof Action.FetchOverview
                 || action instanceof Action.SelectOverviewField
@@ -659,6 +702,76 @@ final class ClientPlay {
         } catch (RpcException e) {
             return Optional.of(app.analysisFailed(e.getMessage()));
         }
+    }
+
+    /**
+     * The app's answer of an action of the export window's session, its start among them, as {@code
+     * Sessions} starts it; empty if it isn't one. The end of an export closes its session, and is
+     * returned to the test.
+     */
+    private Optional<Optional<Action>> answerExport(Action action) {
+        try {
+            if (action instanceof Action.StartExportWindow start) {
+                GetIndexStatsResult stats = java.util.Objects.requireNonNull(openStats);
+                ExportModel model = start.params().field().isPresent()
+                        ? ExportModel.terms(start.params().field().get(), null, cwd)
+                        : ExportModel.document(
+                                start.params().docId().getAsInt(),
+                                stats.indexes().isEmpty()
+                                        ? List.of(stats.path())
+                                        : stats.indexes().stream()
+                                                .map(index -> index.path())
+                                                .toList(),
+                                openFeatures.contains(Feature.RECONSTRUCT),
+                                null,
+                                cwd);
+                exportSession = new ExportSession(
+                        nextSession++,
+                        server,
+                        // A rebuild's next poll never comes during a test: each test answers the first.
+                        new DocumentExporter(DocumentExporter.Calls.of(server), Duration.ofDays(1)),
+                        Runnable::run,
+                        scheduler,
+                        sink,
+                        model,
+                        new ExportSession.Index(stats.path(), stats, openFeatures),
+                        cwd);
+                return Optional.of(app.exportStarted(exportSession.start()));
+            }
+            ExportSession export = exportSession;
+            if (export == null) {
+                return Optional.empty();
+            }
+            return switch (action) {
+                case Action.FetchExport _ -> Optional.of(app.exportFetched(export.view()));
+                case Action.ExportOp op -> Optional.of(app.exportAnswered(exportOp(export, op.op())));
+                case Action.CloseSession close
+                when close.session() == export.id() -> {
+                    export.close();
+                    exportSession = null;
+                    yield Optional.of(Optional.empty());
+                }
+                case Action.FinishExport finish
+                when finish.session() == export.id() -> {
+                    export.close();
+                    exportSession = null;
+                    yield Optional.empty();
+                }
+                default -> Optional.empty();
+            };
+        } catch (RpcException e) {
+            return Optional.of(app.exportCallFailed(e.getMessage()));
+        }
+    }
+
+    /** What {@code op} answers, as {@code Session} asks the export window's session for it. */
+    private static ExportView exportOp(ExportSession export, ExportPrompt.Op op) throws RpcException {
+        return switch (op) {
+            case ExportPrompt.Op.Options options ->
+                export.setOptions(options.delimiter(), options.format(), options.indexedTerms());
+            case ExportPrompt.Op.Write write -> export.write(write.file());
+            case ExportPrompt.Op.Copy _ -> export.copy();
+        };
     }
 
     /** The app's answer of an action of the check screen's session, its start among them; empty if it isn't one. */

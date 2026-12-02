@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-10-07
+- **Amended by:** ADR 0149 (the export window's session in leia-client starts and follows the terms' export)
 
 ## Context
 

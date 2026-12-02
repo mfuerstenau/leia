@@ -7,10 +7,6 @@ import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.TickEvent;
 import io.github.mfuerstenau.leia.client.app.AppBackend;
 import io.github.mfuerstenau.leia.client.errors.Errors;
-import io.github.mfuerstenau.leia.client.export.DocumentExporter;
-import io.github.mfuerstenau.leia.client.export.ExportJob;
-import io.github.mfuerstenau.leia.client.jobs.JobPoller;
-import io.github.mfuerstenau.leia.client.jobs.PollCadence;
 import io.github.mfuerstenau.leia.protocol.Backend;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
@@ -58,6 +54,9 @@ import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsStepParams;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsView;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsViewMatchesParams;
 import io.github.mfuerstenau.leia.protocol.app.documents.StartDocumentsParams;
+import io.github.mfuerstenau.leia.protocol.app.export.ExportOptionsParams;
+import io.github.mfuerstenau.leia.protocol.app.export.ExportView;
+import io.github.mfuerstenau.leia.protocol.app.export.ExportWriteParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewRowParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewScanParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewSortParams;
@@ -111,8 +110,6 @@ import io.github.mfuerstenau.leia.protocol.jars.AddJarsParams;
 import io.github.mfuerstenau.leia.protocol.jars.GetJarsParams;
 import io.github.mfuerstenau.leia.protocol.jars.GetRuntimesParams;
 import io.github.mfuerstenau.leia.protocol.jars.GetRuntimesResult;
-import io.github.mfuerstenau.leia.protocol.job.JobParams;
-import io.github.mfuerstenau.leia.protocol.job.JobStarted;
 import io.github.mfuerstenau.leia.protocol.version.VersionParams;
 import io.github.mfuerstenau.leia.protocol.version.VersionResult;
 import io.github.mfuerstenau.leia.tui.Osc52;
@@ -120,21 +117,17 @@ import io.github.mfuerstenau.leia.tui.analysis.Analysis;
 import io.github.mfuerstenau.leia.tui.check.Check;
 import io.github.mfuerstenau.leia.tui.commits.Commits;
 import io.github.mfuerstenau.leia.tui.convert.ConvertWindow;
+import io.github.mfuerstenau.leia.tui.prompt.ExportPrompt;
 import io.github.mfuerstenau.leia.tui.runtimes.RuntimeWindow;
 import io.github.mfuerstenau.leia.tui.search.Search;
 import io.github.mfuerstenau.leia.tui.terms.Terms;
 import java.io.IOException;
-import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
-import java.util.function.LongFunction;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.jspecify.annotations.Nullable;
@@ -155,29 +148,10 @@ public final class Session {
     /** Something to do with the app on the UI thread, and the action that follows, if any. */
     public record Reply(Function<App, Optional<Action>> apply) implements Event {}
 
-    /** A first poll of the jobs, from the timer; one of an older round is ignored. */
-    private record FirstPoll(long round) implements Event {}
-
-    /** Sends the first polls; a daemon, so that it never keeps leia running. */
-    private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(task -> {
-        Thread thread = new Thread(task, "leia-first-polls");
-        thread.setDaemon(true);
-        return thread;
-    });
-
-    /**
-     * The rounds of first polls, new with each change of the jobs, and the polls whose call hasn't
-     * come back yet, so that a slow one isn't sent again: on the UI thread (ADR 0136).
-     */
-    private final JobPoller<Poll> poller = new JobPoller<>();
-
     private final App ui;
 
     /** The client's methods over the server's (ADR 0137): the overview's screen session among them (ADR 0140). */
     private final AppBackend backend;
-
-    /** Exports documents through the backend (ADR 0126). */
-    private final DocumentExporter exporter;
 
     /** What made leia quit, if not the user: set on the UI thread. */
     private @Nullable Throwable failure;
@@ -185,7 +159,6 @@ public final class Session {
     public Session(App app, AppBackend backend) {
         this.ui = app;
         this.backend = backend;
-        this.exporter = new DocumentExporter(DocumentExporter.Calls.of(backend));
     }
 
     /**
@@ -216,34 +189,7 @@ public final class Session {
 
     /** Handles an event on the UI thread; returns whether to redraw. */
     public boolean handle(Event event, TuiRunner runner) {
-        if (event instanceof FirstPoll first) {
-            if (poller.firstPollDue(first.round())) {
-                poll(runner);
-                scheduleFirstPoll(runner);
-            }
-            return false;
-        }
-        boolean redraw = handleEvent(event, runner);
-        startFirstPolls(runner);
-        return redraw;
-    }
-
-    /**
-     * Polls a job that has just started, or a set of jobs that changed, every 10 ms for the first
-     * {@link PollCadence#FIRST_POLLS} polls, as the Rust TUI did; the tick polls every 100 ms after that (ADR
-     * 0034 §10).
-     */
-    private void startFirstPolls(TuiRunner runner) {
-        if (poller.watch(ui.polls())) {
-            scheduleFirstPoll(runner);
-        }
-    }
-
-    private void scheduleFirstPoll(TuiRunner runner) {
-        if (poller.firstPollsLeft()) {
-            FirstPoll next = new FirstPoll(poller.round());
-            timer.schedule(() -> runner.dispatch(next), PollCadence.FIRST_INTERVAL.toMillis(), TimeUnit.MILLISECONDS);
-        }
+        return handleEvent(event, runner);
     }
 
     private boolean handleEvent(Event event, TuiRunner runner) {
@@ -260,10 +206,7 @@ public final class Session {
                 next.ifPresent(action -> perform(action, runner));
                 yield true;
             }
-            case TickEvent _ -> {
-                poll(runner);
-                yield ui.tick();
-            }
+            case TickEvent _ -> ui.tick();
             default -> false;
         };
     }
@@ -579,12 +522,25 @@ public final class Session {
                             }
                         });
             case Action.SearchOp op -> searchCall(searchOp(op.session(), op.op()), runner);
-            case Action.StartExportTerms start ->
-                startJob(
-                        backend.call(Methods.START_EXPORT_TERMS, start.params()),
-                        runner,
-                        app -> jobId -> app.exportStarted(start.exportId(), jobId),
-                        app -> message -> app.exportFailed(start.exportId(), message));
+            case Action.StartExportWindow start ->
+                exportCall(backend.call(AppMethods.START_EXPORT_WINDOW, start.params()), runner, App::exportStarted);
+            case Action.FetchExport fetch ->
+                backend.call(AppMethods.GET_EXPORT_WINDOW, new SessionParams(fetch.session()))
+                        .whenComplete((view, error) -> {
+                            if (error == null) {
+                                reply(runner, app -> app.exportFetched(view));
+                            } else if (rpcException(error, runner) != null) {
+                                reply(runner, changing(App::exportFetchFailed));
+                            }
+                        });
+            case Action.ExportOp op -> exportCall(exportOp(op.session(), op.op()), runner, App::exportAnswered);
+            case Action.FinishExport finish -> {
+                String text = finish.copy();
+                if (text != null) {
+                    copy(text, runner);
+                }
+                perform(new Action.CloseSession(finish.session()), runner);
+            }
             case Action.StartConvertWindow _ ->
                 convertCall(
                         backend.call(AppMethods.START_CONVERT_WINDOW, new StartConvertWindowParams()),
@@ -607,8 +563,6 @@ public final class Session {
                                 rpcException(error, runner);
                             }
                         });
-            case Action.StartDocumentExport start -> startDocumentExport(start, runner);
-            case Action.CancelExport cancel -> cancelJobs(List.of(cancel.jobId()), runner);
             case Action.LoadJars _ ->
                 complete(
                         backend.call(Methods.GET_JARS, new GetJarsParams()),
@@ -684,27 +638,6 @@ public final class Session {
     }
 
     /**
-     * Starts a document export that leia-client runs (ADR 0030, ADR 0126), hands the app its job,
-     * and how it ended: a failed call as the other calls' failures are described.
-     */
-    private void startDocumentExport(Action.StartDocumentExport start, TuiRunner runner) {
-        ExportJob job = exporter.start(start.request());
-        ui.documentExportStarted(start.exportId(), job);
-        job.done().thenAccept(done -> {
-            Throwable cause = done.cause();
-            if (done.state() == ExportJob.State.FAILED && cause != null) {
-                RpcException rpc = rpcException(cause, runner);
-                if (rpc != null) {
-                    String message = Errors.describe(rpc);
-                    reply(runner, changing(app -> app.exportFailed(start.exportId(), message)));
-                }
-                return;
-            }
-            reply(runner, app -> app.documentExportDone(start.exportId(), done));
-        });
-    }
-
-    /**
      * Hands the app the outcome of {@code call} on the UI thread: its result through {@code done}, or
      * the message of an expected failure through {@code failed}. An unexpected failure ends leia.
      */
@@ -714,16 +647,6 @@ public final class Session {
             Function<R, Function<App, Optional<Action>>> done,
             Function<String, Function<App, Optional<Action>>> failed) {
         complete(call, runner, apply -> reply(runner, apply), done, failed);
-    }
-
-    /** As {@link #complete} does, for the call that fetches {@code poll}, which may then be sent again. */
-    private <R> void fetch(
-            Poll poll,
-            CompletionStage<R> call,
-            TuiRunner runner,
-            Function<R, Function<App, Optional<Action>>> done,
-            Function<String, Function<App, Optional<Action>>> failed) {
-        complete(call, runner, apply -> polled(runner, poll, apply), done, failed);
     }
 
     private <R> void complete(
@@ -753,42 +676,6 @@ public final class Session {
     }
 
     /**
-     * Reports a job that started with {@code started}, or why it didn't with {@code failed}, on the UI
-     * thread.
-     */
-    private void startJob(
-            CompletionStage<JobStarted> call,
-            TuiRunner runner,
-            Function<App, LongFunction<Optional<Action>>> started,
-            Function<App, Consumer<String>> failed) {
-        call.whenComplete((job, error) -> {
-            if (error == null) {
-                reply(runner, app -> started.apply(app).apply(job.jobId()));
-                return;
-            }
-            RpcException rpc = rpcException(error, runner);
-            if (rpc != null) {
-                String message = Errors.describe(rpc);
-                reply(runner, app -> {
-                    failed.apply(app).accept(message);
-                    return Optional.empty();
-                });
-            }
-        });
-    }
-
-    /** Cancels these jobs; nothing is reported back. The backend answers in order, so this comes before any later call. */
-    private void cancelJobs(List<Long> jobs, TuiRunner runner) {
-        for (long jobId : jobs) {
-            backend.call(Methods.CANCEL_JOB, new JobParams(jobId)).whenComplete((cancelled, error) -> {
-                if (error != null) {
-                    rpcException(error, runner);
-                }
-            });
-        }
-    }
-
-    /**
      * Puts {@code text} on the terminal's clipboard: written on the UI thread, between two frames,
      * so the sequence can't land inside one. A terminal that can't take it ignores it.
      */
@@ -799,32 +686,6 @@ public final class Session {
         } catch (IOException e) {
             LOG.log(Level.WARNING, "Cannot copy to the clipboard", e);
         }
-    }
-
-    /** Fetches the progress or the outcome of each running job that isn't being fetched already. */
-    private void poll(TuiRunner runner) {
-        for (Poll poll : ui.polls()) {
-            if (!poller.send(poll)) {
-                continue;
-            }
-            switch (poll) {
-                case Poll.ExportTerms exporting ->
-                    fetch(
-                            poll,
-                            backend.call(Methods.GET_EXPORT_TERMS, new JobParams(exporting.jobId())),
-                            runner,
-                            result -> changing(app -> app.termsExportProgress(exporting.exportId(), result)),
-                            message -> changing(app -> app.exportFailed(exporting.exportId(), message)));
-            }
-        }
-    }
-
-    /** Reports what {@code poll} brought back, and lets it be sent again. */
-    private void polled(TuiRunner runner, Poll poll, Function<App, Optional<Action>> apply) {
-        reply(runner, app -> {
-            poller.returned(poll);
-            return apply.apply(app);
-        });
     }
 
     /**
@@ -1073,6 +934,45 @@ public final class Session {
             case Check.Op.ScrollOutput scroll ->
                 backend.call(
                         AppMethods.SCROLL_CHECK_OUTPUT, new CheckScrollParams(session, scroll.top(), scroll.follow()));
+        };
+    }
+
+    /**
+     * The answer of the start or an operation of the export window's session (ADR 0149): its view,
+     * which {@code answered} shows, or why it failed; nothing to say for a session that ended
+     * meanwhile.
+     */
+    private void exportCall(
+            CompletionStage<ExportView> call,
+            TuiRunner runner,
+            BiFunction<App, ExportView, Optional<Action>> answered) {
+        call.whenComplete((view, error) -> {
+            if (error == null) {
+                reply(runner, app -> answered.apply(app, view));
+                return;
+            }
+            RpcException rpc = rpcException(error, runner);
+            if (rpc != null) {
+                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : Errors.describe(rpc);
+                reply(runner, app -> app.exportCallFailed(message));
+            }
+        });
+    }
+
+    /** The call of {@code op} on the export window's session {@code session} (ADR 0149). */
+    private CompletionStage<ExportView> exportOp(long session, ExportPrompt.Op op) {
+        return switch (op) {
+            case ExportPrompt.Op.Options options ->
+                backend.call(
+                        AppMethods.SET_EXPORT_OPTIONS,
+                        new ExportOptionsParams(
+                                session,
+                                Optional.ofNullable(options.delimiter()),
+                                Optional.ofNullable(options.format()),
+                                Optional.ofNullable(options.indexedTerms())));
+            case ExportPrompt.Op.Write write ->
+                backend.call(AppMethods.WRITE_EXPORT, new ExportWriteParams(session, write.file()));
+            case ExportPrompt.Op.Copy _ -> backend.call(AppMethods.COPY_EXPORT, new SessionParams(session));
         };
     }
 

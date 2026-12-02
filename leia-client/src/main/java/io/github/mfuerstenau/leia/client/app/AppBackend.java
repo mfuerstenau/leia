@@ -135,6 +135,7 @@ public final class AppBackend implements Backend, AutoCloseable {
         all.addAll(new CommitsHandler(sessions).handlers());
         all.addAll(new CheckHandler(sessions).handlers());
         all.addAll(new ConvertHandler(sessions).handlers());
+        all.addAll(new ExportWindowHandler(sessions).handlers());
         all.addAll(new RuntimesHandler(sessions).handlers());
         this.handlers = all.stream().collect(Collectors.toUnmodifiableMap(AppHandler::method, Function.identity()));
         List<String> taken = all.stream()

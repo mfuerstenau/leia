@@ -80,6 +80,11 @@ class ScreensOnlyTest {
                     // Hands the install to the client it builds.
                     Set.of("Tui.java")),
             new Rule(
+                    Pattern.compile(
+                            "^import io\\.github\\.mfuerstenau\\.leia\\.client\\.export\\.(ExportModel|DocumentExporter|ExportJob)\\b"),
+                    "the export window's model and the export: the export window's session holds them (ADR 0149)",
+                    Set.of()),
+            new Rule(
                     Pattern.compile("\\bnew [A-Z]\\w*Params\\("),
                     "a call's params: leia-client's models decide the requests (ADR 0136)",
                     // The adapter that turns the actions into calls of the backend.

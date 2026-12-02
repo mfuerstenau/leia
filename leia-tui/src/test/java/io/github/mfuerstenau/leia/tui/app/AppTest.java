@@ -9,9 +9,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.KeyModifiers;
-import io.github.mfuerstenau.leia.client.export.DocumentExporter;
-import io.github.mfuerstenau.leia.client.export.ExportJob;
-import io.github.mfuerstenau.leia.client.export.FakeExportCalls;
 import io.github.mfuerstenau.leia.client.history.History;
 import io.github.mfuerstenau.leia.client.log.LogBuffer;
 import io.github.mfuerstenau.leia.client.platform.DefaultJars;
@@ -90,6 +87,7 @@ import io.github.mfuerstenau.leia.protocol.jars.RuntimeFolder;
 import io.github.mfuerstenau.leia.protocol.jars.RuntimeState;
 import io.github.mfuerstenau.leia.protocol.jars.ServerRuntimeInfo;
 import io.github.mfuerstenau.leia.protocol.job.JobParams;
+import io.github.mfuerstenau.leia.protocol.job.JobStarted;
 import io.github.mfuerstenau.leia.protocol.points.GetPointTreeResult;
 import io.github.mfuerstenau.leia.protocol.points.PointSegment;
 import io.github.mfuerstenau.leia.protocol.points.PointValue;
@@ -134,7 +132,6 @@ import io.github.mfuerstenau.leia.tui.TestScreens;
 import io.github.mfuerstenau.leia.tui.convert.ConvertWindow;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
@@ -143,9 +140,6 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.TimeUnit;
-import java.util.function.Predicate;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import org.jspecify.annotations.Nullable;
@@ -1688,7 +1682,6 @@ class AppTest {
 
         play.scanDone(terms("id", 3));
         assertThat(render(app)).contains("id: 3 terms, top 0");
-        assertThat(app.polls()).isEmpty();
     }
 
     @Test
@@ -3022,8 +3015,8 @@ class AppTest {
     }
 
     /** The documents screen on document 0, with relative export paths against {@code dir}. */
-    private static App appExporting(Path dir) {
-        return appShowingADocument().withCwd(dir);
+    private static ClientPlay playExporting(Path dir) {
+        return playShowingADocument().withCwd(dir);
     }
 
     private static GetReconstructResult rebuiltId(int docId) {
@@ -3044,93 +3037,62 @@ class AppTest {
         return TestScreens.render(app::render, 140, 20);
     }
 
-    /** Starts the export that {@code action} asks for against {@code calls}, as the session does. */
-    private static ExportJob started(App app, Action action, FakeExportCalls calls) {
-        assertThat(action).isInstanceOf(Action.StartDocumentExport.class);
-        Action.StartDocumentExport start = (Action.StartDocumentExport) action;
-        ExportJob job = new DocumentExporter(calls, Duration.ofMillis(1)).start(start.request());
-        app.documentExportStarted(start.exportId(), job);
-        return job;
-    }
+    @Test
+    void exportsADocumentWithItsIndexedTerms(@TempDir Path dir) throws Exception {
+        ClientPlay play = playExporting(dir);
+        App app = play.app;
+        assertThat(play.key(key('E'))).isEmpty();
+        assertThat(render(app)).contains("Export document 0 as JSON", "Tab terms and points: on");
 
-    private static ExportJob.Snapshot awaitExport(ExportJob job, Predicate<ExportJob.Snapshot> condition) {
-        long end = System.nanoTime() + Duration.ofSeconds(30).toNanos();
-        while (System.nanoTime() < end) {
-            ExportJob.Snapshot snapshot = job.snapshot();
-            if (condition.test(snapshot)) {
-                return snapshot;
-            }
-            // Until the export ends, or for 2 ms
-            job.done()
-                    .copy()
-                    .completeOnTimeout(snapshot, 2, TimeUnit.MILLISECONDS)
-                    .join();
-        }
-        throw new AssertionError("no such snapshot: " + job.snapshot());
-    }
+        assertThat(play.key(key(KeyCode.ENTER))).isEmpty();
+        assertThat(render(app)).contains("Exporting…");
+        play.answered(Methods.START_RECONSTRUCT, new JobStarted(7));
+        play.server
+                .last(Methods.GET_RECONSTRUCT)
+                .complete(new GetReconstructResult(1024, OptionalLong.of(3000), Optional.empty()));
+        play.scheduler.advance(10);
+        play.deliver();
 
-    private static ExportJob.Snapshot ended(ExportJob job) throws Exception {
-        return job.done().get(30, TimeUnit.SECONDS);
+        // The prompt closes once the rebuild runs, and the tab line follows it.
+        assertThat(wide(app)).contains("Exporting doc 0: 1024/3000 terms", "Esc cancel export");
+        // One export at a time.
+        play.key(key('E'));
+        assertThat(wide(app)).contains("An export runs; Esc cancels it").doesNotContain("as JSON");
+        assertThat(app.exporting()).isTrue();
+        play.exportSession().close();
     }
 
     @Test
-    void exportsADocumentWithItsIndexedTerms(@TempDir Path dir) throws Exception {
-        App app = appExporting(dir);
-        assertThat(app.handleKey(key('E'))).isEmpty();
-        assertThat(render(app)).contains("Export document 0 as JSON", "Tab terms and points: on");
+    void writesADocumentToItsFile(@TempDir Path dir) throws Exception {
+        ClientPlay play = playExporting(dir);
+        App app = play.app;
+        play.key(key('E'));
+        play.key(key(KeyCode.TAB));
 
-        Optional<Action> start = app.handleKey(key(KeyCode.ENTER));
-        assertThat(start).hasValueSatisfying(action -> {
-            Action.StartDocumentExport export = (Action.StartDocumentExport) action;
-            assertThat(export.exportId()).isEqualTo(1);
-            assertThat(export.request().docId()).isZero();
-            assertThat(export.request().termVectors()).isTrue();
-            assertThat(export.request().indexedTerms()).isTrue();
-            assertThat(export.request().index()).isEqualTo("/data/idx");
-            assertThat(export.request().target())
-                    .isEqualTo(
-                            new DocumentExporter.Target.File(dir.resolve("doc-0.json"), false, List.of("/data/idx")));
-        });
-        assertThat(render(app)).contains("Exporting…");
-        FakeExportCalls calls = new FakeExportCalls(document(0));
-        calls.reconstruct = FakeExportCalls.running(1024, 3000);
-        ExportJob job = started(app, start.orElseThrow(), calls);
-        awaitExport(job, snapshot -> snapshot.scanned() == 1024);
+        Optional<Action> finished = play.key(key(KeyCode.ENTER));
 
-        // The prompt closes once the rebuild runs, and the tab line follows it.
-        assertThat(app.tick()).isTrue();
-        assertThat(wide(app)).contains("Exporting doc 0: 1024/3000 terms", "Esc cancel export");
-        // One export at a time.
-        app.handleKey(key('E'));
-        assertThat(wide(app)).contains("An export runs; Esc cancels it").doesNotContain("as JSON");
-
-        calls.rebuilt(rebuiltId(0));
-        ExportJob.Snapshot done = ended(job);
-        assertThat(done.path()).isEqualTo(dir.resolve("doc-0.json"));
-        assertThat(Files.readString(dir.resolve("doc-0.json")))
-                .contains("\"indexedTerms\": true", "\"source\": \"POSTINGS\"");
-        assertThat(app.documentExportDone(1, done)).isEmpty();
-        assertThat(render(app)).contains(" Exported document 0 to doc-0.json");
+        assertThat(finished)
+                .hasValueSatisfying(action ->
+                        assertThat(((Action.FinishExport) action).copy()).isNull());
+        assertThat(Files.readString(dir.resolve("doc-0.json"))).contains("\"indexedTerms\": false");
+        assertThat(render(app)).doesNotContain("Export document").contains(" Exported document 0 to doc-0.json");
         assertThat(app.exporting()).isFalse();
-        // A late end of the finished export changes nothing.
-        assertThat(app.documentExportDone(1, done)).isEmpty();
     }
 
     @Test
     void copiesADocumentWithoutItsIndexedTerms(@TempDir Path dir) throws Exception {
-        App app = appExporting(dir);
-        app.handleKey(key('E'));
-        app.handleKey(key(KeyCode.TAB));
+        ClientPlay play = playExporting(dir);
+        App app = play.app;
+        play.key(key('E'));
+        play.key(key(KeyCode.TAB));
         assertThat(render(app)).contains("Tab terms and points: off");
 
-        FakeExportCalls calls = new FakeExportCalls(document(0));
-        ExportJob job = started(app, app.handleKey(ctrl('y')).orElseThrow(), calls);
+        Optional<Action> copy = play.key(ctrl('y'));
 
-        Optional<Action> copy = app.documentExportDone(1, ended(job));
-        assertThat(copy).containsInstanceOf(Action.Copy.class);
-        assertThat(((Action.Copy) copy.get()).text()).contains("\"indexedTerms\": false", "\"value\": \"doc-0\"");
+        assertThat(copy).containsInstanceOf(Action.FinishExport.class);
+        assertThat(((Action.FinishExport) copy.get()).copy())
+                .contains("\"indexedTerms\": false", "\"value\": \"doc-0\"");
         assertThat(render(app)).doesNotContain("Export document").contains(" Copied document 0 as JSON, ");
-        assertThat(calls.cancelled).isEmpty();
         try (var files = Files.list(dir)) {
             assertThat(files).isEmpty();
         }
@@ -3138,62 +3100,56 @@ class AppTest {
 
     @Test
     void aDocumentExportThatFailsSaysWhy(@TempDir Path dir) throws Exception {
-        App app = appExporting(dir);
+        ClientPlay play = playExporting(dir);
+        App app = play.app;
         // Without indexed terms, the prompt stays open until the export has ended.
-        app.handleKey(key('E'));
-        app.handleKey(key(KeyCode.TAB));
-        FakeExportCalls failing = new FakeExportCalls(document(0));
-        failing.document = CompletableFuture.failedFuture(new IllegalStateException("Cannot read doc 0: gone"));
-        ExportJob job = started(app, app.handleKey(key(KeyCode.ENTER)).orElseThrow(), failing);
-        assertThat(app.documentExportDone(1, ended(job))).isEmpty();
+        play.key(key('E'));
+        play.key(key(KeyCode.TAB));
+        play.pendingDocuments();
+        play.key(key(KeyCode.ENTER));
+        play.server
+                .last(Methods.GET_DOCUMENT)
+                .fail(new RpcException(ErrorCode.DOC_NOT_FOUND, "Cannot read doc 0: gone"));
+        play.deliver();
         assertThat(render(app)).contains("Cannot read doc 0: gone");
-        assertThat(app.handleKey(key(KeyCode.ESCAPE))).isEmpty();
+        assertThat(play.key(key(KeyCode.ESCAPE))).isEmpty();
         assertThat(render(app)).doesNotContain("Export document");
-
-        // With them, Esc stops the rebuild, and its job.
-        app.handleKey(key('E'));
-        FakeExportCalls calls = new FakeExportCalls(document(0));
-        ExportJob rebuilding = started(app, app.handleKey(key(KeyCode.ENTER)).orElseThrow(), calls);
-        awaitExport(rebuilding, snapshot -> snapshot.state() == ExportJob.State.REBUILDING);
-        app.tick();
-        assertThat(app.handleKey(key(KeyCode.ESCAPE))).isEmpty();
-        assertThat(ended(rebuilding).state()).isEqualTo(ExportJob.State.CANCELLED);
-        assertThat(calls.cancelled).containsExactly(7L);
         assertThat(app.exporting()).isFalse();
-        assertThat(app.documentExportDone(2, ended(rebuilding))).isEmpty();
-
-        // A failure once the prompt has closed is a notice.
-        app.handleKey(key('E'));
-        ExportJob third =
-                started(app, app.handleKey(key(KeyCode.ENTER)).orElseThrow(), new FakeExportCalls(document(0)));
-        awaitExport(third, snapshot -> snapshot.state() == ExportJob.State.REBUILDING);
-        app.tick();
-        third.cancel();
-        app.exportFailed(3, "Cannot write doc-0.json: disk full");
-        assertThat(render(app)).contains("Export failed: Cannot write doc-0.json: disk full");
     }
 
     @Test
-    void aReopenStopsTheExportAndItsJobIsCancelledOnceItStarts(@TempDir Path dir) throws Exception {
-        App app = appExporting(dir);
-        app.handleKey(key('E'));
-        Optional<Action> start = app.handleKey(key(KeyCode.ENTER));
-        assertThat(start).containsInstanceOf(Action.StartDocumentExport.class);
+    void escStopsTheRebuildOfADocumentExport(@TempDir Path dir) throws Exception {
+        ClientPlay play = playExporting(dir);
+        App app = play.app;
+        play.key(key('E'));
+        play.key(key(KeyCode.ENTER));
+        play.answered(Methods.START_RECONSTRUCT, new JobStarted(7));
+        play.server
+                .last(Methods.GET_RECONSTRUCT)
+                .complete(new GetReconstructResult(1, OptionalLong.of(3), Optional.empty()));
+        play.scheduler.advance(10);
+        play.deliver();
 
-        assertThat(app.reopened(withDocs(stats("/data/idx"), 3, field("id", 0)), Feature.all()))
-                .isEmpty();
+        assertThat(play.key(key(KeyCode.ESCAPE))).isEmpty();
+
+        assertThat(play.server.last(Methods.CANCEL_JOB).params()).isEqualTo(new JobParams(7));
+        assertThat(app.exporting()).isFalse();
+    }
+
+    @Test
+    void aReopenStopsTheExport(@TempDir Path dir) throws Exception {
+        ClientPlay play = playExporting(dir);
+        App app = play.app;
+        play.key(key('E'));
+        play.key(key(KeyCode.ENTER));
+
+        play.reopen(withDocs(stats("/data/idx"), 3, field("id", 0)), Feature.all());
 
         assertThat(wide(app)).contains("Reopened: segments_1; export stopped").doesNotContain("Export document");
-        FakeExportCalls calls = new FakeExportCalls(document(0));
-        ExportJob late = started(app, start.orElseThrow(), calls);
-        assertThat(ended(late).state()).isEqualTo(ExportJob.State.CANCELLED);
+        assertThat(app.exporting()).isFalse();
         // The next export is a new one.
-        app.handleKey(key('E'));
-        assertThat(app.handleKey(key(KeyCode.ENTER)))
-                .hasValueSatisfying(action -> assertThat(((Action.StartDocumentExport) action).exportId())
-                        .isEqualTo(2));
-        app.exportFailed(1, "too late");
-        assertThat(render(app)).doesNotContain("too late").contains("Exporting…");
+        play.key(key('E'));
+        assertThat(render(app)).contains("Export document 0 as JSON");
     }
 
     /** The index {@code /data/idx} with the segments {@code _0} and {@code _1}, as the check screen lists them. */
@@ -3332,38 +3288,39 @@ class AppTest {
 
     @Test
     void exportsTheTermsOfTheSelectedField(@TempDir Path dir) {
-        ClientPlay play = playOnTerms();
-        App app = play.app.withCwd(dir);
+        ClientPlay play = playOnTerms().withCwd(dir);
+        App app = play.app;
         assertThat(play.key(key('E'))).isEmpty();
         assertThat(render(app)).contains("Export the terms of id", "Tab delimiter: tab");
         play.key(ctrl('u'));
         typed(app, "ids.out");
 
-        assertThat(play.key(key(KeyCode.ENTER)))
-                .hasValue(new Action.StartExportTerms(
-                        1,
-                        new StartExportTermsParams(
-                                "id",
-                                dir.resolve("ids.out").toString(),
-                                Optional.of(TermDelimiter.TAB),
-                                Optional.of(false),
-                                Optional.of(TermExportFormat.LUKE))));
+        assertThat(play.key(key(KeyCode.ENTER))).isEmpty();
+        assertThat(play.server.last(Methods.START_EXPORT_TERMS).params())
+                .isEqualTo(new StartExportTermsParams(
+                        "id",
+                        dir.resolve("ids.out").toString(),
+                        Optional.of(TermDelimiter.TAB),
+                        Optional.of(false),
+                        Optional.of(TermExportFormat.LUKE)));
         assertThat(app.exporting()).isTrue();
         assertThat(render(app)).contains("Exporting…");
-        assertThat(app.exportStarted(1, 9)).isEmpty();
-        assertThat(app.polls()).containsExactly(new Poll.ExportTerms(1, 9));
-        app.termsExportProgress(1, new GetExportTermsResult(1024, Optional.empty()));
+        play.answered(Methods.START_EXPORT_TERMS, new JobStarted(9));
+        play.scheduler.advance(10);
+        assertThat(play.server.last(Methods.GET_EXPORT_TERMS).params()).isEqualTo(new JobParams(9));
+        play.answered(Methods.GET_EXPORT_TERMS, new GetExportTermsResult(1024, Optional.empty()));
         assertThat(wide(app)).contains("Exporting id: 1024 terms", "Esc cancel export");
         // One export at a time.
         play.key(key('E'));
         assertThat(wide(app)).contains("An export runs; Esc cancels it").doesNotContain("Export the terms");
 
-        app.termsExportProgress(
-                1,
+        play.scheduler.advance(10);
+        Optional<Action> finished = play.answered(
+                Methods.GET_EXPORT_TERMS,
                 new GetExportTermsResult(
                         2,
                         Optional.of(new ExportTermsResult(dir.resolve("ids.out").toString(), 2, 6))));
-        assertThat(app.polls()).isEmpty();
+        assertThat(finished).containsInstanceOf(Action.FinishExport.class);
         assertThat(app.exporting()).isFalse();
         assertThat(render(app)).contains(" Exported 2 terms to ids.out");
         // Until the next key.
@@ -3373,41 +3330,41 @@ class AppTest {
 
     @Test
     void aTermsExportThatCantStartSaysWhyInItsPrompt(@TempDir Path dir) {
-        ClientPlay play = playOnTerms();
-        App app = play.app.withCwd(dir);
+        ClientPlay play = playOnTerms().withCwd(dir);
+        App app = play.app;
         play.key(key('E'));
-        assertThat(play.key(key(KeyCode.ENTER))).containsInstanceOf(Action.StartExportTerms.class);
-        app.exportFailed(1, "Not writing into the index directory " + dir);
+        play.key(key(KeyCode.ENTER));
+        play.server
+                .last(Methods.START_EXPORT_TERMS)
+                .fail(new RpcException(ErrorCode.OUTPUT_NOT_WRITABLE, "Not writing into the index directory " + dir));
+        play.deliver();
         assertThat(wide(app)).contains("Not writing into the index directory");
         assertThat(play.key(key(KeyCode.ESCAPE))).isEmpty();
         assertThat(render(app)).doesNotContain("Export the terms");
+        assertThat(app.exporting()).isFalse();
     }
 
     @Test
     void escCancelsARunningTermsExportAndAFailureIsShown(@TempDir Path dir) {
-        ClientPlay play = playOnTerms();
-        App app = play.app.withCwd(dir);
+        ClientPlay play = playOnTerms().withCwd(dir);
+        App app = play.app;
         play.key(key('E'));
         play.key(key(KeyCode.ENTER));
-        app.exportStarted(1, 4);
-        assertThat(play.key(key(KeyCode.ESCAPE))).hasValue(new Action.CancelExport(4));
-        assertThat(app.polls()).isEmpty();
-        // A late poll changes nothing.
-        app.termsExportProgress(1, new GetExportTermsResult(5, Optional.empty()));
+        play.answered(Methods.START_EXPORT_TERMS, new JobStarted(4));
+        assertThat(play.key(key(KeyCode.ESCAPE))).isEmpty();
+        assertThat(play.server.last(Methods.CANCEL_JOB).params()).isEqualTo(new JobParams(4));
         assertThat(app.exporting()).isFalse();
 
         play.key(key('E'));
         play.key(key(KeyCode.ENTER));
-        app.exportStarted(2, 5);
-        app.exportFailed(2, "Cannot write x: disk full");
-        assertThat(app.polls()).isEmpty();
+        play.answered(Methods.START_EXPORT_TERMS, new JobStarted(5));
+        play.scheduler.advance(10);
+        play.server
+                .last(Methods.GET_EXPORT_TERMS)
+                .fail(new RpcException(ErrorCode.OUTPUT_NOT_WRITABLE, "Cannot write x: disk full"));
+        play.deliver();
+        assertThat(app.exporting()).isFalse();
         assertThat(render(app)).contains("Export failed: Cannot write x: disk full");
-
-        // A job that starts for an export that a close forgot is cancelled.
-        play.key(key('E'));
-        play.key(key(KeyCode.ENTER));
-        app.closed();
-        assertThat(app.exportStarted(3, 6)).hasValue(new Action.CancelExport(6));
     }
 
     private static final JarComponents NO_COMPONENTS =

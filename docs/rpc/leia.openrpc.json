@@ -5444,6 +5444,161 @@
       "x-leia-side": "client"
     },
     {
+      "name": "startExportWindow",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "field",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "docId",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "ExportView",
+        "schema": {
+          "$ref": "#/components/schemas/ExportView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/StartExportWindowParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "getExportWindow",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "ExportView",
+        "schema": {
+          "$ref": "#/components/schemas/ExportView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "setExportOptions",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "delimiter",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/TermDelimiter"
+          }
+        },
+        {
+          "name": "format",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/TermExportFormat"
+          }
+        },
+        {
+          "name": "indexedTerms",
+          "required": false,
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "ExportView",
+        "schema": {
+          "$ref": "#/components/schemas/ExportView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/ExportOptionsParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "writeExport",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "file",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "ExportView",
+        "schema": {
+          "$ref": "#/components/schemas/ExportView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/ExportWriteParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "copyExport",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "ExportView",
+        "schema": {
+          "$ref": "#/components/schemas/ExportView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
       "name": "startRuntimesWindow",
       "paramStructure": "by-name",
       "params": [ ],
@@ -8643,6 +8798,35 @@
         ],
         "additionalProperties": false
       },
+      "ExportKind": {
+        "type": "string",
+        "enum": [
+          "TERMS",
+          "DOCUMENT"
+        ]
+      },
+      "ExportOptionsParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "delimiter": {
+            "$ref": "#/components/schemas/TermDelimiter"
+          },
+          "format": {
+            "$ref": "#/components/schemas/TermExportFormat"
+          },
+          "indexedTerms": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "session"
+        ],
+        "additionalProperties": false
+      },
       "ExportTermsResult": {
         "type": "object",
         "properties": {
@@ -8662,6 +8846,124 @@
           "path",
           "terms",
           "bytes"
+        ],
+        "additionalProperties": false
+      },
+      "ExportView": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ExportKind"
+          },
+          "field": {
+            "type": "string"
+          },
+          "docId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ExportWindowState"
+          },
+          "file": {
+            "type": "string"
+          },
+          "delimiter": {
+            "$ref": "#/components/schemas/TermDelimiter"
+          },
+          "format": {
+            "$ref": "#/components/schemas/TermExportFormat"
+          },
+          "indexedTerms": {
+            "type": "boolean"
+          },
+          "rebuilds": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "overwriteQuestion": {
+            "type": "boolean"
+          },
+          "busy": {
+            "type": "boolean"
+          },
+          "termsWritten": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "documentState": {
+            "$ref": "#/components/schemas/DocumentExportState"
+          },
+          "scanned": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "progressText": {
+            "type": "string"
+          },
+          "writtenPath": {
+            "type": "string"
+          },
+          "doneText": {
+            "type": "string"
+          },
+          "copy": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session",
+          "version",
+          "kind",
+          "state",
+          "file",
+          "indexedTerms",
+          "rebuilds",
+          "overwriteQuestion",
+          "busy",
+          "termsWritten",
+          "scanned"
+        ],
+        "additionalProperties": false
+      },
+      "ExportWindowState": {
+        "type": "string",
+        "enum": [
+          "FORM",
+          "STARTING",
+          "RUNNING",
+          "DONE",
+          "FAILED"
+        ]
+      },
+      "ExportWriteParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "file": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session",
+          "file"
         ],
         "additionalProperties": false
       },
@@ -14851,6 +15153,19 @@
           "field",
           "path"
         ],
+        "additionalProperties": false
+      },
+      "StartExportWindowParams": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "docId": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
         "additionalProperties": false
       },
       "StartFieldTermScanParams": {

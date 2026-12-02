@@ -1,8 +1,0 @@
-package io.github.mfuerstenau.leia.tui.app;
-
-/** A running job that the {@link Session} polls on every tick (ADR 0034 §4). */
-public sealed interface Poll {
-
-    /** Report back with {@link App#termsExportProgress} or {@link App#exportFailed}, under {@code exportId}. */
-    record ExportTerms(long exportId, long jobId) implements Poll {}
-}

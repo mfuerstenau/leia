@@ -1,9 +1,13 @@
 package io.github.mfuerstenau.leia.client.export;
 
 import io.github.mfuerstenau.leia.client.platform.PathCompletion;
+import io.github.mfuerstenau.leia.protocol.app.export.DocumentExportState;
+import io.github.mfuerstenau.leia.protocol.terms.ExportTermsResult;
+import io.github.mfuerstenau.leia.protocol.terms.GetExportTermsResult;
 import io.github.mfuerstenau.leia.protocol.terms.StartExportTermsParams;
 import io.github.mfuerstenau.leia.protocol.terms.TermDelimiter;
 import io.github.mfuerstenau.leia.protocol.terms.TermExportFormat;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
@@ -17,27 +21,51 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The model of the export prompts (ADR 0022, ADR 0030, ADR 0136): of the terms of a field, which
- * the backend writes to a file with a delimiter and a format, and of a document as JSON, which the
- * frontend writes, with its indexed terms and points rebuilt or not. It resolves the typed path,
- * asks before overwriting a file that exists, and never lets a document be written into an index
- * (hard rule 1). A frontend edits the file and draws the prompt.
+ * The model of the export window (ADR 0022, ADR 0030, ADR 0136, ADR 0149): of the terms of a field,
+ * which the server writes to a file with a delimiter and a format, and of a document as JSON, which
+ * the client writes or hands out for the clipboard, with its indexed terms and points rebuilt or not.
+ * It resolves the typed file, asks before overwriting one that exists, never lets a document be
+ * written into an index (hard rule 1), and follows the export as it runs. Its session performs the
+ * requests; a frontend edits the file and draws the window.
  *
- * <p>Not thread-safe: a frontend keeps it on its UI thread.
+ * <p>Not thread-safe: its session keeps it on the client's thread.
  */
 public final class ExportModel {
+
+    /** Why a running export stopped when the index was reopened. */
+    public static final String REOPENED = "The index was reopened, which stopped the export.";
 
     private static final DateTimeFormatter FILE_TIME =
             DateTimeFormatter.ofPattern("uuuuMMdd'T'HHmmss'Z'", Locale.ROOT).withZone(ZoneOffset.UTC);
 
-    /** The export a prompt asks for. */
+    /** Where the window is. */
+    public enum State {
+        /** The file and the options. */
+        FORM,
+        /** Asked to start, not far enough to leave the prompt: a failure goes back to the form. */
+        STARTING,
+        /** The terms job runs, or the document's rebuild has begun. */
+        RUNNING,
+        /** Written or copied. */
+        DONE,
+        /** The running export failed or was stopped by a reopen. */
+        FAILED
+    }
+
+    /** What the session is to do. */
     public sealed interface Request {
 
-        /** The terms of a field, written by the backend (ADR 0022). */
+        /** Start the terms export, a job of the server (ADR 0022). */
         record Terms(StartExportTermsParams params) implements Request {}
 
-        /** A document as JSON, written by the frontend (ADR 0030), with its indexed terms rebuilt if {@code indexedTerms}. */
+        /** Start the export of a document (ADR 0030), with its indexed terms rebuilt if {@code indexedTerms}. */
         record Document(int docId, boolean indexedTerms, Target target) implements Request {}
+
+        /** Cancel the server's terms job {@code jobId}. */
+        record CancelTerms(long jobId) implements Request {}
+
+        /** Cancel the document's export. */
+        record CancelDocument() implements Request {}
     }
 
     /** Where a document export goes. */
@@ -50,7 +78,7 @@ public final class ExportModel {
         record Clipboard() implements Target {}
     }
 
-    /** What is exported, and the prompt's choices for it. */
+    /** What is exported, and the choices for it. */
     public sealed interface Kind {
 
         /** The terms of a field. */
@@ -69,14 +97,27 @@ public final class ExportModel {
     private String file;
     private final @Nullable Path home;
     private final @Nullable Path cwd;
+    private State state = State.FORM;
 
-    /** Why the last export couldn't start, or that the file exists; or null. */
+    /** In the form, why the last export couldn't start, or that the file exists; once failed, why. Or null. */
     private @Nullable String error;
 
-    /** The file that the prompt said exists: a submit of it again overwrites it. Or null. */
+    /** The file that the form said exists: a submit of it again overwrites it. Or null. */
     private @Nullable String overwrite;
 
-    private boolean busy;
+    /** The server's terms job, while it runs; or null. */
+    private @Nullable Long termsJob;
+
+    private long termsWritten;
+    private @Nullable DocumentExportState documentState;
+    private long scanned;
+    private @Nullable Long total;
+    private @Nullable String writtenPath;
+
+    /** The JSON of a document for the clipboard, until it was handed out; or null. */
+    private @Nullable String copy;
+
+    private long copyBytes;
 
     private ExportModel(Kind kind, String file, @Nullable Path home, @Nullable Path cwd) {
         this.kind = kind;
@@ -115,18 +156,13 @@ public final class ExportModel {
         return kind;
     }
 
-    /** The file as typed. */
+    /** The file: the default, or as the frontend sent it last. */
     public String file() {
         return file;
     }
 
-    /** The file as typed now; another than before clears the error and the question. */
-    public void setFile(String file) {
-        if (!file.equals(this.file)) {
-            error = null;
-            overwrite = null;
-        }
-        this.file = file;
+    public State state() {
+        return state;
     }
 
     public @Nullable String error() {
@@ -138,72 +174,111 @@ public final class ExportModel {
         return overwrite != null;
     }
 
+    /** Whether the export is being started. */
     public boolean busy() {
-        return busy;
+        return state == State.STARTING;
     }
 
-    /** The export is being started. */
-    public void setBusy() {
-        busy = true;
+    /** The server's terms job while it runs; else null. */
+    public @Nullable Long termsJob() {
+        return termsJob;
     }
 
-    /** Why the export couldn't start; the prompt can be edited again. */
-    public void setError(String error) {
-        busy = false;
-        overwrite = null;
-        this.error = error;
+    /** Whether a document export is to be followed: it was started, and hasn't ended. */
+    public boolean documentRunning() {
+        return kind instanceof Kind.Document && (state == State.STARTING || state == State.RUNNING);
     }
 
-    /** The next delimiter of the terms, or the indexed terms on or off where the index rebuilds them. */
-    public void nextOption() {
+    public long termsWritten() {
+        return termsWritten;
+    }
+
+    public @Nullable DocumentExportState documentState() {
+        return documentState;
+    }
+
+    public long scanned() {
+        return scanned;
+    }
+
+    public @Nullable Long total() {
+        return total;
+    }
+
+    /** The file written, once done; null for a copy. */
+    public @Nullable String writtenPath() {
+        return writtenPath;
+    }
+
+    /** The JSON for the clipboard, once copied and until {@link #copyTaken}; else null. */
+    public @Nullable String copy() {
+        return copy;
+    }
+
+    /** The size of the JSON copied, in UTF-8. */
+    public long copyBytes() {
+        return copyBytes;
+    }
+
+    /** The JSON for the clipboard was handed out: no view carries it again. */
+    public void copyTaken() {
+        copy = null;
+    }
+
+    /**
+     * The options, each absolute, a null one unchanged; only in the form. The indexed terms stay off
+     * where the index can't rebuild them.
+     */
+    public void setOptions(
+            @Nullable TermDelimiter delimiter, @Nullable TermExportFormat format, @Nullable Boolean indexedTerms) {
+        if (state != State.FORM) {
+            return;
+        }
         kind = switch (kind) {
             case Kind.Terms terms ->
                 new Kind.Terms(
                         terms.field(),
-                        switch (terms.delimiter()) {
-                            case TAB -> TermDelimiter.COMMA;
-                            case COMMA -> TermDelimiter.SPACE;
-                            case SPACE -> TermDelimiter.TAB;
-                        },
-                        terms.format());
+                        delimiter != null ? delimiter : terms.delimiter(),
+                        format != null ? format : terms.format());
             case Kind.Document document ->
                 new Kind.Document(
                         document.docId(),
-                        document.rebuilds() && !document.indexedTerms(),
+                        document.rebuilds() && (indexedTerms != null ? indexedTerms : document.indexedTerms()),
                         document.indexDirs(),
                         document.rebuilds());
         };
     }
 
-    /** The other format of the terms: Luke's, or full; nothing for a document. */
-    public void toggleFormat() {
-        if (kind instanceof Kind.Terms terms) {
-            kind = new Kind.Terms(
-                    terms.field(),
-                    terms.delimiter(),
-                    terms.format() == TermExportFormat.LUKE ? TermExportFormat.FULL : TermExportFormat.LUKE);
-        }
-    }
-
-    /** The document to the clipboard; empty for the terms, which only go to a file. */
+    /** The document to the clipboard; only in the form, and empty for the terms, which only go to a file. */
     public Optional<Request> toClipboard() {
-        return kind instanceof Kind.Document document
-                ? Optional.of(new Request.Document(document.docId(), document.indexedTerms(), new Target.Clipboard()))
-                : Optional.empty();
+        if (state != State.FORM || !(kind instanceof Kind.Document document)) {
+            return Optional.empty();
+        }
+        starting();
+        return Optional.of(new Request.Document(document.docId(), document.indexedTerms(), new Target.Clipboard()));
     }
 
     /**
-     * The export to the typed file, or first the question whether to overwrite it; empty, with the
-     * {@link #error}, if it can't go there. A document isn't written where it mustn't be.
+     * The export to {@code typed}, or first the question whether to overwrite it; empty, with the
+     * {@link #error}, if it can't go there; only in the form. Another file than before drops the
+     * error and the question. A document isn't written where it mustn't be.
      */
-    public Optional<Request> submit() {
-        if (file.isBlank()) {
+    public Optional<Request> submit(String typed) {
+        if (state != State.FORM) {
+            return Optional.empty();
+        }
+        if (!typed.equals(file)) {
+            error = null;
+            overwrite = null;
+        }
+        file = typed;
+        if (typed.isBlank()) {
             return Optional.empty();
         }
         Path path;
         try {
-            Path typed = Path.of(PathCompletion.expandHome(file.strip(), home));
-            path = cwd != null && !typed.isAbsolute() ? cwd.resolve(typed) : typed;
+            Path given = Path.of(PathCompletion.expandHome(typed.strip(), home));
+            path = cwd != null && !given.isAbsolute() ? cwd.resolve(given) : given;
         } catch (InvalidPathException e) {
             overwrite = null;
             error = "Not a path: " + e.getMessage();
@@ -220,10 +295,11 @@ public final class ExportModel {
         }
         boolean exists = Files.exists(path, LinkOption.NOFOLLOW_LINKS);
         if (exists && !shown.equals(overwrite)) {
-            error = "File exists: " + shown + ". ⏎ again overwrites it.";
+            error = "File exists: " + shown;
             overwrite = shown;
             return Optional.empty();
         }
+        starting();
         return Optional.of(
                 switch (kind) {
                     case Kind.Terms terms ->
@@ -238,13 +314,121 @@ public final class ExportModel {
                 });
     }
 
-    /** A delimiter of the terms in words. */
-    public static String delimiterName(TermDelimiter delimiter) {
-        return switch (delimiter) {
-            case TAB -> "tab";
-            case COMMA -> "comma";
-            case SPACE -> "space";
-        };
+    private void starting() {
+        state = State.STARTING;
+        error = null;
+        overwrite = null;
+        termsWritten = 0;
+        documentState = null;
+        scanned = 0;
+        total = null;
+    }
+
+    /** The server's terms job runs; one that started for an export no longer starting is to be cancelled. */
+    public Optional<Request> termsStarted(long jobId) {
+        if (state != State.STARTING || !(kind instanceof Kind.Terms)) {
+            return Optional.of(new Request.CancelTerms(jobId));
+        }
+        state = State.RUNNING;
+        termsJob = jobId;
+        return Optional.empty();
+    }
+
+    /** How far terms job {@code jobId} is, or what it wrote. */
+    public void termsProgress(long jobId, GetExportTermsResult result) {
+        if (state != State.RUNNING || termsJob == null || termsJob != jobId) {
+            return;
+        }
+        termsWritten = result.termsWritten();
+        Optional<ExportTermsResult> written = result.result();
+        if (written.isPresent()) {
+            termsWritten = written.get().terms();
+            writtenPath = written.get().path();
+            termsJob = null;
+            state = State.DONE;
+        }
+    }
+
+    /** How far the document export is: it runs once its rebuild has begun. Its failure is {@link #failed}. */
+    public void documentProgress(ExportJob.Snapshot now) {
+        if (!documentRunning()) {
+            return;
+        }
+        scanned = now.scanned();
+        total = now.total();
+        switch (now.state()) {
+            case LOADING -> documentState = DocumentExportState.LOADING;
+            case REBUILDING -> {
+                documentState = DocumentExportState.REBUILDING;
+                state = State.RUNNING;
+            }
+            case WRITING -> documentState = DocumentExportState.WRITING;
+            case DONE -> {
+                documentState = DocumentExportState.DONE;
+                state = State.DONE;
+                Path path = now.path();
+                writtenPath = path != null ? path.toString() : null;
+                String text = now.text();
+                copy = text;
+                copyBytes = text != null ? text.getBytes(StandardCharsets.UTF_8).length : 0;
+            }
+            case FAILED, CANCELLED -> {
+                // A failure comes through failed(), with its cause described; a cancel ended the export.
+            }
+        }
+    }
+
+    /**
+     * The export failed: before it ran, the form shows why, and can start again; once it ran, it
+     * ended.
+     */
+    public void failed(String why) {
+        switch (state) {
+            case STARTING -> state = State.FORM;
+            case RUNNING -> state = State.FAILED;
+            case FORM, DONE, FAILED -> {
+                return;
+            }
+        }
+        termsJob = null;
+        overwrite = null;
+        error = why;
+    }
+
+    /**
+     * Stops the export that starts or runs, which goes back to the form; returns what stops it, if
+     * anything: a terms job that starts later is cancelled then.
+     */
+    public Optional<Request> cancel() {
+        if (state != State.STARTING && state != State.RUNNING) {
+            return Optional.empty();
+        }
+        Long job = termsJob;
+        state = State.FORM;
+        termsJob = null;
+        if (kind instanceof Kind.Document) {
+            return Optional.of(new Request.CancelDocument());
+        }
+        return job != null ? Optional.of(new Request.CancelTerms(job)) : Optional.empty();
+    }
+
+    /**
+     * The index was reopened: an export that starts or runs stops, as {@link #REOPENED} says, and
+     * what stops it is returned; the form takes whether the index {@code rebuilds} a document's
+     * indexed terms now.
+     */
+    public Optional<Request> reopened(boolean rebuilds) {
+        if (state == State.STARTING || state == State.RUNNING) {
+            Optional<Request> cancel = cancel();
+            state = State.FAILED;
+            error = REOPENED;
+            return cancel;
+        }
+        if (kind instanceof Kind.Document document) {
+            kind = new Kind.Document(
+                    document.docId(), rebuilds && document.indexedTerms(), document.indexDirs(), rebuilds);
+        }
+        return Optional.empty();
     }
 
     /**

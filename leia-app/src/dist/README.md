@@ -382,6 +382,15 @@ session that it polls itself, and loads the new runtimes; a failed download is t
 which `answerRuntimesRetry` answers. `cancelRuntimesInstall` stops it, and so does `closeSession`;
 leia waits for it to end at the end of stdin, so that no unfinished file is left.
 
+So are the export prompts, of the terms of a field or of a document, which need a reader:
+`startExportWindow` takes a `field` or a `docId` and answers the first view, with a default file.
+`setExportOptions` sets the terms' delimiter and format, or whether a document's indexed terms are
+rebuilt. The file is the frontend's line, sent with `writeExport`; a file that exists is first a
+question, which the same file again answers by overwriting it. `copyExport` exports a document for
+the clipboard: its JSON is in the view's `copy` once, in the first view after it is done. The
+export is a job of the session, which it polls itself; the session lives until the frontend closes
+it, past the prompt while the export runs, and `closeSession` stops a running export.
+
 ## Keys
 
 | Key | Action |

@@ -8,6 +8,10 @@ import io.github.mfuerstenau.leia.client.check.CheckSession;
 import io.github.mfuerstenau.leia.client.commits.CommitsSession;
 import io.github.mfuerstenau.leia.client.convert.ConvertSession;
 import io.github.mfuerstenau.leia.client.documents.DocumentsSession;
+import io.github.mfuerstenau.leia.client.export.DocumentExporter;
+import io.github.mfuerstenau.leia.client.export.DocumentExports;
+import io.github.mfuerstenau.leia.client.export.ExportModel;
+import io.github.mfuerstenau.leia.client.export.ExportSession;
 import io.github.mfuerstenau.leia.client.overview.OverviewSession;
 import io.github.mfuerstenau.leia.client.query.AnalysisSettings;
 import io.github.mfuerstenau.leia.client.runtimes.RunningInstall;
@@ -32,6 +36,8 @@ import io.github.mfuerstenau.leia.protocol.app.convert.ConvertView;
 import io.github.mfuerstenau.leia.protocol.app.convert.StartConvertWindowParams;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsView;
 import io.github.mfuerstenau.leia.protocol.app.documents.StartDocumentsParams;
+import io.github.mfuerstenau.leia.protocol.app.export.ExportView;
+import io.github.mfuerstenau.leia.protocol.app.export.StartExportWindowParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
 import io.github.mfuerstenau.leia.protocol.app.overview.StartOverviewParams;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesView;
@@ -110,6 +116,9 @@ final class Sessions {
     /** The runtimes' install, for the runtimes windows; null if leia has no runtimes folder to write. */
     private final @Nullable RuntimeService runtimes;
 
+    /** Exports the documents of the export windows (ADR 0149). */
+    private final DocumentExporter exporter;
+
     /** The install of the runtimes windows, at most one at a time (ADR 0148). */
     private final RunningInstall running = new RunningInstall();
 
@@ -130,6 +139,7 @@ final class Sessions {
         this.home = home;
         this.cwd = cwd;
         this.runtimes = runtimes;
+        this.exporter = new DocumentExporter(DocumentExporter.Calls.of(server));
         this.analysisStamp = opened.stamp();
     }
 
@@ -303,6 +313,53 @@ final class Sessions {
     }
 
     /**
+     * Starts the export window of the terms of a field or of a document of the open index (ADR 0149),
+     * and answers its first view. A typed file is resolved against the client's home and working
+     * directory.
+     *
+     * @throws RpcException {@code NO_INDEX_OPEN}, {@code NO_READER}, {@code INVALID_PARAMS} unless
+     *     exactly one of the field and the document is given, {@code FIELD_NOT_FOUND}, {@code
+     *     DOC_NOT_FOUND}, or as {@code getIndexStats} fails
+     */
+    ExportView startExport(StartExportWindowParams params) throws RpcException {
+        if (params.field().isPresent() == params.docId().isPresent()) {
+            throw new RpcException(ErrorCode.INVALID_PARAMS, "Give either a field or a document to export");
+        }
+        OpenedIndex.State state = readerState();
+        OpenedIndex.Stamp stamp = opened.stamp();
+        GetIndexStatsResult stats = IndexStats.of(server);
+        ExportModel model;
+        if (params.field().isPresent()) {
+            String field = params.field().get();
+            if (stats.fields().stream().noneMatch(each -> each.name().equals(field))) {
+                throw new RpcException(ErrorCode.FIELD_NOT_FOUND, "No field " + field + " in " + state.path());
+            }
+            model = ExportModel.terms(field, home, cwd);
+        } else {
+            int docId = params.docId().getAsInt();
+            String missing = DocumentExports.noDocument(stats, docId);
+            if (missing != null) {
+                throw new RpcException(ErrorCode.DOC_NOT_FOUND, missing);
+            }
+            model = ExportModel.document(
+                    docId, state.indexDirs(), state.features().contains(Feature.RECONSTRUCT), home, cwd);
+        }
+        long id = nextId++;
+        ExportSession session = new ExportSession(
+                id,
+                server,
+                exporter,
+                thread,
+                thread,
+                forward,
+                model,
+                new ExportSession.Index(state.path(), stats, state.features()),
+                cwd);
+        sessions.put(id, new Entry(session, stamp));
+        return session.start();
+    }
+
+    /**
      * Starts the runtimes window, with or without an index (ADR 0148), and answers its first view,
      * which reads the runtimes' states and then plans them off the client's thread.
      *
@@ -446,6 +503,11 @@ final class Sessions {
      */
     ConvertSession convert(long id) throws RpcException {
         return session(id, ConvertSession.class, "convert");
+    }
+
+    /** The export window's session {@code id}. */
+    ExportSession export(long id) throws RpcException {
+        return session(id, ExportSession.class, "export");
     }
 
     /**

@@ -53,14 +53,13 @@ class ServerPilotTest {
         Path index = testFile("leia.test.server9.index");
         try (LeiaBackend backend = LeiaBackend.start(testFile("leia.test.runtimes"), List.of(), List.of(server))) {
             App app = new App(
-                            backend.call(Methods.VERSION, new VersionParams()).get(),
-                            null,
-                            History.inMemory(),
-                            DirectoryImpl.FS)
-                    .withCwd(tmp);
+                    backend.call(Methods.VERSION, new VersionParams()).get(),
+                    null,
+                    History.inMemory(),
+                    DirectoryImpl.FS);
             app.runtimesLoaded(
                     backend.call(Methods.GET_RUNTIMES, new GetRuntimesParams()).get());
-            AppBackend client = AppBackend.start(backend, new AppBackend.Services(History.inMemory()));
+            AppBackend client = AppBackend.start(backend, new AppBackend.Services(History.inMemory(), null, null, tmp));
             Session session = new Session(app, client);
             try (client;
                     TuiTestRunner test = TuiTestRunner.runTest(

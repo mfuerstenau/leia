@@ -22,7 +22,6 @@ import io.github.mfuerstenau.leia.tui.theme.Theme;
 import io.github.mfuerstenau.leia.tui.theme.ThemeFile;
 import io.github.mfuerstenau.leia.tui.theme.Themes;
 import java.io.PrintStream;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
@@ -113,7 +112,6 @@ public final class Tui {
                 platform.themeWriteFile().orElse(null));
         Palette.use(themeFile.resolve(start.theme(), platform.env().apply("NO_COLOR"), start.themes()));
         App app = new App(version, platform.home(), history, start.directory())
-                .withCwd(Path.of("").toAbsolutePath())
                 .withDefaultJars(start.defaultJars())
                 .withThemes(start.themes(), themeFile)
                 .withRuntimeFolders(start.runtimesDirs())
