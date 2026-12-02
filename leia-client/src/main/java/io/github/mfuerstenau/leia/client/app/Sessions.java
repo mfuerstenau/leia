@@ -10,6 +10,9 @@ import io.github.mfuerstenau.leia.client.convert.ConvertSession;
 import io.github.mfuerstenau.leia.client.documents.DocumentsSession;
 import io.github.mfuerstenau.leia.client.overview.OverviewSession;
 import io.github.mfuerstenau.leia.client.query.AnalysisSettings;
+import io.github.mfuerstenau.leia.client.runtimes.RunningInstall;
+import io.github.mfuerstenau.leia.client.runtimes.RuntimeService;
+import io.github.mfuerstenau.leia.client.runtimes.RuntimesSession;
 import io.github.mfuerstenau.leia.client.search.SearchSession;
 import io.github.mfuerstenau.leia.client.session.ScreenSession;
 import io.github.mfuerstenau.leia.client.terms.TermsSession;
@@ -31,6 +34,7 @@ import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsView;
 import io.github.mfuerstenau.leia.protocol.app.documents.StartDocumentsParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
 import io.github.mfuerstenau.leia.protocol.app.overview.StartOverviewParams;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesView;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchView;
 import io.github.mfuerstenau.leia.protocol.app.search.StartSearchScreenParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.StartTermsParams;
@@ -53,7 +57,7 @@ import org.jspecify.annotations.Nullable;
  * OpenedIndex.Stamp} of the index it shows: before any method of a session, and after each open,
  * reopen and close, a session of an index that is no longer open ends, and one of an index reopened
  * since takes its new statistics. An analysis screen's session outlives the index, and takes the
- * new one's fields instead (ADR 0144 §2). The client's analysis, which the analysis screens edit and
+ * new one's fields instead (ADR 0144 §2), and a runtimes window's needs none (ADR 0148). The client's analysis, which the analysis screens edit and
  * the search screens analyze with, is here too (ADR 0144 §3).
  *
  * <p>Not thread-safe: only on the client's thread.
@@ -103,12 +107,29 @@ final class Sessions {
         }
     };
 
+    /** The runtimes' install, for the runtimes windows; null if leia has no runtimes folder to write. */
+    private final @Nullable RuntimeService runtimes;
+
+    /** The install of the runtimes windows, at most one at a time (ADR 0148). */
+    private final RunningInstall running = new RunningInstall();
+
     Sessions(Backend server, ClientThread thread, OpenedIndex opened, @Nullable Path home, Path cwd) {
+        this(server, thread, opened, home, cwd, null);
+    }
+
+    Sessions(
+            Backend server,
+            ClientThread thread,
+            OpenedIndex opened,
+            @Nullable Path home,
+            Path cwd,
+            @Nullable RuntimeService runtimes) {
         this.server = server;
         this.thread = thread;
         this.opened = opened;
         this.home = home;
         this.cwd = cwd;
+        this.runtimes = runtimes;
         this.analysisStamp = opened.stamp();
     }
 
@@ -281,6 +302,31 @@ final class Sessions {
         return session.start();
     }
 
+    /**
+     * Starts the runtimes window, with or without an index (ADR 0148), and answers its first view,
+     * which reads the runtimes' states and then plans them off the client's thread.
+     *
+     * @throws RpcException {@code CANNOT_INSTALL} if leia has no runtimes folder to write
+     */
+    RuntimesView startRuntimes() throws RpcException {
+        RuntimeService service = runtimes;
+        if (service == null) {
+            throw new RpcException(
+                    ErrorCode.CANNOT_INSTALL, "leia doesn't run from leia.jar, so it has no runtimes folder");
+        }
+        OpenedIndex.Stamp stamp = opened.stamp();
+        long id = nextId++;
+        RuntimesSession session =
+                new RuntimesSession(id, server, service, thread, thread, forward, running, this::extensionsChanged);
+        sessions.put(id, new Entry(session, stamp));
+        return session.start();
+    }
+
+    /** The install of the runtimes windows, which the client's close waits for. */
+    RunningInstall running() {
+        return running;
+    }
+
     /** What the analysis screen offers of the open index: its indexed fields, and why it can't find auto stop words. */
     private record IndexInfo(List<String> fields, @Nullable String unsupported) {}
 
@@ -402,6 +448,15 @@ final class Sessions {
         return session(id, ConvertSession.class, "convert");
     }
 
+    /**
+     * The runtimes window's session {@code id}.
+     *
+     * @throws RpcException {@code SESSION_NOT_FOUND} if there is none, it was closed, or it is another screen's
+     */
+    RuntimesSession runtimes(long id) throws RpcException {
+        return session(id, RuntimesSession.class, "runtimes");
+    }
+
     /** Jars or runtimes were loaded: the analysis screens fetch their components again (ADR 0144 §8). */
     void extensionsChanged() {
         for (Entry entry : new ArrayList<>(sessions.values())) {
@@ -487,6 +542,11 @@ final class Sessions {
         if (entry.session instanceof AnalysisSession session) {
             IndexInfo index = indexInfo();
             session.indexChanged(index.fields(), index.unsupported());
+            entry.stamp = now;
+            return true;
+        }
+        if (entry.session instanceof RuntimesSession) {
+            // The runtimes window needs no index (ADR 0148).
             entry.stamp = now;
             return true;
         }

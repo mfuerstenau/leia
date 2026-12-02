@@ -58,7 +58,13 @@ import io.github.mfuerstenau.leia.protocol.app.runtimes.AnswerInstallResult;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.GetInstallResult;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.PlanRuntimesParams;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.PlanRuntimesResult;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesMirrorParams;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesRetryParams;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesRowParams;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesSectionParams;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesView;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.StartInstallParams;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.StartRuntimesWindowParams;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.UseMirrorParams;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.UseMirrorResult;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchDocParams;
@@ -926,6 +932,68 @@ public final class AppMethods {
             new RpcMethod<>("backConvertWindow", SessionParams.class, ConvertView.class);
 
     /**
+     * Starts the runtimes window (ADR 0080, ADR 0133, ADR 0148), and answers its first view; it reads
+     * the runtimes' states from the server, then plans them on a thread of its own, since the plan
+     * hashes the jars that are there. Needs no index, and outlives each. Fails with {@code
+     * CANNOT_INSTALL} if leia doesn't run from {@code leia.jar}, or has no runtimes folder to write.
+     */
+    public static final RpcMethod<StartRuntimesWindowParams, RuntimesView> START_RUNTIMES_WINDOW =
+            new RpcMethod<>("startRuntimesWindow", StartRuntimesWindowParams.class, RuntimesView.class);
+
+    /**
+     * The runtimes window's view now.
+     */
+    public static final RpcMethod<SessionParams, RuntimesView> GET_RUNTIMES_WINDOW =
+            new RpcMethod<>("getRuntimesWindow", SessionParams.class, RuntimesView.class);
+
+    /**
+     * Checks or unchecks a row: an offered runtime, or an unused file. A present runtime has nothing
+     * to download, which the view's {@code hint} says. Only while the rows are chosen. Fails with
+     * {@code INVALID_PARAMS} for a row out of the list.
+     */
+    public static final RpcMethod<RuntimesRowParams, RuntimesView> TOGGLE_RUNTIMES_ROW =
+            new RpcMethod<>("toggleRuntimesRow", RuntimesRowParams.class, RuntimesView.class);
+
+    /**
+     * Checks, or unchecks, every row of a row's section: the runtimes to download, or the unused
+     * files. Only while the rows are chosen. Fails with {@code INVALID_PARAMS} for a row out of the
+     * list.
+     */
+    public static final RpcMethod<RuntimesSectionParams, RuntimesView> CHECK_RUNTIMES_SECTION =
+            new RpcMethod<>("checkRuntimesSection", RuntimesSectionParams.class, RuntimesView.class);
+
+    /**
+     * The mirror the downloads begin with, now and next time (ADR 0124): one of the view's, or a URL
+     * of the user's own. Only while the rows are chosen. Fails with {@code INVALID_PARAMS} for a URL
+     * that can't be a mirror.
+     */
+    public static final RpcMethod<RuntimesMirrorParams, RuntimesView> USE_RUNTIMES_MIRROR =
+            new RpcMethod<>("useRuntimesMirror", RuntimesMirrorParams.class, RuntimesView.class);
+
+    /**
+     * Starts the install of the checked runtimes, and of those that need no download, then removes
+     * the checked unused files. With nothing to do, the view's {@code hint} says so. The session
+     * polls it, asks after a failed download, and loads the new runtimes. Fails with {@code
+     * CANNOT_INSTALL} while another window's install runs.
+     */
+    public static final RpcMethod<SessionParams, RuntimesView> INSTALL_RUNTIMES =
+            new RpcMethod<>("installRuntimes", SessionParams.class, RuntimesView.class);
+
+    /**
+     * Answers the failed download the install waits for: a mirror to retry from, which is the first
+     * from then on, or to skip the runtime, or to stop. Only while it waits. Fails with {@code
+     * INVALID_PARAMS} for a retry without a mirror, or with a URL that can't be one.
+     */
+    public static final RpcMethod<RuntimesRetryParams, RuntimesView> ANSWER_RUNTIMES_RETRY =
+            new RpcMethod<>("answerRuntimesRetry", RuntimesRetryParams.class, RuntimesView.class);
+
+    /**
+     * Cancels the install, which ends by itself and leaves no unfinished file.
+     */
+    public static final RpcMethod<SessionParams, RuntimesView> CANCEL_RUNTIMES_INSTALL =
+            new RpcMethod<>("cancelRuntimesInstall", SessionParams.class, RuntimesView.class);
+
+    /**
      * Completes a typed path on the client's machine (ADR 0147): its last component to the
      * directories, and the files asked for, that start with it. Needs no index.
      */
@@ -1058,6 +1126,14 @@ public final class AppMethods {
             WRITE_CONVERT_COPY,
             STOP_CONVERT_COPY,
             BACK_CONVERT_WINDOW,
+            START_RUNTIMES_WINDOW,
+            GET_RUNTIMES_WINDOW,
+            TOGGLE_RUNTIMES_ROW,
+            CHECK_RUNTIMES_SECTION,
+            USE_RUNTIMES_MIRROR,
+            INSTALL_RUNTIMES,
+            ANSWER_RUNTIMES_RETRY,
+            CANCEL_RUNTIMES_INSTALL,
             COMPLETE_PATH,
             CLOSE_SESSION);
 

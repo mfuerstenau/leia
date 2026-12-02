@@ -11,9 +11,6 @@ import io.github.mfuerstenau.leia.client.export.DocumentExporter;
 import io.github.mfuerstenau.leia.client.export.ExportJob;
 import io.github.mfuerstenau.leia.client.jobs.JobPoller;
 import io.github.mfuerstenau.leia.client.jobs.PollCadence;
-import io.github.mfuerstenau.leia.client.runtimes.InstallJob;
-import io.github.mfuerstenau.leia.client.runtimes.RuntimeInstall;
-import io.github.mfuerstenau.leia.client.runtimes.RuntimeService;
 import io.github.mfuerstenau.leia.protocol.Backend;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
@@ -67,6 +64,12 @@ import io.github.mfuerstenau.leia.protocol.app.overview.OverviewSortParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewTopNParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
 import io.github.mfuerstenau.leia.protocol.app.overview.StartOverviewParams;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesMirrorParams;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesRetryParams;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesRowParams;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesSectionParams;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesView;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.StartRuntimesWindowParams;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchDocParams;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchDocValuesParams;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchFieldParams;
@@ -108,7 +111,6 @@ import io.github.mfuerstenau.leia.protocol.jars.AddJarsParams;
 import io.github.mfuerstenau.leia.protocol.jars.GetJarsParams;
 import io.github.mfuerstenau.leia.protocol.jars.GetRuntimesParams;
 import io.github.mfuerstenau.leia.protocol.jars.GetRuntimesResult;
-import io.github.mfuerstenau.leia.protocol.jars.LoadRuntimesParams;
 import io.github.mfuerstenau.leia.protocol.job.JobParams;
 import io.github.mfuerstenau.leia.protocol.job.JobStarted;
 import io.github.mfuerstenau.leia.protocol.version.VersionParams;
@@ -118,6 +120,7 @@ import io.github.mfuerstenau.leia.tui.analysis.Analysis;
 import io.github.mfuerstenau.leia.tui.check.Check;
 import io.github.mfuerstenau.leia.tui.commits.Commits;
 import io.github.mfuerstenau.leia.tui.convert.ConvertWindow;
+import io.github.mfuerstenau.leia.tui.runtimes.RuntimeWindow;
 import io.github.mfuerstenau.leia.tui.search.Search;
 import io.github.mfuerstenau.leia.tui.terms.Terms;
 import java.io.IOException;
@@ -128,7 +131,6 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -177,49 +179,13 @@ public final class Session {
     /** Exports documents through the backend (ADR 0126). */
     private final DocumentExporter exporter;
 
-    /**
-     * Plans and installs into the runtimes folder (ADR 0098, ADR 0126); empty if leia doesn't run
-     * from {@code leia.jar}.
-     */
-    private final @Nullable RuntimeService runtimes;
-
-    /** The install of runtimes, while one runs (ADR 0080). */
-    // A thread-safe handle, published through volatile (ADR 0088)
-    @SuppressWarnings("java:S3077")
-    private volatile @Nullable InstallJob installer;
-
-    /** Set once leia quits, which cancels a download. */
-    private final AtomicBoolean quitting = new AtomicBoolean();
-
     /** What made leia quit, if not the user: set on the UI thread. */
     private @Nullable Throwable failure;
 
     public Session(App app, AppBackend backend) {
-        this(app, backend, null);
-    }
-
-    /**
-     * @param runtimes plans and installs the runtimes that the window of {@code D} downloads (ADR 0080,
-     *     ADR 0126)
-     */
-    public Session(App app, AppBackend backend, @Nullable RuntimeService runtimes) {
         this.ui = app;
         this.backend = backend;
         this.exporter = new DocumentExporter(DocumentExporter.Calls.of(backend));
-        this.runtimes = runtimes;
-    }
-
-    /**
-     * Cancels a download that still runs, such as after Ctrl+C, and waits for it, so that it leaves
-     * no unfinished file behind.
-     */
-    public void awaitInstall() {
-        quitting.set(true);
-        InstallJob running = installer;
-        if (running != null) {
-            running.cancel();
-            running.await();
-        }
     }
 
     /**
@@ -650,19 +616,21 @@ public final class Session {
                         result -> changing(app -> app.jarsLoaded(result.jars())),
                         message -> changing(app -> app.jarsFailed(message)));
             case Action.AddJars add -> addJars(add, runner);
-            case Action.PlanRuntimes plan -> planRuntimes(plan, runner);
-            case Action.InstallRuntimes install -> installRuntimes(install.job(), runner);
-            case Action.UseMirror use -> {
-                if (runtimes != null) {
-                    runtimes.useMirror(use.mirror());
-                }
-            }
-            case Action.LoadRuntimes _ ->
-                complete(
-                        backend.call(Methods.LOAD_RUNTIMES, new LoadRuntimesParams()),
+            case Action.StartRuntimesWindow _ ->
+                runtimesCall(
+                        backend.call(AppMethods.START_RUNTIMES_WINDOW, new StartRuntimesWindowParams()),
                         runner,
-                        result -> changing(app -> app.runtimesReloaded(result)),
-                        message -> changing(app -> app.reloadRuntimesFailed(message)));
+                        App::runtimesStarted);
+            case Action.FetchRuntimes fetch ->
+                backend.call(AppMethods.GET_RUNTIMES_WINDOW, new SessionParams(fetch.session()))
+                        .whenComplete((view, error) -> {
+                            if (error == null) {
+                                reply(runner, app -> app.runtimesFetched(view));
+                            } else if (rpcException(error, runner) != null) {
+                                reply(runner, changing(App::runtimesFetchFailed));
+                            }
+                        });
+            case Action.RuntimesOp op -> runtimesCall(runtimesOp(op.session(), op.op()), runner, App::runtimesAnswered);
         }
     }
 
@@ -696,54 +664,6 @@ public final class Session {
                 });
             }
         });
-    }
-
-    /** Plans the download on a thread of its own: it hashes the jars that are there (ADR 0080). */
-    private void planRuntimes(Action.PlanRuntimes plan, TuiRunner runner) {
-        RuntimeService service = runtimes;
-        if (service == null) {
-            reply(runner, app -> {
-                app.runtimesPlanFailed("leia doesn't run from leia.jar, so it has no runtimes folder");
-                return Optional.empty();
-            });
-            return;
-        }
-        RuntimeInstall install = service.install();
-        service.plan(plan.runtimes(), plan.present()).whenComplete((planned, error) -> {
-            if (error == null) {
-                // Only read: the present runtimes' plans never reach the install (ADR 0081).
-                reply(runner, app -> {
-                    app.runtimesPlanned(
-                            install, planned.plan(), planned.present(), planned.unused(), service.mirrorProblems());
-                    return Optional.empty();
-                });
-                return;
-            }
-            Throwable cause = Errors.cause(error);
-            LOG.log(Level.WARNING, "Cannot plan the runtimes' download", cause);
-            String message = cause.getMessage() != null ? cause.getMessage() : cause.toString();
-            reply(runner, app -> {
-                app.runtimesPlanFailed(message);
-                return Optional.empty();
-            });
-        });
-    }
-
-    /**
-     * Starts the install, on a thread of its own, not as a backend job (ADR 0080): no index is
-     * involved, and the backend thread stays free. The window polls it; quitting leia cancels it.
-     */
-    private void installRuntimes(InstallJob job, TuiRunner runner) {
-        installer = job;
-        if (quitting.get()) {
-            job.cancel();
-        }
-        job.start()
-                .done()
-                .thenAccept(outcome -> reply(runner, app -> {
-                    installer = null;
-                    return app.runtimesInstalled(outcome);
-                }));
     }
 
     /** Hands the app the runtime jars that are loaded and missing now, for the about screen. */
@@ -1176,6 +1096,49 @@ public final class Session {
                 reply(runner, app -> app.convertFailed(message));
             }
         });
+    }
+
+    /**
+     * The answer of the start or an operation of the runtimes window's session (ADR 0148): its view,
+     * which {@code answered} shows, or why it failed; nothing to say for a session that ended
+     * meanwhile.
+     */
+    private void runtimesCall(
+            CompletionStage<RuntimesView> call,
+            TuiRunner runner,
+            BiFunction<App, RuntimesView, Optional<Action>> answered) {
+        call.whenComplete((view, error) -> {
+            if (error == null) {
+                reply(runner, app -> answered.apply(app, view));
+                return;
+            }
+            RpcException rpc = rpcException(error, runner);
+            if (rpc != null) {
+                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : Errors.describe(rpc);
+                reply(runner, app -> app.runtimesFailed(message));
+            }
+        });
+    }
+
+    /** The call of {@code op} on the runtimes window's session {@code session} (ADR 0148). */
+    private CompletionStage<RuntimesView> runtimesOp(long session, RuntimeWindow.Op op) {
+        return switch (op) {
+            case RuntimeWindow.Op.Toggle toggle ->
+                backend.call(AppMethods.TOGGLE_RUNTIMES_ROW, new RuntimesRowParams(session, toggle.row()));
+            case RuntimeWindow.Op.Section section ->
+                backend.call(
+                        AppMethods.CHECK_RUNTIMES_SECTION,
+                        new RuntimesSectionParams(session, section.row(), section.checked()));
+            case RuntimeWindow.Op.UseMirror use ->
+                backend.call(AppMethods.USE_RUNTIMES_MIRROR, new RuntimesMirrorParams(session, use.uri()));
+            case RuntimeWindow.Op.Install _ -> backend.call(AppMethods.INSTALL_RUNTIMES, new SessionParams(session));
+            case RuntimeWindow.Op.Answer answer ->
+                backend.call(
+                        AppMethods.ANSWER_RUNTIMES_RETRY,
+                        new RuntimesRetryParams(session, answer.answer(), answer.mirror()));
+            case RuntimeWindow.Op.Cancel _ ->
+                backend.call(AppMethods.CANCEL_RUNTIMES_INSTALL, new SessionParams(session));
+        };
     }
 
     /** The call of {@code op} on the convert window's session {@code session} (ADR 0147). */

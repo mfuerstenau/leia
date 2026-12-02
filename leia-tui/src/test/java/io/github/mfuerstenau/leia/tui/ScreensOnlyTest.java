@@ -74,6 +74,12 @@ class ScreensOnlyTest {
                     "the convert window's model: the convert window's session holds it (ADR 0147)",
                     Set.of()),
             new Rule(
+                    Pattern.compile(
+                            "^import io\\.github\\.mfuerstenau\\.leia\\.client\\.runtimes\\.(RuntimesModel|InstallJob|RuntimeInstall|RuntimeService)\\b"),
+                    "the runtimes window's model and the install: the runtimes window's session holds them (ADR 0148)",
+                    // Hands the install to the client it builds.
+                    Set.of("Tui.java")),
+            new Rule(
                     Pattern.compile("\\bnew [A-Z]\\w*Params\\("),
                     "a call's params: leia-client's models decide the requests (ADR 0136)",
                     // The adapter that turns the actions into calls of the backend.

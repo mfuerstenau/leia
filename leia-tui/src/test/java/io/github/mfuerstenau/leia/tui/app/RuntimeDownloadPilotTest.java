@@ -20,6 +20,7 @@ import io.github.mfuerstenau.leia.client.runtimes.MirrorSettings;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeInstall;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeService;
 import io.github.mfuerstenau.leia.protocol.Methods;
+import io.github.mfuerstenau.leia.protocol.RpcMethod;
 import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
 import io.github.mfuerstenau.leia.protocol.jars.GetRuntimesParams;
 import io.github.mfuerstenau.leia.protocol.jars.GetRuntimesResult;
@@ -33,6 +34,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
@@ -42,8 +44,9 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * The window of {@code D} through TamboUI's Pilot and the session (ADR 0080): the download from a
- * local repository on a thread of its own, then {@code loadRuntimes} on the real backend.
+ * The window of {@code D} through TamboUI's Pilot, the app's session and the window's session in the
+ * client (ADR 0080, ADR 0148): the download from a local repository on a thread of its own, then
+ * {@code loadRuntimes} on the real backend.
  */
 @Timeout(60)
 class RuntimeDownloadPilotTest {
@@ -78,20 +81,33 @@ class RuntimeDownloadPilotTest {
                 backend.call(Methods.VERSION, new VersionParams()).get();
         app = new App(version, null, History.inMemory(), DirectoryImpl.FS)
                 .withRuntimeFolders(RuntimesDirs.of(runtimes));
-        // As if lucene5 were missing: the other tests of this JVM may have loaded it already.
-        app.runtimesLoaded(new GetRuntimesResult(
-                List.of(new RuntimeFolder("lucene5", List.of(4, 5), RuntimeState.MISSING, null, null)), List.of()));
         RuntimeInstall install =
                 new RuntimeInstall(runtimes, repository.base(), RuntimeDownloadPilotTest.class.getClassLoader());
-        client = AppBackend.start(backend, new AppBackend.Services(History.inMemory()));
-        run(new Session(app, client, new RuntimeService(install, MirrorSettings.none())));
+        run(new RuntimeService(install, MirrorSettings.none()));
     }
 
-    /** Runs {@code session} in place of the one that runs. */
-    private void run(Session session) throws Exception {
+    /**
+     * As if lucene5 alone were missing, whatever else the other tests of this JVM loaded: the
+     * window's session reads the runtimes' states through it, the rest goes to the backend.
+     */
+    private <P, R> CompletableFuture<R> server(RpcMethod<P, R> method, P params) {
+        if (method.equals(Methods.GET_RUNTIMES)) {
+            return CompletableFuture.completedFuture(method.resultType()
+                    .cast(new GetRuntimesResult(
+                            List.of(new RuntimeFolder("lucene5", List.of(4, 5), RuntimeState.MISSING, null, null)),
+                            List.of())));
+        }
+        return backend.call(method, params);
+    }
+
+    /** Runs the app over a client that installs with {@code runtimes}, in place of the one that runs. */
+    private void run(RuntimeService runtimes) throws Exception {
         if (test != null) {
             test.close();
+            client.close();
         }
+        client = AppBackend.start(this::server, new AppBackend.Services(History.inMemory(), runtimes));
+        Session session = new Session(app, client);
         test = TuiTestRunner.runTest(
                 (event, runner) -> handle(session, event, runner),
                 session::render,
@@ -144,7 +160,7 @@ class RuntimeDownloadPilotTest {
             Mirror other = new Mirror(second.base(), "Second", Mirror.Origin.OPTION);
             RuntimeInstall install = new RuntimeInstall(
                     runtimes, List.of(local, other), RuntimeDownloadPilotTest.class.getClassLoader());
-            run(new Session(app, client, new RuntimeService(install, new MirrorSettings(List.of(), saved))));
+            run(new RuntimeService(install, new MirrorSettings(List.of(), saved)));
 
             pilot.press('D');
             settle();

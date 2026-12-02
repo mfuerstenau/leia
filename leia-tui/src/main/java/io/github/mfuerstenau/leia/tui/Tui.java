@@ -120,7 +120,8 @@ public final class Tui {
                 .withLog(start.log().buffer(), platform.logFile().orElse(null));
         app.runtimesLoaded(Session.runtimes(backend));
         // The client's methods, the overview's screen session among them (ADR 0140), with the
-        // history the app keeps; it closes before the backend, whose calls it may wait for.
+        // history the app keeps; it closes before the backend, whose calls it may wait for. Its close
+        // cancels a download that runs, and waits for it to leave no unfinished file (ADR 0080, ADR 0148).
         try (AppBackend client = AppBackend.start(backend, new AppBackend.Services(history, start.runtimes()))) {
             return run(start, out, err, exitAfterFirstFrame, terminal, app, client, log);
         }
@@ -138,7 +139,7 @@ public final class Tui {
             AppBackend client,
             PrintStream log)
             throws Exception {
-        Session session = new Session(app, client, start.runtimes());
+        Session session = new Session(app, client);
         // The first frame shows the path being opened.
         String indexPath = start.indexPath();
         if (indexPath != null) {
@@ -173,8 +174,6 @@ public final class Tui {
         } finally {
             System.setOut(stdout);
             System.setErr(stderr);
-            // A download that runs is cancelled, and leaves no unfinished file behind (ADR 0080).
-            session.awaitInstall();
         }
         if (exitAfterFirstFrame) {
             out.printf(

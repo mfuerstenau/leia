@@ -941,6 +941,14 @@ class AppBackendSessionsTest {
     }
 
     @Test
+    void theRuntimesWindowNeedsARuntimesFolderToWrite() throws Exception {
+        assertThat(failure(app.call(
+                        AppMethods.START_RUNTIMES_WINDOW,
+                        new io.github.mfuerstenau.leia.protocol.app.runtimes.StartRuntimesWindowParams())))
+                .isEqualTo(ErrorCode.CANNOT_INSTALL);
+    }
+
+    @Test
     void theConvertWindowNeedsAnIndexWithAReader() throws Exception {
         answerPlans();
         assertThat(failure(app.call(AppMethods.START_CONVERT_WINDOW, new StartConvertWindowParams())))

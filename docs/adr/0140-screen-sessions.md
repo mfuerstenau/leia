@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-30
-- **Amended by:** ADR 0141 (§3, windows of long lists), ADR 0142 (the documents screen: details whole, one-shot values, jumps), ADR 0143 (the search screen: settings as records, hand-offs), ADR 0144 (§2: the analysis screen's session outlives the index), ADR 0145 (§2: the commits screen's session needs no reader), ADR 0146 (§2: the check screen's session starts when its screen is first shown), ADR 0147 (§2: a window's session, closed with its window; §4: a line editor's text goes with the operations that need it)
+- **Amended by:** ADR 0141 (§3, windows of long lists), ADR 0142 (the documents screen: details whole, one-shot values, jumps), ADR 0143 (the search screen: settings as records, hand-offs), ADR 0144 (§2: the analysis screen's session outlives the index), ADR 0145 (§2: the commits screen's session needs no reader), ADR 0146 (§2: the check screen's session starts when its screen is first shown), ADR 0147 (§2: a window's session, closed with its window; §4: a line editor's text goes with the operations that need it), ADR 0148 (§2: a window's session that needs no index and outlives each)
 - **Amends:** ADR 0137 §5 (the TUI's overview goes through `AppBackend`) and §6 (this is the design), ADR 0138 §2 and §6 (leia sends notifications), ADR 0139 §1 (`x-leia-notifications`), AGENTS.md hard rule 3 (a notification is a params record with an entry in `AppNotifications`) and the `--rpc` bullet
 
 ## Context

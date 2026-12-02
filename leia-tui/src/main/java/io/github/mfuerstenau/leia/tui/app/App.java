@@ -33,8 +33,6 @@ import io.github.mfuerstenau.leia.client.overview.OverviewViews;
 import io.github.mfuerstenau.leia.client.platform.DefaultJars;
 import io.github.mfuerstenau.leia.client.platform.PathCompletion;
 import io.github.mfuerstenau.leia.client.platform.RuntimesDirs;
-import io.github.mfuerstenau.leia.client.runtimes.RuntimeInstall;
-import io.github.mfuerstenau.leia.client.runtimes.RuntimesModel;
 import io.github.mfuerstenau.leia.client.terms.TermHit;
 import io.github.mfuerstenau.leia.client.terms.TermsViews;
 import io.github.mfuerstenau.leia.client.values.IndexFormat;
@@ -51,6 +49,8 @@ import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsWalk;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewStoredFields;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
 import io.github.mfuerstenau.leia.protocol.app.overview.StoredFieldsScanState;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesView;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesWindowState;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchHandOff;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchView;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionChanged;
@@ -74,8 +74,6 @@ import io.github.mfuerstenau.leia.protocol.index.ReopenIndexResult;
 import io.github.mfuerstenau.leia.protocol.index.SkippedIndex;
 import io.github.mfuerstenau.leia.protocol.jars.AddJarsResult;
 import io.github.mfuerstenau.leia.protocol.jars.GetRuntimesResult;
-import io.github.mfuerstenau.leia.protocol.jars.LoadRuntimesResult;
-import io.github.mfuerstenau.leia.protocol.jars.RuntimeFolder;
 import io.github.mfuerstenau.leia.protocol.terms.ExportTermsResult;
 import io.github.mfuerstenau.leia.protocol.terms.GetExportTermsResult;
 import io.github.mfuerstenau.leia.protocol.version.VersionResult;
@@ -191,6 +189,9 @@ public final class App {
 
     /** The operations, held keys and fetches of the convert window's session (ADR 0147). */
     private final ScreenCalls convertCalls = new ScreenCalls();
+
+    /** The operations, held keys and fetches of the runtimes window's session (ADR 0148). */
+    private final ScreenCalls runtimesCalls = new ScreenCalls();
 
     /** The id of the next mark of the commits screen's session (ADR 0054). */
     private long nextCommitsMark = 1;
@@ -1043,69 +1044,103 @@ public final class App {
         return jars != null && jars.waiting();
     }
 
-    /**
-     * What {@code install} found for the runtimes of {@link Action.PlanRuntimes}: {@code plan} for
-     * those to offer, {@code present} for those that are only shown.
-     */
-    public void runtimesPlanned(
-            RuntimeInstall install, RuntimeInstall.Plan plan, List<RuntimeInstall.RuntimePlan> present) {
-        runtimesPlanned(install, plan, present, List.of());
-    }
-
-    /** {@link #runtimesPlanned}, with the mirrors that were left out and why (ADR 0124). */
-    public void runtimesPlanned(
-            RuntimeInstall install,
-            RuntimeInstall.Plan plan,
-            List<RuntimeInstall.RuntimePlan> present,
-            List<String> mirrorProblems) {
-        runtimesPlanned(install, plan, present, List.of(), mirrorProblems);
-    }
-
-    /**
-     * {@link #runtimesPlanned}, with the unused files of {@code runtimes/} that the window proposes
-     * to remove (ADR 0133).
-     */
-    public void runtimesPlanned(
-            RuntimeInstall install,
-            RuntimeInstall.Plan plan,
-            List<RuntimeInstall.RuntimePlan> present,
-            List<RuntimeInstall.Unused> unused,
-            List<String> mirrorProblems) {
-        if (runtimeWindow != null) {
-            runtimeWindow.planned(install, plan, present, unused, mirrorProblems);
+    /** The runtimes window's session started: its first view; if the window went meanwhile, the close of the session. */
+    public Optional<Action> runtimesStarted(RuntimesView view) {
+        runtimesCalls.answered();
+        if (runtimeWindow == null) {
+            return Optional.of(new Action.CloseSession(view.session()));
         }
-    }
-
-    public void runtimesPlanFailed(String message) {
-        if (runtimeWindow != null) {
-            runtimeWindow.planFailed(message);
-        }
+        claim(view.session(), runtimesCalls);
+        return runtimesShown(view).or(this::fetchRuntimes);
     }
 
     /**
-     * The download has ended. Returns {@link Action.LoadRuntimes} if a runtime was installed, so that
-     * the backend loads it (ADR 0080).
+     * An operation of the runtimes window's session answered its view: shows it, and takes the keys
+     * that waited for it, up to the next operation, which it returns.
      */
-    public Optional<Action> runtimesInstalled(RuntimeInstall.Outcome outcome) {
-        // The window takes no Esc while it installs, so it is still open.
-        if (runtimeWindow != null && runtimeWindow.finished(outcome)) {
-            return Optional.of(new Action.LoadRuntimes());
+    public Optional<Action> runtimesAnswered(RuntimesView view) {
+        runtimesCalls.answered();
+        return runtimesShown(view).or(this::fetchRuntimes);
+    }
+
+    /**
+     * An operation of the runtimes window's session, or its start, failed: the keys that waited for
+     * it are dropped, a window without a session closes, and the error, if any, is a notice; none for
+     * a session that ended meanwhile.
+     */
+    public Optional<Action> runtimesFailed(@Nullable String error) {
+        runtimesCalls.failed();
+        if (runtimeWindow != null && runtimeWindow.view() == null) {
+            runtimeWindow = null;
+            if (error != null) {
+                notice = new Notice.CannotDownload(error);
+            }
+            return Optional.empty();
+        }
+        if (error != null) {
+            notice = new Notice.Failed(error);
         }
         return Optional.empty();
     }
 
-    /** What the backend made of the new runtimes; the about screen shows their states now. */
-    public void runtimesReloaded(LoadRuntimesResult result) {
-        runtimes = new GetRuntimesResult(result.runtimes(), runtimes == null ? List.of() : runtimes.servers());
-        if (runtimeWindow != null) {
-            runtimeWindow.loaded(result);
-        }
+    /** The fetch of the runtimes window's view answered: shows it, and fetches again if a newer one was announced meanwhile. */
+    public Optional<Action> runtimesFetched(RuntimesView view) {
+        runtimesCalls.fetched();
+        return runtimesShown(view).or(this::fetchRuntimes);
     }
 
-    public void reloadRuntimesFailed(String message) {
-        if (runtimeWindow != null) {
-            runtimeWindow.loadFailed(message);
+    /** The fetch of the runtimes window's view failed, such as for a session that was closed meanwhile. */
+    public void runtimesFetchFailed() {
+        runtimesCalls.fetched();
+    }
+
+    /**
+     * Shows {@code view} in the window of {@code D}, then the keys that waited. Once the window is
+     * done, the about screen shows the runtimes' states as the load left them.
+     */
+    private Optional<Action> runtimesShown(RuntimesView view) {
+        RuntimeWindow window = runtimeWindow;
+        if (window == null || (window.view() != null && window.session() != view.session())) {
+            return Optional.empty();
         }
+        window.show(view);
+        if (view.state() == RuntimesWindowState.DONE && !view.loadLines().isEmpty()) {
+            runtimes = new GetRuntimesResult(view.runtimes(), runtimes == null ? List.of() : runtimes.servers());
+        }
+        if (runtimesCalls.waiting()) {
+            return Optional.empty();
+        }
+        return replayRuntimesKeys();
+    }
+
+    /** The fetch of the runtimes window's newest view, unless it is shown or fetched. */
+    private Optional<Action> fetchRuntimes() {
+        RuntimesView shown = runtimeWindow == null ? null : runtimeWindow.view();
+        if (shown == null || !runtimesCalls.fetchDue(shown.version())) {
+            return Optional.empty();
+        }
+        runtimesCalls.fetching();
+        return Optional.of(new Action.FetchRuntimes(shown.session()));
+    }
+
+    /** Takes the keys that waited, until one asks for something, while the window of {@code D} is open. */
+    private Optional<Action> replayRuntimesKeys() {
+        while (!runtimesCalls.waiting() && runtimesCalls.holding()) {
+            KeyEvent key = Objects.requireNonNull(runtimesCalls.nextHeld());
+            if (runtimeWindow == null) {
+                runtimesCalls.dropHeld();
+                return Optional.empty();
+            }
+            Optional<Action> next = runtimesInput(runtimeWindow.handleKey(key));
+            if (next.isPresent()) {
+                if (!runtimesCalls.waiting()) {
+                    // The window closed: the keys after it are gone.
+                    runtimesCalls.dropHeld();
+                }
+                return next;
+            }
+        }
+        return Optional.empty();
     }
 
     /** Whether the window that downloads runtimes shows something that moves. */
@@ -1139,20 +1174,17 @@ public final class App {
     }
 
     /**
-     * {@code D} on the start screen: opens the window that downloads runtimes (ADR 0080), for the
-     * runtimes that are missing or incomplete. Those are never loaded, so no jar that is open gets
-     * written. A loaded, refused or restart one is planned only to be shown, apart from the install's
-     * plan, so that the install never sees it (ADR 0081).
+     * {@code D} on the start screen: opens the window that downloads runtimes (ADR 0080), whose
+     * session reads the runtimes' states and plans the missing and incomplete ones to download, and
+     * the others only to show (ADR 0081, ADR 0148).
      */
     private Optional<Action> openRuntimeWindow() {
         if (runtimeFolders.dir().isEmpty()) {
             notice = new Notice.CannotDownload("leia doesn't run from leia.jar, so it has no runtimes folder");
             return Optional.empty();
         }
-        List<RuntimeFolder> states = runtimes == null ? List.of() : runtimes.runtimes();
-        RuntimesModel.Split split = RuntimesModel.split(states);
-        runtimeWindow = new RuntimeWindow(states);
-        return Optional.of(new Action.PlanRuntimes(split.toDownload(), split.there()));
+        runtimeWindow = new RuntimeWindow();
+        return Optional.of(runtimesCalls.call(new Action.StartRuntimesWindow()));
     }
 
     /**
@@ -2272,6 +2304,16 @@ public final class App {
      * end of the previous index's overview, is ignored.
      */
     public Optional<Action> sessionChanged(SessionChanged change) {
+        RuntimeWindow downloading = runtimeWindow;
+        if (downloading != null && downloading.view() != null && change.session() == downloading.session()) {
+            if (change.closed()) {
+                runtimeWindow = null;
+                runtimesCalls.forget();
+                return Optional.empty();
+            }
+            runtimesCalls.announced(change.version());
+            return fetchRuntimes();
+        }
         ConvertWindow converting = convertWindow;
         if (converting != null && converting.view() != null && change.session() == converting.session()) {
             if (change.closed()) {
@@ -2748,14 +2790,24 @@ public final class App {
     }
 
     private Optional<Action> runtimeWindowKey(KeyEvent key) {
-        return switch (Objects.requireNonNull(runtimeWindow).handleKey(key)) {
-            case RuntimeWindow.Install install -> Optional.of(new Action.InstallRuntimes(install.job()));
-            case RuntimeWindow.UseMirror use -> Optional.of(new Action.UseMirror(use.mirror()));
-            case RuntimeWindow.Close _ -> {
+        if (runtimesCalls.waiting()) {
+            runtimesCalls.hold(key);
+            return Optional.empty();
+        }
+        return runtimesInput(Objects.requireNonNull(runtimeWindow).handleKey(key));
+    }
+
+    /** Turns what a key in the window of {@code D} asks for into an operation of its session, or closes it. */
+    private Optional<Action> runtimesInput(RuntimeWindow.Input input) {
+        long session = Objects.requireNonNull(runtimeWindow).session();
+        return switch (input) {
+            case RuntimeWindow.Input.Consumed _ -> Optional.empty();
+            case RuntimeWindow.Input.Close _ -> {
                 runtimeWindow = null;
-                yield Optional.empty();
+                runtimesCalls.forget();
+                yield session == 0 ? Optional.empty() : Optional.of(new Action.CloseSession(session));
             }
-            case RuntimeWindow.Nothing _ -> Optional.empty();
+            case RuntimeWindow.Op op -> Optional.of(runtimesCalls.call(new Action.RuntimesOp(session, op)));
         };
     }
 

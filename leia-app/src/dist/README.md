@@ -373,6 +373,15 @@ of the session, which it polls itself; `stopConvertCopy` stops it, and so does `
 a frontend sends when it closes the window. A folder the copy can't go to is the view's
 `startError`. `completePath` completes a typed path on leia's machine, with jars if asked for.
 
+So is the window that downloads runtimes, which needs no index and outlives each:
+`startRuntimesWindow` answers its first view, then reads the runtimes and plans the download off
+the client's thread, with a `sessionChanged`. The rows come whole; `toggleRuntimesRow` and
+`checkRuntimesSection` name one by its position. `useRuntimesMirror` sets the first mirror,
+`installRuntimes` downloads what is checked and removes the unused files checked, as a job of the
+session that it polls itself, and loads the new runtimes; a failed download is the view's `retry`,
+which `answerRuntimesRetry` answers. `cancelRuntimesInstall` stops it, and so does `closeSession`;
+leia waits for it to end at the end of stdin, so that no unfinished file is left.
+
 ## Keys
 
 | Key | Action |

@@ -9,7 +9,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.KeyModifiers;
-import io.github.mfuerstenau.leia.catalog.RuntimeCatalog.Known;
 import io.github.mfuerstenau.leia.client.export.DocumentExporter;
 import io.github.mfuerstenau.leia.client.export.ExportJob;
 import io.github.mfuerstenau.leia.client.export.FakeExportCalls;
@@ -18,7 +17,6 @@ import io.github.mfuerstenau.leia.client.log.LogBuffer;
 import io.github.mfuerstenau.leia.client.platform.DefaultJars;
 import io.github.mfuerstenau.leia.client.platform.RuntimesDirs;
 import io.github.mfuerstenau.leia.client.query.AnalyzerSettings;
-import io.github.mfuerstenau.leia.client.runtimes.RuntimeInstall;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.RpcException;
@@ -27,6 +25,11 @@ import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeResult;
 import io.github.mfuerstenau.leia.protocol.app.convert.ConvertView;
 import io.github.mfuerstenau.leia.protocol.app.convert.ConvertWindowState;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesLine;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesLineTone;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesTotal;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesView;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesWindowState;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionChanged;
 import io.github.mfuerstenau.leia.protocol.check.CheckTarget;
 import io.github.mfuerstenau.leia.protocol.check.CheckTargetIndex;
@@ -83,7 +86,6 @@ import io.github.mfuerstenau.leia.protocol.index.VectorSimilarity;
 import io.github.mfuerstenau.leia.protocol.jars.AddJarsResult;
 import io.github.mfuerstenau.leia.protocol.jars.GetRuntimesResult;
 import io.github.mfuerstenau.leia.protocol.jars.JarComponents;
-import io.github.mfuerstenau.leia.protocol.jars.LoadRuntimesResult;
 import io.github.mfuerstenau.leia.protocol.jars.RuntimeFolder;
 import io.github.mfuerstenau.leia.protocol.jars.RuntimeState;
 import io.github.mfuerstenau.leia.protocol.jars.ServerRuntimeInfo;
@@ -712,30 +714,63 @@ class AppTest {
                 .contains("D runtimes");
     }
 
+    /** A view of the runtimes window's session 7. */
+    private static RuntimesView runtimesView(
+            long version, RuntimesWindowState state, List<RuntimeFolder> runtimes, List<RuntimesLine> loadLines) {
+        RuntimesTotal none = new RuntimesTotal(0, 0, 0);
+        return new RuntimesView(
+                7,
+                version,
+                state,
+                Optional.empty(),
+                "/opt/leia/runtimes",
+                "Downloads from Maven Central",
+                List.of(),
+                List.of(),
+                false,
+                List.of(),
+                List.of(),
+                none,
+                none,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                List.of(),
+                loadLines,
+                runtimes);
+    }
+
     @Test
-    void dOnTheStartScreenPlansOnlyTheMissingAndIncompleteRuntimes() {
+    void dOnTheStartScreenStartsTheRuntimesWindowsSession() {
         App app = app().withRuntimeFolders(RuntimesDirs.of(Path.of("/opt/leia/runtimes")));
         app.runtimesLoaded(everyState());
 
         Optional<Action> action = app.handleKey(key('D'));
 
-        assertThat(action)
-                .hasValueSatisfying(plan -> assertThat(plan)
-                        .isInstanceOfSatisfying(Action.PlanRuntimes.class, planned -> {
-                            assertThat(planned.runtimes())
-                                    .extracting(Known::folder)
-                                    .containsExactly("lucene9", "lucene7");
-                            // The others are planned only to be shown.
-                            assertThat(planned.present())
-                                    .extracting(Known::folder)
-                                    .containsExactly("lucene10", "lucene5", "lucene3");
-                        }));
+        assertThat(action).hasValue(new Action.StartRuntimesWindow());
         assertThat(TestScreens.render(app::render, 160, 40)).contains(" Download runtimes ", "Reading runtimes/…");
         assertThat(app.animating()).isTrue();
-        // The window takes the keys: Esc closes it, and doesn't quit.
+        // The window takes the keys, and holds them until its session answers: Esc closes it then.
         assertThat(app.handleKey(key(KeyCode.ESCAPE))).isEmpty();
+        assertThat(TestScreens.render(app::render, 160, 40)).contains(" Download runtimes ");
+        assertThat(app.runtimesStarted(runtimesView(
+                        1, RuntimesWindowState.PLANNING, everyState().runtimes(), List.of())))
+                .hasValue(new Action.CloseSession(7));
         assertThat(TestScreens.render(app::render, 160, 40)).doesNotContain(" Download runtimes ");
         assertThat(app.handleKey(key(KeyCode.ESCAPE))).hasValue(new Action.Quit());
+    }
+
+    @Test
+    void aRuntimesWindowThatCannotStartSaysWhy() {
+        App app = app().withRuntimeFolders(RuntimesDirs.of(Path.of("/opt/leia/runtimes")));
+        app.handleKey(key('D'));
+
+        assertThat(app.runtimesFailed("runtimes/ can't be written")).isEmpty();
+
+        assertThat(TestScreens.render(app::render, 160, 30))
+                .contains("Cannot download runtimes: runtimes/ can't be written")
+                .doesNotContain(" Download runtimes ");
     }
 
     private static App appWithLog(LogBuffer log) {
@@ -902,24 +937,29 @@ class AppTest {
 
         Optional<Action> action = app.handleKey(key('D'));
 
-        assertThat(action.filter(Action.PlanRuntimes.class::isInstance)).isEmpty();
+        assertThat(action.filter(Action.StartRuntimesWindow.class::isInstance)).isEmpty();
 
         assertThat(TestScreens.render(app::render, 160, 30)).doesNotContain(" Download runtimes ");
     }
 
     @Test
-    void theNewRuntimesAreLoadedOnceInstalledAndTheAboutScreenFollows() {
+    void theAboutScreenFollowsTheRuntimesTheWindowLoaded() {
         App app = app().withRuntimeFolders(RuntimesDirs.of(Path.of("/opt/leia/runtimes")));
         app.runtimesLoaded(everyState());
         app.handleKey(key('D'));
+        app.runtimesStarted(
+                runtimesView(1, RuntimesWindowState.PLANNING, everyState().runtimes(), List.of()));
 
-        // An outcome while the window doesn't install loads nothing.
-        assertThat(app.runtimesInstalled(new RuntimeInstall.Outcome(Map.of()))).isEmpty();
+        // The session's work is notified, and the window fetches its view.
+        assertThat(app.sessionChanged(new SessionChanged(7, 2, false))).hasValue(new Action.FetchRuntimes(7));
+        app.runtimesFetched(runtimesView(
+                2,
+                RuntimesWindowState.DONE,
+                List.of(new RuntimeFolder("lucene9", List.of(8), RuntimeState.LOADED, "9.12.3", null)),
+                List.of(new RuntimesLine(RuntimesLineTone.SUCCESS, "Loaded lucene9 (Lucene 9.12.3)"))));
+        assertThat(TestScreens.render(app::render, 200, 30)).contains("Loaded lucene9 (Lucene 9.12.3)");
 
-        app.runtimesReloaded(new LoadRuntimesResult(
-                List.of("lucene9"),
-                List.of(new RuntimeFolder("lucene9", List.of(8), RuntimeState.LOADED, "9.12.3", null))));
-        app.handleKey(key(KeyCode.ESCAPE));
+        assertThat(app.handleKey(key(KeyCode.ENTER))).hasValue(new Action.CloseSession(7));
 
         assertThat(TestScreens.render(app::render, 200, 30)).contains("Runtimes: Lucene 9.12.3 (8)");
     }

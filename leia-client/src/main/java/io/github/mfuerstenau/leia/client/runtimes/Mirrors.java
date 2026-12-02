@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.client.runtimes;
 
+import io.github.mfuerstenau.leia.protocol.app.runtimes.MirrorOrigin;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
@@ -103,6 +104,18 @@ public final class Mirrors {
     /** {@link #check(String, boolean)}, with {@code http} allowed by {@code -Dleia.download.insecure=true}. */
     public static Optional<String> check(String url) {
         return check(url, Boolean.getBoolean(INSECURE));
+    }
+
+    /** Where a mirror came from, as the window of {@code D} names it after its URL, such as {@code " (typed)"}. */
+    public static String origin(MirrorOrigin origin) {
+        return switch (origin) {
+            case PROPERTY -> " (-Dleia.download.url)";
+            case OPTION -> " (--download-url)";
+            case SAVED -> " (chosen last)";
+            case FILE -> " (mirrors file)";
+            case TYPED -> " (typed)";
+            case BUILT_IN -> "";
+        };
     }
 
     /** The mirrors of {@code lines}, each from {@code origin}. */

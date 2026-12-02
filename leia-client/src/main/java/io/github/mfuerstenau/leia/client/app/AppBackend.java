@@ -125,7 +125,7 @@ public final class AppBackend implements Backend, AutoCloseable {
         this.jobs = jobs;
         this.opened = opened;
         this.thread = thread;
-        this.sessions = new Sessions(server, thread, opened, services.home(), services.cwd());
+        this.sessions = new Sessions(server, thread, opened, services.home(), services.cwd(), services.runtimes());
         List<AppHandler<?, ?>> all = new ArrayList<>(handlers);
         all.addAll(new OverviewHandler(sessions, opened).handlers());
         all.addAll(new TermsHandler(sessions, opened).handlers());
@@ -135,6 +135,7 @@ public final class AppBackend implements Backend, AutoCloseable {
         all.addAll(new CommitsHandler(sessions).handlers());
         all.addAll(new CheckHandler(sessions).handlers());
         all.addAll(new ConvertHandler(sessions).handlers());
+        all.addAll(new RuntimesHandler(sessions).handlers());
         this.handlers = all.stream().collect(Collectors.toUnmodifiableMap(AppHandler::method, Function.identity()));
         List<String> taken = all.stream()
                 .map(AppHandler::method)
@@ -302,8 +303,9 @@ public final class AppBackend implements Backend, AutoCloseable {
     }
 
     /**
-     * Stops the client's jobs, the screen sessions and their jobs, and the client's thread; calls
-     * after this fail. The server's {@code Backend} stays open.
+     * Stops the client's jobs, the screen sessions and their jobs, and the client's thread, then waits
+     * for a runtimes window's install to end; calls after this fail. The server's {@code Backend}
+     * stays open.
      */
     @Override
     public void close() {
@@ -316,5 +318,7 @@ public final class AppBackend implements Backend, AutoCloseable {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
+        // A download that runs is cancelled, and leaves no unfinished file behind (ADR 0080, ADR 0148).
+        sessions.running().cancelAndAwait();
     }
 }

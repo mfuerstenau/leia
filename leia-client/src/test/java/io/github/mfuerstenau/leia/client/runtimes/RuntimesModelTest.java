@@ -22,8 +22,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 /**
  * The model of the window that downloads runtimes (ADR 0080, ADR 0081, ADR 0133, ADR 0136): the
- * rows, what is checked, what Enter starts, and what came of it. The drawing, the mirror picker and
- * the scroll are the frontend's.
+ * rows, what is checked, what Enter starts, and what came of it. The cursor, the drawing, the mirror
+ * picker and the scroll are the frontend's (ADR 0148).
  */
 @Timeout(60)
 class RuntimesModelTest {
@@ -105,34 +105,42 @@ class RuntimesModelTest {
     }
 
     @Test
-    void spaceAndAAndNCheckTheSectionOfTheCursor() throws Exception {
+    void aRowIsToggledAndASectionCheckedByItsPosition() throws Exception {
         RuntimesModel model = planned(List.of(unused("old.jar", "lucene9")));
 
-        model.toggle();
+        model.toggle(0);
         assertThat(model.checkedTotal().runtimes()).isEqualTo(1);
         assertThat(model.checkedTotal().files()).isPositive();
-        model.checkNone();
+        model.checkSection(0, false);
         assertThat(model.checkedTotal().runtimes()).isZero();
-        model.checkAll();
+        model.checkSection(0, true);
         assertThat(model.checkedTotal().runtimes()).isEqualTo(1);
 
-        model.cursorTo(3);
-        assertThat(model.inUnused()).isTrue();
+        assertThat(model.inUnused(3)).isTrue();
+        assertThat(model.inUnused(0)).isFalse();
         assertThat(model.removalTotal()).isEqualTo(new RuntimesModel.Total(0, 1, 5));
-        model.checkNone();
+        model.checkSection(3, false);
         assertThat(model.removable()).isEmpty();
         // The runtimes stay checked.
         assertThat(model.checkedTotal().runtimes()).isEqualTo(1);
+        model.toggle(3);
+        assertThat(model.removable()).hasSize(1);
+    }
+
+    @Test
+    void theRowsAreCounted() throws Exception {
+        assertThat(planned(List.of(unused("old.jar", "lucene9"))).rowCount()).isEqualTo(4);
+        assertThat(new RuntimesModel(List.of()).rowCount()).isZero();
     }
 
     @Test
     void aPresentRuntimeHasNothingToDownload() throws Exception {
         RuntimesModel model = planned(List.of());
-        model.cursorTo(1);
 
-        model.toggle();
+        model.toggle(1);
 
         assertThat(model.hint()).isEqualTo("lucene10 is loaded; there is nothing to download for it");
+        assertThat(model.checkedTotal().runtimes()).isZero();
         model.clearHint();
         assertThat(model.hint()).isNull();
     }
@@ -146,8 +154,7 @@ class RuntimesModelTest {
         assertThat(model.phase()).isEqualTo(Phase.CHOOSE);
 
         RuntimesModel withFiles = planned(List.of(unused("old.jar", "lucene9")));
-        withFiles.cursorTo(3);
-        withFiles.checkNone();
+        withFiles.checkSection(3, false);
         assertThat(withFiles.start()).isEmpty();
         assertThat(withFiles.hint()).isEqualTo(RuntimesModel.NOTHING_CHECKED_TO_REMOVE);
     }
@@ -155,7 +162,7 @@ class RuntimesModelTest {
     @Test
     void enterStartsTheInstallOfWhatIsChecked() throws Exception {
         RuntimesModel model = planned(List.of());
-        model.toggle();
+        model.toggle(0);
 
         InstallJob job = model.start().orElseThrow();
 
@@ -170,7 +177,7 @@ class RuntimesModelTest {
     @Test
     void saysWhatTheBackendMadeOfTheNewRuntimes() throws Exception {
         RuntimesModel model = planned(List.of());
-        model.toggle();
+        model.toggle(0);
         RuntimeInstall.Outcome outcome =
                 model.start().orElseThrow().start().done().get();
         model.finished(outcome);
@@ -189,6 +196,14 @@ class RuntimesModelTest {
                                 LoadLine.Kind.WARNING,
                                 "lucene7: restart leia to load it, since jars are loaded already"),
                         new LoadLine(LoadLine.Kind.PLAIN, "Open the index again (o) to read it with the new runtime."));
+    }
+
+    @Test
+    void aPollOutsideTheInstallAsksNothing() throws Exception {
+        RuntimesModel model = planned(List.of());
+
+        assertThat(model.polled()).isFalse();
+        assertThat(model.retry()).isNull();
     }
 
     @Test

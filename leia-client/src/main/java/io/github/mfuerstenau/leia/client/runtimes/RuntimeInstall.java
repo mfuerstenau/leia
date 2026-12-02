@@ -2,6 +2,7 @@ package io.github.mfuerstenau.leia.client.runtimes;
 
 import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
 import io.github.mfuerstenau.leia.client.values.Units;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.MirrorOrigin;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -532,14 +533,7 @@ public final class RuntimeInstall {
 
     /** Where a mirror comes from, if not from leia's own list, such as {@code " (--download-url)"}. */
     public static String origin(Mirror mirror) {
-        return switch (mirror.origin()) {
-            case PROPERTY -> " (-Dleia.download.url)";
-            case OPTION -> " (--download-url)";
-            case SAVED -> " (chosen last)";
-            case FILE -> " (mirrors file)";
-            case TYPED -> " (typed)";
-            case BUILT_IN -> "";
-        };
+        return Mirrors.origin(MirrorOrigin.valueOf(mirror.origin().name()));
     }
 
     /** Where the Lucene jars come from, as a sentence without its end. */

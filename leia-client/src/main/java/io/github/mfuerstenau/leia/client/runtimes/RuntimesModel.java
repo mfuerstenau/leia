@@ -21,10 +21,11 @@ import org.jspecify.annotations.Nullable;
  * 0136): the runtimes that need a download, none checked at first; those that are there already,
  * only shown; and the unused files of {@code runtimes/}, those a newer leia doesn't need checked. It
  * starts the install of what is checked as an {@link InstallJob}, answers the install's question
- * after a failed download (ADR 0124) and keeps what came of it. A frontend draws the state, polls the
- * job's snapshots and turns its input into the operations here.
+ * after a failed download (ADR 0124) and keeps what came of it. Its session, {@link RuntimesSession},
+ * polls the job's snapshots and hands out the state as a view (ADR 0148); the cursor is the
+ * frontend's, and the operations take a row.
  *
- * <p>Not thread-safe: a frontend keeps it on its UI thread; the job runs on a thread of its own.
+ * <p>Not thread-safe: the session keeps it on the client's thread; the job runs on a thread of its own.
  */
 public final class RuntimesModel {
 
@@ -90,7 +91,6 @@ public final class RuntimesModel {
     private final Set<Path> removing = new LinkedHashSet<>();
     private List<String> mirrorProblems = List.of();
     private @Nullable String planError;
-    private int cursor;
     private @Nullable String hint;
     private @Nullable InstallJob job;
     private RuntimeInstall.@Nullable Outcome outcome;
@@ -100,7 +100,18 @@ public final class RuntimesModel {
 
     /** A window that waits for its plan, with the runtimes' states as {@code getRuntimes} has them. */
     public RuntimesModel(List<RuntimeFolder> runtimes) {
+        states(runtimes);
+    }
+
+    /** The runtimes' states as {@code getRuntimes} has them now. */
+    public void states(List<RuntimeFolder> runtimes) {
+        states.clear();
         runtimes.forEach(runtime -> states.put(runtime.folder(), runtime));
+    }
+
+    /** The runtimes' states: as {@code getRuntimes} had them, then as the load left them. */
+    public List<RuntimeFolder> runtimes() {
+        return List.copyOf(states.values());
     }
 
     /** The runtimes to plan for the window: those to download, and those only to show. */
@@ -210,79 +221,62 @@ public final class RuntimesModel {
         return rows;
     }
 
-    private int rowCount() {
+    /** How many rows the list has. */
+    public int rowCount() {
         return offered.size() + present.size() + unused.size();
     }
 
-    public int cursor() {
-        return cursor;
-    }
-
-    /** The row of the cursor; null without rows. */
-    public @Nullable Row current() {
-        List<Row> rows = rows();
-        return rows.isEmpty() ? null : rows.get(Math.min(cursor, rows.size() - 1));
-    }
-
-    /** Puts the cursor on {@code row}, within the rows; returns whether it moved. */
-    public boolean cursorTo(int row) {
-        int to = Math.clamp(row, 0, Math.max(rowCount() - 1, 0));
-        boolean moved = to != cursor;
-        cursor = to;
-        return moved;
-    }
-
-    /** What Enter or Space said last, such as that nothing is checked; null after the next key. */
+    /** What an operation said last, such as that nothing is checked; null once the next one came. */
     public @Nullable String hint() {
         return hint;
     }
 
-    /** A key moved on: the hint is gone. */
+    /** An operation moved on: the hint is gone. */
     public void clearHint() {
         hint = null;
     }
 
-    /** Whether the cursor is in the section of the unused files. */
-    public boolean inUnused() {
-        return cursor >= offered.size() + present.size() && cursor < rowCount();
+    /** Whether {@code row} is in the section of the unused files. */
+    public boolean inUnused(int row) {
+        return row >= offered.size() + present.size() && row < rowCount();
     }
 
-    /** Checks or unchecks the row of the cursor; a present runtime has nothing to download. */
-    public void toggle() {
-        if (cursor >= rowCount()) {
+    /**
+     * Checks or unchecks {@code row}; a present runtime has nothing to download, which the {@link #hint}
+     * says. A row out of the list does nothing.
+     */
+    public void toggle(int row) {
+        if (row < 0 || row >= rowCount()) {
             return;
         }
-        if (cursor < offered.size()) {
-            RuntimeCatalog.Known known = offered.get(cursor).known();
+        if (row < offered.size()) {
+            RuntimeCatalog.Known known = offered.get(row).known();
             if (!checked.remove(known)) {
                 checked.add(known);
             }
             return;
         }
-        if (inUnused()) {
-            Path path = unused.get(cursor - offered.size() - present.size()).path();
+        if (inUnused(row)) {
+            Path path = unused.get(row - offered.size() - present.size()).path();
             if (!removing.remove(path)) {
                 removing.add(path);
             }
             return;
         }
-        String folder = present.get(cursor - offered.size()).known().folder();
+        String folder = present.get(row - offered.size()).known().folder();
         hint = folder + " is " + stateWord(folder) + "; there is nothing to download for it";
     }
 
-    /** Checks every row of the cursor's section: the unused files, or the runtimes to download. */
-    public void checkAll() {
-        if (inUnused()) {
-            unused.forEach(each -> removing.add(each.path()));
-        } else {
+    /** Checks, or unchecks, every row of the section of {@code row}: the unused files, or the runtimes to download. */
+    public void checkSection(int row, boolean check) {
+        if (inUnused(row)) {
+            if (check) {
+                unused.forEach(each -> removing.add(each.path()));
+            } else {
+                removing.clear();
+            }
+        } else if (check) {
             offered.forEach(runtime -> checked.add(runtime.known()));
-        }
-    }
-
-    /** Unchecks every row of the cursor's section. */
-    public void checkNone() {
-        if (inUnused()) {
-            removing.clear();
         } else {
             checked.clear();
         }
@@ -382,18 +376,22 @@ public final class RuntimesModel {
         return job;
     }
 
-    /** Esc while the install runs: it is cancelled, and ends by itself. */
+    /**
+     * Esc while the install runs: it is cancelled, and ends by itself. A question it waits for is
+     * answered with a stop.
+     */
     public void cancel() {
-        if (phase == Phase.INSTALLING && job != null) {
+        if (installing() && job != null) {
             job.cancel();
+            phase = Phase.INSTALLING;
         }
     }
 
     /**
-     * A tick: an install that waits for the mirror to retry from shows its question (ADR 0124).
+     * A poll of the install: one that waits for the mirror to retry from shows its question (ADR 0124).
      * Returns whether it asks now.
      */
-    public boolean tick() {
+    public boolean polled() {
         if (phase == Phase.INSTALLING && job != null) {
             InstallJob.Question question = job.snapshot().question();
             if (question != null) {
@@ -465,6 +463,7 @@ public final class RuntimesModel {
         if (phase != Phase.LOADING) {
             return;
         }
+        result.runtimes().forEach(runtime -> states.put(runtime.folder(), runtime));
         List<LoadLine> lines = new ArrayList<>();
         for (RuntimeFolder runtime : result.runtimes()) {
             boolean fresh = result.loaded().contains(runtime.folder());

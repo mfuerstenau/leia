@@ -5444,6 +5444,233 @@
       "x-leia-side": "client"
     },
     {
+      "name": "startRuntimesWindow",
+      "paramStructure": "by-name",
+      "params": [ ],
+      "result": {
+        "name": "RuntimesView",
+        "schema": {
+          "$ref": "#/components/schemas/RuntimesView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/StartRuntimesWindowParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "getRuntimesWindow",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "RuntimesView",
+        "schema": {
+          "$ref": "#/components/schemas/RuntimesView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "toggleRuntimesRow",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "row",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "RuntimesView",
+        "schema": {
+          "$ref": "#/components/schemas/RuntimesView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/RuntimesRowParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "checkRuntimesSection",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "row",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        {
+          "name": "checked",
+          "required": true,
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "RuntimesView",
+        "schema": {
+          "$ref": "#/components/schemas/RuntimesView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/RuntimesSectionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "useRuntimesMirror",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "uri",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "RuntimesView",
+        "schema": {
+          "$ref": "#/components/schemas/RuntimesView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/RuntimesMirrorParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "installRuntimes",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "RuntimesView",
+        "schema": {
+          "$ref": "#/components/schemas/RuntimesView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "answerRuntimesRetry",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "answer",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/InstallAnswer"
+          }
+        },
+        {
+          "name": "mirror",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "RuntimesView",
+        "schema": {
+          "$ref": "#/components/schemas/RuntimesView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/RuntimesRetryParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "cancelRuntimesInstall",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "RuntimesView",
+        "schema": {
+          "$ref": "#/components/schemas/RuntimesView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
       "name": "completePath",
       "paramStructure": "by-name",
       "params": [
@@ -12324,6 +12551,41 @@
         ],
         "additionalProperties": false
       },
+      "RuntimeJar": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "url": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "localFile": {
+            "type": "string"
+          },
+          "localCache": {
+            "type": "string"
+          },
+          "mismatched": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "size",
+          "url",
+          "sha256",
+          "mismatched"
+        ],
+        "additionalProperties": false
+      },
       "RuntimePlanInfo": {
         "type": "object",
         "properties": {
@@ -12382,6 +12644,421 @@
           "INCOMPLETE",
           "REFUSED",
           "RESTART"
+        ]
+      },
+      "RuntimesLine": {
+        "type": "object",
+        "properties": {
+          "tone": {
+            "$ref": "#/components/schemas/RuntimesLineTone"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tone",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "RuntimesLineTone": {
+        "type": "string",
+        "enum": [
+          "PLAIN",
+          "SUCCESS",
+          "WARNING",
+          "ERROR"
+        ]
+      },
+      "RuntimesMirrorParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session",
+          "uri"
+        ],
+        "additionalProperties": false
+      },
+      "RuntimesProgress": {
+        "type": "object",
+        "properties": {
+          "cancelled": {
+            "type": "boolean"
+          },
+          "jarCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "done": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "runtimes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstallRuntimeProgress"
+            }
+          }
+        },
+        "required": [
+          "cancelled",
+          "jarCount",
+          "total",
+          "done",
+          "runtimes"
+        ],
+        "additionalProperties": false
+      },
+      "RuntimesRetry": {
+        "type": "object",
+        "properties": {
+          "folder": {
+            "type": "string"
+          },
+          "jar": {
+            "type": "string"
+          },
+          "mirror": {
+            "$ref": "#/components/schemas/MirrorInfo"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "mirrors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuntimesRetryMirror"
+            }
+          },
+          "firstUntried": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "folder",
+          "jar",
+          "mirror",
+          "reason",
+          "mirrors",
+          "firstUntried"
+        ],
+        "additionalProperties": false
+      },
+      "RuntimesRetryMirror": {
+        "type": "object",
+        "properties": {
+          "mirror": {
+            "$ref": "#/components/schemas/MirrorInfo"
+          },
+          "failure": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "mirror"
+        ],
+        "additionalProperties": false
+      },
+      "RuntimesRetryParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "answer": {
+            "$ref": "#/components/schemas/InstallAnswer"
+          },
+          "mirror": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session",
+          "answer"
+        ],
+        "additionalProperties": false
+      },
+      "RuntimesRow": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/RuntimesRowKind"
+          },
+          "checked": {
+            "type": "boolean"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "indexMajors": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "state": {
+            "type": "string"
+          },
+          "jars": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "downloads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuntimeJar"
+            }
+          },
+          "kept": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "listed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuntimeJar"
+            }
+          },
+          "ownJars": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "runtime": {
+            "$ref": "#/components/schemas/RuntimeFolder"
+          },
+          "unused": {
+            "$ref": "#/components/schemas/UnusedFile"
+          }
+        },
+        "required": [
+          "kind",
+          "checked",
+          "folder",
+          "name",
+          "indexMajors",
+          "jars",
+          "size",
+          "downloads",
+          "kept",
+          "listed",
+          "ownJars"
+        ],
+        "additionalProperties": false
+      },
+      "RuntimesRowKind": {
+        "type": "string",
+        "enum": [
+          "OFFERED",
+          "PRESENT",
+          "UNUSED"
+        ]
+      },
+      "RuntimesRowParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "row": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "session",
+          "row"
+        ],
+        "additionalProperties": false
+      },
+      "RuntimesSectionParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "row": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "checked": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "session",
+          "row",
+          "checked"
+        ],
+        "additionalProperties": false
+      },
+      "RuntimesTotal": {
+        "type": "object",
+        "properties": {
+          "runtimes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "files": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "runtimes",
+          "files",
+          "bytes"
+        ],
+        "additionalProperties": false
+      },
+      "RuntimesView": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "state": {
+            "$ref": "#/components/schemas/RuntimesWindowState"
+          },
+          "planError": {
+            "type": "string"
+          },
+          "runtimesDir": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "mirrors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MirrorInfo"
+            }
+          },
+          "mirrorProblems": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "downloads": {
+            "type": "boolean"
+          },
+          "refreshed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuntimesRow"
+            }
+          },
+          "checked": {
+            "$ref": "#/components/schemas/RuntimesTotal"
+          },
+          "removal": {
+            "$ref": "#/components/schemas/RuntimesTotal"
+          },
+          "hint": {
+            "type": "string"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/RuntimesProgress"
+          },
+          "retry": {
+            "$ref": "#/components/schemas/RuntimesRetry"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/InstallOutcome"
+          },
+          "summary": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "loadLines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuntimesLine"
+            }
+          },
+          "runtimes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuntimeFolder"
+            }
+          }
+        },
+        "required": [
+          "session",
+          "version",
+          "state",
+          "runtimesDir",
+          "source",
+          "mirrors",
+          "mirrorProblems",
+          "downloads",
+          "refreshed",
+          "rows",
+          "checked",
+          "removal",
+          "summary",
+          "loadLines",
+          "runtimes"
+        ],
+        "additionalProperties": false
+      },
+      "RuntimesWindowState": {
+        "type": "string",
+        "enum": [
+          "PLANNING",
+          "PLAN_FAILED",
+          "CHOOSE",
+          "INSTALLING",
+          "RETRY",
+          "LOADING",
+          "DONE"
         ]
       },
       "ScoreSort": {
@@ -14310,6 +14987,11 @@
         "required": [
           "docId"
         ],
+        "additionalProperties": false
+      },
+      "StartRuntimesWindowParams": {
+        "type": "object",
+        "properties": { },
         "additionalProperties": false
       },
       "StartSearchParams": {

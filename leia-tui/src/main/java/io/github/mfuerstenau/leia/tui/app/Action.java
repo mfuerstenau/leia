@@ -1,9 +1,6 @@
 package io.github.mfuerstenau.leia.tui.app;
 
-import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
 import io.github.mfuerstenau.leia.client.export.DocumentExporter;
-import io.github.mfuerstenau.leia.client.runtimes.InstallJob;
-import io.github.mfuerstenau.leia.client.runtimes.Mirror;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsMatchQuery;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsSort;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewSort;
@@ -21,6 +18,7 @@ import io.github.mfuerstenau.leia.tui.analysis.Analysis;
 import io.github.mfuerstenau.leia.tui.check.Check;
 import io.github.mfuerstenau.leia.tui.commits.Commits;
 import io.github.mfuerstenau.leia.tui.convert.ConvertWindow;
+import io.github.mfuerstenau.leia.tui.runtimes.RuntimeWindow;
 import io.github.mfuerstenau.leia.tui.search.Search;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -327,27 +325,20 @@ public sealed interface Action {
     }
 
     /**
-     * Find out on a thread of its own what these runtimes need downloaded, and read the jars of the
-     * {@code present} ones, which are only shown and never installed, and report back with {@link
-     * App#runtimesPlanned} or {@link App#runtimesPlanFailed} (ADR 0080, ADR 0081).
+     * Start the runtimes window's session (ADR 0148), and report back with {@link App#runtimesStarted}
+     * or {@link App#runtimesFailed}.
      */
-    record PlanRuntimes(List<RuntimeCatalog.Known> runtimes, List<RuntimeCatalog.Known> present) implements Action {}
+    record StartRuntimesWindow() implements Action {}
 
     /**
-     * Start {@code job}, the install of the runtimes the window chose (ADR 0080, ADR 0126), and
-     * report back with {@link App#runtimesInstalled} once it has ended.
+     * Fetch the view of the runtimes window's session (ADR 0148), and report back with {@link
+     * App#runtimesFetched} or {@link App#runtimesFetchFailed}.
      */
-    record InstallRuntimes(InstallJob job) implements Action {}
+    record FetchRuntimes(long session) implements Action {}
 
     /**
-     * Download from {@code mirror} first, from now on and next time: save it as the mirror chosen
-     * last (ADR 0124).
+     * Ask the runtimes window's session for {@code op}, and report back with {@link
+     * App#runtimesAnswered} or {@link App#runtimesFailed}.
      */
-    record UseMirror(Mirror mirror) implements Action {}
-
-    /**
-     * Load the folders of {@code runtimes/} that aren't loaded yet, and report back with {@link
-     * App#runtimesReloaded} or {@link App#reloadRuntimesFailed} (ADR 0080).
-     */
-    record LoadRuntimes() implements Action {}
+    record RuntimesOp(long session, RuntimeWindow.Op op) implements Action {}
 }

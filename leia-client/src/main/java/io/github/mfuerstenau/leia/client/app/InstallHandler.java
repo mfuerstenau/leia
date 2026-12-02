@@ -3,10 +3,8 @@ package io.github.mfuerstenau.leia.client.app;
 import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
 import io.github.mfuerstenau.leia.client.errors.Errors;
 import io.github.mfuerstenau.leia.client.runtimes.InstallJob;
-import io.github.mfuerstenau.leia.client.runtimes.LocalCaches;
-import io.github.mfuerstenau.leia.client.runtimes.Mirror;
+import io.github.mfuerstenau.leia.client.runtimes.InstallRecords;
 import io.github.mfuerstenau.leia.client.runtimes.MirrorChooser;
-import io.github.mfuerstenau.leia.client.runtimes.Mirrors;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeInstall;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeService;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
@@ -14,31 +12,14 @@ import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.AnswerInstallParams;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.AnswerInstallResult;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.GetInstallResult;
-import io.github.mfuerstenau.leia.protocol.app.runtimes.InstallJarProgress;
-import io.github.mfuerstenau.leia.protocol.app.runtimes.InstallJarState;
-import io.github.mfuerstenau.leia.protocol.app.runtimes.InstallOutcome;
-import io.github.mfuerstenau.leia.protocol.app.runtimes.InstallQuestion;
-import io.github.mfuerstenau.leia.protocol.app.runtimes.InstallRemoved;
-import io.github.mfuerstenau.leia.protocol.app.runtimes.InstallResultKind;
-import io.github.mfuerstenau.leia.protocol.app.runtimes.InstallRuntimeProgress;
-import io.github.mfuerstenau.leia.protocol.app.runtimes.InstallRuntimeResult;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.InstallState;
-import io.github.mfuerstenau.leia.protocol.app.runtimes.MirrorInfo;
-import io.github.mfuerstenau.leia.protocol.app.runtimes.MirrorOrigin;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.PlanRuntimesParams;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.PlanRuntimesResult;
-import io.github.mfuerstenau.leia.protocol.app.runtimes.PlannedDownload;
-import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimePlanInfo;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.StartInstallParams;
-import io.github.mfuerstenau.leia.protocol.app.runtimes.UnusedFile;
-import io.github.mfuerstenau.leia.protocol.app.runtimes.UnusedKind;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.UseMirrorParams;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.UseMirrorResult;
 import io.github.mfuerstenau.leia.protocol.job.JobParams;
 import io.github.mfuerstenau.leia.protocol.job.JobStarted;
-import java.net.URI;
-import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -79,10 +60,10 @@ final class InstallHandler {
         RuntimeInstall install = runtimes.install();
         return new PlanRuntimesResult(
                 install.runtimesDir().toString(),
-                plans.plan().runtimes().stream().map(InstallHandler::plan).toList(),
-                plans.present().stream().map(InstallHandler::plan).toList(),
-                plans.unused().stream().map(InstallHandler::unused).toList(),
-                mirrors(install.mirrors()),
+                plans.plan().runtimes().stream().map(InstallRecords::plan).toList(),
+                plans.present().stream().map(InstallRecords::plan).toList(),
+                plans.unused().stream().map(InstallRecords::unused).toList(),
+                InstallRecords.mirrors(install.mirrors()),
                 runtimes.mirrorProblems());
     }
 
@@ -125,13 +106,13 @@ final class InstallHandler {
         InstallJob.Question question = now.question();
         return new GetInstallResult(
                 state,
-                now.runtimes().stream().map(InstallHandler::progress).toList(),
+                now.runtimes().stream().map(InstallRecords::progress).toList(),
                 now.jarCount(),
                 now.total(),
                 now.done(),
-                question != null ? Optional.of(question(question)) : Optional.empty(),
+                question != null ? Optional.of(InstallRecords.question(question)) : Optional.empty(),
                 state == InstallState.DONE && outcome != null
-                        ? Optional.of(outcome(outcome, now.removed()))
+                        ? Optional.of(InstallRecords.outcome(outcome, now.removed()))
                         : Optional.empty());
     }
 
@@ -151,7 +132,7 @@ final class InstallHandler {
             case RETRY -> {
                 String uri = params.mirror()
                         .orElseThrow(() -> new RpcException(ErrorCode.INVALID_PARAMS, "A retry needs a mirror"));
-                yield new MirrorChooser.Choice.Retry(mirror(uri, question.mirrors()));
+                yield new MirrorChooser.Choice.Retry(InstallRecords.mirror(uri, question.mirrors()));
             }
             case SKIP -> new MirrorChooser.Choice.Skip();
             case ABORT -> new MirrorChooser.Choice.Abort();
@@ -167,8 +148,9 @@ final class InstallHandler {
 
     UseMirrorResult useMirror(UseMirrorParams params) throws RpcException {
         RuntimeService runtimes = service();
-        runtimes.useMirror(mirror(params.uri(), runtimes.install().mirrors()));
-        return new UseMirrorResult(mirrors(runtimes.install().mirrors()));
+        runtimes.useMirror(
+                InstallRecords.mirror(params.uri(), runtimes.install().mirrors()));
+        return new UseMirrorResult(InstallRecords.mirrors(runtimes.install().mirrors()));
     }
 
     private RuntimeService service() throws RpcException {
@@ -213,136 +195,5 @@ final class InstallHandler {
                                             .toList())));
         }
         return List.copyOf(found);
-    }
-
-    /**
-     * The mirror of {@code uri}: one of {@code known}, or a new one that {@link Mirrors#check} allows.
-     */
-    private static Mirror mirror(String uri, List<Mirror> known) throws RpcException {
-        String normalized = uri.endsWith("/") ? uri : uri + "/";
-        Optional<Mirror> listed = known.stream()
-                .filter(mirror -> mirror.uri().toString().equals(normalized))
-                .findFirst();
-        if (listed.isPresent()) {
-            return listed.get();
-        }
-        Optional<String> problem = Mirrors.check(uri);
-        if (problem.isPresent()) {
-            throw new RpcException(ErrorCode.INVALID_PARAMS, problem.get());
-        }
-        return Mirror.of(URI.create(normalized), Mirror.Origin.TYPED);
-    }
-
-    private static RuntimePlanInfo plan(RuntimeInstall.RuntimePlan plan) {
-        RuntimeCatalog.Known known = plan.known();
-        return new RuntimePlanInfo(
-                known.folder(),
-                known.name(),
-                known.indexMajors(),
-                plan.ownJars(),
-                plan.downloads().stream().map(InstallHandler::download).toList(),
-                plan.kept().stream().map(RuntimeCatalog.ListedJar::name).toList(),
-                plan.downloadSize());
-    }
-
-    private static PlannedDownload download(RuntimeInstall.Download download) {
-        LocalCaches.Local local = download.local();
-        return new PlannedDownload(
-                download.jar().name(),
-                download.jar().size(),
-                download.jar().sha256(),
-                download.uri().toString(),
-                local != null ? Optional.of(local.file().toString()) : Optional.empty());
-    }
-
-    private static UnusedFile unused(RuntimeInstall.Unused unused) {
-        return new UnusedFile(
-                unused.path().toString(),
-                unused.folder(),
-                switch (unused.kind()) {
-                    case JAR -> UnusedKind.JAR;
-                    case PART -> UnusedKind.PART;
-                    case FOLDER -> UnusedKind.FOLDER;
-                },
-                unused.size(),
-                unused.files(),
-                unused.names(),
-                unused.reason(),
-                unused.proposed(),
-                unused.label());
-    }
-
-    private static List<MirrorInfo> mirrors(List<Mirror> mirrors) {
-        return mirrors.stream().map(InstallHandler::mirror).toList();
-    }
-
-    private static MirrorInfo mirror(Mirror mirror) {
-        return new MirrorInfo(
-                mirror.uri().toString(),
-                mirror.name(),
-                MirrorOrigin.valueOf(mirror.origin().name()));
-    }
-
-    private static InstallRuntimeProgress progress(InstallJob.RuntimeProgress runtime) {
-        return new InstallRuntimeProgress(
-                runtime.known().folder(),
-                Optional.ofNullable(runtime.failure()),
-                runtime.jars().stream()
-                        .map(jar -> new InstallJarProgress(
-                                jar.folder(),
-                                jar.name(),
-                                jar.size(),
-                                jar.bytes(),
-                                InstallJarState.valueOf(jar.state().name()),
-                                Optional.ofNullable(jar.source()),
-                                jar.failures()))
-                        .toList());
-    }
-
-    private static InstallQuestion question(InstallJob.Question question) {
-        MirrorChooser.Failure failure = question.failure();
-        // The mirrors tried, in the install's order, then any other.
-        Set<String> tried = new LinkedHashSet<>();
-        Set<URI> left = new HashSet<>(question.tried());
-        for (Mirror mirror : question.mirrors()) {
-            if (left.remove(mirror.uri())) {
-                tried.add(mirror.uri().toString());
-            }
-        }
-        left.stream().map(URI::toString).sorted().forEach(tried::add);
-        return new InstallQuestion(
-                failure.folder(),
-                failure.jar(),
-                mirror(failure.mirror()),
-                failure.reason(),
-                failure.message(),
-                mirrors(question.mirrors()),
-                List.copyOf(tried));
-    }
-
-    private static InstallOutcome outcome(RuntimeInstall.Outcome outcome, RuntimeInstall.@Nullable Removed removed) {
-        List<InstallRuntimeResult> runtimes = new ArrayList<>();
-        outcome.results()
-                .forEach((known, result) -> runtimes.add(
-                        switch (result) {
-                            case RuntimeInstall.Result.Installed _ ->
-                                new InstallRuntimeResult(known.folder(), InstallResultKind.INSTALLED, Optional.empty());
-                            case RuntimeInstall.Result.Failed failed ->
-                                new InstallRuntimeResult(
-                                        known.folder(), InstallResultKind.FAILED, Optional.of(failed.message()));
-                            case RuntimeInstall.Result.Cancelled _ ->
-                                new InstallRuntimeResult(known.folder(), InstallResultKind.CANCELLED, Optional.empty());
-                        }));
-        return new InstallOutcome(
-                runtimes,
-                removed != null
-                        ? Optional.of(new InstallRemoved(
-                                removed.removed().stream()
-                                        .map(unused -> unused.path().toString())
-                                        .toList(),
-                                removed.fileCount(),
-                                removed.bytes(),
-                                removed.failures()))
-                        : Optional.empty());
     }
 }
