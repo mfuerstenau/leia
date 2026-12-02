@@ -49,6 +49,11 @@ import io.github.mfuerstenau.leia.protocol.app.export.StartExportWindowParams;
 import io.github.mfuerstenau.leia.protocol.app.history.AddHistoryParams;
 import io.github.mfuerstenau.leia.protocol.app.history.GetHistoryParams;
 import io.github.mfuerstenau.leia.protocol.app.history.GetHistoryResult;
+import io.github.mfuerstenau.leia.protocol.app.open.OpenBrowseParams;
+import io.github.mfuerstenau.leia.protocol.app.open.OpenOptionsParams;
+import io.github.mfuerstenau.leia.protocol.app.open.OpenPathParams;
+import io.github.mfuerstenau.leia.protocol.app.open.OpenView;
+import io.github.mfuerstenau.leia.protocol.app.open.StartOpenWindowParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewRowParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewScanParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewSortParams;
@@ -978,6 +983,42 @@ public final class AppMethods {
             new RpcMethod<>("copyExport", SessionParams.class, ExportView.class);
 
     /**
+     * Starts the open window (ADR 0020, ADR 0021, ADR 0140, ADR 0150), and answers its first view,
+     * with the recent paths and the {@code Directory} chosen last. Needs no index, and outlives each,
+     * its own open included, until the frontend closes it.
+     */
+    public static final RpcMethod<StartOpenWindowParams, OpenView> START_OPEN_WINDOW =
+            new RpcMethod<>("startOpenWindow", StartOpenWindowParams.class, OpenView.class);
+
+    /**
+     * The open window's view now.
+     */
+    public static final RpcMethod<SessionParams, OpenView> GET_OPEN_WINDOW =
+            new RpcMethod<>("getOpenWindow", SessionParams.class, OpenView.class);
+
+    /**
+     * Steps to an older or newer recent path, like a shell's history; only in the form.
+     */
+    public static final RpcMethod<OpenBrowseParams, OpenView> BROWSE_OPEN_HISTORY =
+            new RpcMethod<>("browseOpenHistory", OpenBrowseParams.class, OpenView.class);
+
+    /**
+     * Sets the {@code Directory} and whether a reader is opened, each absolute; only in the form.
+     */
+    public static final RpcMethod<OpenOptionsParams, OpenView> SET_OPEN_OPTIONS =
+            new RpcMethod<>("setOpenOptions", OpenOptionsParams.class, OpenView.class);
+
+    /**
+     * Opens the path, which replaces the open index, and answers the view while it opens; only in
+     * the form. With a reader, the session reads the statistics too, and closes the index again if
+     * they can't be read. Once opened, the path goes into the recent paths and the view has what
+     * was opened; a failure is the view's {@code error}. The session notifies either. Fails with
+     * {@code INVALID_PARAMS} for a blank path.
+     */
+    public static final RpcMethod<OpenPathParams, OpenView> OPEN_INDEX_PATH =
+            new RpcMethod<>("openIndexPath", OpenPathParams.class, OpenView.class);
+
+    /**
      * Starts the runtimes window (ADR 0080, ADR 0133, ADR 0148), and answers its first view; it reads
      * the runtimes' states from the server, then plans them on a thread of its own, since the plan
      * hashes the jars that are there. Needs no index, and outlives each. Fails with {@code
@@ -1177,6 +1218,11 @@ public final class AppMethods {
             SET_EXPORT_OPTIONS,
             WRITE_EXPORT,
             COPY_EXPORT,
+            START_OPEN_WINDOW,
+            GET_OPEN_WINDOW,
+            BROWSE_OPEN_HISTORY,
+            SET_OPEN_OPTIONS,
+            OPEN_INDEX_PATH,
             START_RUNTIMES_WINDOW,
             GET_RUNTIMES_WINDOW,
             TOGGLE_RUNTIMES_ROW,

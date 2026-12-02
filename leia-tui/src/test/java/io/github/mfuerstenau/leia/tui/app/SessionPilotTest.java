@@ -20,7 +20,6 @@ import io.github.mfuerstenau.leia.client.history.History;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.document.StoredValue;
 import io.github.mfuerstenau.leia.protocol.document.TermVectorTerm;
-import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
 import io.github.mfuerstenau.leia.protocol.version.VersionParams;
 import io.github.mfuerstenau.leia.protocol.version.VersionResult;
@@ -86,9 +85,9 @@ class SessionPilotTest {
         VersionResult version =
                 backend.call(Methods.VERSION, new VersionParams()).get();
         historyFile = tmp.resolve("state").resolve("history");
-        app = new App(version, null, History.load(historyFile), DirectoryImpl.FS);
+        app = new App(version, null);
         // Relative export paths below tmp, as the client's working directory.
-        client = AppBackend.start(backend, new AppBackend.Services(History.inMemory(), null, null, tmp));
+        client = AppBackend.start(backend, new AppBackend.Services(History.load(historyFile), null, null, tmp));
         Session session = new Session(app, client);
         test = TuiTestRunner.runTest(
                 (event, runner) -> handle(session, event, runner),
@@ -161,10 +160,7 @@ class SessionPilotTest {
 
     /** Opens {@code path} as the command line does. */
     private void openAtStart(Path path, OpenMode mode) throws InterruptedException {
-        test.runner().dispatch(new Session.Reply(app -> {
-            app.opening(path.toString(), mode);
-            return Optional.of(new Action.Open(path.toString(), app.directory(), mode));
-        }));
+        test.runner().dispatch(new Session.Reply(app -> Optional.of(app.openPath(path.toString(), mode))));
         settle();
     }
 
@@ -890,7 +886,7 @@ class SessionPilotTest {
         assertThat(index).as("the custom-codec index, from jarsTest").isNotNull();
 
         openAtStart(Path.of(index), OpenMode.READER);
-        assertThat(screen()).contains("MISSING_CODEC", "add a jar that has it", "with X, or start leia with --jar");
+        assertThat(screen()).contains("MISSING_CODEC", "Add a jar that has it", "with X, or start leia with --jar");
         pilot.press(KeyCode.ESCAPE);
         pilot.press('X');
         settle();

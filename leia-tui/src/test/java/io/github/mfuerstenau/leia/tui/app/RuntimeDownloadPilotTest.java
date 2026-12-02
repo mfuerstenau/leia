@@ -21,7 +21,6 @@ import io.github.mfuerstenau.leia.client.runtimes.RuntimeInstall;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeService;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.RpcMethod;
-import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
 import io.github.mfuerstenau.leia.protocol.jars.GetRuntimesParams;
 import io.github.mfuerstenau.leia.protocol.jars.GetRuntimesResult;
 import io.github.mfuerstenau.leia.protocol.jars.RuntimeFolder;
@@ -79,8 +78,7 @@ class RuntimeDownloadPilotTest {
         backend = LeiaBackend.start(runtimes, List.of());
         VersionResult version =
                 backend.call(Methods.VERSION, new VersionParams()).get();
-        app = new App(version, null, History.inMemory(), DirectoryImpl.FS)
-                .withRuntimeFolders(RuntimesDirs.of(runtimes));
+        app = new App(version, null).withRuntimeFolders(RuntimesDirs.of(runtimes));
         RuntimeInstall install =
                 new RuntimeInstall(runtimes, repository.base(), RuntimeDownloadPilotTest.class.getClassLoader());
         run(new RuntimeService(install, MirrorSettings.none()));

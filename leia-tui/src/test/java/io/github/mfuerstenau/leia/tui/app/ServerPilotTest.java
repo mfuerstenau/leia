@@ -13,7 +13,6 @@ import dev.tamboui.tui.pilot.TuiTestRunner;
 import io.github.mfuerstenau.leia.client.app.AppBackend;
 import io.github.mfuerstenau.leia.client.history.History;
 import io.github.mfuerstenau.leia.protocol.Methods;
-import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
 import io.github.mfuerstenau.leia.protocol.jars.GetRuntimesParams;
 import io.github.mfuerstenau.leia.protocol.version.VersionParams;
@@ -52,11 +51,7 @@ class ServerPilotTest {
         Path server = testFile("leia.test.server9");
         Path index = testFile("leia.test.server9.index");
         try (LeiaBackend backend = LeiaBackend.start(testFile("leia.test.runtimes"), List.of(), List.of(server))) {
-            App app = new App(
-                    backend.call(Methods.VERSION, new VersionParams()).get(),
-                    null,
-                    History.inMemory(),
-                    DirectoryImpl.FS);
+            App app = new App(backend.call(Methods.VERSION, new VersionParams()).get(), null);
             app.runtimesLoaded(
                     backend.call(Methods.GET_RUNTIMES, new GetRuntimesParams()).get());
             AppBackend client = AppBackend.start(backend, new AppBackend.Services(History.inMemory(), null, null, tmp));
@@ -75,10 +70,9 @@ class ServerPilotTest {
                 assertThat(screen(app))
                         .contains("Server: OpenSearch 0.0.0-leiatest, Lucene 9.10.0 (8–9), in " + server);
 
-                test.runner().dispatch(new Session.Reply(opening -> {
-                    opening.opening(index.toString(), OpenMode.READER);
-                    return Optional.of(new Action.Open(index.toString(), opening.directory(), OpenMode.READER));
-                }));
+                test.runner()
+                        .dispatch(new Session.Reply(
+                                opening -> Optional.of(opening.openPath(index.toString(), OpenMode.READER))));
                 settle(test, app);
                 assertThat(app.hasIndex()).isTrue();
                 assertThat(screen(app))

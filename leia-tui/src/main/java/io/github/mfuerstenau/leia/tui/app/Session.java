@@ -57,6 +57,11 @@ import io.github.mfuerstenau.leia.protocol.app.documents.StartDocumentsParams;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportOptionsParams;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportView;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportWriteParams;
+import io.github.mfuerstenau.leia.protocol.app.open.OpenBrowseParams;
+import io.github.mfuerstenau.leia.protocol.app.open.OpenOptionsParams;
+import io.github.mfuerstenau.leia.protocol.app.open.OpenPathParams;
+import io.github.mfuerstenau.leia.protocol.app.open.OpenView;
+import io.github.mfuerstenau.leia.protocol.app.open.StartOpenWindowParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewRowParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewScanParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewSortParams;
@@ -102,7 +107,6 @@ import io.github.mfuerstenau.leia.protocol.app.terms.TermsStepParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsView;
 import io.github.mfuerstenau.leia.protocol.document.GetStoredValueParams;
 import io.github.mfuerstenau.leia.protocol.index.CloseIndexParams;
-import io.github.mfuerstenau.leia.protocol.index.OpenIndexParams;
 import io.github.mfuerstenau.leia.protocol.index.OpenIndexResult;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
 import io.github.mfuerstenau.leia.protocol.index.ReopenIndexParams;
@@ -117,7 +121,9 @@ import io.github.mfuerstenau.leia.tui.analysis.Analysis;
 import io.github.mfuerstenau.leia.tui.check.Check;
 import io.github.mfuerstenau.leia.tui.commits.Commits;
 import io.github.mfuerstenau.leia.tui.convert.ConvertWindow;
+import io.github.mfuerstenau.leia.tui.prompt.ErrorHints;
 import io.github.mfuerstenau.leia.tui.prompt.ExportPrompt;
+import io.github.mfuerstenau.leia.tui.prompt.PathPrompt;
 import io.github.mfuerstenau.leia.tui.runtimes.RuntimeWindow;
 import io.github.mfuerstenau.leia.tui.search.Search;
 import io.github.mfuerstenau.leia.tui.terms.Terms;
@@ -227,7 +233,23 @@ public final class Session {
     private void perform(Action action, TuiRunner runner) {
         switch (action) {
             case Action.Quit _ -> runner.quit();
-            case Action.Open open -> open(open, runner);
+            case Action.StartOpenWindow start ->
+                openCall(
+                        backend.call(
+                                AppMethods.START_OPEN_WINDOW, StartOpenWindowParams.of(start.path(), start.mode())),
+                        runner,
+                        App::openStarted);
+            case Action.FetchOpen fetch ->
+                backend.call(AppMethods.GET_OPEN_WINDOW, new SessionParams(fetch.session()))
+                        .whenComplete((view, error) -> {
+                            if (error == null) {
+                                reply(runner, app -> app.openFetched(view));
+                            } else if (rpcException(error, runner) != null) {
+                                reply(runner, changing(App::openFetchFailed));
+                            }
+                        });
+            case Action.OpenOp op -> openCall(openOp(op.session(), op.op()), runner, App::openAnswered);
+            case Action.StartScreens screens -> startScreens(screens, runner);
             case Action.Close _ ->
                 backend.call(Methods.CLOSE_INDEX, new CloseIndexParams()).whenComplete((closed, error) -> {
                     if (error != null) {
@@ -1081,63 +1103,81 @@ public final class Session {
     }
 
     /**
-     * Opens the index and, with a reader, starts the screen session of its overview (ADR 0140),
-     * which takes its statistics. An index that opens but whose statistics can't be read is closed
-     * rather than kept open unseen.
+     * The answer of the start or an operation of the open window's session (ADR 0150): its view,
+     * which {@code answered} shows, or why it failed; nothing to say for a session that ended
+     * meanwhile.
      */
-    private void open(Action.Open open, TuiRunner runner) {
+    private void openCall(
+            CompletionStage<OpenView> call, TuiRunner runner, BiFunction<App, OpenView, Optional<Action>> answered) {
+        call.whenComplete((view, error) -> {
+            if (error == null) {
+                reply(runner, app -> answered.apply(app, view));
+                return;
+            }
+            RpcException rpc = rpcException(error, runner);
+            if (rpc != null) {
+                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : Errors.describe(rpc);
+                reply(runner, app -> app.openCallFailed(message));
+            }
+        });
+    }
+
+    /** The call of {@code op} on the open window's session {@code session} (ADR 0150). */
+    private CompletionStage<OpenView> openOp(long session, PathPrompt.Op op) {
+        return switch (op) {
+            case PathPrompt.Op.Browse browse ->
+                backend.call(
+                        AppMethods.BROWSE_OPEN_HISTORY, new OpenBrowseParams(session, browse.older(), browse.typed()));
+            case PathPrompt.Op.Options options ->
+                backend.call(
+                        AppMethods.SET_OPEN_OPTIONS,
+                        new OpenOptionsParams(
+                                session,
+                                Optional.ofNullable(options.directory()),
+                                Optional.ofNullable(options.mode())));
+            case PathPrompt.Op.Open open ->
+                backend.call(AppMethods.OPEN_INDEX_PATH, new OpenPathParams(session, open.path()));
+        };
+    }
+
+    /**
+     * The open window's session opened the index (ADR 0150): closes the session, and starts the
+     * screen sessions that show the index, with a reader the overview's first (ADR 0140), which takes
+     * its statistics. Statistics that can't be read after all close the index rather than keep it
+     * open unseen.
+     */
+    private void startScreens(Action.StartScreens screens, TuiRunner runner) {
         // On the UI thread, before the calls.
         int topN = ui.overviewTopN();
-        OpenIndexParams params =
-                new OpenIndexParams(open.path(), Optional.of(open.directory()), Optional.of(open.mode()));
-        backend.call(Methods.OPEN_INDEX, params).whenComplete((result, error) -> {
-            if (error != null) {
-                RpcException rpc = rpcException(error, runner);
-                if (rpc != null) {
-                    // A reader can't open a corrupt index, but its commits may still be readable; and Lucene 10
-                    // checks a Lucene 8 index without its runtime (ADR 0044).
-                    boolean noReaderHelps = rpc.code() == ErrorCode.CORRUPT_INDEX
-                            || rpc.code() == ErrorCode.MISSING_CODEC
-                            || rpc.code() == ErrorCode.MISSING_RUNTIME;
-                    String message = Errors.describe(withJarHint(rpc));
-                    reply(runner, app -> {
-                        app.openFailed(message, noReaderHelps);
-                        return Optional.empty();
-                    });
-                }
-                return;
-            }
-            if (result.mode() == OpenMode.DIRECTORY_ONLY) {
-                // The commits screen's session needs no reader (ADR 0145); without one, its screen stays empty.
-                backend.call(AppMethods.START_COMMITS_SCREEN, new StartCommitsParams())
-                        .whenComplete((commits, commitsError) -> {
-                            if (commitsError != null && rpcException(commitsError, runner) == null) {
-                                return;
-                            }
-                            reply(runner, app -> {
-                                Optional<Action> next = app.openedWithoutReader(result);
-                                return commits != null
-                                        ? app.commitsStarted(commits).or(() -> next)
-                                        : next;
-                            });
-                        });
-                return;
-            }
-            backend.call(AppMethods.START_OVERVIEW, new StartOverviewParams(topN))
-                    .whenComplete((view, statsError) -> {
-                        if (statsError != null) {
-                            closeUnseen(statsError, runner);
+        OpenIndexResult result = screens.result();
+        perform(new Action.CloseSession(screens.session()), runner);
+        if (result.mode() == OpenMode.DIRECTORY_ONLY) {
+            // The commits screen's session needs no reader (ADR 0145); without one, its screen stays empty.
+            backend.call(AppMethods.START_COMMITS_SCREEN, new StartCommitsParams())
+                    .whenComplete((commits, commitsError) -> {
+                        if (commitsError != null && rpcException(commitsError, runner) == null) {
                             return;
                         }
-                        // The terms and documents screens' sessions start with the overview's; without one, its
-                        // screen stays empty.
-                        backend.call(AppMethods.START_TERMS_SCREEN, new StartTermsParams(Terms.WINDOW, null))
-                                .whenComplete((terms, termsError) -> {
-                                    if (termsError != null && rpcException(termsError, runner) == null) {
-                                        return;
-                                    }
-                                    startDocuments(view, result, terms, runner);
-                                });
+                        reply(runner, app -> {
+                            Optional<Action> next = app.openedWithoutReader(result);
+                            return commits != null ? app.commitsStarted(commits).or(() -> next) : next;
+                        });
+                    });
+            return;
+        }
+        backend.call(AppMethods.START_OVERVIEW, new StartOverviewParams(topN)).whenComplete((view, statsError) -> {
+            if (statsError != null) {
+                closeUnseen(statsError, runner);
+                return;
+            }
+            // The terms and documents screens' sessions start with the overview's; without one, its
+            // screen stays empty.
+            backend.call(AppMethods.START_TERMS_SCREEN, new StartTermsParams(Terms.WINDOW, null))
+                    .whenComplete((terms, termsError) -> {
+                        if (termsError != null && rpcException(termsError, runner) == null) {
+                            return;
+                        }
+                        startDocuments(view, result, terms, runner);
                     });
         });
     }
@@ -1247,8 +1287,7 @@ public final class Session {
                 fail(error, runner);
             } else {
                 reply(runner, app -> {
-                    app.closed();
-                    app.openFailed(message, false);
+                    app.statsFailed(message);
                     return Optional.empty();
                 });
             }
@@ -1281,20 +1320,9 @@ public final class Session {
         runner.dispatch(new Reply(apply));
     }
 
-    /**
-     * A codec or format that isn't loaded can come from a jar that X adds or leia is started with
-     * (ADR 0018, ADR 0024), or from the Elasticsearch or OpenSearch installation of {@code --server}
-     * (ADR 0090). A runtime, which the message names, comes from its folder in {@code
-     * runtimes/}, which {@code leia --download-runtimes} installs (ADR 0073).
-     */
+    /** {@code error} with what the user can do about it, as {@link ErrorHints} words it. */
     static RpcException withJarHint(RpcException error) {
-        String hint = switch (error.code()) {
-            case MISSING_CODEC ->
-                "; add a jar that has it with X, or start leia with --jar; for an Elasticsearch or OpenSearch"
-                        + " index, start leia with --server and its installation";
-            case MISSING_RUNTIME -> "; close the index (c) and press D on the start screen to download it";
-            default -> null;
-        };
-        return Errors.withHint(error, hint);
+        String hint = ErrorHints.of(error.code());
+        return Errors.withHint(error, hint == null ? null : "; " + hint);
     }
 }

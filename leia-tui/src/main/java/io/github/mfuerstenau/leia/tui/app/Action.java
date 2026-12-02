@@ -9,7 +9,7 @@ import io.github.mfuerstenau.leia.protocol.app.terms.TermsHit;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowKind;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.filter.StartFilterParams;
-import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
+import io.github.mfuerstenau.leia.protocol.index.OpenIndexResult;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
 import io.github.mfuerstenau.leia.protocol.search.DocValuesNumber;
 import io.github.mfuerstenau.leia.protocol.search.MatchSpan;
@@ -18,6 +18,7 @@ import io.github.mfuerstenau.leia.tui.check.Check;
 import io.github.mfuerstenau.leia.tui.commits.Commits;
 import io.github.mfuerstenau.leia.tui.convert.ConvertWindow;
 import io.github.mfuerstenau.leia.tui.prompt.ExportPrompt;
+import io.github.mfuerstenau.leia.tui.prompt.PathPrompt;
 import io.github.mfuerstenau.leia.tui.runtimes.RuntimeWindow;
 import io.github.mfuerstenau.leia.tui.search.Search;
 import java.util.List;
@@ -33,11 +34,30 @@ public sealed interface Action {
     record Quit() implements Action {}
 
     /**
-     * Open this index through this {@code Directory}, with or without a reader, and fetch its
-     * statistics if it has a reader. The prompt shows "Opening…" until {@link App#opened}, {@link
-     * App#openedWithoutReader} or {@link App#openFailed} reports the outcome.
+     * Start the session of an open window (ADR 0150), from {@code path} with {@code mode} if given,
+     * and report back with {@link App#openStarted} or {@link App#openCallFailed}.
      */
-    record Open(String path, DirectoryImpl directory, OpenMode mode) implements Action {}
+    record StartOpenWindow(@Nullable String path, @Nullable OpenMode mode) implements Action {}
+
+    /**
+     * Fetch the view of the open window's session (ADR 0150), and report back with {@link
+     * App#openFetched} or {@link App#openFetchFailed}.
+     */
+    record FetchOpen(long session) implements Action {}
+
+    /**
+     * Ask the open window's session for {@code op}, and report back with {@link App#openAnswered} or
+     * {@link App#openCallFailed}.
+     */
+    record OpenOp(long session, PathPrompt.Op op) implements Action {}
+
+    /**
+     * The open window's session opened {@code result}: close the session, start the sessions of the
+     * screens that show it, and report back with {@link App#opened} or {@link
+     * App#openedWithoutReader}, or with {@link App#statsFailed} if its statistics can't be read after
+     * all, which closes it again.
+     */
+    record StartScreens(long session, OpenIndexResult result) implements Action {}
 
     /** Close the open index, and report back with {@link App#closed}. */
     record Close() implements Action {}

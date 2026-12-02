@@ -1,20 +1,28 @@
 package io.github.mfuerstenau.leia.client.open;
 
+import io.github.mfuerstenau.leia.protocol.ErrorCode;
+import io.github.mfuerstenau.leia.protocol.app.open.OpenWindowState;
 import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
+import io.github.mfuerstenau.leia.protocol.index.OpenIndexResult;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The model of the open prompt (ADR 0020, ADR 0021, ADR 0136): the path to open, the recently
- * opened paths, which {@link #browse} steps through like a shell's history, the {@code Directory} to
- * open with, whether a reader is opened, and why the last open failed. A frontend edits the path,
- * completes it and draws the prompt.
+ * The model of the open window (ADR 0020, ADR 0021, ADR 0136, ADR 0150): the path to open, the
+ * recently opened paths, which {@link #browse} steps through like a shell's history, the {@code
+ * Directory} to open with, whether a reader is opened, where the open is, and why the last one
+ * failed. A frontend edits the path, completes it and draws the window.
  *
- * <p>Not thread-safe: a frontend keeps it on its UI thread.
+ * <p>Not thread-safe: its session keeps it on the client's thread.
  */
 public final class OpenModel {
+
+    /** The failures of an open with a reader after which one without may still show the commits (ADR 0021, ADR 0044). */
+    private static final Set<ErrorCode> NO_READER_HELPS =
+            Set.of(ErrorCode.CORRUPT_INDEX, ErrorCode.MISSING_CODEC, ErrorCode.MISSING_RUNTIME);
 
     /**
      * While {@link #browse} steps through the recent paths: the path before the first step, and the
@@ -27,8 +35,12 @@ public final class OpenModel {
     private @Nullable Browsing browsing;
     private DirectoryImpl directory = DirectoryImpl.FS;
     private OpenMode mode = OpenMode.READER;
+    private OpenWindowState state = OpenWindowState.FORM;
     private @Nullable String error;
-    private boolean busy;
+    private @Nullable ErrorCode errorCode;
+    private boolean offerNoReader;
+    private boolean indexClosed;
+    private @Nullable OpenIndexResult opened;
 
     public OpenModel(String path) {
         this.path = path;
@@ -54,22 +66,8 @@ public final class OpenModel {
         return path;
     }
 
-    /** The path as edited: another than before clears the error, and the history starts anew. */
-    public void setPath(String path) {
-        if (!path.equals(this.path)) {
-            error = null;
-            browsing = null;
-        }
-        this.path = path;
-    }
-
-    /** The path as completed: the history starts anew, and the error goes if it changed. */
-    public void completed(String path) {
-        browsing = null;
-        if (!path.equals(this.path)) {
-            error = null;
-        }
-        this.path = path;
+    public List<String> recent() {
+        return recent;
     }
 
     public DirectoryImpl directory() {
@@ -80,75 +78,120 @@ public final class OpenModel {
         return mode;
     }
 
+    public OpenWindowState state() {
+        return state;
+    }
+
+    /** Why the last open of {@link #path} failed; null if it didn't, or the path changed since. */
     public @Nullable String error() {
         return error;
     }
 
-    public boolean busy() {
-        return busy;
+    public @Nullable ErrorCode errorCode() {
+        return errorCode;
     }
 
-    /** The path is being opened. */
-    public void setBusy() {
-        busy = true;
+    /** Whether opening {@link #path} without a reader may still show its commits (ADR 0021). */
+    public boolean offerNoReader() {
+        return offerNoReader;
+    }
+
+    /** Whether the last open closed the index again, whose statistics couldn't be read: none is open. */
+    public boolean indexClosed() {
+        return indexClosed;
+    }
+
+    /** What was opened; null before. */
+    public @Nullable OpenIndexResult opened() {
+        return opened;
+    }
+
+    /** The path as the frontend has it: another than before clears the error, and the history starts anew. */
+    private void setPath(String path) {
+        if (!path.equals(this.path)) {
+            clearError();
+            browsing = null;
+        }
+        this.path = path;
+    }
+
+    private void clearError() {
         error = null;
+        errorCode = null;
+        offerNoReader = false;
     }
 
-    /** Why the open failed; the path can be edited again. */
-    public void setError(String error) {
-        busy = false;
+    /** The {@code Directory} and whether a reader is opened, each absolute, null unchanged; only in the form. */
+    public void setOptions(@Nullable DirectoryImpl directory, @Nullable OpenMode mode) {
+        if (state != OpenWindowState.FORM) {
+            return;
+        }
+        if (directory != null) {
+            this.directory = directory;
+        }
+        if (mode != null) {
+            this.mode = mode;
+        }
+    }
+
+    /**
+     * Opens {@code path}, exactly as typed; only in the form, and not for a blank path. Returns the
+     * path to open, or empty if nothing opens.
+     */
+    public Optional<String> open(String path) {
+        if (state != OpenWindowState.FORM || path.isBlank()) {
+            return Optional.empty();
+        }
+        setPath(path);
+        clearError();
+        indexClosed = false;
+        state = OpenWindowState.OPENING;
+        return Optional.of(path);
+    }
+
+    /**
+     * The open failed as {@code error}, with {@code code}; back to the form, where the path can be
+     * edited again. If {@code indexClosed}, it opened, but its statistics couldn't be read, so that it
+     * was closed again: then a reader wasn't the problem.
+     */
+    public void failed(String error, ErrorCode code, boolean indexClosed) {
+        state = OpenWindowState.FORM;
         this.error = error;
+        this.errorCode = code;
+        this.indexClosed = indexClosed;
+        this.offerNoReader = !indexClosed && mode == OpenMode.READER && NO_READER_HELPS.contains(code);
+    }
+
+    /** The path is open, as {@code result} says. */
+    public void opened(OpenIndexResult result) {
+        state = OpenWindowState.OPENED;
+        opened = result;
     }
 
     /**
-     * Shows {@code error}, and that opening without a reader may still show the commits (ADR 0021),
-     * unless this open was without one.
+     * Steps to an older ({@code older}) or newer recent path, like a shell's history; only in the
+     * form. {@code typed} is the frontend's path: if it isn't {@link #path}, the history starts anew
+     * from it. The path that was there before the first step is skipped, and a step past the newest
+     * brings it back.
      */
-    public void setErrorOfferingNoReader(String error) {
-        setError(mode == OpenMode.READER ? error + "\n^N and Enter open it without a reader." : error);
-    }
-
-    /** The path to open, exactly as typed; empty for a blank one. */
-    public Optional<String> submit() {
-        return path.isBlank() ? Optional.empty() : Optional.of(path);
-    }
-
-    /** With a reader, or without one (ADR 0021). */
-    public void toggleMode() {
-        mode = mode == OpenMode.READER ? OpenMode.DIRECTORY_ONLY : OpenMode.READER;
-    }
-
-    /** The next {@code Directory}: fs, mmap, nio. */
-    public void nextDirectory() {
-        directory = switch (directory) {
-            case FS -> DirectoryImpl.MMAP;
-            case MMAP -> DirectoryImpl.NIO;
-            case NIO -> DirectoryImpl.FS;
-        };
-    }
-
-    /**
-     * Steps to an older ({@code older}) or newer recent path, like a shell's history. The path that
-     * was there before the first step is skipped, and a step past the newest brings it back. Returns
-     * whether the path changed.
-     */
-    public boolean browse(boolean older) {
-        String typed = browsing == null ? path : browsing.typed();
+    public void browse(boolean older, String typed) {
+        if (state != OpenWindowState.FORM) {
+            return;
+        }
+        setPath(typed);
+        String before = browsing == null ? path : browsing.typed();
         Integer position = browsing == null ? null : browsing.position();
         List<String> entries =
-                recent.stream().filter(each -> !each.equals(typed)).toList();
+                recent.stream().filter(each -> !each.equals(before)).toList();
         Integer next = next(older, position, entries.size());
-        boolean changed = false;
         if (position != null || next != null) {
-            String text = next == null ? typed : entries.get(next);
+            String text = next == null ? before : entries.get(next);
             if (!text.equals(path)) {
-                error = null;
-                changed = true;
+                clearError();
             }
             path = text;
         }
-        browsing = next == null ? null : new Browsing(typed, next);
-        return changed;
+        browsing = next == null ? null : new Browsing(before, next);
     }
 
     /** Whether there is a recent path to step to: one other than the path, or a step already taken. */

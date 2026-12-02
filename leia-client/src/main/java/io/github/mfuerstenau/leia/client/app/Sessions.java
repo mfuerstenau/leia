@@ -12,6 +12,9 @@ import io.github.mfuerstenau.leia.client.export.DocumentExporter;
 import io.github.mfuerstenau.leia.client.export.DocumentExports;
 import io.github.mfuerstenau.leia.client.export.ExportModel;
 import io.github.mfuerstenau.leia.client.export.ExportSession;
+import io.github.mfuerstenau.leia.client.history.History;
+import io.github.mfuerstenau.leia.client.open.OpenModel;
+import io.github.mfuerstenau.leia.client.open.OpenSession;
 import io.github.mfuerstenau.leia.client.overview.OverviewSession;
 import io.github.mfuerstenau.leia.client.query.AnalysisSettings;
 import io.github.mfuerstenau.leia.client.runtimes.RunningInstall;
@@ -38,6 +41,8 @@ import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsView;
 import io.github.mfuerstenau.leia.protocol.app.documents.StartDocumentsParams;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportView;
 import io.github.mfuerstenau.leia.protocol.app.export.StartExportWindowParams;
+import io.github.mfuerstenau.leia.protocol.app.open.OpenView;
+import io.github.mfuerstenau.leia.protocol.app.open.StartOpenWindowParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
 import io.github.mfuerstenau.leia.protocol.app.overview.StartOverviewParams;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesView;
@@ -45,6 +50,7 @@ import io.github.mfuerstenau.leia.protocol.app.search.SearchView;
 import io.github.mfuerstenau.leia.protocol.app.search.StartSearchScreenParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.StartTermsParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsView;
+import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
 import io.github.mfuerstenau.leia.protocol.index.Feature;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
@@ -54,6 +60,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.jspecify.annotations.Nullable;
@@ -63,8 +70,10 @@ import org.jspecify.annotations.Nullable;
  * OpenedIndex.Stamp} of the index it shows: before any method of a session, and after each open,
  * reopen and close, a session of an index that is no longer open ends, and one of an index reopened
  * since takes its new statistics. An analysis screen's session outlives the index, and takes the
- * new one's fields instead (ADR 0144 §2), and a runtimes window's needs none (ADR 0148). The client's analysis, which the analysis screens edit and
- * the search screens analyze with, is here too (ADR 0144 §3).
+ * new one's fields instead (ADR 0144 §2), and a runtimes window's and an open window's need none (ADR
+ * 0148, ADR 0150). The client's analysis, which the analysis screens edit and the search screens
+ * analyze with, is here too (ADR 0144 §3), and so are the {@code Directory} chosen last and the path
+ * that failed to open, which the next open window starts with (ADR 0150).
  *
  * <p>Not thread-safe: only on the client's thread.
  */
@@ -122,23 +131,39 @@ final class Sessions {
     /** The install of the runtimes windows, at most one at a time (ADR 0148). */
     private final RunningInstall running = new RunningInstall();
 
-    Sessions(Backend server, ClientThread thread, OpenedIndex opened, @Nullable Path home, Path cwd) {
-        this(server, thread, opened, home, cwd, null);
-    }
+    /**
+     * The client's {@code Backend}, through which the open windows open and close, so that the open
+     * index and the sessions follow (ADR 0150).
+     */
+    private final Backend client;
 
-    Sessions(
-            Backend server,
-            ClientThread thread,
-            OpenedIndex opened,
-            @Nullable Path home,
-            Path cwd,
-            @Nullable RuntimeService runtimes) {
+    /** The recent paths, which the open windows browse and add to. */
+    private final History history;
+
+    /** The {@code Directory} the next open window starts with: {@code --directory}, then the last one chosen. */
+    private DirectoryImpl directory;
+
+    /** The path of the open window closed last while it showed why the path failed to open; or null. */
+    private @Nullable String failedPath;
+
+    /**
+     * @param server the server's backend
+     * @param client the client's backend over it, which the open windows open through
+     * @param thread the client's thread
+     * @param opened the open index
+     * @param services the history, the runtimes' install, the home, the working directory and the
+     *     {@code Directory} the client works with
+     */
+    Sessions(Backend server, Backend client, ClientThread thread, OpenedIndex opened, AppBackend.Services services) {
         this.server = server;
+        this.client = client;
+        this.history = services.history();
+        this.directory = services.directory();
+        this.home = services.home();
+        this.cwd = services.cwd();
+        this.runtimes = services.runtimes();
         this.thread = thread;
         this.opened = opened;
-        this.home = home;
-        this.cwd = cwd;
-        this.runtimes = runtimes;
         this.exporter = new DocumentExporter(DocumentExporter.Calls.of(server));
         this.analysisStamp = opened.stamp();
     }
@@ -379,6 +404,28 @@ final class Sessions {
         return session.start();
     }
 
+    /**
+     * Starts the open window, with or without an index (ADR 0150), and answers its first view: from
+     * the path given, else the one that failed in the open window closed last, else the open index's.
+     */
+    OpenView startOpen(StartOpenWindowParams params) {
+        String path = params.path()
+                .or(() -> Optional.ofNullable(failedPath))
+                .or(() -> opened.current().map(OpenedIndex.State::path))
+                .orElse("");
+        failedPath = null;
+        OpenModel model = new OpenModel(path)
+                .withRecent(history.paths())
+                .withDirectory(directory)
+                .withMode(params.mode().orElse(OpenMode.READER));
+        OpenedIndex.Stamp stamp = opened.stamp();
+        long id = nextId++;
+        OpenSession session =
+                new OpenSession(id, client, thread, forward, model, history, home, chosen -> directory = chosen);
+        sessions.put(id, new Entry(session, stamp));
+        return session.start();
+    }
+
     /** The install of the runtimes windows, which the client's close waits for. */
     RunningInstall running() {
         return running;
@@ -511,6 +558,15 @@ final class Sessions {
     }
 
     /**
+     * The open window's session {@code id}.
+     *
+     * @throws RpcException {@code SESSION_NOT_FOUND} if there is none, it was closed, or it is another screen's
+     */
+    OpenSession open(long id) throws RpcException {
+        return session(id, OpenSession.class, "open");
+    }
+
+    /**
      * The runtimes window's session {@code id}.
      *
      * @throws RpcException {@code SESSION_NOT_FOUND} if there is none, it was closed, or it is another screen's
@@ -563,11 +619,17 @@ final class Sessions {
         return type.cast(entry.session);
     }
 
-    /** Closes session {@code id}, which stops its jobs; false if there is none. */
+    /**
+     * Closes session {@code id}, which stops its jobs; false if there is none. An open window's keeps
+     * the path that failed to open, if it shows why, for the next one to start with.
+     */
     boolean close(long id) {
         Entry entry = sessions.remove(id);
         if (entry == null) {
             return false;
+        }
+        if (entry.session instanceof OpenSession open) {
+            failedPath = open.failedPath();
         }
         entry.session.close();
         return true;
@@ -607,8 +669,9 @@ final class Sessions {
             entry.stamp = now;
             return true;
         }
-        if (entry.session instanceof RuntimesSession) {
-            // The runtimes window needs no index (ADR 0148).
+        if (entry.session instanceof RuntimesSession || entry.session instanceof OpenSession) {
+            // The runtimes window needs no index (ADR 0148), nor does the open window, whose own open
+            // changes it (ADR 0150).
             entry.stamp = now;
             return true;
         }

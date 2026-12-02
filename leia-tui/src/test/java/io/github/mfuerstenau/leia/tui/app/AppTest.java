@@ -9,7 +9,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.KeyModifiers;
-import io.github.mfuerstenau.leia.client.history.History;
 import io.github.mfuerstenau.leia.client.log.LogBuffer;
 import io.github.mfuerstenau.leia.client.platform.DefaultJars;
 import io.github.mfuerstenau.leia.client.platform.RuntimesDirs;
@@ -63,6 +62,7 @@ import io.github.mfuerstenau.leia.protocol.filter.ReleaseFilterParams;
 import io.github.mfuerstenau.leia.protocol.filter.StartFilterParams;
 import io.github.mfuerstenau.leia.protocol.filter.StepFilterParams;
 import io.github.mfuerstenau.leia.protocol.filter.StepFilterResult;
+import io.github.mfuerstenau.leia.protocol.index.CloseIndexResult;
 import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
 import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
 import io.github.mfuerstenau.leia.protocol.index.Feature;
@@ -71,6 +71,7 @@ import io.github.mfuerstenau.leia.protocol.index.IndexCommitStats;
 import io.github.mfuerstenau.leia.protocol.index.IndexEntry;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
+import io.github.mfuerstenau.leia.protocol.index.OpenIndexParams;
 import io.github.mfuerstenau.leia.protocol.index.OpenIndexResult;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
 import io.github.mfuerstenau.leia.protocol.index.ReaderInfo;
@@ -157,7 +158,7 @@ class AppTest {
     }
 
     private static App app(@Nullable Path home) {
-        return new App(VERSION, home, History.inMemory(), DirectoryImpl.FS);
+        return new App(VERSION, home);
     }
 
     private static IndexCommitStats index(String path, int docBase, int maxDoc, String segmentsFile) {
@@ -222,8 +223,15 @@ class AppTest {
         return app;
     }
 
-    private static Optional<Action> open(String path) {
-        return Optional.of(new Action.Open(path, DirectoryImpl.FS, OpenMode.READER));
+    /** The path that the open window's session asked the server to open last. */
+    private static String openedPath(ClientPlay play) {
+        return ((OpenIndexParams) play.server.last(Methods.OPEN_INDEX).params()).path();
+    }
+
+    /** The server fails the open asked for last with {@code code} and {@code message}, and the app learns of it. */
+    private static void openFails(ClientPlay play, ErrorCode code, String message) {
+        play.server.last(Methods.OPEN_INDEX).fail(new RpcException(code, message));
+        play.perform(Optional.empty());
     }
 
     private static void typed(App app, String text) {
@@ -237,19 +245,83 @@ class AppTest {
 
     @Test
     void theNextPromptStartsFromAPathThatFailedToOpen() {
-        App app = app();
-        app.handleKey(key('o'));
+        ClientPlay play = new ClientPlay(app());
+        App app = play.app;
+        play.key(key('o'));
         typed(app, "/data/es");
-        app.handleKey(key(KeyCode.ENTER));
-        app.openFailed("Missing codec", false);
-        app.handleKey(key(KeyCode.ESCAPE));
+        play.key(key(KeyCode.ENTER));
+        openFails(play, ErrorCode.MISSING_CODEC, "Missing codec");
+        play.key(key(KeyCode.ESCAPE));
 
-        app.handleKey(key('o'));
+        play.key(key('o'));
         assertThat(render(app)).contains("/data/es");
-        // Only once, and not after a prompt that was cancelled without a failure.
-        app.handleKey(key(KeyCode.ESCAPE));
-        app.handleKey(key('o'));
+        // Only once, and not after a prompt that was closed without a failure.
+        play.key(key(KeyCode.ESCAPE));
+        play.key(key('o'));
         assertThat(render(app)).doesNotContain("/data/es");
+    }
+
+    @Test
+    void theOpenWindowStartsTheScreensOfWhatItOpened() {
+        ClientPlay play = new ClientPlay(app());
+        App app = play.app;
+        play.key(key('o'));
+        typed(app, "/data/idx");
+        play.key(key(KeyCode.ENTER));
+        assertThat(app.busy()).isTrue();
+        assertThat(render(app)).contains("Opening…");
+        long session = play.openSession().id();
+        OpenIndexResult result = new OpenIndexResult(
+                "/data/idx",
+                OpenMode.READER,
+                OptionalInt.of(0),
+                OptionalInt.of(0),
+                List.of(new IndexEntry("/data/idx", Optional.empty())),
+                List.of(),
+                Feature.all(),
+                "10.5.2",
+                Optional.empty());
+
+        play.server.last(Methods.OPEN_INDEX).complete(result);
+        play.server.last(Methods.GET_INDEX_STATS).complete(stats("/data/idx"));
+        Optional<Action> next = play.perform(Optional.empty());
+
+        assertThat(next).hasValue(new Action.StartScreens(session, result));
+        assertThat(app.busy()).as("until the screens are shown").isTrue();
+        assertThat(play.history().paths()).containsExactly("/data/idx");
+        play.open(stats("/data/idx"));
+        assertThat(app.busy()).isFalse();
+        assertThat(render(app)).doesNotContain("Open index").contains("Path       /data/idx");
+    }
+
+    @Test
+    void statisticsThatFailCloseTheIndexTheOpenReplaced() {
+        ClientPlay play = new ClientPlay(app());
+        App app = play.app;
+        play.open(stats("/data/first"));
+        play.key(key('o'));
+        typed(app, "x");
+        play.key(key(KeyCode.ENTER));
+        play.server
+                .last(Methods.OPEN_INDEX)
+                .complete(new OpenIndexResult(
+                        "/data/firstx",
+                        OpenMode.READER,
+                        OptionalInt.of(0),
+                        OptionalInt.of(0),
+                        List.of(),
+                        List.of(),
+                        Feature.all(),
+                        "10.5.2",
+                        Optional.empty()));
+
+        play.server.last(Methods.GET_INDEX_STATS).fail(new RpcException(ErrorCode.MISSING_CODEC, "no codec Foo"));
+        play.server.last(Methods.CLOSE_INDEX).complete(new CloseIndexResult(Optional.of("/data/firstx")));
+        play.perform(Optional.empty());
+
+        assertThat(app.hasIndex()).isFalse();
+        assertThat(app.busy()).isFalse();
+        assertThat(render(app)).contains("cannot read the index statistics: no codec Foo", "Add a jar");
     }
 
     @Test
@@ -617,31 +689,36 @@ class AppTest {
 
     @Test
     void thePromptOffersTheOpenedPaths() {
-        App app = app();
-        app.opened(stats("/data/a"), List.of());
-        app.opened(stats("/data/b"), List.of());
+        ClientPlay play = new ClientPlay(app());
+        play.history().add("/data/a");
+        play.history().add("/data/b");
+        play.open(stats("/data/b"));
 
-        app.handleKey(key('o'));
-        app.handleKey(key(KeyCode.UP));
+        play.key(key('o'));
+        play.key(key(KeyCode.UP));
+        play.key(key(KeyCode.ENTER));
 
-        assertThat(app.handleKey(key(KeyCode.ENTER))).isEqualTo(open("/data/a"));
+        assertThat(openedPath(play)).isEqualTo("/data/a");
     }
 
     @Test
     void opensWithTheDirectoryChosenLast() {
-        App app = new App(VERSION, null, History.inMemory(), DirectoryImpl.NIO);
-        app.handleKey(key('o'));
+        ClientPlay play = new ClientPlay(app()).withDirectory(DirectoryImpl.NIO);
+        App app = play.app;
+        play.key(key('o'));
+        assertThat(render(app)).contains("directory: NIO");
         typed(app, "/data/idx");
 
-        app.handleKey(ctrl('d'));
-        app.handleKey(ctrl('d'));
-        assertThat(app.handleKey(key(KeyCode.ENTER)))
-                .hasValue(new Action.Open("/data/idx", DirectoryImpl.MMAP, OpenMode.READER));
-        app.openFailed("No such file or directory: /data/idx", false);
+        play.key(ctrl('d'));
+        play.key(ctrl('d'));
+        play.key(key(KeyCode.ENTER));
+        assertThat(play.server.last(Methods.OPEN_INDEX).params())
+                .isEqualTo(new OpenIndexParams(
+                        "/data/idx", Optional.of(DirectoryImpl.MMAP), Optional.of(OpenMode.READER)));
+        openFails(play, ErrorCode.INDEX_NOT_FOUND, "No such file or directory: /data/idx");
         assertThat(render(app)).contains("directory: MMap");
-        app.handleKey(key(KeyCode.ESCAPE));
-        assertThat(app.directory()).isEqualTo(DirectoryImpl.MMAP);
-        app.handleKey(key('o'));
+        play.key(key(KeyCode.ESCAPE));
+        play.key(key('o'));
         assertThat(render(app)).contains("directory: MMap");
     }
 
@@ -880,8 +957,9 @@ class AppTest {
 
     @Test
     void questionMarkInTheOpenPromptIsTyped() {
-        App app = app();
-        app.handleKey(key('o'));
+        ClientPlay play = new ClientPlay(app());
+        App app = play.app;
+        play.key(key('o'));
 
         typed(app, "/data/*?");
 
@@ -890,8 +968,9 @@ class AppTest {
 
     @Test
     void lInTheOpenPromptIsTyped() {
-        App app = appWithLog(LogBuffer.detached());
-        app.handleKey(key('o'));
+        ClientPlay play = new ClientPlay(appWithLog(LogBuffer.detached()));
+        App app = play.app;
+        play.key(key('o'));
 
         typed(app, "/data/L");
 
@@ -976,16 +1055,18 @@ class AppTest {
 
     @Test
     void opensAnIndexFromThePrompt() {
-        App app = app();
+        ClientPlay play = new ClientPlay(app());
+        App app = play.app;
         assertThat(render(app)).contains("No index open");
 
-        app.handleKey(key('o'));
+        play.key(key('o'));
         typed(app, "/data/idx");
         assertThat(render(app)).contains("Open index");
 
-        assertThat(app.handleKey(key(KeyCode.ENTER))).isEqualTo(open("/data/idx"));
+        play.key(key(KeyCode.ENTER));
+        assertThat(openedPath(play)).isEqualTo("/data/idx");
         assertThat(render(app)).contains("Opening…");
-        app.opened(stats("/data/idx"), List.of());
+        play.open(stats("/data/idx"));
 
         String screen = render(app);
         assertThat(app.hasIndex()).isTrue();
@@ -1043,18 +1124,20 @@ class AppTest {
 
     @Test
     void aFailedOpenKeepsThePromptAndThePreviousIndex() {
-        App app = app();
-        app.opened(stats("/data/first"), List.of());
-        app.handleKey(key('o'));
+        ClientPlay play = new ClientPlay(app());
+        App app = play.app;
+        play.open(stats("/data/first"));
+        play.key(key('o'));
         typed(app, "x");
 
-        assertThat(app.handleKey(key(KeyCode.ENTER))).isEqualTo(open("/data/firstx"));
-        app.openFailed("No such file or directory: /data/firstx", false);
+        play.key(key(KeyCode.ENTER));
+        assertThat(openedPath(play)).isEqualTo("/data/firstx");
+        openFails(play, ErrorCode.INDEX_NOT_FOUND, "No such file or directory: /data/firstx");
 
         String screen = render(app);
         assertThat(screen).contains("No such file or directory", "Path       /data/first");
         // Esc closes the prompt, not leia.
-        assertThat(app.handleKey(key(KeyCode.ESCAPE))).isEmpty();
+        assertThat(play.key(key(KeyCode.ESCAPE))).isEmpty();
         assertThat(render(app)).doesNotContain("Open index");
         assertThat(app.hasIndex()).isTrue();
     }
@@ -1092,7 +1175,8 @@ class AppTest {
 
     @Test
     void opensTheCopyOnceItIsWritten() {
-        App app = appWithFields();
+        ClientPlay play = new ClientPlay(appWithFields());
+        App app = play.app;
         assertThat(app.handleKey(key('W'))).hasValue(new Action.StartConvertWindow());
         app.convertStarted(convertView(1, ConvertWindowState.FORM, null));
         assertThat(app.handleKey(key(KeyCode.ENTER)))
@@ -1104,7 +1188,8 @@ class AppTest {
                 3, ConvertWindowState.DONE, new ConvertResult("/data/idx-lucene10", "10.6.0", 1, 0, List.of())));
         assertThat(app.converting()).isFalse();
 
-        assertThat(app.handleKey(key(KeyCode.ENTER))).isEqualTo(open("/data/idx-lucene10"));
+        play.key(key(KeyCode.ENTER));
+        assertThat(openedPath(play)).isEqualTo("/data/idx-lucene10");
         assertThat(render(app)).contains("│/data/idx-lucene10", "Opening…").doesNotContain("Wrote");
     }
 
@@ -1146,21 +1231,29 @@ class AppTest {
 
     @Test
     void aFailedOpenFromTheCommandLineShowsThePath() {
-        App app = app();
+        ClientPlay play = new ClientPlay(app());
+        App app = play.app;
 
-        app.opening("/data/missing", OpenMode.READER);
-        app.openFailed("No such file or directory: /data/missing", false);
+        Action open = app.openPath("/data/missing", OpenMode.READER);
+        // The first frame, before the session's first view.
+        assertThat(render(app)).contains("│/data/missing", "Opening…");
+        play.perform(Optional.of(open));
+        assertThat(openedPath(play)).isEqualTo("/data/missing");
+        openFails(play, ErrorCode.INDEX_NOT_FOUND, "No such file or directory: /data/missing");
 
         assertThat(render(app)).contains("│/data/missing", "No such file or directory: /data/missing");
+        assertThat(app.busy()).isFalse();
     }
 
     @Test
     void expandsTheHomeDirectoryOnSubmit() {
-        App app = app(Path.of("/home/me"));
-        app.handleKey(key('o'));
-        typed(app, "~/idx");
+        ClientPlay play = new ClientPlay(app(Path.of("/home/me"))).withHome(Path.of("/home/me"));
+        play.key(key('o'));
+        typed(play.app, "~/idx");
 
-        assertThat(app.handleKey(key(KeyCode.ENTER))).isEqualTo(open(Path.of("/home/me") + "/idx"));
+        play.key(key(KeyCode.ENTER));
+
+        assertThat(openedPath(play)).isEqualTo(Path.of("/home/me") + "/idx");
     }
 
     @Test
@@ -1190,19 +1283,22 @@ class AppTest {
 
     @Test
     void thePromptStartsFromTheOpenIndex() {
-        App app = app();
-        app.opened(stats("/data/idx"), List.of());
-        app.handleKey(key('o'));
+        ClientPlay play = new ClientPlay(app());
+        play.open(stats("/data/idx"));
+        play.key(key('o'));
 
-        assertThat(app.handleKey(key(KeyCode.ENTER))).isEqualTo(open("/data/idx"));
+        play.key(key(KeyCode.ENTER));
+
+        assertThat(openedPath(play)).isEqualTo("/data/idx");
     }
 
     @Test
     void whileACallRunsOnlyCtrlCDoesAnything() {
-        App app = app();
-        app.handleKey(key('o'));
+        ClientPlay play = new ClientPlay(app());
+        App app = play.app;
+        play.key(key('o'));
         typed(app, "/data/idx");
-        app.handleKey(key(KeyCode.ENTER));
+        play.key(key(KeyCode.ENTER));
         assertThat(app.busy()).isTrue();
 
         assertThat(app.handleKey(key(KeyCode.ESCAPE))).isEmpty();
@@ -1573,22 +1669,26 @@ class AppTest {
 
     @Test
     void opensWithoutAReaderFromThePrompt() {
-        App app = app();
-        app.handleKey(key('o'));
-        typed(app, "/data/broken");
-        app.handleKey(ctrl('n'));
+        ClientPlay play = new ClientPlay(app());
+        play.key(key('o'));
+        typed(play.app, "/data/broken");
+        play.key(ctrl('n'));
 
-        assertThat(app.handleKey(key(KeyCode.ENTER)))
-                .hasValue(new Action.Open("/data/broken", DirectoryImpl.FS, OpenMode.DIRECTORY_ONLY));
+        play.key(key(KeyCode.ENTER));
+
+        assertThat(play.server.last(Methods.OPEN_INDEX).params())
+                .isEqualTo(new OpenIndexParams(
+                        "/data/broken", Optional.of(DirectoryImpl.FS), Optional.of(OpenMode.DIRECTORY_ONLY)));
     }
 
     @Test
     void aCorruptIndexOffersToOpenItWithoutAReader() {
-        App app = app();
-        app.opening("/data/broken", OpenMode.READER);
-        app.openFailed("Corrupt index", true);
+        ClientPlay play = new ClientPlay(app());
+        play.perform(Optional.of(play.app.openPath("/data/broken", OpenMode.READER)));
 
-        assertThat(render(app)).contains("^N and Enter open it without a reader.");
+        openFails(play, ErrorCode.CORRUPT_INDEX, "Corrupt index");
+
+        assertThat(render(play.app)).contains("^N and Enter open it without a reader.");
     }
 
     @Test
@@ -1624,17 +1724,6 @@ class AppTest {
         assertThat(buffer.get(tabs.indexOf("1 Overview"), 0).style().addModifiers())
                 .doesNotContain(dev.tamboui.style.Modifier.REVERSED);
         assertThat(render(app)).contains("Classic query · default field");
-    }
-
-    @Test
-    void anIndexOpenedAgainIsAddedToTheHistory() {
-        History history = History.inMemory();
-        App app = new App(VERSION, null, history, DirectoryImpl.FS);
-
-        app.opened(stats("/data/a"), List.of());
-        openedWithoutReader(app);
-
-        assertThat(history.paths()).containsExactly("/data/broken", "/data/a");
     }
 
     /** The app with the fields id, body and rank, over an overview's session that the test plays. */

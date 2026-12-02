@@ -5599,6 +5599,167 @@
       "x-leia-side": "client"
     },
     {
+      "name": "startOpenWindow",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "path",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "mode",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/OpenMode"
+          }
+        }
+      ],
+      "result": {
+        "name": "OpenView",
+        "schema": {
+          "$ref": "#/components/schemas/OpenView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/StartOpenWindowParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "getOpenWindow",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "OpenView",
+        "schema": {
+          "$ref": "#/components/schemas/OpenView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "browseOpenHistory",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "older",
+          "required": true,
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "typed",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "OpenView",
+        "schema": {
+          "$ref": "#/components/schemas/OpenView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/OpenBrowseParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "setOpenOptions",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "directory",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/DirectoryImpl"
+          }
+        },
+        {
+          "name": "mode",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/OpenMode"
+          }
+        }
+      ],
+      "result": {
+        "name": "OpenView",
+        "schema": {
+          "$ref": "#/components/schemas/OpenView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/OpenOptionsParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "openIndexPath",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "OpenView",
+        "schema": {
+          "$ref": "#/components/schemas/OpenView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/OpenPathParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
       "name": "startRuntimesWindow",
       "paramStructure": "by-name",
       "params": [ ],
@@ -8771,6 +8932,36 @@
           "SEARCH_HITS"
         ]
       },
+      "ErrorCode": {
+        "type": "string",
+        "enum": [
+          "INVALID_PARAMS",
+          "INTERNAL_ERROR",
+          "INDEX_NOT_FOUND",
+          "NOT_AN_INDEX",
+          "UNSUPPORTED_INDEX_FORMAT",
+          "CORRUPT_INDEX",
+          "NO_INDEX_OPEN",
+          "INDEX_NOT_READABLE",
+          "FIELD_NOT_FOUND",
+          "JOB_NOT_FOUND",
+          "DOC_NOT_FOUND",
+          "TERM_NOT_FOUND",
+          "VALUE_NOT_FOUND",
+          "COMMIT_NOT_FOUND",
+          "INVALID_QUERY",
+          "INVALID_ANALYZER",
+          "MISSING_CODEC",
+          "NO_READER",
+          "OUTPUT_NOT_WRITABLE",
+          "INVALID_JAR",
+          "FILTER_NOT_FOUND",
+          "NOT_SUPPORTED",
+          "MISSING_RUNTIME",
+          "CANNOT_INSTALL",
+          "SESSION_NOT_FOUND"
+        ]
+      },
       "Explanation": {
         "type": "object",
         "properties": {
@@ -11824,6 +12015,27 @@
           "NONE"
         ]
       },
+      "OpenBrowseParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "older": {
+            "type": "boolean"
+          },
+          "typed": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session",
+          "older",
+          "typed"
+        ],
+        "additionalProperties": false
+      },
       "OpenIndexParams": {
         "type": "object",
         "properties": {
@@ -11900,6 +12112,112 @@
         "enum": [
           "READER",
           "DIRECTORY_ONLY"
+        ]
+      },
+      "OpenOptionsParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "directory": {
+            "$ref": "#/components/schemas/DirectoryImpl"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/OpenMode"
+          }
+        },
+        "required": [
+          "session"
+        ],
+        "additionalProperties": false
+      },
+      "OpenPathParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session",
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "OpenView": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "path": {
+            "type": "string"
+          },
+          "recent": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "canBrowse": {
+            "type": "boolean"
+          },
+          "directory": {
+            "$ref": "#/components/schemas/DirectoryImpl"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/OpenMode"
+          },
+          "state": {
+            "$ref": "#/components/schemas/OpenWindowState"
+          },
+          "error": {
+            "type": "string"
+          },
+          "errorCode": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "offerNoReader": {
+            "type": "boolean"
+          },
+          "indexClosed": {
+            "type": "boolean"
+          },
+          "opened": {
+            "$ref": "#/components/schemas/OpenIndexResult"
+          }
+        },
+        "required": [
+          "session",
+          "version",
+          "path",
+          "recent",
+          "canBrowse",
+          "directory",
+          "mode",
+          "state",
+          "offerNoReader",
+          "indexClosed"
+        ],
+        "additionalProperties": false
+      },
+      "OpenWindowState": {
+        "type": "string",
+        "enum": [
+          "FORM",
+          "OPENING",
+          "OPENED"
         ]
       },
       "OverviewRow": {
@@ -15273,6 +15591,18 @@
         "required": [
           "query"
         ],
+        "additionalProperties": false
+      },
+      "StartOpenWindowParams": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/OpenMode"
+          }
+        },
         "additionalProperties": false
       },
       "StartOverviewParams": {

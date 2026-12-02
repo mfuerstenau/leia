@@ -22,7 +22,6 @@ import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.widgets.block.Block;
 import dev.tamboui.widgets.paragraph.Paragraph;
 import io.github.mfuerstenau.leia.client.documents.DocumentsViews;
-import io.github.mfuerstenau.leia.client.history.History;
 import io.github.mfuerstenau.leia.client.log.LogBuffer;
 import io.github.mfuerstenau.leia.client.overview.FieldTerm;
 import io.github.mfuerstenau.leia.client.overview.OverviewViews;
@@ -44,6 +43,7 @@ import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsView;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsWalk;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportView;
 import io.github.mfuerstenau.leia.protocol.app.export.StartExportWindowParams;
+import io.github.mfuerstenau.leia.protocol.app.open.OpenView;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewStoredFields;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
 import io.github.mfuerstenau.leia.protocol.app.overview.StoredFieldsScanState;
@@ -115,9 +115,9 @@ import org.jspecify.annotations.Nullable;
 /**
  * The application state: what is on screen and what a key does. It makes no calls itself: {@link
  * #handleKey} returns an {@link Action}, the {@link Session} makes the calls and reports back with
- * {@link #opened}, {@link #openedWithoutReader}, {@link #openFailed}, {@link #reopened}, {@link
- * #reopenUnchanged}, {@link #reopenFailed}, {@link #closed}, and the {@code scan*}, {@code commit*},
- * {@code terms*} and {@code postings*} methods.
+ * {@link #opened}, {@link #openedWithoutReader}, {@link #statsFailed}, {@link #reopened}, {@link
+ * #reopenUnchanged}, {@link #reopenFailed}, {@link #closed}, and the {@code open*}, {@code scan*},
+ * {@code commit*}, {@code terms*} and {@code postings*} methods.
  *
  * <p>While an action that it waits for runs, the app is {@linkplain #busy() busy} and takes no keys
  * but Ctrl+C: the Rust TUI blocked on its calls, so no key came in between.
@@ -161,11 +161,8 @@ public final class App {
     /** The directory that {@code ~} stands for in the prompt. */
     private final @Nullable Path home;
 
-    /** The recently opened paths, for the prompt (ADR 0020). */
-    private final History history;
-
-    /** The {@code Directory} the next prompt opens with: {@code --directory}, then the last one chosen. */
-    private DirectoryImpl directory;
+    /** The {@code Directory} the open index was opened through, as its open window said (ADR 0020, ADR 0150). */
+    private DirectoryImpl directory = DirectoryImpl.FS;
 
     /** What is open, or null. */
     private @Nullable Opened opened;
@@ -310,17 +307,20 @@ public final class App {
         }
     }
 
-    /** The open-index prompt, or null. */
+    /** The open window's prompt (ADR 0150), or null. */
     private @Nullable PathPrompt prompt;
+
+    /** The operations, held keys and fetches of the open window's session (ADR 0150). */
+    private final ScreenCalls openCalls = new ScreenCalls();
+
+    /** The path that the open window opens once its session started: the command line's, or a copy's; or null. */
+    private @Nullable String openOnStart;
+
+    /** Whether the screens of what the open window opened are being started (ADR 0150). */
+    private boolean startingScreens;
 
     /** What the last reopen came to, on the tab line until the next key; or null. */
     private @Nullable Notice notice;
-
-    /**
-     * The path of a prompt that was closed after it failed to open it: the next prompt starts from
-     * it, so that it can be tried again once a jar is added (ADR 0024). Or null.
-     */
-    private @Nullable String failedPath;
 
     /** The default folder of jars, and whether its jars were loaded (ADR 0024). */
     private DefaultJars defaultJars = DefaultJars.none();
@@ -372,11 +372,9 @@ public final class App {
     /** The operations, held keys and fetches of the export window's session (ADR 0149). */
     private final ScreenCalls exportCalls = new ScreenCalls();
 
-    public App(VersionResult version, @Nullable Path home, History history, DirectoryImpl directory) {
+    public App(VersionResult version, @Nullable Path home) {
         this.version = version;
         this.home = home;
-        this.history = history;
-        this.directory = directory;
     }
 
     /** The jars popup shows the default folder, and marks the jars that came from it. */
@@ -421,11 +419,6 @@ public final class App {
         this.runtimes = runtimes;
     }
 
-    /** The {@code Directory} the next open uses. */
-    public DirectoryImpl directory() {
-        return directory;
-    }
-
     public boolean hasIndex() {
         return opened != null;
     }
@@ -435,18 +428,16 @@ public final class App {
         return busy;
     }
 
-    private PathPrompt pathPrompt(String input) {
-        return new PathPrompt(input, home).withRecent(history.paths()).withDirectory(directory);
-    }
-
     /**
      * Shows {@code path} being opened with {@code mode}, for an open that no key started (the
-     * command line's path).
+     * command line's path, or a copy's): an open window whose session opens it once started (ADR
+     * 0150). Returns the start of the session.
      */
-    public void opening(String path, OpenMode mode) {
-        prompt = pathPrompt(path).withMode(mode);
-        prompt.setBusy();
+    public Action openPath(String path, OpenMode mode) {
+        prompt = new PathPrompt(home, path, true);
+        openOnStart = path;
         busy = true;
+        return openCalls.call(new Action.StartOpenWindow(path, mode));
     }
 
     /**
@@ -486,7 +477,6 @@ public final class App {
             OverviewView view, Set<Feature> features, String luceneRuntime, @Nullable String server) {
         GetIndexStatsResult stats = view.stats();
         List<SkippedIndex> skipped = view.skipped();
-        history.add(stats.path());
         overview = new Overview(view);
         forgetOverviewCalls();
         opened = new Opened(
@@ -516,7 +506,7 @@ public final class App {
         forgetDocumentsCalls();
         search = new Search(opened.features());
         forgetSearchCalls();
-        prompt = null;
+        forgetOpen();
         forgetExport();
         busy = false;
         return initialRequest();
@@ -528,7 +518,6 @@ public final class App {
      * of the previous index. Returns what the shown screen has to fetch first.
      */
     public Optional<Action> openedWithoutReader(OpenIndexResult result) {
-        history.add(result.path());
         overview = null;
         forgetOverviewCalls();
         terms = null;
@@ -553,7 +542,7 @@ public final class App {
             screen = Screen.COMMITS;
         }
         back.clear();
-        prompt = null;
+        forgetOpen();
         forgetExport();
         busy = false;
         return initialRequest();
@@ -682,19 +671,13 @@ public final class App {
     }
 
     /**
-     * Shows {@code error} in the prompt, which keeps the path, so it can be corrected. If {@code
-     * noReaderHelps}, it says that opening without a reader may still show the commits (ADR 0021).
+     * The index opened, but its overview can't show it, so it was closed again rather than kept open
+     * unseen: says why.
      */
-    public void openFailed(String error, boolean noReaderHelps) {
-        if (prompt == null) {
-            prompt = pathPrompt("");
-        }
-        if (noReaderHelps) {
-            prompt.setErrorOfferingNoReader(error);
-        } else {
-            prompt.setError(error);
-        }
-        busy = false;
+    public void statsFailed(String error) {
+        closed();
+        forgetOpen();
+        notice = new Notice.Failed(error);
     }
 
     /** The backend stopped the jobs of the closed index. */
@@ -2210,6 +2193,15 @@ public final class App {
      * end of the previous index's overview, is ignored.
      */
     public Optional<Action> sessionChanged(SessionChanged change) {
+        PathPrompt opening = prompt;
+        if (opening != null && opening.view() != null && change.session() == opening.session()) {
+            if (change.closed()) {
+                forgetOpen();
+                return Optional.empty();
+            }
+            openCalls.announced(change.version());
+            return fetchOpen();
+        }
         RuntimeWindow downloading = runtimeWindow;
         if (downloading != null && downloading.view() != null && change.session() == downloading.session()) {
             if (change.closed()) {
@@ -2755,8 +2747,7 @@ public final class App {
                 // open ends the window's session.
                 convertWindow = null;
                 convertCalls.forget();
-                opening(open.path(), OpenMode.READER);
-                yield Optional.of(new Action.Open(open.path(), directory, OpenMode.READER));
+                yield Optional.of(openPath(open.path(), OpenMode.READER));
             }
             case ConvertWindow.Op op -> Optional.of(convertCalls.call(new Action.ConvertOp(session, op)));
         };
@@ -2879,22 +2870,150 @@ public final class App {
         };
     }
 
+    /** What the open prompt does with a key: while an operation of its session waits, the key waits too. */
     private Optional<Action> promptKey(KeyEvent key) {
-        return switch (Objects.requireNonNull(prompt).handleKey(key)) {
-            case PathPrompt.Submit submit -> {
-                prompt.setBusy();
-                directory = prompt.directory();
+        if (openCalls.waiting()) {
+            openCalls.hold(key);
+            return Optional.empty();
+        }
+        return openInput(Objects.requireNonNull(prompt).handleKey(key));
+    }
+
+    /** What the app does with what the open prompt asks for. */
+    private Optional<Action> openInput(PathPrompt.Input input) {
+        PathPrompt window = Objects.requireNonNull(prompt);
+        long session = window.session();
+        return switch (input) {
+            case PathPrompt.Input.Consumed _ -> Optional.empty();
+            case PathPrompt.Input.Close _ -> {
+                forgetOpen();
+                yield session > 0 ? Optional.of(new Action.CloseSession(session)) : Optional.empty();
+            }
+            case PathPrompt.Op.Open open -> {
                 busy = true;
-                yield Optional.of(
-                        new Action.Open(PathCompletion.expandHome(submit.path(), home), directory, prompt.mode()));
+                yield Optional.of(openCalls.call(new Action.OpenOp(session, open)));
             }
-            case PathPrompt.Cancel _ -> {
-                failedPath = prompt.error().isPresent() ? prompt.input() : null;
-                prompt = null;
-                yield Optional.empty();
-            }
-            case PathPrompt.Nothing _ -> Optional.empty();
+            case PathPrompt.Op op -> Optional.of(openCalls.call(new Action.OpenOp(session, op)));
         };
+    }
+
+    /** Forgets the open window, whose session went or goes. */
+    private void forgetOpen() {
+        prompt = null;
+        openCalls.forget();
+        openOnStart = null;
+        startingScreens = false;
+    }
+
+    /**
+     * The open window's session started: its first view, then the open of the path asked for at
+     * once, if any; if the window went meanwhile, the close of the session.
+     */
+    public Optional<Action> openStarted(OpenView view) {
+        openCalls.answered();
+        if (prompt == null) {
+            return Optional.of(new Action.CloseSession(view.session()));
+        }
+        claim(view.session(), openCalls);
+        String path = openOnStart;
+        openOnStart = null;
+        if (path != null) {
+            Objects.requireNonNull(prompt).show(view);
+            return Optional.of(openCalls.call(new Action.OpenOp(view.session(), new PathPrompt.Op.Open(path))));
+        }
+        return openShown(view).or(this::fetchOpen);
+    }
+
+    /** An operation of the open window's session answered its view: shows it, and takes the keys that waited. */
+    public Optional<Action> openAnswered(OpenView view) {
+        openCalls.answered();
+        return openShown(view).or(this::fetchOpen);
+    }
+
+    /**
+     * An operation of the open window's session, or its start, failed: the keys that waited for it
+     * are dropped, and the error, if any, is the tab line's.
+     */
+    public Optional<Action> openCallFailed(@Nullable String error) {
+        openCalls.failed();
+        busy = false;
+        if (prompt != null && prompt.view() == null) {
+            forgetOpen();
+        }
+        if (error != null) {
+            notice = new Notice.Failed(error);
+        }
+        return Optional.empty();
+    }
+
+    /** The fetch of the open window's view answered: shows it, and fetches again if a newer one was announced meanwhile. */
+    public Optional<Action> openFetched(OpenView view) {
+        openCalls.fetched();
+        return openShown(view).or(this::fetchOpen);
+    }
+
+    /** The fetch of the open window's view failed, such as for a session that ended meanwhile. */
+    public void openFetchFailed() {
+        openCalls.fetched();
+    }
+
+    /**
+     * Shows {@code view} in the open window, then the keys that waited. Once it opened, the screens
+     * that show the index start; an open that closed the index again leaves none open.
+     */
+    private Optional<Action> openShown(OpenView view) {
+        PathPrompt window = prompt;
+        if (window == null || (window.session() != 0 && window.session() != view.session())) {
+            return Optional.empty();
+        }
+        window.show(view);
+        if (view.indexClosed() && opened != null) {
+            closed();
+        }
+        switch (view.state()) {
+            case OPENED -> {
+                if (startingScreens || view.opened().isEmpty()) {
+                    return Optional.empty();
+                }
+                startingScreens = true;
+                directory = view.directory();
+                busy = true;
+                return Optional.of(
+                        new Action.StartScreens(view.session(), view.opened().get()));
+            }
+            case OPENING -> busy = true;
+            case FORM -> busy = false;
+        }
+        if (openCalls.waiting()) {
+            return Optional.empty();
+        }
+        return replayOpenKeys();
+    }
+
+    /** The fetch of the open window's newest view, unless it is shown or fetched. */
+    private Optional<Action> fetchOpen() {
+        OpenView shown = prompt == null ? null : prompt.view();
+        if (shown == null || !openCalls.fetchDue(shown.version())) {
+            return Optional.empty();
+        }
+        openCalls.fetching();
+        return Optional.of(new Action.FetchOpen(shown.session()));
+    }
+
+    /** Takes the keys that waited, until one asks for something, while the open prompt shows. */
+    private Optional<Action> replayOpenKeys() {
+        while (!openCalls.waiting() && openCalls.holding()) {
+            KeyEvent key = Objects.requireNonNull(openCalls.nextHeld());
+            if (prompt == null || busy) {
+                openCalls.dropHeld();
+                return Optional.empty();
+            }
+            Optional<Action> next = openInput(prompt.handleKey(key));
+            if (next.isPresent()) {
+                return next;
+            }
+        }
+        return Optional.empty();
     }
 
     /** What the export prompt does with a key: while an operation of its session waits, the key waits too. */
@@ -3009,7 +3128,9 @@ public final class App {
                     return initialRequest();
                 }
             }
-            case 'o' -> openPrompt();
+            case 'o' -> {
+                return openPrompt();
+            }
             case 'L' -> logWindow = new LogWindow(log, logFilter);
             case '?' -> openKeys();
             case 'g' -> openGoMenu();
@@ -3057,18 +3178,12 @@ public final class App {
     }
 
     /**
-     * Starts from the path that failed to open, then from the open index, so a sibling is a Ctrl+W
-     * away.
+     * Opens the open window (ADR 0150), whose session starts from the path that failed to open, then
+     * from the open index, so a sibling is a Ctrl+W away.
      */
-    private void openPrompt() {
-        String path = "";
-        if (failedPath != null) {
-            path = failedPath;
-        } else if (opened != null) {
-            path = opened.path();
-        }
-        failedPath = null;
-        prompt = pathPrompt(path);
+    private Optional<Action> openPrompt() {
+        prompt = new PathPrompt(home);
+        return Optional.of(openCalls.call(new Action.StartOpenWindow(null, null)));
     }
 
     private Optional<Action> reopenKey() {

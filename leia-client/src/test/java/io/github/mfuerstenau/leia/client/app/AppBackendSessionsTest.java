@@ -42,6 +42,11 @@ import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsDocParams;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsView;
 import io.github.mfuerstenau.leia.protocol.app.documents.StartDocumentsParams;
 import io.github.mfuerstenau.leia.protocol.app.history.GetHistoryParams;
+import io.github.mfuerstenau.leia.protocol.app.open.OpenOptionsParams;
+import io.github.mfuerstenau.leia.protocol.app.open.OpenPathParams;
+import io.github.mfuerstenau.leia.protocol.app.open.OpenView;
+import io.github.mfuerstenau.leia.protocol.app.open.OpenWindowState;
+import io.github.mfuerstenau.leia.protocol.app.open.StartOpenWindowParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewRowParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewScanParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewSort;
@@ -75,6 +80,7 @@ import io.github.mfuerstenau.leia.protocol.document.GetDocumentParams;
 import io.github.mfuerstenau.leia.protocol.document.GetDocumentResult;
 import io.github.mfuerstenau.leia.protocol.index.CloseIndexParams;
 import io.github.mfuerstenau.leia.protocol.index.CloseIndexResult;
+import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
 import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
 import io.github.mfuerstenau.leia.protocol.index.Feature;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
@@ -991,5 +997,71 @@ class AppBackendSessionsTest {
                 .isTrue();
         assertThat(failure(app.call(AppMethods.GET_CONVERT_WINDOW, new SessionParams(session))))
                 .isEqualTo(ErrorCode.SESSION_NOT_FOUND);
+    }
+
+    /** The open window's view once its own work changed it, after the other sessions' notifications. */
+    private OpenView awaitOpen(long session) throws Exception {
+        while (nextChange().session() != session) {
+            // Another session's, such as the end of those of the index the open replaced.
+        }
+        return get(app.call(AppMethods.GET_OPEN_WINDOW, new SessionParams(session)));
+    }
+
+    @Test
+    void theOpenWindowOpensThroughTheClientAndOutlivesItsOpen() throws Exception {
+        long overview = start().session();
+        OpenView first = get(app.call(AppMethods.START_OPEN_WINDOW, new StartOpenWindowParams()));
+        assertThat(first.path()).as("the open index's").isEqualTo("/data");
+        assertThat(first.directory()).isEqualTo(DirectoryImpl.FS);
+
+        get(app.call(AppMethods.OPEN_INDEX_PATH, new OpenPathParams(first.session(), "/data")));
+        OpenView opened = awaitOpen(first.session());
+
+        assertThat(opened.state()).isEqualTo(OpenWindowState.OPENED);
+        assertThat(opened.opened()).hasValue(opened(OpenMode.READER, Feature.all()));
+        assertThat(get(app.call(AppMethods.GET_HISTORY, new GetHistoryParams())).paths())
+                .containsExactly("/data");
+        assertThat(failure(app.call(AppMethods.GET_OVERVIEW, new SessionParams(overview))))
+                .as("a session of the index the open replaced")
+                .isEqualTo(ErrorCode.SESSION_NOT_FOUND);
+        // The open index is the new one: its sessions start.
+        get(app.call(AppMethods.START_OVERVIEW, new StartOverviewParams()));
+
+        open(OpenMode.READER, Feature.all());
+        assertThat(get(app.call(AppMethods.GET_OPEN_WINDOW, new SessionParams(first.session()))))
+                .isEqualTo(opened);
+        assertThat(get(app.call(AppMethods.CLOSE_SESSION, new SessionParams(first.session())))
+                        .closed())
+                .isTrue();
+    }
+
+    @Test
+    void theNextOpenWindowStartsFromTheFailedPathAndTheDirectoryChosen() throws Exception {
+        server.unanswered(Methods.OPEN_INDEX);
+        long session = get(app.call(AppMethods.START_OPEN_WINDOW, new StartOpenWindowParams()))
+                .session();
+        get(app.call(
+                AppMethods.SET_OPEN_OPTIONS,
+                new OpenOptionsParams(session, Optional.of(DirectoryImpl.MMAP), Optional.empty())));
+        get(app.call(AppMethods.OPEN_INDEX_PATH, new OpenPathParams(session, "/bad")));
+        server.last(Methods.OPEN_INDEX).fail(new RpcException(ErrorCode.NOT_AN_INDEX, "not an index"));
+        assertThat(awaitOpen(session).error()).isPresent();
+        get(app.call(AppMethods.CLOSE_SESSION, new SessionParams(session)));
+
+        OpenView next = get(app.call(AppMethods.START_OPEN_WINDOW, new StartOpenWindowParams()));
+
+        assertThat(next.path()).isEqualTo("/bad");
+        assertThat(next.directory()).isEqualTo(DirectoryImpl.MMAP);
+        assertThat(next.error()).as("a new window").isEmpty();
+        get(app.call(AppMethods.CLOSE_SESSION, new SessionParams(next.session())));
+        // Taken once, and kept only while the window shows why it failed.
+        assertThat(get(app.call(AppMethods.START_OPEN_WINDOW, new StartOpenWindowParams()))
+                        .path())
+                .isEmpty();
+        assertThat(get(app.call(
+                                AppMethods.START_OPEN_WINDOW,
+                                StartOpenWindowParams.of("/given", OpenMode.DIRECTORY_ONLY)))
+                        .mode())
+                .isEqualTo(OpenMode.DIRECTORY_ONLY);
     }
 }

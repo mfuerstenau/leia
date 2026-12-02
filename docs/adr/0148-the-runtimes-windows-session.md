@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-02
 - **Amends:** ADR 0140 (§2: a session that needs no index and outlives each, started when its window opens), ADR 0147 (§2: a window's session; this one needs no index), ADR 0080 (§ the window holds the install: the client's session does, and the client's close waits for it)
+- **Amended by:** ADR 0150 (§2: the open window's session needs no index either, and survives its own open)
 
 ## Context
 

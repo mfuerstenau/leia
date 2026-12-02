@@ -10,6 +10,7 @@ import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.RpcMethod;
 import io.github.mfuerstenau.leia.protocol.app.AppMethods;
 import io.github.mfuerstenau.leia.protocol.app.history.GetHistoryResult;
+import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
 import io.github.mfuerstenau.leia.protocol.index.OpenIndexResult;
 import io.github.mfuerstenau.leia.protocol.index.ReopenIndexResult;
 import io.github.mfuerstenau.leia.protocol.jars.AddJarsResult;
@@ -61,16 +62,29 @@ public final class AppBackend implements Backend, AutoCloseable {
      *     runtimes folder to write, so that the install's methods fail with {@code CANNOT_INSTALL}
      * @param home what {@code ~} in a typed path stands for (ADR 0147); null if not known
      * @param cwd what a relative typed path is resolved against
+     * @param directory the {@code Directory} an open window starts with until one is chosen there
+     *     (ADR 0020, ADR 0150)
      */
     public record Services(
             History history,
             @Nullable RuntimeService runtimes,
             @Nullable Path home,
-            Path cwd) {
+            Path cwd,
+            DirectoryImpl directory) {
+
+        /** With {@link DirectoryImpl#FS}. */
+        public Services(History history, @Nullable RuntimeService runtimes, @Nullable Path home, Path cwd) {
+            this(history, runtimes, home, cwd, DirectoryImpl.FS);
+        }
 
         /** With the process's home and working directory. */
+        public Services(History history, @Nullable RuntimeService runtimes, DirectoryImpl directory) {
+            this(history, runtimes, processHome(), Path.of("").toAbsolutePath(), directory);
+        }
+
+        /** With the process's home and working directory, and {@link DirectoryImpl#FS}. */
         public Services(History history, @Nullable RuntimeService runtimes) {
-            this(history, runtimes, processHome(), Path.of("").toAbsolutePath());
+            this(history, runtimes, DirectoryImpl.FS);
         }
 
         /** Without the runtimes' install. */
@@ -125,7 +139,8 @@ public final class AppBackend implements Backend, AutoCloseable {
         this.jobs = jobs;
         this.opened = opened;
         this.thread = thread;
-        this.sessions = new Sessions(server, thread, opened, services.home(), services.cwd(), services.runtimes());
+        // The open windows open through this backend, so that the open index and the sessions follow.
+        this.sessions = new Sessions(server, this::serverCall, thread, opened, services);
         List<AppHandler<?, ?>> all = new ArrayList<>(handlers);
         all.addAll(new OverviewHandler(sessions, opened).handlers());
         all.addAll(new TermsHandler(sessions, opened).handlers());
@@ -137,6 +152,7 @@ public final class AppBackend implements Backend, AutoCloseable {
         all.addAll(new ConvertHandler(sessions).handlers());
         all.addAll(new ExportWindowHandler(sessions).handlers());
         all.addAll(new RuntimesHandler(sessions).handlers());
+        all.addAll(new OpenWindowHandler(sessions).handlers());
         this.handlers = all.stream().collect(Collectors.toUnmodifiableMap(AppHandler::method, Function.identity()));
         List<String> taken = all.stream()
                 .map(AppHandler::method)
@@ -203,14 +219,19 @@ public final class AppBackend implements Backend, AutoCloseable {
         }
         AppHandler<?, ?> handler = handlers.get(method);
         if (handler == null) {
-            CompletableFuture<R> call = tracked(method, server.call(method, params));
-            lastServerCall = call;
-            return call;
+            return serverCall(method, params);
         }
         // Safe: the handler is keyed by its own method(), which equals method.
         @SuppressWarnings("unchecked")
         AppHandler<P, R> typed = (AppHandler<P, R>) handler;
         return run(method, params, () -> typed.handle(params));
+    }
+
+    /** A method of the server's, after which the open index and the screen sessions follow its reply. */
+    private <P, R> CompletableFuture<R> serverCall(RpcMethod<P, R> method, P params) {
+        CompletableFuture<R> call = tracked(method, server.call(method, params));
+        lastServerCall = call;
+        return call;
     }
 
     /**

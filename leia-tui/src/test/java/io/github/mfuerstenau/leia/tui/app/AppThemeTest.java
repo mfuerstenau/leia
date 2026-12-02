@@ -6,8 +6,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.tamboui.buffer.Buffer;
 import dev.tamboui.layout.Rect;
 import dev.tamboui.style.Color;
-import io.github.mfuerstenau.leia.client.history.History;
-import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
 import io.github.mfuerstenau.leia.protocol.version.JavaRuntime;
 import io.github.mfuerstenau.leia.protocol.version.VersionResult;
 import io.github.mfuerstenau.leia.tui.TestScreens;
@@ -45,7 +43,7 @@ class AppThemeTest {
     }
 
     private static App app() {
-        return new App(VERSION, null, History.inMemory(), DirectoryImpl.FS);
+        return new App(VERSION, null);
     }
 
     private static Theme bundled(String id) {

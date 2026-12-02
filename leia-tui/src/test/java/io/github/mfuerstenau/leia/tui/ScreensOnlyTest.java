@@ -85,6 +85,16 @@ class ScreensOnlyTest {
                     "the export window's model and the export: the export window's session holds them (ADR 0149)",
                     Set.of()),
             new Rule(
+                    Pattern.compile(
+                            "^import io\\.github\\.mfuerstenau\\.leia\\.client\\.open\\.(OpenModel|OpenSession)\\b"),
+                    "the open window's model: the open window's session holds it (ADR 0150)",
+                    Set.of()),
+            new Rule(
+                    Pattern.compile("^import io\\.github\\.mfuerstenau\\.leia\\.client\\.history\\.History\\b"),
+                    "the recent paths: the open window's session adds to them (ADR 0150)",
+                    // Hands the history to the client it builds.
+                    Set.of("Tui.java")),
+            new Rule(
                     Pattern.compile("\\bnew [A-Z]\\w*Params\\("),
                     "a call's params: leia-client's models decide the requests (ADR 0136)",
                     // The adapter that turns the actions into calls of the backend.

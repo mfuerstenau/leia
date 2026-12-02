@@ -9,6 +9,9 @@ import io.github.mfuerstenau.leia.client.documents.DocumentsSession;
 import io.github.mfuerstenau.leia.client.export.DocumentExporter;
 import io.github.mfuerstenau.leia.client.export.ExportModel;
 import io.github.mfuerstenau.leia.client.export.ExportSession;
+import io.github.mfuerstenau.leia.client.history.History;
+import io.github.mfuerstenau.leia.client.open.OpenModel;
+import io.github.mfuerstenau.leia.client.open.OpenSession;
 import io.github.mfuerstenau.leia.client.overview.OverviewSession;
 import io.github.mfuerstenau.leia.client.search.SearchSession;
 import io.github.mfuerstenau.leia.client.session.ManualScheduler;
@@ -24,6 +27,7 @@ import io.github.mfuerstenau.leia.protocol.app.check.CheckView;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsView;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsView;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportView;
+import io.github.mfuerstenau.leia.protocol.app.open.OpenView;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchView;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionChanged;
@@ -59,6 +63,7 @@ import io.github.mfuerstenau.leia.tui.analysis.Analysis;
 import io.github.mfuerstenau.leia.tui.check.Check;
 import io.github.mfuerstenau.leia.tui.commits.Commits;
 import io.github.mfuerstenau.leia.tui.prompt.ExportPrompt;
+import io.github.mfuerstenau.leia.tui.prompt.PathPrompt;
 import io.github.mfuerstenau.leia.tui.search.Search;
 import io.github.mfuerstenau.leia.tui.terms.Terms;
 import java.nio.file.Path;
@@ -117,6 +122,22 @@ final class ClientPlay {
     /** What an export's relative path is resolved against, and its words relative to; null for none. */
     private @Nullable Path cwd;
 
+    /** The recent paths, which the open windows browse and add to (ADR 0150). */
+    private final History history = History.inMemory();
+
+    /** The {@code Directory} the next open window starts with, as {@code Sessions} keeps it. */
+    private io.github.mfuerstenau.leia.protocol.index.DirectoryImpl directory =
+            io.github.mfuerstenau.leia.protocol.index.DirectoryImpl.FS;
+
+    /** The path of the open window closed last while it showed why it failed, as {@code Sessions} keeps it. */
+    private @Nullable String failedPath;
+
+    /** The open window's session, once the app started it (ADR 0150). */
+    private @Nullable OpenSession openSession;
+
+    /** What {@code ~} stands for in an open window's path; null for none. */
+    private @Nullable Path home;
+
     /** The client's analysis, as {@code Sessions} holds it (ADR 0144 §3). */
     private final SharedAnalysis analysis = new SharedAnalysis((settings, source) -> {
         if (searchSession != null) {
@@ -152,6 +173,31 @@ final class ClientPlay {
     ClientPlay withCwd(Path cwd) {
         this.cwd = cwd;
         return this;
+    }
+
+    /** The recent paths, which the open windows browse and add to. */
+    History history() {
+        return history;
+    }
+
+    /** The {@code Directory} the open windows start with, as {@code --directory} sets it. */
+    ClientPlay withDirectory(io.github.mfuerstenau.leia.protocol.index.DirectoryImpl directory) {
+        this.directory = directory;
+        return this;
+    }
+
+    /** What {@code ~} stands for in an open window's path. */
+    ClientPlay withHome(Path home) {
+        this.home = home;
+        return this;
+    }
+
+    /** The open window's session, once the app started it. */
+    OpenSession openSession() {
+        if (openSession == null) {
+            throw new IllegalStateException("No open window");
+        }
+        return openSession;
     }
 
     /** The export window's session, once the app started it. */
@@ -560,6 +606,10 @@ final class ClientPlay {
         if (exported.isPresent()) {
             return exported;
         }
+        Optional<Optional<Action>> opened = answerOpen(action);
+        if (opened.isPresent()) {
+            return opened;
+        }
         if (!(action instanceof Action.FetchOverview
                 || action instanceof Action.SelectOverviewField
                 || action instanceof Action.SelectOverviewTerm
@@ -762,6 +812,66 @@ final class ClientPlay {
         } catch (RpcException e) {
             return Optional.of(app.exportCallFailed(e.getMessage()));
         }
+    }
+
+    /**
+     * The app's answer of an action of the open window's session, its start among them, as {@code
+     * Sessions} starts it; empty if it isn't one. What it opened, whose screens start, closes the
+     * session and is returned to the test.
+     */
+    private Optional<Optional<Action>> answerOpen(Action action) {
+        try {
+            if (action instanceof Action.StartOpenWindow start) {
+                String path = start.path();
+                if (path == null) {
+                    path = failedPath != null ? failedPath : openPath;
+                }
+                failedPath = null;
+                OpenModel model = new OpenModel(path)
+                        .withRecent(history.paths())
+                        .withDirectory(directory)
+                        .withMode(
+                                start.mode() == null
+                                        ? io.github.mfuerstenau.leia.protocol.index.OpenMode.READER
+                                        : start.mode());
+                openSession = new OpenSession(
+                        nextSession++, server, Runnable::run, sink, model, history, home, chosen -> directory = chosen);
+                return Optional.of(app.openStarted(openSession.start()));
+            }
+            OpenSession open = openSession;
+            if (open == null) {
+                return Optional.empty();
+            }
+            return switch (action) {
+                case Action.FetchOpen _ -> Optional.of(app.openFetched(open.view()));
+                case Action.OpenOp op -> Optional.of(app.openAnswered(openOp(open, op.op())));
+                case Action.CloseSession close
+                when close.session() == open.id() -> {
+                    failedPath = open.failedPath();
+                    open.close();
+                    openSession = null;
+                    yield Optional.of(Optional.empty());
+                }
+                case Action.StartScreens screens
+                when screens.session() == open.id() -> {
+                    open.close();
+                    openSession = null;
+                    yield Optional.empty();
+                }
+                default -> Optional.empty();
+            };
+        } catch (RpcException e) {
+            return Optional.of(app.openCallFailed(e.getMessage()));
+        }
+    }
+
+    /** What {@code op} answers, as {@code Session} asks the open window's session for it. */
+    private static OpenView openOp(OpenSession open, PathPrompt.Op op) throws RpcException {
+        return switch (op) {
+            case PathPrompt.Op.Browse browse -> open.browse(browse.older(), browse.typed());
+            case PathPrompt.Op.Options options -> open.setOptions(options.directory(), options.mode());
+            case PathPrompt.Op.Open path -> open.open(path.path());
+        };
     }
 
     /** What {@code op} answers, as {@code Session} asks the export window's session for it. */

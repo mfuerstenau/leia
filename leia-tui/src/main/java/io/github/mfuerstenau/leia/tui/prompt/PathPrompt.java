@@ -12,8 +12,9 @@ import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.widgets.block.Block;
 import dev.tamboui.widgets.block.Title;
 import dev.tamboui.widgets.paragraph.Paragraph;
-import io.github.mfuerstenau.leia.client.open.OpenModel;
 import io.github.mfuerstenau.leia.client.platform.PathCompletion;
+import io.github.mfuerstenau.leia.protocol.app.open.OpenView;
+import io.github.mfuerstenau.leia.protocol.app.open.OpenWindowState;
 import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
@@ -27,91 +28,142 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The open-index prompt: a one-line path editor with directory completion and the recent paths,
- * drawn as a popup. It also shows the {@code Directory} to open with, and why the last open failed.
+ * drawn as a popup. It draws the {@link OpenView} of its session (ADR 0150), which opens the path
+ * and steps through the recent paths; its keys become the session's operations. The line, and its
+ * completion on this machine (ADR 0147 §6), are the prompt's: it goes to the session with Enter, and
+ * with a step through the recent paths. It also shows the {@code Directory} to open with, whether a
+ * reader is opened, and why the last open failed, with what can be done about it.
  */
 public final class PathPrompt {
 
     /** The popup is at most this wide, borders included. */
     private static final int MAX_WIDTH = 100;
 
-    /** What a key did to the prompt. */
-    public sealed interface Event {}
+    /** What a key asks the app for. */
+    public sealed interface Input {
 
-    /** Nothing for the caller to do: the key edited the input, or was ignored. */
-    public record Nothing() implements Event {}
+        /** The prompt took the key; nothing for the app to do. */
+        record Consumed() implements Input {}
 
-    /** Enter on a non-blank input: open this path, exactly as typed. */
-    public record Submit(String path) implements Event {}
+        /** Esc: close the prompt, which closes its session. */
+        record Close() implements Input {}
+    }
 
-    /** Esc: close the prompt. */
-    public record Cancel() implements Event {}
+    /** An operation of the prompt's session. */
+    public sealed interface Op extends Input {
 
-    private final OpenModel model;
+        /** Step to an older or newer recent path from {@code typed}, the line as it is. */
+        record Browse(boolean older, String typed) implements Op {}
+
+        /** The {@code Directory} and whether a reader is opened, each absolute, a null one unchanged. */
+        record Options(
+                @Nullable DirectoryImpl directory, @Nullable OpenMode mode) implements Op {}
+
+        /** Open {@code path}, exactly as typed. */
+        record Open(String path) implements Op {}
+    }
+
     private final LineInput input;
     private final @Nullable Path home;
+
+    /** The view shown; null before the session's first. */
+    private @Nullable OpenView view;
+
+    /** Whether the next view's path goes into the line, even if it is the one shown before: a step's answer. */
+    private boolean takePath;
+
+    /** Whether the prompt shows the path being opened before the session's first view: the command line's. */
+    private final boolean opening;
 
     /** The drop-down of the directories that the last Tab found, if it found more than one; else null. */
     private @Nullable CompletionList list;
 
-    /** {@code home} is the directory that {@code ~} stands for. */
-    public PathPrompt(String input, @Nullable Path home) {
-        this.model = new OpenModel(input);
-        this.input = new LineInput(input);
+    /** {@code home} is the directory that {@code ~} stands for in a completion. */
+    public PathPrompt(@Nullable Path home) {
+        this(home, "", false);
+    }
+
+    /**
+     * A prompt that shows {@code path} until the session's first view; {@code opening} if it is being
+     * opened at once, as the command line's path.
+     */
+    public PathPrompt(@Nullable Path home, String path, boolean opening) {
         this.home = home;
+        this.input = new LineInput(path);
+        this.opening = opening;
     }
 
-    /** Up and Down step through {@code recent}, newest first. */
-    public PathPrompt withRecent(List<String> recent) {
-        model.withRecent(recent);
-        return this;
+    /** The session whose view is shown; 0 before the first. */
+    public long session() {
+        return view == null ? 0 : view.session();
     }
 
-    public PathPrompt withDirectory(DirectoryImpl directory) {
-        model.withDirectory(directory);
-        return this;
+    /** The view shown; null before the session's first. */
+    public @Nullable OpenView view() {
+        return view;
     }
 
-    public PathPrompt withMode(OpenMode mode) {
-        model.withMode(mode);
-        return this;
-    }
-
-    public DirectoryImpl directory() {
-        return model.directory();
-    }
-
-    public OpenMode mode() {
-        return model.mode();
-    }
-
+    /** The line as typed. */
     public String input() {
         return input.text();
     }
 
-    public Optional<String> error() {
-        return Optional.ofNullable(model.error());
+    /**
+     * Shows {@code next}, unless a newer view of the same session is shown. The line takes the view's
+     * path when it changed, or when a step through the recent paths answered.
+     */
+    public void show(OpenView next) {
+        OpenView before = view;
+        if (before != null && before.session() == next.session() && before.version() >= next.version()) {
+            return;
+        }
+        view = next;
+        if ((takePath || before == null || !next.path().equals(before.path()))
+                && !next.path().equals(input.text())) {
+            input.set(next.path());
+            list = null;
+        }
+        takePath = false;
+        if (next.state() != OpenWindowState.FORM) {
+            list = null;
+        }
     }
 
-    public void setBusy() {
-        model.setBusy();
-        list = null;
-    }
-
-    public void setError(String error) {
-        model.setError(error);
+    /** Whether the path is being opened, or the prompt waits for its session's first view. */
+    public boolean busy() {
+        return view == null ? opening : view.state() != OpenWindowState.FORM;
     }
 
     /**
-     * Shows {@code error}, and that opening without a reader may still show the commits (ADR 0021),
-     * unless this open was without one.
+     * The view's error, while it is about the line as typed, with what can be done about it; else
+     * empty.
      */
-    public void setErrorOfferingNoReader(String error) {
-        model.setErrorOfferingNoReader(error);
+    public Optional<String> error() {
+        OpenView shown = view;
+        if (shown == null || shown.error().isEmpty() || !input.text().equals(shown.path())) {
+            return Optional.empty();
+        }
+        StringBuilder error = new StringBuilder(shown.error().get());
+        shown.errorCode()
+                .map(ErrorHints::sentence)
+                .ifPresent(hint -> error.append('\n').append(hint));
+        if (shown.offerNoReader()) {
+            error.append("\n^N and Enter open it without a reader.");
+        }
+        return Optional.of(error.toString());
     }
 
-    public Event handleKey(KeyEvent key) {
+    /** What {@code key} asks for. */
+    public Input handleKey(KeyEvent key) {
+        OpenView shown = view;
+        if (key.code() == KeyCode.ESCAPE && list == null) {
+            return new Input.Close();
+        }
+        if (shown == null || busy()) {
+            return new Input.Consumed();
+        }
         if (list != null) {
-            Optional<Event> inList = handleListKey(key);
+            Optional<Input> inList = handleListKey(key);
             if (inList.isPresent()) {
                 return inList.get();
             }
@@ -119,44 +171,37 @@ public final class PathPrompt {
         boolean ctrl = key.hasCtrl() && key.code() == KeyCode.CHAR;
         switch (key.code()) {
             case ENTER -> {
-                Optional<String> path = model.submit();
-                if (path.isPresent()) {
-                    return new Submit(path.get());
-                }
+                return input.text().isBlank() ? new Input.Consumed() : new Op.Open(input.text());
             }
-            case ESCAPE -> {
-                return new Cancel();
-            }
-            case UP -> {
-                browse(true);
-                return new Nothing();
-            }
-            case DOWN -> {
-                browse(false);
-                return new Nothing();
+            case UP, DOWN -> {
+                takePath = true;
+                return new Op.Browse(key.code() == KeyCode.UP, input.text());
             }
             case TAB -> {
                 complete();
-                return new Nothing();
+                return new Input.Consumed();
             }
             default -> {
-                if (ctrl && toggle(key.codePoint())) {
-                    return new Nothing();
+                if (ctrl && key.codePoint() == 'n') {
+                    OpenMode mode = shown.mode() == OpenMode.READER ? OpenMode.DIRECTORY_ONLY : OpenMode.READER;
+                    return new Op.Options(null, mode);
+                }
+                if (ctrl && key.codePoint() == 'd') {
+                    return new Op.Options(nextDirectory(shown.directory()), null);
                 }
             }
         }
-        if (input.handleKey(key, PathCompletion::componentStart) == LineInput.Edit.CHANGED) {
+        if (input.handleKey(key, PathCompletion::componentStart) == LineInput.Edit.CHANGED
+                && list != null
+                && !list.narrow(input.text())) {
             // The list narrows to what still matches.
-            model.setPath(input.text());
-            if (list != null && !list.narrow(input.text())) {
-                list = null;
-            }
+            list = null;
         }
-        return new Nothing();
+        return new Input.Consumed();
     }
 
-    /** What a key does while the list is open; empty if the input handles it. */
-    private Optional<Event> handleListKey(KeyEvent key) {
+    /** What a key does while the list is open; empty if the line handles it. */
+    private Optional<Input> handleListKey(KeyEvent key) {
         CompletionList open = list;
         if (open == null) {
             return Optional.empty();
@@ -165,8 +210,6 @@ public final class PathPrompt {
             case UP, DOWN, PAGE_UP, PAGE_DOWN -> open.move(key);
             case ENTER, TAB -> {
                 input.set(open.chosen());
-                model.setPath(input.text());
-                model.completed(input.text());
                 list = null;
             }
             case ESCAPE -> list = null;
@@ -174,45 +217,37 @@ public final class PathPrompt {
                 return Optional.empty();
             }
         }
-        return Optional.of(new Nothing());
+        return Optional.of(new Input.Consumed());
     }
 
-    /** Completes the input as far as its candidates agree. */
+    /** Completes the line as far as its candidates agree. */
     private void complete() {
         PathCompletion.Completion completion = PathCompletion.complete(input.text(), home);
         list = completion.candidates().size() > 1 ? new CompletionList(completion, home, name -> false) : null;
-        model.completed(completion.input());
         input.set(completion.input());
     }
 
-    /** Ctrl+N switches the reader on and off, Ctrl+D the directory; returns whether {@code c} did. */
-    private boolean toggle(int c) {
-        if (c == 'n') {
-            model.toggleMode();
-            return true;
-        }
-        if (c == 'd') {
-            model.nextDirectory();
-            return true;
-        }
-        return false;
+    /** The next {@code Directory}: fs, mmap, nio. */
+    private static DirectoryImpl nextDirectory(DirectoryImpl directory) {
+        return switch (directory) {
+            case FS -> DirectoryImpl.MMAP;
+            case MMAP -> DirectoryImpl.NIO;
+            case NIO -> DirectoryImpl.FS;
+        };
     }
 
-    /** Steps to an older ({@code older}) or newer recent path, like a shell's history. */
-    private void browse(boolean older) {
-        if (model.browse(older)) {
-            list = null;
-        }
-        if (!model.path().equals(input.text())) {
-            input.set(model.path());
-        }
+    /** Whether Up and Down have a recent path to step to from the line. */
+    private boolean canBrowse(OpenView shown) {
+        return (shown.canBrowse() && input.text().equals(shown.path()))
+                || shown.recent().stream().anyMatch(each -> !each.equals(input.text()));
     }
 
     /** Draws the popup, centered in {@code area}. */
     public void render(Frame frame, Rect area) {
+        OpenView shown = view;
         int width = Math.clamp((long) area.width() - 4, 0, MAX_WIDTH);
         int innerWidth = Math.max(width - 2, 1);
-        String error = model.error();
+        String error = error().orElse(null);
         List<Line> errorLines = error == null ? List.of() : errorLines(error, innerWidth);
         // Input, error, hint, and the top and bottom border; the list takes the rows that are left.
         int fixed = 1 + errorLines.size() + 1 + 2;
@@ -220,17 +255,18 @@ public final class PathPrompt {
         int height = Math.min(fixed + listRows, area.height());
         Rect popup = Panels.centered(area, width, height);
         Panels.clear(frame, popup);
-        Span reader = model.mode() == OpenMode.READER
-                ? Span.raw("on")
-                : Span.styled("off", Palette.current().warning());
-        Line bottom = Line.from(
-                Span.raw(" ^N reader: "),
-                reader,
-                Span.raw("   ^D directory: " + directoryLabel(model.directory()) + " "));
-        Block block = Panels.box()
-                .title(" Open index ")
-                .titleBottom(Title.from(bottom).right())
-                .build();
+        Block.Builder box = Panels.box().title(" Open index ");
+        if (shown != null) {
+            Span reader = shown.mode() == OpenMode.READER
+                    ? Span.raw("on")
+                    : Span.styled("off", Palette.current().warning());
+            Line bottom = Line.from(
+                    Span.raw(" ^N reader: "),
+                    reader,
+                    Span.raw("   ^D directory: " + directoryLabel(shown.directory()) + " "));
+            box = box.titleBottom(Title.from(bottom).right());
+        }
+        Block block = box.build();
         Rect inner = block.inner(popup);
         frame.renderWidget(block, popup);
 
@@ -240,7 +276,8 @@ public final class PathPrompt {
         Rect inputArea = parts.get(0);
         LineInput.Visible visible = input.visible(inputArea.width());
         frame.renderWidget(Paragraph.from(Line.from(visible.text())), inputArea);
-        if (!model.busy()) {
+        boolean busy = busy();
+        if (!busy) {
             frame.setCursorPosition(inputArea.x() + visible.cursorColumn(), inputArea.y());
         }
         if (list != null) {
@@ -250,14 +287,14 @@ public final class PathPrompt {
             frame.renderWidget(Paragraph.from(Text.from(errorLines)), parts.get(2));
         }
         String hint;
-        if (model.busy()) {
-            hint = "Opening…";
+        if (busy) {
+            hint = shown == null && !opening ? "" : "Opening…";
         } else if (list != null) {
             hint = "Enter choose   ↑↓ move   Esc close";
             if (list.scrolls(area.height() - fixed)) {
                 hint += "   " + list.position();
             }
-        } else if (model.canBrowse()) {
+        } else if (shown != null && canBrowse(shown)) {
             hint = KeyLegend.withClear(
                     "Enter open   Tab complete   ↑↓ recent   Esc cancel",
                     parts.get(3).width());

@@ -111,16 +111,18 @@ public final class Tui {
                 platform.themeFile().or(platform::themeWriteFile).orElse(null),
                 platform.themeWriteFile().orElse(null));
         Palette.use(themeFile.resolve(start.theme(), platform.env().apply("NO_COLOR"), start.themes()));
-        App app = new App(version, platform.home(), history, start.directory())
+        App app = new App(version, platform.home())
                 .withDefaultJars(start.defaultJars())
                 .withThemes(start.themes(), themeFile)
                 .withRuntimeFolders(start.runtimesDirs())
                 .withLog(start.log().buffer(), platform.logFile().orElse(null));
         app.runtimesLoaded(Session.runtimes(backend));
-        // The client's methods, the overview's screen session among them (ADR 0140), with the
-        // history the app keeps; it closes before the backend, whose calls it may wait for. Its close
-        // cancels a download that runs, and waits for it to leave no unfinished file (ADR 0080, ADR 0148).
-        try (AppBackend client = AppBackend.start(backend, new AppBackend.Services(history, start.runtimes()))) {
+        // The client's methods, the screen sessions among them (ADR 0140), with the history and the
+        // Directory that the open window starts with (ADR 0150); it closes before the backend, whose
+        // calls it may wait for. Its close cancels a download that runs, and waits for it to leave no
+        // unfinished file (ADR 0080, ADR 0148).
+        try (AppBackend client =
+                AppBackend.start(backend, new AppBackend.Services(history, start.runtimes(), start.directory()))) {
             return run(start, out, err, exitAfterFirstFrame, terminal, app, client, log);
         }
     }
@@ -140,9 +142,7 @@ public final class Tui {
         Session session = new Session(app, client);
         // The first frame shows the path being opened.
         String indexPath = start.indexPath();
-        if (indexPath != null) {
-            app.opening(indexPath, start.mode());
-        }
+        Action open = indexPath == null ? null : app.openPath(indexPath, start.mode());
         PrintStream stdout = System.out;
         PrintStream stderr = System.err;
         Instant[] firstFrame = new Instant[1];
@@ -164,8 +164,8 @@ public final class Tui {
                 }
                 // The analysis screen needs no index, and its session outlives each (ADR 0144).
                 runner.dispatch(new Session.Reply(started -> Optional.of(started.startAnalysis())));
-                if (indexPath != null) {
-                    runner.dispatch(Session.perform(new Action.Open(indexPath, app.directory(), start.mode())));
+                if (open != null) {
+                    runner.dispatch(Session.perform(open));
                 }
             });
             runner.run(session::handle, session::render);

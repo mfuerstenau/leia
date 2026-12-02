@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-30
-- **Amended by:** ADR 0149 (§5: the TUI's export prompts go through the export window's session, not `DocumentExporter`)
+- **Amended by:** ADR 0149 (§5: the TUI's export prompts go through the export window's session, not `DocumentExporter`), ADR 0150 (§5: the TUI no longer calls `History`; the open window's session adds to it)
 - **Amends:** AGENTS.md hard rule 3 (a method's handler may be in `leia-client`); ADR 0136 §8 (what a frontend gets of the client becomes methods too); ADR 0005 (a job may run in the client)
 
 ## Context

@@ -391,6 +391,15 @@ the clipboard: its JSON is in the view's `copy` once, in the first view after it
 export is a job of the session, which it polls itself; the session lives until the frontend closes
 it, past the prompt while the export runs, and `closeSession` stops a running export.
 
+So is the open prompt, which needs no index and survives its own open: `startOpenWindow` answers
+its first view, from the path given, else the one that failed in the window closed last, else the
+open index's, with the recent paths and the `Directory` chosen last. `browseOpenHistory` steps
+through the recent paths from the frontend's line, `setOpenOptions` sets the `Directory` and the
+reader, and `openIndexPath` opens the line; with a reader, leia reads the statistics too, and
+closes the index again if it can't. A `sessionChanged` brings the outcome: `opened` once open, or
+the `error`, its `errorCode` and whether opening without a reader may help. The frontend then
+starts the screens it shows, and closes the window with `closeSession`.
+
 ## Keys
 
 | Key | Action |
