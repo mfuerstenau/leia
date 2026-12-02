@@ -15,6 +15,9 @@ import java.util.Optional;
  */
 public final class ConvertText {
 
+    /** Where a copy is before its first segment. */
+    public static final String STARTING = "Starting the copy…";
+
     private ConvertText() {}
 
     /** The documents and segments a copy writes, and the deleted documents it drops. */
@@ -60,7 +63,7 @@ public final class ConvertText {
     public static String progress(GetConvertResult at) {
         return segmentPhase(at)
                 .map(phase -> "Copying " + phase + (at.done() > 0 ? ", " + Units.count(at.done(), "item") : ""))
-                .orElse("Starting the copy…");
+                .orElse(STARTING);
     }
 
     /** What a copy wrote, and where. */

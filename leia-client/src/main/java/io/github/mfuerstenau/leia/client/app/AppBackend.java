@@ -16,6 +16,7 @@ import io.github.mfuerstenau.leia.protocol.jars.AddJarsResult;
 import io.github.mfuerstenau.leia.protocol.jars.LoadRuntimesResult;
 import io.github.mfuerstenau.leia.protocol.job.CancelJobResult;
 import io.github.mfuerstenau.leia.protocol.job.JobParams;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -58,12 +59,29 @@ public final class AppBackend implements Backend, AutoCloseable {
      * @param history the recently opened paths, which only this backend uses from now on
      * @param runtimes the runtimes' install; null if leia doesn't run from {@code leia.jar}, or has no
      *     runtimes folder to write, so that the install's methods fail with {@code CANNOT_INSTALL}
+     * @param home what {@code ~} in a typed path stands for (ADR 0147); null if not known
+     * @param cwd what a relative typed path is resolved against
      */
-    public record Services(History history, @Nullable RuntimeService runtimes) {
+    public record Services(
+            History history,
+            @Nullable RuntimeService runtimes,
+            @Nullable Path home,
+            Path cwd) {
+
+        /** With the process's home and working directory. */
+        public Services(History history, @Nullable RuntimeService runtimes) {
+            this(history, runtimes, processHome(), Path.of("").toAbsolutePath());
+        }
 
         /** Without the runtimes' install. */
         public Services(History history) {
             this(history, null);
+        }
+
+        /** The home of the user that runs the process; null if not known. */
+        private static @Nullable Path processHome() {
+            String home = System.getProperty("user.home", "");
+            return home.isEmpty() ? null : Path.of(home);
         }
     }
 
@@ -87,16 +105,27 @@ public final class AppBackend implements Backend, AutoCloseable {
      * @throws IllegalArgumentException if a handler takes a method of the server's
      */
     AppBackend(Backend server, List<AppHandler<?, ?>> handlers, ClientJobs jobs, OpenedIndex opened) {
-        this(server, handlers, jobs, opened, new ClientThread());
+        this(server, handlers, jobs, opened, new Services(History.inMemory()));
+    }
+
+    /** As above, with the home and working directory of {@code services}, which typed paths are resolved against. */
+    AppBackend(
+            Backend server, List<AppHandler<?, ?>> handlers, ClientJobs jobs, OpenedIndex opened, Services services) {
+        this(server, handlers, jobs, opened, services, new ClientThread());
     }
 
     private AppBackend(
-            Backend server, List<AppHandler<?, ?>> handlers, ClientJobs jobs, OpenedIndex opened, ClientThread thread) {
+            Backend server,
+            List<AppHandler<?, ?>> handlers,
+            ClientJobs jobs,
+            OpenedIndex opened,
+            Services services,
+            ClientThread thread) {
         this.server = server;
         this.jobs = jobs;
         this.opened = opened;
         this.thread = thread;
-        this.sessions = new Sessions(server, thread, opened);
+        this.sessions = new Sessions(server, thread, opened, services.home(), services.cwd());
         List<AppHandler<?, ?>> all = new ArrayList<>(handlers);
         all.addAll(new OverviewHandler(sessions, opened).handlers());
         all.addAll(new TermsHandler(sessions, opened).handlers());
@@ -105,6 +134,7 @@ public final class AppBackend implements Backend, AutoCloseable {
         all.addAll(new AnalysisHandler(sessions).handlers());
         all.addAll(new CommitsHandler(sessions).handlers());
         all.addAll(new CheckHandler(sessions).handlers());
+        all.addAll(new ConvertHandler(sessions).handlers());
         this.handlers = all.stream().collect(Collectors.toUnmodifiableMap(AppHandler::method, Function.identity()));
         List<String> taken = all.stream()
                 .map(AppHandler::method)
@@ -129,7 +159,7 @@ public final class AppBackend implements Backend, AutoCloseable {
     public static AppBackend start(Backend server, Services services) {
         ClientJobs jobs = new ClientJobs();
         OpenedIndex opened = new OpenedIndex();
-        return new AppBackend(server, handlers(server, services, jobs, opened), jobs, opened);
+        return new AppBackend(server, handlers(server, services, jobs, opened), jobs, opened, services);
     }
 
     /** The handler of every method of {@link AppMethods}. */
@@ -150,7 +180,8 @@ public final class AppBackend implements Backend, AutoCloseable {
                 AppHandler.of(AppMethods.START_INSTALL, install::start),
                 AppHandler.of(AppMethods.GET_INSTALL, install::get),
                 AppHandler.of(AppMethods.ANSWER_INSTALL, install::answer),
-                AppHandler.of(AppMethods.USE_MIRROR, install::useMirror));
+                AppHandler.of(AppMethods.USE_MIRROR, install::useMirror),
+                AppHandler.of(AppMethods.COMPLETE_PATH, params -> PathsHandler.complete(params, services.home())));
     }
 
     /**

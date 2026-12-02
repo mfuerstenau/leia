@@ -10,7 +10,6 @@ import io.github.mfuerstenau.leia.protocol.app.overview.OverviewSort;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsColumn;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsHit;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowKind;
-import io.github.mfuerstenau.leia.protocol.convert.StartConvertParams;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.filter.StartFilterParams;
 import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
@@ -21,6 +20,7 @@ import io.github.mfuerstenau.leia.protocol.terms.StartExportTermsParams;
 import io.github.mfuerstenau.leia.tui.analysis.Analysis;
 import io.github.mfuerstenau.leia.tui.check.Check;
 import io.github.mfuerstenau.leia.tui.commits.Commits;
+import io.github.mfuerstenau.leia.tui.convert.ConvertWindow;
 import io.github.mfuerstenau.leia.tui.search.Search;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -241,16 +241,25 @@ public sealed interface Action {
     record CancelExport(long jobId) implements Action {}
 
     /**
-     * Ask for the runtimes that can write a copy of the open index, and the plan of {@code runtime}'s
-     * if one is given (ADR 0134); report back with {@link App#convertPlanned} or {@link App#convertFailed}.
+     * Start the session of the window of {@code W} (ADR 0134, ADR 0147), and report back with {@link
+     * App#convertStarted} or {@link App#convertFailed}.
      */
-    record PlanConvert(@Nullable String runtime) implements Action {}
+    record StartConvertWindow() implements Action {}
 
-    /** Start a copy of the open index, and report back with {@link App#convertStarted} or {@link App#convertFailed}. */
-    record StartConvert(StartConvertParams params) implements Action {}
+    /**
+     * Fetch the view of the convert window's session (ADR 0147), and report back with {@link
+     * App#convertFetched} or {@link App#convertFetchFailed}.
+     */
+    record FetchConvert(long session) implements Action {}
 
-    /** Cancel the copy's job, which removes what it wrote; nothing is reported back. */
-    record CancelConvert(long jobId) implements Action {}
+    /**
+     * Ask the convert window's session for {@code op}, and report back with {@link App#convertAnswered}
+     * or {@link App#convertFailed}.
+     */
+    record ConvertOp(long session, ConvertWindow.Op op) implements Action {}
+
+    /** Close the screen session {@code session}, which stops its jobs (ADR 0140); nothing is reported back. */
+    record CloseSession(long session) implements Action {}
 
     /**
      * Start the analysis screen's session, which outlives each index (ADR 0144), and report back with

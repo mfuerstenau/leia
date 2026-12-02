@@ -5250,6 +5250,230 @@
       "x-leia-side": "client"
     },
     {
+      "name": "startConvertWindow",
+      "paramStructure": "by-name",
+      "params": [ ],
+      "result": {
+        "name": "ConvertView",
+        "schema": {
+          "$ref": "#/components/schemas/ConvertView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/StartConvertWindowParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "getConvertWindow",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "ConvertView",
+        "schema": {
+          "$ref": "#/components/schemas/ConvertView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "chooseConvertTarget",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "runtime",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "folder",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "ConvertView",
+        "schema": {
+          "$ref": "#/components/schemas/ConvertView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/ConvertTargetParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "setConvertOptions",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "segments",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/ConvertSegments"
+          }
+        },
+        {
+          "name": "norms",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/ConvertNorms"
+          }
+        }
+      ],
+      "result": {
+        "name": "ConvertView",
+        "schema": {
+          "$ref": "#/components/schemas/ConvertView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/ConvertOptionsParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "writeConvertCopy",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "folder",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "ConvertView",
+        "schema": {
+          "$ref": "#/components/schemas/ConvertView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/ConvertWriteParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "stopConvertCopy",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "ConvertView",
+        "schema": {
+          "$ref": "#/components/schemas/ConvertView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "backConvertWindow",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "ConvertView",
+        "schema": {
+          "$ref": "#/components/schemas/ConvertView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "completePath",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "input",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "files",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/PathFileKind"
+          }
+        }
+      ],
+      "result": {
+        "name": "CompletePathResult",
+        "schema": {
+          "$ref": "#/components/schemas/CompletePathResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/CompletePathParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
       "name": "closeSession",
       "paramStructure": "by-name",
       "params": [
@@ -6818,6 +7042,44 @@
         ],
         "additionalProperties": false
       },
+      "CompletePathParams": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string"
+          },
+          "files": {
+            "$ref": "#/components/schemas/PathFileKind"
+          }
+        },
+        "required": [
+          "input"
+        ],
+        "additionalProperties": false
+      },
+      "CompletePathResult": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string"
+          },
+          "base": {
+            "type": "string"
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PathCandidate"
+            }
+          }
+        },
+        "required": [
+          "input",
+          "base",
+          "candidates"
+        ],
+        "additionalProperties": false
+      },
       "ConvertChange": {
         "type": "object",
         "properties": {
@@ -6840,6 +7102,26 @@
           "COPY",
           "RECOMPUTE"
         ]
+      },
+      "ConvertOptionsParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "segments": {
+            "$ref": "#/components/schemas/ConvertSegments"
+          },
+          "norms": {
+            "$ref": "#/components/schemas/ConvertNorms"
+          }
+        },
+        "required": [
+          "session",
+          "segments"
+        ],
+        "additionalProperties": false
       },
       "ConvertPhase": {
         "type": "string",
@@ -6965,6 +7247,154 @@
           "runtime",
           "luceneVersion",
           "major"
+        ],
+        "additionalProperties": false
+      },
+      "ConvertTargetParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "runtime": {
+            "type": "string"
+          },
+          "folder": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session",
+          "runtime",
+          "folder"
+        ],
+        "additionalProperties": false
+      },
+      "ConvertView": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "index": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ConvertWindowState"
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConvertTarget"
+            }
+          },
+          "target": {
+            "$ref": "#/components/schemas/ConvertTarget"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "segments": {
+            "$ref": "#/components/schemas/ConvertSegments"
+          },
+          "norms": {
+            "$ref": "#/components/schemas/ConvertNorms"
+          },
+          "normsChoosable": {
+            "type": "boolean"
+          },
+          "normsText": {
+            "type": "string"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/ConvertPlan"
+          },
+          "planSummary": {
+            "type": "string"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "error": {
+            "type": "string"
+          },
+          "startError": {
+            "type": "string"
+          },
+          "busy": {
+            "type": "boolean"
+          },
+          "startable": {
+            "type": "boolean"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/GetConvertResult"
+          },
+          "progressText": {
+            "type": "string"
+          },
+          "result": {
+            "$ref": "#/components/schemas/ConvertResult"
+          },
+          "writtenText": {
+            "type": "string"
+          },
+          "stoppedText": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session",
+          "version",
+          "index",
+          "state",
+          "targets",
+          "folder",
+          "segments",
+          "norms",
+          "normsChoosable",
+          "normsText",
+          "changes",
+          "busy",
+          "startable"
+        ],
+        "additionalProperties": false
+      },
+      "ConvertWindowState": {
+        "type": "string",
+        "enum": [
+          "LOADING",
+          "FORM",
+          "STARTING",
+          "RUNNING",
+          "STOPPED",
+          "DONE",
+          "FAILED"
+        ]
+      },
+      "ConvertWriteParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "folder": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session",
+          "folder"
         ],
         "additionalProperties": false
       },
@@ -11229,6 +11659,32 @@
         ],
         "additionalProperties": false
       },
+      "PathCandidate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "directory": {
+            "type": "boolean"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "directory",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "PathFileKind": {
+        "type": "string",
+        "enum": [
+          "JAR"
+        ]
+      },
       "PlanConvertParams": {
         "type": "object",
         "properties": {
@@ -13633,6 +14089,11 @@
           "path",
           "runtime"
         ],
+        "additionalProperties": false
+      },
+      "StartConvertWindowParams": {
+        "type": "object",
+        "properties": { },
         "additionalProperties": false
       },
       "StartDocumentExportParams": {

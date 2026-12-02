@@ -86,7 +86,11 @@ Goal: the modules are layered and checked by the build, and the frontends talk t
   - [x] Analysis: `AnalysisSession`, `AnalysisView` and its thirteen methods, outliving the index; the client's analysis, `SharedAnalysis`, which the search screens' sessions analyze with instead of `setSearchAnalyzer`; the analyzer form and the auto stop words popup edit and draw the view's records; the tokens as a window; the TUI's analysis screen on them, its session started with the TUI (ADR 0144)
   - [x] Commits: `CommitsSession`, `CommitsView` and its nine methods, the first session that needs no reader, its reopen without statistics (`ScreenSession.reopenedWithoutReader`), where the selected segment's documents are in the view, the TUI's commits screen on them, its session started with each index (ADR 0145)
   - [x] Check: `CheckSession`, `CheckView` and its ten methods, the first session started when its screen is first shown, the indexes and segments whole with the outcome joined, the cursor the frontend's and the toggles absolute, the check a job polled by the session, its output a window that `scrollCheckOutput` moves, the TUI's check screen on them (ADR 0146)
-  - [ ] The windows: convert (`ConvertModel`), the runtimes (`RuntimesModel`), the export and open prompts (`ExportModel`, `OpenModel`), the log (`LogModel`)
+  - [ ] The windows, a session each (ADR 0147 on):
+    - [x] Convert: `ConvertSession`, `ConvertView` and its seven methods, started with the window and closed with it, the folder sent with the operations that need it and its `startError`, the copy a job polled by the session, the TUI's window of `W` on them; and `completePath`, a typed path completed on the client's machine (ADR 0147)
+    - [ ] The runtimes (`RuntimesModel`), outliving the index, its planning off the client's thread
+    - [ ] The export and open prompts (`ExportModel`, `OpenModel`), the clipboard's text in the view once
+    - [ ] The log (`LogModel`), refreshed on the client's timer, never on each record
 - [ ] Stage 4 (a repository of its own): `leia-egui`, its serde types generated from the schema, spawning `leia --rpc`; first the overview
 
 ## MCP mode

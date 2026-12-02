@@ -42,6 +42,7 @@ import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisView;
 import io.github.mfuerstenau.leia.protocol.app.check.CheckView;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsJump;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsView;
+import io.github.mfuerstenau.leia.protocol.app.convert.ConvertView;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsFilter;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsJump;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsMatchQuery;
@@ -57,8 +58,6 @@ import io.github.mfuerstenau.leia.protocol.app.terms.TermsDocument;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsDocumentKind;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowKind;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsView;
-import io.github.mfuerstenau.leia.protocol.convert.GetConvertResult;
-import io.github.mfuerstenau.leia.protocol.convert.PlanConvertResult;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.document.StoredValue;
 import io.github.mfuerstenau.leia.protocol.filter.StartFilterParams;
@@ -189,6 +188,9 @@ public final class App {
     private final ScreenCalls commitsCalls = new ScreenCalls();
 
     private final ScreenCalls checkCalls = new ScreenCalls();
+
+    /** The operations, held keys and fetches of the convert window's session (ADR 0147). */
+    private final ScreenCalls convertCalls = new ScreenCalls();
 
     /** The id of the next mark of the commits screen's session (ADR 0054). */
     private long nextCommitsMark = 1;
@@ -737,6 +739,8 @@ public final class App {
         forgetCommitsCalls();
         check = null;
         forgetCheckCalls();
+        convertWindow = null;
+        convertCalls.forget();
         terms = null;
         forgetTermsCalls();
         documents = null;
@@ -2215,9 +2219,6 @@ public final class App {
         if (export instanceof TermsExport termsExport && termsExport.jobId() != null) {
             polls.add(new Poll.ExportTerms(termsExport.id(), termsExport.jobId()));
         }
-        if (convertWindow != null) {
-            convertWindow.job().ifPresent(jobId -> polls.add(new Poll.Convert(jobId)));
-        }
         return polls;
     }
 
@@ -2271,6 +2272,17 @@ public final class App {
      * end of the previous index's overview, is ignored.
      */
     public Optional<Action> sessionChanged(SessionChanged change) {
+        ConvertWindow converting = convertWindow;
+        if (converting != null && converting.view() != null && change.session() == converting.session()) {
+            if (change.closed()) {
+                // The index went: so does the copy of it (ADR 0147).
+                convertWindow = null;
+                convertCalls.forget();
+                return Optional.empty();
+            }
+            convertCalls.announced(change.version());
+            return fetchConvert();
+        }
         if (change.closed()) {
             return Optional.empty();
         }
@@ -2747,67 +2759,142 @@ public final class App {
         };
     }
 
+    /**
+     * What the window of {@code W} does with a key (ADR 0147). While an operation of its session waits
+     * for its answer, the key waits too, Esc included.
+     */
     private Optional<Action> convertWindowKey(KeyEvent key) {
-        return switch (Objects.requireNonNull(convertWindow).handleKey(key)) {
-            case ConvertWindow.Plan plan -> Optional.of(new Action.PlanConvert(plan.runtime()));
-            case ConvertWindow.Start start -> Optional.of(new Action.StartConvert(start.params()));
-            case ConvertWindow.Cancel cancel -> Optional.of(new Action.CancelConvert(cancel.jobId()));
-            case ConvertWindow.Close _ -> {
+        if (convertCalls.waiting()) {
+            convertCalls.hold(key);
+            return Optional.empty();
+        }
+        return convertInput(Objects.requireNonNull(convertWindow).handleKey(key));
+    }
+
+    /** Turns what a key in the window of {@code W} asks for into an operation of its session, or closes it. */
+    private Optional<Action> convertInput(ConvertWindow.Input input) {
+        ConvertWindow window = Objects.requireNonNull(convertWindow);
+        long session = window.session();
+        return switch (input) {
+            case ConvertWindow.Input.Consumed _ -> Optional.empty();
+            case ConvertWindow.Input.Close _ -> {
                 convertWindow = null;
-                yield Optional.empty();
+                convertCalls.forget();
+                yield Optional.of(new Action.CloseSession(session));
             }
-            case ConvertWindow.Open open -> {
-                // As o would: the open prompt shows the copy being opened, and its error if it fails.
+            case ConvertWindow.Input.Open open -> {
+                // As o would: the open prompt shows the copy being opened, and its error if it fails. The
+                // open ends the window's session.
                 convertWindow = null;
+                convertCalls.forget();
                 opening(open.path(), OpenMode.READER);
                 yield Optional.of(new Action.Open(open.path(), directory, OpenMode.READER));
             }
-            case ConvertWindow.Nothing _ -> Optional.empty();
+            case ConvertWindow.Op op -> Optional.of(convertCalls.call(new Action.ConvertOp(session, op)));
         };
     }
 
     /** Whether the window of {@code W} waits for the backend. */
     public boolean converting() {
-        return convertWindow != null && convertWindow.busy();
+        return convertWindow != null && (convertCalls.waiting() || convertCalls.fetchingNow() || convertWindow.busy());
     }
 
-    /** Opens the window of {@code W}, which first asks for the runtimes that can write a copy (ADR 0134). */
+    /** Opens the window of {@code W}, whose session first asks for the runtimes that can write a copy (ADR 0134, ADR 0147). */
     private Optional<Action> openConvert() {
         if (opened == null) {
             return Optional.empty();
         }
-        convertWindow = new ConvertWindow(opened.path(), home, cwd);
-        return Optional.of(new Action.PlanConvert(null));
+        convertWindow = new ConvertWindow(home);
+        return Optional.of(convertCalls.call(new Action.StartConvertWindow()));
     }
 
-    /** The runtimes that can write a copy, and a plan. Returns the plan to ask for next. */
-    public Optional<Action> convertPlanned(PlanConvertResult result) {
-        return convertWindow == null
-                ? Optional.empty()
-                : convertWindow.planned(result).map(Action.PlanConvert::new);
-    }
-
-    /** Planning, starting or running the copy failed. */
-    public void convertFailed(String message) {
-        if (convertWindow != null) {
-            convertWindow.failed(message);
-        }
-    }
-
-    /** The copy's job runs; if its window was closed meanwhile, returns the action that cancels it. */
-    public Optional<Action> convertStarted(long jobId) {
+    /** The convert window's session started: its first view; if the window went meanwhile, the close of the session. */
+    public Optional<Action> convertStarted(ConvertView view) {
+        convertCalls.answered();
         if (convertWindow == null) {
-            return Optional.of(new Action.CancelConvert(jobId));
+            return Optional.of(new Action.CloseSession(view.session()));
         }
-        convertWindow.started(jobId);
+        claim(view.session(), convertCalls);
+        return convertShown(view).or(this::fetchConvert);
+    }
+
+    /**
+     * An operation of the convert window's session answered its view: shows it, and takes the keys
+     * that waited for it, up to the next operation, which it returns.
+     */
+    public Optional<Action> convertAnswered(ConvertView view) {
+        convertCalls.answered();
+        return convertShown(view).or(this::fetchConvert);
+    }
+
+    /**
+     * An operation of the convert window's session, or its start, failed: the keys that waited for it
+     * are dropped, a window without a session closes, and the error, if any, is a notice; none for a
+     * session that ended meanwhile.
+     */
+    public Optional<Action> convertFailed(@Nullable String error) {
+        convertCalls.failed();
+        if (convertWindow != null && convertWindow.view() == null) {
+            convertWindow = null;
+        }
+        if (error != null) {
+            notice = new Notice.Failed(error);
+        }
         return Optional.empty();
     }
 
-    /** Where the copy is, or its outcome. */
-    public void convertProgress(GetConvertResult result) {
-        if (convertWindow != null) {
-            convertWindow.progress(result);
+    /** The fetch of the convert window's view answered: shows it, and fetches again if a newer one was announced meanwhile. */
+    public Optional<Action> convertFetched(ConvertView view) {
+        convertCalls.fetched();
+        return convertShown(view).or(this::fetchConvert);
+    }
+
+    /** The fetch of the convert window's view failed, such as for a session that ended meanwhile. */
+    public void convertFetchFailed() {
+        convertCalls.fetched();
+    }
+
+    /** Shows {@code view} in the window of {@code W}, then the keys that waited. */
+    private Optional<Action> convertShown(ConvertView view) {
+        ConvertWindow window = convertWindow;
+        if (window == null || (window.view() != null && window.session() != view.session())) {
+            return Optional.empty();
         }
+        window.show(view);
+        if (convertCalls.waiting()) {
+            return Optional.empty();
+        }
+        return replayConvertKeys();
+    }
+
+    /** The fetch of the convert window's newest view, unless it is shown or fetched. */
+    private Optional<Action> fetchConvert() {
+        ConvertView shown = convertWindow == null ? null : convertWindow.view();
+        if (shown == null || !convertCalls.fetchDue(shown.version())) {
+            return Optional.empty();
+        }
+        convertCalls.fetching();
+        return Optional.of(new Action.FetchConvert(shown.session()));
+    }
+
+    /** Takes the keys that waited, until one asks for something, while the window of {@code W} is open. */
+    private Optional<Action> replayConvertKeys() {
+        while (!convertCalls.waiting() && convertCalls.holding()) {
+            KeyEvent key = Objects.requireNonNull(convertCalls.nextHeld());
+            if (convertWindow == null) {
+                convertCalls.dropHeld();
+                return Optional.empty();
+            }
+            Optional<Action> next = convertInput(convertWindow.handleKey(key));
+            if (next.isPresent()) {
+                if (!convertCalls.waiting()) {
+                    // The window closed, or the copy opens: the keys after it are gone.
+                    convertCalls.dropHeld();
+                }
+                return next;
+            }
+        }
+        return Optional.empty();
     }
 
     private Optional<Action> jarsKey(KeyEvent key) {

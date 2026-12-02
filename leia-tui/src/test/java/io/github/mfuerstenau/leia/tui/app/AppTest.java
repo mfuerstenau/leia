@@ -24,6 +24,8 @@ import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeParams;
 import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeResult;
+import io.github.mfuerstenau.leia.protocol.app.convert.ConvertView;
+import io.github.mfuerstenau.leia.protocol.app.convert.ConvertWindowState;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionChanged;
 import io.github.mfuerstenau.leia.protocol.check.CheckTarget;
@@ -40,9 +42,8 @@ import io.github.mfuerstenau.leia.protocol.commits.Segment;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPlan;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertResult;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertSegments;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertTarget;
-import io.github.mfuerstenau.leia.protocol.convert.GetConvertResult;
-import io.github.mfuerstenau.leia.protocol.convert.PlanConvertResult;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.document.DocValues;
 import io.github.mfuerstenau.leia.protocol.document.DocumentField;
@@ -128,6 +129,7 @@ import io.github.mfuerstenau.leia.protocol.terms.TopTerm;
 import io.github.mfuerstenau.leia.protocol.version.JavaRuntime;
 import io.github.mfuerstenau.leia.protocol.version.VersionResult;
 import io.github.mfuerstenau.leia.tui.TestScreens;
+import io.github.mfuerstenau.leia.tui.convert.ConvertWindow;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -1023,25 +1025,89 @@ class AppTest {
         assertThat(app.hasIndex()).isTrue();
     }
 
+    private static final ConvertTarget LUCENE10 = new ConvertTarget("lucene10", "10.6.0", 10);
+
+    /** A view of the convert window's session 3, in {@code state}, with lucene10's plan and {@code result}. */
+    private static ConvertView convertView(long version, ConvertWindowState state, @Nullable ConvertResult result) {
+        ConvertPlan plan = new ConvertPlan(LUCENE10, 1, 0, 0, ConvertNorms.COPY, List.of(), List.of(), List.of());
+        return new ConvertView(
+                3,
+                version,
+                "/data/idx",
+                state,
+                List.of(LUCENE10),
+                Optional.of(LUCENE10),
+                "/data/idx-lucene10",
+                ConvertSegments.KEEP,
+                ConvertNorms.COPY,
+                true,
+                "copied",
+                Optional.of(plan),
+                Optional.of("0 documents in 1 segment"),
+                List.of(),
+                Optional.empty(),
+                Optional.empty(),
+                state == ConvertWindowState.STARTING || state == ConvertWindowState.RUNNING,
+                true,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.ofNullable(result),
+                Optional.ofNullable(result).map(written -> "Wrote 0 documents to " + written.path()),
+                Optional.empty());
+    }
+
     @Test
     void opensTheCopyOnceItIsWritten() {
         App app = appWithFields();
-        ConvertTarget lucene10 = new ConvertTarget("lucene10", "10.6.0", 10);
-        ConvertPlan plan = new ConvertPlan(lucene10, 1, 0, 0, ConvertNorms.COPY, List.of(), List.of(), List.of());
-        assertThat(app.handleKey(key('W'))).hasValue(new Action.PlanConvert(null));
-        app.convertPlanned(new PlanConvertResult(List.of(lucene10), Optional.of(plan)));
+        assertThat(app.handleKey(key('W'))).hasValue(new Action.StartConvertWindow());
+        app.convertStarted(convertView(1, ConvertWindowState.FORM, null));
         assertThat(app.handleKey(key(KeyCode.ENTER)))
-                .hasValueSatisfying(action -> assertThat(action).isInstanceOf(Action.StartConvert.class));
-        app.convertStarted(7);
-        app.convertProgress(new GetConvertResult(
-                0,
-                1,
-                Optional.empty(),
-                0,
-                Optional.of(new ConvertResult("/data/idx-lucene10", "10.6.0", 1, 0, List.of()))));
+                .hasValue(new Action.ConvertOp(3, new ConvertWindow.Op.Write("/data/idx-lucene10")));
+        app.convertAnswered(convertView(2, ConvertWindowState.STARTING, null));
+        assertThat(app.converting()).isTrue();
+        assertThat(app.sessionChanged(new SessionChanged(3, 3, false))).hasValue(new Action.FetchConvert(3));
+        app.convertFetched(convertView(
+                3, ConvertWindowState.DONE, new ConvertResult("/data/idx-lucene10", "10.6.0", 1, 0, List.of())));
+        assertThat(app.converting()).isFalse();
 
         assertThat(app.handleKey(key(KeyCode.ENTER))).isEqualTo(open("/data/idx-lucene10"));
         assertThat(render(app)).contains("│/data/idx-lucene10", "Opening…").doesNotContain("Wrote");
+    }
+
+    @Test
+    void theConvertWindowHoldsItsKeysEscIncludedWhileAnOperationWaits() {
+        App app = appWithFields();
+        app.handleKey(key('W'));
+        // Before its session answered, Esc waits, and closes the window once it is there.
+        assertThat(app.handleKey(key(KeyCode.ESCAPE))).isEmpty();
+        assertThat(app.convertStarted(convertView(1, ConvertWindowState.FORM, null)))
+                .hasValue(new Action.CloseSession(3));
+        assertThat(render(app)).doesNotContain("Write a copy in a newer Lucene");
+
+        app.handleKey(key('W'));
+        app.convertStarted(convertView(1, ConvertWindowState.FORM, null));
+        assertThat(app.handleKey(ctrl('s')))
+                .hasValue(
+                        new Action.ConvertOp(3, new ConvertWindow.Op.Options(ConvertSegments.ONE, ConvertNorms.COPY)));
+        assertThat(app.handleKey(key(KeyCode.ESCAPE))).isEmpty();
+        assertThat(render(app)).contains("Write a copy in a newer Lucene");
+
+        assertThat(app.convertAnswered(convertView(2, ConvertWindowState.FORM, null)))
+                .hasValue(new Action.CloseSession(3));
+        assertThat(app.converting()).isFalse();
+    }
+
+    @Test
+    void theConvertWindowGoesWithItsSession() {
+        App app = appWithFields();
+        app.handleKey(key('W'));
+        app.convertStarted(convertView(1, ConvertWindowState.RUNNING, null));
+        assertThat(render(app)).contains("Write a copy in a newer Lucene");
+
+        app.sessionChanged(new SessionChanged(3, 2, true));
+
+        assertThat(render(app)).doesNotContain("Write a copy in a newer Lucene");
+        assertThat(app.converting()).isFalse();
     }
 
     @Test

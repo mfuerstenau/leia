@@ -5,7 +5,4 @@ public sealed interface Poll {
 
     /** Report back with {@link App#termsExportProgress} or {@link App#exportFailed}, under {@code exportId}. */
     record ExportTerms(long exportId, long jobId) implements Poll {}
-
-    /** Report back with {@link App#convertProgress} or {@link App#convertFailed} (ADR 0134). */
-    record Convert(long jobId) implements Poll {}
 }

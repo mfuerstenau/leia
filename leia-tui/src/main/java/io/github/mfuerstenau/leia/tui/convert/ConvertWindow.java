@@ -12,17 +12,14 @@ import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.widgets.block.Block;
 import dev.tamboui.widgets.paragraph.Paragraph;
-import io.github.mfuerstenau.leia.client.convert.ConvertModel;
-import io.github.mfuerstenau.leia.client.convert.ConvertText;
 import io.github.mfuerstenau.leia.client.platform.PathCompletion;
-import io.github.mfuerstenau.leia.protocol.convert.ConvertChange;
+import io.github.mfuerstenau.leia.protocol.app.convert.ConvertView;
+import io.github.mfuerstenau.leia.protocol.app.convert.ConvertWindowState;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPlan;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertResult;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertSegments;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertTarget;
-import io.github.mfuerstenau.leia.protocol.convert.GetConvertResult;
-import io.github.mfuerstenau.leia.protocol.convert.PlanConvertResult;
-import io.github.mfuerstenau.leia.protocol.convert.StartConvertParams;
 import io.github.mfuerstenau.leia.tui.prompt.CompletionList;
 import io.github.mfuerstenau.leia.tui.prompt.LineInput;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
@@ -36,11 +33,12 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The window of {@code W} on the overview (ADR 0134): a copy of the open index, written once by a
- * newer runtime into a new folder. It asks the backend for the runtimes that can write one and for
- * the plan of the one chosen, shows what the copy loses, and follows the job. The folder is typed
- * as in the open prompt, with the keys of a shell and Tab's list of the names that match; the
- * backend checks it, and the window only resolves the path.
+ * The window of {@code W} on the overview (ADR 0134, ADR 0147): a copy of the open index, written once
+ * by a newer runtime into a new folder. It draws the {@link ConvertView} of its session, which asks
+ * the server for the runtimes that can write one and the plan of the one chosen, and follows the
+ * job; its keys become the session's operations. The folder is typed as in the open prompt, with the
+ * keys of a shell and Tab's list of the names that match; the line is the window's, and goes to the
+ * session with the operations that need it.
  */
 public final class ConvertWindow {
 
@@ -53,141 +51,141 @@ public final class ConvertWindow {
     /** The columns of the label, as {@link Panels#labelLine} pads it. */
     private static final int LABEL_WIDTH = 11;
 
-    /** What a key did to the window. */
-    public sealed interface Event {}
+    /** What a key asks the app for. */
+    public sealed interface Input {
 
-    /** Nothing for the caller to do. */
-    public record Nothing() implements Event {}
+        /** The window took the key; nothing for the app to do. */
+        record Consumed() implements Input {}
 
-    /** Close the window. */
-    public record Close() implements Event {}
+        /** Close the window, which closes its session. */
+        record Close() implements Input {}
 
-    /** Ask for the plan of a copy by {@code runtime}. */
-    public record Plan(String runtime) implements Event {}
+        /** Open the copy, written to {@code path}, in place of the index. */
+        record Open(String path) implements Input {}
+    }
 
-    /** Start the copy. */
-    public record Start(StartConvertParams params) implements Event {}
+    /** An operation of the window's session. */
+    public sealed interface Op extends Input {
 
-    /** Stop the running copy's job, which removes what it wrote. */
-    public record Cancel(long jobId) implements Event {}
+        /** Choose {@code runtime}, with the folder as the window shows it. */
+        record Choose(String runtime, String folder) implements Op {}
 
-    /** Open the copy, written to {@code path}, in place of the index. */
-    public record Open(String path) implements Event {}
+        /** The segments, and the norms or null for the plan's. */
+        record Options(ConvertSegments segments, @Nullable ConvertNorms norms) implements Op {}
 
-    private final ConvertModel model;
+        /** Write the copy into {@code folder}. */
+        record Write(String folder) implements Op {}
+
+        /** Stop the running copy. */
+        record Stop() implements Op {}
+
+        /** From a failed copy back to the form. */
+        record Back() implements Op {}
+    }
+
     private final @Nullable Path home;
-    private final LineInput input;
+    private final LineInput input = new LineInput("");
+
+    /** The view shown; null before the session's first. */
+    private @Nullable ConvertView view;
+
+    /** The view's folder that the line was last set to. */
+    private @Nullable String shownFolder;
 
     /** The names that Tab found, while more than one matched; or null. */
     private @Nullable CompletionList list;
 
-    /**
-     * @param index the path of the open index, which the default folder is named after
-     * @param home what {@code ~} stands for
-     * @param cwd what a relative path is resolved against
-     */
-    public ConvertWindow(String index, @Nullable Path home, @Nullable Path cwd) {
-        this.model = new ConvertModel(index, home, cwd);
+    /** @param home what {@code ~} stands for in Tab's completion */
+    public ConvertWindow(@Nullable Path home) {
         this.home = home;
-        this.input = new LineInput("");
     }
 
-    /** The folder's line shows what the model holds, once the model chose it. */
-    private void showFolder() {
-        if (!input.text().equals(model.folder())) {
-            input.set(model.folder());
+    /** The session whose view is shown; 0 before the first. */
+    public long session() {
+        return view == null ? 0 : view.session();
+    }
+
+    /** The view shown; null before the session's first. */
+    public @Nullable ConvertView view() {
+        return view;
+    }
+
+    /**
+     * Shows {@code next}, unless a newer view of the same session is shown. The line takes the
+     * view's folder when it changed: a default that followed the runtime, say.
+     */
+    public void show(ConvertView next) {
+        ConvertView before = view;
+        if (before != null && before.session() == next.session() && before.version() >= next.version()) {
+            return;
+        }
+        view = next;
+        if (!next.folder().equals(shownFolder)) {
+            shownFolder = next.folder();
+            input.set(next.folder());
+            list = null;
+        }
+        if (next.state() != ConvertWindowState.FORM) {
+            list = null;
         }
     }
 
-    /** The folder as edited goes to the model. */
-    private void takeFolder() {
-        model.setFolder(input.text());
-    }
-
-    /** Whether the window waits for the backend: for the runtimes, a plan, the start or the copy. */
+    /** Whether the window waits for the server: for its session, the runtimes, a plan, the start or the copy. */
     public boolean busy() {
-        return model.busy();
+        return view == null || view.busy();
     }
 
-    /** The job to poll while the copy runs; empty otherwise. */
-    public Optional<Long> job() {
-        return model.job();
-    }
-
-    /**
-     * The backend's answer to a {@code planConvert}: the targets, and the plan of one. Returns the
-     * runtime to plan for next, the first target's when no plan came yet.
-     */
-    public Optional<String> planned(PlanConvertResult planned) {
-        Optional<String> next = model.planned(planned).map(request -> ((ConvertModel.Request.Plan) request).runtime());
-        showFolder();
-        return next;
-    }
-
-    /** A call failed: the planning, the start, or the running copy. */
-    public void failed(String message) {
-        model.failed(message);
-    }
-
-    /** The copy's job runs. */
-    public void started(long jobId) {
-        model.started(jobId);
-    }
-
-    /** Where the copy is, or its outcome. */
-    public void progress(GetConvertResult polled) {
-        model.progress(polled);
-    }
-
-    public Event handleKey(KeyEvent key) {
-        return switch (model.state()) {
-            case LOADING, CANCELLED ->
-                key.code() == KeyCode.ENTER || key.code() == KeyCode.ESCAPE ? new Close() : new Nothing();
+    /** What {@code key} asks for. */
+    public Input handleKey(KeyEvent key) {
+        ConvertView shown = view;
+        if (shown == null) {
+            return new Input.Consumed();
+        }
+        return switch (shown.state()) {
+            case LOADING, STOPPED ->
+                key.code() == KeyCode.ENTER || key.code() == KeyCode.ESCAPE ? new Input.Close() : new Input.Consumed();
             case DONE -> {
                 if (key.code() == KeyCode.ENTER) {
-                    ConvertResult done = model.result();
-                    yield done == null ? new Close() : new Open(done.path());
+                    yield shown.result()
+                            .<Input>map(result -> new Input.Open(result.path()))
+                            .orElse(new Input.Close());
                 }
-                yield key.code() == KeyCode.ESCAPE ? new Close() : new Nothing();
+                yield key.code() == KeyCode.ESCAPE ? new Input.Close() : new Input.Consumed();
             }
-            case STARTING -> new Nothing();
-            case RUNNING ->
-                key.code() == KeyCode.ESCAPE
-                        ? model.cancel()
-                                .<Event>map(cancel -> new Cancel(((ConvertModel.Request.Cancel) cancel).jobId()))
-                                .orElse(new Nothing())
-                        : new Nothing();
+            case STARTING -> new Input.Consumed();
+            case RUNNING -> key.code() == KeyCode.ESCAPE ? new Op.Stop() : new Input.Consumed();
             case FAILED -> {
                 if (key.code() == KeyCode.ESCAPE) {
-                    yield new Close();
+                    yield new Input.Close();
                 }
-                if (key.code() == KeyCode.ENTER) {
-                    model.back();
-                }
-                yield new Nothing();
+                yield key.code() == KeyCode.ENTER ? new Op.Back() : new Input.Consumed();
             }
-            case FORM -> formKey(key);
+            case FORM -> formKey(shown, key);
         };
     }
 
-    private Event formKey(KeyEvent key) {
+    private Input formKey(ConvertView shown, KeyEvent key) {
         if (listKey(key)) {
-            return new Nothing();
+            return new Input.Consumed();
         }
         switch (key.code()) {
             case ESCAPE -> {
-                return new Close();
+                return new Input.Close();
             }
             case ENTER -> {
-                return start();
+                if (!shown.startable() || input.text().isBlank()) {
+                    return new Input.Consumed();
+                }
+                list = null;
+                return new Op.Write(input.text());
             }
             case TAB -> {
                 complete();
-                return new Nothing();
+                return new Input.Consumed();
             }
             case CHAR -> {
                 if (key.hasCtrl()) {
-                    Optional<Event> choice = ctrlKey(key.codePoint());
+                    Optional<Input> choice = ctrlKey(shown, key.codePoint());
                     if (choice.isPresent()) {
                         return choice.get();
                     }
@@ -196,12 +194,12 @@ public final class ConvertWindow {
             default -> {}
         }
         if (input.handleKey(key, PathCompletion::componentStart) == LineInput.Edit.CHANGED) {
-            takeFolder();
-            if (list != null && !list.narrow(input.text())) {
+            CompletionList open = list;
+            if (open != null && !open.narrow(input.text())) {
                 list = null;
             }
         }
-        return new Nothing();
+        return new Input.Consumed();
     }
 
     /** What a key does while Tab's list is open: returns whether the list took it. */
@@ -214,7 +212,6 @@ public final class ConvertWindow {
             case UP, DOWN, PAGE_UP, PAGE_DOWN -> open.move(key);
             case ENTER, TAB -> {
                 input.set(open.chosen());
-                takeFolder();
                 list = null;
             }
             case ESCAPE -> list = null;
@@ -230,40 +227,41 @@ public final class ConvertWindow {
         PathCompletion.Completion completion = PathCompletion.complete(input.text(), home);
         list = completion.candidates().size() > 1 ? new CompletionList(completion, home, name -> false) : null;
         input.set(completion.input());
-        takeFolder();
     }
 
     /**
      * Ctrl+T the next runtime, Ctrl+S the segments, Ctrl+N the norms; empty for the other Ctrl keys,
      * which edit the folder.
      */
-    private Optional<Event> ctrlKey(int c) {
+    private Optional<Input> ctrlKey(ConvertView shown, int c) {
         return switch (c) {
-            case 't' -> {
-                Optional<ConvertModel.Request> plan = model.nextTarget();
-                showFolder();
-                yield Optional.of(plan.<Event>map(request -> new Plan(((ConvertModel.Request.Plan) request).runtime()))
-                        .orElse(new Nothing()));
-            }
-            case 's' -> {
-                model.toggleSegments();
-                yield Optional.of(new Nothing());
-            }
-            case 'n' -> {
-                model.toggleNorms();
-                yield Optional.of(new Nothing());
-            }
+            case 't' ->
+                Optional.of(nextTarget(shown)
+                        .<Input>map(next -> new Op.Choose(next.runtime(), input.text()))
+                        .orElse(new Input.Consumed()));
+            case 's' ->
+                Optional.of(new Op.Options(
+                        shown.segments() == ConvertSegments.KEEP ? ConvertSegments.ONE : ConvertSegments.KEEP,
+                        shown.normsChoosable() ? shown.norms() : null));
+            case 'n' ->
+                Optional.of(
+                        shown.normsChoosable()
+                                ? new Op.Options(
+                                        shown.segments(),
+                                        shown.norms() == ConvertNorms.COPY ? ConvertNorms.RECOMPUTE : ConvertNorms.COPY)
+                                : new Input.Consumed());
             default -> Optional.empty();
         };
     }
 
-    private Event start() {
-        Optional<ConvertModel.Request> start = model.start();
-        if (start.isEmpty()) {
-            return new Nothing();
+    /** The runtime after the one chosen; empty with fewer than two. */
+    private static Optional<ConvertTarget> nextTarget(ConvertView shown) {
+        List<ConvertTarget> targets = shown.targets();
+        if (targets.size() < 2 || shown.target().isEmpty()) {
+            return Optional.empty();
         }
-        list = null;
-        return new Start(((ConvertModel.Request.Start) start.get()).params());
+        int at = targets.indexOf(shown.target().get());
+        return Optional.of(targets.get((at + 1) % targets.size()));
     }
 
     /**
@@ -274,7 +272,8 @@ public final class ConvertWindow {
         int width = Math.clamp((long) area.width() - 4, 0, MAX_WIDTH);
         int innerWidth = Math.max(width - 2, 1);
         List<Line> lines = Panels.wrap(lines(innerWidth), innerWidth);
-        boolean form = model.state() == ConvertModel.State.FORM || model.state() == ConvertModel.State.STARTING;
+        ConvertWindowState state = view == null ? ConvertWindowState.LOADING : view.state();
+        boolean form = state == ConvertWindowState.FORM || state == ConvertWindowState.STARTING;
         int inputRows = form ? 1 : 0;
         CompletionList open = form ? list : null;
         int listRows = open == null ? 0 : open.rows(area.height() - 2 - inputRows - lines.size());
@@ -288,7 +287,7 @@ public final class ConvertWindow {
                 .constraints(Constraint.length(inputRows), Constraint.length(listRows), Constraint.fill())
                 .split(inner);
         if (form) {
-            renderInput(frame, parts.get(0));
+            renderInput(frame, parts.get(0), state == ConvertWindowState.FORM);
         }
         if (open != null) {
             open.render(frame, parts.get(1));
@@ -297,11 +296,11 @@ public final class ConvertWindow {
     }
 
     /** The folder's input after its label, with the cursor while it can be edited. */
-    private void renderInput(Frame frame, Rect row) {
+    private void renderInput(Frame frame, Rect row, boolean editable) {
         int columns = Math.max(row.width() - LABEL_WIDTH, 1);
         LineInput.Visible visible = input.visible(columns);
         frame.renderWidget(Paragraph.from(Panels.labelLine(INTO, visible.text())), row);
-        if (model.state() == ConvertModel.State.FORM && row.width() > LABEL_WIDTH) {
+        if (editable && row.width() > LABEL_WIDTH) {
             frame.setCursorPosition(row.x() + LABEL_WIDTH + visible.cursorColumn(), row.y());
         }
     }
@@ -310,31 +309,32 @@ public final class ConvertWindow {
     List<Line> lines(int width) {
         List<Line> lines = new ArrayList<>();
         Palette palette = Palette.current();
-        switch (model.state()) {
+        ConvertView shown = view;
+        if (shown == null) {
+            lines.add(Line.styled("Looking for the runtimes that can write a copy…", palette.muted()));
+            return lines;
+        }
+        switch (shown.state()) {
             case LOADING -> lines.add(Line.styled("Looking for the runtimes that can write a copy…", palette.muted()));
-            case FORM, STARTING -> form(lines, palette, width);
+            case FORM, STARTING -> form(shown, lines, palette, width);
             case RUNNING -> {
-                GetConvertResult at = model.progressAt();
-                lines.add(Line.from(at == null ? "Starting the copy…" : ConvertText.progress(at)));
+                lines.add(Line.from(shown.progressText().orElse("")));
                 lines.add(Line.empty());
                 lines.add(hint("Esc stops it, and nothing of the copy is left"));
             }
-            case CANCELLED -> {
-                lines.add(Line.styled("Stopped: nothing of the copy is left.", palette.warning()));
+            case STOPPED -> {
+                lines.add(Line.styled(shown.stoppedText().orElse("Stopped."), palette.warning()));
                 lines.add(Line.empty());
                 lines.add(hint("Esc close"));
             }
             case DONE -> {
-                ConvertResult done = model.result();
-                if (done != null) {
-                    lines.add(Line.styled(ConvertText.written(done), palette.success()));
-                }
+                Optional<ConvertResult> done = shown.result();
+                shown.writtenText().ifPresent(text -> lines.add(Line.styled(text, palette.success())));
                 lines.add(Line.empty());
-                lines.add(hint(done != null ? "Enter open the copy   Esc close" : "Esc close"));
+                lines.add(hint(done.isPresent() ? "Enter open the copy   Esc close" : "Esc close"));
             }
             case FAILED -> {
-                String error = model.error();
-                lines.add(Line.styled(error == null ? "The copy failed." : error, palette.error()));
+                lines.add(Line.styled(shown.error().orElse("The copy failed."), palette.error()));
                 lines.add(Line.empty());
                 lines.add(hint("Enter back   Esc close"));
             }
@@ -342,51 +342,50 @@ public final class ConvertWindow {
         return lines;
     }
 
-    private void form(List<Line> lines, Palette palette, int width) {
-        ConvertTarget target = model.target();
-        List<ConvertTarget> targets = model.targets();
-        String runtime = target == null
-                ? "–"
-                : "Lucene " + target.luceneVersion() + " (" + target.runtime() + ")"
-                        + (targets.size() > 1 ? "   Ctrl+T next of " + targets.size() : "");
+    private void form(ConvertView shown, List<Line> lines, Palette palette, int width) {
+        List<ConvertTarget> targets = shown.targets();
+        String runtime = shown.target()
+                .map(target -> "Lucene " + target.luceneVersion() + " (" + target.runtime() + ")"
+                        + (targets.size() > 1 ? "   Ctrl+T next of " + targets.size() : ""))
+                .orElse("–");
         lines.add(Panels.labelLine("Lucene", runtime));
         lines.add(Panels.labelLine(
                 "Segments",
-                (model.segments() == ConvertSegments.KEEP ? "one for each, in order" : "merged into one")
+                (shown.segments() == ConvertSegments.KEEP ? "one for each, in order" : "merged into one")
                         + "   Ctrl+S"));
-        lines.add(Panels.labelLine(
-                "Norms", ConvertText.norms(model.norms()) + (model.plan() != null ? "   Ctrl+N" : "")));
+        lines.add(Panels.labelLine("Norms", shown.normsText() + (shown.normsChoosable() ? "   Ctrl+N" : "")));
         lines.add(Line.empty());
-        ConvertPlan shown = model.plan();
-        if (shown == null && target != null) {
+        Optional<ConvertPlan> plan = shown.plan();
+        if (plan.isEmpty() && shown.target().isPresent() && shown.error().isEmpty()) {
             lines.add(Line.styled("Planning the copy…", palette.muted()));
         }
-        if (shown != null) {
-            lines.add(Line.from(ConvertText.planSummary(shown)));
-            for (ConvertChange change : shown.changes()) {
-                lines.add(Line.styled(ConvertText.change(change), palette.warning()));
-            }
-            for (String warning : shown.warnings()) {
+        shown.planSummary().ifPresent(summary -> lines.add(Line.from(summary)));
+        for (String change : shown.changes()) {
+            lines.add(Line.styled(change, palette.warning()));
+        }
+        plan.ifPresent(planned -> {
+            for (String warning : planned.warnings()) {
                 lines.add(Line.from(Span.styled("· ", palette.muted()), Span.raw(warning)));
             }
-            for (String planError : shown.errors()) {
+            for (String planError : planned.errors()) {
                 lines.add(Line.styled(planError, palette.error()));
             }
-        }
-        String error = model.error();
-        if (error != null) {
-            lines.add(Line.styled(error, palette.error()));
+        });
+        shown.error().ifPresent(error -> lines.add(Line.styled(error, palette.error())));
+        // The start's error is about the folder it was sent: once the line is another, it goes.
+        if (input.text().equals(shown.folder())) {
+            shown.startError().ifPresent(error -> lines.add(Line.styled(error, palette.error())));
         }
         lines.add(Line.empty());
-        boolean startable = model.startable();
         String keys;
-        if (model.state() == ConvertModel.State.STARTING) {
+        if (shown.state() == ConvertWindowState.STARTING) {
             keys = "Starting…";
         } else if (list != null) {
             keys = "Enter choose   ↑↓ move   Esc close";
         } else {
             keys = KeyLegend.withClear(
-                    "Type the folder   " + (startable ? "Enter write   " : "") + "Tab complete   Esc cancel", width);
+                    "Type the folder   " + (shown.startable() ? "Enter write   " : "") + "Tab complete   Esc cancel",
+                    width);
         }
         lines.add(hint(keys));
     }
@@ -398,6 +397,11 @@ public final class ConvertWindow {
 
     @Override
     public String toString() {
-        return String.format(Locale.ROOT, "ConvertWindow[%s, %s]", model.state(), model.index());
+        ConvertView shown = view;
+        return String.format(
+                Locale.ROOT,
+                "ConvertWindow[%s, %s]",
+                shown == null ? "starting" : shown.state(),
+                shown == null ? "" : shown.index());
     }
 }

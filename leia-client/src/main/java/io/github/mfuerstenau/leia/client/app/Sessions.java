@@ -6,6 +6,7 @@ import io.github.mfuerstenau.leia.client.analysis.AnalysisSession;
 import io.github.mfuerstenau.leia.client.analysis.SharedAnalysis;
 import io.github.mfuerstenau.leia.client.check.CheckSession;
 import io.github.mfuerstenau.leia.client.commits.CommitsSession;
+import io.github.mfuerstenau.leia.client.convert.ConvertSession;
 import io.github.mfuerstenau.leia.client.documents.DocumentsSession;
 import io.github.mfuerstenau.leia.client.overview.OverviewSession;
 import io.github.mfuerstenau.leia.client.query.AnalysisSettings;
@@ -24,6 +25,8 @@ import io.github.mfuerstenau.leia.protocol.app.check.CheckView;
 import io.github.mfuerstenau.leia.protocol.app.check.StartCheckScreenParams;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsView;
 import io.github.mfuerstenau.leia.protocol.app.commits.StartCommitsParams;
+import io.github.mfuerstenau.leia.protocol.app.convert.ConvertView;
+import io.github.mfuerstenau.leia.protocol.app.convert.StartConvertWindowParams;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsView;
 import io.github.mfuerstenau.leia.protocol.app.documents.StartDocumentsParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
@@ -35,6 +38,7 @@ import io.github.mfuerstenau.leia.protocol.app.terms.TermsView;
 import io.github.mfuerstenau.leia.protocol.index.Feature;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -72,6 +76,13 @@ final class Sessions {
     private final Backend server;
     private final ClientThread thread;
     private final OpenedIndex opened;
+
+    /** What {@code ~} in a typed path stands for; null if not known. */
+    private final @Nullable Path home;
+
+    /** What a relative typed path is resolved against. */
+    private final Path cwd;
+
     private final Map<Long, Entry> sessions = new LinkedHashMap<>();
     private long nextId = 1;
 
@@ -92,10 +103,12 @@ final class Sessions {
         }
     };
 
-    Sessions(Backend server, ClientThread thread, OpenedIndex opened) {
+    Sessions(Backend server, ClientThread thread, OpenedIndex opened, @Nullable Path home, Path cwd) {
         this.server = server;
         this.thread = thread;
         this.opened = opened;
+        this.home = home;
+        this.cwd = cwd;
         this.analysisStamp = opened.stamp();
     }
 
@@ -252,6 +265,22 @@ final class Sessions {
         return session.start();
     }
 
+    /**
+     * Starts the convert window of the open index (ADR 0147), and answers its first view, which asks
+     * for the runtimes that can write a copy. A typed folder is resolved against the client's home
+     * and working directory.
+     *
+     * @throws RpcException {@code NO_INDEX_OPEN} or {@code NO_READER}
+     */
+    ConvertView startConvert(StartConvertWindowParams params) throws RpcException {
+        OpenedIndex.State state = readerState();
+        OpenedIndex.Stamp stamp = opened.stamp();
+        long id = nextId++;
+        ConvertSession session = new ConvertSession(id, server, thread, thread, forward, state.path(), home, cwd);
+        sessions.put(id, new Entry(session, stamp));
+        return session.start();
+    }
+
     /** What the analysis screen offers of the open index: its indexed fields, and why it can't find auto stop words. */
     private record IndexInfo(List<String> fields, @Nullable String unsupported) {}
 
@@ -362,6 +391,15 @@ final class Sessions {
      */
     CheckSession check(long id) throws RpcException {
         return session(id, CheckSession.class, "check");
+    }
+
+    /**
+     * The convert window's session {@code id}, as the index is now.
+     *
+     * @throws RpcException {@code SESSION_NOT_FOUND} if there is none, it ended, or it is another screen's
+     */
+    ConvertSession convert(long id) throws RpcException {
+        return session(id, ConvertSession.class, "convert");
     }
 
     /** Jars or runtimes were loaded: the analysis screens fetch their components again (ADR 0144 §8). */

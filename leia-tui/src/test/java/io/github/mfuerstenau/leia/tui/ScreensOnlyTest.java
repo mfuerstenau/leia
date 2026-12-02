@@ -70,6 +70,10 @@ class ScreensOnlyTest {
                     "the check screen's model: the check screen's session holds it (ADR 0146)",
                     Set.of()),
             new Rule(
+                    Pattern.compile("^import io\\.github\\.mfuerstenau\\.leia\\.client\\.convert\\.ConvertModel\\b"),
+                    "the convert window's model: the convert window's session holds it (ADR 0147)",
+                    Set.of()),
+            new Rule(
                     Pattern.compile("\\bnew [A-Z]\\w*Params\\("),
                     "a call's params: leia-client's models decide the requests (ADR 0136)",
                     // The adapter that turns the actions into calls of the backend.

@@ -365,6 +365,14 @@ segments listed. CheckIndex's report comes as a window: `window` lines on either
 it is anchored to (100 unless `startCheckScreen` asks for another), which follows the report's end
 until `scrollCheckOutput` moves it to the frontend's top line.
 
+The window that writes a copy in a newer Lucene is a session too, which needs a reader:
+`startConvertWindow` answers its first view and asks for the runtimes that can write one, then for
+the plan of the newest, each with a `sessionChanged`. The folder is the frontend's line, sent with
+`chooseConvertTarget` and `writeConvertCopy`; `~` and relative paths are leia's. The copy is a job
+of the session, which it polls itself; `stopConvertCopy` stops it, and so does `closeSession`, which
+a frontend sends when it closes the window. A folder the copy can't go to is the view's
+`startError`. `completePath` completes a typed path on leia's machine, with jars if asked for.
+
 ## Keys
 
 | Key | Action |

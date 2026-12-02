@@ -34,6 +34,10 @@ import io.github.mfuerstenau.leia.protocol.app.check.StartCheckScreenParams;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsRowParams;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsView;
 import io.github.mfuerstenau.leia.protocol.app.commits.StartCommitsParams;
+import io.github.mfuerstenau.leia.protocol.app.convert.ConvertView;
+import io.github.mfuerstenau.leia.protocol.app.convert.ConvertWindowState;
+import io.github.mfuerstenau.leia.protocol.app.convert.ConvertWriteParams;
+import io.github.mfuerstenau.leia.protocol.app.convert.StartConvertWindowParams;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsDocParams;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsView;
 import io.github.mfuerstenau.leia.protocol.app.documents.StartDocumentsParams;
@@ -63,6 +67,10 @@ import io.github.mfuerstenau.leia.protocol.app.terms.TermsView;
 import io.github.mfuerstenau.leia.protocol.check.CheckTargetIndex;
 import io.github.mfuerstenau.leia.protocol.check.GetCheckTargetsResult;
 import io.github.mfuerstenau.leia.protocol.commits.GetCommitsResult;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertPlan;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertTarget;
+import io.github.mfuerstenau.leia.protocol.convert.PlanConvertResult;
 import io.github.mfuerstenau.leia.protocol.document.GetDocumentParams;
 import io.github.mfuerstenau.leia.protocol.document.GetDocumentResult;
 import io.github.mfuerstenau.leia.protocol.index.CloseIndexParams;
@@ -906,6 +914,74 @@ class AppBackendSessionsTest {
         open(OpenMode.READER, Feature.all());
         assertThat(nextChange().closed()).isTrue();
         assertThat(failure(app.call(AppMethods.GET_CHECK_SCREEN, new SessionParams(session))))
+                .isEqualTo(ErrorCode.SESSION_NOT_FOUND);
+    }
+
+    private static final ConvertTarget LUCENE10 = new ConvertTarget("lucene10", "10.6.0", 10);
+
+    private void answerPlans() {
+        server.answer(
+                Methods.PLAN_CONVERT,
+                params -> new PlanConvertResult(
+                        List.of(LUCENE10),
+                        params.runtime()
+                                .map(_ -> new ConvertPlan(
+                                        LUCENE10, 1, 2, 0, ConvertNorms.COPY, List.of(), List.of(), List.of()))));
+    }
+
+    private ConvertView awaitConvert(long session, java.util.function.Predicate<ConvertView> wanted) throws Exception {
+        for (int i = 0; i < 100; i++) {
+            ConvertView view = get(app.call(AppMethods.GET_CONVERT_WINDOW, new SessionParams(session)));
+            if (wanted.test(view)) {
+                return view;
+            }
+            Thread.sleep(20);
+        }
+        throw new AssertionError("The convert window's view never came");
+    }
+
+    @Test
+    void theConvertWindowNeedsAnIndexWithAReader() throws Exception {
+        answerPlans();
+        assertThat(failure(app.call(AppMethods.START_CONVERT_WINDOW, new StartConvertWindowParams())))
+                .isEqualTo(ErrorCode.NO_INDEX_OPEN);
+        open(OpenMode.DIRECTORY_ONLY, Set.of(Feature.COMMITS));
+        assertThat(failure(app.call(AppMethods.START_CONVERT_WINDOW, new StartConvertWindowParams())))
+                .isEqualTo(ErrorCode.NO_READER);
+        open(OpenMode.READER, Feature.all());
+
+        long session = get(app.call(AppMethods.START_CONVERT_WINDOW, new StartConvertWindowParams()))
+                .session();
+
+        ConvertView ready = awaitConvert(session, view -> view.startable());
+        assertThat(ready.state()).isEqualTo(ConvertWindowState.FORM);
+        assertThat(ready.folder()).isEqualTo("/data-lucene10");
+        assertThat(failure(app.call(AppMethods.GET_OVERVIEW, new SessionParams(session))))
+                .as("another screen's session")
+                .isEqualTo(ErrorCode.SESSION_NOT_FOUND);
+    }
+
+    @Test
+    void aReopenStopsTheCopyAndClosingTheWindowEndsItsSession() throws Exception {
+        answerPlans();
+        server.answer(Methods.START_CONVERT, _ -> new JobStarted(9));
+        server.unanswered(Methods.GET_CONVERT);
+        open(OpenMode.READER, Feature.all());
+        long session = get(app.call(AppMethods.START_CONVERT_WINDOW, new StartConvertWindowParams()))
+                .session();
+        awaitConvert(session, view -> view.startable());
+        get(app.call(AppMethods.WRITE_CONVERT_COPY, new ConvertWriteParams(session, "/copies/x")));
+        awaitConvert(session, view -> view.state() == ConvertWindowState.RUNNING);
+        server.answer(Methods.REOPEN_INDEX, _ -> reopened(true));
+
+        get(app.call(Methods.REOPEN_INDEX, new ReopenIndexParams()));
+
+        ConvertView stopped = awaitConvert(session, view -> view.state() == ConvertWindowState.STOPPED);
+        assertThat(stopped.stoppedText()).isPresent();
+        assertThat(get(app.call(AppMethods.CLOSE_SESSION, new SessionParams(session)))
+                        .closed())
+                .isTrue();
+        assertThat(failure(app.call(AppMethods.GET_CONVERT_WINDOW, new SessionParams(session))))
                 .isEqualTo(ErrorCode.SESSION_NOT_FOUND);
     }
 }

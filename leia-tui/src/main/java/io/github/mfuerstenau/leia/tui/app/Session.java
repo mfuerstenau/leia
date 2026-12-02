@@ -41,6 +41,11 @@ import io.github.mfuerstenau.leia.protocol.app.commits.CommitsRowParams;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsSegmentParams;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsView;
 import io.github.mfuerstenau.leia.protocol.app.commits.StartCommitsParams;
+import io.github.mfuerstenau.leia.protocol.app.convert.ConvertOptionsParams;
+import io.github.mfuerstenau.leia.protocol.app.convert.ConvertTargetParams;
+import io.github.mfuerstenau.leia.protocol.app.convert.ConvertView;
+import io.github.mfuerstenau.leia.protocol.app.convert.ConvertWriteParams;
+import io.github.mfuerstenau.leia.protocol.app.convert.StartConvertWindowParams;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsArrangeParams;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsDocParams;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsFilterParams;
@@ -93,7 +98,6 @@ import io.github.mfuerstenau.leia.protocol.app.terms.TermsSeekParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsShowParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsStepParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsView;
-import io.github.mfuerstenau.leia.protocol.convert.PlanConvertParams;
 import io.github.mfuerstenau.leia.protocol.document.GetStoredValueParams;
 import io.github.mfuerstenau.leia.protocol.index.CloseIndexParams;
 import io.github.mfuerstenau.leia.protocol.index.OpenIndexParams;
@@ -113,6 +117,7 @@ import io.github.mfuerstenau.leia.tui.Osc52;
 import io.github.mfuerstenau.leia.tui.analysis.Analysis;
 import io.github.mfuerstenau.leia.tui.check.Check;
 import io.github.mfuerstenau.leia.tui.commits.Commits;
+import io.github.mfuerstenau.leia.tui.convert.ConvertWindow;
 import io.github.mfuerstenau.leia.tui.search.Search;
 import io.github.mfuerstenau.leia.tui.terms.Terms;
 import java.io.IOException;
@@ -614,19 +619,28 @@ public final class Session {
                         runner,
                         app -> jobId -> app.exportStarted(start.exportId(), jobId),
                         app -> message -> app.exportFailed(start.exportId(), message));
-            case Action.PlanConvert plan ->
-                complete(
-                        backend.call(Methods.PLAN_CONVERT, new PlanConvertParams(Optional.ofNullable(plan.runtime()))),
+            case Action.StartConvertWindow _ ->
+                convertCall(
+                        backend.call(AppMethods.START_CONVERT_WINDOW, new StartConvertWindowParams()),
                         runner,
-                        result -> app -> app.convertPlanned(result),
-                        message -> changing(app -> app.convertFailed(message)));
-            case Action.StartConvert start ->
-                startJob(
-                        backend.call(Methods.START_CONVERT, start.params()),
-                        runner,
-                        app -> app::convertStarted,
-                        app -> app::convertFailed);
-            case Action.CancelConvert cancel -> cancelJobs(List.of(cancel.jobId()), runner);
+                        App::convertStarted);
+            case Action.FetchConvert fetch ->
+                backend.call(AppMethods.GET_CONVERT_WINDOW, new SessionParams(fetch.session()))
+                        .whenComplete((view, error) -> {
+                            if (error == null) {
+                                reply(runner, app -> app.convertFetched(view));
+                            } else if (rpcException(error, runner) != null) {
+                                reply(runner, changing(App::convertFetchFailed));
+                            }
+                        });
+            case Action.ConvertOp op -> convertCall(convertOp(op.session(), op.op()), runner, App::convertAnswered);
+            case Action.CloseSession close ->
+                backend.call(AppMethods.CLOSE_SESSION, new SessionParams(close.session()))
+                        .whenComplete((_, error) -> {
+                            if (error != null) {
+                                rpcException(error, runner);
+                            }
+                        });
             case Action.StartDocumentExport start -> startDocumentExport(start, runner);
             case Action.CancelExport cancel -> cancelJobs(List.of(cancel.jobId()), runner);
             case Action.LoadJars _ ->
@@ -874,13 +888,6 @@ public final class Session {
                 continue;
             }
             switch (poll) {
-                case Poll.Convert converting ->
-                    fetch(
-                            poll,
-                            backend.call(Methods.GET_CONVERT, new JobParams(converting.jobId())),
-                            runner,
-                            result -> changing(app -> app.convertProgress(result)),
-                            message -> changing(app -> app.convertFailed(message)));
                 case Poll.ExportTerms exporting ->
                     fetch(
                             poll,
@@ -1146,6 +1153,46 @@ public final class Session {
             case Check.Op.ScrollOutput scroll ->
                 backend.call(
                         AppMethods.SCROLL_CHECK_OUTPUT, new CheckScrollParams(session, scroll.top(), scroll.follow()));
+        };
+    }
+
+    /**
+     * The answer of the start or an operation of the convert window's session (ADR 0147): its view,
+     * which {@code answered} shows, or why it failed; nothing to say for a session that ended
+     * meanwhile.
+     */
+    private void convertCall(
+            CompletionStage<ConvertView> call,
+            TuiRunner runner,
+            BiFunction<App, ConvertView, Optional<Action>> answered) {
+        call.whenComplete((view, error) -> {
+            if (error == null) {
+                reply(runner, app -> answered.apply(app, view));
+                return;
+            }
+            RpcException rpc = rpcException(error, runner);
+            if (rpc != null) {
+                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : Errors.describe(rpc);
+                reply(runner, app -> app.convertFailed(message));
+            }
+        });
+    }
+
+    /** The call of {@code op} on the convert window's session {@code session} (ADR 0147). */
+    private CompletionStage<ConvertView> convertOp(long session, ConvertWindow.Op op) {
+        return switch (op) {
+            case ConvertWindow.Op.Choose choose ->
+                backend.call(
+                        AppMethods.CHOOSE_CONVERT_TARGET,
+                        new ConvertTargetParams(session, choose.runtime(), choose.folder()));
+            case ConvertWindow.Op.Options options ->
+                backend.call(
+                        AppMethods.SET_CONVERT_OPTIONS,
+                        new ConvertOptionsParams(session, options.segments(), options.norms()));
+            case ConvertWindow.Op.Write write ->
+                backend.call(AppMethods.WRITE_CONVERT_COPY, new ConvertWriteParams(session, write.folder()));
+            case ConvertWindow.Op.Stop _ -> backend.call(AppMethods.STOP_CONVERT_COPY, new SessionParams(session));
+            case ConvertWindow.Op.Back _ -> backend.call(AppMethods.BACK_CONVERT_WINDOW, new SessionParams(session));
         };
     }
 

@@ -20,6 +20,11 @@ import io.github.mfuerstenau.leia.protocol.app.commits.CommitsRowParams;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsSegmentParams;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsView;
 import io.github.mfuerstenau.leia.protocol.app.commits.StartCommitsParams;
+import io.github.mfuerstenau.leia.protocol.app.convert.ConvertOptionsParams;
+import io.github.mfuerstenau.leia.protocol.app.convert.ConvertTargetParams;
+import io.github.mfuerstenau.leia.protocol.app.convert.ConvertView;
+import io.github.mfuerstenau.leia.protocol.app.convert.ConvertWriteParams;
+import io.github.mfuerstenau.leia.protocol.app.convert.StartConvertWindowParams;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsArrangeParams;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsDocParams;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsFilterParams;
@@ -46,6 +51,8 @@ import io.github.mfuerstenau.leia.protocol.app.overview.OverviewSortParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewTopNParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
 import io.github.mfuerstenau.leia.protocol.app.overview.StartOverviewParams;
+import io.github.mfuerstenau.leia.protocol.app.paths.CompletePathParams;
+import io.github.mfuerstenau.leia.protocol.app.paths.CompletePathResult;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.AnswerInstallParams;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.AnswerInstallResult;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.GetInstallResult;
@@ -870,6 +877,62 @@ public final class AppMethods {
             new RpcMethod<>("scrollCheckOutput", CheckScrollParams.class, CheckView.class);
 
     /**
+     * Starts the convert window of the open index (ADR 0134, ADR 0140, ADR 0147), and answers its
+     * first view; it asks the server for the runtimes that can write a copy, then for the plan of the
+     * newest. Fails with {@code NO_INDEX_OPEN} without an index, and {@code NO_READER} for one opened
+     * without a reader.
+     */
+    public static final RpcMethod<StartConvertWindowParams, ConvertView> START_CONVERT_WINDOW =
+            new RpcMethod<>("startConvertWindow", StartConvertWindowParams.class, ConvertView.class);
+
+    /**
+     * The convert window's view now.
+     */
+    public static final RpcMethod<SessionParams, ConvertView> GET_CONVERT_WINDOW =
+            new RpcMethod<>("getConvertWindow", SessionParams.class, ConvertView.class);
+
+    /**
+     * Chooses the runtime that writes the copy, and asks for its plan; a default folder follows it, a
+     * typed one stays. Only in the form. Fails with {@code INVALID_PARAMS} for a runtime that isn't
+     * one of the targets.
+     */
+    public static final RpcMethod<ConvertTargetParams, ConvertView> CHOOSE_CONVERT_TARGET =
+            new RpcMethod<>("chooseConvertTarget", ConvertTargetParams.class, ConvertView.class);
+
+    /**
+     * Sets how the segments and the norms become the copy's; only in the form, and the norms once
+     * the plan is in.
+     */
+    public static final RpcMethod<ConvertOptionsParams, ConvertView> SET_CONVERT_OPTIONS =
+            new RpcMethod<>("setConvertOptions", ConvertOptionsParams.class, ConvertView.class);
+
+    /**
+     * Starts the copy into the folder, if its plan is in and has no errors. The session polls it, and
+     * notifies as it goes on; a folder the server refuses is the view's {@code startError}.
+     */
+    public static final RpcMethod<ConvertWriteParams, ConvertView> WRITE_CONVERT_COPY =
+            new RpcMethod<>("writeConvertCopy", ConvertWriteParams.class, ConvertView.class);
+
+    /**
+     * Stops the running copy, which removes what it wrote.
+     */
+    public static final RpcMethod<SessionParams, ConvertView> STOP_CONVERT_COPY =
+            new RpcMethod<>("stopConvertCopy", SessionParams.class, ConvertView.class);
+
+    /**
+     * From a failed copy back to the form, to try again.
+     */
+    public static final RpcMethod<SessionParams, ConvertView> BACK_CONVERT_WINDOW =
+            new RpcMethod<>("backConvertWindow", SessionParams.class, ConvertView.class);
+
+    /**
+     * Completes a typed path on the client's machine (ADR 0147): its last component to the
+     * directories, and the files asked for, that start with it. Needs no index.
+     */
+    public static final RpcMethod<CompletePathParams, CompletePathResult> COMPLETE_PATH =
+            new RpcMethod<>("completePath", CompletePathParams.class, CompletePathResult.class);
+
+    /**
      * Closes a screen session of any screen, and stops its jobs (ADR 0140). Answers whether there was
      * one: a session that ended already is no error.
      */
@@ -988,6 +1051,14 @@ public final class AppMethods {
             CANCEL_CHECK,
             LIST_CHECK_TARGETS_AGAIN,
             SCROLL_CHECK_OUTPUT,
+            START_CONVERT_WINDOW,
+            GET_CONVERT_WINDOW,
+            CHOOSE_CONVERT_TARGET,
+            SET_CONVERT_OPTIONS,
+            WRITE_CONVERT_COPY,
+            STOP_CONVERT_COPY,
+            BACK_CONVERT_WINDOW,
+            COMPLETE_PATH,
             CLOSE_SESSION);
 
     private AppMethods() {}
