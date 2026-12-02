@@ -13,6 +13,9 @@ import io.github.mfuerstenau.leia.client.export.DocumentExports;
 import io.github.mfuerstenau.leia.client.export.ExportModel;
 import io.github.mfuerstenau.leia.client.export.ExportSession;
 import io.github.mfuerstenau.leia.client.history.History;
+import io.github.mfuerstenau.leia.client.log.LogBuffer;
+import io.github.mfuerstenau.leia.client.log.LogModel;
+import io.github.mfuerstenau.leia.client.log.LogSession;
 import io.github.mfuerstenau.leia.client.open.OpenModel;
 import io.github.mfuerstenau.leia.client.open.OpenSession;
 import io.github.mfuerstenau.leia.client.overview.OverviewSession;
@@ -41,6 +44,8 @@ import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsView;
 import io.github.mfuerstenau.leia.protocol.app.documents.StartDocumentsParams;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportView;
 import io.github.mfuerstenau.leia.protocol.app.export.StartExportWindowParams;
+import io.github.mfuerstenau.leia.protocol.app.log.LogView;
+import io.github.mfuerstenau.leia.protocol.app.log.StartLogWindowParams;
 import io.github.mfuerstenau.leia.protocol.app.open.OpenView;
 import io.github.mfuerstenau.leia.protocol.app.open.StartOpenWindowParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
@@ -55,6 +60,7 @@ import io.github.mfuerstenau.leia.protocol.index.Feature;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
 import java.nio.file.Path;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -70,10 +76,11 @@ import org.jspecify.annotations.Nullable;
  * OpenedIndex.Stamp} of the index it shows: before any method of a session, and after each open,
  * reopen and close, a session of an index that is no longer open ends, and one of an index reopened
  * since takes its new statistics. An analysis screen's session outlives the index, and takes the
- * new one's fields instead (ADR 0144 §2), and a runtimes window's and an open window's need none (ADR
- * 0148, ADR 0150). The client's analysis, which the analysis screens edit and the search screens
+ * new one's fields instead (ADR 0144 §2), and a runtimes window's, an open window's and a log
+ * window's need none (ADR 0148, ADR 0150, ADR 0151). The client's analysis, which the analysis screens edit and the search screens
  * analyze with, is here too (ADR 0144 §3), and so are the {@code Directory} chosen last and the path
- * that failed to open, which the next open window starts with (ADR 0150).
+ * that failed to open, which the next open window starts with (ADR 0150), and the level chosen last
+ * in a log window, which the next one shows from (ADR 0151).
  *
  * <p>Not thread-safe: only on the client's thread.
  */
@@ -146,6 +153,12 @@ final class Sessions {
     /** The path of the open window closed last while it showed why the path failed to open; or null. */
     private @Nullable String failedPath;
 
+    /** The last records leia logged, which the log windows show (ADR 0151). */
+    private final LogBuffer log;
+
+    /** The level the next log window shows from: the one chosen last; null for the level logged at. */
+    private @Nullable Level logLevel;
+
     /**
      * @param server the server's backend
      * @param client the client's backend over it, which the open windows open through
@@ -162,6 +175,7 @@ final class Sessions {
         this.home = services.home();
         this.cwd = services.cwd();
         this.runtimes = services.runtimes();
+        this.log = services.log();
         this.thread = thread;
         this.opened = opened;
         this.exporter = new DocumentExporter(DocumentExporter.Calls.of(server));
@@ -426,6 +440,29 @@ final class Sessions {
         return session.start();
     }
 
+    /**
+     * Starts the log window, with or without an index (ADR 0151), and answers its first view, from the
+     * level chosen last in a log window, else from the level logged at.
+     *
+     * @throws RpcException {@code INVALID_PARAMS} for a window out of range
+     */
+    LogView startLog(StartLogWindowParams params) throws RpcException {
+        int window = params.window().orElse(StartLogWindowParams.DEFAULT_WINDOW);
+        LogSession.checkWindow(window);
+        Level level = logLevel != null ? logLevel : log.logged();
+        OpenedIndex.Stamp stamp = opened.stamp();
+        long id = nextId++;
+        LogSession session = new LogSession(
+                id,
+                thread,
+                forward,
+                new LogModel(log, level, ZoneId.systemDefault()),
+                window,
+                chosen -> logLevel = chosen);
+        sessions.put(id, new Entry(session, stamp));
+        return session.start();
+    }
+
     /** The install of the runtimes windows, which the client's close waits for. */
     RunningInstall running() {
         return running;
@@ -567,6 +604,15 @@ final class Sessions {
     }
 
     /**
+     * The log window's session {@code id}.
+     *
+     * @throws RpcException {@code SESSION_NOT_FOUND} if there is none, it was closed, or it is another screen's
+     */
+    LogSession log(long id) throws RpcException {
+        return session(id, LogSession.class, "log");
+    }
+
+    /**
      * The runtimes window's session {@code id}.
      *
      * @throws RpcException {@code SESSION_NOT_FOUND} if there is none, it was closed, or it is another screen's
@@ -669,9 +715,11 @@ final class Sessions {
             entry.stamp = now;
             return true;
         }
-        if (entry.session instanceof RuntimesSession || entry.session instanceof OpenSession) {
+        if (entry.session instanceof RuntimesSession
+                || entry.session instanceof OpenSession
+                || entry.session instanceof LogSession) {
             // The runtimes window needs no index (ADR 0148), nor does the open window, whose own open
-            // changes it (ADR 0150).
+            // changes it (ADR 0150), nor the log window (ADR 0151).
             entry.stamp = now;
             return true;
         }

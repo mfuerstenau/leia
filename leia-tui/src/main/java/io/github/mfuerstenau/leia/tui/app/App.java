@@ -22,7 +22,6 @@ import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.widgets.block.Block;
 import dev.tamboui.widgets.paragraph.Paragraph;
 import io.github.mfuerstenau.leia.client.documents.DocumentsViews;
-import io.github.mfuerstenau.leia.client.log.LogBuffer;
 import io.github.mfuerstenau.leia.client.overview.FieldTerm;
 import io.github.mfuerstenau.leia.client.overview.OverviewViews;
 import io.github.mfuerstenau.leia.client.platform.DefaultJars;
@@ -43,6 +42,7 @@ import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsView;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsWalk;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportView;
 import io.github.mfuerstenau.leia.protocol.app.export.StartExportWindowParams;
+import io.github.mfuerstenau.leia.protocol.app.log.LogView;
 import io.github.mfuerstenau.leia.protocol.app.open.OpenView;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewStoredFields;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
@@ -109,7 +109,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
-import java.util.logging.Level;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -183,6 +182,9 @@ public final class App {
 
     /** The operations, held keys and fetches of the runtimes window's session (ADR 0148). */
     private final ScreenCalls runtimesCalls = new ScreenCalls();
+
+    /** The operations, held keys and fetches of the log window's session (ADR 0151). */
+    private final ScreenCalls logCalls = new ScreenCalls();
 
     /** The id of the next mark of the commits screen's session (ADR 0054). */
     private long nextCommitsMark = 1;
@@ -341,9 +343,6 @@ public final class App {
     /** The window of {@code W}: a copy of the open index in a newer Lucene (ADR 0134). */
     private @Nullable ConvertWindow convertWindow;
 
-    /** The last records of the log (ADR 0087). */
-    private LogBuffer log = LogBuffer.detached();
-
     /** The log window, while it is open; or null. */
     private @Nullable LogWindow logWindow;
 
@@ -352,9 +351,6 @@ public final class App {
 
     /** The menu that {@code g} opened, which takes the next key (ADR 0120); null while closed. */
     private @Nullable GoMenu goMenu;
-
-    /** The level the log window shows; it outlasts the window. */
-    private Level logFilter = log.logged();
 
     /** Where the log is written to, for the about screen; empty if it is dropped. */
     private @Nullable Path logFile;
@@ -403,13 +399,8 @@ public final class App {
         return this;
     }
 
-    /**
-     * The log window shows the records of {@code log}, from the level it logs at, and the about
-     * screen says that {@code file} has them too.
-     */
-    public App withLog(LogBuffer log, @Nullable Path file) {
-        this.log = log;
-        this.logFilter = log.logged();
+    /** The about screen says that {@code file} has the log window's records too (ADR 0087). */
+    public App withLogFile(@Nullable Path file) {
         this.logFile = file;
         return this;
     }
@@ -1099,12 +1090,11 @@ public final class App {
 
     /** A tick of the UI's clock; returns whether something moved, so that the screen is drawn again. */
     boolean tick() {
-        boolean logged = logWindow != null && logWindow.changed();
         if (runtimeWindow == null) {
-            return logged;
+            return false;
         }
         runtimeWindow.tick();
-        return runtimeWindow.animating() || logged;
+        return runtimeWindow.animating();
     }
 
     /**
@@ -2193,6 +2183,15 @@ public final class App {
      * end of the previous index's overview, is ignored.
      */
     public Optional<Action> sessionChanged(SessionChanged change) {
+        LogWindow logging = logWindow;
+        if (logging != null && logging.view() != null && change.session() == logging.session()) {
+            if (change.closed()) {
+                forgetLog();
+                return Optional.empty();
+            }
+            logCalls.announced(change.version());
+            return fetchLog();
+        }
         PathPrompt opening = prompt;
         if (opening != null && opening.view() != null && change.session() == opening.session()) {
             if (change.closed()) {
@@ -2527,16 +2526,134 @@ public final class App {
         return charKey(key);
     }
 
+    /**
+     * What the log window does with a key (ADR 0151). While an operation of its session waits for its
+     * answer, the key waits too, Esc included.
+     */
     private Optional<Action> logWindowKey(KeyEvent key) {
-        return switch (Objects.requireNonNull(logWindow).handleKey(key)) {
-            case LogWindow.Copy copy -> Optional.of(new Action.Copy(copy.text()));
-            case LogWindow.Close _ -> {
-                logFilter = logWindow.filter();
-                logWindow = null;
-                yield Optional.empty();
+        if (logCalls.waiting()) {
+            logCalls.hold(key);
+            return Optional.empty();
+        }
+        return logInput(Objects.requireNonNull(logWindow).handleKey(key));
+    }
+
+    /** Turns what a key in the log window asks for into an operation of its session, or closes it. */
+    private Optional<Action> logInput(LogWindow.Input input) {
+        long session = Objects.requireNonNull(logWindow).session();
+        return switch (input) {
+            case LogWindow.Input.Consumed _ -> Optional.empty();
+            case LogWindow.Input.Close _ -> {
+                forgetLog();
+                yield session == 0 ? Optional.empty() : Optional.of(new Action.CloseSession(session));
             }
-            case LogWindow.Nothing _ -> Optional.empty();
+            case LogWindow.Op op -> Optional.of(logCalls.call(new Action.LogOp(session, op)));
         };
+    }
+
+    /** {@code L}: opens the log window over whatever is shown (ADR 0087), whose session starts (ADR 0151). */
+    private Optional<Action> openLog() {
+        if (logWindow != null) {
+            return Optional.empty();
+        }
+        logWindow = new LogWindow();
+        return Optional.of(logCalls.call(new Action.StartLogWindow()));
+    }
+
+    /** The log window went, or its session ended. */
+    private void forgetLog() {
+        logWindow = null;
+        logCalls.forget();
+    }
+
+    /** The log window's session started: its first view; if the window went meanwhile, the close of the session. */
+    public Optional<Action> logStarted(LogView view) {
+        logCalls.answered();
+        if (logWindow == null) {
+            return Optional.of(new Action.CloseSession(view.session()));
+        }
+        claim(view.session(), logCalls);
+        return logShown(view).or(this::fetchLog);
+    }
+
+    /**
+     * An operation of the log window's session answered its view: shows it, puts a copy in it on the
+     * clipboard, and takes the keys that waited for it, up to the next operation, which it returns.
+     */
+    public Optional<Action> logAnswered(LogView view) {
+        logCalls.answered();
+        return logShown(view).or(this::fetchLog);
+    }
+
+    /**
+     * An operation of the log window's session, or its start, failed: the keys that waited for it are
+     * dropped, a window without a session closes, and the error, if any, is a notice; none for a
+     * session that ended meanwhile.
+     */
+    public Optional<Action> logFailed(@Nullable String error) {
+        logCalls.failed();
+        if (logWindow != null && logWindow.view() == null) {
+            logWindow = null;
+        }
+        if (error != null) {
+            notice = new Notice.Failed(error);
+        }
+        return Optional.empty();
+    }
+
+    /** The fetch of the log window's view answered: shows it, and fetches again if a newer one was announced meanwhile. */
+    public Optional<Action> logFetched(LogView view) {
+        logCalls.fetched();
+        return logShown(view).or(this::fetchLog);
+    }
+
+    /** The fetch of the log window's view failed, such as for a session that was closed meanwhile. */
+    public void logFetchFailed() {
+        logCalls.fetched();
+    }
+
+    /** Shows {@code view} in the log window, puts a copy in it on the clipboard, then takes the keys that waited. */
+    private Optional<Action> logShown(LogView view) {
+        LogWindow window = logWindow;
+        if (window == null || (window.view() != null && window.session() != view.session())) {
+            return Optional.empty();
+        }
+        window.show(view);
+        view.copy().filter(copy -> copy.records() > 0).ifPresent(copy -> queued.add(new Action.Copy(copy.text())));
+        if (logCalls.waiting()) {
+            return Optional.empty();
+        }
+        return replayLogKeys();
+    }
+
+    /** The fetch of the log window's newest view, unless it is shown or fetched. */
+    private Optional<Action> fetchLog() {
+        LogView shown = logWindow == null ? null : logWindow.view();
+        if (shown == null || !logCalls.fetchDue(shown.version())) {
+            return Optional.empty();
+        }
+        logCalls.fetching();
+        return Optional.of(new Action.FetchLog(shown.session()));
+    }
+
+    /** Takes the keys that waited, until one asks for something, while the log window is open. */
+    private Optional<Action> replayLogKeys() {
+        while (!logCalls.waiting() && logCalls.holding()) {
+            KeyEvent key = Objects.requireNonNull(logCalls.nextHeld());
+            if (logWindow == null) {
+                logCalls.dropHeld();
+                return Optional.empty();
+            }
+            Optional<Action> next = logInput(logWindow.handleKey(key));
+            if (next.isPresent()) {
+                if (!logCalls.waiting()) {
+                    // The window closed: the keys after it are gone.
+                    logCalls.dropHeld();
+                }
+                return next;
+            }
+        }
+        return Optional.empty();
     }
 
     /** The key after {@code g}: a jump of the shown screen, {@code g} for the top, or any other to close it. */
@@ -2666,8 +2783,7 @@ public final class App {
     private Optional<Action> aboutWindowKey(KeyEvent key) {
         if (key.code() == KeyCode.CHAR && key.codePoint() == 'L' && !key.hasCtrl()) {
             // The log opens over the about window, which stays under it.
-            logWindow = new LogWindow(log, logFilter);
-            return Optional.empty();
+            return openLog();
         }
         return switch (Objects.requireNonNull(aboutWindow).handleKey(key)) {
             case AboutWindow.Copy copy -> Optional.of(new Action.Copy(copy.text()));
@@ -3131,7 +3247,9 @@ public final class App {
             case 'o' -> {
                 return openPrompt();
             }
-            case 'L' -> logWindow = new LogWindow(log, logFilter);
+            case 'L' -> {
+                return openLog();
+            }
             case '?' -> openKeys();
             case 'g' -> openGoMenu();
             case 'X' -> {

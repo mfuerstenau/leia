@@ -184,7 +184,10 @@ public final class RpcServer implements NotificationSink {
     }
 
     private void request(JsonNode id, String name, @Nullable JsonNode params, Output output) {
-        LOG.fine(() -> name + " " + id + " " + params);
+        // The log window's calls aren't logged, nor their answers: their views hold the log (ADR 0151).
+        if (AppMethods.logged(name)) {
+            LOG.fine(() -> name + " " + id + " " + params);
+        }
         if (name.equals(DISCOVER)) {
             // OpenRPC's own method, of the wire, not of the backend; it takes no params (ADR 0139).
             answer(id, name, this::discover, output);
@@ -234,7 +237,7 @@ public final class RpcServer implements NotificationSink {
                         JsonNode answer = failure == null ? success(id, name, value) : failure(id, name, failure);
                         // Freed before the answer goes out: a client that has it may reuse the id at once.
                         inFlight.remove(key, answered);
-                        output.send(answer);
+                        output.send(answer, AppMethods.logged(name));
                     } catch (RuntimeException e) {
                         LOG.log(Level.SEVERE, e, () -> "Cannot answer " + name + " " + id);
                     } finally {
@@ -294,8 +297,15 @@ public final class RpcServer implements NotificationSink {
         }
 
         synchronized void send(JsonNode message) {
+            send(message, true);
+        }
+
+        /** Sends {@code message}, logging it at FINE only if {@code logged}. */
+        synchronized void send(JsonNode message, boolean logged) {
             String line = Wire.MAPPER.writeValueAsString(message);
-            LOG.fine(() -> "-> " + line);
+            if (logged) {
+                LOG.fine(() -> "-> " + line);
+            }
             try {
                 out.write((line + "\n").getBytes(StandardCharsets.UTF_8));
                 out.flush();

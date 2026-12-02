@@ -115,14 +115,17 @@ public final class Tui {
                 .withDefaultJars(start.defaultJars())
                 .withThemes(start.themes(), themeFile)
                 .withRuntimeFolders(start.runtimesDirs())
-                .withLog(start.log().buffer(), platform.logFile().orElse(null));
+                .withLogFile(platform.logFile().orElse(null));
         app.runtimesLoaded(Session.runtimes(backend));
-        // The client's methods, the screen sessions among them (ADR 0140), with the history and the
-        // Directory that the open window starts with (ADR 0150); it closes before the backend, whose
+        // The client's methods, the screen sessions among them (ADR 0140), with the history, the
+        // Directory that the open window starts with (ADR 0150) and the records that the log window
+        // shows (ADR 0151); it closes before the backend, whose
         // calls it may wait for. Its close cancels a download that runs, and waits for it to leave no
         // unfinished file (ADR 0080, ADR 0148).
-        try (AppBackend client =
-                AppBackend.start(backend, new AppBackend.Services(history, start.runtimes(), start.directory()))) {
+        try (AppBackend client = AppBackend.start(
+                backend,
+                new AppBackend.Services(history, start.runtimes(), start.directory())
+                        .withLog(start.log().buffer()))) {
             return run(start, out, err, exitAfterFirstFrame, terminal, app, client, log);
         }
     }

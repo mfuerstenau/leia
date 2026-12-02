@@ -400,6 +400,14 @@ closes the index again if it can't. A `sessionChanged` brings the outcome: `open
 the `error`, its `errorCode` and whether opening without a reader may help. The frontend then
 starts the screens it shows, and closes the window with `closeSession`.
 
+So is the log window, which needs no index and outlives each: `startLogWindow` answers its first
+view, with the last records leia logged from the level chosen last, else from the level logged at.
+The session looks for new records every 100 ms, and a `sessionChanged` says that they changed its
+view. `setLogLevel` shows the records from another level on, which leia logs at from then on, but
+never less verbose than `leia.log.level` asked for. The lines come as a window, as CheckIndex's
+report does, which `scrollLog` moves; `copyLog` answers the view with the records shown in its
+`copy`, as `leia.log` has them.
+
 ## Keys
 
 | Key | Action |

@@ -304,8 +304,8 @@ public final class Main {
 
     /**
      * {@code --rpc} (ADR 0138): serves every method of {@code Methods} and {@code AppMethods} on
-     * {@code in} and {@code out}, through an {@link AppBackend} over the backend, with the history
-     * and the runtimes' install the TUI has, until {@code in} ends. As in MCP mode, stdout carries
+     * {@code in} and {@code out}, through an {@link AppBackend} over the backend, with the history,
+     * the runtimes' install and the log's last records the TUI has, until {@code in} ends. As in MCP mode, stdout carries
      * the protocol only, so {@code System.out} and {@code System.err} go into the log from here on;
      * {@code err} is the real stderr, for what fails before the loop starts.
      *
@@ -336,7 +336,9 @@ public final class Main {
             // The client's thread stops before the backend's, whose calls it may wait for.
             try (LeiaBackend started = backend.get();
                     AppBackend app = AppBackend.start(
-                            started, new AppBackend.Services(History.of(platform), runtimeService(platform)))) {
+                            started,
+                            new AppBackend.Services(History.of(platform), runtimeService(platform))
+                                    .withLog(log.buffer()))) {
                 LOG.info("RPC mode: serving on stdin and stdout");
                 RpcServer rpc = new RpcServer(app);
                 // The screen sessions' notifications go out as JSON-RPC notifications (ADR 0140).

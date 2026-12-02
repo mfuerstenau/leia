@@ -1,6 +1,7 @@
 package io.github.mfuerstenau.leia.client.app;
 
 import io.github.mfuerstenau.leia.client.history.History;
+import io.github.mfuerstenau.leia.client.log.LogBuffer;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeService;
 import io.github.mfuerstenau.leia.protocol.Backend;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
@@ -64,13 +65,25 @@ public final class AppBackend implements Backend, AutoCloseable {
      * @param cwd what a relative typed path is resolved against
      * @param directory the {@code Directory} an open window starts with until one is chosen there
      *     (ADR 0020, ADR 0150)
+     * @param log the last records leia logged, which the log windows show (ADR 0087, ADR 0151)
      */
     public record Services(
             History history,
             @Nullable RuntimeService runtimes,
             @Nullable Path home,
             Path cwd,
-            DirectoryImpl directory) {
+            DirectoryImpl directory,
+            LogBuffer log) {
+
+        /** With a buffer that nothing logs to. */
+        public Services(
+                History history,
+                @Nullable RuntimeService runtimes,
+                @Nullable Path home,
+                Path cwd,
+                DirectoryImpl directory) {
+            this(history, runtimes, home, cwd, directory, LogBuffer.detached());
+        }
 
         /** With {@link DirectoryImpl#FS}. */
         public Services(History history, @Nullable RuntimeService runtimes, @Nullable Path home, Path cwd) {
@@ -90,6 +103,11 @@ public final class AppBackend implements Backend, AutoCloseable {
         /** Without the runtimes' install. */
         public Services(History history) {
             this(history, null);
+        }
+
+        /** These, with the log windows showing the records of {@code log}. */
+        public Services withLog(LogBuffer log) {
+            return new Services(history, runtimes, home, cwd, directory, log);
         }
 
         /** The home of the user that runs the process; null if not known. */
@@ -153,6 +171,7 @@ public final class AppBackend implements Backend, AutoCloseable {
         all.addAll(new ExportWindowHandler(sessions).handlers());
         all.addAll(new RuntimesHandler(sessions).handlers());
         all.addAll(new OpenWindowHandler(sessions).handlers());
+        all.addAll(new LogWindowHandler(sessions).handlers());
         this.handlers = all.stream().collect(Collectors.toUnmodifiableMap(AppHandler::method, Function.identity()));
         List<String> taken = all.stream()
                 .map(AppHandler::method)
@@ -308,12 +327,18 @@ public final class AppBackend implements Backend, AutoCloseable {
     @SuppressWarnings("java:S1181")
     private static <P, R> void complete(RpcMethod<P, R> method, P params, Work<R> work, CompletableFuture<R> result) {
         String name = method.name();
+        // The log window's calls aren't logged: their views hold the log (ADR 0151).
+        boolean logged = !AppMethods.UNLOGGED.contains(method);
         try {
             R value = work.run();
-            LOG.fine(() -> name + " " + params + System.lineSeparator() + "-> " + value);
+            if (logged) {
+                LOG.fine(() -> name + " " + params + System.lineSeparator() + "-> " + value);
+            }
             result.complete(value);
         } catch (RpcException e) {
-            LOG.fine(() -> name + " " + params + System.lineSeparator() + "-> " + e.code() + ": " + e.getMessage());
+            if (logged) {
+                LOG.fine(() -> name + " " + params + System.lineSeparator() + "-> " + e.code() + ": " + e.getMessage());
+            }
             result.completeExceptionally(e);
         } catch (RuntimeException e) {
             LOG.log(Level.SEVERE, e, () -> "Method " + name + " failed");

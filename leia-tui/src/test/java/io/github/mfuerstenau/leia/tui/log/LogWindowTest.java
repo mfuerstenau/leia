@@ -5,8 +5,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.tamboui.style.Style;
 import dev.tamboui.tui.event.KeyCode;
+import dev.tamboui.tui.event.KeyEvent;
 import io.github.mfuerstenau.leia.client.log.LogBuffer;
 import io.github.mfuerstenau.leia.client.log.LogModel;
+import io.github.mfuerstenau.leia.client.log.LogSession;
+import io.github.mfuerstenau.leia.client.session.ManualScheduler;
+import io.github.mfuerstenau.leia.protocol.NotificationSink;
+import io.github.mfuerstenau.leia.protocol.app.log.LogLevel;
+import io.github.mfuerstenau.leia.protocol.app.log.LogView;
 import io.github.mfuerstenau.leia.tui.TestScreens;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -14,9 +20,12 @@ import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import org.junit.jupiter.api.Test;
 
+/** The log window (ADR 0087), drawing the views of a real {@link LogSession} (ADR 0151) and turning its keys into operations. */
 class LogWindowTest {
 
     private static final Instant NOON = Instant.parse("2026-10-18T12:00:00.123Z");
+
+    private final ManualScheduler scheduler = new ManualScheduler();
 
     private static void log(LogBuffer buffer, Level level, String message) {
         LogRecord record = new LogRecord(level, message);
@@ -25,8 +34,45 @@ class LogWindowTest {
         buffer.publish(record);
     }
 
-    private static LogWindow window(LogBuffer buffer, Level filter) {
-        return new LogWindow(buffer, filter, ZoneOffset.UTC);
+    /** A window and its session, which perform the window's operations as the app's {@code Session} does. */
+    private final class Play {
+        final LogSession session;
+        final LogWindow window = new LogWindow();
+
+        Play(LogBuffer buffer, Level level) {
+            session = new LogSession(
+                    1,
+                    scheduler,
+                    NotificationSink.NONE,
+                    new LogModel(buffer, level, ZoneOffset.UTC),
+                    LogWindow.WINDOW,
+                    _ -> {});
+            window.show(session.start());
+        }
+
+        /** {@code key}, its operation performed and answered; what the window asked for. */
+        LogWindow.Input key(KeyEvent key) {
+            LogWindow.Input input = window.handleKey(key);
+            if (input instanceof LogWindow.Op op) {
+                window.show(
+                        switch (op) {
+                            case LogWindow.Op.SetLevel set -> session.setLevel(set.level());
+                            case LogWindow.Op.Scroll scroll -> session.scroll(scroll.top(), scroll.follow());
+                            case LogWindow.Op.Copy _ -> session.copy();
+                        });
+            }
+            return input;
+        }
+
+        /** The records that came meanwhile, as the session's next look finds them. */
+        void refresh() {
+            scheduler.advance(LogSession.REFRESH.toMillis());
+            window.show(session.view());
+        }
+
+        String render(int width, int height) {
+            return LogWindowTest.render(window, width, height);
+        }
     }
 
     private static String render(LogWindow window, int width, int height) {
@@ -34,55 +80,56 @@ class LogWindowTest {
     }
 
     @Test
-    void showsTheRecordsAtOrAboveTheFilter() {
+    void showsTheRecordsAtOrAboveTheLevel() {
         LogBuffer buffer = LogBuffer.detached();
         log(buffer, Level.FINE, "call getTerms");
         log(buffer, Level.INFO, "opened /data/idx");
         log(buffer, Level.WARNING, "no runtime");
-        LogWindow window = window(buffer, Level.INFO);
+        Play play = new Play(buffer, Level.INFO);
 
-        String screen = render(window, 100, 12);
-
-        assertThat(screen)
+        assertThat(play.render(100, 12))
                 .contains(" Log: INFO and above, lines 1–2 of 2 ")
                 .contains("12:00:00.123 INFO    [LeiaBackend] opened /data/idx")
                 .contains("12:00:00.123 WARNING [LeiaBackend] no runtime")
                 .doesNotContain("call getTerms")
                 .contains("-/+ level", "Esc close");
-        assertThat(window.rows()).extracting(LogWindow.Row::style).containsExactly(Style.EMPTY, Style.EMPTY.yellow());
     }
 
     @Test
-    void minusAndPlusStepTheFilter() {
+    void severeIsRedWarningYellowAndFineAndBelowDim() {
+        assertThat(LogWindow.style(LogLevel.SEVERE)).isEqualTo(Style.EMPTY.red());
+        assertThat(LogWindow.style(LogLevel.WARNING)).isEqualTo(Style.EMPTY.yellow());
+        assertThat(LogWindow.style(LogLevel.INFO)).isEqualTo(Style.EMPTY);
+        assertThat(LogWindow.style(LogLevel.CONFIG)).isEqualTo(Style.EMPTY);
+        assertThat(LogWindow.style(LogLevel.FINE))
+                .isNotEqualTo(Style.EMPTY)
+                .isEqualTo(LogWindow.style(LogLevel.FINEST));
+    }
+
+    @Test
+    void minusAndPlusAskForTheNextLevel() {
         LogBuffer buffer = LogBuffer.detached();
         log(buffer, Level.FINE, "call getTerms");
         log(buffer, Level.SEVERE, "broken");
-        LogWindow window = window(buffer, Level.INFO);
+        Play play = new Play(buffer, Level.INFO);
 
-        window.handleKey(key('-'));
-        assertThat(window.filter()).isEqualTo(Level.CONFIG);
-        window.handleKey(key('-'));
-        assertThat(window.filter()).isEqualTo(Level.FINE);
-        assertThat(window.entries()).extracting(LogBuffer.Entry::message).containsExactly("call getTerms", "broken");
+        assertThat(play.key(key('-'))).isEqualTo(new LogWindow.Op.SetLevel(LogLevel.CONFIG));
+        assertThat(play.key(key('-'))).isEqualTo(new LogWindow.Op.SetLevel(LogLevel.FINE));
         // A detached buffer logs at INFO, which the title says.
-        assertThat(render(window, 100, 12)).contains(" Log: FINE and above, lines 1–2 of 2, logging at INFO ");
+        assertThat(play.render(100, 12))
+                .contains(" Log: FINE and above, lines 1–2 of 2, logging at INFO ", "call getTerms");
 
         for (int i = 0; i < 10; i++) {
-            window.handleKey(key('+'));
+            play.key(key('+'));
         }
-        assertThat(window.filter()).isEqualTo(Level.SEVERE);
-        assertThat(window.entries()).extracting(LogBuffer.Entry::message).containsExactly("broken");
+        assertThat(play.window.view().level()).isEqualTo(LogLevel.SEVERE);
+        assertThat(play.key(key('+'))).isInstanceOf(LogWindow.Input.Consumed.class);
+        assertThat(play.render(100, 12)).contains("broken").doesNotContain("call getTerms");
         for (int i = 0; i < 10; i++) {
-            window.handleKey(key('-'));
+            play.key(key('-'));
         }
-        assertThat(window.filter()).isEqualTo(Level.FINEST);
-    }
-
-    @Test
-    void aLevelBetweenTheStepsShowsAsTheNextVerboseStep() {
-        assertThat(LogModel.nearest(Level.ALL)).isEqualTo(Level.FINEST);
-        assertThat(LogModel.nearest(Level.OFF)).isEqualTo(Level.SEVERE);
-        assertThat(LogModel.nearest(Level.parse("850"))).isEqualTo(Level.INFO);
+        assertThat(play.window.view().level()).isEqualTo(LogLevel.FINEST);
+        assertThat(play.key(key('='))).isEqualTo(new LogWindow.Op.SetLevel(LogLevel.FINER));
     }
 
     @Test
@@ -91,99 +138,66 @@ class LogWindowTest {
         for (int i = 1; i <= 30; i++) {
             log(buffer, Level.INFO, "record " + i);
         }
-        LogWindow window = window(buffer, Level.INFO);
+        Play play = new Play(buffer, Level.INFO);
         // 12 rows, less the borders, the window's margin and the legend: 7 records.
-        String screen = render(window, 100, 12);
-        assertThat(screen).contains("lines 24–30 of 30", "record 30").doesNotContain("record 23");
+        assertThat(play.render(100, 12))
+                .contains("lines 24–30 of 30", "record 30")
+                .doesNotContain("record 23");
 
         log(buffer, Level.INFO, "record 31");
-        assertThat(window.changed()).isTrue();
-        assertThat(render(window, 100, 12)).contains("lines 25–31 of 31", "record 31");
-        assertThat(window.changed()).isFalse();
+        play.refresh();
+        assertThat(play.render(100, 12)).contains("lines 25–31 of 31", "record 31");
 
-        window.handleKey(key(KeyCode.UP));
+        assertThat(play.key(key(KeyCode.UP))).isEqualTo(new LogWindow.Op.Scroll(23, false));
         log(buffer, Level.INFO, "record 32");
-        assertThat(render(window, 100, 12)).contains("lines 24–30 of 32").doesNotContain("record 31");
+        play.refresh();
+        assertThat(play.render(100, 12)).contains("lines 24–30 of 32").doesNotContain("record 31");
 
-        window.handleKey(key('G'));
-        assertThat(render(window, 100, 12)).contains("lines 26–32 of 32", "record 32");
-        window.handleKey(key('g'));
-        assertThat(render(window, 100, 12)).contains("lines 1–7 of 32", "record 1 ");
+        assertThat(play.key(key('G'))).isEqualTo(new LogWindow.Op.Scroll(25, true));
+        assertThat(play.render(100, 12)).contains("lines 26–32 of 32", "record 32");
+        play.key(key('g'));
+        assertThat(play.render(100, 12)).contains("lines 1–7 of 32", "record 1 ");
+        assertThat(play.key(key(KeyCode.UP))).isInstanceOf(LogWindow.Input.Consumed.class);
     }
 
     @Test
-    void scrollsSideways() {
+    void scrollsSidewaysOnItsOwn() {
         LogBuffer buffer = LogBuffer.detached();
         log(buffer, Level.INFO, "x".repeat(60) + "TAIL");
-        LogWindow window = window(buffer, Level.INFO);
-        assertThat(render(window, 60, 10)).contains("12:00:00.123").doesNotContain("TAIL");
+        Play play = new Play(buffer, Level.INFO);
+        assertThat(play.render(60, 10)).contains("12:00:00.123").doesNotContain("TAIL");
 
-        window.handleKey(key(KeyCode.RIGHT));
-        window.handleKey(key(KeyCode.RIGHT));
-        window.handleKey(key(KeyCode.RIGHT));
-        assertThat(render(window, 60, 10)).contains("TAIL").doesNotContain("12:00:00.123");
+        for (int i = 0; i < 3; i++) {
+            assertThat(play.key(key(KeyCode.RIGHT))).isInstanceOf(LogWindow.Input.Consumed.class);
+        }
+        assertThat(play.render(60, 10)).contains("TAIL").doesNotContain("12:00:00.123");
 
-        window.handleKey(key(KeyCode.LEFT));
-        window.handleKey(key(KeyCode.LEFT));
-        window.handleKey(key(KeyCode.LEFT));
-        assertThat(render(window, 60, 10)).contains("12:00:00.123");
+        for (int i = 0; i < 3; i++) {
+            play.key(key(KeyCode.LEFT));
+        }
+        assertThat(play.render(60, 10)).contains("12:00:00.123");
     }
 
     @Test
-    void continuesMessagesAndTracesOnIndentedLines() {
+    void yAsksForTheCopyAndSaysWhatItHolds() {
         LogBuffer buffer = LogBuffer.detached();
-        LogRecord record = new LogRecord(Level.SEVERE, "Cannot open\nsecond line");
-        record.setLoggerName("leia.Main");
-        record.setInstant(NOON);
-        record.setThrown(new IllegalStateException("broken"));
-        buffer.publish(record);
-        LogWindow window = window(buffer, Level.INFO);
-
-        assertThat(window.rows())
-                .extracting(LogWindow.Row::text)
-                .startsWith(
-                        "12:00:00.123 SEVERE  [Main] Cannot open",
-                        "    second line",
-                        "    java.lang.IllegalStateException: broken");
-        assertThat(window.rows().get(3).text()).startsWith("        at ");
-        assertThat(window.rows()).extracting(LogWindow.Row::style).containsOnly(Style.EMPTY.red());
-    }
-
-    @Test
-    void yCopiesTheShownRecordsAsTheLogHasThem() {
-        LogBuffer buffer = LogBuffer.detached();
-        log(buffer, Level.FINE, "call getTerms");
         log(buffer, Level.INFO, "opened /data/idx");
-        LogRecord failed = new LogRecord(Level.SEVERE, "failed");
-        failed.setLoggerName("leia.Main");
-        failed.setInstant(NOON);
-        failed.setThrown(new IllegalStateException("broken"));
-        buffer.publish(failed);
-        LogWindow window = window(buffer, Level.INFO);
+        log(buffer, Level.WARNING, "no runtime");
+        Play play = new Play(buffer, Level.INFO);
 
-        LogWindow.Event event = window.handleKey(key('y'));
+        assertThat(play.key(key('y'))).isEqualTo(new LogWindow.Op.Copy());
 
-        assertThat(event)
-                .isInstanceOfSatisfying(
-                        LogWindow.Copy.class,
-                        copy -> assertThat(copy.text())
-                                .startsWith(
-                                        "12:00:00.123 INFO    [io.github.mfuerstenau.leia.server.LeiaBackend] opened /data/idx\n"
-                                                + "12:00:00.123 SEVERE  [leia.Main] failed\n"
-                                                + "java.lang.IllegalStateException: broken\n\tat ")
-                                .endsWith("\n")
-                                .doesNotContain("getTerms"));
-        assertThat(render(window, 100, 12)).contains("Copied 2 records");
-        window.handleKey(key(KeyCode.DOWN));
-        assertThat(render(window, 100, 12)).doesNotContain("Copied");
+        assertThat(play.render(100, 12)).contains("Copied 2 records");
+        play.key(key(KeyCode.DOWN));
+        assertThat(play.render(100, 12)).doesNotContain("Copied");
     }
 
     @Test
-    void yWithNothingShownCopiesNothing() {
-        LogWindow window = window(LogBuffer.detached(), Level.INFO);
+    void yWithNothingShownAsksForNothing() {
+        Play play = new Play(LogBuffer.detached(), Level.INFO);
 
-        assertThat(window.handleKey(key('y'))).isInstanceOf(LogWindow.Nothing.class);
-        assertThat(render(window, 100, 12)).contains("Nothing to copy.", "No records at INFO and above yet");
+        assertThat(play.key(key('y'))).isInstanceOf(LogWindow.Input.Consumed.class);
+        assertThat(play.render(100, 12)).contains("Nothing to copy.", "No records at INFO and above yet");
     }
 
     @Test
@@ -192,16 +206,38 @@ class LogWindowTest {
         for (int i = 1; i <= 5; i++) {
             log(buffer, Level.INFO, "record " + i);
         }
-        LogWindow window = window(buffer, Level.INFO);
+        Play play = new Play(buffer, Level.INFO);
 
-        assertThat(render(window, 120, 12)).contains(" Log: INFO and above, lines 1–2 of 2 (3 older records dropped) ");
+        assertThat(play.render(120, 12)).contains(" Log: INFO and above, lines 1–2 of 2 (3 older records dropped) ");
+    }
+
+    @Test
+    void anOlderViewIsNotShown() {
+        LogBuffer buffer = LogBuffer.detached();
+        Play play = new Play(buffer, Level.INFO);
+        LogView first = play.window.view();
+        log(buffer, Level.INFO, "newer");
+        play.refresh();
+
+        play.window.show(first);
+
+        assertThat(play.render(100, 12)).contains("newer");
+    }
+
+    @Test
+    void beforeItsFirstViewItSaysItReadsTheLog() {
+        LogWindow window = new LogWindow();
+
+        assertThat(window.session()).isZero();
+        assertThat(window.handleKey(key('-'))).isInstanceOf(LogWindow.Input.Consumed.class);
+        assertThat(render(window, 100, 12)).contains(" Log ", "Reading the log…");
     }
 
     @Test
     void escClosesTheWindowAndOtherKeysDoNothing() {
-        LogWindow window = window(LogBuffer.detached(), Level.INFO);
+        Play play = new Play(LogBuffer.detached(), Level.INFO);
 
-        assertThat(window.handleKey(key('q'))).isInstanceOf(LogWindow.Nothing.class);
-        assertThat(window.handleKey(key(KeyCode.ESCAPE))).isInstanceOf(LogWindow.Close.class);
+        assertThat(play.key(key('q'))).isInstanceOf(LogWindow.Input.Consumed.class);
+        assertThat(play.key(key(KeyCode.ESCAPE))).isInstanceOf(LogWindow.Input.Close.class);
     }
 }

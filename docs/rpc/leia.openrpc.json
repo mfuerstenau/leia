@@ -5987,6 +5987,148 @@
       "x-leia-side": "client"
     },
     {
+      "name": "startLogWindow",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "window",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "LogView",
+        "schema": {
+          "$ref": "#/components/schemas/LogView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/StartLogWindowParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "getLogWindow",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "LogView",
+        "schema": {
+          "$ref": "#/components/schemas/LogView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "setLogLevel",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "level",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/LogLevel"
+          }
+        }
+      ],
+      "result": {
+        "name": "LogView",
+        "schema": {
+          "$ref": "#/components/schemas/LogView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/LogLevelParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "scrollLog",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "top",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        {
+          "name": "follow",
+          "required": true,
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "LogView",
+        "schema": {
+          "$ref": "#/components/schemas/LogView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/LogScrollParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "copyLog",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "LogView",
+        "schema": {
+          "$ref": "#/components/schemas/LogView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
       "name": "completePath",
       "paramStructure": "by-name",
       "params": [
@@ -11891,6 +12033,155 @@
         ],
         "additionalProperties": false
       },
+      "LogCopy": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "records": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "text",
+          "records"
+        ],
+        "additionalProperties": false
+      },
+      "LogLevel": {
+        "type": "string",
+        "enum": [
+          "SEVERE",
+          "WARNING",
+          "INFO",
+          "CONFIG",
+          "FINE",
+          "FINER",
+          "FINEST"
+        ]
+      },
+      "LogLevelParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "level": {
+            "$ref": "#/components/schemas/LogLevel"
+          }
+        },
+        "required": [
+          "session",
+          "level"
+        ],
+        "additionalProperties": false
+      },
+      "LogLine": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "level": {
+            "$ref": "#/components/schemas/LogLevel"
+          }
+        },
+        "required": [
+          "text",
+          "level"
+        ],
+        "additionalProperties": false
+      },
+      "LogScrollParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "top": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "follow": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "session",
+          "top",
+          "follow"
+        ],
+        "additionalProperties": false
+      },
+      "LogView": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "level": {
+            "$ref": "#/components/schemas/LogLevel"
+          },
+          "logged": {
+            "$ref": "#/components/schemas/LogLevel"
+          },
+          "dropped": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lineCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "widest": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "follow": {
+            "type": "boolean"
+          },
+          "anchor": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LogLine"
+            }
+          },
+          "copy": {
+            "$ref": "#/components/schemas/LogCopy"
+          }
+        },
+        "required": [
+          "session",
+          "version",
+          "level",
+          "logged",
+          "dropped",
+          "lineCount",
+          "widest",
+          "follow",
+          "anchor",
+          "offset",
+          "lines"
+        ],
+        "additionalProperties": false
+      },
       "MatchSpan": {
         "type": "object",
         "properties": {
@@ -15591,6 +15882,16 @@
         "required": [
           "query"
         ],
+        "additionalProperties": false
+      },
+      "StartLogWindowParams": {
+        "type": "object",
+        "properties": {
+          "window": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
         "additionalProperties": false
       },
       "StartOpenWindowParams": {

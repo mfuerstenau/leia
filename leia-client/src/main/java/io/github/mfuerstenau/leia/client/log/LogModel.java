@@ -10,14 +10,15 @@ import org.jspecify.annotations.Nullable;
 /**
  * The model of the log window (ADR 0087, ADR 0136): the records of a {@link LogBuffer} at or above a
  * level, each as its lines, and what a copy of them puts on the clipboard, as {@code leia.log} has
- * them. Stepping the level also sets the level logged at, so that a more verbose level shows records
- * from then on. A frontend draws the lines and scrolls them.
+ * them. Setting the level also sets the level logged at, so that a more verbose level shows records
+ * from then on. {@link LogSession} hands them to a frontend, which draws them.
  *
- * <p>Not thread-safe: a frontend keeps it on its UI thread; the buffer takes records from any.
+ * <p>Not thread-safe: the log window's session keeps it on the client's thread (ADR 0151); the
+ * buffer takes records from any.
  */
 public final class LogModel {
 
-    /** The levels {@link #step} steps through, least verbose first. */
+    /** The levels shown from, least verbose first. */
     public static final List<Level> LEVELS =
             List.of(Level.SEVERE, Level.WARNING, Level.INFO, Level.CONFIG, Level.FINE, Level.FINER, Level.FINEST);
 
@@ -39,6 +40,7 @@ public final class LogModel {
     private @Nullable Level cachedFilter;
     private List<LogBuffer.Entry> shown = List.of();
     private List<Line> lines = List.of();
+    private int widest;
 
     /** The records of {@code buffer} at or above {@code filter}, with their times in {@code zone}. */
     public LogModel(LogBuffer buffer, Level filter, ZoneId zone) {
@@ -64,10 +66,9 @@ public final class LogModel {
         return filter;
     }
 
-    /** One level more verbose for {@code by} 1, one less for -1, within {@link #LEVELS}; it is logged from then on. */
-    public void step(int by) {
-        int at = LEVELS.indexOf(filter);
-        filter = LEVELS.get(Math.clamp((long) at + by, 0, LEVELS.size() - 1));
+    /** Shows the records from {@code level} on, as {@link #nearest} has it; it is logged from then on. */
+    public void setFilter(Level level) {
+        filter = nearest(level);
         buffer.logFrom(filter);
     }
 
@@ -81,6 +82,12 @@ public final class LogModel {
     public List<Line> lines() {
         refresh();
         return lines;
+    }
+
+    /** The widest of {@link #lines}, in code points. */
+    public int widest() {
+        refresh();
+        return widest;
     }
 
     /** {@code entries} as {@code leia.log}'s default format writes them, with the loggers' full names. */
@@ -130,5 +137,9 @@ public final class LogModel {
             }
         }
         lines = List.copyOf(built);
+        widest = lines.stream()
+                .mapToInt(line -> line.text().codePointCount(0, line.text().length()))
+                .max()
+                .orElse(0);
     }
 }

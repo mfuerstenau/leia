@@ -90,6 +90,11 @@ class ScreensOnlyTest {
                     "the open window's model: the open window's session holds it (ADR 0150)",
                     Set.of()),
             new Rule(
+                    Pattern.compile(
+                            "^import io\\.github\\.mfuerstenau\\.leia\\.client\\.log\\.(LogModel|LogBuffer|LogSession)\\b"),
+                    "the log window's model and the log's records: the log window's session holds them (ADR 0151)",
+                    Set.of()),
+            new Rule(
                     Pattern.compile("^import io\\.github\\.mfuerstenau\\.leia\\.client\\.history\\.History\\b"),
                     "the recent paths: the open window's session adds to them (ADR 0150)",
                     // Hands the history to the client it builds.

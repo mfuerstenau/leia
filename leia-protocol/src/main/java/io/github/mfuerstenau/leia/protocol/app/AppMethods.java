@@ -49,6 +49,10 @@ import io.github.mfuerstenau.leia.protocol.app.export.StartExportWindowParams;
 import io.github.mfuerstenau.leia.protocol.app.history.AddHistoryParams;
 import io.github.mfuerstenau.leia.protocol.app.history.GetHistoryParams;
 import io.github.mfuerstenau.leia.protocol.app.history.GetHistoryResult;
+import io.github.mfuerstenau.leia.protocol.app.log.LogLevelParams;
+import io.github.mfuerstenau.leia.protocol.app.log.LogScrollParams;
+import io.github.mfuerstenau.leia.protocol.app.log.LogView;
+import io.github.mfuerstenau.leia.protocol.app.log.StartLogWindowParams;
 import io.github.mfuerstenau.leia.protocol.app.open.OpenBrowseParams;
 import io.github.mfuerstenau.leia.protocol.app.open.OpenOptionsParams;
 import io.github.mfuerstenau.leia.protocol.app.open.OpenPathParams;
@@ -113,6 +117,7 @@ import io.github.mfuerstenau.leia.protocol.job.JobParams;
 import io.github.mfuerstenau.leia.protocol.job.JobStarted;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * The registry of the client's methods (ADR 0137), beside the server's {@code Methods}: each one
@@ -1081,6 +1086,42 @@ public final class AppMethods {
             new RpcMethod<>("cancelRuntimesInstall", SessionParams.class, RuntimesView.class);
 
     /**
+     * Starts the log window (ADR 0087, ADR 0140, ADR 0151), and answers its first view: the last
+     * records leia logged, from the level chosen last, else from the level logged at. Needs no index,
+     * and outlives each. The session looks for new records on the client's timer, never on each
+     * record, and notifies once they changed its view. Fails with {@code INVALID_PARAMS} for a window
+     * out of range.
+     */
+    public static final RpcMethod<StartLogWindowParams, LogView> START_LOG_WINDOW =
+            new RpcMethod<>("startLogWindow", StartLogWindowParams.class, LogView.class);
+
+    /**
+     * The log window's view now.
+     */
+    public static final RpcMethod<SessionParams, LogView> GET_LOG_WINDOW =
+            new RpcMethod<>("getLogWindow", SessionParams.class, LogView.class);
+
+    /**
+     * Shows the records from a level on, which leia logs at from then on, but never less verbose than
+     * {@code leia.log.level} asked for; the next log window starts with it.
+     */
+    public static final RpcMethod<LogLevelParams, LogView> SET_LOG_LEVEL =
+            new RpcMethod<>("setLogLevel", LogLevelParams.class, LogView.class);
+
+    /**
+     * Moves the window of lines to the frontend's top line, or to the end, which it then follows.
+     */
+    public static final RpcMethod<LogScrollParams, LogView> SCROLL_LOG =
+            new RpcMethod<>("scrollLog", LogScrollParams.class, LogView.class);
+
+    /**
+     * Answers the view with the records shown in its {@code copy}, for the clipboard, as {@code
+     * leia.log} has them.
+     */
+    public static final RpcMethod<SessionParams, LogView> COPY_LOG =
+            new RpcMethod<>("copyLog", SessionParams.class, LogView.class);
+
+    /**
      * Completes a typed path on the client's machine (ADR 0147): its last component to the
      * directories, and the files asked for, that start with it. Needs no index.
      */
@@ -1231,10 +1272,27 @@ public final class AppMethods {
             INSTALL_RUNTIMES,
             ANSWER_RUNTIMES_RETRY,
             CANCEL_RUNTIMES_INSTALL,
+            START_LOG_WINDOW,
+            GET_LOG_WINDOW,
+            SET_LOG_LEVEL,
+            SCROLL_LOG,
+            COPY_LOG,
             COMPLETE_PATH,
             CLOSE_SESSION);
 
+    /**
+     * The log window's methods (ADR 0151), whose calls leia doesn't log: their views hold the log,
+     * so a call logged would change the log it read, and a view logged would hold the one before.
+     */
+    public static final Set<RpcMethod<?, ?>> UNLOGGED =
+            Set.of(START_LOG_WINDOW, GET_LOG_WINDOW, SET_LOG_LEVEL, SCROLL_LOG, COPY_LOG);
+
     private AppMethods() {}
+
+    /** Whether the calls of the method named {@code name} are logged: all but those of {@link #UNLOGGED}. */
+    public static boolean logged(String name) {
+        return UNLOGGED.stream().noneMatch(method -> method.name().equals(name));
+    }
 
     public static Optional<RpcMethod<?, ?>> byName(String name) {
         return ALL.stream().filter(method -> method.name().equals(name)).findFirst();

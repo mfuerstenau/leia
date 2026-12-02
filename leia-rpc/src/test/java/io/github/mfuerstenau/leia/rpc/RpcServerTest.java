@@ -10,6 +10,9 @@ import io.github.mfuerstenau.leia.protocol.RpcMethod;
 import io.github.mfuerstenau.leia.protocol.app.AppMethods;
 import io.github.mfuerstenau.leia.protocol.app.AppNotifications;
 import io.github.mfuerstenau.leia.protocol.app.history.GetHistoryResult;
+import io.github.mfuerstenau.leia.protocol.app.log.LogLevel;
+import io.github.mfuerstenau.leia.protocol.app.log.LogLine;
+import io.github.mfuerstenau.leia.protocol.app.log.LogView;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionChanged;
 import io.github.mfuerstenau.leia.protocol.job.CancelJobResult;
 import io.github.mfuerstenau.leia.protocol.job.JobParams;
@@ -17,10 +20,15 @@ import io.github.mfuerstenau.leia.protocol.version.JavaRuntime;
 import io.github.mfuerstenau.leia.protocol.version.VersionResult;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -279,6 +287,61 @@ class RpcServerTest {
         assertThat(rpc.received())
                 .singleElement()
                 .satisfies(answer -> assertThat(answer.has("result")).isTrue());
+    }
+
+    @Test
+    void logsNoCallOfTheLogWindowWhoseViewsWouldFeedTheLog() throws Exception {
+        LogView view = new LogView(
+                1,
+                1,
+                LogLevel.FINE,
+                LogLevel.FINE,
+                0,
+                1,
+                14,
+                true,
+                0,
+                0,
+                List.of(new LogLine("a shown record", LogLevel.FINE)),
+                Optional.empty());
+        backend.answer(AppMethods.GET_LOG_WINDOW, _ -> CompletableFuture.completedFuture(view));
+        backend.answer(
+                AppMethods.GET_HISTORY, _ -> CompletableFuture.completedFuture(new GetHistoryResult(List.of("/a"))));
+        List<String> logged = new CopyOnWriteArrayList<>();
+        Handler handler = new Handler() {
+            @Override
+            public void publish(LogRecord logRecord) {
+                logged.add(logRecord.getMessage());
+            }
+
+            @Override
+            public void flush() {
+                // Nothing is buffered.
+            }
+
+            @Override
+            public void close() {
+                // Nothing to release.
+            }
+        };
+        Logger logger = Logger.getLogger(RpcServer.class.getName());
+        Level before = logger.getLevel();
+        logger.setLevel(Level.FINE);
+        logger.addHandler(handler);
+        try {
+            RpcClient rpc = client();
+            assertThat(rpc.request(1, "getLogWindow", "{\"session\":1}").toString())
+                    .contains("a shown record");
+            rpc.request(2, "getHistory", "{}");
+        } finally {
+            logger.removeHandler(handler);
+            logger.setLevel(before);
+        }
+
+        assertThat(logged).noneMatch(message -> message.contains("getLogWindow") || message.contains("a shown record"));
+        assertThat(logged)
+                .anyMatch(message -> message.startsWith("getHistory"))
+                .anyMatch(message -> message.contains("/a"));
     }
 
     private static void sleep() {

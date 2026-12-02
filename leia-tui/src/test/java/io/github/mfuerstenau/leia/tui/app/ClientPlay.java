@@ -10,6 +10,9 @@ import io.github.mfuerstenau.leia.client.export.DocumentExporter;
 import io.github.mfuerstenau.leia.client.export.ExportModel;
 import io.github.mfuerstenau.leia.client.export.ExportSession;
 import io.github.mfuerstenau.leia.client.history.History;
+import io.github.mfuerstenau.leia.client.log.LogBuffer;
+import io.github.mfuerstenau.leia.client.log.LogModel;
+import io.github.mfuerstenau.leia.client.log.LogSession;
 import io.github.mfuerstenau.leia.client.open.OpenModel;
 import io.github.mfuerstenau.leia.client.open.OpenSession;
 import io.github.mfuerstenau.leia.client.overview.OverviewSession;
@@ -62,12 +65,14 @@ import io.github.mfuerstenau.leia.protocol.terms.TermEntry;
 import io.github.mfuerstenau.leia.tui.analysis.Analysis;
 import io.github.mfuerstenau.leia.tui.check.Check;
 import io.github.mfuerstenau.leia.tui.commits.Commits;
+import io.github.mfuerstenau.leia.tui.log.LogWindow;
 import io.github.mfuerstenau.leia.tui.prompt.ExportPrompt;
 import io.github.mfuerstenau.leia.tui.prompt.PathPrompt;
 import io.github.mfuerstenau.leia.tui.search.Search;
 import io.github.mfuerstenau.leia.tui.terms.Terms;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.ZoneOffset;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashMap;
@@ -78,6 +83,7 @@ import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.function.IntFunction;
+import java.util.logging.Level;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -138,6 +144,15 @@ final class ClientPlay {
     /** What {@code ~} stands for in an open window's path; null for none. */
     private @Nullable Path home;
 
+    /** The records the log windows show (ADR 0151). */
+    private LogBuffer logBuffer = LogBuffer.detached();
+
+    /** The level the next log window shows from, as {@code Sessions} keeps it; null for the level logged at. */
+    private @Nullable Level logLevel;
+
+    /** The log window's session, once the app started it (ADR 0151). */
+    private @Nullable LogSession logSession;
+
     /** The client's analysis, as {@code Sessions} holds it (ADR 0144 §3). */
     private final SharedAnalysis analysis = new SharedAnalysis((settings, source) -> {
         if (searchSession != null) {
@@ -184,6 +199,18 @@ final class ClientPlay {
     ClientPlay withDirectory(io.github.mfuerstenau.leia.protocol.index.DirectoryImpl directory) {
         this.directory = directory;
         return this;
+    }
+
+    /** The records the log windows show. */
+    ClientPlay withLog(LogBuffer buffer) {
+        this.logBuffer = buffer;
+        return this;
+    }
+
+    /** The log window's session, once the app started it; null without one. */
+    @Nullable
+    LogSession logSession() {
+        return logSession;
     }
 
     /** What {@code ~} stands for in an open window's path. */
@@ -610,6 +637,10 @@ final class ClientPlay {
         if (opened.isPresent()) {
             return opened;
         }
+        Optional<Optional<Action>> logged = answerLog(action);
+        if (logged.isPresent()) {
+            return logged;
+        }
         if (!(action instanceof Action.FetchOverview
                 || action instanceof Action.SelectOverviewField
                 || action instanceof Action.SelectOverviewTerm
@@ -812,6 +843,45 @@ final class ClientPlay {
         } catch (RpcException e) {
             return Optional.of(app.exportCallFailed(e.getMessage()));
         }
+    }
+
+    /**
+     * The app's answer of an action of the log window's session, its start among them, as {@code
+     * Sessions} starts it (ADR 0151); empty if it isn't one.
+     */
+    private Optional<Optional<Action>> answerLog(Action action) {
+        if (action instanceof Action.StartLogWindow) {
+            LogSession started = new LogSession(
+                    nextSession++,
+                    scheduler,
+                    sink,
+                    new LogModel(logBuffer, logLevel != null ? logLevel : logBuffer.logged(), ZoneOffset.UTC),
+                    LogWindow.WINDOW,
+                    chosen -> logLevel = chosen);
+            logSession = started;
+            return Optional.of(app.logStarted(started.start()));
+        }
+        LogSession log = logSession;
+        if (log == null) {
+            return Optional.empty();
+        }
+        return switch (action) {
+            case Action.FetchLog _ -> Optional.of(app.logFetched(log.view()));
+            case Action.LogOp op ->
+                Optional.of(app.logAnswered(
+                        switch (op.op()) {
+                            case LogWindow.Op.SetLevel set -> log.setLevel(set.level());
+                            case LogWindow.Op.Scroll scroll -> log.scroll(scroll.top(), scroll.follow());
+                            case LogWindow.Op.Copy _ -> log.copy();
+                        }));
+            case Action.CloseSession close
+            when close.session() == log.id() -> {
+                log.close();
+                logSession = null;
+                yield Optional.of(Optional.empty());
+            }
+            default -> Optional.empty();
+        };
     }
 
     /**

@@ -10,6 +10,7 @@ import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.KeyModifiers;
 import io.github.mfuerstenau.leia.client.log.LogBuffer;
+import io.github.mfuerstenau.leia.client.log.LogSession;
 import io.github.mfuerstenau.leia.client.platform.DefaultJars;
 import io.github.mfuerstenau.leia.client.platform.RuntimesDirs;
 import io.github.mfuerstenau.leia.client.query.AnalyzerSettings;
@@ -844,8 +845,13 @@ class AppTest {
                 .doesNotContain(" Download runtimes ");
     }
 
-    private static App appWithLog(LogBuffer log) {
-        return app().withLog(log, Path.of("/state/leia/leia.log"));
+    private static App appWithLog() {
+        return app().withLogFile(Path.of("/state/leia/leia.log"));
+    }
+
+    /** The app with a log window whose session shows {@code log}'s records (ADR 0151). */
+    private static ClientPlay playWithLog(LogBuffer log) {
+        return new ClientPlay(appWithLog()).withLog(log);
     }
 
     private static void log(LogBuffer log, Level level, String message) {
@@ -858,38 +864,51 @@ class AppTest {
     void lShowsTheLogOnTheStartScreenAndEscClosesIt() {
         LogBuffer log = LogBuffer.detached();
         log(log, Level.INFO, "leia started");
-        App app = appWithLog(log);
+        ClientPlay play = playWithLog(log);
+        App app = play.app;
         assertThat(TestScreens.render(app::render, 160, 30)).contains("L log", "L shows the log, which is written to");
 
-        assertThat(app.handleKey(key('L'))).isEmpty();
+        assertThat(play.key(key('L'))).isEmpty();
         assertThat(TestScreens.render(app::render, 160, 30)).contains(" Log: INFO and above", "[Test] leia started");
-        assertThat(app.tick()).isFalse();
         log(log, Level.WARNING, "something new");
-        assertThat(app.tick()).isTrue();
+        play.scheduler.advance(LogSession.REFRESH.toMillis());
+        assertThat(play.deliver()).isEmpty();
         assertThat(TestScreens.render(app::render, 160, 30)).contains("something new");
 
-        // The window takes the keys: Esc closes it, and doesn't quit.
-        assertThat(app.handleKey(key(KeyCode.ESCAPE))).isEmpty();
+        // The window takes the keys: Esc closes it and its session, and doesn't quit.
+        assertThat(play.key(key(KeyCode.ESCAPE))).isEmpty();
+        assertThat(play.logSession()).isNull();
         assertThat(TestScreens.render(app::render, 160, 30)).doesNotContain(" Log: ");
-        assertThat(app.tick()).isFalse();
-        assertThat(app.handleKey(key(KeyCode.ESCAPE))).hasValue(new Action.Quit());
+        assertThat(play.key(key(KeyCode.ESCAPE))).hasValue(new Action.Quit());
     }
 
     @Test
     void lShowsTheLogWithAnIndexOpenAndCopies() {
         LogBuffer log = LogBuffer.detached();
         log(log, Level.INFO, "opened");
-        App app = appWithLog(log);
-        app.opened(stats("/data/idx"), List.of());
+        ClientPlay play = playWithLog(log);
+        App app = play.app;
+        play.open(stats("/data/idx"));
 
-        app.handleKey(key('L'));
+        play.key(key('L'));
         assertThat(TestScreens.render(app::render, 160, 30)).contains(" Log: INFO and above", "[Test] opened");
 
-        assertThat(app.handleKey(key('y')))
+        assertThat(play.key(key('y')))
                 .hasValueSatisfying(action -> assertThat(action)
                         .isInstanceOfSatisfying(
                                 Action.Copy.class,
                                 copy -> assertThat(copy.text()).contains("[leia.Test] opened")));
+        assertThat(TestScreens.render(app::render, 160, 30)).contains("Copied 1 record");
+    }
+
+    @Test
+    void yWithNothingInTheLogCopiesNothing() {
+        ClientPlay play = playWithLog(LogBuffer.detached());
+        play.key(key('L'));
+
+        assertThat(play.key(key('y'))).isEmpty();
+        assertThat(TestScreens.render(play.app::render, 160, 30))
+                .contains("Nothing to copy.", "No records at INFO and above yet");
     }
 
     @Test
@@ -925,31 +944,33 @@ class AppTest {
 
     @Test
     void lShowsTheLogOverTheAboutWindow() {
-        App app = appWithLog(LogBuffer.detached());
-        app.handleKey(key('?'));
+        ClientPlay play = playWithLog(LogBuffer.detached());
+        App app = play.app;
+        play.key(key('?'));
 
-        app.handleKey(key('L'));
+        play.key(key('L'));
         assertThat(render(app)).contains(" Log: ");
 
-        app.handleKey(key(KeyCode.ESCAPE));
+        play.key(key(KeyCode.ESCAPE));
         assertThat(render(app)).doesNotContain(" Log: ").contains("Keys  About");
     }
 
     @Test
     void theKeyAndLogWindowsOpenOnEveryScreenButOnlyTheStartFooterListsTheirKeys() {
-        App app = playWithDocuments().app;
-        app.handleKey(key('2'));
+        ClientPlay play = playWithDocuments();
+        App app = play.app;
+        play.key(key('2'));
         for (char screen : new char[] {'1', '2', '6'}) {
-            app.handleKey(key(screen));
+            play.key(key(screen));
             String footer = TestScreens.render(app::render, 230, 30);
             assertThat(footer).doesNotContain("? about", "L log", "X jars");
 
-            app.handleKey(key('?'));
+            play.key(key('?'));
             assertThat(TestScreens.render(app::render, 160, 60)).contains("Keys  About");
-            app.handleKey(key(KeyCode.ESCAPE));
-            app.handleKey(key('L'));
+            play.key(key(KeyCode.ESCAPE));
+            play.key(key('L'));
             assertThat(TestScreens.render(app::render, 160, 60)).contains(" Log: ");
-            app.handleKey(key(KeyCode.ESCAPE));
+            play.key(key(KeyCode.ESCAPE));
             assertThat(render(app)).doesNotContain("Keys  About", " Log: ");
         }
         assertThat(render(app())).contains("L log", "? keys");
@@ -968,7 +989,7 @@ class AppTest {
 
     @Test
     void lInTheOpenPromptIsTyped() {
-        ClientPlay play = new ClientPlay(appWithLog(LogBuffer.detached()));
+        ClientPlay play = new ClientPlay(appWithLog());
         App app = play.app;
         play.key(key('o'));
 
@@ -978,18 +999,18 @@ class AppTest {
     }
 
     @Test
-    void theLogsFilterOutlastsTheWindow() {
+    void theLogsLevelOutlastsTheWindow() {
         LogBuffer log = LogBuffer.detached();
         log(log, Level.FINE, "a call");
-        App app = appWithLog(log);
+        ClientPlay play = playWithLog(log);
 
-        app.handleKey(key('L'));
-        app.handleKey(key('-'));
-        app.handleKey(key('-'));
-        app.handleKey(key(KeyCode.ESCAPE));
-        app.handleKey(key('L'));
+        play.key(key('L'));
+        play.key(key('-'));
+        play.key(key('-'));
+        play.key(key(KeyCode.ESCAPE));
+        play.key(key('L'));
 
-        assertThat(TestScreens.render(app::render, 160, 30)).contains(" Log: FINE and above", "a call");
+        assertThat(TestScreens.render(play.app::render, 160, 30)).contains(" Log: FINE and above", "a call");
     }
 
     @Test

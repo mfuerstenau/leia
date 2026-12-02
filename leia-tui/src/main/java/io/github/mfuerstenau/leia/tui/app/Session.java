@@ -57,6 +57,10 @@ import io.github.mfuerstenau.leia.protocol.app.documents.StartDocumentsParams;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportOptionsParams;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportView;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportWriteParams;
+import io.github.mfuerstenau.leia.protocol.app.log.LogLevelParams;
+import io.github.mfuerstenau.leia.protocol.app.log.LogScrollParams;
+import io.github.mfuerstenau.leia.protocol.app.log.LogView;
+import io.github.mfuerstenau.leia.protocol.app.log.StartLogWindowParams;
 import io.github.mfuerstenau.leia.protocol.app.open.OpenBrowseParams;
 import io.github.mfuerstenau.leia.protocol.app.open.OpenOptionsParams;
 import io.github.mfuerstenau.leia.protocol.app.open.OpenPathParams;
@@ -121,6 +125,7 @@ import io.github.mfuerstenau.leia.tui.analysis.Analysis;
 import io.github.mfuerstenau.leia.tui.check.Check;
 import io.github.mfuerstenau.leia.tui.commits.Commits;
 import io.github.mfuerstenau.leia.tui.convert.ConvertWindow;
+import io.github.mfuerstenau.leia.tui.log.LogWindow;
 import io.github.mfuerstenau.leia.tui.prompt.ErrorHints;
 import io.github.mfuerstenau.leia.tui.prompt.ExportPrompt;
 import io.github.mfuerstenau.leia.tui.prompt.PathPrompt;
@@ -607,6 +612,21 @@ public final class Session {
                             }
                         });
             case Action.RuntimesOp op -> runtimesCall(runtimesOp(op.session(), op.op()), runner, App::runtimesAnswered);
+            case Action.StartLogWindow _ ->
+                logCall(
+                        backend.call(AppMethods.START_LOG_WINDOW, new StartLogWindowParams(LogWindow.WINDOW)),
+                        runner,
+                        App::logStarted);
+            case Action.FetchLog fetch ->
+                backend.call(AppMethods.GET_LOG_WINDOW, new SessionParams(fetch.session()))
+                        .whenComplete((view, error) -> {
+                            if (error == null) {
+                                reply(runner, app -> app.logFetched(view));
+                            } else if (rpcException(error, runner) != null) {
+                                reply(runner, changing(App::logFetchFailed));
+                            }
+                        });
+            case Action.LogOp op -> logCall(logOp(op.session(), op.op()), runner, App::logAnswered);
         }
     }
 
@@ -1040,6 +1060,36 @@ public final class Session {
                 reply(runner, app -> app.runtimesFailed(message));
             }
         });
+    }
+
+    /**
+     * The answer of the start or an operation of the log window's session (ADR 0151): its view, which
+     * {@code answered} shows, or why it failed; nothing to say for a session that ended meanwhile.
+     */
+    private void logCall(
+            CompletionStage<LogView> call, TuiRunner runner, BiFunction<App, LogView, Optional<Action>> answered) {
+        call.whenComplete((view, error) -> {
+            if (error == null) {
+                reply(runner, app -> answered.apply(app, view));
+                return;
+            }
+            RpcException rpc = rpcException(error, runner);
+            if (rpc != null) {
+                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : Errors.describe(rpc);
+                reply(runner, app -> app.logFailed(message));
+            }
+        });
+    }
+
+    /** The call of {@code op} on the log window's session {@code session} (ADR 0151). */
+    private CompletionStage<LogView> logOp(long session, LogWindow.Op op) {
+        return switch (op) {
+            case LogWindow.Op.SetLevel set ->
+                backend.call(AppMethods.SET_LOG_LEVEL, new LogLevelParams(session, set.level()));
+            case LogWindow.Op.Scroll scroll ->
+                backend.call(AppMethods.SCROLL_LOG, new LogScrollParams(session, scroll.top(), scroll.follow()));
+            case LogWindow.Op.Copy _ -> backend.call(AppMethods.COPY_LOG, new SessionParams(session));
+        };
     }
 
     /** The call of {@code op} on the runtimes window's session {@code session} (ADR 0148). */

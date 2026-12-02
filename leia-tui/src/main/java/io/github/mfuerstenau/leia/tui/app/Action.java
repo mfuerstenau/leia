@@ -17,6 +17,7 @@ import io.github.mfuerstenau.leia.tui.analysis.Analysis;
 import io.github.mfuerstenau.leia.tui.check.Check;
 import io.github.mfuerstenau.leia.tui.commits.Commits;
 import io.github.mfuerstenau.leia.tui.convert.ConvertWindow;
+import io.github.mfuerstenau.leia.tui.log.LogWindow;
 import io.github.mfuerstenau.leia.tui.prompt.ExportPrompt;
 import io.github.mfuerstenau.leia.tui.prompt.PathPrompt;
 import io.github.mfuerstenau.leia.tui.runtimes.RuntimeWindow;
@@ -370,4 +371,22 @@ public sealed interface Action {
      * App#runtimesAnswered} or {@link App#runtimesFailed}.
      */
     record RuntimesOp(long session, RuntimeWindow.Op op) implements Action {}
+
+    /**
+     * Start the log window's session (ADR 0151), and report back with {@link App#logStarted} or {@link
+     * App#logFailed}.
+     */
+    record StartLogWindow() implements Action {}
+
+    /**
+     * Fetch the view of the log window's session (ADR 0151), and report back with {@link App#logFetched}
+     * or {@link App#logFetchFailed}.
+     */
+    record FetchLog(long session) implements Action {}
+
+    /**
+     * Ask the log window's session for {@code op}, and report back with {@link App#logAnswered} or
+     * {@link App#logFailed}.
+     */
+    record LogOp(long session, LogWindow.Op op) implements Action {}
 }

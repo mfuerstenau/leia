@@ -42,21 +42,24 @@ class LogModelTest {
     }
 
     @Test
-    void stepsTheLevelWithinTheSteps() {
+    void setsTheLevelToTheStepThatShowsIt() {
         LogBuffer buffer = LogBuffer.detached();
         log(buffer, Level.INFO, "opened");
         log(buffer, Level.WARNING, "no runtime");
         LogModel model = new LogModel(buffer, Level.INFO, ZoneOffset.UTC);
 
-        model.step(1);
+        model.setFilter(Level.CONFIG);
         assertThat(model.filter()).isEqualTo(Level.CONFIG);
         assertThat(model.entries()).hasSize(2);
-        model.step(-2);
-        assertThat(model.filter()).isEqualTo(Level.WARNING);
+        model.setFilter(Level.WARNING);
         assertThat(model.entries()).extracting(LogBuffer.Entry::message).containsExactly("no runtime");
-        model.step(-10);
+        model.setFilter(Level.OFF);
         assertThat(model.filter()).isEqualTo(Level.SEVERE);
         assertThat(model.entries()).isEmpty();
+        assertThat(model.widest()).isZero();
+        model.setFilter(Level.ALL);
+        assertThat(model.filter()).isEqualTo(Level.FINEST);
+        assertThat(model.widest()).isEqualTo("12:00:00.123 WARNING [LeiaBackend] no runtime".length());
     }
 
     @Test
