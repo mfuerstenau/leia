@@ -4,8 +4,10 @@ import static io.github.mfuerstenau.leia.client.documents.TestFilters.filterPara
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.mfuerstenau.leia.client.documents.DocFilter.FilterStep;
+import io.github.mfuerstenau.leia.client.documents.DocumentsModel.Browse;
 import io.github.mfuerstenau.leia.client.documents.DocumentsModel.Request;
 import io.github.mfuerstenau.leia.client.documents.DocumentsModel.SegmentStart;
+import io.github.mfuerstenau.leia.client.documents.DocumentsModel.SortKey;
 import io.github.mfuerstenau.leia.client.documents.DocumentsModel.Walk;
 import io.github.mfuerstenau.leia.client.terms.TermHit;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
@@ -142,7 +144,7 @@ class DocumentsModelTest {
     void aPinnedSegmentKeepsTheStepsInside() {
         DocumentsModel model = loaded(2);
 
-        model.togglePin();
+        model.setPinned(true);
         assertThat(model.pinned()).isNotNull();
         assertThat(model.next()).isEmpty();
         assertThat(model.note()).isEqualTo("last document of _0");
@@ -155,15 +157,15 @@ class DocumentsModelTest {
         DocumentsModel model = loaded(0);
         model.selectRow(1);
 
-        model.toggleHideEmpty();
+        model.arrange(SortKey.NUMBER, false, true, NumberFormat.LONG);
         assertThat(model.rows()).hasSize(3);
         assertThat(selected(model)).isEqualTo("body");
 
-        model.cycleSort();
+        model.arrange(SortKey.NAME, false, true, NumberFormat.LONG);
         assertThat(model.rows().stream()
                         .map(i -> model.document().fields().get(i).name()))
                 .containsExactly("body", "id", "rank");
-        model.toggleDescending();
+        model.arrange(SortKey.NAME, true, true, NumberFormat.LONG);
         assertThat(model.rows().stream()
                         .map(i -> model.document().fields().get(i).name()))
                 .containsExactly("rank", "id", "body");
@@ -185,7 +187,7 @@ class DocumentsModelTest {
         DocumentsModel model = loaded(0);
         Request.StartFilter start = model.startFilter("red", filterParams(false), 0);
 
-        assertThat(model.filtered()).isTrue();
+        assertThat(model.filterSerial()).hasValue(start.serial());
         assertThat(model.filterStarted(start.serial(), 11)).isTrue();
         assertThat(model.filterProgress(start.serial(), TestFilters.built(42, 2, 5)))
                 .hasValue(
@@ -209,7 +211,7 @@ class DocumentsModelTest {
                 .hasValue(new Request.StepFilter(start.serial(), new StepFilterParams(42, 5, true), FilterStep.MOVE));
 
         assertThat(model.clearFilter()).hasValue(new Request.ClearFilter(null, 42L));
-        assertThat(model.filtered()).isFalse();
+        assertThat(model.filterSerial()).isEmpty();
     }
 
     @Test
@@ -273,10 +275,9 @@ class DocumentsModelTest {
         model.selectRow(1);
 
         assertThat(model.analyze()).hasValue(new Request.Analyze(0, "body", "red blue"));
-        assertThat(model.browseTerms()).hasValue(new Request.BrowseTerms("body", null, false));
+        assertThat(model.browse()).hasValue(new Browse.Target(new Request.BrowseTerms("body", null, false)));
         model.selectRow(2);
-        assertThat(model.browseTerms()).isEmpty();
-        assertThat(model.note()).isEqualTo("rank has no terms");
+        assertThat(model.browse()).hasValue(new Browse.Note("rank has no terms"));
     }
 
     @Test

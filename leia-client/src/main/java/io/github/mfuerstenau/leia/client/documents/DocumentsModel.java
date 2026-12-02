@@ -99,15 +99,6 @@ public final class DocumentsModel {
          */
         record Positions(int docId, String field, BytesValue term) implements Request {}
 
-        /** The previous or next document of the {@link Walk}. */
-        record Step(Walk walk, boolean forward) implements Request {}
-
-        /** A stored value whole, which {@code getDocument} cut. */
-        record StoredValue(int docId, String field, int index) implements Request {}
-
-        /** Put this text on the clipboard. */
-        record Copy(String text) implements Request {}
-
         /** Search for documents like this one on the search screen (ADR 0013). */
         record MoreLikeThis(int docId) implements Request {}
 
@@ -153,12 +144,6 @@ public final class DocumentsModel {
         /** Forget the filter: cancel the job that builds it, or release the filter the backend keeps. */
         record ClearFilter(@Nullable Long cancel, @Nullable Long release) implements Request {}
 
-        /** Ask where to export this document to as JSON (ADR 0030). */
-        record Export(int docId) implements Request {}
-
-        /** A key that the index lacks a feature for (ADR 0044); {@code what} names it. Nothing changed. */
-        record Unsupported(String what) implements Request {}
-
         /**
          * Show the segment {@code segment} of the index directory at {@code index} in its opened
          * commit on the commits screen (ADR 0052).
@@ -173,12 +158,6 @@ public final class DocumentsModel {
 
         /** Show the HNSW graph node of this document's vector in {@code field} on the terms screen (ADR 0085). */
         record BrowseGraph(String field, int docId) implements Request {}
-
-        /** Open the go-to menu with the viewer's jumps (ADR 0120). */
-        record GoTo() implements Request {}
-
-        /** Open the key list with the viewer's keys. */
-        record Help() implements Request {}
     }
 
     /** The filter to locate a document in once it is loaded: its serial and the backend's id. */
@@ -283,10 +262,6 @@ public final class DocumentsModel {
     public enum SortKey {
         NUMBER,
         NAME;
-
-        SortKey next() {
-            return this == NUMBER ? NAME : NUMBER;
-        }
 
         /** The column whose header shows the sort. */
         public int column() {
@@ -571,11 +546,6 @@ public final class DocumentsModel {
     /** How numbers of doc values are read and shown. */
     public NumberFormat numbers() {
         return numbers;
-    }
-
-    /** Reads the numbers of doc values in the next format. */
-    public void cycleNumbers() {
-        numbers = numbers.next();
     }
 
     /**
@@ -894,11 +864,6 @@ public final class DocumentsModel {
         return searchHits ? Optional.of(Walk.SEARCH_HITS) : Optional.empty();
     }
 
-    /** The step of {@code [} ({@code forward} false) or {@code ]} through the walk, if there is one. */
-    public Optional<Request> step(boolean forward) {
-        return walk().map(walk -> new Request.Step(walk, forward));
-    }
-
     /**
      * Starts a filter (ADR 0031) on {@code label}, built from {@code params}, which starts on {@code
      * startDoc} once it is built. Returns its start, with the job to cancel and the filter to release
@@ -913,11 +878,6 @@ public final class DocumentsModel {
                 params,
                 old != null ? Optionals.orNull(old.jobId()) : null,
                 old != null ? Optionals.orNull(old.filterId()) : null);
-    }
-
-    /** Whether ←/→ step through a filter, or would once it is built. */
-    public boolean filtered() {
-        return filter != null;
     }
 
     /** The filter the backend keeps, once it is built. */
@@ -1140,19 +1100,10 @@ public final class DocumentsModel {
                 : Optional.of(new Request.Document(docId));
     }
 
-    /** Pins the current document's segment, or unpins the pinned one. */
-    public void togglePin() {
-        if (pinned != null) {
-            pinned = null;
-        } else {
-            pinned = segmentOf(current()).orElse(null);
-        }
-    }
-
     /** Pins the current document's segment, if it is in one, or unpins the pinned one. */
     public void setPinned(boolean pin) {
         if (pin != (pinned != null)) {
-            togglePin();
+            pinned = pin ? segmentOf(current()).orElse(null) : null;
         }
     }
 
@@ -1410,31 +1361,12 @@ public final class DocumentsModel {
         return hideEmpty;
     }
 
-    /** Leaves out the fields in which the document has nothing, or shows them again. */
-    public void toggleHideEmpty() {
-        hideEmpty = !hideEmpty;
-        updateRows(selectedField().map(DocumentField::name).orElse(null));
-    }
-
     public SortKey sort() {
         return sort;
     }
 
     public boolean descending() {
         return descending;
-    }
-
-    /** Sorts the rows by the next key, ascending. */
-    public void cycleSort() {
-        sort = sort.next();
-        descending = false;
-        updateRows(selectedField().map(DocumentField::name).orElse(null));
-    }
-
-    /** Turns the sort around. */
-    public void toggleDescending() {
-        descending = !descending;
-        updateRows(selectedField().map(DocumentField::name).orElse(null));
     }
 
     /**
@@ -1545,11 +1477,6 @@ public final class DocumentsModel {
         return OptionalInt.empty();
     }
 
-    /** Exports the shown document. */
-    public Optional<Request> export() {
-        return Optional.ofNullable(document).map(doc -> new Request.Export(doc.docId()));
-    }
-
     /**
      * The selected field's doc values, for a search for the documents that share any of them (ADR
      * 0033): numbers in the shown format, bytes as text unless one of them is not UTF-8.
@@ -1615,24 +1542,10 @@ public final class DocumentsModel {
     }
 
     /**
-     * The selected field on the terms screen (ADR 0052), at the hit's term if the terms screen opened
-     * the document from that field; its points if it has no terms; its graph node if it has a
-     * vector; or a note if it has none of them.
-     */
-    public Optional<Request> browseTerms() {
-        return switch (browse().orElse(null)) {
-            case null -> Optional.empty();
-            case Browse.Target target -> Optional.of(target.request());
-            case Browse.Note noted -> {
-                note = noted.note();
-                yield Optional.empty();
-            }
-        };
-    }
-
-    /**
-     * Where {@link #browseTerms} goes, without saying anything: a {@link Request.BrowseTerms} or
-     * {@link Request.BrowseGraph}, or the note it says; empty without a selected field.
+     * Where the selected field goes on the terms screen (ADR 0052): a {@link Request.BrowseTerms} at
+     * the hit's term if the terms screen opened the document from that field, else from its first
+     * term, or of its points if it has no terms; a {@link Request.BrowseGraph} of its graph node if
+     * it has a vector; or a note why it goes nowhere. Empty without a selected field.
      */
     public Optional<Browse> browse() {
         Optional<DocumentField> selected = selectedField();

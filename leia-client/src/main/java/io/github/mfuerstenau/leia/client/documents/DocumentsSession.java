@@ -596,20 +596,13 @@ public final class DocumentsSession implements ScreenSession {
                 });
             }
             case Request.ClearFilter clear -> clearFilter(clear.cancel(), clear.release());
-            case Request.Step _,
-                    Request.StoredValue _,
-                    Request.Copy _,
-                    Request.MoreLikeThis _,
+            case Request.MoreLikeThis _,
                     Request.Analyze _,
                     Request.SearchDocValues _,
                     Request.SearchKnn _,
-                    Request.Export _,
-                    Request.Unsupported _,
                     Request.ShowCommit _,
                     Request.BrowseTerms _,
-                    Request.BrowseGraph _,
-                    Request.GoTo _,
-                    Request.Help _ -> LOG.fine(() -> "Not the session's: " + request);
+                    Request.BrowseGraph _ -> LOG.fine(() -> "Not the session's: " + request);
         }
     }
 

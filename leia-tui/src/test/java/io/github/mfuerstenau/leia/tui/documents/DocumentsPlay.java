@@ -16,7 +16,6 @@ import io.github.mfuerstenau.leia.client.terms.TermHit;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsJump;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsSeek;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsValueOpen;
-import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsWalk;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowKind;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.document.DocumentField;
@@ -47,9 +46,9 @@ import org.jspecify.annotations.Nullable;
 /**
  * The documents screen over a {@link DocumentsModel} on the test's thread, as its session drives it
  * (ADR 0140, ADR 0142): a key's operation goes to the model as {@code DocumentsSession} hands it on,
- * and the model's view goes to the screen after every step. What the session would send the server,
- * or what leaves the screen, comes back as the model's {@link Request}, so that a test reads as it
- * did when the screen held the model. The session's own work, its calls and jobs, is {@code
+ * and the model's view goes to the screen after every step. What the session would send the server
+ * comes back as the model's {@link Request}, and what leaves the screen as the screen's {@link
+ * Documents.Input}. The session's own work, its calls and jobs, is {@code
  * DocumentsSessionTest}'s.
  */
 final class DocumentsPlay {
@@ -116,20 +115,20 @@ final class DocumentsPlay {
         return new DocumentsPlay(model.reopened(fields, maxDoc, segments), formats);
     }
 
-    /** What a key asks for, as the model's request: an operation is the model's, the rest the app's. */
-    Optional<Request> handleKey(KeyEvent key) {
+    /** What a key asks for: an operation's as the model's request, the rest as the screen's input. */
+    Optional<Object> handleKey(KeyEvent key) {
         return documents.handleKey(key).flatMap(this::perform);
     }
 
-    /** Where {@code jump} goes, as the model's request. */
-    Optional<Request> jump(Jump jump) {
-        Optional<Request> request = documents.jump(jump).flatMap(this::perform);
+    /** Where {@code jump} goes, as the model's request, or the screen's input if it goes nowhere. */
+    Optional<Object> jump(Jump jump) {
+        Optional<Object> request = documents.jump(jump).flatMap(this::perform);
         refresh();
         return request;
     }
 
-    private Optional<Request> perform(Documents.Input input) {
-        Optional<Request> request = switch (input) {
+    private Optional<Object> perform(Documents.Input input) {
+        Optional<?> request = switch (input) {
             case Documents.Input.Consumed _ -> Optional.empty();
             case Documents.Input.ShowDocument show -> operation(() -> model.goTo(show.docId()));
             case Documents.Input.Step step -> operation(() -> step.forward() ? model.next() : model.previous());
@@ -169,22 +168,19 @@ final class DocumentsPlay {
             case Documents.Input.OpenRow _ -> operation(model::termVectorRequest);
             case Documents.Input.Rebuild _ -> operation(model::reconstruct);
             case Documents.Input.ClearFilter _ -> operation(model::clearFilter);
-            case Documents.Input.Walk walk ->
-                Optional.of(new Request.Step(
-                        walk.walk() == DocumentsWalk.TERM_DOCS ? Walk.TERM_DOCS : Walk.SEARCH_HITS, walk.forward()));
-            case Documents.Input.Export export -> Optional.of(new Request.Export(export.docId()));
             case Documents.Input.Jump jump -> Optional.of(request(jump.jump()));
-            case Documents.Input.FetchValue fetch ->
-                Optional.of(new Request.StoredValue(fetch.docId(), fetch.field(), fetch.index()));
-            case Documents.Input.Copy copy -> Optional.of(new Request.Copy(copy.text()));
             case Documents.Input.Analyze analyze ->
                 Optional.of(new Request.Analyze(analyze.docId(), analyze.field(), analyze.text()));
-            case Documents.Input.GoTo _ -> Optional.of(new Request.GoTo());
-            case Documents.Input.Help _ -> Optional.of(new Request.Help());
-            case Documents.Input.Unsupported unsupported -> Optional.of(new Request.Unsupported(unsupported.what()));
+            case Documents.Input.Walk _,
+                    Documents.Input.Export _,
+                    Documents.Input.FetchValue _,
+                    Documents.Input.Copy _,
+                    Documents.Input.GoTo _,
+                    Documents.Input.Help _,
+                    Documents.Input.Unsupported _ -> Optional.of(input);
         };
         refresh();
-        return request;
+        return request.map(Object.class::cast);
     }
 
     /** An operation of the session: the notes and the field seek of the one before end. */
@@ -299,14 +295,14 @@ final class DocumentsPlay {
     }
 
     /** As the session's {@code viewDocumentsMatches}: the document to fetch, or the viewer's fetch of the value. */
-    Optional<Request> viewMatches(int docId, String field, int index, List<MatchSpan> spans, int matchCount) {
+    Optional<Object> viewMatches(int docId, String field, int index, List<MatchSpan> spans, int matchCount) {
         Optional<Request> load = model.viewMatches(docId, field, index, spans, matchCount);
         refresh();
-        return load.isPresent() ? load : openPendingView();
+        return load.isPresent() ? Optional.of(load.get()) : openPendingView();
     }
 
     /** Hands the screen the value that {@link #viewMatches} asked for, once its document is shown: the viewer's fetch. */
-    Optional<Request> openPendingView() {
+    Optional<Object> openPendingView() {
         model.takePendingView()
                 .ifPresent(pending -> valueToOpen = new DocumentsValueOpen(
                         nextValue++,
@@ -331,7 +327,7 @@ final class DocumentsPlay {
     }
 
     boolean filtered() {
-        return model.filtered();
+        return model.filterSerial().isPresent();
     }
 
     OptionalLong filterJob() {

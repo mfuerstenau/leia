@@ -14,6 +14,7 @@ import io.github.mfuerstenau.leia.client.query.AnalysisSettings;
 import io.github.mfuerstenau.leia.client.terms.TermHit;
 import io.github.mfuerstenau.leia.client.values.Optionals;
 import io.github.mfuerstenau.leia.client.values.PointFormat;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsWalk;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.document.DocValues;
 import io.github.mfuerstenau.leia.protocol.document.DocumentField;
@@ -455,7 +456,7 @@ class DocumentsTest {
         documents.want(2);
         documents.loaded(document(2));
 
-        assertThat(documents.handleKey(key('E'))).contains(new Request.Export(2));
+        assertThat(documents.handleKey(key('E'))).contains(new Documents.Input.Export(2));
     }
 
     private static Optional<Request> search(DocValuesNumber number, boolean hex, String... values) {
@@ -729,7 +730,7 @@ class DocumentsTest {
         // ← and → step through the values now, not the documents.
         assertThat(documents.handleKey(key(KeyCode.RIGHT))).isEmpty();
         assertThat(render(documents, 100, 20)).contains("│4612811918334230528");
-        assertThat(documents.handleKey(key('y'))).hasValue(new Request.Copy("4612811918334230528"));
+        assertThat(documents.handleKey(key('y'))).hasValue(new Documents.Input.Copy("4612811918334230528"));
 
         assertThat(documents.handleKey(key(KeyCode.ESCAPE))).isEmpty();
         assertThat(documents.viewer()).isEmpty();
@@ -785,7 +786,7 @@ class DocumentsTest {
         assertThat(documents.viewer()).isEmpty();
         documents.loaded(withCutSecond(2));
         // The cut value is fetched whole.
-        assertThat(documents.openPendingView()).hasValue(new Request.StoredValue(2, "body", 1));
+        assertThat(documents.openPendingView()).hasValue(new Documents.Input.FetchValue(2, "body", 1));
         assertThat(render(documents, 100, 20)).contains("body · 2 of 2");
         assertThat(documents.viewer().orElseThrow().keys().text()).contains("m/M");
         // Only once.
@@ -871,7 +872,7 @@ class DocumentsTest {
         assertThat(render(documents, 140, 30)).contains("cut at 64.0 KiB of 68.4 KiB, v views it whole");
 
         assertThat(documents.handleKey(key('v'))).isEmpty();
-        assertThat(documents.handleKey(key(KeyCode.RIGHT))).hasValue(new Request.StoredValue(2, "body", 1));
+        assertThat(documents.handleKey(key(KeyCode.RIGHT))).hasValue(new Documents.Input.FetchValue(2, "body", 1));
         documents.storedValueLoaded(2, "body", 1, string("second, whole"));
         assertThat(render(documents, 100, 20)).contains("│second, whole");
         // Another document closes the viewer.
@@ -965,7 +966,7 @@ class DocumentsTest {
         DocumentsPlay without = documents().withFeatures(classic);
         without.loaded(document(0));
         assertThat(jumps(without)).doesNotContain(Jump.SIMILAR, Jump.SEARCH);
-        assertThat(without.jump(Jump.SIMILAR)).hasValue(new Request.Unsupported("Similar"));
+        assertThat(without.jump(Jump.SIMILAR)).hasValue(new Documents.Input.Unsupported("Similar"));
 
         Set<Feature> parts = new HashSet<>(classic);
         parts.addAll(List.of(Feature.DOC_VALUES_SEARCH, Feature.MORE_LIKE_THIS));
@@ -1000,9 +1001,9 @@ class DocumentsTest {
                 .doesNotContain("I indexed terms", "t point format");
         assertThat(TestScreens.allKeys(documents.keys())).doesNotContain("I indexed terms", "t point format");
         assertThat(jumps(documents)).doesNotContain(Jump.SIMILAR, Jump.NEAREST, Jump.SEARCH);
-        assertThat(documents.handleKey(key('I'))).hasValue(new Request.Unsupported("Rebuild"));
-        assertThat(documents.jump(Jump.SIMILAR)).hasValue(new Request.Unsupported("Similar"));
-        assertThat(documents.jump(Jump.SEARCH)).hasValue(new Request.Unsupported("Search value"));
+        assertThat(documents.handleKey(key('I'))).hasValue(new Documents.Input.Unsupported("Rebuild"));
+        assertThat(documents.jump(Jump.SIMILAR)).hasValue(new Documents.Input.Unsupported("Similar"));
+        assertThat(documents.jump(Jump.SEARCH)).hasValue(new Documents.Input.Unsupported("Search value"));
         assertThat(render(documents, 140, 30)).doesNotContain("I rebuilds");
 
         // Without positions, a hit's are not fetched.
@@ -1045,8 +1046,8 @@ class DocumentsTest {
                         "#2 of 0–4   body:red  2 of 3  [ ] steps",
                         "Term        red ×2, doc 2 of 3 ([ ])",
                         "  0 [0–3], 2");
-        assertThat(documents.handleKey(key('['))).hasValue(new Request.Step(DocumentsModel.Walk.TERM_DOCS, false));
-        assertThat(documents.handleKey(key(']'))).hasValue(new Request.Step(DocumentsModel.Walk.TERM_DOCS, true));
+        assertThat(documents.handleKey(key('['))).hasValue(new Documents.Input.Walk(DocumentsWalk.TERM_DOCS, false));
+        assertThat(documents.handleKey(key(']'))).hasValue(new Documents.Input.Walk(DocumentsWalk.TERM_DOCS, true));
 
         // Another document has no positions of the term.
         documents.loaded(document(3));
@@ -1271,7 +1272,7 @@ class DocumentsTest {
 
         DocumentsPlay withoutCommits = segmented().withFeatures(Set.of(Feature.DOCUMENTS, Feature.TERMS));
         withoutCommits.loaded(document(1));
-        assertThat(withoutCommits.jump(Jump.COMMIT)).hasValue(new Request.Unsupported("Commits"));
+        assertThat(withoutCommits.jump(Jump.COMMIT)).hasValue(new Documents.Input.Unsupported("Commits"));
     }
 
     @Test
@@ -1321,7 +1322,7 @@ class DocumentsTest {
         DocumentsPlay withoutTerms = documents().withFeatures(Set.of(Feature.DOCUMENTS));
         withoutTerms.loaded(document(0));
         assertThat(jumps(withoutTerms)).doesNotContain(Jump.TERMS);
-        assertThat(withoutTerms.jump(Jump.TERMS)).hasValue(new Request.Unsupported("Terms"));
+        assertThat(withoutTerms.jump(Jump.TERMS)).hasValue(new Documents.Input.Unsupported("Terms"));
     }
 
     @Test
