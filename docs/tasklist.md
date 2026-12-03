@@ -95,7 +95,70 @@ Goal: the modules are layered and checked by the build, and the frontends talk t
 - [ ] Stage 4 (in `leia-egui/` of this repository and in the zip, ADR 0152): `leia-egui`, its serde types generated from the schema, spawning `leia --rpc`; first the overview
   - [x] A look-and-feel prototype, first in `~/Work/leia-egui`, in a flat shadcn/ui style: designs in FigCraft (`design/`), then egui with every record and method generated from the schema by `build.rs` (typify); the shell, the open window and the runtimes window wired to `leia --rpc` through their sessions, and a wire test through a real leia, an install included; then responsive (a compact width, the sidebar a rail of Lucide icons below 900 px or on Ctrl+B), the window's own title bar (drag, maximize, the window buttons, the resize edges; `--native-frame` keeps the window manager's), and keyboard hints that show while Ctrl is held, with the TUI's keys as Ctrl shortcuts; then three themes (zinc dark, zinc light, Nord; Ctrl+T, kept in a settings file), keyboard-only use (Tab in reading order, a focus ring only for keyboard focus, F6 between regions, no Tab trap), zoom (75 to 200 %) and reduced motion
   - [x] Moved into `leia-egui/` and into the release (ADR 0152): `build.rs` reads `docs/rpc/leia.openrpc.json` in place; the executable `leia-gui` runs the `leia` script beside it and shows why leia can't start; `leiaZip -PguiDir` packs `leia-gui`, `leia-gui.exe` and their licenses (`THIRD-PARTY.md` by `cargo about`, `cargo deny`); `build-dist.sh` builds the GUI where cargo is; the release builds it on Ubuntu 22.04 and Windows and runs its wire tests
-  - [ ] The overview, on the prototype's shell
+  - Each part is two steps, in this order:
+    - its frames in FigCraft, built by `leia-egui/design/src/frames.py` into `leia-egui/design/leia-egui.figcraft` and PNGs (FigCraft: `leia-egui/tools/figcraft/README.md`);
+    - then egui, which draws its session's view and screenshots it beside the frames (`egui-*.png`).
+  - The design follows `docs/ui/features.md`: each feature with its preconditions, a disabled feature saying what it lacks (SH-2), the chains of §4 kept short. The IDs are the inventory's.
+  - [ ] Foundations, before the first index screen
+    - [ ] Design: bring `frames.py` up to the prototype.
+      - the window's own title bar with its buttons and the Appearance popup, and the sidebar's rail;
+      - the key caps of the Ctrl hints and the focus ring;
+      - the three palettes as tokens, with one screen framed in each.
+    - [ ] Design: the shared patterns.
+      - a long list as a window around its selection (ADR 0141): table, selection, paging, seek;
+      - a split of list and details;
+      - a job's progress and cancel, and a place for running work (SH-6);
+      - an error with its hints (SH-7);
+      - empty, loading and disabled states;
+      - a dialog and a popup form.
+    - [ ] egui: the same patterns as widgets in `theme.rs`, with a test screen for screenshots.
+      - a virtual table over a window's rows that asks its session to move the window;
+      - the split, the job bar with cancel, the error alert with hints.
+    - [ ] egui: a generic screen session in Rust, from the open and runtimes screens: start, `sessionChanged`, fetch the view, `closeSession` and the `closed` view.
+      - The sidebar's places are enabled by the open index's `features`, with the reason a place is disabled (SH-2).
+  - [ ] Overview (OV-1 to OV-4: statistics, fields, term counts and top terms, stored fields)
+    - [ ] Design: the statistics, the fields table and its sort, the top terms of the selected field, the stored fields scan as a job.
+      - the hand-offs: a field to the terms and the analysis, a top term to the search.
+    - [ ] egui: `startOverview` and its operations; the TUI's keys as Ctrl shortcuts.
+  - [ ] Terms and the index structures (TE-1 to TE-7)
+    - [ ] Design: the fields, the terms with seek, the postings and positions, and the postings through a filter.
+      - the BKD tree and the HNSW graphs as trees;
+      - a posting, a point or a node leading to its document.
+    - [ ] egui: `startTermsScreen` with its windows, the trees, the jumps, the marks (MK-1) for going back.
+  - [ ] Documents (DO-1 to DO-8)
+    - [ ] Design: a document's rows and their sort, a stored value whole with its decoding (the viewer), the term vector, the rebuild of a field as a job.
+      - the walk of `[`/`]`, the filter's steps, the segments and the pin;
+      - a document arriving from elsewhere, with what brought it.
+    - [ ] egui: `startDocumentsScreen`, the viewer, the jumps the view lists, the marks.
+  - [ ] Search (SE-1 to SE-13)
+    - [ ] Design: the query line with its mode, the settings as popups (parser, scoring and sort, hit fields, analyzer).
+      - the hits as a window;
+      - explain and highlight of a hit;
+      - the term, doc values, like-this and nearest searches;
+      - the regex scan and the recall check as jobs;
+      - the results as a filter for the documents.
+    - [ ] egui: `startSearchScreen`, the popups, the hand-off to the documents (`SearchHandOff`), the marks.
+  - [ ] Analysis (AN-1 to AN-6)
+    - [ ] Design: the text and the steps with their tokens, the analyzer form (custom analyzer, for a field), the auto stop words.
+      - a document's value analyzed;
+      - outliving the index.
+    - [ ] egui: `startAnalysisScreen`, started once and kept across indexes; the analyzer the search uses.
+  - [ ] Commits (CO-1 to CO-3)
+    - [ ] Design: the commits of each index directory, a commit's details with its segments, a segment leading to its documents.
+    - [ ] egui: `startCommitsScreen`, also without a reader.
+  - [ ] Check (CH-1 to CH-3)
+    - [ ] Design: the indexes and segments with their marks, the level and threads, the check as a job with its output and outcome joined to the targets.
+    - [ ] egui: `startCheckScreen`, the output as a window that `scrollCheckOutput` moves.
+  - [ ] Export and convert (XC-1 to XC-4)
+    - [ ] Design: the export of the terms and of a document (the file, the overwrite question, progress, outcome), the copy to the clipboard.
+      - the convert window: target, plan and its warnings, folder and options, the copy as a job.
+    - [ ] egui: `startExportWindow` and `startConvertWindow`, the folder line with `completePath` (SH-8).
+  - [ ] The rest of the shell
+    - [ ] Design: the log window (SH-5) and the about window (SH-1) with the notices and why an index opens only without a reader.
+      - the loaded jars and adding jars (EX-1, EX-2);
+      - reopen and close (OP-4, OP-5).
+    - [ ] egui: `startLogWindow`, `version`, `getJars` and `addJars`, `reopenIndex` and `closeIndex`.
+  - [ ] Release checks: the release workflow on a tag, `leia-gui.exe` on a real Windows machine, and the `design/egui-*.png` retaken without local paths.
 
 ## MCP mode
 
