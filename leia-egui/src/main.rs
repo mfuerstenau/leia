@@ -1,7 +1,7 @@
 //! leia-gui: leia's GUI, in egui, over `leia --rpc` (ADR 0152).
 //!
 //! ```text
-//! leia-gui [--leia <script>] [--screen open|runtimes|patterns] [--pattern <name>] [--open <path>]
+//! leia-gui [--leia <script>] [--screen <place>|patterns] [--pattern <name>] [--open <path>]
 //!           [--screenshot <png>]
 //!           [--size <w>x<h>] [--collapsed] [--hints] [--native-frame]
 //!           [--theme zinc-dark|zinc-light|nord] [--zoom <factor>] [--reduced-motion] [--tab <n>]
@@ -49,8 +49,8 @@ use egui::{Frame, Key, Margin, Modifiers, Panel, Ui};
 
 use crate::{
     methods::GetRuntimes,
-    protocol::{GetRuntimesParams, GetRuntimesResult, OpenIndexResult, RuntimeFolder},
-    rpc::{Client, Pending},
+    protocol::{GetRuntimesParams, GetRuntimesResult, OpenIndexResult, OpenMode, RuntimeFolder},
+    rpc::{Call, Client, Pending},
     screens::{
         Nav,
         open::OpenScreen,
@@ -59,6 +59,7 @@ use crate::{
     },
     settings::Settings,
     theme::Theme,
+    widgets::states,
 };
 
 struct Args {
@@ -101,12 +102,17 @@ fn args() -> anyhow::Result<Args> {
         match arg.as_str() {
             "--leia" => args.leia = value()?.into(),
             "--screen" => {
-                args.screen = match value()?.as_str() {
-                    "open" => Nav::Open,
-                    "runtimes" => Nav::Runtimes,
-                    "patterns" => Nav::Patterns,
-                    other => bail!("no screen {other}: open, runtimes or patterns"),
-                }
+                let name = value()?;
+                let places = Nav::INDEX.iter().chain(&Nav::TOOLS).chain(&[Nav::Patterns]);
+                let slug = |p: &Nav| p.title().to_lowercase();
+                args.screen = places
+                    .clone()
+                    .copied()
+                    .find(|p| slug(p) == name)
+                    .with_context(|| {
+                        let all: Vec<_> = places.map(slug).collect();
+                        format!("no screen {name}: {}", all.join(", "))
+                    })?;
             }
             "--pattern" => {
                 let name = value()?;
@@ -269,7 +275,7 @@ impl App {
         };
         app.open.start(&app.client, args.open);
         if app.place == Nav::Runtimes {
-            app.runtimes.start(&app.client);
+            app.runtimes.ensure_started(&app.client);
         }
         app
     }
@@ -300,8 +306,8 @@ impl App {
 
     fn go(&mut self, place: Nav) {
         self.place = place;
-        if place == Nav::Runtimes && !self.runtimes.started() {
-            self.runtimes.start(&self.client);
+        if place == Nav::Runtimes {
+            self.runtimes.ensure_started(&self.client);
         }
     }
 
@@ -342,17 +348,31 @@ impl App {
         }
     }
 
-    /// The places' shortcuts, Ctrl and the TUI's key, for the places that can be entered.
-    fn shortcut(&self, ctx: &egui::Context) -> Option<Nav> {
+    /// The places' shortcuts, Ctrl and the TUI's key; a blocked place shows why.
+    fn shortcut(ctx: &egui::Context) -> Option<Nav> {
         Nav::INDEX
             .iter()
             .chain(&Nav::TOOLS)
             .copied()
             .find(|place| ctx.input_mut(|i| i.consume_key(Modifiers::CTRL, place.shortcut())))
-            .filter(|place| shell::blocked(*place, self.opened.as_ref()).is_none())
+    }
+
+    /// What decides whether a place can be used (SH-2).
+    fn facts(&self) -> shell::Facts<'_> {
+        let opened = self.opened.as_ref();
+        shell::Facts {
+            opened,
+            runtimes: &self.runtime_states,
+            missing_runtime: opened
+                .filter(|o| o.mode == OpenMode::DirectoryOnly)
+                .and_then(|o| self.open.missing_runtime(&o.path)),
+        }
     }
 
     fn content(&mut self, ui: &mut Ui) -> Option<Nav> {
+        if let Some(blocked) = shell::blocked(self.place, self.facts()) {
+            return self.blocked(ui, &blocked);
+        }
         match self.place {
             Nav::Open => self.open.ui(ui, &self.client),
             Nav::Runtimes => {
@@ -367,6 +387,28 @@ impl App {
                     "Not in this prototype yet: it has the open and the runtimes windows.",
                 );
                 None
+            }
+        }
+    }
+
+    /// A place that can't be used: what it lacks, and the actions that help (SH-2).
+    fn blocked(&mut self, ui: &mut Ui, blocked: &shell::Blocked) -> Option<Nav> {
+        ui.add_space(if theme::compact(ui) { 60.0 } else { 140.0 });
+        let buttons: Vec<states::Action<'_>> = blocked
+            .actions
+            .iter()
+            .map(|(label, variant, _)| (*label, *variant))
+            .collect();
+        let clicked =
+            states::empty_state(ui, blocked.glyph, &blocked.title, &blocked.body, &buttons)?;
+        match blocked.actions[clicked].2 {
+            shell::Help::Open => Some(Nav::Open),
+            shell::Help::Runtimes => Some(Nav::Runtimes),
+            shell::Help::OpenWithReader => {
+                if let Some(path) = self.opened.as_ref().map(|o| o.path.clone()) {
+                    self.open.with_reader(&self.client, &path);
+                }
+                Some(Nav::Open)
             }
         }
     }
@@ -470,7 +512,7 @@ impl eframe::App for App {
         };
         let compact = width - sidebar < theme::COMPACT;
         theme::set_compact(&ctx, compact);
-        let mut go = self.shortcut(&ctx);
+        let mut go = Self::shortcut(&ctx);
 
         keys::region(&ctx, keys::Region::Sidebar);
         Panel::left("sidebar")
@@ -478,14 +520,9 @@ impl eframe::App for App {
             .resizable(false)
             .frame(Frame::new().fill(theme::c().bg))
             .show(ui, |ui| {
-                if let Some(place) = shell::sidebar(
-                    ui,
-                    self.place,
-                    collapsed,
-                    self.frameless,
-                    self.opened.as_ref(),
-                    &self.runtime_states,
-                ) {
+                if let Some(place) =
+                    shell::sidebar(ui, self.place, collapsed, self.frameless, self.facts())
+                {
                     go = Some(place);
                 }
             });
@@ -514,11 +551,18 @@ impl eframe::App for App {
                         }
                         _ => {
                             if let Some(opened) = &opened {
-                                theme::badge(
-                                    ui,
-                                    &format!("Lucene {}", opened.lucene_runtime),
-                                    theme::Tone::Success,
-                                );
+                                let (badge, tone) = if opened.mode == OpenMode::DirectoryOnly {
+                                    (
+                                        format!("Lucene {} · no reader", opened.lucene_runtime),
+                                        theme::Tone::Warning,
+                                    )
+                                } else {
+                                    (
+                                        format!("Lucene {}", opened.lucene_runtime),
+                                        theme::Tone::Success,
+                                    )
+                                };
+                                theme::badge(ui, &badge, tone);
                                 if !compact {
                                     theme::label(
                                         ui,

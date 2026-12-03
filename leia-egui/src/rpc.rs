@@ -32,6 +32,12 @@ pub trait Method {
     type Result: DeserializeOwned;
 }
 
+/// What calls leia's methods: the [`Client`], or a fake in the tests.
+pub trait Call {
+    /// Calls a method; its answer comes through the [`Pending`].
+    fn call<M: Method>(&self, params: M::Params) -> Pending<M::Result>;
+}
+
 /// A failed call: leia's error, with its `ErrorCode` where it is an expected failure, or the
 /// transport's.
 #[derive(Clone, Debug)]
@@ -68,7 +74,7 @@ impl fmt::Display for RpcError {
     }
 }
 
-type Answer = Result<Value, RpcError>;
+pub type Answer = Result<Value, RpcError>;
 
 /// A call in flight: [`Pending::poll`] answers its result once it is in, once.
 pub struct Pending<R> {
@@ -93,6 +99,19 @@ impl<R: DeserializeOwned> Pending<R> {
             Err(TryRecvError::Empty) => None,
             Err(TryRecvError::Disconnected) => Some(Err(RpcError::transport("leia exited"))),
         }
+    }
+
+    /// A call whose answer the test sends through the sender.
+    #[cfg(test)]
+    pub fn channel() -> (Sender<Answer>, Self) {
+        let (sender, answer) = mpsc::channel();
+        (
+            sender,
+            Self {
+                answer,
+                result: PhantomData,
+            },
+        )
     }
 
     /// Waits for the result, for the tests.
@@ -190,8 +209,15 @@ impl Client {
         })
     }
 
+    /// The `sessionChanged` notifications that came in since the last call.
+    pub fn notifications(&self) -> Vec<SessionChanged> {
+        self.notifications.try_iter().collect()
+    }
+}
+
+impl Call for Client {
     /// Calls a method; its answer comes through the [`Pending`].
-    pub fn call<M: Method>(&self, params: M::Params) -> Pending<M::Result> {
+    fn call<M: Method>(&self, params: M::Params) -> Pending<M::Result> {
         let id = self.last_id.fetch_add(1, Ordering::Relaxed) + 1;
         let request = json!({ "jsonrpc": "2.0", "id": id, "method": M::NAME, "params": params });
         let (sender, answer) = mpsc::channel();
@@ -209,11 +235,6 @@ impl Client {
             answer,
             result: PhantomData,
         }
-    }
-
-    /// The `sessionChanged` notifications that came in since the last call.
-    pub fn notifications(&self) -> Vec<SessionChanged> {
-        self.notifications.try_iter().collect()
     }
 }
 

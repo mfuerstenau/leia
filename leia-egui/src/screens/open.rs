@@ -5,16 +5,13 @@
 use egui::{Align, Frame, Id, Key, Layout, Margin, Modifiers, Stroke, TextEdit, Ui};
 
 use crate::{
-    methods::{
-        BrowseOpenHistory, CloseSession, CompletePath, OpenIndexPath, SetOpenOptions,
-        StartOpenWindow,
-    },
+    methods::{BrowseOpenHistory, CompletePath, OpenIndexPath, SetOpenOptions, StartOpenWindow},
     protocol::{
         CompletePathParams, CompletePathResult, DirectoryImpl, ErrorCode, OpenBrowseParams,
         OpenIndexResult, OpenMode, OpenOptionsParams, OpenPathParams, OpenView, OpenWindowState,
-        PathCandidate, SessionChanged, SessionParams, StartOpenWindowParams,
+        PathCandidate, SessionChanged, StartOpenWindowParams,
     },
-    rpc::{Client, Pending},
+    rpc::{Call, Client, Pending},
     screens::Nav,
     session::Session,
     theme::{self, Tone, Variant},
@@ -43,15 +40,36 @@ pub struct OpenScreen {
     /// otherwise moves the focus on, so that the line is no trap.
     completed: Option<String>,
     reported: Option<(i64, i64)>,
+    /// The last open that failed for want of a runtime: its path and leia's message.
+    missing_runtime: Option<(String, String)>,
 }
 
 impl OpenScreen {
+    /// Starts the window's session, closing the one it had.
     pub fn start(&mut self, client: &Client, path: Option<String>) {
-        self.session.reset();
         self.view_path = None;
         self.candidates.clear();
-        self.session
-            .push(client.call::<StartOpenWindow>(StartOpenWindowParams { mode: None, path }));
+        let start = client.call::<StartOpenWindow>(StartOpenWindowParams { mode: None, path });
+        self.session.start(client, start);
+    }
+
+    /// leia's message for the last open of `path` that failed for want of a runtime.
+    pub fn missing_runtime(&self, path: &str) -> Option<&str> {
+        self.missing_runtime
+            .as_ref()
+            .filter(|(failed, _)| failed == path)
+            .map(|(_, message)| message.as_str())
+    }
+
+    /// Starts a new window with `path` and a reader chosen, for the user to open it again.
+    pub fn with_reader(&mut self, client: &Client, path: &str) {
+        self.view_path = None;
+        self.candidates.clear();
+        let start = client.call::<StartOpenWindow>(StartOpenWindowParams {
+            mode: Some(OpenMode::Reader),
+            path: Some(path.to_owned()),
+        });
+        self.session.start(client, start);
     }
 
     pub fn session(&self) -> Option<i64> {
@@ -66,18 +84,12 @@ impl OpenScreen {
     }
 
     fn view(&self) -> Option<&OpenView> {
-        self.session.view.as_ref()
+        self.session.view()
     }
 
     /// Takes the answers and notifications; answers what an open opened, once.
     pub fn poll(&mut self, client: &Client, changes: &[SessionChanged]) -> Option<OpenIndexResult> {
-        if let Some(id) = self.session.id()
-            && changes.iter().any(|c| self.session.outdated_by(c))
-        {
-            self.session
-                .push(client.call::<crate::methods::GetOpenWindow>(SessionParams { session: id }));
-        }
-        self.session.poll();
+        self.session.update(client, changes);
         if let Some(completion) = &self.completion
             && let Some(answer) = completion.poll()
         {
@@ -89,7 +101,12 @@ impl OpenScreen {
                 self.candidates = result.candidates;
             }
         }
-        let view = self.session.view.as_ref()?;
+        let view = self.session.view()?;
+        if view.error_code == Some(ErrorCode::MissingRuntime)
+            && let Some(error) = &view.error
+        {
+            self.missing_runtime = Some((view.path.clone(), error.clone()));
+        }
         if self.view_path.as_deref() != Some(view.path.as_str()) {
             self.view_path = Some(view.path.clone());
             self.typed = view.path.clone();
@@ -142,7 +159,7 @@ impl OpenScreen {
             "Read-only: leia never writes to an index.",
         );
         theme::gap(ui, 8.0);
-        let Some(view) = self.session.view.clone() else {
+        let Some(view) = self.session.view().cloned() else {
             if let Some(error) = &self.session.error {
                 alert(
                     ui,
@@ -513,9 +530,6 @@ impl OpenScreen {
             theme::row(ui, 36.0, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if theme::button(ui, "Open another index", Variant::Outline).clicked() {
-                        client.call::<CloseSession>(SessionParams {
-                            session: view.session,
-                        });
                         self.start(client, None);
                     }
                 });

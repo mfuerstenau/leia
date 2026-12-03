@@ -27,9 +27,22 @@ pub enum Nav {
 /// What a place needs, as `docs/ui/features.md` of leia says it.
 pub enum Needs {
     Nothing,
-    /// An index open, with the feature if one is named (S2, or S3 with a flag).
-    Index(Option<Feature>),
+    /// A loaded runtime (S1), for the analysis.
+    Runtime,
+    /// An index open, with one of the features if any are named (S2, or S3 with a flag).
+    Index(&'static [Feature]),
 }
+
+/// The flags of the search's modes: the search can be entered with any of them (SE-1).
+pub const SEARCH: [Feature; 7] = [
+    Feature::ClassicSearch,
+    Feature::StandardSearch,
+    Feature::TermSearch,
+    Feature::MoreLikeThis,
+    Feature::DocValuesSearch,
+    Feature::KnnVectors,
+    Feature::StoredScan,
+];
 
 impl Nav {
     pub const INDEX: [Nav; 7] = [
@@ -42,6 +55,11 @@ impl Nav {
         Nav::Check,
     ];
     pub const TOOLS: [Nav; 3] = [Nav::Analysis, Nav::Runtimes, Nav::Log];
+
+    /// Whether its title is a plural, for "Terms need a reader".
+    pub fn plural(self) -> bool {
+        matches!(self, Nav::Terms | Nav::Documents | Nav::Commits)
+    }
 
     pub fn title(self) -> &'static str {
         match self {
@@ -115,13 +133,14 @@ impl Nav {
 
     pub fn needs(self) -> Needs {
         match self {
-            Nav::Overview => Needs::Index(Some(Feature::IndexStats)),
-            Nav::Terms => Needs::Index(Some(Feature::Terms)),
-            Nav::Documents => Needs::Index(Some(Feature::Documents)),
-            Nav::Search => Needs::Index(Some(Feature::TermSearch)),
-            Nav::Commits => Needs::Index(Some(Feature::Commits)),
-            Nav::Check => Needs::Index(Some(Feature::CheckIndex)),
-            Nav::Open | Nav::Analysis | Nav::Runtimes | Nav::Log | Nav::Patterns => Needs::Nothing,
+            Nav::Overview => Needs::Index(&[Feature::IndexStats]),
+            Nav::Terms => Needs::Index(&[Feature::Terms]),
+            Nav::Documents => Needs::Index(&[Feature::Documents]),
+            Nav::Search => Needs::Index(&SEARCH),
+            Nav::Commits => Needs::Index(&[Feature::Commits]),
+            Nav::Check => Needs::Index(&[Feature::CheckIndex]),
+            Nav::Analysis => Needs::Runtime,
+            Nav::Open | Nav::Runtimes | Nav::Log | Nav::Patterns => Needs::Nothing,
         }
     }
 }

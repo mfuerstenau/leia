@@ -397,7 +397,7 @@ pub fn paragraph(ui: &mut Ui, s: impl Into<String>, size: f32, color: Color32) {
     ui.add(egui::Label::new(text(s, size, color, false)).wrap());
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Variant {
     Primary,
     Outline,

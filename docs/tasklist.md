@@ -99,7 +99,7 @@ Goal: the modules are layered and checked by the build, and the frontends talk t
     - its frames in FigCraft, built by `leia-egui/design/src/frames.py` into `leia-egui/design/leia-egui.figcraft` and PNGs (FigCraft: `leia-egui/tools/figcraft/README.md`);
     - then egui, which draws its session's view and screenshots it beside the frames (`egui-*.png`).
   - The design follows `docs/ui/features.md`: each feature with its preconditions, a disabled feature saying what it lacks (SH-2), the chains of §4 kept short. The IDs are the inventory's.
-  - [ ] Foundations, before the first index screen
+  - [x] Foundations, before the first index screen
     - [x] Design: bring `frames.py` up to the prototype.
       - the window's own title bar with its buttons and the Appearance popup, and the sidebar's rail;
       - the key caps of the Ctrl hints and the focus ring;
@@ -114,7 +114,7 @@ Goal: the modules are layered and checked by the build, and the frontends talk t
     - [x] egui: the same patterns as widgets in `src/widgets/`, with a test screen for screenshots (`--screen patterns`); the runtimes screen draws its table, retry question, progress and alerts with them.
       - a virtual table over a window's rows that asks its session to move the window;
       - the split, the job bar with cancel, the error alert with hints.
-    - [ ] egui: a generic screen session in Rust, from the open and runtimes screens: start, `sessionChanged`, fetch the view, `closeSession` and the `closed` view.
+    - [x] egui: a generic screen session in Rust, from the open and runtimes screens: start, `sessionChanged`, fetch the view, `closeSession` and the `closed` view.
       - The sidebar's places are enabled by the open index's `features`, with the reason a place is disabled (SH-2).
   - [ ] Overview (OV-1 to OV-4: statistics, fields, term counts and top terms, stored fields)
     - [ ] Design: the statistics, the fields table and its sort, the top terms of the selected field, the stored fields scan as a job.

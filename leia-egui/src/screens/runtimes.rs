@@ -7,9 +7,8 @@ use egui::{Align, Color32, Frame, Key, Layout, Margin, Modifiers, Stroke, Ui, ve
 
 use crate::{
     methods::{
-        AnswerRuntimesRetry, CancelRuntimesInstall, CheckRuntimesSection, CloseSession,
-        GetRuntimesWindow, InstallRuntimes, StartRuntimesWindow, ToggleRuntimesRow,
-        UseRuntimesMirror,
+        AnswerRuntimesRetry, CancelRuntimesInstall, CheckRuntimesSection, InstallRuntimes,
+        StartRuntimesWindow, ToggleRuntimesRow, UseRuntimesMirror,
     },
     protocol::{
         InstallAnswer, InstallJarState, InstallResultKind, MirrorInfo, RuntimeFolder, RuntimeState,
@@ -18,7 +17,7 @@ use crate::{
         RuntimesSectionParams, RuntimesView, RuntimesWindowState, SessionChanged, SessionParams,
         StartRuntimesWindowParams,
     },
-    rpc::Client,
+    rpc::{Call, Client},
     session::Session,
     theme::{self, Tone, Variant},
     widgets::{
@@ -66,26 +65,22 @@ pub struct RuntimesScreen {
 }
 
 impl RuntimesScreen {
-    pub fn started(&self) -> bool {
-        self.session.view.is_some() || self.session.busy()
+    /// Starts the window's session once it is shown, and again if leia ended it.
+    pub fn ensure_started(&mut self, client: &Client) {
+        self.session.ensure_started(client, |c| {
+            c.call::<StartRuntimesWindow>(StartRuntimesWindowParams {})
+        });
     }
 
-    pub fn start(&mut self, client: &Client) {
-        self.session.reset();
-        self.session
-            .push(client.call::<StartRuntimesWindow>(StartRuntimesWindowParams {}));
-    }
-
+    /// Reads the runtimes again: a new session, the old one closed.
     fn restart(&mut self, client: &Client) {
-        if let Some(session) = self.session.id() {
-            client.call::<CloseSession>(SessionParams { session });
-        }
-        self.start(client);
+        let start = client.call::<StartRuntimesWindow>(StartRuntimesWindowParams {});
+        self.session.start(client, start);
     }
 
     pub fn busy(&self) -> bool {
         self.session.busy()
-            || self.session.view.as_ref().is_some_and(|v| {
+            || self.session.view().is_some_and(|v| {
                 matches!(
                     v.state,
                     RuntimesWindowState::Planning
@@ -101,21 +96,15 @@ impl RuntimesScreen {
         client: &Client,
         changes: &[SessionChanged],
     ) -> Option<Vec<RuntimeFolder>> {
-        if let Some(id) = self.session.id()
-            && changes.iter().any(|c| self.session.outdated_by(c))
-        {
-            self.session
-                .push(client.call::<GetRuntimesWindow>(SessionParams { session: id }));
-        }
-        let before = self.session.view.as_ref().map(|v| v.version);
-        self.session.poll();
-        let view = self.session.view.as_ref()?;
+        let before = self.session.view().map(|v| v.version);
+        self.session.update(client, changes);
+        let view = self.session.view()?;
         (before != Some(view.version)).then(|| view.runtimes.clone())
     }
 
     /// The top bar's actions on this screen.
     pub fn actions(&mut self, ui: &mut Ui, client: &Client) {
-        let Some(view) = &self.session.view else {
+        let Some(view) = self.session.view() else {
             return;
         };
         match view.state {
@@ -141,7 +130,7 @@ impl RuntimesScreen {
 
     /// Draws the window; `known` are the runtimes' states the app read, for rows without their own.
     pub fn ui(&mut self, ui: &mut Ui, client: &Client, known: &[RuntimeFolder]) {
-        let Some(view) = self.session.view.clone() else {
+        let Some(view) = self.session.view().cloned() else {
             theme::page_header(
                 ui,
                 "Runtimes",
