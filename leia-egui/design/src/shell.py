@@ -4,7 +4,7 @@ keyboard hints."""
 
 import tokens as t
 from ui import (ICON, badge, box, button, capped, col, floating, focused, gap, heading, icon, icon_button, kbd,
-                popup, radio, row, rule, spacer, switch, text)
+                popup, progress, radio, row, rule, spacer, spinner, switch, text, tooltip)
 
 W, H = 1280, 800
 SIDEBAR, RAIL = 232, 56
@@ -24,7 +24,7 @@ class Shell:
     """What the shell shows: the place, the sidebar's state, the hints, the open index."""
 
     def __init__(self, active="Open", collapsed=False, hints=False, focus=None, opened=None,
-                 runtimes=("5 runtimes loaded", "success"), enabled=None):
+                 runtimes=("5 runtimes loaded", "success"), enabled=None, jobs=0, pressed=None):
         self.active = active
         self.collapsed = collapsed
         self.hints = hints
@@ -33,6 +33,8 @@ class Shell:
         self.runtimes = runtimes
         # The places that can be entered; by default those that need no index.
         self.enabled = enabled if enabled is not None else {"Open"} | TOOL_PLACES
+        self.jobs = jobs              # the jobs running, which the title bar's indicator counts (SH-6)
+        self.pressed = pressed        # the title bar's button whose popover is open: "Jobs" or "Appearance"
 
 
 # --- The sidebar ------------------------------------------------------------------------------
@@ -48,9 +50,9 @@ def brand(collapsed):
 
 
 def place_color(s, title):
-    if title == s.active:
-        return t.FG
-    return t.MUTED_FG if title in s.enabled else t.FAINT_FG
+    if title not in s.enabled:
+        return t.FAINT_FG
+    return t.FG if title == s.active else t.MUTED_FG
 
 
 def nav_item(s, title, key, glyph):
@@ -136,10 +138,11 @@ def titlebar(s, actions=(), compact=False):
     if not compact:
         left += [text("leia", 13, t.MUTED_FG), text("/", 13, t.FAINT_FG)]
     left.append(text(s.active, 13, t.FG, "SemiBold"))
-    appearance = icon_button("palette")
+    appearance = icon_button("palette", hovered=s.pressed == "Appearance")
     if s.focus == "Appearance":
         appearance = focused(appearance)
-    right = list(actions) + [capped_button(appearance, "T", 28, s.hints),
+    indicator = [capped_button(jobs_indicator(s), "J", JOBS_BUTTON, s.hints)] if s.jobs else []
+    right = list(actions) + indicator + [capped_button(appearance, "T", 28, s.hints),
                              row("divider", [rule(vertical=True)], width=17, height=20, sizingH="fixed",
                                  sizingV="fixed", mainAlign="center"),
                              window_buttons()]
@@ -155,6 +158,62 @@ def index_status(s, compact=False):
             children.append(text(s.opened[0], 12, t.MUTED_FG))
         return [row("index", children, gap=8)]
     return [] if compact else [text("No index open", 12, t.FAINT_FG)]
+
+
+# --- Running work (SH-6) -------------------------------------------------------------------------
+JOBS_BUTTON = 44   # the indicator's width: a spinner and a count
+JOBS_POPOVER = 360
+
+
+def jobs_indicator(s):
+    """The title bar's spinner and the number of jobs running; it opens their popover."""
+    props = {"cornerRadius": t.RADIUS}
+    if s.pressed == "Jobs":
+        props["fill"] = t.MUTED
+    node = row("jobs", [spinner(14, t.FG), text(str(s.jobs), 12, t.FG, "SemiBold")], gap=6, width=JOBS_BUTTON,
+               height=28, sizingH="fixed", sizingV="fixed", mainAlign="center", **props)
+    return focused(node) if s.focus == "Jobs" else node
+
+
+def jobs_popover(jobs):
+    """Every job running, with the screen it belongs to and its Cancel: (label, fraction | None, detail, place)."""
+    items = []
+    for label, fraction, detail, place in jobs:
+        labels = row("labels", [text(label, 13, t.FG, "SemiBold", sizingH="fill"), text(detail, 12, t.MUTED_FG)],
+                     gap=12, sizingH="fill")
+        where = row("where", [text(place, 12, t.MUTED_FG), icon("chevron-right", 12, t.FAINT_FG)], gap=2)
+        body = col("text", [labels, progress(JOBS_POPOVER - 24 - 28 - 12 - 12, fraction), where], gap=6,
+                   sizingH="fill")
+        items.append(row("job", [body, icon_button("x")], gap=12, sizingH="fill", crossAlign="min",
+                         padding=[8, 6, 8, 6], cornerRadius=t.RADIUS))
+    head = row("heading", [heading("Running"), spacer(), text(f"{len(jobs)} jobs", 12, t.FAINT_FG)],
+               sizingH="fill", padding=[0, 6, 4, 6])
+    return popup("jobs", [head] + items, width=JOBS_POPOVER)
+
+
+def jobs_at(w):
+    """Where the jobs popover opens: below the indicator, its right edge at the indicator's."""
+    appearance_left, _ = appearance_at(w)
+    indicator_right = appearance_left + 264 - 28 - 8
+    return indicator_right - JOBS_POPOVER, BAR + 6
+
+
+# --- Overlays ---------------------------------------------------------------------------------
+def modal(node, size=(W, H), width=480, top=150):
+    """A modal dialog over a backdrop that dims the window, centred across it."""
+    w, h = size
+    return [floating(box("backdrop", width=w, height=h, sizingH="fixed", sizingV="fixed", fill=t.BACKDROP), 0, 0),
+            floating(node, (w - width) / 2, top)]
+
+
+def place_tip(title, tip, width=280):
+    """A sidebar place's tooltip, beside its item (the expanded sidebar)."""
+    places = [p for p, _, _ in INDEX + TOOLS]
+    i = places.index(title)
+    y = BAR + 12 + 25 + 2 + i * 32
+    if title in TOOL_PLACES:
+        y += 24 + 25 + 2
+    return floating(tooltip(tip, width), SIDEBAR + 8, y - 10)
 
 
 # --- The window ---------------------------------------------------------------------------------

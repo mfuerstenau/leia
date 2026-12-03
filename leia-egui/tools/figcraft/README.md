@@ -72,3 +72,8 @@ python3 design/src/frames.py   # writes design/leia-egui.figcraft and design/*.p
   text in the family `lucide`, with the codepoints of `src/icons.rs`.
 - A frame clips its children by default. `ui.box` sets `clip: false`, so that focus rings and key
   caps can reach outside.
+- `strokeSides` takes four widths, `[top, right, bottom, left]`: `[0, 0, 0, 2]` draws only a left
+  edge, as the table's focused selection has. An inside stroke on a side also pushes the content
+  in by its width, so take it off the padding.
+- A spacer that fills both ways (`ui.spacer`) can stretch a row's height when it is the first
+  child. In a row of buttons, `ui.push` fills only the width.

@@ -104,7 +104,7 @@ Goal: the modules are layered and checked by the build, and the frontends talk t
       - the window's own title bar with its buttons and the Appearance popup, and the sidebar's rail;
       - the key caps of the Ctrl hints and the focus ring;
       - the three palettes as tokens, with one screen framed in each.
-    - [ ] Design: the shared patterns.
+    - [x] Design: the shared patterns (`patterns.py`, `design/patterns-*.png`).
       - a long list as a window around its selection (ADR 0141): table, selection, paging, seek;
       - a split of list and details;
       - a job's progress and cancel, and a place for running work (SH-6);

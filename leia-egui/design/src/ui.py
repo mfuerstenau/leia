@@ -68,6 +68,11 @@ def spacer():
     return box("spacer", sizingH="fill", sizingV="fill", width=1, height=1)
 
 
+def push():
+    """Space that pushes what follows it in a row to the right, without growing the row's height."""
+    return box("push", sizingH="fill", sizingV="fixed", width=1, height=1)
+
+
 def gap(size):
     return box("gap", width=size, height=size, sizingH="fixed", sizingV="fixed")
 
@@ -209,10 +214,14 @@ def select(value, width=320):
                strokeAlign="inside", gap=12)
 
 
-def progress(width, fraction, color=None):
+def progress(width, fraction, color=None, start=0.0):
+    """A progress bar; `fraction` None draws the indeterminate one, a segment caught mid-sweep."""
+    if fraction is None:
+        start, fraction = 0.3, 0.28
     bar = {"type": "rectangle", "name": "value", "width": max(2, round(width * fraction)), "height": 6,
            "props": {"fill": color or t.PRIMARY, "cornerRadius": 3}}
-    return row("progress", [bar], width=width, height=6, sizingH="fixed", sizingV="fixed", gap=0,
+    lead = [box("lead", width=round(width * start), height=6, sizingH="fixed", sizingV="fixed")] if start else []
+    return row("progress", lead + [bar], width=width, height=6, sizingH="fixed", sizingV="fixed", gap=0,
                fill=t.ACCENT, cornerRadius=3)
 
 
@@ -269,3 +278,115 @@ def page_header(title, description):
 
 def spinner(size=14, color=None):
     return icon("loader", size, color)
+
+
+def skeleton(width, height=8, on_accent=False):
+    """A placeholder bar, where a row or a value is still on its way."""
+    return {"type": "rectangle", "name": "skeleton", "width": width, "height": height,
+            "props": {"fill": t.FAINT_FG if on_accent else t.ACCENT, "cornerRadius": height / 2}}
+
+
+def tooltip(s, width=None):
+    """A tooltip: a small popup beside what it explains."""
+    props = {"padding": [6, 10, 6, 10], "cornerRadius": t.RADIUS, "fill": t.CARD, "stroke": t.BORDER,
+             "strokeWeight": 1, "strokeAlign": "inside", "effects": [shadow(16, 4)]}
+    label = wrapped(s, 12, t.FG) if width else text(s, 12, t.FG)
+    if width:
+        props.update(width=width, sizingH="fixed")
+    return col("tooltip", [label], gap=0, **props)
+
+
+def empty_state(glyph, title, body, actions=(), width=360):
+    """What a list or a place shows when it has nothing, or can't have anything yet."""
+    disc = row("disc", [icon(glyph, 18, t.MUTED_FG)], width=40, height=40, sizingH="fixed", sizingV="fixed",
+               mainAlign="center", cornerRadius=20, fill=t.MUTED)
+    children = [disc, col("text", [text(title, 14, t.FG, "SemiBold", textAlign="center"),
+                                   wrapped(body, 13, textAlign="center")], gap=4, width=width,
+                          sizingH="fixed", crossAlign="center")]
+    if actions:
+        children.append(row("actions", list(actions), gap=8))
+    return col("empty", children, gap=14, crossAlign="center")
+
+
+def job_row(label, fraction, detail, width=520, failed=False, actions=None, actions_width=70):
+    """A job running where it was started: its label, how far it is, and Cancel (SH-6)."""
+    lead = icon("circle-x", 15, t.RED) if failed else spinner(15, t.MUTED_FG)
+    color = t.RED if failed else None
+    labels = row("labels", [text(label, 13, t.FG, "SemiBold", sizingH="fill"),
+                            text(detail, 12, t.RED if failed else t.MUTED_FG)], sizingH="fill", gap=12)
+    bar = progress(width - 15 - 12 - 12 - actions_width, 1.0 if failed else fraction, color)
+    if actions is None:
+        actions = [button("Cancel", "ghost", True)]
+    return row("job", [lead, col("text", [labels, bar], gap=8, sizingH="fill")] + list(actions), gap=12,
+               width=width, sizingH="fixed", crossAlign="center")
+
+
+def dialog(title, body, children=(), actions=(), width=480):
+    """A modal dialog: a title, what it asks, anything to choose, and the actions (theme::dialog)."""
+    header = col("header", [text(title, 16, t.FG, "SemiBold"), wrapped(body, 13)], gap=6, sizingH="fill")
+    parts = [header] + list(children) + [row("actions", list(actions), gap=8, sizingH="fill")]
+    return col("dialog", parts, gap=20, width=width, sizingH="fixed", padding=24, cornerRadius=10, fill=t.CARD,
+               stroke=t.BORDER, strokeWeight=1, strokeAlign="inside", effects=[shadow()])
+
+
+# --- Tables -------------------------------------------------------------------------------------
+# A column is (title, width, align): align "min" or "max" (numbers).
+def cell(child, width, align="min"):
+    return row("cell", [child], width=width, sizingH="fixed", mainAlign=align)
+
+
+def table_header(columns, padding=12):
+    return row("head", [cell(text(title, 12, t.MUTED_FG, "SemiBold"), w, a) for title, w, a in columns],
+               sizingH="fill", padding=[padding, 12, padding, 12], gap=0)
+
+
+def table_row(cells, columns, state="normal", padding=10):
+    """A row: `selected` while its table has the focus, `unfocused` while not, else `normal`.
+
+    The focused selection has a mark at its left edge, so that it reads without colour too.
+    """
+    props = {"sizingH": "fill", "padding": [padding, 12, padding, 12], "gap": 0}
+    if state == "selected":
+        props["fill"] = t.ACCENT
+    elif state == "unfocused":
+        props["fill"] = t.MUTED
+    if state == "selected":
+        props.update(stroke=t.PRIMARY, strokeWeight=2, strokeAlign="inside", strokeSides=[0, 0, 0, 2],
+                     padding=[padding, 12, padding, 10])
+    return row(f"row/{state}", [cell(c, w, a) for c, (_, w, a) in zip(cells, columns)], **props)
+
+
+def placeholder_row(columns, widths, state="normal", padding=10):
+    """A row outside the loaded slice: bars of about its values' widths until they come."""
+    cells = [skeleton(w, on_accent=state == "selected") if w else text("", 13) for w in widths]
+    return table_row([row("bar", [c], height=16, sizingV="fixed") for c in cells], columns, state, padding)
+
+
+def scrollbar(height, top, length):
+    """The scroll bar of a long list: the thumb at `top`, `length` of the track (both fractions)."""
+    thumb = {"type": "rectangle", "name": "thumb", "width": 6, "height": max(24, round(height * length)),
+             "props": {"fill": t.INPUT, "cornerRadius": 3}}
+    return col("scrollbar", [gap(round((height - thumb["height"]) * top)), thumb], gap=0, width=6, height=height,
+               sizingH="fixed", sizingV="fixed")
+
+
+def table(name, header, rows, width=None, height=None, scroll=None, focus=False):
+    """A table in its outline: header, rule, rows. With `scroll` (top, length) and a height, a scroll bar."""
+    body = []
+    for i, r in enumerate(rows):
+        if i:
+            body.append(rule())
+        body.append(r)
+    props = {"cornerRadius": 8, "stroke": t.BORDER, "strokeWeight": 1, "strokeAlign": "inside", "clip": True}
+    if width:
+        props.update(width=width, sizingH="fixed")
+    else:
+        props["sizingH"] = "fill"
+    if height:
+        props.update(height=height, sizingV="fixed")
+    children = [header, rule()] + body
+    if scroll and height and width:
+        head_h = 41
+        children.append(floating(scrollbar(height - head_h - 8, *scroll), width - 10, head_h + 4))
+    node = col(name, children, gap=0, fill=t.BG, **props)
+    return focused(node) if focus else node

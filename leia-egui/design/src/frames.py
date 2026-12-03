@@ -20,9 +20,10 @@ import sys
 import patterns
 import tokens as t
 from fc import REPO, Client
-from shell import H, W, Shell, appearance_at, appearance_popup, content, shell
-from ui import (badge, box, button, capped, card, checkbox, col, field, floating, focused, input_field, progress,
-                radio, row, rule, section_title, select, segmented, shadow, spacer, switch, text, wrapped)
+from shell import W, Shell, appearance_at, appearance_popup, content, modal, shell
+from ui import (badge, button, capped, card, checkbox, col, dialog, field, floating, focused, input_field, progress,
+                radio, row, rule, section_title, select, segmented, spacer, switch, table, table_header, table_row,
+                text, wrapped)
 from ui import alert as alert_box
 
 
@@ -103,36 +104,21 @@ RUNTIMES = [
     ("lucene5", "Lucene 5", "4.x, 5.x", ("Incomplete", "warning"), "7.2 MB", True),
     ("lucene3", "Lucene 3", "2.x, 3.x", ("Loaded", "success"), "—", False),
 ]
-COLUMNS = [("", 28), ("Runtime", 243), ("Reads indexes of", 173), ("State", 140), ("Download", 92)]
+COLUMNS = [("", 28, "min"), ("Runtime", 243, "min"), ("Reads indexes of", 173, "min"), ("State", 140, "min"),
+           ("Download", 92, "max")]
 RUNTIMES_INTRO = "leia reads each Lucene version with a runtime of its own, downloaded into " \
                  "~/.local/share/leia/runtimes."
 
 
-def cell(child, width, align="min"):
-    return row("cell", [child], width=width, sizingH="fixed", mainAlign=align)
-
-
-def table_row(cells, selected=False):
-    props = {"sizingH": "fill", "padding": [10, 12, 10, 12], "gap": 0}
-    if selected:
-        props["fill"] = t.MUTED
-    return row("row", [cell(c, w, "max" if i == len(cells) - 1 else "min") for i, (c, (_, w)) in
-                       enumerate(zip(cells, COLUMNS))], **props)
-
-
 def runtimes_table():
-    head = row("head", [cell(text(title, 12, t.MUTED_FG, "SemiBold"), w, "max" if i == len(COLUMNS) - 1 else "min")
-                        for i, (title, w) in enumerate(COLUMNS)], sizingH="fill", padding=[12, 12, 12, 12], gap=0)
-    rows = [head, rule()]
+    rows = []
     for i, (folder, name, reads, (state, tone), size, checked) in enumerate(RUNTIMES):
         rows.append(table_row([checkbox(checked),
                                col("name", [text(name, 13, t.FG, "SemiBold"), text(folder, 12, t.FAINT_FG)], gap=2),
                                text(reads, 13, t.MUTED_FG), badge(state, tone),
-                               text(size, 13, t.FG if checked else t.FAINT_FG)], selected=i == 1))
-        rows.append(rule())
-    rows.pop()
-    return col("table", rows, gap=0, sizingH="fill", cornerRadius=8, stroke=t.BORDER, strokeWeight=1,
-               strokeAlign="inside", clip=True)
+                               text(size, 13, t.FG if checked else t.FAINT_FG)], COLUMNS,
+                              "unfocused" if i == 1 else "normal"))
+    return table("table", table_header(COLUMNS), rows)
 
 
 def unused_files():
@@ -165,7 +151,7 @@ JARS = [("lucene9", [("lucene-core-9.12.3.jar", 1.0, "4.1 MB"), ("lucene-backwar
         ("lucene5", [("lucene-analyzers-common-5.5.5.jar", 1.0, "1.6 MB")])]
 
 
-def runtimes_installing(dialog=None):
+def runtimes_installing(question=None):
     groups = []
     for folder, jars in JARS:
         lines = []
@@ -181,10 +167,7 @@ def runtimes_installing(dialog=None):
     install = card("install", [overall, rule()] + groups, gap=20)
     body = content([col("page", [text("Runtimes", 20, t.FG, "SemiBold"), wrapped(RUNTIMES_INTRO, 13)], gap=6,
                         sizingH="fill"), install], width=720)
-    overlays = []
-    if dialog:
-        overlays = [floating(box("backdrop", width=W, height=H, sizingH="fixed", sizingV="fixed", fill=t.BACKDROP),
-                             0, 0), floating(dialog, (W - 480) / 2, 150)]
+    overlays = modal(question) if question else []
     return shell("Runtimes — retry", Shell("Runtimes", runtimes=("3 of 5 runtimes loaded", "warning")), body,
                  actions=[button("Cancel install", "outline", True)], overlays=overlays)
 
@@ -201,15 +184,11 @@ def retry_dialog():
                                           sizingH="fill")],
                            gap=12, sizingH="fill", padding=[10, 12, 10, 12], cornerRadius=t.RADIUS,
                            stroke=t.MUTED_FG if on else t.BORDER, strokeWeight=1, strokeAlign="inside"))
-    return col("dialog", [
-        col("header", [text("Download failed", 16, t.FG, "SemiBold"),
-                       wrapped("lucene-backward-codecs-9.12.3.jar could not be downloaded from Maven Central. "
-                               "Retry from another mirror, or stop.", 13)], gap=6, sizingH="fill"),
-        col("mirrors", options, gap=8, sizingH="fill"),
-        row("actions", [button("Stop install", "destructive"), spacer(), button("Retry from Google")], gap=8,
-            sizingH="fill"),
-    ], gap=20, width=480, sizingH="fixed", padding=24, cornerRadius=10, fill=t.CARD, stroke=t.BORDER, strokeWeight=1,
-        strokeAlign="inside", effects=[shadow()])
+    return dialog("Download failed",
+                  "lucene-backward-codecs-9.12.3.jar could not be downloaded from Maven Central. "
+                  "Retry from another mirror, or stop.",
+                  [col("mirrors", options, gap=8, sizingH="fill")],
+                  [button("Stop install", "destructive"), spacer(), button("Retry from Google")])
 
 
 def runtimes_retry():
