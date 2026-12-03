@@ -100,7 +100,7 @@ Goal: the modules are layered and checked by the build, and the frontends talk t
     - then egui, which draws its session's view and screenshots it beside the frames (`egui-*.png`).
   - The design follows `docs/ui/features.md`: each feature with its preconditions, a disabled feature saying what it lacks (SH-2), the chains of §4 kept short. The IDs are the inventory's.
   - [ ] Foundations, before the first index screen
-    - [ ] Design: bring `frames.py` up to the prototype.
+    - [x] Design: bring `frames.py` up to the prototype.
       - the window's own title bar with its buttons and the Appearance popup, and the sidebar's rail;
       - the key caps of the Ctrl hints and the focus ring;
       - the three palettes as tokens, with one screen framed in each.

@@ -116,7 +116,7 @@ every runtime missing without touching the real ones.
 | `src/icons.rs` | the icons as Lucide's codepoints |
 | `src/failure.rs` | the window shown when leia can't start or ends |
 | `src/wire_test.rs` | the views of both windows decoded through a real leia, a whole install included (`LEIA=… cargo test -- --ignored`) |
-| `design/` | the FigCraft design (`leia-egui.figcraft`), its frames as PNGs, the egui screenshots beside them (`egui-*.png`), and `src/` that builds the frames (`python3 design/src/frames.py`) |
+| `design/` | the FigCraft design (`leia-egui.figcraft`), its frames as PNGs, the egui screenshots beside them (`egui-*.png`), and `src/` that builds the frames (`python3 design/src/frames.py [slug …]`): `tokens.py` the palettes, `ui.py` the components, `shell.py` the sidebar, the title bar, the Appearance popup and the hints, `frames.py` the screens, `patterns.py` the patterns the index screens share |
 | `tools/figcraft/` | FigCraft, downloaded locally (ignored): see its README |
 | `deny.toml` | `cargo deny check`: the licenses allowed, the advisories |
 | `about.toml`, `about.hbs`, `THIRD-PARTY.md` | the licenses of the crates in `leia-gui`, for the zip: `cargo about generate --locked --offline --fail about.hbs > THIRD-PARTY.md` after a change of `Cargo.lock`; the release checks it |
@@ -131,7 +131,7 @@ deny` and the wire tests, and packs the zip from both (ADR 0152).
 ## Design tokens
 
 The tokens are shadcn/ui's, in three palettes: its zinc, dark and light, and Nord after leia's
-`nord.theme`. `src/theme.rs` holds them; `design/src/frames.py` draws zinc dark, so change the two
+`nord.theme`. `src/theme.rs` holds them, and `design/src/tokens.py` for the frames, so change the two
 together.
 
 | Token | Zinc dark | Zinc light | Nord | |

@@ -67,3 +67,8 @@ python3 design/src/frames.py   # writes design/leia-egui.figcraft and design/*.p
 - A frame created with `fills: []` and a `fill` together comes out transparent: `fills` wins.
   Give one or the other.
 - Each headless session is its own document. Save it with `save_file` before the session ends.
+- A font file loads into a session without being installed: `run_command` with `text.loadFont`
+  and `{"path": …}`. `frames.py` loads `assets/fonts/lucide.ttf` this way and draws the icons as
+  text in the family `lucide`, with the codepoints of `src/icons.rs`.
+- A frame clips its children by default. `ui.box` sets `clip: false`, so that focus rings and key
+  caps can reach outside.
