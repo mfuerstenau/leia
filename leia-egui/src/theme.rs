@@ -414,6 +414,14 @@ pub fn small_button(ui: &mut Ui, label: &str, variant: Variant) -> Response {
     button_sized(ui, label, variant, true)
 }
 
+/// The width of a button's label, without its padding.
+pub fn button_width(ui: &Ui, label: &str) -> f32 {
+    ui.painter()
+        .layout_no_wrap(label.to_owned(), FontId::new(13.0, semibold()), c().fg)
+        .size()
+        .x
+}
+
 fn button_sized(ui: &mut Ui, label: &str, variant: Variant, small: bool) -> Response {
     let padding = if small {
         vec2(12.0, 6.0)
@@ -683,61 +691,10 @@ pub fn card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
         .inner
 }
 
-/// A bordered box without the card's padding, for tables and lists.
-pub fn outlined<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
-    Frame::new()
-        .stroke(Stroke::new(1.0, c().border))
-        .corner_radius(CornerRadius::same(8))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.spacing_mut().item_spacing.y = 0.0;
-            add(ui)
-        })
-        .inner
-}
-
 /// A horizontal hairline across the available width.
 pub fn rule(ui: &mut Ui) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
     ui.painter().rect_filled(rect, 0.0, c().border);
-}
-
-/// A destructive alert, with a title and a body.
-pub fn alert(ui: &mut Ui, title: &str, body: &str) {
-    alert_with(ui, title, body, None::<fn(&mut Ui)>);
-}
-
-/// A destructive alert, with a title, a body and, if any, a row of actions.
-pub fn alert_with(ui: &mut Ui, title: &str, body: &str, actions: Option<impl FnOnce(&mut Ui)>) {
-    Frame::new()
-        .fill(c().red_bg)
-        .stroke(Stroke::new(1.0, c().red_border))
-        .corner_radius(CornerRadius::same(8))
-        .inner_margin(Margin::symmetric(14, 12))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 12.0;
-                let (icon, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
-                ui.painter()
-                    .circle_stroke(icon.center(), 8.5, Stroke::new(1.0, c().red_border));
-                ui.painter().text(
-                    icon.center(),
-                    egui::Align2::CENTER_CENTER,
-                    "!",
-                    FontId::new(11.0, semibold()),
-                    c().red,
-                );
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 6.0;
-                    label(ui, title, 13.0, c().red, true);
-                    paragraph(ui, body, 13.0, c().red_soft);
-                    if let Some(actions) = actions {
-                        ui.horizontal(actions);
-                    }
-                });
-            });
-        });
 }
 
 /// A progress bar of a fixed width.
@@ -750,6 +707,31 @@ pub fn progress(ui: &mut Ui, width: f32, fraction: f32, color: Color32) {
         vec2((width * fraction.clamp(0.0, 1.0)).max(2.0), 6.0),
     );
     painter.rect_filled(filled, CornerRadius::same(3), color);
+}
+
+/// A progress bar without a fraction: a segment sweeping along, or, with reduced motion, standing
+/// where the frames draw it.
+pub fn progress_indeterminate(ui: &mut Ui, width: f32, color: Color32) {
+    let (rect, _) = ui.allocate_exact_size(vec2(width, 6.0), Sense::hover());
+    let painter = ui.painter();
+    painter.rect_filled(rect, CornerRadius::same(3), c().accent);
+    let length = width * 0.28;
+    let start = if reduced_motion() {
+        0.3
+    } else {
+        ui.ctx().request_repaint();
+        // Once across in 1.6 s, entering at the left and leaving at the right.
+        let t = (ui.input(|i| i.time) / 1.6).fract() as f32;
+        t * (1.0 + 0.28) - 0.28
+    };
+    let left = rect.left() + width * start;
+    let segment = Rect::from_min_max(
+        pos2(left.max(rect.left()), rect.top()),
+        pos2((left + length).min(rect.right()), rect.bottom()),
+    );
+    if segment.width() > 0.0 {
+        painter.rect_filled(segment, CornerRadius::same(3), color);
+    }
 }
 
 /// A titled section: a title and a muted line under it.
@@ -778,6 +760,28 @@ pub fn row<R>(ui: &mut Ui, height: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
         add,
     )
     .inner
+}
+
+/// Lays `add` out left to right at the right edge of the row, pushed there by its width in the
+/// last frame; a change of that width draws again. Unlike a right-to-left layout, it keeps the
+/// order of what it adds, for the eye and for Tab.
+pub fn trailing<R>(ui: &mut Ui, id: egui::Id, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let width: f32 = ui.ctx().data(|d| d.get_temp(id)).unwrap_or(0.0);
+    ui.add_space((ui.available_width() - width).max(0.0));
+    let start = ui.cursor().min.x;
+    let inner = ui
+        .scope(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            add(ui)
+        })
+        .inner;
+    let used = ui.min_rect().right() - start;
+    if (used - width).abs() > 0.5 {
+        ui.ctx().data_mut(|d| d.insert_temp(id, used));
+        ui.ctx()
+            .request_discard("a trailing part changed its width");
+    }
+    inner
 }
 
 /// A spinner in the muted colour.

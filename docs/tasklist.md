@@ -111,7 +111,7 @@ Goal: the modules are layered and checked by the build, and the frontends talk t
       - an error with its hints (SH-7);
       - empty, loading and disabled states;
       - a dialog and a popup form.
-    - [ ] egui: the same patterns as widgets in `theme.rs`, with a test screen for screenshots.
+    - [x] egui: the same patterns as widgets in `src/widgets/`, with a test screen for screenshots (`--screen patterns`); the runtimes screen draws its table, retry question, progress and alerts with them.
       - a virtual table over a window's rows that asks its session to move the window;
       - the split, the job bar with cancel, the error alert with hints.
     - [ ] egui: a generic screen session in Rust, from the open and runtimes screens: start, `sessionChanged`, fetch the view, `closeSession` and the `closed` view.

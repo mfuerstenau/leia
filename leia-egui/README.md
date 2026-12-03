@@ -49,7 +49,8 @@ If leia can't start, or ends, the window shows its last lines on stderr and what
 | Option | |
 |---|---|
 | `--leia <script>` | leia's script (else `$LEIA`, else the one beside `leia-gui`, else, in a debug build, `../leia-app/build/leia/leia`) |
-| `--screen open\|runtimes` | the screen to start on |
+| `--screen open\|runtimes\|patterns` | the screen to start on; `patterns`, in no sidebar, shows the shared patterns for screenshots beside their frames |
+| `--pattern <name>` | the pattern `--screen patterns` starts on: `table`, `split`, `jobs`, `errors`, `states`, `blocked`, `dialog` or `popover`; `jobs`, `dialog` and `popover` open their popup at the start |
 | `--open <path>` | opens a path at the start |
 | `--screenshot <png>` | once nothing has run for a second, saves the window and quits |
 | `--size <w>x<h>` | the window's size (1280x800; at least 560x420) |
@@ -94,6 +95,9 @@ Without Ctrl:
 | F6, Shift+F6 | the next or the previous region: the sidebar, the title bar, the content |
 | Tab, in the path | completes it, once for each change; another Tab moves on |
 | Esc | in the retry question, stops the install, as in the TUI |
+| ↑/↓, PgUp/PgDn, Home/End, Enter | in a table: move the selection, which the scroll follows, and activate it; the table is one Tab stop |
+| ←/→ | on a split's divider: move it by 24 px |
+| Ctrl+J | the title bar's running work, where there is any; Esc closes it |
 
 `LEIA_EGUI_DEBUG_KEYS=1` prints on stderr the key events and modifiers egui receives.
 
@@ -107,16 +111,17 @@ every runtime missing without touching the real ones.
 | `build.rs` | reads `../docs/rpc/leia.openrpc.json` where it is, and generates every record as a Rust type (typify) and a type per method, with its params and result records (`x-leia-params`), so that nothing of the protocol is written by hand |
 | `src/rpc.rs` | the client of `leia --rpc`: newline-delimited JSON-RPC 2.0, a reader thread, a `Pending` per call that the UI polls each frame, the `sessionChanged` notifications |
 | `src/session.rs` | a session's newest view, and whether a notification asks for it again |
-| `src/theme.rs` | the themes' palettes as egui's visuals, Inter and Lucide, the compact width, reduced motion, and the widgets, each with its focus ring: buttons, badges, key caps, icons, checkbox, radio, switch, segmented control, card, alert, progress |
+| `src/theme.rs` | the themes' palettes as egui's visuals, Inter and Lucide, the compact width, reduced motion, and the widgets, each with its focus ring: buttons, badges, key caps, icons, checkbox, radio, switch, segmented control, card, progress, the content's trailing column |
 | `src/appearance.rs` | the Appearance button and its popup: the theme, reduced motion, the zoom |
 | `src/settings.rs` | the settings file |
-| `src/shell.rs`, `src/screens/` | the sidebar, expanded or as a rail, and the title bar; the open and the runtimes screens |
+| `src/widgets/` | the patterns the index screens share, as the frames draw them: `table.rs` the table over a window of a list's rows (ADR 0141), its rows outside the window as placeholders, the keys and the selection following the view, which it asks its session to move, also whole lists; `split.rs` the list and its details beside each other, or stacked when compact; `jobs.rs` running work, inline and in the title bar's popover (SH-6); `alert.rs` errors and their hints (SH-7); `states.rs` the empty, loading and disabled states (SH-2); `dialog.rs` a modal question; `popover.rs` a form below its button; `field.rs` a text field and a select |
+| `src/shell.rs`, `src/screens/` | the sidebar, expanded or as a rail, and the title bar; the open and the runtimes screens, and `patterns.rs`, the test screen of the widgets (`--screen patterns`), with a list of made-up terms that answers its windows after 250 ms |
 | `src/window.rs` | the window's own frame: dragging, maximizing, the window buttons, the resize edges, the outline |
 | `src/keys.rs` | the keyboard hints (when they show, the floating key caps and the legend), whether the focus shows, and the regions of F6 |
 | `src/icons.rs` | the icons as Lucide's codepoints |
 | `src/failure.rs` | the window shown when leia can't start or ends |
 | `src/wire_test.rs` | the views of both windows decoded through a real leia, a whole install included (`LEIA=… cargo test -- --ignored`) |
-| `design/` | the FigCraft design (`leia-egui.figcraft`), its frames as PNGs, the egui screenshots beside them (`egui-*.png`), and `src/` that builds the frames (`python3 design/src/frames.py [slug …]`): `tokens.py` the palettes, `ui.py` the components, `shell.py` the sidebar, the title bar, the Appearance popup and the hints, `frames.py` the screens, `patterns.py` the patterns the index screens share (`patterns-*.png`: the windowed table in each palette, the split and its compact stacking, running work with the title bar's jobs popover, errors with their hints, the empty, loading and disabled states, a place that needs a reader, a modal question, a popup form) |
+| `design/` | the FigCraft design (`leia-egui.figcraft`), its frames as PNGs, the egui screenshots beside them (`egui-*.png`, `egui-patterns-*.png` beside `patterns-*.png`), and `src/` that builds the frames (`python3 design/src/frames.py [slug …]`): `tokens.py` the palettes, `ui.py` the components, `shell.py` the sidebar, the title bar, the Appearance popup and the hints, `frames.py` the screens, `patterns.py` the patterns the index screens share (`patterns-*.png`: the windowed table in each palette, the split and its compact stacking, running work with the title bar's jobs popover, errors with their hints, the empty, loading and disabled states, a place that needs a reader, a modal question, a popup form) |
 | `tools/figcraft/` | FigCraft, downloaded locally (ignored): see its README |
 | `deny.toml` | `cargo deny check`: the licenses allowed, the advisories |
 | `about.toml`, `about.hbs`, `THIRD-PARTY.md` | the licenses of the crates in `leia-gui`, for the zip: `cargo about generate --locked --offline --fail about.hbs > THIRD-PARTY.md` after a change of `Cargo.lock`; the release checks it |

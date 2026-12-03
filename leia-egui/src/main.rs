@@ -1,7 +1,8 @@
 //! leia-gui: leia's GUI, in egui, over `leia --rpc` (ADR 0152).
 //!
 //! ```text
-//! leia-gui [--leia <script>] [--screen open|runtimes] [--open <path>] [--screenshot <png>]
+//! leia-gui [--leia <script>] [--screen open|runtimes|patterns] [--pattern <name>] [--open <path>]
+//!           [--screenshot <png>]
 //!           [--size <w>x<h>] [--collapsed] [--hints] [--native-frame]
 //!           [--theme zinc-dark|zinc-light|nord] [--zoom <factor>] [--reduced-motion] [--tab <n>]
 //! ```
@@ -19,6 +20,7 @@ mod session;
 mod settings;
 mod shell;
 mod theme;
+mod widgets;
 mod window;
 #[cfg(test)]
 mod wire_test;
@@ -49,7 +51,12 @@ use crate::{
     methods::GetRuntimes,
     protocol::{GetRuntimesParams, GetRuntimesResult, OpenIndexResult, RuntimeFolder},
     rpc::{Client, Pending},
-    screens::{Nav, open::OpenScreen, runtimes::RuntimesScreen},
+    screens::{
+        Nav,
+        open::OpenScreen,
+        patterns::{Pattern, PatternsScreen},
+        runtimes::RuntimesScreen,
+    },
     settings::Settings,
     theme::Theme,
 };
@@ -57,6 +64,7 @@ use crate::{
 struct Args {
     leia: PathBuf,
     screen: Nav,
+    pattern: Option<Pattern>,
     open: Option<String>,
     screenshot: Option<PathBuf>,
     size: [f32; 2],
@@ -75,6 +83,7 @@ fn args() -> anyhow::Result<Args> {
             .map(PathBuf::from)
             .unwrap_or_else(default_leia),
         screen: Nav::Open,
+        pattern: None,
         open: None,
         screenshot: None,
         size: [1280.0, 800.0],
@@ -95,8 +104,17 @@ fn args() -> anyhow::Result<Args> {
                 args.screen = match value()?.as_str() {
                     "open" => Nav::Open,
                     "runtimes" => Nav::Runtimes,
-                    other => bail!("no screen {other}: open or runtimes"),
+                    "patterns" => Nav::Patterns,
+                    other => bail!("no screen {other}: open, runtimes or patterns"),
                 }
+            }
+            "--pattern" => {
+                let name = value()?;
+                let slugs: Vec<_> = Pattern::ALL.iter().map(|p| p.slug()).collect();
+                args.pattern = Some(
+                    Pattern::from_slug(&name)
+                        .with_context(|| format!("no pattern {name}: {}", slugs.join(", ")))?,
+                );
             }
             "--open" => args.open = Some(value()?),
             "--screenshot" => args.screenshot = Some(value()?.into()),
@@ -193,6 +211,7 @@ struct App {
     place: Nav,
     open: OpenScreen,
     runtimes: RuntimesScreen,
+    patterns: PatternsScreen,
     opened: Option<OpenIndexResult>,
     runtime_states: Vec<RuntimeFolder>,
     runtimes_call: Option<Pending<GetRuntimesResult>>,
@@ -226,6 +245,7 @@ impl App {
             place: args.screen,
             open: OpenScreen::default(),
             runtimes: RuntimesScreen::default(),
+            patterns: PatternsScreen::new(args.pattern),
             opened: None,
             runtime_states: Vec::new(),
             open_on_start: args.open.clone(),
@@ -255,6 +275,7 @@ impl App {
     }
 
     fn poll(&mut self) {
+        self.patterns.poll();
         let changes = self.client.notifications();
         if let Some(opened) = self.open.poll(&self.client, &changes) {
             self.opened = Some(opened);
@@ -289,6 +310,7 @@ impl App {
             && (self.open.busy()
                 || self.runtimes.busy()
                 || self.runtimes_call.is_some()
+                || (self.place == Nav::Patterns && self.patterns.busy())
                 || self.open_on_start.is_some())
     }
 
@@ -337,6 +359,7 @@ impl App {
                 self.runtimes.ui(ui, &self.client, &self.runtime_states);
                 None
             }
+            Nav::Patterns => self.patterns.ui(ui),
             other => {
                 theme::page_header(
                     ui,
@@ -478,10 +501,17 @@ impl eframe::App for App {
                 let settings = &mut self.settings;
                 let reduced_by_flag = self.reduced_by_flag;
                 let runtimes = &mut self.runtimes;
+                let patterns = &mut self.patterns;
                 let client = &self.client;
+                let go = &mut go;
                 let bar = shell::titlebar(ui, place, collapsed, self.frameless, |ui| {
                     match place {
                         Nav::Runtimes => runtimes.actions(ui, client),
+                        Nav::Patterns => {
+                            if let Some(place) = patterns.actions(ui) {
+                                *go = Some(place);
+                            }
+                        }
                         _ => {
                             if let Some(opened) = &opened {
                                 theme::badge(
@@ -521,10 +551,10 @@ impl eframe::App for App {
                     .auto_shrink(false)
                     .show(ui, |ui| {
                         let (x, y) = if compact { (20, 20) } else { (40, 32) };
-                        let max = if self.place == Nav::Runtimes {
-                            720.0
-                        } else {
-                            640.0
+                        let max = match self.place {
+                            Nav::Runtimes => 720.0,
+                            Nav::Patterns => self.patterns.pattern.width(),
+                            _ => 640.0,
                         };
                         let room = ui.available_width() - 2.0 * f32::from(x);
                         let width = room.min(max);

@@ -3,7 +3,7 @@
 //! session's `RuntimesView` (leia's ADR 0148); this side keeps only the mirror chosen in the
 //! retry question.
 
-use egui::{Align, Color32, Frame, Id, Key, Layout, Margin, Modifiers, Stroke, Ui};
+use egui::{Align, Color32, Frame, Key, Layout, Margin, Modifiers, Stroke, Ui, vec2};
 
 use crate::{
     methods::{
@@ -13,54 +13,56 @@ use crate::{
     },
     protocol::{
         InstallAnswer, InstallJarState, InstallResultKind, MirrorInfo, RuntimeFolder, RuntimeState,
-        RuntimesLineTone, RuntimesMirrorParams, RuntimesRetry, RuntimesRetryParams, RuntimesRow,
-        RuntimesRowKind, RuntimesRowParams, RuntimesSectionParams, RuntimesView,
-        RuntimesWindowState, SessionChanged, SessionParams, StartRuntimesWindowParams,
+        RuntimesLineTone, RuntimesMirrorParams, RuntimesRetry, RuntimesRetryMirror,
+        RuntimesRetryParams, RuntimesRow, RuntimesRowKind, RuntimesRowParams,
+        RuntimesSectionParams, RuntimesView, RuntimesWindowState, SessionChanged, SessionParams,
+        StartRuntimesWindowParams,
     },
     rpc::Client,
     session::Session,
     theme::{self, Tone, Variant},
+    widgets::{
+        alert::{Kind, alert},
+        dialog::Dialog,
+        jobs::{self, Job},
+        table::{Column, Table, Width, Window},
+    },
 };
 
-/// The table's columns for a width: the checkbox, the runtime, the majors it reads (folded into
-/// the runtime's second line when narrow), the state; the size takes the rest.
-struct Columns {
-    check: f32,
-    runtime: f32,
-    majors: Option<f32>,
-    state: f32,
+/// The table's columns: the checkbox, the runtime, the majors it reads (folded into the runtime's
+/// second line when narrow), the state and the size.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Col {
+    Check,
+    Runtime,
+    Majors,
+    State,
+    Size,
 }
 
-impl Columns {
-    const NARROW: f32 = 560.0;
+/// Below this width, the majors go into the runtime's second line.
+const NARROW: f32 = 560.0;
 
-    fn for_width(width: f32) -> Self {
-        let check = 28.0;
-        let rest = (width - check - 90.0).max(160.0);
-        if width < Self::NARROW {
-            Columns {
-                check,
-                runtime: rest * 0.6,
-                majors: None,
-                state: rest * 0.4,
-            }
-        } else {
-            Columns {
-                check,
-                runtime: rest * 0.42,
-                majors: Some(rest * 0.3),
-                state: rest * 0.28,
-            }
-        }
+fn columns(width: f32) -> Vec<(Col, Column<'static>)> {
+    let mut columns = vec![
+        (Col::Check, Column::left("", Width::Fixed(28.0))),
+        (Col::Runtime, Column::left("Runtime", Width::Fill(0.42))),
+    ];
+    if width >= NARROW {
+        columns.push((
+            Col::Majors,
+            Column::left("Reads indexes of", Width::Fill(0.3)),
+        ));
     }
+    columns.push((Col::State, Column::left("State", Width::Fill(0.28))));
+    columns.push((Col::Size, Column::right("Download", Width::Fixed(90.0))));
+    columns
 }
 
 #[derive(Default)]
 pub struct RuntimesScreen {
     session: Session<RuntimesView>,
     retry_choice: Option<(String, usize)>,
-    /// The retry question whose Retry button was given the focus, so that it gets it once.
-    retry_focused: Option<String>,
 }
 
 impl RuntimesScreen {
@@ -146,7 +148,13 @@ impl RuntimesScreen {
                 "leia reads each Lucene version with a runtime of its own.",
             );
             if let Some(error) = &self.session.error {
-                theme::alert(ui, "The runtimes window didn't start", &error.message);
+                alert(
+                    ui,
+                    Kind::Error,
+                    "The runtimes window didn't start",
+                    &error.message,
+                    &[],
+                );
             } else {
                 theme::spinner(ui, 16.0);
             }
@@ -162,7 +170,7 @@ impl RuntimesScreen {
         );
         theme::gap(ui, 8.0);
         if let Some(error) = &self.session.error {
-            theme::alert(ui, "That didn't work", &error.to_string());
+            alert(ui, Kind::Error, "That didn't work", &error.to_string(), &[]);
         }
         match view.state {
             RuntimesWindowState::Planning => {
@@ -183,15 +191,14 @@ impl RuntimesScreen {
                     .plan_error
                     .clone()
                     .unwrap_or_else(|| "The plan failed.".into());
-                let mut again = false;
-                theme::alert_with(
+                let again = alert(
                     ui,
+                    Kind::Error,
                     "leia can't plan an install",
                     &error,
-                    Some(|ui: &mut Ui| {
-                        again = theme::small_button(ui, "Try again", Variant::Outline).clicked();
-                    }),
-                );
+                    &[("Try again", Variant::Outline)],
+                )
+                .is_some();
                 if again {
                     self.restart(client);
                 }
@@ -327,78 +334,71 @@ impl RuntimesScreen {
         known: &[RuntimeFolder],
         editable: bool,
     ) {
-        // The rows' inner margin is 12 on each side.
-        let columns = Columns::for_width(ui.available_width() - 24.0);
-        theme::outlined(ui, |ui| {
-            table_row(ui, false, |ui| {
-                ui.allocate_exact_size(egui::vec2(columns.check, 16.0), egui::Sense::hover());
-                let titles = [
-                    ("Runtime", Some(columns.runtime)),
-                    ("Reads indexes of", columns.majors),
-                    ("State", Some(columns.state)),
-                ];
-                for (title, width) in titles {
-                    if let Some(width) = width {
-                        cell(ui, width, |ui| {
-                            theme::label(ui, title, 12.0, theme::c().muted_fg, true)
-                        });
+        let kinds = columns(ui.available_width() - 24.0);
+        let wide = kinds.iter().any(|(col, _)| *col == Col::Majors);
+        let titles: Vec<Column<'static>> = kinds.iter().map(|(_, c)| *c).collect();
+        let rows: Vec<(usize, &RuntimesRow)> = view
+            .rows
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| r.kind != RuntimesRowKind::Unused)
+            .collect();
+        let states = if view.runtimes.is_empty() {
+            known
+        } else {
+            &view.runtimes
+        };
+        let mut toggled = None;
+        Table::new("runtimes", &titles)
+            .row_height(54.0)
+            .static_rows()
+            .show(ui, &Window::whole(&rows), |ui, (index, row), column, _| {
+                match kinds[column].0 {
+                    Col::Check => {
+                        let check = ui
+                            .add_enabled_ui(editable, |ui| theme::checkbox(ui, row.checked))
+                            .inner;
+                        if check.clicked() {
+                            toggled = Some(*index);
+                        }
                     }
-                }
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    theme::label(ui, "Download", 12.0, theme::c().muted_fg, true);
-                });
-            });
-            for (index, row) in view
-                .rows
-                .iter()
-                .enumerate()
-                .filter(|(_, r)| r.kind != RuntimesRowKind::Unused)
-            {
-                theme::rule(ui);
-                let response = table_row(ui, true, |ui| {
-                    let check = ui
-                        .add_enabled_ui(editable, |ui| theme::checkbox(ui, row.checked))
-                        .inner;
-                    ui.add_space(columns.check - 16.0);
-                    cell(ui, columns.runtime, |ui| {
-                        ui.vertical(|ui| {
-                            ui.spacing_mut().item_spacing.y = 2.0;
-                            theme::label(ui, &row.name, 13.0, theme::c().fg, true);
-                            let second = match columns.majors {
-                                Some(_) => row.folder.clone(),
-                                None => format!("{} · {}", row.folder, majors(&row.index_majors)),
-                            };
-                            theme::label(ui, second, 12.0, theme::c().faint_fg, false);
-                        });
-                    });
-                    if let Some(width) = columns.majors {
-                        cell(ui, width, |ui| {
-                            theme::label(
-                                ui,
-                                majors(&row.index_majors),
-                                13.0,
-                                theme::c().muted_fg,
-                                false,
-                            )
-                        });
-                    }
-                    cell(ui, columns.state, |ui| {
-                        let (state, tone) = state(
-                            row,
-                            if view.runtimes.is_empty() {
-                                known
-                            } else {
-                                &view.runtimes
+                    Col::Runtime => {
+                        // Two lines, centred in the row as one.
+                        let width = ui.available_width();
+                        ui.allocate_ui_with_layout(
+                            vec2(width, 34.0),
+                            Layout::top_down(Align::Min),
+                            |ui| {
+                                ui.spacing_mut().item_spacing.y = 2.0;
+                                theme::label(ui, &row.name, 13.0, theme::c().fg, true);
+                                let second = if wide {
+                                    row.folder.clone()
+                                } else {
+                                    format!("{} · {}", row.folder, majors(&row.index_majors))
+                                };
+                                theme::label(ui, second, 12.0, theme::c().faint_fg, false);
                             },
                         );
+                    }
+                    Col::Majors => {
+                        theme::label(
+                            ui,
+                            majors(&row.index_majors),
+                            13.0,
+                            theme::c().muted_fg,
+                            false,
+                        );
+                    }
+                    Col::State => {
+                        let (state, tone) = state(row, states);
                         theme::badge(ui, &state, tone).on_hover_text(
                             row.runtime
                                 .as_ref()
                                 .and_then(|r| r.problem.clone())
                                 .unwrap_or_default(),
                         );
-                    });
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    }
+                    Col::Size => {
                         // The size leaves out the jars a local cache has (leia's ADR 0125).
                         let size = if row.size == 0 {
                             "Local copy".into()
@@ -411,18 +411,16 @@ impl RuntimesScreen {
                             _ => ("—".into(), theme::c().faint_fg),
                         };
                         theme::label(ui, size, 13.0, color, false);
-                    });
-                    check.clicked()
-                });
-                if response && editable {
-                    self.session
-                        .push(client.call::<ToggleRuntimesRow>(RuntimesRowParams {
-                            session: view.session,
-                            row: index as i32,
-                        }));
+                    }
                 }
-            }
-        });
+            });
+        if let Some(index) = toggled.filter(|_| editable) {
+            self.session
+                .push(client.call::<ToggleRuntimesRow>(RuntimesRowParams {
+                    session: view.session,
+                    row: index as i32,
+                }));
+        }
         if editable
             && let Some(first) = view
                 .rows
@@ -505,6 +503,7 @@ impl RuntimesScreen {
         let combo = egui::ComboBox::from_id_salt("mirror")
             .width(width)
             .selected_text(theme::text(mirror_name(first), 13.0, theme::c().fg, false))
+            .icon(crate::widgets::field::chevron)
             .show_ui(ui, |ui| {
                 for mirror in &view.mirrors {
                     if ui
@@ -530,39 +529,22 @@ impl RuntimesScreen {
             return;
         };
         theme::card(ui, |ui| {
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 10.0;
-                theme::row(ui, 20.0, |ui| {
-                    let runtimes = progress.runtimes.len();
-                    let what = if progress.cancelled {
-                        "Cancelling".to_owned()
-                    } else {
-                        "Installing".to_owned()
-                    };
-                    theme::label(
-                        ui,
-                        format!("{what} {runtimes} runtime{}", plural(runtimes)),
-                        14.0,
-                        theme::c().fg,
-                        true,
-                    );
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        theme::label(
-                            ui,
-                            format!("{} of {}", bytes(progress.done), bytes(progress.total)),
-                            12.0,
-                            theme::c().muted_fg,
-                            false,
-                        );
-                    });
-                });
-                let fraction = if progress.total > 0 {
-                    progress.done as f32 / progress.total as f32
-                } else {
-                    0.0
-                };
-                theme::progress(ui, ui.available_width(), fraction, theme::c().primary);
-            });
+            let runtimes = progress.runtimes.len();
+            let what = if progress.cancelled {
+                "Cancelling"
+            } else {
+                "Installing"
+            };
+            let job = Job {
+                label: format!("{what} {runtimes} runtime{}", plural(runtimes)),
+                fraction: (progress.total > 0)
+                    .then(|| progress.done as f32 / progress.total as f32),
+                detail: format!("{} of {}", bytes(progress.done), bytes(progress.total)),
+                place: None,
+                failed: false,
+            };
+            // Its Cancel is the title bar's.
+            jobs::job_row(ui, &job, &[]);
             theme::rule(ui);
             for runtime in &progress.runtimes {
                 ui.vertical(|ui| {
@@ -602,93 +584,49 @@ impl RuntimesScreen {
             Some((k, choice)) if *k == key => *choice,
             _ => retry.first_untried.max(0) as usize,
         };
-        let mut answer = None;
-        let frame = Frame::new()
-            .fill(theme::c().card)
-            .stroke(Stroke::new(1.0, theme::c().border))
-            .corner_radius(10)
-            .inner_margin(Margin::same(24))
-            .shadow(ui.visuals().window_shadow);
-        egui::Modal::new(Id::unique("retry")).frame(frame).backdrop_color(theme::c().backdrop).show(
-            ui.ctx(),
-            |ui| {
-                ui.set_width(432.0_f32.min(ui.ctx().content_rect().width() - 96.0));
-                ui.spacing_mut().item_spacing.y = 20.0;
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 6.0;
-                    theme::label(ui, "Download failed", 16.0, theme::c().fg, true);
-                    theme::paragraph(
-                        ui,
-                        format!(
-                            "{} could not be downloaded from {}: {}. Retry from another mirror, skip {}, or stop.",
-                            retry.jar,
-                            mirror_name(&retry.mirror),
-                            retry.reason,
-                            retry.folder
-                        ),
-                        13.0,
-                        theme::c().muted_fg,
-                    );
-                });
+        let target = retry.mirrors.get(choice).map(|m| &m.mirror);
+        let retry_label = target.map_or("Retry".to_owned(), |m| {
+            format!("Retry from {}", mirror_name(m))
+        });
+        let skip_label = format!("Skip {}", retry.folder);
+        let body = format!(
+            "{} could not be downloaded from {}: {}. Retry from another mirror, skip {}, or stop.",
+            retry.jar,
+            mirror_name(&retry.mirror),
+            retry.reason,
+            retry.folder
+        );
+        let actions = [
+            ("Stop install", Variant::Destructive),
+            (skip_label.as_str(), Variant::Outline),
+            (retry_label.as_str(), Variant::Primary),
+        ];
+        let mut chosen = None;
+        // The focus starts on Retry, once per question; the modal keeps it inside.
+        let answer = Dialog::new("retry", "Download failed", &body)
+            .width(432.0)
+            .actions(&actions, 1, 2)
+            .show(ui.ctx(), |ui| {
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 8.0;
                     for (i, option) in retry.mirrors.iter().enumerate() {
-                        let on = i == choice;
-                        let response = Frame::new()
-                            .stroke(Stroke::new(1.0, if on { theme::c().muted_fg } else { theme::c().border }))
-                            .corner_radius(theme::RADIUS)
-                            .inner_margin(Margin::symmetric(12, 10))
-                            .show(ui, |ui| {
-                                ui.set_width(ui.available_width());
-                                ui.horizontal(|ui| {
-                                    ui.spacing_mut().item_spacing.x = 12.0;
-                                    let radio = theme::radio(ui, on);
-                                    ui.vertical(|ui| {
-                                        ui.spacing_mut().item_spacing.y = 2.0;
-                                        theme::label(ui, mirror_name(&option.mirror), 13.0, theme::c().fg, true);
-                                        match &option.failure {
-                                            Some(failure) => theme::label(ui, failure, 12.0, theme::c().red, false),
-                                            None => theme::label(ui, host(&option.mirror.uri), 12.0, theme::c().muted_fg, false),
-                                        };
-                                    });
-                                    radio.clicked()
-                                })
-                                .inner
-                            });
-                        // The option's frame clicks too, but the radio is its focus stop.
-                        if response.inner || response.response.interact(egui::Sense::CLICK).clicked() {
-                            self.retry_choice = Some((key.clone(), i));
+                        if mirror_option(ui, i == choice, option) {
+                            chosen = Some(i);
                         }
                     }
                 });
-                theme::row(ui, 36.0, |ui| {
-                    if theme::button(ui, "Stop install", Variant::Destructive).clicked() {
-                        answer = Some((InstallAnswer::Abort, None));
-                    }
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let target = retry.mirrors.get(choice).map(|m| &m.mirror);
-                        let label = target.map_or("Retry".to_owned(), |m| format!("Retry from {}", mirror_name(m)));
-                        let retry_button = theme::button(ui, &label, Variant::Primary);
-                        // The focus starts on Retry, once per question; the modal keeps it inside.
-                        if self.retry_focused.as_deref() != Some(key.as_str()) {
-                            self.retry_focused = Some(key.clone());
-                            retry_button.request_focus();
-                            crate::keys::show_focus(ui.ctx());
-                        }
-                        if retry_button.clicked() {
-                            answer = Some((InstallAnswer::Retry, target.map(|m| m.uri.clone())));
-                        }
-                        if theme::button(ui, &format!("Skip {}", retry.folder), Variant::Outline).clicked() {
-                            answer = Some((InstallAnswer::Skip, None));
-                        }
-                    });
-                });
-            },
-        );
-        // Esc stops the install, as in the TUI.
-        if answer.is_none() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-            answer = Some((InstallAnswer::Abort, None));
+            });
+        if let Some(i) = chosen {
+            self.retry_choice = Some((key, i));
         }
+        let answer = match (answer.action, answer.escaped) {
+            (Some(0), _) => Some((InstallAnswer::Abort, None)),
+            (Some(1), _) => Some((InstallAnswer::Skip, None)),
+            (Some(_), _) => Some((InstallAnswer::Retry, target.map(|m| m.uri.clone()))),
+            // Esc stops the install, as in the TUI.
+            (None, true) => Some((InstallAnswer::Abort, None)),
+            (None, false) => None,
+        };
         if let Some((answer, mirror)) = answer {
             self.session
                 .push(client.call::<AnswerRuntimesRetry>(RuntimesRetryParams {
@@ -767,50 +705,45 @@ impl RuntimesScreen {
     }
 }
 
-/// A row of the table, lit while the pointer is on it.
-fn table_row<R>(ui: &mut Ui, hoverable: bool, add: impl FnOnce(&mut Ui) -> R) -> R {
-    let id = ui.next_auto_id();
-    let hovered = hoverable
-        && ui
-            .ctx()
-            .memory(|m| m.data.get_temp::<bool>(id))
-            .unwrap_or(false);
-    let shown = Frame::new()
-        .fill(if hovered {
-            theme::c().muted
-        } else {
-            Color32::TRANSPARENT
-        })
+/// A mirror to retry from, as a row with a radio; the radio is its focus stop, the row clicks too.
+fn mirror_option(ui: &mut Ui, on: bool, option: &RuntimesRetryMirror) -> bool {
+    let response = Frame::new()
+        .stroke(Stroke::new(
+            1.0,
+            if on {
+                theme::c().muted_fg
+            } else {
+                theme::c().border
+            },
+        ))
+        .corner_radius(theme::RADIUS)
         .inner_margin(Margin::symmetric(12, 10))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 0.0;
-                add(ui)
+                ui.spacing_mut().item_spacing.x = 12.0;
+                let radio = theme::radio(ui, on);
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    theme::label(ui, mirror_name(&option.mirror), 13.0, theme::c().fg, true);
+                    match &option.failure {
+                        Some(failure) => theme::label(ui, failure, 12.0, theme::c().red, false),
+                        None => theme::label(
+                            ui,
+                            host(&option.mirror.uri),
+                            12.0,
+                            theme::c().muted_fg,
+                            false,
+                        ),
+                    };
+                });
+                radio.clicked()
             })
             .inner
         });
-    let now = shown.response.contains_pointer();
-    if now != hovered && hoverable {
-        ui.ctx().memory_mut(|m| m.data.insert_temp(id, now));
-        ui.ctx().request_repaint();
-    }
-    shown.inner
+    response.inner || response.response.interact(egui::Sense::CLICK).clicked()
 }
 
-fn cell<R>(ui: &mut Ui, width: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
-    ui.allocate_ui_with_layout(
-        egui::vec2(width, 32.0),
-        Layout::left_to_right(Align::Center),
-        |ui| {
-            ui.set_width(width);
-            add(ui)
-        },
-    )
-    .inner
-}
-
-/// A row's state: its own runtime's, else the one the window or the app read for its folder.
 fn state(row: &RuntimesRow, known: &[RuntimeFolder]) -> (String, Tone) {
     let runtime = row
         .runtime

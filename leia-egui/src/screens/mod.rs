@@ -1,6 +1,7 @@
 //! The screens of this prototype, and the places the sidebar leads to.
 
 pub mod open;
+pub mod patterns;
 pub mod runtimes;
 
 use crate::protocol::Feature;
@@ -18,6 +19,9 @@ pub enum Nav {
     Analysis,
     Runtimes,
     Log,
+    /// The shared patterns with data of their own, for screenshots (`--screen patterns`); not in
+    /// the sidebar.
+    Patterns,
 }
 
 /// What a place needs, as `docs/ui/features.md` of leia says it.
@@ -51,6 +55,7 @@ impl Nav {
             Nav::Analysis => "Analysis",
             Nav::Runtimes => "Runtimes",
             Nav::Log => "Log",
+            Nav::Patterns => "Patterns",
         }
     }
 
@@ -67,6 +72,7 @@ impl Nav {
             Nav::Analysis => "7",
             Nav::Runtimes => "D",
             Nav::Log => "L",
+            Nav::Patterns => "",
         }
     }
 
@@ -84,6 +90,7 @@ impl Nav {
             Nav::Analysis => i::FLASK,
             Nav::Runtimes => i::PACKAGE,
             Nav::Log => i::SCROLL_TEXT,
+            Nav::Patterns => i::LAYOUT_DASHBOARD,
         }
     }
 
@@ -101,6 +108,8 @@ impl Nav {
             Nav::Analysis => K::Num7,
             Nav::Runtimes => K::D,
             Nav::Log => K::L,
+            // Not in the sidebar, so not bound: `App::shortcut` looks at its places only.
+            Nav::Patterns => K::F12,
         }
     }
 
@@ -112,7 +121,7 @@ impl Nav {
             Nav::Search => Needs::Index(Some(Feature::TermSearch)),
             Nav::Commits => Needs::Index(Some(Feature::Commits)),
             Nav::Check => Needs::Index(Some(Feature::CheckIndex)),
-            Nav::Open | Nav::Analysis | Nav::Runtimes | Nav::Log => Needs::Nothing,
+            Nav::Open | Nav::Analysis | Nav::Runtimes | Nav::Log | Nav::Patterns => Needs::Nothing,
         }
     }
 }

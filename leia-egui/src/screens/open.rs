@@ -18,6 +18,10 @@ use crate::{
     screens::Nav,
     session::Session,
     theme::{self, Tone, Variant},
+    widgets::{
+        alert::{Kind, alert},
+        states::Action,
+    },
 };
 
 /// How many recent paths the form shows; the arrows step through all of them.
@@ -140,7 +144,13 @@ impl OpenScreen {
         theme::gap(ui, 8.0);
         let Some(view) = self.session.view.clone() else {
             if let Some(error) = &self.session.error {
-                theme::alert(ui, "The open window didn't start", &error.message);
+                alert(
+                    ui,
+                    Kind::Error,
+                    "The open window didn't start",
+                    &error.message,
+                    &[],
+                );
             } else {
                 theme::spinner(ui, 16.0);
             }
@@ -426,18 +436,20 @@ impl OpenScreen {
             _ => error,
         };
         let missing = view.error_code == Some(ErrorCode::MissingRuntime);
-        let actions = (view.offer_no_reader || missing).then_some(|ui: &mut Ui| {
-            if view.offer_no_reader
-                && theme::small_button(ui, "Open without a reader", Variant::Outline).clicked()
-            {
+        const NO_READER: Action<'static> = ("Open without a reader", Variant::Outline);
+        const INSTALL: Action<'static> = ("Install runtimes", Variant::Ghost);
+        let actions: Vec<Action<'_>> = [(view.offer_no_reader, NO_READER), (missing, INSTALL)]
+            .into_iter()
+            .filter_map(|(offered, action)| offered.then_some(action))
+            .collect();
+        match alert(ui, Kind::Error, title, error, &actions).map(|i| actions[i].0) {
+            Some(label) if label == NO_READER.0 => {
                 self.call_options(client, None, Some(OpenMode::DirectoryOnly));
                 self.open(client);
             }
-            if missing && theme::small_button(ui, "Install runtimes", Variant::Ghost).clicked() {
-                nav = Some(Nav::Runtimes);
-            }
-        });
-        theme::alert_with(ui, title, error, actions);
+            Some(_) => nav = Some(Nav::Runtimes),
+            None => {}
+        }
         nav
     }
 
