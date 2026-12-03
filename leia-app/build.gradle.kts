@@ -136,6 +136,11 @@ tasks.assemble {
 // The distribution: leia.jar, the scripts, the user README (src/dist) and the repository's LICENSE
 // and NOTICE in one folder leia-<version>/, packed as a zip for Linux and Windows alike, without
 // runtimes/ (ADR 0073, ADR 0082, ADR 0083). build-dist.sh copies it to dist/.
+// With -PguiDir=<dir>, it also packs the GUI that cargo built there, leia-gui and leia-gui.exe, with
+// the licenses of its crates, THIRD-PARTY.md, and of its fonts (ADR 0152); without it, the zip has no GUI, so that a
+// build without Rust still packs.
+val guiDir = providers.gradleProperty("guiDir").map { rootProject.file(it) }
+
 val leiaZip by tasks.registering(Zip::class) {
     description = "Packs leia.jar, the scripts, README.md, LICENSE and NOTICE as leia-<version>.zip."
     archiveFileName = "leia-${project.version}.zip"
@@ -147,6 +152,25 @@ val leiaZip by tasks.registering(Zip::class) {
         }
         from("src/dist")
         from(rootProject.file("LICENSE"), rootProject.file("NOTICE"))
+        if (guiDir.isPresent) {
+            from(guiDir) {
+                include("leia-gui", "leia-gui.exe")
+                filesMatching("leia-gui") { permissions { unix("rwxr-xr-x") } }
+            }
+            from(rootProject.file("leia-egui/THIRD-PARTY.md"))
+            from(rootProject.file("leia-egui/assets/fonts")) {
+                include("OFL.txt", "Lucide-LICENSE.txt")
+                rename("OFL.txt", "Inter-OFL.txt")
+            }
+        }
+    }
+    if (guiDir.isPresent) {
+        val dir = guiDir.get()
+        doFirst {
+            check(dir.resolve("leia-gui").isFile || dir.resolve("leia-gui.exe").isFile) {
+                "-PguiDir=$dir holds neither leia-gui nor leia-gui.exe"
+            }
+        }
     }
 }
 

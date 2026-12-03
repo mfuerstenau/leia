@@ -1,0 +1,158 @@
+# leia-egui
+
+leia's GUI, the executable `leia-gui`: a desktop frontend for leia in Rust with
+[egui](https://github.com/emilk/egui), over `leia --rpc` (ADR 0138). It is Stage 4 of
+`docs/tasklist.md`. It lives in this repository and ships in leia's zip (ADR 0152), but isn't a
+Gradle module: Gradle never runs cargo. The user's side is in `leia-app/src/dist/README.md`, "The
+GUI".
+
+It began as a look-and-feel prototype and tries out a flat, minimalist look, the one web developers call "shadcn/ui" or
+"Linear-style", on the first screens of leia's state ladder (`docs/ui/features.md` in leia):
+
+- **the shell**: a sidebar whose places are enabled by what the open index can do, which
+  collapses to a rail of icons (by itself below 900 px, or with its toggle or Ctrl+B), and the
+  window's own title bar in place of the window manager's;
+- **keyboard hints**: holding Ctrl alone for a moment shows a key cap on what a key reaches, and
+  the shortcuts work (see below);
+- **responsive**: the content keeps its width up to the window's and is centred, and below 640 px
+  of content it is compact: smaller margins, stacked columns, the runtimes' table folded;
+- **themes**: zinc dark, zinc light and Nord, from the title bar's Appearance button or Ctrl+T,
+  kept between runs;
+- **keyboard-only use**: Tab and Shift+Tab reach every control in the order it is seen, with a
+  focus ring that shows only when the focus came from the keyboard; F6 jumps between the sidebar,
+  the title bar and the content; no control holds on to Tab;
+- **zoom and motion**: Ctrl +/−/0 zooms from 75 to 200 %, and the layout adapts as to a narrower
+  window; reduced motion stops the animations and the spinner;
+- **Open**: the path with Tab completion and the recent paths (↑/↓ step through them), the
+  `Directory` and the reader, the open with its errors, and what was opened;
+- **Runtimes**: the runtimes with their states, the unused files, the mirror, the install with
+  its progress and its retry question, and the outcome.
+
+Every view is leia's: the screens draw the `OpenView` and the `RuntimesView` of leia's screen
+sessions (ADR 0140, ADR 0148, ADR 0150), and keep nothing but what is being typed.
+
+## Run
+
+It needs a built leia (`./gradlew :leia-app:leiaFolder` at the root) and a Java 25 for it. A debug
+build runs the `leia` script of `leia-app/build/leia/`; a release build the one beside `leia-gui`,
+as the zip has it:
+
+```sh
+cd leia-egui
+JAVA_HOME=~/.gradle/jdks/eclipse_adoptium-25-amd64-linux.2 cargo run
+cargo fmt --check && cargo clippy -- -D warnings && cargo test
+LEIA=../leia-app/build/leia/leia cargo test -- --ignored   # the wire tests, through a real leia
+```
+
+If leia can't start, or ends, the window shows its last lines on stderr and what helps.
+
+| Option | |
+|---|---|
+| `--leia <script>` | leia's script (else `$LEIA`, else the one beside `leia-gui`, else, in a debug build, `../leia-app/build/leia/leia`) |
+| `--screen open\|runtimes` | the screen to start on |
+| `--open <path>` | opens a path at the start |
+| `--screenshot <png>` | once nothing has run for a second, saves the window and quits |
+| `--size <w>x<h>` | the window's size (1280x800; at least 560x420) |
+| `--collapsed` | starts with the sidebar as a rail |
+| `--hints` | shows the keyboard hints all the time, for screenshots |
+| `--native-frame` | keeps the window manager's title bar and frame instead of the window's own |
+| `--theme zinc-dark\|zinc-light\|nord` | the colour theme, for this run |
+| `--zoom <factor>` | the zoom, 0.75 to 2, for this run |
+| `--reduced-motion` | no animations, no smooth scrolling, a still spinner |
+| `--tab <n>` | presses Tab n times at the start, for screenshots of the focus |
+
+The theme, the zoom and reduced motion chosen in the app are kept in
+`$XDG_CONFIG_HOME/leia-egui/settings` (else `~/.config/leia-egui/settings`), as `key = value`
+lines. A flag beats the file and isn't saved. Without a choice of its own, reduced motion follows
+GNOME's `enable-animations`, where `gsettings` is there.
+
+The window draws its own title bar: drag it to move the window, double-click it to maximize, and
+resize from the edges. Should a compositor not move or resize a window without decorations,
+`--native-frame` gives the window manager's frame back.
+
+### Shortcuts
+
+Hold Ctrl to see them. The keys are the TUI's, so that both frontends teach the same ones.
+
+| Keys | |
+|---|---|
+| Ctrl+O, Ctrl+1 … 7, Ctrl+D, Ctrl+L | Open, the index's places, Analysis, Runtimes, Log (where they can be entered) |
+| Ctrl+B | collapse or expand the sidebar |
+| Ctrl+Enter | the screen's primary button: Open index, Install, Done |
+| Ctrl+N | open with or without a reader (Open) |
+| Ctrl+R | read the runtimes again (Runtimes) |
+| Ctrl+T | the next colour theme |
+| Ctrl +, Ctrl −, Ctrl 0 | zoom in, out, back to 100 % |
+
+Without Ctrl:
+
+| Keys | |
+|---|---|
+| Tab, Shift+Tab | the next or the previous control |
+| ↑/↓/←/→ | the nearest control that way; in the path, ↑/↓ step through the recent paths |
+| Enter, Space | press the focused control |
+| F6, Shift+F6 | the next or the previous region: the sidebar, the title bar, the content |
+| Tab, in the path | completes it, once for each change; another Tab moves on |
+| Esc | in the retry question, stops the install, as in the TUI |
+
+`LEIA_EGUI_DEBUG_KEYS=1` prints on stderr the key events and modifiers egui receives.
+
+`LEIA_OPTS` reaches leia's JVM. For example, `LEIA_OPTS=-Dleia.runtimes=<empty folder>` shows
+every runtime missing without touching the real ones.
+
+## How it is built
+
+| Path | |
+|---|---|
+| `build.rs` | reads `../docs/rpc/leia.openrpc.json` where it is, and generates every record as a Rust type (typify) and a type per method, with its params and result records (`x-leia-params`), so that nothing of the protocol is written by hand |
+| `src/rpc.rs` | the client of `leia --rpc`: newline-delimited JSON-RPC 2.0, a reader thread, a `Pending` per call that the UI polls each frame, the `sessionChanged` notifications |
+| `src/session.rs` | a session's newest view, and whether a notification asks for it again |
+| `src/theme.rs` | the themes' palettes as egui's visuals, Inter and Lucide, the compact width, reduced motion, and the widgets, each with its focus ring: buttons, badges, key caps, icons, checkbox, radio, switch, segmented control, card, alert, progress |
+| `src/appearance.rs` | the Appearance button and its popup: the theme, reduced motion, the zoom |
+| `src/settings.rs` | the settings file |
+| `src/shell.rs`, `src/screens/` | the sidebar, expanded or as a rail, and the title bar; the open and the runtimes screens |
+| `src/window.rs` | the window's own frame: dragging, maximizing, the window buttons, the resize edges, the outline |
+| `src/keys.rs` | the keyboard hints (when they show, the floating key caps and the legend), whether the focus shows, and the regions of F6 |
+| `src/icons.rs` | the icons as Lucide's codepoints |
+| `src/failure.rs` | the window shown when leia can't start or ends |
+| `src/wire_test.rs` | the views of both windows decoded through a real leia, a whole install included (`LEIA=… cargo test -- --ignored`) |
+| `design/` | the FigCraft design (`leia-egui.figcraft`), its frames as PNGs, the egui screenshots beside them (`egui-*.png`), and `src/` that builds the frames (`python3 design/src/frames.py`) |
+| `tools/figcraft/` | FigCraft, downloaded locally (ignored): see its README |
+| `deny.toml` | `cargo deny check`: the licenses allowed, the advisories |
+| `about.toml`, `about.hbs`, `THIRD-PARTY.md` | the licenses of the crates in `leia-gui`, for the zip: `cargo about generate --locked --offline --fail about.hbs > THIRD-PARTY.md` after a change of `Cargo.lock`; the release checks it |
+
+## Release
+
+`./build-dist.sh` at the root builds `leia-gui` with cargo, and `leia-gui.exe` where the target
+`x86_64-pc-windows-gnu` and `x86_64-w64-mingw32-gcc` are, and packs them through `leiaZip
+-PguiDir=…`. The release workflow builds them on Ubuntu 22.04 and Windows instead, runs `cargo
+deny` and the wire tests, and packs the zip from both (ADR 0152).
+
+## Design tokens
+
+The tokens are shadcn/ui's, in three palettes: its zinc, dark and light, and Nord after leia's
+`nord.theme`. `src/theme.rs` holds them; `design/src/frames.py` draws zinc dark, so change the two
+together.
+
+| Token | Zinc dark | Zinc light | Nord | |
+|---|---|---|---|---|
+| bg | `#09090b` | `#ffffff` | `#2e3440` | the window, the sidebar |
+| card | `#0c0c0e` | `#ffffff` | `#323845` | cards and dialogs |
+| muted | `#18181b` | `#f4f4f5` | `#3b4252` | the active place, the segmented control |
+| border | `#27272a` | `#e4e4e7` | `#434c5e` | hairlines, 1 px |
+| input | `#3f3f46` | `#d4d4d8` | `#4c566a` | the outlines of inputs and checkboxes |
+| fg | `#fafafa` | `#09090b` | `#eceff4` | text |
+| muted fg | `#a1a1aa` | `#71717a` | `#a5afc2` | descriptions |
+| faint fg | `#52525b` | `#a1a1aa` | `#7b88a1` | disabled places, hints |
+| primary | `#fafafa` | `#18181b` | `#88c0d0` | the primary button, checked boxes |
+| focus | `#d4d4d8` | `#18181b` | `#88c0d0` | the keyboard focus ring, 2 px |
+| red, green, amber, blue | `#f87171` … | `#dc2626` … | `#bf616a` … | the badges' dots, errors |
+
+Inter, Regular and SemiBold, is used at 11 to 20 px, 13 for the body. Corners have a 6 px radius
+(8 for cards, 10 for dialogs), the spacing is on an 8 px grid, and only the dialog has a shadow.
+Inter is under the SIL Open Font License (`assets/fonts/OFL.txt`).
+
+The icons are [Lucide](https://lucide.dev)'s, shadcn/ui's own, as the icon font
+`assets/fonts/lucide.ttf` of `lucide-static` 1.87.0 from npm, under the ISC License
+(`assets/fonts/Lucide-LICENSE.txt`). Its codepoints change between versions: with another font,
+take them again from the package's `font/codepoints.json` into `src/icons.rs`.

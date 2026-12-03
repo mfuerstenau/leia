@@ -1,0 +1,573 @@
+//! leia-gui: leia's GUI, in egui, over `leia --rpc` (ADR 0152).
+//!
+//! ```text
+//! leia-gui [--leia <script>] [--screen open|runtimes] [--open <path>] [--screenshot <png>]
+//!           [--size <w>x<h>] [--collapsed] [--hints] [--native-frame]
+//!           [--theme zinc-dark|zinc-light|nord] [--zoom <factor>] [--reduced-motion] [--tab <n>]
+//! ```
+
+// A window, not a console, for the release on Windows.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
+mod appearance;
+mod failure;
+mod icons;
+mod keys;
+mod rpc;
+mod screens;
+mod session;
+mod settings;
+mod shell;
+mod theme;
+mod window;
+#[cfg(test)]
+mod wire_test;
+
+#[allow(dead_code, clippy::all, clippy::pedantic)]
+mod protocol {
+    include!(concat!(env!("OUT_DIR"), "/protocol.rs"));
+}
+
+#[allow(dead_code)]
+mod methods {
+    include!(concat!(env!("OUT_DIR"), "/methods.rs"));
+}
+
+use std::{
+    path::PathBuf,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{Duration, Instant},
+};
+
+use anyhow::{Context, bail};
+use egui::{Frame, Key, Margin, Modifiers, Panel, Ui};
+
+use crate::{
+    methods::GetRuntimes,
+    protocol::{GetRuntimesParams, GetRuntimesResult, OpenIndexResult, RuntimeFolder},
+    rpc::{Client, Pending},
+    screens::{Nav, open::OpenScreen, runtimes::RuntimesScreen},
+    settings::Settings,
+    theme::Theme,
+};
+
+struct Args {
+    leia: PathBuf,
+    screen: Nav,
+    open: Option<String>,
+    screenshot: Option<PathBuf>,
+    size: [f32; 2],
+    collapsed: bool,
+    hints: bool,
+    native_frame: bool,
+    theme: Option<Theme>,
+    zoom: Option<f32>,
+    reduced_motion: bool,
+    tabs: u32,
+}
+
+fn args() -> anyhow::Result<Args> {
+    let mut args = Args {
+        leia: std::env::var_os("LEIA")
+            .map(PathBuf::from)
+            .unwrap_or_else(default_leia),
+        screen: Nav::Open,
+        open: None,
+        screenshot: None,
+        size: [1280.0, 800.0],
+        collapsed: false,
+        hints: false,
+        native_frame: false,
+        theme: None,
+        zoom: None,
+        reduced_motion: false,
+        tabs: 0,
+    };
+    let mut it = std::env::args().skip(1);
+    while let Some(arg) = it.next() {
+        let mut value = || it.next().with_context(|| format!("{arg} needs a value"));
+        match arg.as_str() {
+            "--leia" => args.leia = value()?.into(),
+            "--screen" => {
+                args.screen = match value()?.as_str() {
+                    "open" => Nav::Open,
+                    "runtimes" => Nav::Runtimes,
+                    other => bail!("no screen {other}: open or runtimes"),
+                }
+            }
+            "--open" => args.open = Some(value()?),
+            "--screenshot" => args.screenshot = Some(value()?.into()),
+            "--size" => {
+                let size = value()?;
+                let (w, h) = size
+                    .split_once('x')
+                    .with_context(|| format!("--size {size}: <width>x<height>"))?;
+                args.size = [w.parse()?, h.parse()?];
+            }
+            "--collapsed" => args.collapsed = true,
+            "--hints" => args.hints = true,
+            "--native-frame" => args.native_frame = true,
+            "--theme" => {
+                let name = value()?;
+                let slugs: Vec<_> = Theme::ALL.iter().map(|t| t.slug()).collect();
+                args.theme = Some(
+                    Theme::from_slug(&name)
+                        .with_context(|| format!("no theme {name}: {}", slugs.join(", ")))?,
+                );
+            }
+            "--zoom" => args.zoom = Some(settings::clamp_zoom(value()?.parse()?)),
+            "--reduced-motion" => args.reduced_motion = true,
+            "--tab" => args.tabs = value()?.parse()?,
+            other => bail!("unknown option {other}"),
+        }
+    }
+    Ok(args)
+}
+
+fn main() -> anyhow::Result<()> {
+    let args = args()?;
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title("leia")
+            .with_inner_size(args.size)
+            .with_min_inner_size([560.0, 420.0])
+            // The window's own title bar, unless --native-frame keeps the window manager's.
+            .with_decorations(args.native_frame),
+        ..Default::default()
+    };
+    eframe::run_native(
+        "leia",
+        options,
+        Box::new(move |cc| {
+            // A flag beats the saved settings, without being saved itself.
+            let mut settings = Settings::load();
+            if let Some(theme) = args.theme {
+                settings.theme = theme;
+            }
+            if let Some(zoom) = args.zoom {
+                settings.zoom = zoom;
+            }
+            let reduced = args.reduced_motion || settings.reduced();
+            theme::apply(&cc.egui_ctx, settings.theme, reduced);
+            cc.egui_ctx.set_zoom_factor(settings.zoom);
+            let ctx = cc.egui_ctx.clone();
+            match Client::spawn(&args.leia, move || ctx.request_repaint()) {
+                Ok(client) => Ok(Box::new(App::new(client, args, settings))),
+                Err(e) => Ok(Box::new(failure::FailedApp {
+                    failure: failure::Failure::not_started(&args.leia, &e),
+                    frameless: !args.native_frame,
+                })),
+            }
+        }),
+    )
+    .map_err(|e| anyhow::anyhow!("{e}"))
+}
+
+/// leia's script: the one beside leia-gui, as the release has it, else the one a build of leia in
+/// this repository has.
+fn default_leia() -> PathBuf {
+    let script = if cfg!(windows) { "leia.cmd" } else { "leia" };
+    let beside = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.join(script)));
+    let built = PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../leia-app/build/leia/leia"
+    ));
+    match beside {
+        Some(beside) if beside.is_file() => beside,
+        _ if cfg!(debug_assertions) && built.is_file() => built,
+        Some(beside) => beside,
+        None => PathBuf::from(script),
+    }
+}
+
+struct App {
+    client: Client,
+    leia: PathBuf,
+    /// Why leia ended, once it did: the GUI shows only that from then on.
+    ended: Option<failure::Failure>,
+    place: Nav,
+    open: OpenScreen,
+    runtimes: RuntimesScreen,
+    opened: Option<OpenIndexResult>,
+    runtime_states: Vec<RuntimeFolder>,
+    runtimes_call: Option<Pending<GetRuntimesResult>>,
+    open_on_start: Option<String>,
+    screenshot: Option<Screenshot>,
+    /// The sidebar collapsed or not, as the user chose; `None` follows the window's width.
+    sidebar: Option<bool>,
+    /// Whether the window was narrow in the last frame, to drop the choice when that changes.
+    narrow: Option<bool>,
+    hints: keys::Hints,
+    frameless: bool,
+    settings: Settings,
+    reduced_by_flag: bool,
+    /// The zoom the app asked for, until it applies: `set_zoom_factor` acts on the next pass.
+    zoom_pending: Option<f32>,
+    /// Tab presses still to make (`--tab`, for screenshots of the focus).
+    tabs: u32,
+}
+
+struct Screenshot {
+    path: PathBuf,
+    idle_since: Option<Instant>,
+    requested: bool,
+    saved: Arc<AtomicBool>,
+}
+
+impl App {
+    fn new(client: Client, args: Args, settings: Settings) -> Self {
+        let mut app = Self {
+            runtimes_call: Some(client.call::<GetRuntimes>(GetRuntimesParams {})),
+            place: args.screen,
+            open: OpenScreen::default(),
+            runtimes: RuntimesScreen::default(),
+            opened: None,
+            runtime_states: Vec::new(),
+            open_on_start: args.open.clone(),
+            sidebar: args.collapsed.then_some(true),
+            narrow: None,
+            hints: keys::Hints::new(args.hints),
+            frameless: !args.native_frame,
+            leia: args.leia.clone(),
+            ended: None,
+            zoom_pending: Some(settings.zoom),
+            tabs: args.tabs,
+            settings,
+            reduced_by_flag: args.reduced_motion,
+            screenshot: args.screenshot.map(|path| Screenshot {
+                path,
+                idle_since: None,
+                requested: false,
+                saved: Arc::default(),
+            }),
+            client,
+        };
+        app.open.start(&app.client, args.open);
+        if app.place == Nav::Runtimes {
+            app.runtimes.start(&app.client);
+        }
+        app
+    }
+
+    fn poll(&mut self) {
+        let changes = self.client.notifications();
+        if let Some(opened) = self.open.poll(&self.client, &changes) {
+            self.opened = Some(opened);
+        }
+        if let Some(states) = self.runtimes.poll(&self.client, &changes)
+            && !states.is_empty()
+        {
+            self.runtime_states = states;
+        }
+        if let Some(call) = &self.runtimes_call
+            && let Some(answer) = call.poll()
+        {
+            self.runtimes_call = None;
+            if let Ok(result) = answer {
+                self.runtime_states = result.runtimes;
+            }
+        }
+        if self.open.session().is_some() && self.open_on_start.take().is_some() {
+            self.open.open_typed(&self.client);
+        }
+    }
+
+    fn go(&mut self, place: Nav) {
+        self.place = place;
+        if place == Nav::Runtimes && !self.runtimes.started() {
+            self.runtimes.start(&self.client);
+        }
+    }
+
+    fn busy(&self) -> bool {
+        self.ended.is_none()
+            && (self.open.busy()
+                || self.runtimes.busy()
+                || self.runtimes_call.is_some()
+                || self.open_on_start.is_some())
+    }
+
+    /// Restyles and saves after a change of the look: the theme, the zoom, the motion.
+    fn appearance_changed(&mut self, ctx: &egui::Context) {
+        let reduced = self.reduced_by_flag || self.settings.reduced();
+        theme::set(ctx, self.settings.theme, reduced);
+        ctx.set_zoom_factor(self.settings.zoom);
+        self.zoom_pending = Some(self.settings.zoom);
+        self.settings.save();
+    }
+
+    /// Ctrl+T cycles the themes; Ctrl +/−/0 (eframe's) zoom, kept within the limits and saved.
+    fn appearance_keys(&mut self, ctx: &egui::Context) {
+        if ctx.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::T)) {
+            self.settings.theme = self.settings.theme.next();
+            self.appearance_changed(ctx);
+        }
+        let zoom = ctx.zoom_factor();
+        let differs = |a: f32, b: f32| (a - b).abs() > 0.001;
+        match self.zoom_pending {
+            Some(target) if differs(zoom, target) => {}
+            Some(_) => self.zoom_pending = None,
+            None if differs(zoom, self.settings.zoom) => {
+                self.settings.zoom = settings::clamp_zoom(zoom);
+                self.appearance_changed(ctx);
+            }
+            None => {}
+        }
+    }
+
+    /// The places' shortcuts, Ctrl and the TUI's key, for the places that can be entered.
+    fn shortcut(&self, ctx: &egui::Context) -> Option<Nav> {
+        Nav::INDEX
+            .iter()
+            .chain(&Nav::TOOLS)
+            .copied()
+            .find(|place| ctx.input_mut(|i| i.consume_key(Modifiers::CTRL, place.shortcut())))
+            .filter(|place| shell::blocked(*place, self.opened.as_ref()).is_none())
+    }
+
+    fn content(&mut self, ui: &mut Ui) -> Option<Nav> {
+        match self.place {
+            Nav::Open => self.open.ui(ui, &self.client),
+            Nav::Runtimes => {
+                self.runtimes.ui(ui, &self.client, &self.runtime_states);
+                None
+            }
+            other => {
+                theme::page_header(
+                    ui,
+                    other.title(),
+                    "Not in this prototype yet: it has the open and the runtimes windows.",
+                );
+                None
+            }
+        }
+    }
+
+    /// With `--screenshot`: once nothing has run for a second, saves a frame and closes.
+    fn screenshot(&mut self, ctx: &egui::Context) {
+        let busy = self.busy() || self.tabs > 0;
+        let Some(shot) = &mut self.screenshot else {
+            return;
+        };
+        if shot.saved.load(Ordering::Acquire) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            return;
+        }
+        if busy {
+            shot.idle_since = None;
+        } else if shot.idle_since.is_none() {
+            shot.idle_since = Some(Instant::now());
+        }
+        if !shot.requested
+            && shot
+                .idle_since
+                .is_some_and(|t| t.elapsed() > Duration::from_secs(1))
+        {
+            shot.requested = true;
+            let path = shot.path.clone();
+            let saved = Arc::clone(&shot.saved);
+            let repaint = ctx.clone();
+            ctx.request_screenshot(move |image| {
+                if let Err(e) = save_png(&path, &image) {
+                    eprintln!("can't save {}: {e}", path.display());
+                }
+                saved.store(true, Ordering::Release);
+                repaint.request_repaint();
+            });
+        }
+        ctx.request_repaint_after(Duration::from_millis(100));
+    }
+}
+
+impl eframe::App for App {
+    /// With `--tab`: presses Tab once a frame, once nothing runs any more, as a user would.
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        if self.tabs > 0 && !self.busy() {
+            self.tabs -= 1;
+            raw_input.events.push(egui::Event::Key {
+                key: Key::Tab,
+                physical_key: Some(Key::Tab),
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            });
+            raw_input.events.push(egui::Event::Key {
+                key: Key::Tab,
+                physical_key: Some(Key::Tab),
+                pressed: false,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            });
+            ctx.request_repaint();
+        }
+    }
+
+    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        if self.ended.is_none()
+            && let Some(ended) = self.client.ended()
+        {
+            self.ended = Some(failure::Failure::ended(&self.leia, &ended));
+        }
+        if let Some(failure) = &self.ended {
+            failure::ui(ui, self.frameless, failure);
+            let ctx = ui.ctx().clone();
+            if self.frameless {
+                window::outline(&ctx);
+                window::resize_edges(&ctx);
+            }
+            self.screenshot(&ctx);
+            return;
+        }
+        self.poll();
+        let ctx = ui.ctx().clone();
+        self.hints.update(&ctx);
+        keys::begin_frame(&ctx);
+        self.appearance_keys(&ctx);
+
+        let width = ctx.content_rect().width();
+        let narrow = width < shell::NARROW;
+        if self.narrow.is_some_and(|was| was != narrow) {
+            self.sidebar = None;
+        }
+        self.narrow = Some(narrow);
+        let mut collapsed = self.sidebar.unwrap_or(narrow);
+        if ctx.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::B)) {
+            collapsed = !collapsed;
+            self.sidebar = Some(collapsed);
+        }
+        let sidebar = if collapsed {
+            shell::RAIL
+        } else {
+            shell::SIDEBAR
+        };
+        let compact = width - sidebar < theme::COMPACT;
+        theme::set_compact(&ctx, compact);
+        let mut go = self.shortcut(&ctx);
+
+        keys::region(&ctx, keys::Region::Sidebar);
+        Panel::left("sidebar")
+            .exact_size(sidebar)
+            .resizable(false)
+            .frame(Frame::new().fill(theme::c().bg))
+            .show(ui, |ui| {
+                if let Some(place) = shell::sidebar(
+                    ui,
+                    self.place,
+                    collapsed,
+                    self.frameless,
+                    self.opened.as_ref(),
+                    &self.runtime_states,
+                ) {
+                    go = Some(place);
+                }
+            });
+        keys::region(&ctx, keys::Region::TitleBar);
+        let mut appearance = false;
+        Panel::top("titlebar")
+            .exact_size(window::BAR)
+            .resizable(false)
+            .frame(Frame::new().fill(theme::c().bg))
+            .show(ui, |ui| {
+                let place = self.place;
+                let opened = self.opened.clone();
+                let settings = &mut self.settings;
+                let reduced_by_flag = self.reduced_by_flag;
+                let runtimes = &mut self.runtimes;
+                let client = &self.client;
+                let bar = shell::titlebar(ui, place, collapsed, self.frameless, |ui| {
+                    match place {
+                        Nav::Runtimes => runtimes.actions(ui, client),
+                        _ => {
+                            if let Some(opened) = &opened {
+                                theme::badge(
+                                    ui,
+                                    &format!("Lucene {}", opened.lucene_runtime),
+                                    theme::Tone::Success,
+                                );
+                                if !compact {
+                                    theme::label(
+                                        ui,
+                                        shell::file_name(&opened.path),
+                                        12.0,
+                                        theme::c().muted_fg,
+                                        false,
+                                    );
+                                }
+                            } else if !compact {
+                                theme::label(ui, "No index open", 12.0, theme::c().faint_fg, false);
+                            }
+                        }
+                    }
+                    // Left to right: the appearance last, nearest the window's buttons.
+                    appearance = appearance::button(ui, settings, reduced_by_flag);
+                });
+                if bar.toggle_sidebar {
+                    self.sidebar = Some(!collapsed);
+                }
+            });
+        if appearance {
+            self.appearance_changed(&ctx);
+        }
+        keys::region(&ctx, keys::Region::Content);
+        egui::CentralPanel::default()
+            .frame(Frame::new().fill(theme::c().bg))
+            .show(ui, |ui| {
+                egui::ScrollArea::vertical()
+                    .auto_shrink(false)
+                    .show(ui, |ui| {
+                        let (x, y) = if compact { (20, 20) } else { (40, 32) };
+                        let max = if self.place == Nav::Runtimes {
+                            720.0
+                        } else {
+                            640.0
+                        };
+                        let room = ui.available_width() - 2.0 * f32::from(x);
+                        let width = room.min(max);
+                        // Centred when there is room; a margin can't hold the offset (i8).
+                        let offset = ((room - width) / 2.0).max(0.0);
+                        Frame::new()
+                            .inner_margin(Margin::symmetric(x, y))
+                            .show(ui, |ui| {
+                                ui.horizontal_top(|ui| {
+                                    ui.add_space(offset);
+                                    ui.vertical(|ui| {
+                                        ui.set_width(width);
+                                        ui.spacing_mut().item_spacing.y = 24.0;
+                                        if let Some(place) = self.content(ui) {
+                                            go = Some(place);
+                                        }
+                                    });
+                                });
+                            });
+                    });
+            });
+        if let Some(place) = go {
+            self.go(place);
+        }
+        keys::legend(&ctx);
+        if self.frameless {
+            window::outline(&ctx);
+            window::resize_edges(&ctx);
+        }
+        self.screenshot(&ctx);
+        if self.busy() {
+            ctx.request_repaint_after(Duration::from_millis(100));
+        }
+    }
+}
+
+fn save_png(path: &std::path::Path, image: &egui::ColorImage) -> anyhow::Result<()> {
+    let file = std::io::BufWriter::new(std::fs::File::create(path)?);
+    let [width, height] = image.resolution();
+    let mut encoder = png::Encoder::new(file, width as u32, height as u32);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut writer = encoder.write_header()?;
+    writer.write_image_data(image.as_raw())?;
+    Ok(())
+}

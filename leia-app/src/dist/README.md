@@ -1,6 +1,6 @@
 # leia
 
-leia is a **read-only Lucene index inspector** for the terminal, an alternative to
+leia is a **read-only Lucene index inspector** for the terminal and the desktop, an alternative to
 [Luke](https://github.com/apache/lucene/tree/main/lucene/luke), the Swing tool that ships with
 Lucene.
 
@@ -20,7 +20,9 @@ Lucene.
 ## Start
 
 1. Unzip `leia-<version>.zip` anywhere. It holds `leia.jar`, the scripts `leia` (Linux) and
-   `leia.cmd` (Windows), this README, `LICENSE` and `NOTICE`.
+   `leia.cmd` (Windows), the GUI `leia-gui` (Linux) and `leia-gui.exe` (Windows), this README,
+   `LICENSE`, `NOTICE`, and the GUI's licenses `THIRD-PARTY.md`, `Inter-OFL.txt` and
+   `Lucide-LICENSE.txt`.
 2. Run it:
 
    ```sh
@@ -35,6 +37,24 @@ Lucene.
 - The scripts take the Java of `-j, --java` (a `java` executable or a JDK/JRE directory), else
   `$JAVA_HOME/bin/java`, else `java` on `PATH`.
 - `leia` resolves symlinks, so a link to it in `~/bin` works; on Windows, put the folder on `PATH`.
+- For the desktop instead of the terminal, start `leia-gui` (see [The GUI](#the-gui)).
+
+## The GUI
+
+`leia-gui` (Linux) and `leia-gui.exe` (Windows) are leia in a window. Start one from the unzipped
+folder, by a double click or from a shell. It runs the `leia` script beside it with `--rpc`, so it
+needs a Java 25 as `leia` does: `JAVA_HOME`, else `java` on `PATH`. If leia can't start, the window
+shows why. The GUI is new and shows the open window and the runtimes so far; the TUI has every
+screen.
+
+- **Keys:** hold Ctrl for a moment to see the shortcuts, the TUI's keys with Ctrl: Ctrl+O opens,
+  Ctrl+D the runtimes, Ctrl+B folds the sidebar. Tab and Shift+Tab move between the controls, F6
+  between the sidebar, the title bar and the content, Enter or Space presses.
+- **Look:** the palette button in the title bar chooses the theme (zinc dark, zinc light, Nord;
+  Ctrl+T), the zoom (75 to 200 %; Ctrl +, Ctrl −, Ctrl 0) and reduced motion. The choice is kept in
+  `~/.config/leia-egui/settings` (`$XDG_CONFIG_HOME/leia-egui/settings`).
+- **Options:** `--leia <script>` runs another leia, `--theme`, `--zoom` and `--reduced-motion` set
+  the look for one run, and `--native-frame` keeps the window manager's title bar.
 
 ## Runtimes
 
@@ -561,8 +581,9 @@ logo          = gazelle
 ## License and disclaimer
 
 leia is licensed under the Apache License, Version 2.0: see `LICENSE`. `NOTICE` lists the Apache
-Lucene code it adapts and the third-party software in `leia.jar`. The Lucene jars that leia
-downloads into `runtimes/` carry their own licenses.
+Lucene code it adapts and the third-party software in `leia.jar` and the GUI; `THIRD-PARTY.md` has
+the licenses of the GUI's Rust crates. The Lucene jars that leia downloads into `runtimes/` carry
+their own licenses.
 
 leia stands for **L**uke **E**volved **I**ndex **A**nalysis. leia is in no way affiliated with,
 endorsed by or connected to Disney, Lucasfilm or the Star Wars franchise.

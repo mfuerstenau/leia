@@ -1,6 +1,6 @@
 # Builds a draft release for a tag release/vMAJOR.MINOR.HOTFIX (ADR 0123): the whole build with all
-# tests first, then the dist zip and a sources zip as assets of a release that stays a draft until
-# it is published by hand on GitHub.
+# tests first, the GUI for Linux and Windows beside it (ADR 0152), then the dist zip with both and a
+# sources zip as assets of a release that stays a draft until it is published by hand on GitHub.
 name: Release
 
 on:
@@ -50,17 +50,102 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       # compile, every test (also each module's jarsTest and serverTest), spotlessCheck and the
-      # build's checks, then the zip. -Pversion overrides gradle.properties, so the zip and
-      # `leia --version` carry the tag's version.
-      - name: Test and pack
-        run: ./gradlew build :leia-app:leiaZip -Pversion="${{ steps.version.outputs.version }}"
+      # build's checks, and the folder leia runs from. -Pversion overrides gradle.properties, so
+      # `leia --version` carries the tag's version.
+      - name: Test
+        run: ./gradlew build :leia-app:leiaFolder -Pversion="${{ steps.version.outputs.version }}"
+
+      # The GUI's wire tests, through the leia just built and the runtimes of its folder.
+      - uses: dtolnay/rust-toolchain@stable
+      # The headers of the libraries eframe links or loads on Linux.
+      - name: System libraries
+        run: sudo apt-get update && sudo apt-get install -y libwayland-dev libxkbcommon-dev libfontconfig1-dev
+      - name: GUI wire tests
+        working-directory: leia-egui
+        env:
+          LEIA: ${{ github.workspace }}/leia-app/build/leia/leia
+        run: cargo test --locked -- --include-ignored
+
+  gui-linux:
+    name: GUI for Linux
+    # The oldest runner, for the oldest glibc the binary needs.
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: leia-egui
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny,cargo-about
+      # The headers of the libraries eframe links or loads on Linux.
+      - name: System libraries
+        working-directory: .
+        run: sudo apt-get update && sudo apt-get install -y libwayland-dev libxkbcommon-dev libfontconfig1-dev
+      - name: Check
+        run: |
+          cargo fmt --check
+          cargo clippy --locked -- -D warnings
+          cargo deny --locked check
+      # THIRD-PARTY.md must list the crates of Cargo.lock as they are.
+      - name: Licenses up to date
+        run: |
+          cargo about generate --locked --offline --fail about.hbs > "$RUNNER_TEMP/THIRD-PARTY.md"
+          diff -u THIRD-PARTY.md "$RUNNER_TEMP/THIRD-PARTY.md"
+      - name: Build
+        run: cargo build --locked --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gui-linux
+          path: leia-egui/target/release/leia-gui
+          if-no-files-found: error
+
+  gui-windows:
+    name: GUI for Windows
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: leia-egui
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build
+        run: cargo build --locked --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gui-windows
+          path: leia-egui/target/release/leia-gui.exe
+          if-no-files-found: error
+
+  pack:
+    name: Pack
+    needs: [build, gui-linux, gui-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: gui-*
+          path: gui
+          merge-multiple: true
+
+      - name: Zip
+        run: ./gradlew :leia-app:leiaZip -Pversion="${{ needs.build.outputs.version }}" -PguiDir=gui
 
       - name: Sources
         run: |
           mkdir -p dist
-          cp "leia-app/build/dist/leia-${{ steps.version.outputs.version }}.zip" dist/
-          git archive --format=zip --prefix="leia-${{ steps.version.outputs.version }}/" \
-            -o "dist/leia-${{ steps.version.outputs.version }}-sources.zip" HEAD
+          cp "leia-app/build/dist/leia-${{ needs.build.outputs.version }}.zip" dist/
+          git archive --format=zip --prefix="leia-${{ needs.build.outputs.version }}/" \
+            -o "dist/leia-${{ needs.build.outputs.version }}-sources.zip" HEAD
 
       - uses: actions/upload-artifact@v4
         with:
@@ -70,7 +155,7 @@ jobs:
 
   release:
     name: Draft release
-    needs: build
+    needs: [build, pack]
     runs-on: ubuntu-latest
     permissions:
       contents: write

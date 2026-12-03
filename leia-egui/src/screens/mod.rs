@@ -1,0 +1,131 @@
+//! The screens of this prototype, and the places the sidebar leads to.
+
+pub mod open;
+pub mod runtimes;
+
+use crate::protocol::Feature;
+
+/// Where the sidebar leads. Only Open and Runtimes are built; the others show what they need.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Nav {
+    Open,
+    Overview,
+    Terms,
+    Documents,
+    Search,
+    Commits,
+    Check,
+    Analysis,
+    Runtimes,
+    Log,
+}
+
+/// What a place needs, as `docs/ui/features.md` of leia says it.
+pub enum Needs {
+    Nothing,
+    /// An index open, with the feature if one is named (S2, or S3 with a flag).
+    Index(Option<Feature>),
+}
+
+impl Nav {
+    pub const INDEX: [Nav; 7] = [
+        Nav::Open,
+        Nav::Overview,
+        Nav::Terms,
+        Nav::Documents,
+        Nav::Search,
+        Nav::Commits,
+        Nav::Check,
+    ];
+    pub const TOOLS: [Nav; 3] = [Nav::Analysis, Nav::Runtimes, Nav::Log];
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Nav::Open => "Open",
+            Nav::Overview => "Overview",
+            Nav::Terms => "Terms",
+            Nav::Documents => "Documents",
+            Nav::Search => "Search",
+            Nav::Commits => "Commits",
+            Nav::Check => "Check",
+            Nav::Analysis => "Analysis",
+            Nav::Runtimes => "Runtimes",
+            Nav::Log => "Log",
+        }
+    }
+
+    /// The key the TUI has for it, shown as the sidebar's key cap.
+    pub fn key(self) -> &'static str {
+        match self {
+            Nav::Open => "O",
+            Nav::Overview => "1",
+            Nav::Terms => "2",
+            Nav::Documents => "3",
+            Nav::Search => "4",
+            Nav::Commits => "5",
+            Nav::Check => "6",
+            Nav::Analysis => "7",
+            Nav::Runtimes => "D",
+            Nav::Log => "L",
+        }
+    }
+
+    /// Its icon, in the sidebar's rail and before its title.
+    pub fn icon(self) -> &'static str {
+        use crate::icons as i;
+        match self {
+            Nav::Open => i::FOLDER_OPEN,
+            Nav::Overview => i::LAYOUT_DASHBOARD,
+            Nav::Terms => i::LIST,
+            Nav::Documents => i::FILE_TEXT,
+            Nav::Search => i::SEARCH,
+            Nav::Commits => i::GIT_COMMIT,
+            Nav::Check => i::SHIELD_CHECK,
+            Nav::Analysis => i::FLASK,
+            Nav::Runtimes => i::PACKAGE,
+            Nav::Log => i::SCROLL_TEXT,
+        }
+    }
+
+    /// The key that, with Ctrl, leads here: the TUI's (`key`).
+    pub fn shortcut(self) -> egui::Key {
+        use egui::Key as K;
+        match self {
+            Nav::Open => K::O,
+            Nav::Overview => K::Num1,
+            Nav::Terms => K::Num2,
+            Nav::Documents => K::Num3,
+            Nav::Search => K::Num4,
+            Nav::Commits => K::Num5,
+            Nav::Check => K::Num6,
+            Nav::Analysis => K::Num7,
+            Nav::Runtimes => K::D,
+            Nav::Log => K::L,
+        }
+    }
+
+    pub fn needs(self) -> Needs {
+        match self {
+            Nav::Overview => Needs::Index(Some(Feature::IndexStats)),
+            Nav::Terms => Needs::Index(Some(Feature::Terms)),
+            Nav::Documents => Needs::Index(Some(Feature::Documents)),
+            Nav::Search => Needs::Index(Some(Feature::TermSearch)),
+            Nav::Commits => Needs::Index(Some(Feature::Commits)),
+            Nav::Check => Needs::Index(Some(Feature::CheckIndex)),
+            Nav::Open | Nav::Analysis | Nav::Runtimes | Nav::Log => Needs::Nothing,
+        }
+    }
+}
+
+/// A feature flag as words, for the badges of an opened index.
+pub fn feature_name(feature: Feature) -> String {
+    let name = serde_json::to_value(feature)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_owned))
+        .unwrap_or_default();
+    let mut words = name.to_lowercase().replace('_', " ");
+    if let Some(first) = words.get_mut(0..1) {
+        first.make_ascii_uppercase();
+    }
+    words.replace("Knn", "KNN")
+}

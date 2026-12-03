@@ -1,0 +1,815 @@
+//! The look: shadcn/ui's "zinc" palette, dark, flat and quiet, as `design/src/frames.py` draws it.
+//! The tokens are those of the design; change both together. The widgets are drawn here, so that
+//! the screens stay declarative.
+
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, AtomicU8, Ordering},
+};
+
+use egui::{
+    Align, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Frame, Layout,
+    Margin, Rect, Response, RichText, Sense, Shadow, Stroke, StrokeKind, TextStyle, Ui, pos2, vec2,
+};
+
+/// The colours of a theme. The names are shadcn/ui's tokens.
+pub struct Palette {
+    /// The window, the sidebar.
+    pub bg: Color32,
+    /// Cards and dialogs.
+    pub card: Color32,
+    /// The active place, the segmented control, hovered ghost buttons.
+    pub muted: Color32,
+    pub accent: Color32,
+    /// Hairlines, 1 px.
+    pub border: Color32,
+    /// The outlines of inputs and checkboxes.
+    pub input: Color32,
+    pub fg: Color32,
+    /// Descriptions.
+    pub muted_fg: Color32,
+    /// Disabled places, hints.
+    pub faint_fg: Color32,
+    pub primary: Color32,
+    pub primary_fg: Color32,
+    pub primary_hover: Color32,
+    pub red: Color32,
+    pub red_soft: Color32,
+    pub red_border: Color32,
+    pub red_bg: Color32,
+    pub green: Color32,
+    pub amber: Color32,
+    pub blue: Color32,
+    /// The keyboard focus ring.
+    pub focus: Color32,
+    /// Behind a modal dialog.
+    pub backdrop: Color32,
+    /// The shadow of dialogs and popups, at its darkest.
+    pub shadow: Color32,
+    /// Built on egui's dark visuals, or its light ones.
+    pub dark: bool,
+}
+
+const fn rgb(hex: u32) -> Color32 {
+    Color32::from_rgb((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
+}
+
+/// shadcn/ui's zinc, dark: the prototype's first look.
+const ZINC_DARK: Palette = Palette {
+    bg: rgb(0x09090b),
+    card: rgb(0x0c0c0e),
+    muted: rgb(0x18181b),
+    accent: rgb(0x27272a),
+    border: rgb(0x27272a),
+    input: rgb(0x3f3f46),
+    fg: rgb(0xfafafa),
+    muted_fg: rgb(0xa1a1aa),
+    faint_fg: rgb(0x52525b),
+    primary: rgb(0xfafafa),
+    primary_fg: rgb(0x18181b),
+    primary_hover: rgb(0xe4e4e7),
+    red: rgb(0xf87171),
+    red_soft: rgb(0xfca5a5),
+    red_border: rgb(0x7f1d1d),
+    red_bg: rgb(0x1c0b0b),
+    green: rgb(0x4ade80),
+    amber: rgb(0xfbbf24),
+    blue: rgb(0x60a5fa),
+    focus: rgb(0xd4d4d8),
+    backdrop: Color32::from_black_alpha(180),
+    shadow: Color32::from_black_alpha(128),
+    dark: true,
+};
+
+/// shadcn/ui's zinc, light: the opposite of the dark one.
+const ZINC_LIGHT: Palette = Palette {
+    bg: rgb(0xffffff),
+    card: rgb(0xffffff),
+    muted: rgb(0xf4f4f5),
+    accent: rgb(0xf4f4f5),
+    border: rgb(0xe4e4e7),
+    input: rgb(0xd4d4d8),
+    fg: rgb(0x09090b),
+    muted_fg: rgb(0x71717a),
+    faint_fg: rgb(0xa1a1aa),
+    primary: rgb(0x18181b),
+    primary_fg: rgb(0xfafafa),
+    primary_hover: rgb(0x27272a),
+    red: rgb(0xdc2626),
+    red_soft: rgb(0xb91c1c),
+    red_border: rgb(0xfecaca),
+    red_bg: rgb(0xfef2f2),
+    green: rgb(0x16a34a),
+    amber: rgb(0xd97706),
+    blue: rgb(0x2563eb),
+    focus: rgb(0x18181b),
+    backdrop: Color32::from_black_alpha(80),
+    shadow: Color32::from_black_alpha(40),
+    dark: false,
+};
+
+/// Nord (nordtheme.com), as leia's `nord.theme` uses it.
+const NORD: Palette = Palette {
+    bg: rgb(0x2e3440),
+    card: rgb(0x323845),
+    muted: rgb(0x3b4252),
+    accent: rgb(0x434c5e),
+    border: rgb(0x434c5e),
+    input: rgb(0x4c566a),
+    fg: rgb(0xeceff4),
+    muted_fg: rgb(0xa5afc2),
+    faint_fg: rgb(0x7b88a1),
+    primary: rgb(0x88c0d0),
+    primary_fg: rgb(0x2e3440),
+    primary_hover: rgb(0x8fbcbb),
+    red: rgb(0xbf616a),
+    red_soft: rgb(0xe5a3a9),
+    red_border: rgb(0x7a3e46),
+    red_bg: rgb(0x3a3340),
+    green: rgb(0xa3be8c),
+    amber: rgb(0xebcb8b),
+    blue: rgb(0x81a1c1),
+    focus: rgb(0x88c0d0),
+    backdrop: Color32::from_black_alpha(140),
+    shadow: Color32::from_black_alpha(110),
+    dark: true,
+};
+
+/// The colour themes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Theme {
+    ZincDark,
+    ZincLight,
+    Nord,
+}
+
+impl Theme {
+    pub const ALL: [Theme; 3] = [Theme::ZincDark, Theme::ZincLight, Theme::Nord];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Theme::ZincDark => "Zinc dark",
+            Theme::ZincLight => "Zinc light",
+            Theme::Nord => "Nord",
+        }
+    }
+
+    /// Its name in the settings and on the command line.
+    pub fn slug(self) -> &'static str {
+        match self {
+            Theme::ZincDark => "zinc-dark",
+            Theme::ZincLight => "zinc-light",
+            Theme::Nord => "nord",
+        }
+    }
+
+    pub fn from_slug(slug: &str) -> Option<Theme> {
+        Theme::ALL.into_iter().find(|t| t.slug() == slug)
+    }
+
+    /// The theme after this one, for Ctrl+T.
+    pub fn next(self) -> Theme {
+        let at = Theme::ALL.iter().position(|t| *t == self).unwrap_or(0);
+        Theme::ALL[(at + 1) % Theme::ALL.len()]
+    }
+
+    pub fn palette(self) -> &'static Palette {
+        match self {
+            Theme::ZincDark => &ZINC_DARK,
+            Theme::ZincLight => &ZINC_LIGHT,
+            Theme::Nord => &NORD,
+        }
+    }
+}
+
+static THEME: AtomicU8 = AtomicU8::new(0);
+static REDUCED_MOTION: AtomicBool = AtomicBool::new(false);
+
+/// The current theme.
+pub fn current() -> Theme {
+    Theme::ALL[usize::from(THEME.load(Ordering::Relaxed)) % Theme::ALL.len()]
+}
+
+/// The current theme's colours.
+pub fn c() -> &'static Palette {
+    current().palette()
+}
+
+/// Switches the theme and the motion, and restyles the app.
+pub fn set(ctx: &egui::Context, theme: Theme, reduced_motion: bool) {
+    let index = Theme::ALL.iter().position(|t| *t == theme).unwrap_or(0);
+    THEME.store(index as u8, Ordering::Relaxed);
+    REDUCED_MOTION.store(reduced_motion, Ordering::Relaxed);
+    apply_visuals(ctx);
+}
+
+/// Whether motion is reduced: no animations, no smooth scrolling, a still spinner.
+pub fn reduced_motion() -> bool {
+    REDUCED_MOTION.load(Ordering::Relaxed)
+}
+
+pub const RADIUS: u8 = 6;
+const SEMIBOLD: &str = "semibold";
+const ICONS: &str = "icons";
+
+/// Sets the fonts, then the theme's style.
+pub fn apply(ctx: &egui::Context, theme: Theme, reduced_motion: bool) {
+    let mut fonts = FontDefinitions::default();
+    fonts.font_data.insert(
+        "inter".into(),
+        Arc::new(FontData::from_static(include_bytes!(
+            "../assets/fonts/Inter-Regular.ttf"
+        ))),
+    );
+    fonts.font_data.insert(
+        "inter-semibold".into(),
+        Arc::new(FontData::from_static(include_bytes!(
+            "../assets/fonts/Inter-SemiBold.ttf"
+        ))),
+    );
+    fonts
+        .families
+        .get_mut(&FontFamily::Proportional)
+        .unwrap()
+        .insert(0, "inter".into());
+    fonts.families.insert(
+        FontFamily::Name(SEMIBOLD.into()),
+        vec!["inter-semibold".into(), "inter".into()],
+    );
+    // Lucide, shadcn/ui's icons (ISC, assets/fonts/Lucide-LICENSE.txt), in a family of its own.
+    fonts.font_data.insert(
+        "lucide".into(),
+        Arc::new(FontData::from_static(include_bytes!(
+            "../assets/fonts/lucide.ttf"
+        ))),
+    );
+    fonts
+        .families
+        .insert(FontFamily::Name(ICONS.into()), vec!["lucide".into()]);
+    ctx.set_fonts(fonts);
+    set(ctx, theme, reduced_motion);
+}
+
+/// Sets the sizes, spacing, colours and motion of the whole app, from the current theme.
+fn apply_visuals(ctx: &egui::Context) {
+    let c = c();
+    let reduced = reduced_motion();
+    ctx.global_style_mut(|style| {
+        style.text_styles = [
+            (TextStyle::Small, FontId::proportional(12.0)),
+            (TextStyle::Body, FontId::proportional(13.0)),
+            (TextStyle::Button, FontId::proportional(13.0)),
+            (TextStyle::Heading, FontId::new(20.0, semibold())),
+            (TextStyle::Monospace, FontId::monospace(12.0)),
+        ]
+        .into();
+        style.spacing.item_spacing = vec2(8.0, 8.0);
+        style.spacing.button_padding = vec2(12.0, 6.0);
+        style.spacing.interact_size.y = 18.0;
+        style.spacing.combo_width = 320.0;
+        style.animation_time = if reduced {
+            0.0
+        } else {
+            egui::Style::default().animation_time
+        };
+        style.scroll_animation = if reduced {
+            egui::style::ScrollAnimation::none()
+        } else {
+            egui::style::ScrollAnimation::default()
+        };
+
+        let visuals = &mut style.visuals;
+        *visuals = if c.dark {
+            egui::Visuals::dark()
+        } else {
+            egui::Visuals::light()
+        };
+        visuals.panel_fill = c.bg;
+        visuals.window_fill = c.card;
+        visuals.window_stroke = Stroke::new(1.0, c.border);
+        visuals.window_corner_radius = CornerRadius::same(10);
+        visuals.window_shadow = Shadow {
+            offset: [0, 16],
+            blur: 48,
+            spread: 0,
+            color: c.shadow,
+        };
+        visuals.popup_shadow = Shadow {
+            offset: [0, 8],
+            blur: 24,
+            spread: 0,
+            color: c.shadow.gamma_multiply(0.75),
+        };
+        visuals.menu_corner_radius = CornerRadius::same(RADIUS);
+        visuals.extreme_bg_color = c.bg;
+        visuals.faint_bg_color = c.muted;
+        visuals.error_fg_color = c.red;
+        visuals.warn_fg_color = c.amber;
+        visuals.hyperlink_color = c.fg;
+        visuals.selection.bg_fill = c.input;
+        visuals.selection.stroke = Stroke::new(1.0, c.fg);
+        visuals.text_cursor.stroke = Stroke::new(1.5, c.fg);
+        let widgets = &mut visuals.widgets;
+        for (state, bg, stroke, fg) in [
+            (&mut widgets.noninteractive, c.bg, c.border, c.muted_fg),
+            (&mut widgets.inactive, c.bg, c.input, c.fg),
+            (&mut widgets.hovered, c.muted, c.muted_fg, c.fg),
+            (&mut widgets.active, c.accent, c.fg, c.fg),
+            (&mut widgets.open, c.muted, c.muted_fg, c.fg),
+        ] {
+            state.bg_fill = bg;
+            state.weak_bg_fill = bg;
+            state.bg_stroke = Stroke::new(1.0, stroke);
+            state.fg_stroke = Stroke::new(1.0, fg);
+            state.corner_radius = CornerRadius::same(RADIUS);
+            state.expansion = 0.0;
+        }
+    });
+}
+
+pub fn semibold() -> FontFamily {
+    FontFamily::Name(SEMIBOLD.into())
+}
+
+/// The font of the icons of `crate::icons`.
+pub fn icon_font(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name(ICONS.into()))
+}
+
+/// An icon of `crate::icons`, as a label.
+pub fn icon(ui: &mut Ui, glyph: &str, size: f32, color: Color32) -> Response {
+    ui.label(RichText::new(glyph).font(icon_font(size)).color(color))
+}
+
+/// Paints an icon centred on a point.
+pub fn paint_icon(
+    painter: &egui::Painter,
+    center: egui::Pos2,
+    glyph: &str,
+    size: f32,
+    color: Color32,
+) {
+    painter.text(
+        center,
+        egui::Align2::CENTER_CENTER,
+        glyph,
+        icon_font(size),
+        color,
+    );
+}
+
+/// Below this width the content is compact: smaller margins, stacked columns.
+pub const COMPACT: f32 = 640.0;
+
+/// Whether the content is compact, as the frame decided for this frame (`set_compact`).
+pub fn compact(ui: &Ui) -> bool {
+    ui.ctx()
+        .data(|d| d.get_temp::<bool>(egui::Id::unique("leia-compact")))
+        .unwrap_or(false)
+}
+
+pub fn set_compact(ctx: &egui::Context, compact: bool) {
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique("leia-compact"), compact));
+}
+
+/// Text in a size and colour, regular or semibold.
+pub fn text(s: impl Into<String>, size: f32, color: Color32, strong: bool) -> RichText {
+    let text = RichText::new(s).size(size).color(color);
+    if strong {
+        text.family(semibold())
+    } else {
+        text
+    }
+}
+
+pub fn label(
+    ui: &mut Ui,
+    s: impl Into<String>,
+    size: f32,
+    color: Color32,
+    strong: bool,
+) -> Response {
+    ui.label(text(s, size, color, strong))
+}
+
+/// A wrapped paragraph in the muted colour.
+pub fn paragraph(ui: &mut Ui, s: impl Into<String>, size: f32, color: Color32) {
+    ui.add(egui::Label::new(text(s, size, color, false)).wrap());
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Variant {
+    Primary,
+    Outline,
+    Ghost,
+    Destructive,
+}
+
+/// A button as shadcn/ui draws it: flat, 6 px radius, its label semibold.
+pub fn button(ui: &mut Ui, label: &str, variant: Variant) -> Response {
+    button_sized(ui, label, variant, false)
+}
+
+pub fn small_button(ui: &mut Ui, label: &str, variant: Variant) -> Response {
+    button_sized(ui, label, variant, true)
+}
+
+fn button_sized(ui: &mut Ui, label: &str, variant: Variant, small: bool) -> Response {
+    let padding = if small {
+        vec2(12.0, 6.0)
+    } else {
+        vec2(16.0, 8.0)
+    };
+    let galley =
+        ui.painter()
+            .layout_no_wrap(label.to_owned(), FontId::new(13.0, semibold()), c().fg);
+    let size = galley.size() + padding * 2.0;
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    let enabled = ui.is_enabled();
+    let hovered = response.hovered() && enabled;
+    let (fill, fg, stroke) = match variant {
+        Variant::Primary => (
+            if hovered {
+                c().primary_hover
+            } else {
+                c().primary
+            },
+            c().primary_fg,
+            None,
+        ),
+        Variant::Outline => (
+            if hovered {
+                c().muted
+            } else {
+                Color32::TRANSPARENT
+            },
+            c().fg,
+            Some(c().input),
+        ),
+        Variant::Ghost => (
+            if hovered {
+                c().muted
+            } else {
+                Color32::TRANSPARENT
+            },
+            if hovered { c().fg } else { c().muted_fg },
+            None,
+        ),
+        Variant::Destructive => (
+            if hovered {
+                c().red_bg
+            } else {
+                Color32::TRANSPARENT
+            },
+            c().red,
+            None,
+        ),
+    };
+    let alpha = if enabled { 1.0 } else { 0.5 };
+    let painter = ui.painter();
+    painter.rect(
+        rect,
+        CornerRadius::same(RADIUS),
+        fill.gamma_multiply(alpha),
+        stroke.map_or(Stroke::NONE, |c| Stroke::new(1.0, c.gamma_multiply(alpha))),
+        StrokeKind::Inside,
+    );
+    painter.galley_with_override_text_color(
+        rect.center() - galley.size() / 2.0,
+        galley,
+        fg.gamma_multiply(alpha),
+    );
+    focus_ring(ui, &response, RADIUS);
+    if enabled {
+        response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        response
+    }
+}
+
+/// A key cap, as the sidebar shows the keys: 18 px high, whatever the row.
+pub fn kbd(ui: &mut Ui, key: &str) {
+    let size = kbd_size(ui.painter(), key);
+    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+    paint_kbd(ui.painter(), rect, key, false);
+}
+
+/// The size of a key cap.
+pub fn kbd_size(painter: &egui::Painter, key: &str) -> egui::Vec2 {
+    let galley = painter.layout_no_wrap(key.to_owned(), FontId::proportional(11.0), c().muted_fg);
+    vec2((galley.size().x + 10.0).max(18.0), 18.0)
+}
+
+/// Paints a key cap into a rect: outlined in the layout, filled when it floats over a widget.
+pub fn paint_kbd(painter: &egui::Painter, rect: Rect, key: &str, floating: bool) {
+    let (fill, stroke, color) = if floating {
+        (c().muted, c().input, c().fg)
+    } else {
+        (Color32::TRANSPARENT, c().border, c().muted_fg)
+    };
+    let galley = painter.layout_no_wrap(key.to_owned(), FontId::proportional(11.0), color);
+    painter.rect(
+        rect,
+        CornerRadius::same(4),
+        fill,
+        Stroke::new(1.0, stroke),
+        StrokeKind::Inside,
+    );
+    painter.galley(rect.center() - galley.size() / 2.0, galley, color);
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Tone {
+    Success,
+    Warning,
+    Error,
+    Info,
+    Neutral,
+}
+
+impl Tone {
+    pub fn color(self) -> Color32 {
+        match self {
+            Tone::Success => c().green,
+            Tone::Warning => c().amber,
+            Tone::Error => c().red,
+            Tone::Info => c().blue,
+            Tone::Neutral => c().muted_fg,
+        }
+    }
+}
+
+/// An outlined badge with a coloured dot, drawn as one widget so that it wraps like a word.
+pub fn badge(ui: &mut Ui, label_text: &str, tone: Tone) -> Response {
+    let color = if tone == Tone::Neutral {
+        c().muted_fg
+    } else {
+        c().fg
+    };
+    let galley =
+        ui.painter()
+            .layout_no_wrap(label_text.to_owned(), FontId::new(12.0, semibold()), color);
+    let size = vec2(galley.size().x + 30.0, 22.0);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
+    let painter = ui.painter();
+    painter.rect_stroke(
+        rect,
+        CornerRadius::same(RADIUS),
+        Stroke::new(1.0, c().border),
+        StrokeKind::Inside,
+    );
+    painter.circle_filled(pos2(rect.left() + 11.0, rect.center().y), 3.0, tone.color());
+    painter.galley(
+        pos2(rect.left() + 20.0, rect.center().y - galley.size().y / 2.0),
+        galley,
+        color,
+    );
+    response
+}
+
+/// A 16 px checkbox; clicking it answers a click, the caller decides.
+pub fn checkbox(ui: &mut Ui, checked: bool) -> Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::click());
+    let painter = ui.painter();
+    let hovered = response.hovered() && ui.is_enabled();
+    if checked {
+        painter.rect_filled(rect, CornerRadius::same(4), c().primary);
+        let points = [pos2(-4.5, 0.5), pos2(-1.5, 3.5), pos2(4.5, -3.5)]
+            .map(|p| rect.center() + p.to_vec2());
+        painter.line(points.to_vec(), Stroke::new(1.75, c().primary_fg));
+    } else {
+        painter.rect_stroke(
+            rect,
+            CornerRadius::same(4),
+            Stroke::new(1.0, if hovered { c().muted_fg } else { c().input }),
+            StrokeKind::Inside,
+        );
+    }
+    focus_ring(ui, &response, 4);
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// A radio button, 16 px.
+pub fn radio(ui: &mut Ui, on: bool) -> Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::click());
+    let painter = ui.painter();
+    painter.circle_stroke(
+        rect.center(),
+        7.5,
+        Stroke::new(1.0, if on { c().primary } else { c().input }),
+    );
+    if on {
+        painter.circle_filled(rect.center(), 4.0, c().primary);
+    }
+    focus_ring(ui, &response, 8);
+    response
+}
+
+/// A switch, 32 × 18 px, animated.
+pub fn switch(ui: &mut Ui, on: bool) -> Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(32.0, 18.0), Sense::click());
+    let t = ui.ctx().animate_bool_responsive(response.id, on);
+    let painter = ui.painter();
+    painter.rect_filled(
+        rect,
+        CornerRadius::same(9),
+        if on { c().primary } else { c().accent },
+    );
+    let x = egui::lerp(rect.left() + 9.0..=rect.right() - 9.0, t);
+    painter.circle_filled(
+        pos2(x, rect.center().y),
+        7.0,
+        if on { c().bg } else { c().muted_fg },
+    );
+    focus_ring(ui, &response, 9);
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// A segmented control; answers the option clicked.
+pub fn segmented(ui: &mut Ui, options: &[&str], active: usize) -> Option<usize> {
+    let mut clicked = None;
+    Frame::new()
+        .fill(c().muted)
+        .inner_margin(Margin::same(3))
+        .corner_radius(CornerRadius::same(RADIUS))
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.x = 2.0;
+            ui.horizontal(|ui| {
+                for (i, option) in options.iter().enumerate() {
+                    let on = i == active;
+                    let galley = ui.painter().layout_no_wrap(
+                        (*option).to_owned(),
+                        FontId::new(12.0, semibold()),
+                        c().fg,
+                    );
+                    let (rect, response) =
+                        ui.allocate_exact_size(galley.size() + vec2(24.0, 8.0), Sense::click());
+                    if on {
+                        ui.painter()
+                            .rect_filled(rect, CornerRadius::same(4), c().bg);
+                    }
+                    let color = if on || response.hovered() {
+                        c().fg
+                    } else {
+                        c().muted_fg
+                    };
+                    ui.painter().galley_with_override_text_color(
+                        rect.center() - galley.size() / 2.0,
+                        galley,
+                        color,
+                    );
+                    focus_ring(ui, &response, 4);
+                    if response.clicked() && !on {
+                        clicked = Some(i);
+                    }
+                }
+            });
+        });
+    clicked
+}
+
+/// A card: a bordered panel, slightly lifted from the background.
+pub fn card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    Frame::new()
+        .fill(c().card)
+        .stroke(Stroke::new(1.0, c().border))
+        .corner_radius(CornerRadius::same(8))
+        .inner_margin(Margin::same(24))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 20.0;
+            add(ui)
+        })
+        .inner
+}
+
+/// A bordered box without the card's padding, for tables and lists.
+pub fn outlined<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    Frame::new()
+        .stroke(Stroke::new(1.0, c().border))
+        .corner_radius(CornerRadius::same(8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 0.0;
+            add(ui)
+        })
+        .inner
+}
+
+/// A horizontal hairline across the available width.
+pub fn rule(ui: &mut Ui) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
+    ui.painter().rect_filled(rect, 0.0, c().border);
+}
+
+/// A destructive alert, with a title and a body.
+pub fn alert(ui: &mut Ui, title: &str, body: &str) {
+    alert_with(ui, title, body, None::<fn(&mut Ui)>);
+}
+
+/// A destructive alert, with a title, a body and, if any, a row of actions.
+pub fn alert_with(ui: &mut Ui, title: &str, body: &str, actions: Option<impl FnOnce(&mut Ui)>) {
+    Frame::new()
+        .fill(c().red_bg)
+        .stroke(Stroke::new(1.0, c().red_border))
+        .corner_radius(CornerRadius::same(8))
+        .inner_margin(Margin::symmetric(14, 12))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 12.0;
+                let (icon, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
+                ui.painter()
+                    .circle_stroke(icon.center(), 8.5, Stroke::new(1.0, c().red_border));
+                ui.painter().text(
+                    icon.center(),
+                    egui::Align2::CENTER_CENTER,
+                    "!",
+                    FontId::new(11.0, semibold()),
+                    c().red,
+                );
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 6.0;
+                    label(ui, title, 13.0, c().red, true);
+                    paragraph(ui, body, 13.0, c().red_soft);
+                    if let Some(actions) = actions {
+                        ui.horizontal(actions);
+                    }
+                });
+            });
+        });
+}
+
+/// A progress bar of a fixed width.
+pub fn progress(ui: &mut Ui, width: f32, fraction: f32, color: Color32) {
+    let (rect, _) = ui.allocate_exact_size(vec2(width, 6.0), Sense::hover());
+    let painter = ui.painter();
+    painter.rect_filled(rect, CornerRadius::same(3), c().accent);
+    let filled = Rect::from_min_size(
+        rect.min,
+        vec2((width * fraction.clamp(0.0, 1.0)).max(2.0), 6.0),
+    );
+    painter.rect_filled(filled, CornerRadius::same(3), color);
+}
+
+/// A titled section: a title and a muted line under it.
+pub fn section_title(ui: &mut Ui, title: &str, description: &str) {
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 2.0;
+        label(ui, title, 14.0, c().fg, true);
+        label(ui, description, 12.0, c().muted_fg, false);
+    });
+}
+
+/// The page's title and its description.
+pub fn page_header(ui: &mut Ui, title: &str, description: &str) {
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 6.0;
+        label(ui, title, 20.0, c().fg, true);
+        paragraph(ui, description, 13.0, c().muted_fg);
+    });
+}
+
+/// A row of the given height whose children are centred vertically, filling the width.
+pub fn row<R>(ui: &mut Ui, height: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.allocate_ui_with_layout(
+        vec2(ui.available_width(), height),
+        Layout::left_to_right(Align::Center),
+        add,
+    )
+    .inner
+}
+
+/// A spinner in the muted colour.
+pub fn spinner(ui: &mut Ui, size: f32) {
+    if reduced_motion() {
+        // Still: egui's spinner turns, and repaints all the time to do so.
+        icon(ui, crate::icons::LOADER, size, c().muted_fg);
+        return;
+    }
+    ui.add(egui::Spinner::new().size(size).color(c().muted_fg));
+}
+
+/// Space of a fixed size.
+pub fn gap(ui: &mut Ui, size: f32) {
+    ui.add_space(size);
+}
+
+/// Marks a focus stop, and paints the keyboard focus ring around it while it has the focus and the
+/// focus came from the keyboard.
+pub fn focus_ring(ui: &Ui, response: &Response, radius: u8) {
+    focus_ring_at(ui, response, response.rect, radius);
+}
+
+/// The focus ring around a rect of one's own, such as the frame around a text field.
+pub fn focus_ring_at(ui: &Ui, response: &Response, rect: Rect, radius: u8) {
+    crate::keys::focusable(ui.ctx(), response.id);
+    if response.has_focus() && crate::keys::focus_visible(ui.ctx()) {
+        ui.painter().rect_stroke(
+            rect.expand(2.0),
+            CornerRadius::same(radius.saturating_add(2)),
+            Stroke::new(2.0, c().focus),
+            StrokeKind::Inside,
+        );
+    }
+}
