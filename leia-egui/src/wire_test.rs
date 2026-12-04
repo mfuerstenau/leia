@@ -17,16 +17,20 @@ use std::{
 
 use crate::{
     methods::{
-        CheckRuntimesSection, CloseSession, GetRuntimesWindow, InstallRuntimes, OpenIndexPath,
-        ScanOverviewFields, ScanOverviewStoredFields, SelectOverviewField, SortOverview,
-        StartCommitsScreen, StartOpenWindow, StartOverview, StartRuntimesWindow, Version,
+        CheckRuntimesSection, CloseSession, FocusTerms, FormatValues, GetRuntimesWindow,
+        InstallRuntimes, MarkTerms, OpenIndexPath, OpenTermsRow, RestoreTerms, ScanOverviewFields,
+        ScanOverviewStoredFields, SeekTerms, SelectOverviewField, SelectTermsRow, ShowTermsField,
+        SortOverview, StartCommitsScreen, StartOpenWindow, StartOverview, StartRuntimesWindow,
+        StartTermsScreen, Version, WalkBackTerms,
     },
     protocol::{
-        CommitsView, ErrorCode, OpenMode, OpenPathParams, OpenView, OpenWindowState,
-        OverviewRowParams, OverviewScanParams, OverviewSort, OverviewSortParams, OverviewView,
-        RuntimesRowKind, RuntimesSectionParams, RuntimesWindowState, SessionParams,
-        StartCommitsParams, StartOpenWindowParams, StartOverviewParams, StartRuntimesWindowParams,
-        StoredFieldsScanState, VersionParams,
+        BytesValue, CommitsView, ErrorCode, Feature, FormatPoint, FormatValuesParams,
+        KnnGraphRowKind, OpenMode, OpenPathParams, OpenView, OpenWindowState, OverviewRowParams,
+        OverviewScanParams, OverviewSort, OverviewSortParams, OverviewView, RuntimesRowKind,
+        RuntimesSectionParams, RuntimesWindowState, SessionParams, StartCommitsParams,
+        StartOpenWindowParams, StartOverviewParams, StartRuntimesWindowParams, StartTermsParams,
+        StoredFieldsScanState, TermsColumn, TermsFocusParams, TermsMarkParams, TermsOpen,
+        TermsRowKind, TermsRowParams, TermsSeekParams, TermsShowParams, TermsView, VersionParams,
     },
     rpc::{Call, Client},
     session::Session,
@@ -257,12 +261,212 @@ fn the_overview_counts_a_field_sorts_and_scans_the_stored_fields() {
     s.overview.close(&client);
 }
 
+#[test]
+#[ignore = "needs LEIA, a built leia with its runtimes, and a Lucene 9 index"]
+fn the_terms_show_postings_seek_open_a_tree_walk_a_graph_and_restore_a_mark() {
+    let client = Client::spawn(&leia(), || {}).unwrap();
+    let mut s = Screens::new(index());
+    s.open_index(&client, OpenMode::Reader);
+    let features = s
+        .open
+        .view()
+        .unwrap()
+        .opened
+        .as_ref()
+        .unwrap()
+        .features
+        .clone();
+    s.terms.ensure_started(&client, |c| {
+        c.call::<StartTermsScreen>(StartTermsParams {
+            window: Some(100),
+            filter: None,
+        })
+    });
+    s.settle(&client, |s| s.terms.id().is_some());
+    let session = s.terms.id().unwrap();
+    let rows = s.terms.view().unwrap().rows.clone();
+    let field = |kind: TermsRowKind| {
+        rows.iter()
+            .find(|r| r.kind == kind && r.field.terms.as_ref().is_none_or(|t| t.doc_count > 0))
+            .map(|r| r.field.name.clone())
+    };
+    let show = |s: &mut Screens, field: &str, kind, term: Option<BytesValue>| {
+        s.terms.push(client.call::<ShowTermsField>(TermsShowParams {
+            session,
+            field: field.into(),
+            kind,
+            term,
+        }));
+    };
+
+    // A field's terms, then a term's postings, as the overview hands them over.
+    let name = field(TermsRowKind::Terms).expect("a field with terms");
+    show(&mut s, &name, TermsRowKind::Terms, None);
+    s.settle(&client, |s| {
+        terms_settled(s).is_some_and(|v| v.terms.as_ref().is_some_and(|t| t.entries.len() > 2))
+    });
+    let entries = s
+        .terms
+        .view()
+        .unwrap()
+        .terms
+        .as_ref()
+        .unwrap()
+        .entries
+        .clone();
+    let term = BytesValue {
+        value: entries[1].term.clone(),
+        binary: entries[1].binary,
+    };
+    show(&mut s, &name, TermsRowKind::Terms, Some(term.clone()));
+    s.settle(&client, |s| {
+        terms_settled(s).is_some_and(|v| {
+            v.postings
+                .as_ref()
+                .is_some_and(|p| p.term.value == term.value && !p.postings.is_empty())
+        })
+    });
+    let view = s.terms.view().unwrap();
+    assert_eq!(view.focus, TermsColumn::Postings);
+    assert_eq!(view.open, TermsOpen::Document);
+    assert_eq!(
+        view.terms.as_ref().unwrap().from.as_ref().unwrap().value,
+        term.value
+    );
+    s.terms
+        .push(client.call::<MarkTerms>(TermsMarkParams { session, mark: 1 }));
+
+    // Seek a later term.
+    if !entries[2].binary {
+        let text = entries[2].term.clone();
+        s.terms.push(client.call::<SeekTerms>(TermsSeekParams {
+            session,
+            text: text.clone(),
+        }));
+        s.settle(&client, |s| {
+            terms_settled(s).is_some_and(|v| {
+                v.terms
+                    .as_ref()
+                    .is_some_and(|t| t.entries.first().is_some_and(|e| e.term == text))
+            })
+        });
+    }
+
+    // A point field's tree: a segment opened, its bounds formatted by the client.
+    if let Some(points) =
+        field(TermsRowKind::Points).filter(|_| features.contains(&Feature::Points))
+    {
+        show(&mut s, &points, TermsRowKind::Points, None);
+        s.settle(&client, |s| {
+            terms_settled(s)
+                .is_some_and(|v| v.point_tree.as_ref().is_some_and(|t| t.tree.is_some()))
+        });
+        s.terms.push(client.call::<FocusTerms>(TermsFocusParams {
+            session,
+            column: TermsColumn::Terms,
+        }));
+        s.terms
+            .push(client.call::<OpenTermsRow>(SessionParams { session }));
+        // A segment's root cell opens its cells, or, where it is a leaf itself, its points.
+        s.settle(&client, |s| {
+            terms_settled(s).is_some_and(|v| {
+                v.point_tree.as_ref().is_some_and(|t| {
+                    (t.rows[0].expanded || t.leaf.is_some()) && !t.rows.iter().any(|r| r.loading)
+                })
+            })
+        });
+        let tree = s.terms.view().unwrap().point_tree.clone().unwrap();
+        assert!(tree.rows[0].expanded || tree.leaf.as_ref().is_some_and(|l| !l.points.is_empty()));
+        let formatted = client
+            .call::<FormatValues>(FormatValuesParams {
+                numbers: Vec::new(),
+                points: vec![FormatPoint {
+                    point: tree.rows[0].min.clone(),
+                    encoding: None,
+                }],
+                infer: Vec::new(),
+            })
+            .wait(WAIT)
+            .unwrap();
+        assert!(!formatted.points[0].text.is_empty());
+        assert!(
+            formatted.points[0]
+                .encodings
+                .contains(&formatted.points[0].encoding)
+        );
+    }
+
+    // A vector field's graphs: a segment opened, its entry's neighbours, a step and back.
+    if let Some(vectors) =
+        field(TermsRowKind::Graph).filter(|_| features.contains(&Feature::KnnGraph))
+    {
+        show(&mut s, &vectors, TermsRowKind::Graph, None);
+        s.settle(&client, |s| {
+            terms_settled(s).is_some_and(|v| v.graph.as_ref().is_some_and(|g| g.graph.is_some()))
+        });
+        s.terms.push(client.call::<FocusTerms>(TermsFocusParams {
+            session,
+            column: TermsColumn::Terms,
+        }));
+        s.terms
+            .push(client.call::<OpenTermsRow>(SessionParams { session }));
+        s.settle(&client, |s| {
+            terms_settled(s).is_some_and(|v| v.graph.as_ref().is_some_and(|g| g.rows[0].expanded))
+        });
+        let graph = s.terms.view().unwrap().graph.clone().unwrap();
+        assert_eq!(graph.rows[1].kind, KnnGraphRowKind::Entry);
+        s.terms.push(client.call::<SelectTermsRow>(TermsRowParams {
+            session,
+            column: TermsColumn::Terms,
+            row: 1,
+        }));
+        s.terms
+            .push(client.call::<OpenTermsRow>(SessionParams { session }));
+        s.settle(&client, |s| {
+            terms_settled(s).is_some_and(|v| v.graph.as_ref().is_some_and(|g| g.shown.is_some()))
+        });
+        let view = s.terms.view().unwrap();
+        assert_eq!(view.focus, TermsColumn::Postings);
+        s.terms
+            .push(client.call::<OpenTermsRow>(SessionParams { session }));
+        s.settle(&client, |s| {
+            terms_settled(s).is_some_and(|v| v.graph.as_ref().is_some_and(|g| g.walk.len() == 2))
+        });
+        s.terms
+            .push(client.call::<WalkBackTerms>(SessionParams { session }));
+        s.settle(&client, |s| {
+            terms_settled(s).is_some_and(|v| v.graph.as_ref().is_some_and(|g| g.walk.len() == 1))
+        });
+    }
+
+    // Back where the mark kept it: the term's postings.
+    s.terms
+        .push(client.call::<RestoreTerms>(TermsMarkParams { session, mark: 1 }));
+    s.settle(&client, |s| {
+        terms_settled(s).is_some_and(|v| {
+            v.postings
+                .as_ref()
+                .is_some_and(|p| p.term.value == term.value)
+        })
+    });
+    assert_eq!(s.terms.view().unwrap().focus, TermsColumn::Postings);
+    s.terms.close(&client);
+}
+
+/// The terms' view, once no call is in flight and leia fetches nothing for it.
+fn terms_settled(s: &Screens) -> Option<&TermsView> {
+    s.terms
+        .view()
+        .filter(|v| !s.terms.busy() && !v.loading && !v.waiting && !v.stepping)
+}
+
 /// The sessions of the test, which take every frame's notifications together, as the app's do.
 struct Screens {
     path: String,
     open: Session<OpenView>,
     overview: Session<OverviewView>,
     commits: Session<CommitsView>,
+    terms: Session<TermsView>,
 }
 
 impl Screens {
@@ -272,6 +476,7 @@ impl Screens {
             open: Session::default(),
             overview: Session::default(),
             commits: Session::default(),
+            terms: Session::default(),
         }
     }
 
@@ -283,7 +488,8 @@ impl Screens {
             self.open.update(client, &changes);
             self.overview.update(client, &changes);
             self.commits.update(client, &changes);
-            if let Some(error) = &self.open.error {
+            self.terms.update(client, &changes);
+            if let Some(error) = self.open.error.as_ref().or(self.terms.error.as_ref()) {
                 panic!("{error}");
             }
             if done(self) {
@@ -292,12 +498,33 @@ impl Screens {
             assert!(
                 Instant::now() < deadline,
                 "the sessions didn't settle: open {:?}, overview {:?} closed {}, commits {:?} \
-                 closed {}",
+                 closed {}, terms {}",
                 self.open.view().map(|v| v.state),
                 self.overview.id(),
                 self.overview.closed(),
                 self.commits.id(),
-                self.commits.closed()
+                self.commits.closed(),
+                self.terms.view().map_or_else(String::new, |v| format!(
+                    "focus {:?} loading {} waiting {} rows {} terms {:?} postings {:?} tree {:?} \
+                     graph {:?} note {:?}",
+                    v.focus,
+                    v.loading,
+                    v.waiting,
+                    v.rows.len(),
+                    v.terms
+                        .as_ref()
+                        .map(|t| (t.field.clone(), t.entries.len(), t.error.clone())),
+                    v.postings
+                        .as_ref()
+                        .map(|p| (p.term.value.clone(), p.postings.len())),
+                    v.point_tree
+                        .as_ref()
+                        .map(|t| (t.rows.len(), t.error.clone())),
+                    v.graph
+                        .as_ref()
+                        .map(|g| (g.rows.len(), g.walk.clone(), g.error.clone())),
+                    v.note
+                ))
             );
             std::thread::sleep(Duration::from_millis(20));
         }

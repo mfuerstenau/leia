@@ -5,6 +5,7 @@
 //!           [--screenshot <png>]
 //!           [--size <w>x<h>] [--collapsed] [--hints] [--native-frame]
 //!           [--theme zinc-dark|zinc-light|nord] [--zoom <factor>] [--reduced-motion] [--tab <n>]
+//!           [--press <key>]
 //! ```
 
 // A window, not a console, for the release on Windows.
@@ -13,6 +14,7 @@
 mod appearance;
 mod failure;
 mod format;
+mod history;
 mod icons;
 mod keys;
 mod rpc;
@@ -50,6 +52,7 @@ use anyhow::{Context, bail};
 use egui::{Frame, Key, Margin, Modifiers, Panel, Ui};
 
 use crate::{
+    history::History,
     methods::GetRuntimes,
     protocol::{GetRuntimesParams, GetRuntimesResult, OpenIndexResult, OpenMode, RuntimeFolder},
     rpc::{Call, Client, Pending},
@@ -59,6 +62,7 @@ use crate::{
         overview::OverviewScreen,
         patterns::{Pattern, PatternsScreen},
         runtimes::RuntimesScreen,
+        terms::{self, TermsScreen},
     },
     settings::Settings,
     theme::Theme,
@@ -248,8 +252,13 @@ struct App {
     place: Nav,
     open: OpenScreen,
     overview: OverviewScreen,
+    terms: TermsScreen,
     runtimes: RuntimesScreen,
     patterns: PatternsScreen,
+    /// The places the hand-offs came from, for Back.
+    history: History,
+    /// A hand-off to the terms that a screen asked for in this frame.
+    to_terms: Option<terms::Show>,
     opened: Option<OpenIndexResult>,
     runtime_states: Vec<RuntimeFolder>,
     runtimes_call: Option<Pending<GetRuntimesResult>>,
@@ -285,6 +294,9 @@ impl App {
             place: args.screen,
             open: OpenScreen::default(),
             overview: OverviewScreen::default(),
+            terms: TermsScreen::default(),
+            history: History::default(),
+            to_terms: None,
             runtimes: RuntimesScreen::default(),
             patterns: PatternsScreen::new(args.pattern),
             opened: None,
@@ -322,8 +334,11 @@ impl App {
         if let Some(opened) = self.open.poll(&self.client, &changes) {
             self.opened = Some(opened);
             self.overview.index_changed();
+            self.terms.index_changed();
+            self.history.clear();
         }
         self.overview.poll(&self.client, &changes);
+        self.terms.poll(&self.client, &changes);
         self.start_shown();
         if let Some(states) = self.runtimes.poll(&self.client, &changes)
             && !states.is_empty()
@@ -354,8 +369,46 @@ impl App {
     /// Starts the shown index screen's session once it can be used, and again once leia ended it
     /// for another index.
     fn start_shown(&mut self) {
-        if self.place == Nav::Overview && shell::blocked(self.place, self.facts()).is_none() {
-            self.overview.ensure_started(&self.client);
+        if shell::blocked(self.place, self.facts()).is_some() {
+            return;
+        }
+        match self.place {
+            Nav::Overview => self.overview.ensure_started(&self.client),
+            Nav::Terms => self.terms.ensure_started(&self.client),
+            _ => {}
+        }
+    }
+
+    /// A hand-off to the terms: the place it leaves is kept for Back, where it is now with it.
+    fn hand_off_to_terms(&mut self, show: terms::Show) {
+        let from = self.place;
+        let mark = self.mark(from);
+        self.history.push(from, mark);
+        self.terms.show(show);
+        self.go(Nav::Terms);
+    }
+
+    /// Keeps where a place's view is, if the place has marks (MK-1): its mark, if it could.
+    fn mark(&mut self, place: Nav) -> Option<i64> {
+        match place {
+            Nav::Terms => {
+                let mark = self.history.next_mark();
+                self.terms.mark(&self.client, mark).then_some(mark)
+            }
+            _ => None,
+        }
+    }
+
+    /// Back to the place the last hand-off came from, where its view was.
+    fn back(&mut self) {
+        let Some(entry) = self.history.pop() else {
+            return;
+        };
+        self.go(entry.place);
+        if let Some(mark) = entry.mark
+            && entry.place == Nav::Terms
+        {
+            self.terms.restore(&self.client, mark);
         }
     }
 
@@ -366,6 +419,10 @@ impl App {
                 || (self.place == Nav::Overview
                     && (self.overview.busy()
                         || (self.overview.waiting()
+                            && shell::blocked(self.place, self.facts()).is_none())))
+                || (self.place == Nav::Terms
+                    && (self.terms.busy()
+                        || (self.terms.waiting()
                             && shell::blocked(self.place, self.facts()).is_none())))
                 || self.runtimes_call.is_some()
                 || (self.place == Nav::Patterns && self.patterns.busy())
@@ -434,7 +491,13 @@ impl App {
             Nav::Patterns => self.patterns.ui(ui),
             Nav::Overview => {
                 if let Some(opened) = self.opened.clone() {
-                    self.overview.ui(ui, &self.client, &opened);
+                    self.to_terms = self.overview.ui(ui, &self.client, &opened);
+                }
+                None
+            }
+            Nav::Terms => {
+                if let Some(opened) = self.opened.clone() {
+                    self.terms.ui(ui, &self.client, &opened);
                 }
                 None
             }
@@ -591,6 +654,7 @@ impl eframe::App for App {
             });
         keys::region(&ctx, keys::Region::TitleBar);
         let mut appearance = false;
+        let mut going_back = ctx.input_mut(|i| i.consume_key(Modifiers::ALT, Key::ArrowLeft));
         Panel::top("titlebar")
             .exact_size(window::BAR)
             .resizable(false)
@@ -606,7 +670,8 @@ impl eframe::App for App {
                 let patterns = &mut self.patterns;
                 let client = &self.client;
                 let go = &mut go;
-                let bar = shell::titlebar(ui, place, collapsed, self.frameless, |ui| {
+                let back = self.history.last().map(|e| e.place);
+                let bar = shell::titlebar(ui, place, collapsed, self.frameless, back, |ui| {
                     match place {
                         Nav::Runtimes => runtimes.actions(ui, client),
                         Nav::Overview if !blocked => {
@@ -652,6 +717,7 @@ impl eframe::App for App {
                 if bar.toggle_sidebar {
                     self.sidebar = Some(!collapsed);
                 }
+                going_back = bar.back;
             });
         if appearance {
             self.appearance_changed(&ctx);
@@ -667,6 +733,7 @@ impl eframe::App for App {
                         let max = match self.place {
                             Nav::Runtimes => 720.0,
                             Nav::Overview => 967.0,
+                            Nav::Terms => 1280.0,
                             Nav::Patterns => self.patterns.pattern.width(),
                             _ => 640.0,
                         };
@@ -692,6 +759,12 @@ impl eframe::App for App {
             });
         if let Some(place) = go {
             self.go(place);
+        }
+        if let Some(show) = self.to_terms.take() {
+            self.hand_off_to_terms(show);
+        }
+        if going_back {
+            self.back();
         }
         keys::legend(&ctx);
         if self.frameless {

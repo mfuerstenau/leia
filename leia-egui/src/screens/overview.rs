@@ -3,8 +3,9 @@
 //! the stored fields scan. All of it is the overview session's `OverviewView` (leia's ADR 0140);
 //! this side keeps nothing but what egui keeps of its widgets.
 //!
-//! The hand-offs of the frames (a field to the terms, the analysis and the documents that store
-//! it, a top term to the search) come with the screens they lead to.
+//! The hand-offs to the terms are here: a field's Terms (or its point tree, or its graphs), and
+//! Enter on a top term, its postings. Those of the frames to the analysis, the documents that store
+//! a field and the search come with their screens.
 
 use egui::{Align, Frame, Key, Layout, Margin, Modifiers, Stroke, Ui, vec2};
 
@@ -16,12 +17,13 @@ use crate::{
         SelectOverviewTerm, SetOverviewTopN, SortOverview, StartOverview,
     },
     protocol::{
-        Feature, IndexField, OpenIndexResult, OverviewRow, OverviewRowParams, OverviewScanParams,
-        OverviewSort, OverviewSortParams, OverviewTopNParams, OverviewTopTerms, OverviewView,
-        SessionChanged, SessionParams, StartOverviewParams, StoredFieldsScanState, TermScanState,
-        TopTerm,
+        BytesValue, Feature, IndexField, OpenIndexResult, OverviewRow, OverviewRowParams,
+        OverviewScanParams, OverviewSort, OverviewSortParams, OverviewTopNParams, OverviewTopTerms,
+        OverviewView, SessionChanged, SessionParams, StartOverviewParams, StoredFieldsScanState,
+        TermScanState, TermsRowKind, TopTerm,
     },
     rpc::{Call, Client},
+    screens::terms::{self, Show},
     session::Session,
     theme::{self, Variant, c},
     widgets::{
@@ -214,7 +216,8 @@ impl OverviewScreen {
     }
 
     /// Draws the overview of `opened`.
-    pub fn ui(&mut self, ui: &mut Ui, client: &Client, opened: &OpenIndexResult) {
+    /// Draws the overview of `opened`; answers a hand-off to the terms, if one was asked for.
+    pub fn ui(&mut self, ui: &mut Ui, client: &Client, opened: &OpenIndexResult) -> Option<Show> {
         let Some(view) = self.session.view().cloned() else {
             theme::page_header(ui, "Overview", &opened.path);
             if let Some(error) = &self.session.error {
@@ -228,7 +231,7 @@ impl OverviewScreen {
             } else {
                 theme::spinner(ui, 16.0);
             }
-            return;
+            return None;
         };
         header(ui, &view, opened);
         if let Some(error) = &self.session.error {
@@ -240,11 +243,12 @@ impl OverviewScreen {
         }
         self.running(ui, client, &view);
 
-        let top_terms = opened.features.contains(&Feature::TopTerms);
+        let features = &opened.features[..];
+        let top_terms = features.contains(&Feature::TopTerms);
         let ((fields, shown), details) = if ui.available_width() < STACKED {
             let fields = fields_table(ui, &view);
             theme::rule(ui);
-            (fields, details(ui, &view, top_terms))
+            (fields, details(ui, &view, features))
         } else {
             split::split(
                 ui,
@@ -252,7 +256,7 @@ impl OverviewScreen {
                 (ui.available_width() - 49.0 - 320.0).max(NARROW),
                 300.0,
                 |ui| fields_table(ui, &view),
-                |ui| details(ui, &view, top_terms),
+                |ui| details(ui, &view, features),
             )
         };
         if let Some(row) = fields.select {
@@ -284,8 +288,10 @@ impl OverviewScreen {
                     );
                 }
             }
+            Details::Terms(show) => return Some(show),
             Details::None => {}
         }
+        None
     }
 
     fn select_field(&mut self, client: &impl Call, view: &OverviewView, row: usize) {
@@ -375,6 +381,8 @@ enum Details {
     Count(String),
     /// Select this top term.
     Term(i32),
+    /// Hand this over to the terms.
+    Terms(Show),
 }
 
 /// The fields table's columns.
@@ -902,7 +910,9 @@ fn fields_table(
 }
 
 /// The selected field in full, and its top terms or what stands before them (OV-3).
-fn details(ui: &mut Ui, view: &OverviewView, top_terms: bool) -> Details {
+fn details(ui: &mut Ui, view: &OverviewView, features: &[Feature]) -> Details {
+    let top_terms = features.contains(&Feature::TopTerms);
+    let terms = features.contains(&Feature::Terms);
     ui.spacing_mut().item_spacing.y = 14.0;
     let Some((row, field)) = selected(view) else {
         states::empty_state(
@@ -914,7 +924,13 @@ fn details(ui: &mut Ui, view: &OverviewView, top_terms: bool) -> Details {
         );
         return Details::None;
     };
-    field_head(ui, view, row, field);
+    if let Some(kind) = field_head(ui, view, row, field, features) {
+        return Details::Terms(Show {
+            field: field.name.clone(),
+            kind,
+            term: None,
+        });
+    }
     theme::rule(ui);
     let count_button: &[Action<'_>] = if top_terms {
         &[("Count terms", Variant::Primary)]
@@ -986,14 +1002,43 @@ fn details(ui: &mut Ui, view: &OverviewView, top_terms: bool) -> Details {
             );
             Details::None
         }
-        Panel::Top { top, more } => top_terms_list(ui, view, field, top, more && top_terms),
+        Panel::Top { top, more } => top_terms_list(ui, view, field, top, more && top_terms, terms),
     }
 }
 
-fn field_head(ui: &mut Ui, view: &OverviewView, row: &OverviewRow, field: &IndexField) {
+/// The selected field's name, what it holds and its numbers, with its hand-off to the terms;
+/// answers the kind of row the hand-off asks for.
+fn field_head(
+    ui: &mut Ui,
+    view: &OverviewView,
+    row: &OverviewRow,
+    field: &IndexField,
+    features: &[Feature],
+) -> Option<TermsRowKind> {
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = 4.0;
-        ui.add(egui::Label::new(theme::text(&field.name, 16.0, c().fg, true)).truncate());
+        let kind = terms::kind_of(field, features);
+        // Right to left: the button keeps its room, and the name takes what is left.
+        let clicked = theme::row(ui, 28.0, |ui| {
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let clicked = kind.filter(|kind| {
+                    theme::small_button(ui, terms::kind_title(*kind), Variant::Outline)
+                        .on_hover_text(format!(
+                            "{} of {} on the terms",
+                            terms::kind_title(*kind),
+                            field.name
+                        ))
+                        .clicked()
+                });
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    ui.add(
+                        egui::Label::new(theme::text(&field.name, 16.0, c().fg, true)).truncate(),
+                    );
+                });
+                clicked
+            })
+            .inner
+        });
         ui.add(
             egui::Label::new(theme::text(format::kinds(field), 12.0, c().muted_fg, false)).wrap(),
         );
@@ -1020,7 +1065,9 @@ fn field_head(ui: &mut Ui, view: &OverviewView, row: &OverviewRow, field: &Index
                 .map_or_else(|| "no document".into(), |n| format!("{} documents", num(n)));
             prop(ui, "Stored in", &stored);
         }
-    });
+        clicked
+    })
+    .inner
 }
 
 fn prop(ui: &mut Ui, label: &str, value: &str) {
@@ -1044,6 +1091,7 @@ fn top_terms_list(
     field: &IndexField,
     top: &OverviewTopTerms,
     more: bool,
+    to_terms: bool,
 ) -> Details {
     let mut out = Details::None;
     theme::row(ui, 28.0, |ui| {
@@ -1112,6 +1160,17 @@ fn top_terms_list(
         && row as i32 != top.selected
     {
         out = Details::Term(row as i32);
+    }
+    // Enter on a top term: its postings, on the terms.
+    if to_terms && let Some(term) = answer.activate.and_then(|row| top.terms.get(row)) {
+        out = Details::Terms(Show {
+            field: field.name.clone(),
+            kind: TermsRowKind::Terms,
+            term: Some(BytesValue {
+                value: term.term.clone(),
+                binary: term.binary,
+            }),
+        });
     }
     out
 }

@@ -24,7 +24,7 @@ class Shell:
     """What the shell shows: the place, the sidebar's state, the hints, the open index."""
 
     def __init__(self, active="Open", collapsed=False, hints=False, focus=None, opened=None,
-                 runtimes=("5 runtimes loaded", "success"), enabled=None, jobs=0, pressed=None):
+                 runtimes=("5 runtimes loaded", "success"), enabled=None, jobs=0, pressed=None, back=None):
         self.active = active
         self.collapsed = collapsed
         self.hints = hints
@@ -35,6 +35,7 @@ class Shell:
         self.enabled = enabled if enabled is not None else {"Open"} | TOOL_PLACES
         self.jobs = jobs              # the jobs running, which the title bar's indicator counts (SH-6)
         self.pressed = pressed        # the title bar's button whose popover is open: "Jobs" or "Appearance"
+        self.back = back              # the place a hand-off came from, which Back returns to
 
 
 # --- The sidebar ------------------------------------------------------------------------------
@@ -135,6 +136,8 @@ def capped_button(node, key, width, hints):
 def titlebar(s, actions=(), compact=False):
     toggle = icon_button("panel-left-open" if s.collapsed else "panel-left-close")
     left = [row("toggle", [capped_button(toggle, "B", 28, s.hints)], padding=[0, 4, 0, 0])]
+    if s.back:
+        left.append(back_button(s.back))
     if not compact:
         left += [text("leia", 13, t.MUTED_FG), text("/", 13, t.FAINT_FG)]
     left.append(text(s.active, 13, t.FG, "SemiBold"))
@@ -148,6 +151,13 @@ def titlebar(s, actions=(), compact=False):
                              window_buttons()]
     return row("titlebar", [row("left", left, gap=8, padding=[0, 0, 0, 8]), spacer(), row("right", right, gap=8)],
                sizingH="fill", height=BAR, sizingV="fixed", gap=0)
+
+
+def back_button(place):
+    """Back to the place a hand-off came from, where it was (Alt+←)."""
+    return row("back", [icon("arrow-left", 14, t.MUTED_FG), text(place, 13, t.MUTED_FG, "SemiBold")], gap=6,
+               height=28, sizingV="fixed", padding=[0, 8, 0, 6], cornerRadius=t.RADIUS, stroke=t.BORDER,
+               strokeWeight=1, strokeAlign="inside")
 
 
 def index_status(s, compact=False):

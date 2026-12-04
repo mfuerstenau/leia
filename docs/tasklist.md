@@ -120,18 +120,20 @@ Goal: the modules are layered and checked by the build, and the frontends talk t
     - [x] Design: the statistics, the fields table and its sort, the top terms of the selected field, the stored fields scan as a job (`overview.py`, `design/overview-*.png`).
       - the hand-offs: a field to the terms and the analysis, a top term to the search.
     - [x] egui: `startOverview` and its operations; the TUI's keys as Ctrl shortcuts (Ctrl+A count all, Ctrl+F stored fields, Ctrl+S the sort, Esc cancel); sortable headers in the table widget; `--press` for screenshots (`design/egui-overview*.png`).
-  - [ ] Terms and the index structures (TE-1 to TE-7)
-    - [ ] Design: the fields, the terms with seek, the postings and positions, and the postings through a filter.
-      - the BKD tree and the HNSW graphs as trees;
-      - a posting, a point or a node leading to its document.
-    - [ ] egui: `startTermsScreen` with its windows, the trees, the jumps, the marks (MK-1) for going back.
-      - the overview's hand-offs: its Terms button on a field, and Enter on a top term (`showTermsField`).
+  - [x] Terms and the index structures (TE-1 to TE-7)
+    - [x] Design: the fields, the terms with seek, the postings, and the postings through a filter (`terms.py`, `design/terms-*.png`).
+      - the BKD tree and the HNSW graphs as trees, a node's neighbours of every level in one list, the walk;
+      - the jumps out, in the frames only: a posting, a point or a node to its document, Search, Export.
+    - [x] egui: `startTermsScreen` with its windows, the trees, the point values through `formatValues` with the format chosen, Ctrl+F (seek), Ctrl+Shift+F (only the filter's), Backspace (walk back); the session's focus and the keyboard's kept in step (`design/egui-terms*.png`).
+      - the overview's hand-offs: its Terms (Point tree, HNSW graph) button on a field, and Enter on a top term (`showTermsField`);
+      - Back (`src/history.rs`): each hand-off keeps the place it left, with `markTerms` where it is the terms, and Back or Alt+← restores it (`restoreTerms`).
   - [ ] Documents (DO-1 to DO-8)
     - [ ] Design: a document's rows and their sort, a stored value whole with its decoding (the viewer), the term vector, the rebuild of a field as a job.
       - the walk of `[`/`]`, the filter's steps, the segments and the pin;
       - a document arriving from elsewhere, with what brought it.
     - [ ] egui: `startDocumentsScreen`, the viewer, the jumps the view lists, the marks.
       - the overview's hand-off: the documents that store a field (`filterDocuments` with the storing filter, behind `STORED_FIELDS`, refused once the stored fields scan found none).
+      - the terms' hand-offs: a posting, a point or a node to its document (the terms view's `document`, `hit`), the posting's positions (TE-5, `showDocumentsHit`), marking the terms for Back; the documents' filter into the terms (`startTermsScreen`'s `filter`, `filterTerms`).
   - [ ] Search (SE-1 to SE-13)
     - [ ] Design: the query line with its mode, the settings as popups (parser, scoring and sort, hit fields, analyzer).
       - the hits as a window;
@@ -141,6 +143,7 @@ Goal: the modules are layered and checked by the build, and the frontends talk t
       - the results as a filter for the documents.
     - [ ] egui: `startSearchScreen`, the popups, the hand-off to the documents (`SearchHandOff`), the marks.
       - the overview's hand-off: Search on a top term (`searchTerm`), and the stored fields scan's outcome (`setSearchStoredFields`).
+      - the terms' hand-off: Search the selected term (the terms view's `search`).
   - [ ] Analysis (AN-1 to AN-6)
     - [ ] Design: the text and the steps with their tokens, the analyzer form (custom analyzer, for a field), the auto stop words.
       - a document's value analyzed;
@@ -158,6 +161,7 @@ Goal: the modules are layered and checked by the build, and the frontends talk t
       - the convert window: target, plan and its warnings, folder and options, the copy as a job.
     - [ ] egui: `startExportWindow` and `startConvertWindow`, the folder line with `completePath` (SH-8).
       - the convert window from the overview (the TUI's `W`).
+      - the export of a field's terms from the terms (the terms view's `exportField`).
   - [ ] The rest of the shell
     - [ ] Design: the log window (SH-5) and the about window (SH-1) with the notices and why an index opens only without a reader.
       - the loaded jars and adding jars (EX-1, EX-2);

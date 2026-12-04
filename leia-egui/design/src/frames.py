@@ -8,7 +8,8 @@ The frames:
 - the shell: its title bar and the Appearance popup, the rail with the keyboard hints and the focus;
 - the open window (as a form in each palette, and failed) and the runtimes window (choosing, and
   installing with a failed download);
-- the shared patterns of the index screens (patterns.py).
+- the shared patterns of the index screens (patterns.py);
+- the overview (overview.py) and the terms with the index structures (terms.py).
 
 The tokens are those of src/theme.rs (tokens.py); change both together. The icons are Lucide's, from
 assets/fonts/lucide.ttf, which the session loads as egui does.
@@ -19,6 +20,7 @@ import sys
 
 import overview
 import patterns
+import terms
 import tokens as t
 from fc import REPO, Client
 from shell import W, Shell, appearance_at, appearance_popup, content, modal, shell
@@ -207,7 +209,7 @@ FRAMES = [
     ("shell-rail-hints", shell_rail_hints),
     ("runtimes-choose", runtimes_choose),
     ("runtimes-retry", runtimes_retry),
-] + patterns.FRAMES + overview.FRAMES
+] + patterns.FRAMES + overview.FRAMES + terms.FRAMES
 
 
 def main(only):

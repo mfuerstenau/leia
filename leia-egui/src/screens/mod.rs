@@ -4,6 +4,7 @@ pub mod open;
 pub mod overview;
 pub mod patterns;
 pub mod runtimes;
+pub mod terms;
 
 use crate::protocol::Feature;
 

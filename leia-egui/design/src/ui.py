@@ -17,6 +17,8 @@ ICON = {
     "ellipsis": "", "check": "", "arrow-up": "", "arrow-down": "",
     "grip-vertical": "", "ban": "", "database": "", "activity": "",
     "circle-dashed": "", "plus": "+",
+    "arrow-left": "", "chevron-left": "", "list-tree": "", "waypoints": "",
+    "file-down": "", "circle-dot": "",
 }
 
 FOCUS_RING = "focus"

@@ -441,6 +441,8 @@ fn finish(
 #[derive(Default)]
 pub struct TitleBar {
     pub toggle_sidebar: bool,
+    /// Back was clicked: to the place a hand-off came from.
+    pub back: bool,
 }
 
 /// Draws the title bar: the sidebar's toggle, the breadcrumbs, a drag area, what `actions` adds,
@@ -450,6 +452,7 @@ pub fn titlebar(
     place: Nav,
     collapsed: bool,
     frameless: bool,
+    back: Option<Nav>,
     actions: impl FnOnce(&mut Ui),
 ) -> TitleBar {
     let mut bar = TitleBar::default();
@@ -472,6 +475,12 @@ pub fn titlebar(
         keys::cap(&toggle, "B");
         bar.toggle_sidebar = toggle.clicked();
         ui.add_space(4.0);
+        if let Some(back) = back {
+            bar.back = back_button(ui, back.title())
+                .on_hover_text(format!("Back to {} (Alt+←)", back.title()))
+                .clicked();
+            ui.add_space(4.0);
+        }
         if !theme::compact(ui) {
             theme::label(ui, "leia", 13.0, theme::c().muted_fg, false);
             theme::label(ui, "/", 13.0, theme::c().faint_fg, false);
@@ -504,6 +513,48 @@ pub fn titlebar(
         }
     });
     bar
+}
+
+/// Back to the place a hand-off came from: an arrow and the place's title, outlined.
+fn back_button(ui: &mut Ui, title: &str) -> egui::Response {
+    let font = egui::FontId::new(13.0, theme::semibold());
+    let galley = ui
+        .painter()
+        .layout_no_wrap(title.to_owned(), font, theme::c().muted_fg);
+    let size = vec2(6.0 + 14.0 + 6.0 + galley.size().x + 8.0, 28.0);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    let hovered = response.hovered();
+    let color = if hovered {
+        theme::c().fg
+    } else {
+        theme::c().muted_fg
+    };
+    let painter = ui.painter();
+    painter.rect(
+        rect,
+        CornerRadius::same(theme::RADIUS),
+        if hovered {
+            theme::c().muted
+        } else {
+            egui::Color32::TRANSPARENT
+        },
+        Stroke::new(1.0, theme::c().border),
+        egui::StrokeKind::Inside,
+    );
+    theme::paint_icon(
+        painter,
+        egui::pos2(rect.left() + 6.0 + 7.0, rect.center().y),
+        icons::ARROW_LEFT,
+        14.0,
+        color,
+    );
+    painter.galley_with_override_text_color(
+        egui::pos2(rect.left() + 26.0, rect.center().y - galley.size().y / 2.0),
+        galley,
+        color,
+    );
+    theme::focus_ring(ui, &response, theme::RADIUS);
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 /// A 28 px square ghost button with an icon.
