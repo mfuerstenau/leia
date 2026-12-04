@@ -113,10 +113,6 @@ impl<V: View> Session<V> {
     }
 
     /// Whether leia ended the session, or doesn't know it any more.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the index screens show it, from the overview on")
-    )]
     pub fn closed(&self) -> bool {
         self.closed
     }

@@ -18,13 +18,15 @@ use std::{
 use crate::{
     methods::{
         CheckRuntimesSection, CloseSession, GetRuntimesWindow, InstallRuntimes, OpenIndexPath,
+        ScanOverviewFields, ScanOverviewStoredFields, SelectOverviewField, SortOverview,
         StartCommitsScreen, StartOpenWindow, StartOverview, StartRuntimesWindow, Version,
     },
     protocol::{
-        CommitsView, ErrorCode, OpenMode, OpenPathParams, OpenView, OpenWindowState, OverviewView,
+        CommitsView, ErrorCode, OpenMode, OpenPathParams, OpenView, OpenWindowState,
+        OverviewRowParams, OverviewScanParams, OverviewSort, OverviewSortParams, OverviewView,
         RuntimesRowKind, RuntimesSectionParams, RuntimesWindowState, SessionParams,
         StartCommitsParams, StartOpenWindowParams, StartOverviewParams, StartRuntimesWindowParams,
-        VersionParams,
+        StoredFieldsScanState, VersionParams,
     },
     rpc::{Call, Client},
     session::Session,
@@ -184,6 +186,75 @@ fn index_sessions_close_with_their_index_and_start_again() {
     );
     assert!(s.commits.id().is_some_and(|id| id > again.1));
     s.commits.close(&client);
+}
+
+#[test]
+#[ignore = "needs LEIA, a built leia with its runtimes, and a Lucene 9 index"]
+fn the_overview_counts_a_field_sorts_and_scans_the_stored_fields() {
+    let client = Client::spawn(&leia(), || {}).unwrap();
+    let mut s = Screens::new(index());
+    s.open_index(&client, OpenMode::Reader);
+    s.start_screens(&client);
+    s.settle(&client, |s| s.overview.id().is_some());
+    let view = s.overview.view().unwrap().clone();
+    let session = view.session;
+    let (row, name) = view
+        .rows
+        .iter()
+        .enumerate()
+        .find_map(|(i, r)| {
+            let field = &view.stats.fields[r.field as usize];
+            crate::format::has_postings(field).then(|| (i, field.name.clone()))
+        })
+        .expect("a field with postings");
+
+    // Select it and count its terms: the top terms come once its scan is done.
+    s.overview
+        .push(client.call::<SelectOverviewField>(OverviewRowParams {
+            session,
+            row: row as i32,
+        }));
+    s.overview
+        .push(client.call::<ScanOverviewFields>(OverviewScanParams {
+            session,
+            fields: vec![name.clone()],
+        }));
+    s.settle(&client, |s| {
+        s.overview
+            .view()
+            .is_some_and(|v| v.top_terms.is_some() && !v.busy)
+    });
+    let view = s.overview.view().unwrap();
+    let top = view.top_terms.as_ref().unwrap();
+    assert_eq!(view.stats.fields[top.field as usize].name, name);
+    assert!(!top.terms.is_empty() && top.unique_terms > 0);
+
+    // Terms start descending; the same header again turns them around.
+    s.overview
+        .push(client.call::<SortOverview>(OverviewSortParams {
+            session,
+            sort: OverviewSort::Terms,
+            descending: None,
+        }));
+    s.settle(&client, |s| {
+        s.overview
+            .view()
+            .is_some_and(|v| v.sort == OverviewSort::Terms && !s.overview.busy())
+    });
+    assert!(s.overview.view().unwrap().descending);
+
+    s.overview
+        .push(client.call::<ScanOverviewStoredFields>(SessionParams { session }));
+    s.settle(&client, |s| {
+        s.overview.view().is_some_and(|v| {
+            v.stored_fields
+                .as_ref()
+                .is_some_and(|f| f.state == StoredFieldsScanState::Done)
+        })
+    });
+    let view = s.overview.view().unwrap();
+    assert!(view.rows.iter().any(|r| r.stored_docs.is_some()));
+    s.overview.close(&client);
 }
 
 /// The sessions of the test, which take every frame's notifications together, as the app's do.

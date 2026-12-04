@@ -12,6 +12,7 @@
 
 mod appearance;
 mod failure;
+mod format;
 mod icons;
 mod keys;
 mod rpc;
@@ -36,6 +37,7 @@ mod methods {
 }
 
 use std::{
+    collections::VecDeque,
     path::PathBuf,
     sync::{
         Arc,
@@ -54,6 +56,7 @@ use crate::{
     screens::{
         Nav,
         open::OpenScreen,
+        overview::OverviewScreen,
         patterns::{Pattern, PatternsScreen},
         runtimes::RuntimesScreen,
     },
@@ -76,6 +79,32 @@ struct Args {
     zoom: Option<f32>,
     reduced_motion: bool,
     tabs: u32,
+    presses: VecDeque<(Modifiers, Key)>,
+}
+
+/// A key as `--press` names it: `ctrl+a`, `ctrl+shift+s`, `tab`, `arrowdown`, `enter`.
+fn press(name: &str) -> anyhow::Result<(Modifiers, Key)> {
+    let mut modifiers = Modifiers::NONE;
+    let mut parts: Vec<&str> = name.split('+').collect();
+    let key = parts.pop().unwrap_or_default();
+    for part in parts {
+        modifiers |= match part.to_lowercase().as_str() {
+            "ctrl" => Modifiers::CTRL,
+            "shift" => Modifiers::SHIFT,
+            "alt" => Modifiers::ALT,
+            other => bail!("--press {name}: no modifier {other}"),
+        };
+    }
+    let key = Key::ALL
+        .iter()
+        .copied()
+        .find(|k| {
+            [k.name(), k.symbol_or_name(), &format!("{k:?}")]
+                .iter()
+                .any(|n| n.eq_ignore_ascii_case(key))
+        })
+        .with_context(|| format!("--press {name}: no key {key}"))?;
+    Ok((modifiers, key))
 }
 
 fn args() -> anyhow::Result<Args> {
@@ -95,6 +124,7 @@ fn args() -> anyhow::Result<Args> {
         zoom: None,
         reduced_motion: false,
         tabs: 0,
+        presses: VecDeque::new(),
     };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
@@ -145,6 +175,7 @@ fn args() -> anyhow::Result<Args> {
             "--zoom" => args.zoom = Some(settings::clamp_zoom(value()?.parse()?)),
             "--reduced-motion" => args.reduced_motion = true,
             "--tab" => args.tabs = value()?.parse()?,
+            "--press" => args.presses.push_back(press(&value()?)?),
             other => bail!("unknown option {other}"),
         }
     }
@@ -216,6 +247,7 @@ struct App {
     ended: Option<failure::Failure>,
     place: Nav,
     open: OpenScreen,
+    overview: OverviewScreen,
     runtimes: RuntimesScreen,
     patterns: PatternsScreen,
     opened: Option<OpenIndexResult>,
@@ -235,6 +267,8 @@ struct App {
     zoom_pending: Option<f32>,
     /// Tab presses still to make (`--tab`, for screenshots of the focus).
     tabs: u32,
+    /// Keys still to press (`--press`, for screenshots of what they lead to).
+    presses: VecDeque<(Modifiers, Key)>,
 }
 
 struct Screenshot {
@@ -250,6 +284,7 @@ impl App {
             runtimes_call: Some(client.call::<GetRuntimes>(GetRuntimesParams {})),
             place: args.screen,
             open: OpenScreen::default(),
+            overview: OverviewScreen::default(),
             runtimes: RuntimesScreen::default(),
             patterns: PatternsScreen::new(args.pattern),
             opened: None,
@@ -263,6 +298,7 @@ impl App {
             ended: None,
             zoom_pending: Some(settings.zoom),
             tabs: args.tabs,
+            presses: args.presses,
             settings,
             reduced_by_flag: args.reduced_motion,
             screenshot: args.screenshot.map(|path| Screenshot {
@@ -285,7 +321,10 @@ impl App {
         let changes = self.client.notifications();
         if let Some(opened) = self.open.poll(&self.client, &changes) {
             self.opened = Some(opened);
+            self.overview.index_changed();
         }
+        self.overview.poll(&self.client, &changes);
+        self.start_shown();
         if let Some(states) = self.runtimes.poll(&self.client, &changes)
             && !states.is_empty()
         {
@@ -309,12 +348,25 @@ impl App {
         if place == Nav::Runtimes {
             self.runtimes.ensure_started(&self.client);
         }
+        self.start_shown();
+    }
+
+    /// Starts the shown index screen's session once it can be used, and again once leia ended it
+    /// for another index.
+    fn start_shown(&mut self) {
+        if self.place == Nav::Overview && shell::blocked(self.place, self.facts()).is_none() {
+            self.overview.ensure_started(&self.client);
+        }
     }
 
     fn busy(&self) -> bool {
         self.ended.is_none()
             && (self.open.busy()
                 || self.runtimes.busy()
+                || (self.place == Nav::Overview
+                    && (self.overview.busy()
+                        || (self.overview.waiting()
+                            && shell::blocked(self.place, self.facts()).is_none())))
                 || self.runtimes_call.is_some()
                 || (self.place == Nav::Patterns && self.patterns.busy())
                 || self.open_on_start.is_some())
@@ -380,6 +432,12 @@ impl App {
                 None
             }
             Nav::Patterns => self.patterns.ui(ui),
+            Nav::Overview => {
+                if let Some(opened) = self.opened.clone() {
+                    self.overview.ui(ui, &self.client, &opened);
+                }
+                None
+            }
             other => {
                 theme::page_header(
                     ui,
@@ -415,7 +473,7 @@ impl App {
 
     /// With `--screenshot`: once nothing has run for a second, saves a frame and closes.
     fn screenshot(&mut self, ctx: &egui::Context) {
-        let busy = self.busy() || self.tabs > 0;
+        let busy = self.busy() || self.tabs > 0 || !self.presses.is_empty();
         let Some(shot) = &mut self.screenshot else {
             return;
         };
@@ -451,23 +509,28 @@ impl App {
 
 impl eframe::App for App {
     /// With `--tab`: presses Tab once a frame, once nothing runs any more, as a user would.
+    /// With `--tab` and `--press`: presses a key once a frame, once nothing runs any more, as a
+    /// user would; the Tabs first.
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
-        if self.tabs > 0 && !self.busy() {
+        if self.busy() {
+            return;
+        }
+        let press = if self.tabs > 0 {
             self.tabs -= 1;
-            raw_input.events.push(egui::Event::Key {
-                key: Key::Tab,
-                physical_key: Some(Key::Tab),
-                pressed: true,
-                repeat: false,
-                modifiers: Modifiers::NONE,
-            });
-            raw_input.events.push(egui::Event::Key {
-                key: Key::Tab,
-                physical_key: Some(Key::Tab),
-                pressed: false,
-                repeat: false,
-                modifiers: Modifiers::NONE,
-            });
+            Some((Modifiers::NONE, Key::Tab))
+        } else {
+            self.presses.pop_front()
+        };
+        if let Some((modifiers, key)) = press {
+            for pressed in [true, false] {
+                raw_input.events.push(egui::Event::Key {
+                    key,
+                    physical_key: Some(key),
+                    pressed,
+                    repeat: false,
+                    modifiers,
+                });
+            }
             ctx.request_repaint();
         }
     }
@@ -535,15 +598,21 @@ impl eframe::App for App {
             .show(ui, |ui| {
                 let place = self.place;
                 let opened = self.opened.clone();
+                let blocked = shell::blocked(place, self.facts()).is_some();
                 let settings = &mut self.settings;
                 let reduced_by_flag = self.reduced_by_flag;
                 let runtimes = &mut self.runtimes;
+                let overview = &mut self.overview;
                 let patterns = &mut self.patterns;
                 let client = &self.client;
                 let go = &mut go;
                 let bar = shell::titlebar(ui, place, collapsed, self.frameless, |ui| {
                     match place {
                         Nav::Runtimes => runtimes.actions(ui, client),
+                        Nav::Overview if !blocked => {
+                            let features = opened.as_ref().map_or(&[][..], |o| &o.features[..]);
+                            overview.actions(ui, client, features);
+                        }
                         Nav::Patterns => {
                             if let Some(place) = patterns.actions(ui) {
                                 *go = Some(place);
@@ -597,6 +666,7 @@ impl eframe::App for App {
                         let (x, y) = if compact { (20, 20) } else { (40, 32) };
                         let max = match self.place {
                             Nav::Runtimes => 720.0,
+                            Nav::Overview => 967.0,
                             Nav::Patterns => self.patterns.pattern.width(),
                             _ => 640.0,
                         };
@@ -644,4 +714,25 @@ fn save_png(path: &std::path::Path, image: &egui::ColorImage) -> anyhow::Result<
     let mut writer = encoder.write_header()?;
     writer.write_image_data(image.as_raw())?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_press_names_its_key_and_modifiers() {
+        assert_eq!(press("ctrl+a").unwrap(), (Modifiers::CTRL, Key::A));
+        assert_eq!(
+            press("ctrl+shift+s").unwrap(),
+            (Modifiers::CTRL | Modifiers::SHIFT, Key::S)
+        );
+        assert_eq!(press("tab").unwrap(), (Modifiers::NONE, Key::Tab));
+        assert_eq!(
+            press("arrowdown").unwrap(),
+            (Modifiers::NONE, Key::ArrowDown)
+        );
+        assert!(press("hyper+a").is_err());
+        assert!(press("ctrl+nokey").is_err());
+    }
 }

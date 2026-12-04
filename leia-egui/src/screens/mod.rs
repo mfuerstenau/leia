@@ -1,6 +1,7 @@
 //! The screens of this prototype, and the places the sidebar leads to.
 
 pub mod open;
+pub mod overview;
 pub mod patterns;
 pub mod runtimes;
 

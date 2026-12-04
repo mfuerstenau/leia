@@ -12,6 +12,7 @@ use egui::{
     Sense, Stroke, StrokeKind, Ui, UiBuilder, pos2, vec2,
 };
 
+use crate::icons;
 use crate::theme::{self, c};
 
 /// The header's height, as the frames have it (12 px text, 10 px of padding).
@@ -20,6 +21,8 @@ pub const HEADER: f32 = 36.0;
 pub const ROW: f32 = 31.0;
 /// The padding at the rows' left and right.
 const PAD: f32 = 12.0;
+/// The room of a sorted column's arrow after its title.
+const SORT_ARROW: f32 = 16.0;
 /// How often scrolling may move the selection, at most.
 const FOLLOW_EVERY: f64 = 0.1;
 
@@ -42,6 +45,8 @@ pub struct Column<'a> {
     pub title: &'a str,
     pub width: Width,
     pub side: Side,
+    /// A click on its header asks for the list sorted by it.
+    pub sortable: bool,
 }
 
 impl<'a> Column<'a> {
@@ -50,6 +55,7 @@ impl<'a> Column<'a> {
             title,
             width,
             side: Side::Left,
+            sortable: false,
         }
     }
 
@@ -58,7 +64,13 @@ impl<'a> Column<'a> {
             title,
             width,
             side: Side::Right,
+            sortable: false,
         }
+    }
+
+    pub const fn sortable(mut self) -> Self {
+        self.sortable = true;
+        self
     }
 }
 
@@ -114,6 +126,8 @@ pub struct TableResponse {
     pub select: Option<usize>,
     /// Enter or a double click: what the view says the selection leads to.
     pub activate: Option<usize>,
+    /// A sortable column's header was clicked: sort by it, or turn its sort around.
+    pub sort: Option<usize>,
 }
 
 pub struct Table<'c> {
@@ -123,6 +137,8 @@ pub struct Table<'c> {
     height: Height,
     selectable: bool,
     hover: bool,
+    /// The column the list is sorted by, and whether descending: its header shows the arrow.
+    sorted: Option<(usize, bool)>,
 }
 
 /// What the table remembers of a list between frames.
@@ -148,6 +164,7 @@ impl<'c> Table<'c> {
             height: Height::Auto,
             selectable: true,
             hover: false,
+            sorted: None,
         }
     }
 
@@ -166,6 +183,12 @@ impl<'c> Table<'c> {
     pub fn static_rows(mut self) -> Self {
         self.selectable = false;
         self.hover = true;
+        self
+    }
+
+    /// The column the list is sorted by, and whether descending (leia's ADR 0130).
+    pub fn sorted(mut self, sorted: Option<(usize, bool)>) -> Self {
+        self.sorted = sorted;
         self
     }
 
@@ -258,7 +281,7 @@ impl<'c> Table<'c> {
         {
             let ui = &mut inner;
             ui.set_clip_rect(rect.intersect(ui.clip_rect()));
-            self.header(ui, rect, &widths);
+            out.sort = self.header(ui, rect, &widths);
             ui.painter().hline(
                 rect.x_range(),
                 rect.top() + HEADER + 0.5,
@@ -370,23 +393,61 @@ impl<'c> Table<'c> {
         out
     }
 
-    fn header(&self, ui: &Ui, rect: Rect, widths: &[f32]) {
+    /// The titles; a sortable one is a button, and the sorted one has its arrow after it.
+    fn header(&self, ui: &Ui, rect: Rect, widths: &[f32]) -> Option<usize> {
         let mut x = rect.left() + PAD;
         let y = rect.top() + HEADER / 2.0;
-        for (column, w) in self.columns.iter().zip(widths) {
-            let (anchor, at) = match column.side {
-                Side::Left => (egui::Align2::LEFT_CENTER, pos2(x, y)),
-                Side::Right => (egui::Align2::RIGHT_CENTER, pos2(x + w, y)),
+        let font = egui::FontId::new(12.0, theme::semibold());
+        let mut clicked = None;
+        for (index, (column, w)) in self.columns.iter().zip(widths).enumerate() {
+            let arrow =
+                self.sorted
+                    .filter(|(sorted, _)| *sorted == index)
+                    .map(|(_, descending)| {
+                        if descending {
+                            icons::ARROW_DOWN
+                        } else {
+                            icons::ARROW_UP
+                        }
+                    });
+            let hovered = column.sortable && {
+                let area = Rect::from_min_size(pos2(x, rect.top()), vec2(*w, HEADER));
+                let response = ui.interact(area, self.id.with(("head", index)), Sense::click());
+                if response.clicked() {
+                    clicked = Some(index);
+                }
+                response.hovered()
             };
-            ui.painter().text(
-                at,
-                anchor,
-                column.title,
-                egui::FontId::new(12.0, theme::semibold()),
-                c().muted_fg,
-            );
+            if hovered {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+            let color = if arrow.is_some() || hovered {
+                c().fg
+            } else {
+                c().muted_fg
+            };
+            let title = ui
+                .painter()
+                .layout_no_wrap(column.title.to_owned(), font.clone(), color);
+            let room = title.size().x + arrow.map_or(0.0, |_| SORT_ARROW);
+            let left = match column.side {
+                Side::Left => x,
+                Side::Right => x + w - room,
+            };
+            ui.painter()
+                .galley(pos2(left, y - title.size().y / 2.0), title, color);
+            if let Some(glyph) = arrow {
+                theme::paint_icon(
+                    ui.painter(),
+                    pos2(left + room - SORT_ARROW / 2.0 + 2.0, y),
+                    glyph,
+                    12.0,
+                    c().fg,
+                );
+            }
             x += w;
         }
+        clicked
     }
 
     fn paint_row(&self, ui: &Ui, row: Rect, index: usize, state: RowState, hovered: bool) {
@@ -727,7 +788,7 @@ mod interaction {
 
     const COLUMNS: [Column<'static>; 2] = [
         Column::left("Row", Width::Fill(1.0)),
-        Column::right("Value", Width::Fixed(80.0)),
+        Column::right("Value", Width::Fixed(80.0)).sortable(),
     ];
 
     struct Harness {
@@ -827,6 +888,26 @@ mod interaction {
         assert_eq!(h.frame(vec![key(Key::ArrowDown)], &window).select, Some(5));
         assert_eq!(h.frame(vec![key(Key::End)], &window).select, Some(999));
         assert_eq!(h.frame(vec![key(Key::Enter)], &window).activate, Some(999));
+    }
+
+    #[test]
+    fn a_click_on_a_sortable_header_asks_for_its_sort() {
+        let rows = rows(10);
+        let window = window(&rows, 10, 0);
+        let mut h = Harness::new();
+        h.frame(vec![], &window);
+        // The second column, Value, is sortable; its title is at the right edge.
+        let value = h.origin + vec2(560.0, HEADER / 2.0);
+        h.frame(
+            vec![Event::PointerMoved(value), press(value, true)],
+            &window,
+        );
+        assert_eq!(h.frame(vec![press(value, false)], &window).sort, Some(1));
+        let row = h.origin + vec2(100.0, HEADER / 2.0);
+        h.frame(vec![Event::PointerMoved(row), press(row, true)], &window);
+        let answer = h.frame(vec![press(row, false)], &window);
+        assert_eq!(answer.sort, None, "Row isn't sortable");
+        assert_eq!(answer.select, None, "a header isn't a row");
     }
 
     #[test]

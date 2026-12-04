@@ -30,3 +30,6 @@ pub const GRIP_VERTICAL: &str = "\u{e0eb}";
 pub const CHEVRON_DOWN: &str = "\u{e06d}";
 pub const CHEVRON_UP: &str = "\u{e070}";
 pub const CHEVRON_RIGHT: &str = "\u{e06f}";
+pub const ARROW_UP: &str = "\u{e04a}";
+pub const ARROW_DOWN: &str = "\u{e042}";
+pub const DATABASE: &str = "\u{e0ad}";

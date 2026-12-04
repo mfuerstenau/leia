@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use egui::{Align, Frame, Layout, Margin, Stroke, Ui, vec2};
 
 use crate::{
+    format::num,
     icons, keys,
     screens::Nav,
     theme::{self, Tone, Variant, c},
@@ -1193,18 +1194,6 @@ fn hit_cell(ui: &mut Ui, hit: &Hit, column: usize, _: RowState) {
 // --- Bits of the pages ----------------------------------------------------------------------------
 
 /// A number with its thousands apart, as the frames write it.
-pub fn num(n: usize) -> String {
-    let digits = n.to_string();
-    let mut out = String::new();
-    for (i, d) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(' ');
-        }
-        out.push(d);
-    }
-    out
-}
-
 fn caption(ui: &mut Ui, text: &str) {
     theme::paragraph(ui, text, 12.0, c().faint_fg);
 }
@@ -1240,13 +1229,6 @@ fn state_card(ui: &mut Ui, width: f32, title: &str, centred: bool, add: impl FnO
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn numbers_keep_their_thousands_apart() {
-        assert_eq!(num(7), "7");
-        assert_eq!(num(2090), "2 090");
-        assert_eq!(num(1_204_553), "1 204 553");
-    }
 
     #[test]
     fn made_up_terms_are_in_term_order() {

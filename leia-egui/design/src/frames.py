@@ -17,6 +17,7 @@ assets/fonts/lucide.ttf, which the session loads as egui does.
 import os
 import sys
 
+import overview
 import patterns
 import tokens as t
 from fc import REPO, Client
@@ -206,7 +207,7 @@ FRAMES = [
     ("shell-rail-hints", shell_rail_hints),
     ("runtimes-choose", runtimes_choose),
     ("runtimes-retry", runtimes_retry),
-] + patterns.FRAMES
+] + patterns.FRAMES + overview.FRAMES
 
 
 def main(only):
