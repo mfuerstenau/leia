@@ -389,12 +389,55 @@ pub fn label(
     color: Color32,
     strong: bool,
 ) -> Response {
-    ui.label(text(s, size, color, strong))
+    let s = s.into();
+    let response = ui.label(text(s.clone(), size, color, strong));
+    copy_menu(ui, &response, s);
+    response
+}
+
+/// A one-line label cut short with "…" where it doesn't fit; its copy menu copies it whole.
+pub fn truncated(
+    ui: &mut Ui,
+    s: impl Into<String>,
+    size: f32,
+    color: Color32,
+    strong: bool,
+) -> Response {
+    let s = s.into();
+    let response = ui.add(egui::Label::new(text(s.clone(), size, color, strong)).truncate());
+    copy_menu(ui, &response, s);
+    response
 }
 
 /// A wrapped paragraph in the muted colour.
 pub fn paragraph(ui: &mut Ui, s: impl Into<String>, size: f32, color: Color32) {
-    ui.add(egui::Label::new(text(s, size, color, false)).wrap());
+    let s = s.into();
+    let response = ui.add(egui::Label::new(text(s.clone(), size, color, false)).wrap());
+    copy_menu(ui, &response, s);
+}
+
+const IN_CELLS: &str = "leia-in-cells";
+
+/// Whether what is drawn next is a table's cell, whose row has a copy menu of its own.
+pub fn set_in_cells(ctx: &egui::Context, in_cells: bool) {
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique(IN_CELLS), in_cells));
+}
+
+/// A right-click on a text offers to copy it, in full; a table's cells leave it to their row's.
+pub fn copy_menu(ui: &Ui, response: &Response, s: String) {
+    let in_cells = ui
+        .ctx()
+        .data(|d| d.get_temp::<bool>(egui::Id::unique(IN_CELLS)))
+        .unwrap_or(false);
+    if in_cells {
+        return;
+    }
+    response.context_menu(|ui| {
+        if ui.button("Copy").clicked() {
+            ui.ctx().copy_text(s);
+            ui.close();
+        }
+    });
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

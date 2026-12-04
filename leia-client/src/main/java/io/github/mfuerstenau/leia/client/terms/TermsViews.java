@@ -84,7 +84,8 @@ public final class TermsViews {
     }
 
     private static TermsTermList termList(TermList list, int window) {
-        Slice slice = slice(list.selected(), list.entries().size(), window);
+        Slice slice = slice(
+                list.anchor.centre(list.list(), list.selected()), list.entries().size(), window);
         return new TermsTermList(
                 list.field(),
                 Optional.ofNullable(list.from()),
@@ -98,7 +99,10 @@ public final class TermsViews {
     }
 
     private static TermsPostingList postingList(PostingList list, int window) {
-        Slice slice = slice(list.selected(), list.postings().size(), window);
+        Slice slice = slice(
+                list.anchor.centre(list.list(), list.selected()),
+                list.postings().size(),
+                window);
         return new TermsPostingList(
                 list.field(),
                 list.term(),
@@ -116,14 +120,15 @@ public final class TermsViews {
     private static TermsPointTree pointTree(PointTree tree, int window) {
         List<PointTree.Node> visible = tree.visible();
         int selected = Math.clamp(tree.selected(), 0, Math.max(0, visible.size() - 1));
-        Slice slice = slice(selected, visible.size(), window);
+        Slice slice = slice(tree.anchor.centre(tree.serial(), tree.selected()), visible.size(), window);
         List<PointTreeRow> rows =
                 slice.of(visible).stream().map(TermsViews::pointRow).toList();
         PointTree.Node leaf = tree.leaf();
         List<LeafPoint> points = leaf == null ? null : leaf.points();
         Optional<TermsPointLeaf> shown = Optional.empty();
         if (leaf != null && points != null) {
-            Slice pointSlice = slice(tree.pointSelected(), points.size(), window);
+            Slice pointSlice =
+                    slice(tree.pointAnchor.centre(tree.leafList(), tree.pointSelected()), points.size(), window);
             shown = Optional.of(new TermsPointLeaf(
                     leaf.segment(),
                     leaf.path(),
@@ -164,7 +169,7 @@ public final class TermsViews {
     private static TermsKnnGraph graph(KnnGraphTree tree, int window) {
         List<KnnGraphTree.Item> visible = tree.visible();
         int selected = Math.clamp(tree.selected(), 0, Math.max(0, visible.size() - 1));
-        Slice slice = slice(selected, visible.size(), window);
+        Slice slice = slice(tree.anchor.centre(tree.serial(), tree.selected()), visible.size(), window);
         Optional<KnnGraphTree.Shown> shown = tree.shown();
         return new TermsKnnGraph(
                 tree.field(),

@@ -16,8 +16,8 @@ use crate::{
     format::{self, NONE, num},
     icons,
     methods::{
-        FilterTerms, FocusTerms, FormatValues, MarkTerms, OpenTermsRow, RestoreTerms, SeekTerms,
-        SelectTermsRow, ShowTermsField, StartTermsScreen, WalkBackTerms,
+        FilterTerms, FocusTerms, FormatValues, MarkTerms, OpenTermsRow, RestoreTerms, ScrollTerms,
+        SeekTerms, SelectTermsRow, ShowTermsField, StartTermsScreen, WalkBackTerms,
     },
     protocol::{
         BytesValue, Feature, FormatPoint, FormatValuesParams, FormatValuesResult, FormattedPoint,
@@ -25,8 +25,8 @@ use crate::{
         OpenIndexResult, PointEncoding, PointTreeRow, PointValue, Posting, SessionChanged,
         SessionParams, StartTermsParams, TermEntry, TermsColumn, TermsFieldRow, TermsFilterParams,
         TermsFocusParams, TermsKnnGraph, TermsMarkParams, TermsPointTree, TermsPostingList,
-        TermsRowKind, TermsRowParams, TermsSeekParams, TermsShowParams, TermsTermList, TermsView,
-        VectorEncoding, VectorSimilarity,
+        TermsRowKind, TermsRowParams, TermsScrollParams, TermsSeekParams, TermsShowParams,
+        TermsTermList, TermsView, VectorEncoding, VectorSimilarity,
     },
     rpc::{Call, Client, Pending},
     session::Session,
@@ -42,7 +42,7 @@ use crate::{
 /// The rows the session sends on each side of a selection (ADR 0141): a few screens' worth.
 const WINDOW: i32 = 100;
 /// The fields' column, beside the other two.
-const FIELDS_W: f32 = 188.0;
+const FIELDS_W: f32 = 212.0;
 /// Below this width, the field is a select above the two lists.
 const NARROW: f32 = 860.0;
 /// The lists' height at least, and in a compact width each.
@@ -153,6 +153,19 @@ impl TermsScreen {
         if let Some(session) = self.live().map(|v| v.session) {
             self.session
                 .push(client.call::<SelectTermsRow>(TermsRowParams {
+                    session,
+                    column,
+                    row: row as i32,
+                }));
+        }
+    }
+
+    /// The rows of `column` in view reach past its window: the session moves the window there, and
+    /// fetches the next page at the end; the selection stays (ADR 0153).
+    fn scroll(&mut self, client: &impl Call, column: TermsColumn, row: usize) {
+        if let Some(session) = self.live().map(|v| v.session) {
+            self.session
+                .push(client.call::<ScrollTerms>(TermsScrollParams {
                     session,
                     column,
                     row: row as i32,
@@ -348,6 +361,9 @@ impl TermsScreen {
             self.seek = seek.clone();
             self.seek(client, seek);
         }
+        for (column, row) in asked.scroll {
+            self.scroll(client, column, row);
+        }
         if let Some((column, row)) = asked.select {
             self.select(client, column, row);
         }
@@ -490,6 +506,7 @@ impl FocusSync {
 #[derive(Default)]
 struct Asked {
     select: Option<(TermsColumn, usize)>,
+    scroll: Vec<(TermsColumn, usize)>,
     activate: Option<TermsColumn>,
     walk_back: bool,
     encoding: Option<(String, PointEncoding)>,
@@ -500,6 +517,9 @@ impl Asked {
     fn take(&mut self, column: TermsColumn, pane: Pane) {
         if let Some(row) = pane.table.select {
             self.select = Some((column, row));
+        }
+        if let Some(row) = pane.table.scroll {
+            self.scroll.push((column, row));
         }
         if pane.table.activate.is_some() {
             self.activate = Some(column);
@@ -595,16 +615,19 @@ fn fields_table(ui: &mut Ui, view: &TermsView, height: f32) -> Pane {
     };
     Table::new("terms-fields", &FIELD_COLUMNS)
         .height(Height::Fixed(height))
-        .show(ui, &window, |ui, row: &TermsFieldRow, column, _| {
-            if column == 0 {
-                theme::icon(ui, kind_glyph(row.kind), 13.0, c().faint_fg);
-                ui.add(
-                    egui::Label::new(theme::text(&row.field.name, 13.0, c().fg, false)).truncate(),
-                );
-            } else {
-                theme::label(ui, holds(row), 12.0, c().muted_fg, false);
-            }
-        })
+        .show_copyable(
+            ui,
+            &window,
+            |ui, row: &TermsFieldRow, column, _| {
+                if column == 0 {
+                    theme::icon(ui, kind_glyph(row.kind), 13.0, c().faint_fg);
+                    theme::truncated(ui, &row.field.name, 13.0, c().fg, false);
+                } else {
+                    theme::label(ui, holds(row), 12.0, c().muted_fg, false);
+                }
+            },
+            |row: &TermsFieldRow| vec![row.field.name.clone(), holds(row)],
+        )
         .into()
 }
 
@@ -670,13 +693,13 @@ fn details(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
 fn pane_head(ui: &mut Ui, title: &str, sub: &str) {
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = 2.0;
-        ui.add(egui::Label::new(theme::text(title, 16.0, c().fg, true)).truncate());
-        ui.add(egui::Label::new(theme::text(sub, 12.0, c().muted_fg, false)).truncate());
+        theme::truncated(ui, title, 16.0, c().fg, true);
+        theme::truncated(ui, sub, 12.0, c().muted_fg, false);
     });
 }
 
 fn caption(ui: &mut Ui, text: impl Into<String>) {
-    ui.add(egui::Label::new(theme::text(text, 12.0, c().faint_fg, false)).truncate());
+    theme::truncated(ui, text, 12.0, c().faint_fg, false);
 }
 
 /// A list on its way: placeholder rows where it will be.
@@ -785,15 +808,13 @@ fn terms_pane(
     let window = terms_window(terms);
     let answer = Table::new("terms-middle", &TERM_COLUMNS)
         .height(Height::Fixed(table_height))
-        .show(
+        .show_copyable(
             ui,
             &window,
             |ui, entry: &TermEntry, column, _| match column {
                 0 => {
                     let color = if entry.binary { c().muted_fg } else { c().fg };
-                    ui.add(
-                        egui::Label::new(theme::text(&entry.term, 13.0, color, false)).truncate(),
-                    );
+                    theme::truncated(ui, &entry.term, 13.0, color, false);
                 }
                 1 => {
                     theme::label(ui, num(entry.doc_freq), 13.0, c().muted_fg, false);
@@ -807,6 +828,17 @@ fn terms_pane(
                         false,
                     );
                 }
+            },
+            |entry: &TermEntry| {
+                vec![
+                    entry.term.clone(),
+                    entry.doc_freq.to_string(),
+                    if entry.total_term_freq < 0 {
+                        String::new()
+                    } else {
+                        entry.total_term_freq.to_string()
+                    },
+                ]
             },
         );
     caption(ui, terms_caption(terms));
@@ -912,33 +944,53 @@ fn postings_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
     let shift = usize::from(filtered);
     out.table = Table::new("terms-details", columns)
         .height(Height::Fixed(table_height))
-        .show(ui, &window, |ui, posting: &Posting, column, _| {
-            if filtered && column == 0 {
-                if posting.in_filter == Some(true) {
-                    theme::icon(ui, icons::CHECK, 13.0, c().green);
+        .show_copyable(
+            ui,
+            &window,
+            |ui, posting: &Posting, column, _| {
+                if filtered && column == 0 {
+                    if posting.in_filter == Some(true) {
+                        theme::icon(ui, icons::CHECK, 13.0, c().green);
+                    }
+                    return;
                 }
-                return;
-            }
-            match column - shift {
-                0 => {
-                    let color = if posting.deleted {
-                        c().faint_fg
-                    } else {
-                        c().fg
-                    };
-                    theme::label(ui, num(posting.doc_id), 13.0, color, false);
-                }
-                1 => {
-                    let freq = posting.freq.map_or_else(|| NONE.into(), num);
-                    theme::label(ui, freq, 13.0, c().muted_fg, false);
-                }
-                _ => {
-                    if posting.deleted {
-                        theme::badge(ui, "deleted", Tone::Warning);
+                match column - shift {
+                    0 => {
+                        let color = if posting.deleted {
+                            c().faint_fg
+                        } else {
+                            c().fg
+                        };
+                        theme::label(ui, num(posting.doc_id), 13.0, color, false);
+                    }
+                    1 => {
+                        let freq = posting.freq.map_or_else(|| NONE.into(), num);
+                        theme::label(ui, freq, 13.0, c().muted_fg, false);
+                    }
+                    _ => {
+                        if posting.deleted {
+                            theme::badge(ui, "deleted", Tone::Warning);
+                        }
                     }
                 }
-            }
-        });
+            },
+            |posting: &Posting| {
+                let mut cells = vec![
+                    posting.doc_id.to_string(),
+                    posting.freq.map_or_else(String::new, |f| f.to_string()),
+                    deleted_text(posting.deleted),
+                ];
+                if filtered {
+                    let mark = if posting.in_filter == Some(true) {
+                        "in the filter"
+                    } else {
+                        ""
+                    };
+                    cells.insert(0, mark.into());
+                }
+                cells
+            },
+        );
     caption(ui, postings_caption(postings, view.stepping));
     out
 }
@@ -1041,27 +1093,43 @@ fn point_tree_pane(ui: &mut Ui, view: &TermsView, row: &TermsFieldRow, ctx: &Pan
     let window = tree_window(tree);
     out.table = Table::new("terms-middle", &TREE_COLUMNS)
         .height(Height::Fixed(table_height))
-        .show(ui, &window, |ui, cell: &PointTreeRow, column, _| {
-            if column == 0 {
-                ui.add_space(16.0 * cell.path.len() as f32);
-                theme::icon(ui, cell_glyph(cell), 13.0, c().muted_fg);
-                if let Some(name) = &cell.name {
-                    theme::label(ui, name, 13.0, c().fg, true);
+        .show_copyable(
+            ui,
+            &window,
+            |ui, cell: &PointTreeRow, column, _| {
+                if column == 0 {
+                    ui.add_space(16.0 * cell.path.len() as f32);
+                    theme::icon(ui, cell_glyph(cell), 13.0, c().muted_fg);
+                    if let Some(name) = &cell.name {
+                        theme::label(ui, name, 13.0, c().fg, true);
+                    }
+                    let range = format!(
+                        "{} … {}",
+                        ctx.points.text(field, &cell.min),
+                        ctx.points.text(field, &cell.max)
+                    );
+                    theme::truncated(ui, range, 13.0, c().fg, false);
+                } else if cell.loading {
+                    theme::spinner(ui, 12.0);
+                } else if let Some(error) = &cell.error {
+                    theme::label(ui, "failed", 12.0, c().red, false).on_hover_text(error);
+                } else {
+                    theme::label(ui, num(cell.size), 13.0, c().muted_fg, false);
                 }
+            },
+            |cell: &PointTreeRow| {
                 let range = format!(
                     "{} … {}",
                     ctx.points.text(field, &cell.min),
                     ctx.points.text(field, &cell.max)
                 );
-                ui.add(egui::Label::new(theme::text(range, 13.0, c().fg, false)).truncate());
-            } else if cell.loading {
-                theme::spinner(ui, 12.0);
-            } else if let Some(error) = &cell.error {
-                theme::label(ui, "failed", 12.0, c().red, false).on_hover_text(error);
-            } else {
-                theme::label(ui, num(cell.size), 13.0, c().muted_fg, false);
-            }
-        });
+                let label = cell
+                    .name
+                    .as_ref()
+                    .map_or(range.clone(), |n| format!("{n} {range}"));
+                vec![label, cell.size.to_string()]
+            },
+        );
     caption(ui, "Enter opens a cell, or a leaf's points");
     out
 }
@@ -1132,7 +1200,7 @@ fn leaf_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
     );
     let table = Table::new("terms-details", &columns)
         .height(Height::Fixed(ctx.height - HEAD - CAPTION))
-        .show(
+        .show_copyable(
             ui,
             &window,
             |ui, point: &LeafPoint, column, _| match column {
@@ -1141,14 +1209,12 @@ fn leaf_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
                     theme::label(ui, num(point.doc_id), 13.0, color, false);
                 }
                 1 => {
-                    ui.add(
-                        egui::Label::new(theme::text(
-                            ctx.points.text(field, &point.value),
-                            13.0,
-                            c().muted_fg,
-                            false,
-                        ))
-                        .truncate(),
+                    theme::truncated(
+                        ui,
+                        ctx.points.text(field, &point.value),
+                        13.0,
+                        c().muted_fg,
+                        false,
                     );
                 }
                 _ => {
@@ -1156,6 +1222,13 @@ fn leaf_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
                         theme::badge(ui, "deleted", Tone::Warning);
                     }
                 }
+            },
+            |point: &LeafPoint| {
+                vec![
+                    point.doc_id.to_string(),
+                    ctx.points.text(field, &point.value),
+                    deleted_text(point.deleted),
+                ]
             },
         );
     let mut text = format!("{} of {} points", num(leaf.size), num(leaf.cell_size));
@@ -1219,25 +1292,33 @@ fn graph_pane(ui: &mut Ui, view: &TermsView, row: &TermsFieldRow, ctx: &PaneCtx<
     let window = graph_window(graph);
     let table = Table::new("terms-middle", &GRAPH_COLUMNS)
         .height(Height::Fixed(table_height))
-        .show(ui, &window, |ui, item: &KnnGraphRow, column, _| {
-            let (depth, glyph, label, strong, right) = graph_row(graph, item);
-            if column == 0 {
-                ui.add_space(16.0 * depth as f32);
-                theme::icon(ui, glyph, 13.0, c().muted_fg);
-                let color = if item.node.as_ref().is_some_and(|n| n.deleted) {
-                    c().faint_fg
+        .show_copyable(
+            ui,
+            &window,
+            |ui, item: &KnnGraphRow, column, _| {
+                let (depth, glyph, label, strong, right) = graph_row(graph, item);
+                if column == 0 {
+                    ui.add_space(16.0 * depth as f32);
+                    theme::icon(ui, glyph, 13.0, c().muted_fg);
+                    let color = if item.node.as_ref().is_some_and(|n| n.deleted) {
+                        c().faint_fg
+                    } else {
+                        c().fg
+                    };
+                    theme::truncated(ui, label, 13.0, color, strong);
+                } else if item.loading {
+                    theme::spinner(ui, 12.0);
+                } else if let Some(error) = &item.error {
+                    theme::label(ui, "failed", 12.0, c().red, false).on_hover_text(error);
                 } else {
-                    c().fg
-                };
-                ui.add(egui::Label::new(theme::text(label, 13.0, color, strong)).truncate());
-            } else if item.loading {
-                theme::spinner(ui, 12.0);
-            } else if let Some(error) = &item.error {
-                theme::label(ui, "failed", 12.0, c().red, false).on_hover_text(error);
-            } else {
-                theme::label(ui, right, 12.0, c().muted_fg, false);
-            }
-        });
+                    theme::label(ui, right, 12.0, c().muted_fg, false);
+                }
+            },
+            |item: &KnnGraphRow| {
+                let (_, _, label, _, right) = graph_row(graph, item);
+                vec![label, right]
+            },
+        );
     caption(ui, "Enter expands a segment or level, or shows a node");
     table.into()
 }
@@ -1458,44 +1539,59 @@ fn node_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
     };
     out.table = Table::new("terms-details", &NEIGHBOUR_COLUMNS)
         .height(Height::Fixed(ctx.height - HEAD - LINE - CAPTION))
-        .show(ui, &window, |ui, n: &Neighbour<'_>, column, _| {
-            let node = &n.neighbour.node;
-            let color = if node.deleted { c().faint_fg } else { c().fg };
-            match column {
-                0 => {
-                    theme::label(ui, format!("L{}", n.level), 12.0, c().muted_fg, false);
-                }
-                1 => {
-                    theme::label(ui, node.ord.to_string(), 13.0, color, false);
-                }
-                2 => {
-                    theme::label(ui, num(node.doc_id), 13.0, color, false);
-                }
-                3 => {
-                    theme::label(
-                        ui,
-                        format!("L{}", node.top_level),
-                        12.0,
-                        c().muted_fg,
-                        false,
-                    );
-                }
-                4 => {
-                    theme::label(
-                        ui,
-                        score_text(&n.neighbour.score),
-                        13.0,
-                        c().muted_fg,
-                        false,
-                    );
-                }
-                _ => {
-                    if node.deleted {
-                        theme::badge(ui, "deleted", Tone::Warning);
+        .show_copyable(
+            ui,
+            &window,
+            |ui, n: &Neighbour<'_>, column, _| {
+                let node = &n.neighbour.node;
+                let color = if node.deleted { c().faint_fg } else { c().fg };
+                match column {
+                    0 => {
+                        theme::label(ui, format!("L{}", n.level), 12.0, c().muted_fg, false);
+                    }
+                    1 => {
+                        theme::label(ui, node.ord.to_string(), 13.0, color, false);
+                    }
+                    2 => {
+                        theme::label(ui, num(node.doc_id), 13.0, color, false);
+                    }
+                    3 => {
+                        theme::label(
+                            ui,
+                            format!("L{}", node.top_level),
+                            12.0,
+                            c().muted_fg,
+                            false,
+                        );
+                    }
+                    4 => {
+                        theme::label(
+                            ui,
+                            score_text(&n.neighbour.score),
+                            13.0,
+                            c().muted_fg,
+                            false,
+                        );
+                    }
+                    _ => {
+                        if node.deleted {
+                            theme::badge(ui, "deleted", Tone::Warning);
+                        }
                     }
                 }
-            }
-        });
+            },
+            |n: &Neighbour<'_>| {
+                let node = &n.neighbour.node;
+                vec![
+                    format!("L{}", n.level),
+                    node.ord.to_string(),
+                    node.doc_id.to_string(),
+                    format!("L{}", node.top_level),
+                    score_text(&n.neighbour.score),
+                    deleted_text(node.deleted),
+                ]
+            },
+        );
     caption(ui, "Enter walks on to the selected neighbour");
     out
 }
@@ -1512,6 +1608,15 @@ fn walk_shown(walk: &[i32]) -> Vec<String> {
         out.insert(0, "…".into());
     }
     out
+}
+
+/// A copied row's word for a deleted document.
+fn deleted_text(deleted: bool) -> String {
+    if deleted {
+        "deleted".into()
+    } else {
+        String::new()
+    }
 }
 
 fn score_text(score: &crate::protocol::Float32) -> String {

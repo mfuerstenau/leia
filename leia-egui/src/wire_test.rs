@@ -19,9 +19,9 @@ use crate::{
     methods::{
         CheckRuntimesSection, CloseSession, FocusTerms, FormatValues, GetRuntimesWindow,
         InstallRuntimes, MarkTerms, OpenIndexPath, OpenTermsRow, RestoreTerms, ScanOverviewFields,
-        ScanOverviewStoredFields, SeekTerms, SelectOverviewField, SelectTermsRow, ShowTermsField,
-        SortOverview, StartCommitsScreen, StartOpenWindow, StartOverview, StartRuntimesWindow,
-        StartTermsScreen, Version, WalkBackTerms,
+        ScanOverviewStoredFields, ScrollTerms, SeekTerms, SelectOverviewField, SelectTermsRow,
+        ShowTermsField, SortOverview, StartCommitsScreen, StartOpenWindow, StartOverview,
+        StartRuntimesWindow, StartTermsScreen, Version, WalkBackTerms,
     },
     protocol::{
         BytesValue, CommitsView, ErrorCode, Feature, FormatPoint, FormatValuesParams,
@@ -30,7 +30,8 @@ use crate::{
         RuntimesSectionParams, RuntimesWindowState, SessionParams, StartCommitsParams,
         StartOpenWindowParams, StartOverviewParams, StartRuntimesWindowParams, StartTermsParams,
         StoredFieldsScanState, TermsColumn, TermsFocusParams, TermsMarkParams, TermsOpen,
-        TermsRowKind, TermsRowParams, TermsSeekParams, TermsShowParams, TermsView, VersionParams,
+        TermsRowKind, TermsRowParams, TermsScrollParams, TermsSeekParams, TermsShowParams,
+        TermsView, VersionParams,
     },
     rpc::{Call, Client},
     session::Session,
@@ -350,6 +351,52 @@ fn the_terms_show_postings_seek_open_a_tree_walk_a_graph_and_restore_a_mark() {
                     .is_some_and(|t| t.entries.first().is_some_and(|e| e.term == text))
             })
         });
+    }
+
+    // Scrolled to the end of a long term's postings, the next page comes, and the selection
+    // stays: the first such term of a field with more than 100 documents, if the index has one.
+    let wide: Vec<String> = rows
+        .iter()
+        .filter(|r| r.kind == TermsRowKind::Terms)
+        .filter(|r| r.field.terms.as_ref().is_some_and(|t| t.doc_count > 100))
+        .map(|r| r.field.name.clone())
+        .collect();
+    for field in &wide {
+        show(&mut s, field, TermsRowKind::Terms, None);
+        s.settle(&client, |s| {
+            terms_settled(s).is_some_and(|v| v.terms.as_ref().is_some_and(|t| &t.field == field))
+        });
+        let terms = s.terms.view().unwrap().terms.clone().unwrap();
+        let Some(long) = terms.entries.iter().find(|e| e.doc_freq > 100) else {
+            continue;
+        };
+        let long = BytesValue {
+            value: long.term.clone(),
+            binary: long.binary,
+        };
+        show(&mut s, field, TermsRowKind::Terms, Some(long.clone()));
+        s.settle(&client, |s| {
+            terms_settled(s).is_some_and(|v| {
+                v.postings
+                    .as_ref()
+                    .is_some_and(|p| p.term.value == long.value && p.more)
+            })
+        });
+        let size = s.terms.view().unwrap().postings.as_ref().unwrap().size;
+        s.terms.push(client.call::<ScrollTerms>(TermsScrollParams {
+            session,
+            column: TermsColumn::Postings,
+            row: size - 1,
+        }));
+        s.settle(&client, |s| {
+            terms_settled(s).is_some_and(|v| v.postings.as_ref().is_some_and(|p| p.size > size))
+        });
+        assert_eq!(
+            s.terms.view().unwrap().postings.as_ref().unwrap().selected,
+            0,
+            "a scroll doesn't select"
+        );
+        break;
     }
 
     // A point field's tree: a segment opened, its bounds formatted by the client.

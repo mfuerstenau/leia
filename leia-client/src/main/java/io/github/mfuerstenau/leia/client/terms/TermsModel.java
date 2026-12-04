@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.client.terms;
 
+import io.github.mfuerstenau.leia.client.session.ScrollAnchor;
 import io.github.mfuerstenau.leia.client.values.Optionals;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsColumn;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowKind;
@@ -153,6 +154,9 @@ public final class TermsModel {
 
         int selected;
 
+        /** Where the frontend scrolled the terms to (ADR 0153). */
+        final ScrollAnchor anchor = new ScrollAnchor();
+
         TermList(
                 String field,
                 long list,
@@ -231,6 +235,9 @@ public final class TermsModel {
         String error;
 
         int selected;
+
+        /** Where the frontend scrolled the postings to (ADR 0153). */
+        final ScrollAnchor anchor = new ScrollAnchor();
 
         /** Whether the posting after the last one is to be shown once the next page is in. */
         boolean stepPending;
@@ -1313,6 +1320,52 @@ public final class TermsModel {
                 yield selectPosting(clamped);
             }
         };
+    }
+
+    /**
+     * The frontend shows the rows of {@code column} up to row {@code row}, or the nearest there is
+     * (ADR 0153): the window of its list is around that row until the selection moves, and the next
+     * page of terms or postings comes once the last one fetched is shown. The selection stays.
+     */
+    public Optional<Request> scroll(TermsColumn column, int row) {
+        int size = rows(column);
+        if (size == 0 || column == TermsColumn.FIELDS) {
+            return Optional.empty();
+        }
+        int shown = Math.clamp(row, 0, size - 1);
+        if (column == TermsColumn.TERMS) {
+            if (showsGraph()) {
+                KnnGraphTree tree = Objects.requireNonNull(knnTree);
+                tree.anchor.scrolled(tree.serial(), tree.selected, shown);
+                return Optional.empty();
+            }
+            if (showsPoints()) {
+                PointTree tree = Objects.requireNonNull(pointTree);
+                tree.anchor.scrolled(tree.serial(), tree.selected, shown);
+                return Optional.empty();
+            }
+            TermList list = Objects.requireNonNull(terms);
+            list.anchor.scrolled(list.list, list.selected, shown);
+            if (list.error == null && shown + 1 >= list.entries.size() && list.next != null) {
+                return send(new Request.LoadTerms(list.field, list.next, true));
+            }
+            return Optional.empty();
+        }
+        if (showsGraph()) {
+            // A node's neighbours come whole.
+            return Optional.empty();
+        }
+        if (showsPoints()) {
+            PointTree tree = Objects.requireNonNull(pointTree);
+            tree.pointAnchor.scrolled(tree.leafList, tree.pointSelected, shown);
+            return Optional.empty();
+        }
+        PostingList list = Objects.requireNonNull(postings);
+        list.anchor.scrolled(list.list, list.selected, shown);
+        if (list.error == null && shown + 1 >= list.postings.size() && list.nextDoc != null) {
+            return send(new Request.LoadPostings(list.field, list.term, list.nextDoc, true, list.filter));
+        }
+        return Optional.empty();
     }
 
     /** How many rows {@code column} has, as the selected row shows. */

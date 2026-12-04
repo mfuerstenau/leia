@@ -107,6 +107,7 @@ import io.github.mfuerstenau.leia.protocol.app.terms.TermsFocusParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsMarkParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsNodeParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowParams;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsScrollParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsSeekParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsShowParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsStepParams;
@@ -365,6 +366,14 @@ public final class AppMethods {
      */
     public static final RpcMethod<TermsMarkParams, TermsView> RESTORE_TERMS =
             new RpcMethod<>("restoreTerms", TermsMarkParams.class, TermsView.class);
+
+    /**
+     * The frontend scrolled a column of the terms screen to show its rows up to a row (ADR 0153): the
+     * column's window is around that row until its selection moves, and the next page of terms or
+     * postings comes once the last one fetched is shown. The selection stays.
+     */
+    public static final RpcMethod<TermsScrollParams, TermsView> SCROLL_TERMS =
+            new RpcMethod<>("scrollTerms", TermsScrollParams.class, TermsView.class);
 
     /**
      * Starts the documents screen of the open index (ADR 0140, ADR 0142), and answers its first view,
@@ -1168,6 +1177,7 @@ public final class AppMethods {
             STEP_TERMS_POSTING,
             MARK_TERMS,
             RESTORE_TERMS,
+            SCROLL_TERMS,
             START_DOCUMENTS_SCREEN,
             GET_DOCUMENTS_SCREEN,
             SHOW_DOCUMENT,

@@ -461,6 +461,31 @@ fn field<'a>(view: &'a OverviewView, row: &OverviewRow) -> Option<&'a IndexField
         .and_then(|i| view.stats.fields.get(i))
 }
 
+/// A field's row as text, column by column, for its copy menu.
+fn field_texts(
+    view: &OverviewView,
+    row: &OverviewRow,
+    columns: &[(Col, Column<'_>)],
+) -> Vec<String> {
+    let Some(field) = field(view, row) else {
+        return Vec::new();
+    };
+    let postings = format::has_postings(field);
+    columns
+        .iter()
+        .map(|(col, _)| match col {
+            Col::Number => field.number.to_string(),
+            Col::Name => field.name.clone(),
+            Col::Postings => format::postings(field.index_options).into(),
+            Col::DocValues => format::doc_values(field.doc_values_type).into(),
+            Col::PointsVector => format::points_or_vector(field),
+            Col::Terms => terms_cell(row, postings),
+            Col::Share => share_cell(row, postings, view.total_terms),
+            Col::Stored => stored_cell(view, row),
+        })
+        .collect()
+}
+
 /// The selected row and its field.
 fn selected(view: &OverviewView) -> Option<(&OverviewRow, &IndexField)> {
     let row = view.rows.get(usize::try_from(view.selected_row?).ok()?)?;
@@ -644,7 +669,7 @@ fn header(ui: &mut Ui, view: &OverviewView, opened: &OpenIndexResult) {
             .collect::<Vec<_>>()
             .join(" · ");
         ui.add_space(-16.0);
-        ui.add(egui::Label::new(theme::text(line, 12.0, c().faint_fg, false)).truncate());
+        theme::truncated(ui, line, 12.0, c().faint_fg, false);
     }
 }
 
@@ -724,7 +749,7 @@ fn stat(ui: &mut Ui, width: f32, label: &str, value: &str, sub: &str) {
                 ui.spacing_mut().item_spacing.y = 4.0;
                 theme::label(ui, label, 12.0, c().muted_fg, true);
                 theme::label(ui, value, 20.0, c().fg, true);
-                ui.add(egui::Label::new(theme::text(sub, 12.0, c().muted_fg, false)).truncate());
+                theme::truncated(ui, sub, 12.0, c().muted_fg, false);
             });
         });
 }
@@ -800,7 +825,7 @@ fn cell(ui: &mut Ui, width: f32, text: &str, size: f32, color: egui::Color32) {
         Layout::left_to_right(Align::Center),
         |ui| {
             ui.set_width(width);
-            ui.add(egui::Label::new(theme::text(text, size, color, false)).truncate());
+            theme::truncated(ui, text, size, color, false);
         },
     );
 }
@@ -830,66 +855,71 @@ fn fields_table(
     let answer = Table::new("overview-fields", &titles)
         .height(height)
         .sorted(sort_column(&columns, view.sort).map(|c| (c, view.descending)))
-        .show(ui, &window, |ui, row, column, _| {
-            let Some(field) = field(view, row) else {
-                return;
-            };
-            let postings = format::has_postings(field);
-            let fg = c().fg;
-            let muted = c().muted_fg;
-            let faint = c().faint_fg;
-            let small = |ui: &mut Ui, s: &str| {
-                let color = if s == NONE { faint } else { muted };
-                theme::label(ui, s, 12.0, color, false);
-            };
-            match columns[column].0 {
-                Col::Number => {
-                    theme::label(ui, field.number.to_string(), 12.0, faint, false);
-                }
-                Col::Name => {
-                    ui.add(egui::Label::new(theme::text(&field.name, 13.0, fg, false)).truncate());
-                }
-                Col::Postings => small(ui, format::postings(field.index_options)),
-                Col::DocValues => small(ui, format::doc_values(field.doc_values_type)),
-                Col::PointsVector => small(ui, &format::points_or_vector(field)),
-                Col::Terms => {
-                    let text = terms_cell(row, postings);
-                    if row.scan == TermScanState::Running {
-                        theme::spinner(ui, 12.0);
+        .show_copyable(
+            ui,
+            &window,
+            |ui, row, column, _| {
+                let Some(field) = field(view, row) else {
+                    return;
+                };
+                let postings = format::has_postings(field);
+                let fg = c().fg;
+                let muted = c().muted_fg;
+                let faint = c().faint_fg;
+                let small = |ui: &mut Ui, s: &str| {
+                    let color = if s == NONE { faint } else { muted };
+                    theme::label(ui, s, 12.0, color, false);
+                };
+                match columns[column].0 {
+                    Col::Number => {
+                        theme::label(ui, field.number.to_string(), 12.0, faint, false);
                     }
-                    let color = match row.scan {
-                        TermScanState::Done if postings => fg,
-                        TermScanState::Failed if postings => c().red,
-                        TermScanState::Queued | TermScanState::Running => muted,
-                        _ => faint,
-                    };
-                    let size = if row.scan == TermScanState::Done {
-                        13.0
-                    } else {
-                        12.0
-                    };
-                    theme::label(ui, text, size, color, false);
+                    Col::Name => {
+                        theme::truncated(ui, &field.name, 13.0, fg, false);
+                    }
+                    Col::Postings => small(ui, format::postings(field.index_options)),
+                    Col::DocValues => small(ui, format::doc_values(field.doc_values_type)),
+                    Col::PointsVector => small(ui, &format::points_or_vector(field)),
+                    Col::Terms => {
+                        let text = terms_cell(row, postings);
+                        if row.scan == TermScanState::Running {
+                            theme::spinner(ui, 12.0);
+                        }
+                        let color = match row.scan {
+                            TermScanState::Done if postings => fg,
+                            TermScanState::Failed if postings => c().red,
+                            TermScanState::Queued | TermScanState::Running => muted,
+                            _ => faint,
+                        };
+                        let size = if row.scan == TermScanState::Done {
+                            13.0
+                        } else {
+                            12.0
+                        };
+                        theme::label(ui, text, size, color, false);
+                    }
+                    Col::Share => {
+                        let text = share_cell(row, postings, view.total_terms);
+                        let color = if text == NONE || text == "?" {
+                            faint
+                        } else {
+                            muted
+                        };
+                        theme::label(ui, text, 12.0, color, false);
+                    }
+                    Col::Stored => {
+                        let text = stored_cell(view, row);
+                        let color = if text.starts_with(|c: char| c.is_ascii_digit()) {
+                            muted
+                        } else {
+                            faint
+                        };
+                        theme::label(ui, text, 13.0, color, false);
+                    }
                 }
-                Col::Share => {
-                    let text = share_cell(row, postings, view.total_terms);
-                    let color = if text == NONE || text == "?" {
-                        faint
-                    } else {
-                        muted
-                    };
-                    theme::label(ui, text, 12.0, color, false);
-                }
-                Col::Stored => {
-                    let text = stored_cell(view, row);
-                    let color = if text.starts_with(|c: char| c.is_ascii_digit()) {
-                        muted
-                    } else {
-                        faint
-                    };
-                    theme::label(ui, text, 13.0, color, false);
-                }
-            }
-        });
+            },
+            |row| field_texts(view, row, &columns),
+        );
     let mut caption = format!("{} fields", view.rows.len());
     if let Some(total) = view.total_terms {
         caption.push_str(&format!(" · {} terms", num(total)));
@@ -1031,17 +1061,13 @@ fn field_head(
                         .clicked()
                 });
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    ui.add(
-                        egui::Label::new(theme::text(&field.name, 16.0, c().fg, true)).truncate(),
-                    );
+                    theme::truncated(ui, &field.name, 16.0, c().fg, true);
                 });
                 clicked
             })
             .inner
         });
-        ui.add(
-            egui::Label::new(theme::text(format::kinds(field), 12.0, c().muted_fg, false)).wrap(),
-        );
+        theme::paragraph(ui, format::kinds(field), 12.0, c().muted_fg);
         ui.add_space(6.0);
         let max_doc = i64::from(view.stats.max_doc);
         if let Some(terms) = &field.terms {
@@ -1134,28 +1160,41 @@ fn top_terms_list(
     let height = if theme::compact(ui) { 200.0 } else { 300.0 };
     let answer = Table::new("overview-top-terms", &TOP_COLUMNS)
         .height(Height::Fixed(height))
-        .show(ui, &window, |ui, term: &TopTerm, column, _| match column {
-            0 => {
-                let index = top.terms.iter().position(|t| std::ptr::eq(t, term));
-                theme::label(
-                    ui,
-                    index.map_or_else(String::new, |i| (i + 1).to_string()),
-                    12.0,
-                    c().faint_fg,
-                    false,
-                );
-            }
-            1 => {
-                let color = if term.binary { c().muted_fg } else { c().fg };
-                ui.add(egui::Label::new(theme::text(&term.term, 13.0, color, false)).truncate());
-            }
-            2 => {
-                theme::label(ui, num(term.doc_freq), 13.0, c().muted_fg, false);
-            }
-            _ => {
-                theme::label(ui, num(term.total_term_freq), 13.0, c().muted_fg, false);
-            }
-        });
+        .show_copyable(
+            ui,
+            &window,
+            |ui, term: &TopTerm, column, _| match column {
+                0 => {
+                    let index = top.terms.iter().position(|t| std::ptr::eq(t, term));
+                    theme::label(
+                        ui,
+                        index.map_or_else(String::new, |i| (i + 1).to_string()),
+                        12.0,
+                        c().faint_fg,
+                        false,
+                    );
+                }
+                1 => {
+                    let color = if term.binary { c().muted_fg } else { c().fg };
+                    theme::truncated(ui, &term.term, 13.0, color, false);
+                }
+                2 => {
+                    theme::label(ui, num(term.doc_freq), 13.0, c().muted_fg, false);
+                }
+                _ => {
+                    theme::label(ui, num(term.total_term_freq), 13.0, c().muted_fg, false);
+                }
+            },
+            |term: &TopTerm| {
+                let rank = top.terms.iter().position(|t| std::ptr::eq(t, term));
+                vec![
+                    rank.map_or_else(String::new, |i| (i + 1).to_string()),
+                    term.term.clone(),
+                    term.doc_freq.to_string(),
+                    term.total_term_freq.to_string(),
+                ]
+            },
+        );
     if let Some(row) = answer.select
         && row as i32 != top.selected
     {

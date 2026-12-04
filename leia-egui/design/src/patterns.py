@@ -83,9 +83,8 @@ def terms_past_slice(width, height):
     shown = [("lollipop", 9, 9), ("lone", 77, 80), ("lonely", 141, 158), ("loner", 8, 8), ("long", 1902, 3310)]
     for i in range(top, top + 15):
         if i < slice_start:
-            state = "selected" if i == top + 7 else "normal"
             rows.append(placeholder_row(columns, [34, [70, 52, 96, 60, 84, 44, 72, 58, 90, 66][i - top], 30, 30],
-                                        state, padding=7))
+                                        padding=7))
         else:
             term, docs, freq = shown[(i - slice_start) % len(shown)]
             rows.append(table_row(term_cells(i, term, docs, freq), columns, padding=7))
@@ -107,8 +106,8 @@ def patterns_table(theme="zinc-dark", name="Patterns — table"):
     past = col("past", [row("title", [text("Scrolled above the slice", 13, t.FG, "SemiBold")], height=34,
                             sizingV="fixed"),
                         terms_past_slice(right, height),
-                        caption("The rows outside the slice wait as placeholders. The selection moves to the "
-                                "middle row, so leia sends the rows around it.", right)],
+                        caption("The rows outside the slice wait as placeholders until leia sends the rows "
+                                "scrolled to. The selection stays where it was.", right)],
                gap=10, width=right, sizingH="fixed")
     body = content([page("Terms", "The terms of a field in term order, as a window around the selection."),
                     row("tables", [main, past], gap=24, crossAlign="min")], width=967)

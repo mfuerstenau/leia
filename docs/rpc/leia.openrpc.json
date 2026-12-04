@@ -2730,6 +2730,45 @@
       "x-leia-side": "client"
     },
     {
+      "name": "scrollTerms",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "column",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/TermsColumn"
+          }
+        },
+        {
+          "name": "row",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "TermsView",
+        "schema": {
+          "$ref": "#/components/schemas/TermsView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/TermsScrollParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
       "name": "startDocumentsScreen",
       "paramStructure": "by-name",
       "params": [
@@ -16839,6 +16878,28 @@
         ]
       },
       "TermsRowParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "column": {
+            "$ref": "#/components/schemas/TermsColumn"
+          },
+          "row": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "session",
+          "column",
+          "row"
+        ],
+        "additionalProperties": false
+      },
+      "TermsScrollParams": {
         "type": "object",
         "properties": {
           "session": {

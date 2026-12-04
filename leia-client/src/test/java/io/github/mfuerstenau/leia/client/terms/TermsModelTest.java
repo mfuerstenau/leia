@@ -146,6 +146,33 @@ class TermsModelTest {
     }
 
     @Test
+    void scrollingToTheLastTermFetchesTheNextPageAndKeepsTheSelection() {
+        TermsModel model = loaded();
+
+        assertThat(model.scroll(TermsColumn.TERMS, 1)).isEmpty();
+        assertThat(model.scroll(TermsColumn.TERMS, 2)).hasValue(terms("id", "d", true));
+        assertThat(model.scroll(TermsColumn.TERMS, 2)).as("a fetch under way").isEmpty();
+        model.termsLoaded(terms("id", "d", true), page(List.of("d", "e"), null));
+
+        assertThat(model.terms().entries()).hasSize(5);
+        assertThat(model.terms().selected()).isZero();
+        assertThat(model.postings().term()).isEqualTo(text("a"));
+    }
+
+    @Test
+    void scrollingToTheLastPostingFetchesTheNextPageAndKeepsTheSelection() {
+        TermsModel model = loaded();
+
+        assertThat(model.scroll(TermsColumn.POSTINGS, 99)).hasValue(postingsOf("id", "a", 7, true));
+        model.postingsLoaded(postingsOf("id", "a", 7, true), postings(List.of(7, 9), null));
+
+        assertThat(model.postings().postings()).extracting(Posting::docId).containsExactly(1, 4, 7, 9);
+        assertThat(model.postings().selected()).isZero();
+        assertThat(model.scroll(TermsColumn.POSTINGS, 3)).as("no more pages").isEmpty();
+        assertThat(model.scroll(TermsColumn.FIELDS, 1)).isEmpty();
+    }
+
+    @Test
     void dropsThePostingsOfATermNoLongerSelected() {
         TermsModel model = loaded();
         Optional<Request> ofB = model.selectTerm(1);

@@ -115,6 +115,21 @@ class TermsViewsTest {
     }
 
     @Test
+    void aScrolledListIsAWindowAroundTheRowShownUntilTheSelectionMoves() {
+        TermsModel model = loaded(10);
+        model.selectTerm(1);
+        model.scroll(TermsColumn.TERMS, 8);
+
+        TermsTermList terms = TermsViews.of(model, 3, 1, 2).terms().orElseThrow();
+        assertThat(terms.offset()).isEqualTo(6);
+        assertThat(terms.entries()).extracting(TermEntry::term).containsExactly("t6", "t7", "t8", "t9");
+        assertThat(terms.selected()).isEqualTo(1);
+
+        model.selectTerm(2);
+        assertThat(TermsViews.of(model, 3, 2, 2).terms().orElseThrow().offset()).isZero();
+    }
+
+    @Test
     void aTermsRowShowsItsTermsAndPostingsOnly() {
         TermsView view = TermsViews.of(loaded(2), 3, 7, 100);
 

@@ -409,9 +409,7 @@ impl OpenScreen {
                     } else {
                         theme::c().muted_fg
                     };
-                    ui.add(
-                        egui::Label::new(theme::text(home(path), 13.0, color, false)).truncate(),
-                    );
+                    theme::truncated(ui, home(path), 13.0, color, false);
                 })
                 .response;
             // An id of its own, not the frame's, which would take the focus away again.
@@ -475,10 +473,7 @@ impl OpenScreen {
         theme::card(ui, |ui| {
             ui.horizontal(|ui| {
                 theme::badge(ui, "Opened", Tone::Success);
-                ui.add(
-                    egui::Label::new(theme::text(home(&opened.path), 13.0, theme::c().fg, true))
-                        .truncate(),
-                );
+                theme::truncated(ui, home(&opened.path), 13.0, theme::c().fg, true);
             });
             let mode = match opened.mode {
                 OpenMode::Reader => "with a reader",

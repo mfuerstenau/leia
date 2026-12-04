@@ -169,7 +169,8 @@ pub struct FakeTerms {
     offset: usize,
     rows: Vec<Term>,
     selected: Option<usize>,
-    pending: Option<(usize, Instant)>,
+    /// The row asked for, whether it is a selection or a scroll, and when it is answered.
+    pending: Option<(usize, bool, Instant)>,
 }
 
 impl FakeTerms {
@@ -201,7 +202,13 @@ impl FakeTerms {
     }
 
     pub fn select(&mut self, row: usize) {
-        self.pending = Some((row, Instant::now() + DELAY));
+        self.pending = Some((row, true, Instant::now() + DELAY));
+    }
+
+    /// The rows in view reach to `row`, past the slice: the slice moves there, the selection stays
+    /// (ADR 0153).
+    pub fn scroll(&mut self, row: usize) {
+        self.pending = Some((row, false, Instant::now() + DELAY));
     }
 
     /// Seeks the first term from `prefix` on: another list.
@@ -216,9 +223,9 @@ impl FakeTerms {
     /// Takes the answer that is due; answers whether one was.
     pub fn poll(&mut self, now: Instant) -> bool {
         match self.pending {
-            Some((row, due)) if due <= now => {
+            Some((row, select, due)) if due <= now => {
                 self.pending = None;
-                self.answer(row);
+                self.answer(row, select);
                 true
             }
             _ => false,
@@ -229,7 +236,7 @@ impl FakeTerms {
         self.pending.is_some()
     }
 
-    fn answer(&mut self, row: usize) {
+    fn answer(&mut self, row: usize, select: bool) {
         let row = row.min(TOTAL - 1);
         while self.loaded < TOTAL && row + self.window >= self.loaded {
             self.loaded = (self.loaded + 100).min(TOTAL);
@@ -238,7 +245,9 @@ impl FakeTerms {
         self.offset = row.saturating_sub(self.window);
         let end = (row + self.window + 1).min(self.loaded);
         self.rows = (self.offset..end).map(term).collect();
-        self.selected = Some(row);
+        if select {
+            self.selected = Some(row);
+        }
     }
 
     pub fn window(&self) -> Window<'_, Term> {
@@ -443,6 +452,9 @@ impl PatternsScreen {
                 if let Some(row) = answer.select {
                     self.terms.select(row);
                 }
+                if let Some(row) = answer.scroll {
+                    self.terms.scroll(row);
+                }
                 let w = self.terms.window();
                 let more = if w.more { "more below" } else { "the end" };
                 caption(
@@ -466,10 +478,13 @@ impl PatternsScreen {
                 if let Some(row) = answer.select {
                     self.past.select(row);
                 }
+                if let Some(row) = answer.scroll {
+                    self.past.scroll(row);
+                }
                 caption(
                     ui,
-                    "The rows outside the slice wait as placeholders. The selection moves to the \
-                     middle row, so leia sends the rows around it.",
+                    "The rows outside the slice wait as placeholders until leia sends the rows \
+                     scrolled to. The selection stays where it was.",
                 );
             });
         });
@@ -539,7 +554,7 @@ impl PatternsScreen {
         let field = &mut self.field;
         let postings = &mut self.postings;
         let mut table_id = None;
-        let (select, ()) = split::split(
+        let ((select, scroll), ()) = split::split(
             ui,
             "terms",
             340.0,
@@ -563,7 +578,8 @@ impl PatternsScreen {
                 let table = Table::new("split-terms", &SHORT_TERM_COLUMNS)
                     .height(Height::Fixed(if compact { 230.0 } else { 560.0 }));
                 table_id = Some(table.id());
-                table.show(ui, &terms.window(), short_term_cell).select
+                let answer = table.show(ui, &terms.window(), short_term_cell);
+                (answer.select, answer.scroll)
             },
             |ui| {
                 ui.spacing_mut().item_spacing.y = 12.0;
@@ -600,6 +616,9 @@ impl PatternsScreen {
         );
         if let Some(row) = select {
             self.terms.select(row);
+        }
+        if let Some(row) = scroll {
+            self.terms.scroll(row);
         }
         if let Some(id) = table_id {
             self.focus_once(ui, id);
@@ -1263,6 +1282,17 @@ mod tests {
         assert_eq!(window.size, TOTAL);
         assert_eq!(window.selected, Some(TOTAL - 1));
         assert!(!window.more);
+    }
+
+    #[test]
+    fn a_scroll_moves_the_slice_and_keeps_the_selection() {
+        let mut terms = FakeTerms::new(2097, 2090);
+        terms.scroll(1500);
+        assert!(terms.poll(Instant::now() + DELAY));
+        let window = terms.window();
+        assert_eq!(window.selected, Some(2090));
+        assert_eq!(window.offset, 1400);
+        assert_eq!(window.rows[0].row, 1400);
     }
 
     #[test]

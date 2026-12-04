@@ -67,7 +67,7 @@ pub fn job_row(ui: &mut Ui, job: &Job, buttons: &[Action<'_>]) -> Option<usize> 
 /// The label at the left and the detail at the right.
 fn labels(ui: &mut Ui, job: &Job, size: f32) {
     theme::row(ui, 17.0, |ui| {
-        ui.add(egui::Label::new(theme::text(&job.label, size, c().fg, true)).truncate());
+        theme::truncated(ui, &job.label, size, c().fg, true);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let color = if job.failed { c().red } else { c().muted_fg };
             theme::label(ui, &job.detail, 12.0, color, false);

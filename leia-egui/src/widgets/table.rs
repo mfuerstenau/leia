@@ -1,15 +1,17 @@
 //! A table over a window of a long list (leia's ADR 0141): the view carries the rows around the
 //! selection, with their `offset`, the list's `size` and its `list` id, and the table draws the
-//! whole list's height, the rows outside the window as placeholders. The table asks its session to
-//! move the window by selecting: with the keys, a click, or by scrolling the selection out of view,
-//! when the selection follows the view to its middle row. A short list, whole, is drawn the same
-//! way, without scrolling and, if it has nothing to select, without a focus stop.
+//! whole list's height, the rows outside the window as placeholders. The selection moves by the
+//! keys and clicks alone, a click on a cell's text included; a scroll leaves it where it is, and
+//! asks the session for the rows in view where they reach past the window or to the row that says
+//! more are loading (ADR 0153). A short list, whole, is drawn the same way, without scrolling and,
+//! if it has nothing to select, without a focus stop. A right-click on a row offers its cell and
+//! the whole row as text, where the table knows its texts (`show_copyable`).
 
 use std::ops::Range;
 
 use egui::{
-    Align, Color32, CornerRadius, Event, EventFilter, Id, Key, Layout, Modifiers, Rect, ScrollArea,
-    Sense, Stroke, StrokeKind, Ui, UiBuilder, pos2, vec2,
+    Align, Color32, CornerRadius, Event, EventFilter, Id, Key, Layout, Modifiers, Pos2, Rect,
+    ScrollArea, Sense, Stroke, StrokeKind, Ui, UiBuilder, pos2, vec2,
 };
 
 use crate::icons;
@@ -23,8 +25,10 @@ pub const ROW: f32 = 31.0;
 const PAD: f32 = 12.0;
 /// The room of a sorted column's arrow after its title.
 const SORT_ARROW: f32 = 16.0;
-/// How often scrolling may move the selection, at most.
-const FOLLOW_EVERY: f64 = 0.1;
+/// How often a scroll may ask for rows, at most.
+const SCROLL_EVERY: f64 = 0.1;
+/// The room the scroll bar takes at the right of a list that scrolls: the bar and its margins.
+const SCROLL_ROOM: f32 = 14.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Width {
@@ -128,6 +132,9 @@ pub struct TableResponse {
     pub activate: Option<usize>,
     /// A sortable column's header was clicked: sort by it, or turn its sort around.
     pub sort: Option<usize>,
+    /// The list was scrolled past its window, or to the row that says more are loading: this is
+    /// the last row in view, for the session to move the window to (ADR 0153).
+    pub scroll: Option<usize>,
 }
 
 pub struct Table<'c> {
@@ -141,6 +148,9 @@ pub struct Table<'c> {
     sorted: Option<(usize, bool)>,
 }
 
+/// A row's cells as text, in full, for its copy menu.
+type RowTexts<'a, R> = dyn Fn(&R) -> Vec<String> + 'a;
+
 /// What the table remembers of a list between frames.
 #[derive(Clone, Default)]
 struct Memory {
@@ -150,9 +160,21 @@ struct Memory {
     asked: Option<usize>,
     /// The scroll's offset after the last frame.
     offset: f32,
-    /// The user scrolled the selection out of view, and it hasn't followed yet.
+    /// The user scrolled, and the rows in view haven't been asked for yet.
     scrolled: bool,
-    followed_at: f64,
+    /// When the rows in view were last asked for, and which.
+    asked_at: f64,
+    scrolled_to: Option<usize>,
+    /// The copy menu of a right-clicked row, where it opened.
+    menu: Option<CopyMenu>,
+}
+
+/// A right-clicked row's texts: the cell under the pointer and the whole row.
+#[derive(Clone)]
+struct CopyMenu {
+    at: Pos2,
+    cell: String,
+    row: String,
 }
 
 impl<'c> Table<'c> {
@@ -202,7 +224,29 @@ impl<'c> Table<'c> {
         self,
         ui: &mut Ui,
         window: &Window<'_, R>,
+        cell: impl FnMut(&mut Ui, &R, usize, RowState),
+    ) -> TableResponse {
+        self.draw(ui, window, cell, None)
+    }
+
+    /// Draws the table as [`show`](Self::show) does; `texts` gives a row's cells as text, in full,
+    /// which a right-click on the row offers to copy.
+    pub fn show_copyable<R>(
+        self,
+        ui: &mut Ui,
+        window: &Window<'_, R>,
+        cell: impl FnMut(&mut Ui, &R, usize, RowState),
+        texts: impl Fn(&R) -> Vec<String>,
+    ) -> TableResponse {
+        self.draw(ui, window, cell, Some(&texts))
+    }
+
+    fn draw<R>(
+        self,
+        ui: &mut Ui,
+        window: &Window<'_, R>,
         mut cell: impl FnMut(&mut Ui, &R, usize, RowState),
+        texts: Option<&RowTexts<'_, R>>,
     ) -> TableResponse {
         let total = window.size + usize::from(window.more);
         let width = ui.available_width();
@@ -275,7 +319,29 @@ impl<'c> Table<'c> {
                     scroll_to_keep(memory.offset, viewport, row, self.row_height)
                 }
             });
-        let widths = widths(self.columns, width - 2.0 * PAD);
+        let scrolls = self.height != Height::Auto && total as f32 * self.row_height > viewport;
+        let widths = widths(self.columns, content_room(width, scrolls));
+        // A click lands on a cell's text, above the row: it is the row's click all the same, unless
+        // it lands on the scroll bar or on something drawn above the table, such as a menu.
+        let pointer = ui.input(|i| i.pointer.interact_pos());
+        let (clicked, double, secondary) = ui.input(|i| {
+            (
+                i.pointer.primary_clicked(),
+                i.pointer
+                    .button_double_clicked(egui::PointerButton::Primary),
+                i.pointer.secondary_clicked(),
+            )
+        });
+        let layer = ui.layer_id();
+        let ctx = ui.ctx().clone();
+        let on_row = |row: Rect| {
+            pointer.filter(|p| {
+                row.contains(*p)
+                    && body.contains(*p)
+                    && (!scrolls || p.x < rect.right() - SCROLL_ROOM)
+                    && ctx.layer_id_at(*p) == Some(layer)
+            })
+        };
         // A child that leaves the parent's cursor alone: the rect is allocated already.
         let mut inner = ui.new_child(UiBuilder::new().max_rect(rect));
         {
@@ -298,15 +364,27 @@ impl<'c> Table<'c> {
                         _ => RowState::Normal,
                     };
                     let response = ui.interact(row, self.id.with(("row", i)), Sense::CLICK);
-                    if self.selectable && response.clicked() {
+                    let at = on_row(row);
+                    if self.selectable && (response.clicked() || (clicked && at.is_some())) {
                         table.request_focus();
                         memory.asked = Some(i);
-                        memory.scrolled = false;
                         shown = Some(i);
                         out.select = Some(i);
                     }
-                    if self.selectable && response.double_clicked() {
+                    if self.selectable && (response.double_clicked() || (double && at.is_some())) {
                         out.activate = Some(i);
+                    }
+                    if let (Some(texts), Some(at)) = (texts, at.filter(|_| secondary))
+                        && let Some(r) = in_slice(i, window.offset, window.rows.len())
+                            .then(|| &window.rows[i - window.offset])
+                    {
+                        let cells = texts(r);
+                        let column = column_at(at.x, row.left() + PAD, &widths).unwrap_or(0);
+                        memory.menu = Some(CopyMenu {
+                            at,
+                            cell: cells.get(column).cloned().unwrap_or_default(),
+                            row: row_text(&cells),
+                        });
                     }
                     let hovered = self.hover && response.hovered();
                     self.paint_row(ui, row, i, state, hovered);
@@ -326,7 +404,10 @@ impl<'c> Table<'c> {
                             let mut cell_ui =
                                 ui.new_child(UiBuilder::new().max_rect(at).layout(layout));
                             cell_ui.spacing_mut().item_spacing.x = 8.0;
+                            // The cells' own text has no copy menu: the row's offers it.
+                            theme::set_in_cells(cell_ui.ctx(), true);
                             cell(&mut cell_ui, r, column, state);
+                            theme::set_in_cells(cell_ui.ctx(), false);
                             x += w;
                         }
                     } else {
@@ -359,18 +440,18 @@ impl<'c> Table<'c> {
                     memory.scrolled = true;
                 }
                 memory.offset = offset;
-                if self.selectable && memory.scrolled {
-                    let seen = visible(offset, viewport, row_height, window.size);
+                if memory.scrolled {
+                    let seen = in_view(offset, viewport, row_height, total);
                     let now = ui.input(|i| i.time);
-                    match shown.and_then(|s| follow(&seen, s)).or_else(|| {
-                        // Nothing selected yet: the view's middle row is.
-                        shown.is_none().then(|| follow(&seen, usize::MAX)).flatten()
-                    }) {
-                        Some(target) if now - memory.followed_at >= FOLLOW_EVERY => {
-                            memory.asked = Some(target);
+                    match scroll_target(&seen, window.offset, window.rows.len(), window.size) {
+                        Some(target) if memory.scrolled_to == Some(target) => {
                             memory.scrolled = false;
-                            memory.followed_at = now;
-                            out.select = Some(target);
+                        }
+                        Some(target) if now - memory.asked_at >= SCROLL_EVERY => {
+                            memory.scrolled = false;
+                            memory.asked_at = now;
+                            memory.scrolled_to = Some(target);
+                            out.scroll = Some(target);
                         }
                         Some(_) => ui
                             .ctx()
@@ -388,6 +469,11 @@ impl<'c> Table<'c> {
         );
         if self.selectable {
             theme::focus_ring_at(ui, &table, rect, 8);
+        }
+        if let Some(menu) = memory.menu.clone()
+            && !copy_menu(ui, self.id.with("copy-menu"), &menu)
+        {
+            memory.menu = None;
         }
         ui.ctx().data_mut(|d| d.insert_temp(memory_id, memory));
         out
@@ -644,17 +730,88 @@ pub fn key_target(m: Move, selected: Option<usize>, size: usize, page: usize) ->
     })
 }
 
-/// The rows wholly in view, of `size`.
-pub fn visible(offset: f32, viewport: f32, row: f32, size: usize) -> Range<usize> {
-    let first = (offset / row).ceil().max(0.0) as usize;
-    let last = (((offset + viewport) / row).floor().max(0.0) as usize).min(size);
-    first..last.max(first)
+/// The rows in view, whole or in part, of `total`.
+pub fn in_view(offset: f32, viewport: f32, row: f32, total: usize) -> Range<usize> {
+    let first = (offset / row).floor().max(0.0) as usize;
+    let last = (((offset + viewport) / row).ceil().max(0.0) as usize).min(total);
+    first.min(last)..last
 }
 
-/// Where the selection follows the view: its middle row, unless the selection is in view.
-pub fn follow(visible: &Range<usize>, selected: usize) -> Option<usize> {
-    (!visible.is_empty() && !visible.contains(&selected))
-        .then(|| visible.start + (visible.end - visible.start) / 2)
+/// The row a scroll asks the session for, where the rows in view (`seen`, of the loaded `size`
+/// and the row after them that says more are loading) reach past the window of `len` rows from
+/// `offset`: the last of them that is loaded. None while every row in view came.
+pub fn scroll_target(seen: &Range<usize>, offset: usize, len: usize, size: usize) -> Option<usize> {
+    if seen.is_empty() || size == 0 || (seen.start >= offset && seen.end <= offset + len) {
+        return None;
+    }
+    Some((seen.end - 1).min(size - 1))
+}
+
+/// The width the columns share in a table `width` wide: the rows' padding and, where the list
+/// scrolls, the scroll bar's room taken off.
+pub fn content_room(width: f32, scrolls: bool) -> f32 {
+    width - 2.0 * PAD - if scrolls { SCROLL_ROOM } else { 0.0 }
+}
+
+/// The column at `x`, of columns `widths` wide from `left`.
+pub fn column_at(x: f32, left: f32, widths: &[f32]) -> Option<usize> {
+    let mut edge = left;
+    for (i, w) in widths.iter().enumerate() {
+        edge += w;
+        if x < edge {
+            return Some(i);
+        }
+    }
+    None
+}
+
+/// A row's cells as one line of text, as a spreadsheet takes it: separated by tabs.
+pub fn row_text(cells: &[String]) -> String {
+    cells.join("\t")
+}
+
+/// The copy menu of a right-clicked row, at the pointer: Copy (the cell) and Copy row. Answers
+/// whether it stays open: a choice, Esc or a click elsewhere closes it.
+fn copy_menu(ui: &Ui, id: Id, menu: &CopyMenu) -> bool {
+    let ctx = ui.ctx();
+    let mut open = true;
+    let area = egui::Area::new(id)
+        .order(egui::Order::Foreground)
+        .fixed_pos(menu.at)
+        .show(ctx, |ui| {
+            egui::Frame::popup(ui.style())
+                .corner_radius(theme::RADIUS)
+                .show(ui, |ui| {
+                    ui.set_min_width(120.0);
+                    if menu_item(ui, "Copy").clicked() {
+                        ctx.copy_text(menu.cell.clone());
+                        open = false;
+                    }
+                    if menu_item(ui, "Copy row").clicked() {
+                        ctx.copy_text(menu.row.clone());
+                        open = false;
+                    }
+                });
+        });
+    let elsewhere = ctx.input(|i| {
+        i.pointer.any_pressed()
+            && i.pointer
+                .interact_pos()
+                .is_some_and(|p| !area.response.rect.contains(p))
+    });
+    if elsewhere || ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+        open = false;
+    }
+    open
+}
+
+/// An item of a menu: its label, lit under the pointer.
+fn menu_item(ui: &mut Ui, label: &str) -> egui::Response {
+    ui.add(
+        egui::Button::new(theme::text(label, 13.0, c().fg, false))
+            .frame(false)
+            .min_size(vec2(ui.available_width(), 26.0)),
+    )
 }
 
 /// The offset that just brings `row` into view, if it isn't.
@@ -717,19 +874,41 @@ mod tests {
     }
 
     #[test]
-    fn only_whole_rows_are_visible() {
-        assert_eq!(visible(0.0, 100.0, 31.0, 1000), 0..3);
-        assert_eq!(visible(10.0, 100.0, 31.0, 1000), 1..3);
-        assert_eq!(visible(62.0, 93.0, 31.0, 1000), 2..5);
-        assert_eq!(visible(0.0, 100.0, 31.0, 2), 0..2);
+    fn a_scroll_asks_for_rows_only_past_the_window_or_the_loading_row() {
+        // In view inside the window: nothing to ask.
+        assert_eq!(scroll_target(&(10..20), 0, 100, 100), None);
+        // Past the window's end, or before its start: the last row in view.
+        assert_eq!(scroll_target(&(95..110), 0, 100, 1000), Some(109));
+        assert_eq!(scroll_target(&(40..55), 50, 100, 1000), Some(54));
+        // The loading row (index 100 of 100 loaded) in view: the last row loaded.
+        assert_eq!(scroll_target(&(90..101), 0, 100, 100), Some(99));
+        assert_eq!(scroll_target(&(0..0), 0, 100, 100), None);
     }
 
     #[test]
-    fn the_selection_follows_to_the_middle_row() {
-        assert_eq!(follow(&(10..20), 15), None);
-        assert_eq!(follow(&(10..20), 3), Some(15));
-        assert_eq!(follow(&(10..20), 20), Some(15));
-        assert_eq!(follow(&(0..0), 3), None);
+    fn rows_partly_in_view_count() {
+        assert_eq!(in_view(0.0, 100.0, 31.0, 1000), 0..4);
+        assert_eq!(in_view(10.0, 100.0, 31.0, 1000), 0..4);
+        assert_eq!(in_view(62.0, 93.0, 31.0, 4), 2..4);
+    }
+
+    #[test]
+    fn a_scrolling_list_keeps_room_for_its_scroll_bar() {
+        assert_eq!(content_room(300.0, false), 300.0 - 2.0 * PAD);
+        assert_eq!(content_room(300.0, true), 300.0 - 2.0 * PAD - SCROLL_ROOM);
+    }
+
+    #[test]
+    fn the_column_under_the_pointer_and_a_row_as_text() {
+        let widths = [36.0, 200.0, 64.0];
+        assert_eq!(column_at(10.0, 12.0, &widths), Some(0));
+        assert_eq!(column_at(60.0, 12.0, &widths), Some(1));
+        assert_eq!(column_at(250.0, 12.0, &widths), Some(2));
+        assert_eq!(column_at(400.0, 12.0, &widths), None);
+        assert_eq!(
+            row_text(&["3".into(), "body".into(), "offsets".into()]),
+            "3\tbody\toffsets"
+        );
     }
 
     #[test]
@@ -796,6 +975,8 @@ mod interaction {
         time: f64,
         /// Where the table's top left was in the last frame.
         origin: Pos2,
+        /// Whether the cells draw their values as labels, which take the pointer as text does.
+        labels: bool,
     }
 
     impl Harness {
@@ -806,6 +987,7 @@ mod interaction {
                 ctx,
                 time: 0.0,
                 origin: Pos2::ZERO,
+                labels: false,
             }
         }
 
@@ -822,10 +1004,15 @@ mod interaction {
             let mut origin = Pos2::ZERO;
             let mut output = self.ctx.run_ui(input, |ui| {
                 origin = ui.cursor().min;
+                let labels = self.labels;
                 out = Some(Table::new("t", &COLUMNS).height(Height::Fixed(400.0)).show(
                     ui,
                     window,
-                    |_, _, _, _| {},
+                    |ui, row, _, _| {
+                        if labels {
+                            ui.label(format!("row {row}, a value as long as a sentence"));
+                        }
+                    },
                 ));
             });
             // Nothing paints here.
@@ -922,30 +1109,80 @@ mod interaction {
         assert_eq!(answer.select, Some(5));
     }
 
-    #[test]
-    fn the_selection_follows_a_scroll_to_the_middle_row() {
-        let rows = rows(101);
-        let window = window(&rows, 1000, 0);
-        let mut h = Harness::new();
-        h.frame(vec![], &window);
-        let over = h.row_at(3);
-        h.frame(vec![Event::PointerMoved(over)], &window);
-        let wheel = Event::MouseWheel {
+    fn wheel(points: f32) -> Event {
+        Event::MouseWheel {
             unit: MouseWheelUnit::Point,
-            delta: vec2(0.0, -620.0),
+            delta: vec2(0.0, -points),
             phase: TouchPhase::Move,
             source: MouseWheelSource::Wheel,
             modifiers: Modifiers::NONE,
-        };
-        let mut selected = None;
-        for events in [vec![wheel], vec![], vec![], vec![]] {
-            if let Some(row) = h.frame(events, &window).select {
-                selected = Some(row);
-            }
         }
-        // Up to 620 points down, as far as egui's wheel has taken it: about rows 18 to 31 in
-        // view, of 31 points each, whose middle the selection follows to.
-        let row = selected.expect("the selection follows the view");
-        assert!((18..=28).contains(&row), "the middle row, not {row}");
+    }
+
+    /// Scrolls down by `points` over row 3, and answers what the frames asked for.
+    fn scrolled(
+        h: &mut Harness,
+        window: &Window<'_, usize>,
+        points: f32,
+    ) -> (Vec<usize>, Vec<usize>) {
+        h.frame(vec![], window);
+        let over = h.row_at(3);
+        h.frame(vec![Event::PointerMoved(over)], window);
+        let (mut selects, mut scrolls) = (Vec::new(), Vec::new());
+        for events in [vec![wheel(points)], vec![], vec![], vec![], vec![]] {
+            let answer = h.frame(events, window);
+            selects.extend(answer.select);
+            scrolls.extend(answer.scroll);
+        }
+        (selects, scrolls)
+    }
+
+    #[test]
+    fn a_scroll_past_the_window_keeps_the_selection_and_asks_for_the_rows_in_view() {
+        let rows = rows(20);
+        let window = window(&rows, 1000, 0);
+        let (selects, scrolls) = scrolled(&mut Harness::new(), &window, 620.0);
+        assert!(selects.is_empty(), "a scroll doesn't select: {selects:?}");
+        // Up to 620 points down, as far as egui's wheel has taken it: about rows 18 to 32 in view,
+        // of 31 points each, the last of which leia's window is to reach.
+        let last = *scrolls.last().expect("the rows in view are asked for");
+        assert!(
+            (25..=33).contains(&last),
+            "the last row in view, not {last}"
+        );
+    }
+
+    #[test]
+    fn a_scroll_within_the_window_asks_for_nothing() {
+        let rows = rows(101);
+        let window = window(&rows, 1000, 0);
+        let (selects, scrolls) = scrolled(&mut Harness::new(), &window, 620.0);
+        assert!(selects.is_empty());
+        assert!(scrolls.is_empty(), "{scrolls:?}");
+    }
+
+    #[test]
+    fn the_loading_row_in_view_asks_for_the_next_page() {
+        let rows = rows(20);
+        let window = Window {
+            more: true,
+            ..window(&rows, 20, 0)
+        };
+        let (selects, scrolls) = scrolled(&mut Harness::new(), &window, 2000.0);
+        assert!(selects.is_empty());
+        assert_eq!(scrolls.last(), Some(&19));
+    }
+
+    #[test]
+    fn a_click_on_a_cells_text_selects_its_row() {
+        let rows = rows(101);
+        let window = window(&rows, 1000, 0);
+        let mut h = Harness::new();
+        h.labels = true;
+        h.frame(vec![], &window);
+        let at = h.row_at(5);
+        h.frame(vec![Event::PointerMoved(at), press(at, true)], &window);
+        let answer = h.frame(vec![press(at, false)], &window);
+        assert_eq!(answer.select, Some(5));
     }
 }

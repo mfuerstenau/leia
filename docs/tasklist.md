@@ -127,6 +127,7 @@ Goal: the modules are layered and checked by the build, and the frontends talk t
     - [x] egui: `startTermsScreen` with its windows, the trees, the point values through `formatValues` with the format chosen, Ctrl+F (seek), Ctrl+Shift+F (only the filter's), Backspace (walk back); the session's focus and the keyboard's kept in step (`design/egui-terms*.png`).
       - the overview's hand-offs: its Terms (Point tree, HNSW graph) button on a field, and Enter on a top term (`showTermsField`);
       - Back (`src/history.rs`): each hand-off keeps the place it left, with `markTerms` where it is the terms, and Back or Alt+← restores it (`restoreTerms`).
+      - The tables after a first try: a scroll leaves the selection and asks for its rows with `scrollTerms`, the next page at the end (ADR 0153); room for the scroll bar; a click on a cell's text selects its row; a right-click copies a text in full, or a row's cell or the row.
   - [ ] Documents (DO-1 to DO-8)
     - [ ] Design: a document's rows and their sort, a stored value whole with its decoding (the viewer), the term vector, the rebuild of a field as a job.
       - the walk of `[`/`]`, the filter's steps, the segments and the pin;
