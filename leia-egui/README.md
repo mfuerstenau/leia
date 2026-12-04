@@ -33,9 +33,18 @@ It began as a look-and-feel prototype and tries out a flat, minimalist look, the
 - **Terms**: the fields with postings, points or vectors; a field's terms from a term sought on
   and a term's postings, through the documents' filter where one is set; a point field's BKD tree
   down to a leaf's points, decoded by leia's `formatValues` in the format chosen; a vector field's
-  HNSW graphs, a node's neighbours and the walk from node to node;
-- **Back**: a hand-off keeps the place it came from, with where its view was (the terms' marks),
-  and Back in the title bar or Alt+← returns there.
+  HNSW graphs, a node's neighbours and the walk from node to node; a posting, point or node opens
+  its document;
+- **Documents**: a document's fields, sorted by a header, the empty ones hidden or not; the
+  selected field's flags in words, how it is indexed, its norm and the length it stands for, its
+  stored values, doc values in the number format chosen, its vector, its term vector and the
+  rebuild of its terms and points as a job; the steps through the documents, the segments with
+  the pin and the filter; a posting from the terms with where its term occurs, and the walk through
+  the term's documents (Previous and Next, which step the terms); the documents that store a
+  field, from the overview; and the viewer of a value whole, in a dialog: text, hex, JSON
+  pretty-printed or split at delimiters, a cut value fetched whole;
+- **Back**: a hand-off keeps the place it came from, with where its view was (the terms' and the
+  documents' marks), and Back in the title bar or Alt+← returns there.
 
 Every view is leia's: the screens draw the `OpenView` and the `RuntimesView` of leia's screen
 sessions (ADR 0140, ADR 0148, ADR 0150), and keep nothing but what is being typed.
@@ -100,8 +109,18 @@ Hold Ctrl to see them. The keys are the TUI's, so that both frontends teach the 
 | Ctrl+Enter | the screen's primary button: Open index, Install, Done |
 | Ctrl+N | open with or without a reader (Open) |
 | Ctrl+R | read the runtimes again (Runtimes) |
-| Ctrl+F | the seek line (Terms) |
+| Ctrl+F | the seek line (Terms), the field seek (Documents) |
 | Ctrl+Shift+F | only the postings the documents' filter matches, or all (Terms, with a filter) |
+| Ctrl+G | the Go to line (Documents) |
+| Ctrl+[, Ctrl+] | the walk through the term's documents, back or on (Documents, from a posting) |
+| Ctrl+,, Ctrl+. | the segment before, the next (Documents) |
+| Ctrl+P | pin the segment, or unpin it: the steps stay in it (Documents) |
+| Ctrl+V | the viewer of the selected field's values (Documents, outside a text) |
+| Ctrl+I | rebuild the selected field's terms and points (Documents) |
+| Ctrl+Shift+B | clear the documents' filter (Documents) |
+| Ctrl+N | the next doc values' number format (Documents) |
+| Ctrl+E | hide the empty fields, or show them (Documents) |
+| Ctrl+S, Ctrl+Shift+S | sort the fields by number or name, the other way (Documents) |
 | Ctrl+T | the next colour theme |
 | Ctrl +, Ctrl −, Ctrl 0 | zoom in, out, back to 100 % |
 
@@ -121,6 +140,10 @@ Without Ctrl:
 | Alt+← | back to the place a hand-off came from |
 | Enter, on the terms | what the selection leads to: a field's terms, a term's postings, a cell opened, a node's neighbours, the walk on to a neighbour |
 | Backspace, on the neighbours | the walk's node before |
+| ←/→, on the documents | the document before or the next, through the filter's matches while one is set |
+| Enter, on a document's fields | the selected field's term vector |
+| Esc, on the documents | cancels the rebuild or the filter's build |
+| ←/→, in the viewer | the value before or the next; T, H, J, D the modes; M and Shift+M the matches; Ctrl+C copies the value as shown; Esc closes it |
 
 With the mouse: a click on a row selects it, on its text too, and a double click activates it;
 dragging over a text selects it, and Ctrl+C copies the selection. A right-click on a text offers
@@ -144,13 +167,14 @@ every runtime missing without touching the real ones.
 | `src/settings.rs` | the settings file |
 | `src/format.rs` | numbers with their thousands apart, a share in percent, and a field's postings, doc values, points and vectors in the TUI's words |
 | `src/widgets/` | the patterns the index screens share, as the frames draw them: `table.rs` the table over a window of a list's rows (ADR 0141), its rows outside the window as placeholders, the selection moved by the keys and clicks (on a cell's text too), a scroll past the window or to the loading row asked of its session apart from the selection (ADR 0153), room kept for the scroll bar, a right-click's Copy and Copy row (`show_copyable`), also whole lists, and sortable headers, the sorted one with its arrow (ADR 0130); `split.rs` the list and its details beside each other, or stacked when compact; `jobs.rs` running work, inline and in the title bar's popover (SH-6); `alert.rs` errors and their hints (SH-7); `states.rs` the empty, loading and disabled states (SH-2); `dialog.rs` a modal question; `popover.rs` a form below its button; `field.rs` a text field and a select |
-| `src/shell.rs`, `src/screens/` | the sidebar, expanded or as a rail, and the title bar; the open and the runtimes screens; `overview.rs`, the overview (OV-1 to OV-4): the statistics, the fields sorted by a header, the selected field with its top terms once counted, the term counts and the stored fields scan as jobs with their Cancel, Ctrl+A, Ctrl+F, Ctrl+S (Shift the other way) and Esc, its session started once the place is shown and again after another open, and stacked below 860 px; `terms.rs`, the terms (TE-1 to TE-7): the fields, the middle list (terms, cells or graph rows) and the details (postings, a leaf's points or a node's neighbours), each a table over its window that selects and opens through the session, the session's focus and the keyboard's kept in step, the hand-offs sent once the session is live, the point values decoded through `formatValues`, the field a select below 860 px, a scroll past a window sent as `scrollTerms`; `src/history.rs`, the places Back returns to, with their marks; and `patterns.rs`, the test screen of the widgets (`--screen patterns`), with a list of made-up terms that answers its windows after 250 ms |
+| `src/shell.rs`, `src/screens/` | the sidebar, expanded or as a rail, and the title bar; the open and the runtimes screens; `overview.rs`, the overview (OV-1 to OV-4): the statistics, the fields sorted by a header, the selected field with its top terms once counted, the term counts and the stored fields scan as jobs with their Cancel, Ctrl+A, Ctrl+F, Ctrl+S (Shift the other way) and Esc, its session started once the place is shown and again after another open, and stacked below 860 px; `terms.rs`, the terms (TE-1 to TE-7): the fields, the middle list (terms, cells or graph rows) and the details (postings, a leaf's points or a node's neighbours), each a table over its window that selects and opens through the session, the session's focus and the keyboard's kept in step, the hand-offs sent once the session is live, the point values decoded through `formatValues`, the field a select below 860 px, a scroll past a window sent as `scrollTerms`, a posting, point or node handed to the documents, the walk's steps and the documents' filter; `documents.rs`, the documents (DO-1 to DO-8): the header's steps, the strips of a posting's term and of the filter, the fields (a table over the whole rows, sorted by a header, with the field seek, hide empty and the number format) and the selected field's details, its jump to the terms (the others come with their screens), the hand-offs from the terms and the overview, and `documents/viewer.rs`, the viewer, the TUI's `Viewer` in Rust (leia's ADR 0142 §5): the values of a field, the modes with their formatting, wrap and hex rows, the whole value fetched with `getStoredValue`, the matches and the copy; `src/history.rs`, the places Back returns to, with their marks; and `patterns.rs`, the test screen of the widgets (`--screen patterns`), with a list of made-up terms that answers its windows after 250 ms |
 | `src/window.rs` | the window's own frame: dragging, maximizing, the window buttons, the resize edges, the outline |
 | `src/keys.rs` | the keyboard hints (when they show, the floating key caps and the legend), whether the focus shows, and the regions of F6 |
 | `src/icons.rs` | the icons as Lucide's codepoints |
 | `src/failure.rs` | the window shown when leia can't start or ends |
-| `src/wire_test.rs` | the views of both windows decoded through a real leia, a whole install included, the overview's and the commits' sessions ended by another open and started again, without a reader too, the overview's count, sort and stored fields scan, and the terms' postings, seek, point tree, graph walk and mark (`LEIA=… cargo test -- --ignored`; the Lucene 9 index that `./gradlew build` writes, or `LEIA_INDEX`) |
-| `design/` | the FigCraft design (`leia-egui.figcraft`), its frames as PNGs, the egui screenshots beside them (`egui-*.png`, `egui-patterns-*.png` beside `patterns-*.png`), and `src/` that builds the frames (`python3 design/src/frames.py [slug …]`): `tokens.py` the palettes, `ui.py` the components, `shell.py` the sidebar, the title bar, the Appearance popup and the hints, `frames.py` the screens, `overview.py` the overview (`overview-*.png`: counted and sorted in each palette, scanning, two indexes with one skipped and a field not counted, compact), `terms.py` the terms (`terms-*.png`: a term's postings from the overview's hand-off in each palette, a seek, the documents' filter, a point tree down to a leaf, an HNSW walk, the states, compact; with the jumps out, which come with their screens), `patterns.py` the patterns the index screens share (`patterns-*.png`: the windowed table in each palette, the split and its compact stacking, running work with the title bar's jobs popover, errors with their hints, the empty, loading and disabled states, a place that needs a reader, a modal question, a popup form) |
+| `src/values.rs` | the texts of points and doc values' numbers from `formatValues`, asked for in batches and kept, which the terms and the documents share |
+| `src/wire_test.rs` | the views of both windows decoded through a real leia, a whole install included, the overview's and the commits' sessions ended by another open and started again, without a reader too, the overview's count, sort and stored fields scan, the terms' postings, seek, point tree, graph walk and mark, and the documents' steps, sort, rebuild, a posting with the walk, the storing filter handed to the terms, and a mark (`LEIA=… cargo test -- --ignored`; the Lucene 9 index that `./gradlew build` writes, or `LEIA_INDEX`) |
+| `design/` | the FigCraft design (`leia-egui.figcraft`), its frames as PNGs, the egui screenshots beside them (`egui-*.png`, `egui-patterns-*.png` beside `patterns-*.png`), and `src/` that builds the frames (`python3 design/src/frames.py [slug …]`): `tokens.py` the palettes, `ui.py` the components, `shell.py` the sidebar, the title bar, the Appearance popup and the hints, `frames.py` the screens, `overview.py` the overview (`overview-*.png`: counted and sorted in each palette, scanning, two indexes with one skipped and a field not counted, compact), `terms.py` the terms (`terms-*.png`: a term's postings from the overview's hand-off in each palette, a seek, the documents' filter, a point tree down to a leaf, an HNSW walk, the states, compact; with the jumps out, which come with their screens), `documents.py` the documents (`documents-*.png`: a document with its body's term vector in each palette, a posting from the terms with the walk, the filter, a rebuild with the segment pinned, the jumps menu, the viewer as text, hex, JSON and delimited, the states, compact; it draws egui's monospace font, Hack, which `frames.py` copies from cargo's registry), `patterns.py` the patterns the index screens share (`patterns-*.png`: the windowed table in each palette, the split and its compact stacking, running work with the title bar's jobs popover, errors with their hints, the empty, loading and disabled states, a place that needs a reader, a modal question, a popup form) |
 | `tools/figcraft/` | FigCraft, downloaded locally (ignored): see its README |
 | `deny.toml` | `cargo deny check`: the licenses allowed, the advisories |
 | `about.toml`, `about.hbs`, `THIRD-PARTY.md` | the licenses of the crates in `leia-gui`, for the zip: `cargo about generate --locked --offline --fail about.hbs > THIRD-PARTY.md` after a change of `Cargo.lock`; the release checks it |

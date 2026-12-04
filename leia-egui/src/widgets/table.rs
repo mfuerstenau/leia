@@ -146,6 +146,8 @@ pub struct Table<'c> {
     hover: bool,
     /// The column the list is sorted by, and whether descending: its header shows the arrow.
     sorted: Option<(usize, bool)>,
+    /// ←/→ stay with the table for its screen, instead of moving the focus.
+    horizontal_arrows: bool,
 }
 
 /// A row's cells as text, in full, for its copy menu.
@@ -187,6 +189,7 @@ impl<'c> Table<'c> {
             selectable: true,
             hover: false,
             sorted: None,
+            horizontal_arrows: false,
         }
     }
 
@@ -211,6 +214,13 @@ impl<'c> Table<'c> {
     /// The column the list is sorted by, and whether descending (leia's ADR 0130).
     pub fn sorted(mut self, sorted: Option<(usize, bool)>) -> Self {
         self.sorted = sorted;
+        self
+    }
+
+    /// Keeps ←/→ while the table has the focus, for the screen's own use of them, such as the
+    /// documents' steps.
+    pub fn horizontal_arrows(mut self) -> Self {
+        self.horizontal_arrows = true;
         self
     }
 
@@ -292,6 +302,7 @@ impl<'c> Table<'c> {
                     self.id,
                     EventFilter {
                         vertical_arrows: true,
+                        horizontal_arrows: self.horizontal_arrows,
                         ..EventFilter::default()
                     },
                 )

@@ -1,5 +1,6 @@
 //! The screens of this prototype, and the places the sidebar leads to.
 
+pub mod documents;
 pub mod open;
 pub mod overview;
 pub mod patterns;
@@ -7,6 +8,13 @@ pub mod runtimes;
 pub mod terms;
 
 use crate::protocol::Feature;
+
+/// A hand-off from one place to another, with what it shows there.
+#[derive(Clone, Debug)]
+pub enum HandOff {
+    Terms(terms::Show),
+    Documents(documents::Show),
+}
 
 /// Where the sidebar leads. Only Open and Runtimes are built; the others show what they need.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

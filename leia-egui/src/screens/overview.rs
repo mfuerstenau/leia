@@ -23,7 +23,10 @@ use crate::{
         TermScanState, TermsRowKind, TopTerm,
     },
     rpc::{Call, Client},
-    screens::terms::{self, Show},
+    screens::{
+        HandOff, documents,
+        terms::{self, Show},
+    },
     session::Session,
     theme::{self, Variant, c},
     widgets::{
@@ -217,7 +220,12 @@ impl OverviewScreen {
 
     /// Draws the overview of `opened`.
     /// Draws the overview of `opened`; answers a hand-off to the terms, if one was asked for.
-    pub fn ui(&mut self, ui: &mut Ui, client: &Client, opened: &OpenIndexResult) -> Option<Show> {
+    pub fn ui(
+        &mut self,
+        ui: &mut Ui,
+        client: &Client,
+        opened: &OpenIndexResult,
+    ) -> Option<HandOff> {
         let Some(view) = self.session.view().cloned() else {
             theme::page_header(ui, "Overview", &opened.path);
             if let Some(error) = &self.session.error {
@@ -288,7 +296,10 @@ impl OverviewScreen {
                     );
                 }
             }
-            Details::Terms(show) => return Some(show),
+            Details::Terms(show) => return Some(HandOff::Terms(show)),
+            Details::Storing(field) => {
+                return Some(HandOff::Documents(documents::Show::Storing { field }));
+            }
             Details::None => {}
         }
         None
@@ -383,6 +394,8 @@ enum Details {
     Term(i32),
     /// Hand this over to the terms.
     Terms(Show),
+    /// The documents that store this field, on the documents.
+    Storing(String),
 }
 
 /// The fields table's columns.
@@ -959,6 +972,7 @@ fn details(ui: &mut Ui, view: &OverviewView, features: &[Feature]) -> Details {
             field: field.name.clone(),
             kind,
             term: None,
+            node: None,
         });
     }
     theme::rule(ui);
@@ -967,7 +981,7 @@ fn details(ui: &mut Ui, view: &OverviewView, features: &[Feature]) -> Details {
     } else {
         &[]
     };
-    match panel(view) {
+    let out = match panel(view) {
         Panel::Nothing => Details::None,
         Panel::NoPostings => {
             states::empty_state(
@@ -1033,7 +1047,46 @@ fn details(ui: &mut Ui, view: &OverviewView, features: &[Feature]) -> Details {
             Details::None
         }
         Panel::Top { top, more } => top_terms_list(ui, view, field, top, more && top_terms, terms),
+    };
+    match storing_button(ui, view, row, field, features) {
+        true => Details::Storing(field.name.clone()),
+        false => out,
     }
+}
+
+/// The documents that store the field, on the documents (DO-7 from OV-4): refused once the stored
+/// fields scan found it in none.
+fn storing_button(
+    ui: &mut Ui,
+    view: &OverviewView,
+    row: &OverviewRow,
+    field: &IndexField,
+    features: &[Feature],
+) -> bool {
+    let supported =
+        features.contains(&Feature::StoredFields) && features.contains(&Feature::Filter);
+    let none = stored_state(view) == Some(StoredFieldsScanState::Done) && row.stored_docs.is_none();
+    let button = ui
+        .add_enabled_ui(supported && !none, |ui| {
+            theme::small_button(
+                ui,
+                &format!("Documents storing {}", field.name),
+                Variant::Ghost,
+            )
+        })
+        .inner;
+    let why = if supported {
+        format!(
+            "The stored fields scan found {} in no document.",
+            field.name
+        )
+    } else {
+        "This index's runtime can't filter the documents by a stored field.".to_owned()
+    };
+    button
+        .on_hover_text("The documents with a value stored in it, on the documents")
+        .on_disabled_hover_text(why)
+        .clicked()
 }
 
 /// The selected field's name, what it holds and its numbers, with its hand-off to the terms;
@@ -1209,6 +1262,7 @@ fn top_terms_list(
                 value: term.term.clone(),
                 binary: term.binary,
             }),
+            node: None,
         });
     }
     out

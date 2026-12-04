@@ -15,9 +15,13 @@ The tokens are those of src/theme.rs (tokens.py); change both together. The icon
 assets/fonts/lucide.ttf, which the session loads as egui does.
 """
 
+import glob
 import os
+import re
+import shutil
 import sys
 
+import documents
 import overview
 import patterns
 import terms
@@ -209,7 +213,23 @@ FRAMES = [
     ("shell-rail-hints", shell_rail_hints),
     ("runtimes-choose", runtimes_choose),
     ("runtimes-retry", runtimes_retry),
-] + patterns.FRAMES + overview.FRAMES + terms.FRAMES
+] + patterns.FRAMES + overview.FRAMES + terms.FRAMES + documents.FRAMES
+
+
+def mono_font():
+    """egui's monospace font, Hack, from the epaint_default_fonts that Cargo.lock names, in cargo's registry."""
+    lock = open(os.path.join(REPO, "Cargo.lock"), encoding="utf-8").read()
+    version = re.search(r'name = "epaint_default_fonts"\nversion = "([^"]+)"', lock).group(1)
+    home = os.environ.get("CARGO_HOME", os.path.expanduser("~/.cargo"))
+    found = glob.glob(os.path.join(home, "registry", "src", "*", f"epaint_default_fonts-{version}", "fonts",
+                                   "Hack-Regular.ttf"))
+    if not found:
+        sys.exit(f"Hack-Regular.ttf of epaint_default_fonts {version} isn't in {home}: run cargo fetch first")
+    # FigCraft reads only below the crate: a copy in cargo's target, which git ignores.
+    copy = os.path.join(REPO, "target", "design", "Hack-Regular.ttf")
+    os.makedirs(os.path.dirname(copy), exist_ok=True)
+    shutil.copyfile(found[0], copy)
+    return copy
 
 
 def main(only):
@@ -218,6 +238,7 @@ def main(only):
     try:
         client.tool("run_command", command="text.loadFont",
                     params={"path": os.path.join(REPO, "assets", "fonts", "lucide.ttf")})
+        client.tool("run_command", command="text.loadFont", params={"path": mono_font()})
         x = 0
         for slug, build in FRAMES:
             if only and slug not in only:

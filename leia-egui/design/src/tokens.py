@@ -36,6 +36,7 @@ PALETTES = {
 
 FONT = "Inter"
 ICONS = "lucide"
+MONO = "Hack"   # egui's monospace font, from epaint_default_fonts
 RADIUS = 6
 
 # The palette in use; set by use().

@@ -19,6 +19,8 @@ ICON = {
     "circle-dashed": "", "plus": "+",
     "arrow-left": "", "chevron-left": "", "list-tree": "", "waypoints": "",
     "file-down": "", "circle-dot": "",
+    "pin": "\ue259", "pin-off": "\ue2b6", "eye": "\ue0ba", "hammer": "\ue0ec", "chevrons-left": "\ue072",
+    "chevrons-right": "\ue073", "filter-x": "\ue3b5", "arrow-right": "\ue049", "file-search": "\ue0cb",
 }
 
 FOCUS_RING = "focus"
@@ -28,6 +30,12 @@ FOCUS_RING = "focus"
 def text(s, size=13, color=None, style="Regular", **props):
     return {"type": "text", "text": s, "name": s[:24] or "text",
             "props": {"fontFamily": t.FONT, "fontStyle": style, "fontSize": size, "fill": color or t.FG, **props}}
+
+
+def mono(s, size=12, color=None, **props):
+    """Text in egui's monospace font, Hack: flags, hex and JSON."""
+    return {"type": "text", "text": s, "name": s[:24] or "mono",
+            "props": {"fontFamily": t.MONO, "fontStyle": "Regular", "fontSize": size, "fill": color or t.FG, **props}}
 
 
 def wrapped(s, size=13, color=None, **props):

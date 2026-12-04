@@ -23,6 +23,7 @@ mod session;
 mod settings;
 mod shell;
 mod theme;
+mod values;
 mod widgets;
 mod window;
 #[cfg(test)]
@@ -57,12 +58,13 @@ use crate::{
     protocol::{GetRuntimesParams, GetRuntimesResult, OpenIndexResult, OpenMode, RuntimeFolder},
     rpc::{Call, Client, Pending},
     screens::{
-        Nav,
+        HandOff, Nav,
+        documents::{self, DocumentsScreen},
         open::OpenScreen,
         overview::OverviewScreen,
         patterns::{Pattern, PatternsScreen},
         runtimes::RuntimesScreen,
-        terms::{self, TermsScreen},
+        terms::TermsScreen,
     },
     settings::Settings,
     theme::Theme,
@@ -253,12 +255,16 @@ struct App {
     open: OpenScreen,
     overview: OverviewScreen,
     terms: TermsScreen,
+    documents: DocumentsScreen,
     runtimes: RuntimesScreen,
     patterns: PatternsScreen,
     /// The places the hand-offs came from, for Back.
     history: History,
-    /// A hand-off to the terms that a screen asked for in this frame.
-    to_terms: Option<terms::Show>,
+    /// A hand-off that a screen asked for in this frame.
+    hand_off: Option<HandOff>,
+    /// The documents' walk through a term's postings: the posting the terms stepped from, until
+    /// they are at the next.
+    walking: Option<i32>,
     opened: Option<OpenIndexResult>,
     runtime_states: Vec<RuntimeFolder>,
     runtimes_call: Option<Pending<GetRuntimesResult>>,
@@ -295,8 +301,10 @@ impl App {
             open: OpenScreen::default(),
             overview: OverviewScreen::default(),
             terms: TermsScreen::default(),
+            documents: DocumentsScreen::default(),
             history: History::default(),
-            to_terms: None,
+            hand_off: None,
+            walking: None,
             runtimes: RuntimesScreen::default(),
             patterns: PatternsScreen::new(args.pattern),
             opened: None,
@@ -335,10 +343,18 @@ impl App {
             self.opened = Some(opened);
             self.overview.index_changed();
             self.terms.index_changed();
+            self.documents.index_changed();
             self.history.clear();
+            self.walking = None;
         }
         self.overview.poll(&self.client, &changes);
         self.terms.poll(&self.client, &changes);
+        self.documents.poll(&self.client, &changes);
+        self.follow_walk();
+        if !self.terms.calling() {
+            self.terms
+                .set_filter(&self.client, self.documents.filter_id());
+        }
         self.start_shown();
         if let Some(states) = self.runtimes.poll(&self.client, &changes)
             && !states.is_empty()
@@ -375,17 +391,66 @@ impl App {
         match self.place {
             Nav::Overview => self.overview.ensure_started(&self.client),
             Nav::Terms => self.terms.ensure_started(&self.client),
+            Nav::Documents => self.documents.ensure_started(&self.client),
             _ => {}
         }
     }
 
-    /// A hand-off to the terms: the place it leaves is kept for Back, where it is now with it.
-    fn hand_off_to_terms(&mut self, show: terms::Show) {
+    /// A hand-off to another place: the place it leaves is kept for Back, where it is now with it.
+    fn hand_off(&mut self, hand_off: HandOff) {
         let from = self.place;
         let mark = self.mark(from);
         self.history.push(from, mark);
-        self.terms.show(show);
-        self.go(Nav::Terms);
+        match hand_off {
+            HandOff::Terms(show) => {
+                self.terms.show(show);
+                self.go(Nav::Terms);
+            }
+            HandOff::Documents(show) => {
+                self.documents.show(show);
+                self.go(Nav::Documents);
+            }
+        }
+    }
+
+    /// What the documents asked of the others: the terms of a field, or the walk's next posting,
+    /// which the terms step to and hand back.
+    fn documents_out(&mut self, out: documents::Out) {
+        match out {
+            documents::Out::Terms(show) => self.hand_off = Some(HandOff::Terms(show)),
+            documents::Out::Walk { forward } => {
+                if self.walking.is_some() {
+                    return;
+                }
+                let from = self.terms.hit().map(|(hit, _)| hit.index);
+                if let Some(from) = from
+                    && self.terms.step_posting(&self.client, forward)
+                {
+                    self.walking = Some(from);
+                }
+            }
+        }
+    }
+
+    /// The walk's step, once the terms are at the next posting: the documents show it.
+    fn follow_walk(&mut self) {
+        let Some(from) = self.walking else {
+            return;
+        };
+        if self.terms.calling() {
+            return;
+        }
+        match self.terms.hit() {
+            Some((_, true)) => {}
+            Some((hit, false)) => {
+                if hit.index != from {
+                    let hit = hit.clone();
+                    self.documents.walked(&self.client, hit);
+                }
+                self.walking = None;
+            }
+            None => self.walking = None,
+        }
     }
 
     /// Keeps where a place's view is, if the place has marks (MK-1): its mark, if it could.
@@ -394,6 +459,10 @@ impl App {
             Nav::Terms => {
                 let mark = self.history.next_mark();
                 self.terms.mark(&self.client, mark).then_some(mark)
+            }
+            Nav::Documents => {
+                let mark = self.history.next_mark();
+                self.documents.mark(&self.client, mark).then_some(mark)
             }
             _ => None,
         }
@@ -405,10 +474,12 @@ impl App {
             return;
         };
         self.go(entry.place);
-        if let Some(mark) = entry.mark
-            && entry.place == Nav::Terms
-        {
-            self.terms.restore(&self.client, mark);
+        if let Some(mark) = entry.mark {
+            match entry.place {
+                Nav::Terms => self.terms.restore(&self.client, mark),
+                Nav::Documents => self.documents.restore(&self.client, mark),
+                _ => {}
+            }
         }
     }
 
@@ -424,6 +495,11 @@ impl App {
                     && (self.terms.busy()
                         || (self.terms.waiting()
                             && shell::blocked(self.place, self.facts()).is_none())))
+                || (self.place == Nav::Documents
+                    && (self.documents.busy()
+                        || (self.documents.waiting()
+                            && shell::blocked(self.place, self.facts()).is_none())))
+                || self.walking.is_some()
                 || self.runtimes_call.is_some()
                 || (self.place == Nav::Patterns && self.patterns.busy())
                 || self.open_on_start.is_some())
@@ -491,13 +567,23 @@ impl App {
             Nav::Patterns => self.patterns.ui(ui),
             Nav::Overview => {
                 if let Some(opened) = self.opened.clone() {
-                    self.to_terms = self.overview.ui(ui, &self.client, &opened);
+                    self.hand_off = self.overview.ui(ui, &self.client, &opened);
                 }
                 None
             }
             Nav::Terms => {
-                if let Some(opened) = self.opened.clone() {
-                    self.terms.ui(ui, &self.client, &opened);
+                if let Some(opened) = self.opened.clone()
+                    && let Some(show) = self.terms.ui(ui, &self.client, &opened)
+                {
+                    self.hand_off = Some(HandOff::Documents(show));
+                }
+                None
+            }
+            Nav::Documents => {
+                if let Some(opened) = self.opened.clone()
+                    && let Some(out) = self.documents.ui(ui, &self.client, &opened)
+                {
+                    self.documents_out(out);
                 }
                 None
             }
@@ -733,7 +819,7 @@ impl eframe::App for App {
                         let max = match self.place {
                             Nav::Runtimes => 720.0,
                             Nav::Overview => 967.0,
-                            Nav::Terms => 1280.0,
+                            Nav::Terms | Nav::Documents => 1280.0,
                             Nav::Patterns => self.patterns.pattern.width(),
                             _ => 640.0,
                         };
@@ -760,8 +846,8 @@ impl eframe::App for App {
         if let Some(place) = go {
             self.go(place);
         }
-        if let Some(show) = self.to_terms.take() {
-            self.hand_off_to_terms(show);
+        if let Some(hand_off) = self.hand_off.take() {
+            self.hand_off(hand_off);
         }
         if going_back {
             self.back();

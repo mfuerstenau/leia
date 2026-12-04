@@ -5,10 +5,8 @@
 //! from node to node. All of it is the terms session's `TermsView` (leia's ADR 0140, ADR 0141):
 //! each long list a window around its selection, which the tables move by selecting.
 //!
-//! The jumps out of the terms (a posting, point or node to its document, where the documents show
-//! a term's positions; a term to the search; the export) come with the screens they lead to.
-
-use std::collections::{HashMap, HashSet};
+//! A posting, point or node leads to its document on the documents, a posting with where its term
+//! occurs; the other jumps out (a term to the search, the export) come with their screens.
 
 use egui::{Align, Id, Key, Layout, Modifiers, Ui, vec2};
 
@@ -16,21 +14,24 @@ use crate::{
     format::{self, NONE, num},
     icons,
     methods::{
-        FilterTerms, FocusTerms, FormatValues, MarkTerms, OpenTermsRow, RestoreTerms, ScrollTerms,
-        SeekTerms, SelectTermsRow, ShowTermsField, StartTermsScreen, WalkBackTerms,
+        FilterTerms, FocusTerms, MarkTerms, OpenTermsRow, RestoreTerms, ScrollTerms, SeekTerms,
+        SelectTermsRow, ShowTermsField, ShowTermsNode, StartTermsScreen, StepTermsPosting,
+        WalkBackTerms,
     },
     protocol::{
-        BytesValue, Feature, FormatPoint, FormatValuesParams, FormatValuesResult, FormattedPoint,
-        IndexField, IndexOptions, KnnGraphNeighbour, KnnGraphRow, KnnGraphRowKind, LeafPoint,
-        OpenIndexResult, PointEncoding, PointTreeRow, PointValue, Posting, SessionChanged,
-        SessionParams, StartTermsParams, TermEntry, TermsColumn, TermsFieldRow, TermsFilterParams,
-        TermsFocusParams, TermsKnnGraph, TermsMarkParams, TermsPointTree, TermsPostingList,
-        TermsRowKind, TermsRowParams, TermsScrollParams, TermsSeekParams, TermsShowParams,
-        TermsTermList, TermsView, VectorEncoding, VectorSimilarity,
+        BytesValue, Feature, IndexField, IndexOptions, KnnGraphNeighbour, KnnGraphRow,
+        KnnGraphRowKind, LeafPoint, OpenIndexResult, PointEncoding, PointTreeRow, PointValue,
+        Posting, SessionChanged, SessionParams, StartTermsParams, TermEntry, TermsColumn,
+        TermsDocumentKind, TermsFieldRow, TermsFilterParams, TermsFocusParams, TermsHit,
+        TermsKnnGraph, TermsMarkParams, TermsNodeParams, TermsOpen, TermsPointTree,
+        TermsPostingList, TermsRowKind, TermsRowParams, TermsScrollParams, TermsSeekParams,
+        TermsShowParams, TermsStepParams, TermsTermList, TermsView, VectorEncoding,
+        VectorSimilarity,
     },
-    rpc::{Call, Client, Pending},
+    rpc::{Call, Client},
     session::Session,
     theme::{self, Tone, Variant, c},
+    values::ValueTexts,
     widgets::{
         alert::{Kind, alert},
         field::{TextField, select},
@@ -38,6 +39,8 @@ use crate::{
         table::{Column, Height, Table, TableResponse, Width, Window},
     },
 };
+
+use super::documents;
 
 /// The rows the session sends on each side of a selection (ADR 0141): a few screens' worth.
 const WINDOW: i32 = 100;
@@ -48,8 +51,6 @@ const NARROW: f32 = 860.0;
 /// The lists' height at least, and in a compact width each.
 const MIN_HEIGHT: f32 = 420.0;
 const STACKED_HEIGHT: f32 = 320.0;
-/// How many points one `formatValues` asks for at most.
-const FORMAT_BATCH: usize = 400;
 
 /// A hand-off to the terms: a field's row of a kind, its terms from a term on.
 #[derive(Clone, Debug)]
@@ -57,6 +58,8 @@ pub struct Show {
     pub field: String,
     pub kind: TermsRowKind,
     pub term: Option<BytesValue>,
+    /// A graph's node, by its document: the documents' jump from a vector.
+    pub node: Option<i32>,
 }
 
 #[derive(Default)]
@@ -67,7 +70,7 @@ pub struct TermsScreen {
     /// The seek line as typed, and the list whose `from` it shows.
     seek: String,
     seek_list: Option<i64>,
-    points: PointTexts,
+    points: ValueTexts,
     focus: FocusSync,
 }
 
@@ -89,7 +92,7 @@ impl TermsScreen {
         if self.session.view().is_none() && self.session.error.is_some() && !self.session.busy() {
             self.session.forget();
         }
-        self.points = PointTexts::default();
+        self.points = ValueTexts::default();
         self.pending = None;
     }
 
@@ -116,9 +119,59 @@ impl TermsScreen {
         if let Some(session) = self.live().map(|v| v.session)
             && let Some(show) = self.pending.take()
         {
-            self.session
-                .push(client.call::<ShowTermsField>(show_params(session, show)));
+            match show.node {
+                Some(doc_id) if show.kind == TermsRowKind::Graph => {
+                    self.session
+                        .push(client.call::<ShowTermsNode>(TermsNodeParams {
+                            session,
+                            field: show.field,
+                            doc_id,
+                        }));
+                }
+                _ => self
+                    .session
+                    .push(client.call::<ShowTermsField>(show_params(session, show))),
+            }
         }
+    }
+
+    /// The posting the walk of the documents is at, and whether a step waits for the next page.
+    pub fn hit(&self) -> Option<(&TermsHit, bool)> {
+        let view = self.live()?;
+        Some((view.hit.as_ref()?, view.stepping))
+    }
+
+    /// Whether a call is in flight: a step's view is still to come.
+    pub fn calling(&self) -> bool {
+        self.session.busy()
+    }
+
+    /// Steps to the next or previous posting of the selected term, as the documents' walk does.
+    pub fn step_posting(&mut self, client: &impl Call, forward: bool) -> bool {
+        let Some(session) = self.live().map(|v| v.session) else {
+            return false;
+        };
+        self.session
+            .push(client.call::<StepTermsPosting>(TermsStepParams { session, forward }));
+        true
+    }
+
+    /// The documents' filter, for the postings to be marked with or narrowed to (ADR 0032).
+    pub fn set_filter(&mut self, client: &impl Call, filter: Option<i64>) {
+        let Some(view) = self.live() else {
+            return;
+        };
+        if view.filter == filter {
+            return;
+        }
+        let only = filter.is_some() && view.only_filtered;
+        let session = view.session;
+        self.session
+            .push(client.call::<FilterTerms>(TermsFilterParams {
+                session,
+                filter,
+                only_filtered: only,
+            }));
     }
 
     /// Shows a field's row of a kind, from a term on: a hand-off from another screen.
@@ -212,8 +265,13 @@ impl TermsScreen {
         }
     }
 
-    /// Draws the terms of `opened`.
-    pub fn ui(&mut self, ui: &mut Ui, client: &Client, opened: &OpenIndexResult) {
+    /// Draws the terms of `opened`; answers a hand-off to the documents, if one was asked for.
+    pub fn ui(
+        &mut self,
+        ui: &mut Ui,
+        client: &Client,
+        opened: &OpenIndexResult,
+    ) -> Option<documents::Show> {
         let Some(view) = self.session.view().cloned() else {
             theme::page_header(ui, "Terms", "The terms, points and graphs of the fields.");
             if let Some(error) = &self.session.error {
@@ -227,7 +285,7 @@ impl TermsScreen {
             } else {
                 theme::spinner(ui, 16.0);
             }
-            return;
+            return None;
         };
         self.follow_seek(&view);
         theme::page_header(
@@ -258,9 +316,15 @@ impl TermsScreen {
                 "This index stores values only: its documents and commits show what it holds.",
                 &[],
             );
-            return;
+            return None;
         }
-        self.points.ask(client, &view);
+        if let Some(tree) = &view.point_tree {
+            let shown: Vec<(&str, &PointValue)> = shown_points(tree)
+                .into_iter()
+                .map(|p| (tree.field.as_str(), p))
+                .collect();
+            self.points.ask(client, &shown, &[]);
+        }
         self.keys(ui, client, &view);
 
         let compact = theme::compact(ui);
@@ -321,7 +385,7 @@ impl TermsScreen {
                 });
             });
         }
-        self.act(ui, client, &view, asked, seek);
+        self.act(ui, client, &view, asked, seek)
     }
 
     /// The seek line shows where the terms start, until the user types another.
@@ -356,7 +420,15 @@ impl TermsScreen {
         }
     }
 
-    fn act(&mut self, ui: &Ui, client: &impl Call, view: &TermsView, asked: Asked, seek: String) {
+    fn act(
+        &mut self,
+        ui: &Ui,
+        client: &impl Call,
+        view: &TermsView,
+        asked: Asked,
+        seek: String,
+    ) -> Option<documents::Show> {
+        let mut out = None;
         if seek != self.seek {
             self.seek = seek.clone();
             self.seek(client, seek);
@@ -367,7 +439,11 @@ impl TermsScreen {
         if let Some((column, row)) = asked.select {
             self.select(client, column, row);
         }
-        if asked.activate.is_some() {
+        if asked.document.is_some() {
+            out = asked.document;
+        } else if asked.activate == Some(view.focus) && view.open == TermsOpen::Document {
+            out = document_show(view);
+        } else if asked.activate.is_some() {
             if asked.activate != Some(view.focus) {
                 // Enter on a row of a column that isn't the session's yet: focus it first.
                 if let Some(column) = asked.activate {
@@ -398,7 +474,66 @@ impl TermsScreen {
             }
             FocusStep::Nothing => {}
         }
+        out
     }
+}
+
+/// The document the focused selection points at, for the documents: a posting with its term,
+/// else a point's or a node's document.
+fn document_show(view: &TermsView) -> Option<documents::Show> {
+    let document = view.document.as_ref()?;
+    match (&document.kind, &view.hit) {
+        (TermsDocumentKind::Posting, Some(hit)) => Some(documents::Show::Hit(hit.clone())),
+        _ => Some(documents::Show::Point {
+            field: document.field.clone(),
+            doc_id: document.doc_id,
+        }),
+    }
+}
+
+/// The room of the button that opens the selection's document, below a list.
+const OPEN: f32 = 32.0 + 10.0;
+
+/// What the button below a pane opens: the selected posting, whether its list has the focus or
+/// not, or the point's or node's document the focused selection points at.
+fn pane_document(view: &TermsView, postings: bool) -> Option<documents::Show> {
+    if postings {
+        return view.hit.clone().map(documents::Show::Hit);
+    }
+    let document = view.document.as_ref()?;
+    Some(documents::Show::Point {
+        field: document.field.clone(),
+        doc_id: document.doc_id,
+    })
+}
+
+/// Opens the selection's document on the documents: a posting with where its term occurs.
+fn open_document(ui: &mut Ui, view: &TermsView, postings: bool) -> Option<documents::Show> {
+    theme::row(ui, 32.0, |ui| {
+        ui.spacing_mut().item_spacing.x = 10.0;
+        let show = pane_document(view, postings)?;
+        let doc_id = match &show {
+            documents::Show::Hit(hit) => hit.doc_id,
+            documents::Show::Point { doc_id, .. } => *doc_id,
+            documents::Show::Storing { .. } => return None,
+        };
+        let button = theme::small_button(
+            ui,
+            &format!("Open document {}", num(doc_id)),
+            Variant::Outline,
+        )
+        .on_hover_text("On the documents (Enter)");
+        if let documents::Show::Hit(hit) = &show {
+            theme::truncated(
+                ui,
+                format!("with the positions of “{}”", hit.term.value),
+                12.0,
+                c().muted_fg,
+                false,
+            );
+        }
+        button.clicked().then_some(show)
+    })
 }
 
 const COLUMNS: [TermsColumn; 3] = [
@@ -511,6 +646,7 @@ struct Asked {
     walk_back: bool,
     encoding: Option<(String, PointEncoding)>,
     only: Option<(i64, bool)>,
+    document: Option<documents::Show>,
 }
 
 impl Asked {
@@ -525,6 +661,9 @@ impl Asked {
             self.activate = Some(column);
         }
         self.walk_back |= pane.walk_back;
+        if pane.document.is_some() {
+            self.document = pane.document;
+        }
         if pane.encoding.is_some() {
             self.encoding = pane.encoding;
         }
@@ -539,6 +678,7 @@ impl Asked {
 struct Pane {
     table: TableResponse,
     walk_back: bool,
+    document: Option<documents::Show>,
     encoding: Option<(String, PointEncoding)>,
     only: Option<(i64, bool)>,
 }
@@ -556,7 +696,7 @@ impl From<TableResponse> for Pane {
 struct PaneCtx<'a> {
     features: &'a [Feature],
     height: f32,
-    points: &'a PointTexts,
+    points: &'a ValueTexts,
 }
 
 /// A view's window of a list, as the table takes it.
@@ -912,7 +1052,7 @@ fn postings_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
     };
     pane_head(ui, &postings.term.value, &postings_sub(postings));
     let mut out = Pane::default();
-    let mut table_height = ctx.height - HEAD - CAPTION;
+    let mut table_height = ctx.height - HEAD - OPEN - CAPTION;
     if let Some(filter) = view.filter {
         theme::row(ui, 26.0, |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
@@ -991,6 +1131,7 @@ fn postings_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
                 cells
             },
         );
+    out.document = open_document(ui, view, true);
     caption(ui, postings_caption(postings, view.stepping));
     out
 }
@@ -1199,7 +1340,7 @@ fn leaf_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
         false,
     );
     let table = Table::new("terms-details", &columns)
-        .height(Height::Fixed(ctx.height - HEAD - CAPTION))
+        .height(Height::Fixed(ctx.height - HEAD - OPEN - CAPTION))
         .show_copyable(
             ui,
             &window,
@@ -1235,8 +1376,12 @@ fn leaf_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
     if leaf.points_cut {
         text.push_str(" · cut short");
     }
+    let document = open_document(ui, view, false);
     caption(ui, text);
-    table.into()
+    Pane {
+        document,
+        ..table.into()
+    }
 }
 
 // --- The HNSW graphs (TE-7) ------------------------------------------------------------------------
@@ -1538,7 +1683,7 @@ fn node_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
         ..Window::whole(&rows)
     };
     out.table = Table::new("terms-details", &NEIGHBOUR_COLUMNS)
-        .height(Height::Fixed(ctx.height - HEAD - LINE - CAPTION))
+        .height(Height::Fixed(ctx.height - HEAD - LINE - OPEN - CAPTION))
         .show_copyable(
             ui,
             &window,
@@ -1592,6 +1737,7 @@ fn node_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
                 ]
             },
         );
+    out.document = open_document(ui, view, false);
     caption(ui, "Enter walks on to the selected neighbour");
     out
 }
@@ -1640,102 +1786,6 @@ fn encoding_name(encoding: PointEncoding) -> &'static str {
     }
 }
 
-/// A point to format: its bytes, and the encoding chosen for its field, if one is.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-struct PointKey {
-    dimensions: Vec<String>,
-    encoding: Option<PointEncoding>,
-}
-
-/// The texts of the points shown, from leia's `formatValues`, the client's decoding (leia's ADR
-/// 0041): asked for in batches, once per point and encoding, and kept.
-#[derive(Default)]
-struct PointTexts {
-    /// The encoding chosen per field; none: leia's guess.
-    chosen: HashMap<String, PointEncoding>,
-    texts: HashMap<PointKey, FormattedPoint>,
-    call: Option<(Vec<PointKey>, Pending<FormatValuesResult>)>,
-    /// Points leia couldn't format: not asked for again.
-    failed: HashSet<PointKey>,
-}
-
-impl PointTexts {
-    fn key(&self, field: &str, point: &PointValue) -> PointKey {
-        PointKey {
-            dimensions: point.dimensions.clone(),
-            encoding: self.chosen.get(field).copied(),
-        }
-    }
-
-    fn formatted(&self, field: &str, point: &PointValue) -> Option<&FormattedPoint> {
-        self.texts.get(&self.key(field, point))
-    }
-
-    /// A point's text; its bytes until leia's text comes.
-    fn text(&self, field: &str, point: &PointValue) -> String {
-        self.formatted(field, point)
-            .map_or_else(|| point.dimensions.join(" "), |f| f.text.clone())
-    }
-
-    fn choose(&mut self, field: String, encoding: PointEncoding) {
-        self.chosen.insert(field, encoding);
-    }
-
-    fn busy(&self) -> bool {
-        self.call.is_some()
-    }
-
-    fn poll(&mut self) {
-        let Some((keys, call)) = &self.call else {
-            return;
-        };
-        let Some(answer) = call.poll() else {
-            return;
-        };
-        match answer {
-            Ok(result) => {
-                let keys = keys.clone();
-                for (key, point) in keys.into_iter().zip(result.points) {
-                    self.texts.insert(key, point);
-                }
-            }
-            Err(_) => self.failed.extend(keys.iter().cloned()),
-        }
-        self.call = None;
-    }
-
-    /// Asks for the texts of the points the view shows that aren't known yet.
-    fn ask(&mut self, client: &impl Call, view: &TermsView) {
-        if self.call.is_some() {
-            return;
-        }
-        let Some(tree) = &view.point_tree else {
-            return;
-        };
-        let shown = shown_points(tree);
-        let keys: Vec<PointKey> = shown.iter().map(|p| self.key(&tree.field, p)).collect();
-        let missing = missing(&keys, &self.texts, &self.failed);
-        if missing.is_empty() {
-            return;
-        }
-        let points = missing
-            .iter()
-            .map(|key| FormatPoint {
-                point: PointValue {
-                    dimensions: key.dimensions.clone(),
-                },
-                encoding: key.encoding,
-            })
-            .collect();
-        let call = client.call::<FormatValues>(FormatValuesParams {
-            numbers: Vec::new(),
-            points,
-            infer: Vec::new(),
-        });
-        self.call = Some((missing, call));
-    }
-}
-
 /// The points a tree's view shows: its range, its cells' bounds and the leaf's points.
 fn shown_points(tree: &TermsPointTree) -> Vec<&PointValue> {
     let mut out = Vec::new();
@@ -1751,20 +1801,6 @@ fn shown_points(tree: &TermsPointTree) -> Vec<&PointValue> {
         out.extend(leaf.points.iter().map(|p| &p.value));
     }
     out
-}
-
-/// The keys not formatted yet, each once, at most a batch of them.
-fn missing(
-    keys: &[PointKey],
-    known: &HashMap<PointKey, FormattedPoint>,
-    failed: &HashSet<PointKey>,
-) -> Vec<PointKey> {
-    let mut seen = HashSet::new();
-    keys.iter()
-        .filter(|k| !known.contains_key(*k) && !failed.contains(*k) && seen.insert(*k))
-        .take(FORMAT_BATCH)
-        .cloned()
-        .collect()
 }
 
 #[cfg(test)]
@@ -1900,6 +1936,7 @@ mod tests {
                 value: "the".into(),
                 binary: false,
             }),
+            node: None,
         });
         assert!(screen.busy(), "a hand-off waiting keeps the screen busy");
         let params = show_params(7, screen.pending.clone().unwrap());
@@ -2099,59 +2136,6 @@ mod tests {
         assert_eq!(walk_shown(&[4, 6]), vec!["4", "6"]);
         let long: Vec<i32> = (1..=8).collect();
         assert_eq!(walk_shown(&long), vec!["…", "3", "4", "5", "6", "7", "8"]);
-    }
-
-    #[test]
-    fn points_are_asked_for_once_each_until_known() {
-        let key = |hex: &str, encoding| PointKey {
-            dimensions: vec![hex.into()],
-            encoding,
-        };
-        let keys = vec![
-            key("aa", None),
-            key("bb", None),
-            key("aa", None),
-            key("cc", None),
-        ];
-        let mut known = HashMap::new();
-        known.insert(
-            key("bb", None),
-            FormattedPoint {
-                text: "1".into(),
-                encoding: PointEncoding::Long,
-                encodings: vec![PointEncoding::Long, PointEncoding::Hex],
-            },
-        );
-        let failed: HashSet<PointKey> = [key("cc", None)].into();
-        assert_eq!(missing(&keys, &known, &failed), vec![key("aa", None)]);
-        // Another encoding is another text.
-        assert_eq!(
-            missing(&[key("bb", Some(PointEncoding::Double))], &known, &failed),
-            vec![key("bb", Some(PointEncoding::Double))]
-        );
-    }
-
-    #[test]
-    fn a_point_shows_its_bytes_until_its_text_comes_in_the_encoding_chosen() {
-        let mut texts = PointTexts::default();
-        let point = PointValue {
-            dimensions: vec!["c034828f5c28f5c3".into()],
-        };
-        assert_eq!(texts.text("price", &point), "c034828f5c28f5c3");
-        texts.texts.insert(
-            PointKey {
-                dimensions: point.dimensions.clone(),
-                encoding: Some(PointEncoding::Double),
-            },
-            FormattedPoint {
-                text: "20.51".into(),
-                encoding: PointEncoding::Double,
-                encodings: vec![PointEncoding::Long, PointEncoding::Double],
-            },
-        );
-        assert_eq!(texts.text("price", &point), "c034828f5c28f5c3");
-        texts.choose("price".into(), PointEncoding::Double);
-        assert_eq!(texts.text("price", &point), "20.51");
     }
 
     #[test]

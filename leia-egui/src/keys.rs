@@ -259,6 +259,12 @@ pub fn begin_frame(ctx: &Context) {
     }
 }
 
+/// Whether a text field has the focus: its keys are the text's, not the screen's.
+pub fn typing(ctx: &Context) -> bool {
+    ctx.memory(|m| m.focused())
+        .is_some_and(|id| egui::TextEdit::load_state(ctx, id).is_some())
+}
+
 /// Shows the focus as if it came from the keyboard, for a focus the app moves itself.
 pub fn show_focus(ctx: &Context) {
     ctx.data_mut(|d| d.insert_temp(Id::unique(FOCUS_VISIBLE), true));

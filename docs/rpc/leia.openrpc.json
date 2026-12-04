@@ -8577,6 +8577,28 @@
         ],
         "additionalProperties": false
       },
+      "DocumentsNormLength": {
+        "type": "object",
+        "properties": {
+          "low": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "high": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "atBoost": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "low",
+          "high",
+          "atBoost"
+        ],
+        "additionalProperties": false
+      },
       "DocumentsPinParams": {
         "type": "object",
         "properties": {
@@ -8659,13 +8681,20 @@
           },
           "error": {
             "type": "string"
+          },
+          "tokens": {
+            "type": "string"
+          },
+          "freqs": {
+            "type": "boolean"
           }
         },
         "required": [
           "field",
           "state",
           "scanned",
-          "summary"
+          "summary",
+          "freqs"
         ],
         "additionalProperties": false
       },
@@ -8695,6 +8724,9 @@
           },
           "matched": {
             "type": "boolean"
+          },
+          "normLength": {
+            "$ref": "#/components/schemas/DocumentsNormLength"
           }
         },
         "required": [

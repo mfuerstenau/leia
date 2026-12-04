@@ -17,21 +17,27 @@ use std::{
 
 use crate::{
     methods::{
-        CheckRuntimesSection, CloseSession, FocusTerms, FormatValues, GetRuntimesWindow,
-        InstallRuntimes, MarkTerms, OpenIndexPath, OpenTermsRow, RestoreTerms, ScanOverviewFields,
-        ScanOverviewStoredFields, ScrollTerms, SeekTerms, SelectOverviewField, SelectTermsRow,
-        ShowTermsField, SortOverview, StartCommitsScreen, StartOpenWindow, StartOverview,
-        StartRuntimesWindow, StartTermsScreen, Version, WalkBackTerms,
+        ArrangeDocuments, CheckRuntimesSection, ClearDocumentsFilter, CloseSession,
+        FilterDocuments, FilterTerms, FocusTerms, FormatValues, GetRuntimesWindow, InstallRuntimes,
+        MarkDocuments, MarkTerms, OpenIndexPath, OpenTermsRow, RebuildDocumentsField,
+        RestoreDocuments, RestoreTerms, ScanOverviewFields, ScanOverviewStoredFields, ScrollTerms,
+        SeekTerms, SelectDocumentsRow, SelectOverviewField, SelectTermsRow, ShowDocument,
+        ShowDocumentsHit, ShowTermsField, SortOverview, StartCommitsScreen, StartDocumentsScreen,
+        StartOpenWindow, StartOverview, StartRuntimesWindow, StartTermsScreen, StepDocument,
+        StepTermsPosting, Version, WalkBackTerms,
     },
     protocol::{
-        BytesValue, CommitsView, ErrorCode, Feature, FormatPoint, FormatValuesParams,
-        KnnGraphRowKind, OpenMode, OpenPathParams, OpenView, OpenWindowState, OverviewRowParams,
-        OverviewScanParams, OverviewSort, OverviewSortParams, OverviewView, RuntimesRowKind,
-        RuntimesSectionParams, RuntimesWindowState, SessionParams, StartCommitsParams,
-        StartOpenWindowParams, StartOverviewParams, StartRuntimesWindowParams, StartTermsParams,
-        StoredFieldsScanState, TermsColumn, TermsFocusParams, TermsMarkParams, TermsOpen,
-        TermsRowKind, TermsRowParams, TermsScrollParams, TermsSeekParams, TermsShowParams,
-        TermsView, VersionParams,
+        BytesValue, CommitsView, DocValuesNumber, DocumentsArrangeParams, DocumentsDocParams,
+        DocumentsFilterParams, DocumentsHitParams, DocumentsMarkParams, DocumentsRebuildState,
+        DocumentsRowParams, DocumentsSort, DocumentsStepParams, DocumentsView, DocumentsWalk,
+        ErrorCode, Feature, FormatPoint, FormatValuesParams, IndexOptions, KnnGraphRowKind,
+        OpenMode, OpenPathParams, OpenView, OpenWindowState, OverviewRowParams, OverviewScanParams,
+        OverviewSort, OverviewSortParams, OverviewView, RuntimesRowKind, RuntimesSectionParams,
+        RuntimesWindowState, SessionParams, StartCommitsParams, StartDocumentsParams,
+        StartFilterParams, StartOpenWindowParams, StartOverviewParams, StartRuntimesWindowParams,
+        StartTermsParams, StoredFieldsScanState, TermsColumn, TermsFilterParams, TermsFocusParams,
+        TermsMarkParams, TermsOpen, TermsRowKind, TermsRowParams, TermsScrollParams,
+        TermsSeekParams, TermsShowParams, TermsStepParams, TermsView, VersionParams,
     },
     rpc::{Call, Client},
     session::Session,
@@ -500,6 +506,270 @@ fn the_terms_show_postings_seek_open_a_tree_walk_a_graph_and_restore_a_mark() {
     s.terms.close(&client);
 }
 
+/// The documents' view, once no call is in flight and leia works on nothing for it.
+fn documents_settled(s: &Screens) -> Option<&DocumentsView> {
+    s.documents.view().filter(|v| {
+        !s.documents.busy()
+            && !v.loading
+            && !v.rebuilding
+            && v.filter.as_ref().is_none_or(|f| !f.building)
+    })
+}
+
+#[test]
+#[ignore = "needs LEIA, a built leia with its runtimes, and a Lucene 9 index"]
+fn the_documents_step_rebuild_show_a_posting_walk_filter_and_restore_a_mark() {
+    let client = Client::spawn(&leia(), || {}).unwrap();
+    let mut s = Screens::new(index());
+    s.open_index(&client, OpenMode::Reader);
+    let features = s
+        .open
+        .view()
+        .unwrap()
+        .opened
+        .as_ref()
+        .unwrap()
+        .features
+        .clone();
+    s.documents.ensure_started(&client, |c| {
+        c.call::<StartDocumentsScreen>(StartDocumentsParams { doc_id: None })
+    });
+    s.settle(&client, |s| documents_settled(s).is_some_and(|v| v.loaded));
+    let session = s.documents.id().unwrap();
+    let view = s.documents.view().unwrap();
+    assert_eq!(view.doc_id, 0);
+    assert!(view.max_doc > 1, "the index has documents");
+    assert!(!view.segments.is_empty());
+
+    // The next document, then one by its number.
+    s.documents
+        .push(client.call::<StepDocument>(DocumentsStepParams {
+            session,
+            forward: true,
+        }));
+    s.settle(&client, |s| {
+        documents_settled(s).is_some_and(|v| v.doc_id == 1)
+    });
+    s.documents
+        .push(client.call::<ShowDocument>(DocumentsDocParams { session, doc_id: 0 }));
+    s.settle(&client, |s| {
+        documents_settled(s).is_some_and(|v| v.doc_id == 0)
+    });
+
+    // A stored field selected, sorted by name, the empty ones hidden.
+    let view = s.documents.view().unwrap().clone();
+    let stored = view
+        .rows
+        .iter()
+        .position(|r| !r.field.stored.is_empty())
+        .expect("a stored field");
+    s.documents
+        .push(client.call::<SelectDocumentsRow>(DocumentsRowParams {
+            session,
+            row: stored as i32,
+        }));
+    s.settle(&client, |s| {
+        documents_settled(s).is_some_and(|v| v.selected_row == Some(stored as i32))
+    });
+    s.documents
+        .push(client.call::<ArrangeDocuments>(DocumentsArrangeParams {
+            session,
+            sort: DocumentsSort::Name,
+            descending: false,
+            hide_empty: true,
+            numbers: DocValuesNumber::Double,
+        }));
+    s.settle(&client, |s| {
+        documents_settled(s).is_some_and(|v| v.sort == DocumentsSort::Name && v.hide_empty)
+    });
+    let view = s.documents.view().unwrap();
+    assert!(view.rows.iter().all(|r| !r.empty));
+    let names: Vec<&str> = view.rows.iter().map(|r| r.field.name.as_str()).collect();
+    assert!(names.is_sorted(), "{names:?}");
+
+    // A field with postings rebuilt, as a job of the session's.
+    if features.contains(&Feature::Reconstruct) {
+        let row = view
+            .rows
+            .iter()
+            .position(|r| {
+                r.indexed
+                    .as_ref()
+                    .is_some_and(|f| f.index_options != IndexOptions::None)
+            })
+            .expect("a field with postings");
+        s.documents
+            .push(client.call::<SelectDocumentsRow>(DocumentsRowParams {
+                session,
+                row: row as i32,
+            }));
+        s.settle(&client, |s| {
+            documents_settled(s).is_some_and(|v| v.selected_row == Some(row as i32))
+        });
+        s.documents
+            .push(client.call::<RebuildDocumentsField>(SessionParams { session }));
+        s.settle(&client, |s| {
+            documents_settled(s).is_some_and(|v| {
+                v.rebuild.as_ref().is_some_and(|r| {
+                    matches!(
+                        r.state,
+                        DocumentsRebuildState::Done | DocumentsRebuildState::Failed
+                    )
+                })
+            })
+        });
+        let rebuild = s.documents.view().unwrap().rebuild.clone().unwrap();
+        assert_eq!(rebuild.state, DocumentsRebuildState::Done, "{rebuild:?}");
+        assert!(rebuild.result.is_some());
+    }
+
+    // A posting of the terms, shown with where its term occurs, then the walk to the next one.
+    s.terms.ensure_started(&client, |c| {
+        c.call::<StartTermsScreen>(StartTermsParams {
+            window: Some(100),
+            filter: None,
+        })
+    });
+    s.settle(&client, |s| terms_settled(s).is_some());
+    let terms = s.terms.id().unwrap();
+    let field = s
+        .terms
+        .view()
+        .unwrap()
+        .rows
+        .iter()
+        .find(|r| {
+            r.kind == TermsRowKind::Terms && r.field.terms.as_ref().is_some_and(|t| t.doc_count > 2)
+        })
+        .map(|r| r.field.name.clone())
+        .expect("a field with terms");
+    s.terms.push(client.call::<ShowTermsField>(TermsShowParams {
+        session: terms,
+        field: field.clone(),
+        kind: TermsRowKind::Terms,
+        term: None,
+    }));
+    s.settle(&client, |s| {
+        terms_settled(s).is_some_and(|v| v.terms.as_ref().is_some_and(|t| !t.entries.is_empty()))
+    });
+    // The term in the most documents among the first, for a walk.
+    let entries = s
+        .terms
+        .view()
+        .unwrap()
+        .terms
+        .as_ref()
+        .unwrap()
+        .entries
+        .clone();
+    let entry = entries.iter().max_by_key(|e| e.doc_freq).unwrap();
+    s.terms.push(client.call::<ShowTermsField>(TermsShowParams {
+        session: terms,
+        field: field.clone(),
+        kind: TermsRowKind::Terms,
+        term: Some(BytesValue {
+            value: entry.term.clone(),
+            binary: entry.binary,
+        }),
+    }));
+    s.settle(&client, |s| {
+        terms_settled(s).is_some_and(|v| v.hit.as_ref().is_some_and(|h| h.term.value == entry.term))
+    });
+    let hit = s.terms.view().unwrap().hit.clone().unwrap();
+    s.documents
+        .push(client.call::<ShowDocumentsHit>(DocumentsHitParams {
+            session,
+            hit: hit.clone(),
+        }));
+    s.settle(&client, |s| {
+        documents_settled(s).is_some_and(|v| v.hit_shown && v.doc_id == hit.doc_id)
+    });
+    let view = s.documents.view().unwrap();
+    assert_eq!(view.walk, Some(DocumentsWalk::TermDocs));
+    if features.contains(&Feature::Positions) {
+        s.settle(&client, |s| {
+            documents_settled(s).is_some_and(|v| v.positions.is_some())
+        });
+    }
+    if hit.doc_freq > 1 {
+        s.terms
+            .push(client.call::<StepTermsPosting>(TermsStepParams {
+                session: terms,
+                forward: true,
+            }));
+        s.settle(&client, |s| {
+            terms_settled(s).is_some_and(|v| v.hit.as_ref().is_some_and(|h| h.index == 1))
+        });
+        let next = s.terms.view().unwrap().hit.clone().unwrap();
+        assert!(next.doc_id > hit.doc_id);
+        s.documents
+            .push(client.call::<ShowDocumentsHit>(DocumentsHitParams {
+                session,
+                hit: next.clone(),
+            }));
+        s.settle(&client, |s| {
+            documents_settled(s).is_some_and(|v| v.hit_shown && v.doc_id == next.doc_id)
+        });
+    }
+
+    // Marked here, then the documents that store a field, a filter the terms mark postings with.
+    s.documents
+        .push(client.call::<MarkDocuments>(DocumentsMarkParams { session, mark: 1 }));
+    let marked = s.documents.view().unwrap().doc_id;
+    let stored_field = view_stored_field(&s);
+    if features.contains(&Feature::Filter) {
+        s.documents
+            .push(client.call::<FilterDocuments>(DocumentsFilterParams {
+                session,
+                label: format!("stored:{stored_field}"),
+                filter: StartFilterParams {
+                    include_deleted: false,
+                    pattern: None,
+                    query: None,
+                    stored_field: Some(stored_field.clone()),
+                },
+                start_doc: 0,
+            }));
+        s.settle(&client, |s| {
+            documents_settled(s).is_some_and(|v| v.filter.as_ref().is_some_and(|f| f.id.is_some()))
+        });
+        let filter = s.documents.view().unwrap().filter.clone().unwrap();
+        assert!(!filter.error, "{}", filter.title);
+        s.terms.push(client.call::<FilterTerms>(TermsFilterParams {
+            session: terms,
+            filter: filter.id,
+            only_filtered: false,
+        }));
+        s.settle(&client, |s| {
+            terms_settled(s).is_some_and(|v| v.filter == filter.id)
+        });
+        s.documents
+            .push(client.call::<ClearDocumentsFilter>(SessionParams { session }));
+        s.settle(&client, |s| {
+            documents_settled(s).is_some_and(|v| v.filter.is_none())
+        });
+    }
+    s.documents
+        .push(client.call::<RestoreDocuments>(DocumentsMarkParams { session, mark: 1 }));
+    s.settle(&client, |s| {
+        documents_settled(s).is_some_and(|v| v.doc_id == marked)
+    });
+    s.documents.close(&client);
+    s.terms.close(&client);
+}
+
+/// A stored field of the document shown.
+fn view_stored_field(s: &Screens) -> String {
+    s.documents
+        .view()
+        .unwrap()
+        .rows
+        .iter()
+        .find(|r| !r.field.stored.is_empty())
+        .map(|r| r.field.name.clone())
+        .expect("a stored field")
+}
+
 /// The terms' view, once no call is in flight and leia fetches nothing for it.
 fn terms_settled(s: &Screens) -> Option<&TermsView> {
     s.terms
@@ -514,6 +784,7 @@ struct Screens {
     overview: Session<OverviewView>,
     commits: Session<CommitsView>,
     terms: Session<TermsView>,
+    documents: Session<DocumentsView>,
 }
 
 impl Screens {
@@ -524,6 +795,7 @@ impl Screens {
             overview: Session::default(),
             commits: Session::default(),
             terms: Session::default(),
+            documents: Session::default(),
         }
     }
 
@@ -536,7 +808,14 @@ impl Screens {
             self.overview.update(client, &changes);
             self.commits.update(client, &changes);
             self.terms.update(client, &changes);
-            if let Some(error) = self.open.error.as_ref().or(self.terms.error.as_ref()) {
+            self.documents.update(client, &changes);
+            if let Some(error) = self
+                .open
+                .error
+                .as_ref()
+                .or(self.terms.error.as_ref())
+                .or(self.documents.error.as_ref())
+            {
                 panic!("{error}");
             }
             if done(self) {

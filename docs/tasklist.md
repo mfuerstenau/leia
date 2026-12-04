@@ -128,13 +128,15 @@ Goal: the modules are layered and checked by the build, and the frontends talk t
       - the overview's hand-offs: its Terms (Point tree, HNSW graph) button on a field, and Enter on a top term (`showTermsField`);
       - Back (`src/history.rs`): each hand-off keeps the place it left, with `markTerms` where it is the terms, and Back or Alt+← restores it (`restoreTerms`).
       - The tables after a first try: a scroll leaves the selection and asks for its rows with `scrollTerms`, the next page at the end (ADR 0153); room for the scroll bar; a click on a cell's text selects its row; a right-click copies a text in full, or a row's cell or the row.
-  - [ ] Documents (DO-1 to DO-8)
-    - [ ] Design: a document's rows and their sort, a stored value whole with its decoding (the viewer), the term vector, the rebuild of a field as a job.
+  - [x] Documents (DO-1 to DO-8)
+    - [x] Design: a document's rows and their sort, a stored value whole with its decoding (the viewer), the term vector, the rebuild of a field as a job (`documents.py`, `design/documents-*.png`).
       - the walk of `[`/`]`, the filter's steps, the segments and the pin;
       - a document arriving from elsewhere, with what brought it.
-    - [ ] egui: `startDocumentsScreen`, the viewer, the jumps the view lists, the marks.
-      - the overview's hand-off: the documents that store a field (`filterDocuments` with the storing filter, behind `STORED_FIELDS`, refused once the stored fields scan found none).
-      - the terms' hand-offs: a posting, a point or a node to its document (the terms view's `document`, `hit`), the posting's positions (TE-5, `showDocumentsHit`), marking the terms for Back; the documents' filter into the terms (`startTermsScreen`'s `filter`, `filterTerms`).
+    - [x] leia: the view carries what the TUI worded itself, the norm's field lengths per row and the rebuild's tokens (ADR 0154); no `scrollDocuments`, the lists are whole (ADR 0153 amended).
+    - [x] egui: `startDocumentsScreen`, the viewer (text, hex, JSON, delimited, the whole value through `getStoredValue`), the terms jump the view lists, the marks (`design/egui-documents*.png`).
+      - the overview's hand-off: the documents that store a field (`filterDocuments` with the storing filter, behind `STORED_FIELDS` and `FILTER`, refused once the stored fields scan found none).
+      - the terms' hand-offs: a posting, a point or a node to its document, the posting's positions (TE-5, `showDocumentsHit`), marking the terms for Back; the walk, which steps the terms (`stepTermsPosting`) and hands the posting back; the documents' filter into the terms (`filterTerms`).
+      - the jumps to the search, the analysis, the commits and the documents like this one come with their screens.
   - [ ] Search (SE-1 to SE-13)
     - [ ] Design: the query line with its mode, the settings as popups (parser, scoring and sort, hit fields, analyzer).
       - the hits as a window;

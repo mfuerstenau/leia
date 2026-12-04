@@ -14,6 +14,10 @@ import java.util.OptionalLong;
  * @param summary one line on where it stands, or what it found
  * @param result the rebuilt field, once it is done
  * @param error why it failed
+ * @param tokens once it is done, the field's tokens in position order, as the analyzer left them:
+ *     those at one position joined by {@code |}, and {@code ·} where positions were skipped; empty
+ *     if its terms have no positions
+ * @param freqs whether the rebuilt terms have their frequencies
  */
 public record DocumentsRebuild(
         String field,
@@ -22,4 +26,6 @@ public record DocumentsRebuild(
         OptionalLong total,
         String summary,
         Optional<ReconstructedField> result,
-        Optional<String> error) {}
+        Optional<String> error,
+        Optional<String> tokens,
+        boolean freqs) {}

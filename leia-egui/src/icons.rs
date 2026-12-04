@@ -40,3 +40,7 @@ pub const CIRCLE_DOT: &str = "\u{e345}";
 pub const ELLIPSIS: &str = "\u{e0b6}";
 pub const CHECK: &str = "\u{e06c}";
 pub const LIST_FILTER: &str = "\u{e460}";
+pub const CHEVRON_LEFT: &str = "\u{e06e}";
+pub const CHEVRONS_LEFT: &str = "\u{e072}";
+pub const CHEVRONS_RIGHT: &str = "\u{e073}";
+pub const PIN: &str = "\u{e259}";
