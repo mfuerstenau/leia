@@ -153,7 +153,7 @@ public final class SearchViews {
     private static SearchHitList hitList(SearchModel model, long id, HitList list, int window) {
         int size = list.hits().size();
         int selected = model.selected();
-        Slice slice = Slice.around(selected, size, window);
+        Slice slice = Slice.around(model.hitsCentre(), size, window);
         return new SearchHitList(
                 list.query(),
                 list.rewrittenQuery(),
@@ -188,7 +188,7 @@ public final class SearchViews {
     private static SearchScan scan(SearchModel model, StoredScan scan, int window) {
         int size = scan.hits().size();
         int selected = scan.selectedRow();
-        Slice slice = Slice.around(selected, size, window);
+        Slice slice = Slice.around(model.scanCentre(), size, window);
         return new SearchScan(
                 scan.params(),
                 scan.running(),

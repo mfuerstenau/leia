@@ -21,6 +21,8 @@ ICON = {
     "file-down": "", "circle-dot": "",
     "pin": "\ue259", "pin-off": "\ue2b6", "eye": "\ue0ba", "hammer": "\ue0ec", "chevrons-left": "\ue072",
     "chevrons-right": "\ue073", "filter-x": "\ue3b5", "arrow-right": "\ue049", "file-search": "\ue0cb",
+    "settings-2": "\ue245", "arrow-down-wide-narrow": "\ue047", "columns-3": "\ue099", "sigma": "\ue201",
+    "target": "\ue180", "diamond": "\ue2d2", "search-x": "\ue4ad", "dot": "\ue44f",
 }
 
 FOCUS_RING = "focus"

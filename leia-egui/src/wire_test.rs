@@ -18,28 +18,35 @@ use std::{
 use crate::{
     methods::{
         ArrangeDocuments, CheckRuntimesSection, ClearDocumentsFilter, CloseSession,
-        FilterDocuments, FilterTerms, FocusTerms, FormatValues, GetRuntimesWindow, InstallRuntimes,
-        MarkDocuments, MarkTerms, OpenIndexPath, OpenTermsRow, RebuildDocumentsField,
-        RestoreDocuments, RestoreTerms, ScanOverviewFields, ScanOverviewStoredFields, ScrollTerms,
-        SeekTerms, SelectDocumentsRow, SelectOverviewField, SelectTermsRow, ShowDocument,
-        ShowDocumentsHit, ShowTermsField, SortOverview, StartCommitsScreen, StartDocumentsScreen,
-        StartOpenWindow, StartOverview, StartRuntimesWindow, StartTermsScreen, StepDocument,
-        StepTermsPosting, Version, WalkBackTerms,
+        ExplainSearchHit, FilterDocuments, FilterSearchDocuments, FilterTerms, FocusTerms,
+        FormatValues, GetRuntimesWindow, InstallRuntimes, MarkDocuments, MarkSearch, MarkTerms,
+        OpenIndexPath, OpenSearchRow, OpenTermsRow, RebuildDocumentsField, RestoreDocuments,
+        RestoreSearch, RestoreTerms, ScanOverviewFields, ScanOverviewStoredFields, ScrollSearch,
+        ScrollTerms, SearchTerm, SeekTerms, SelectDocumentsRow, SelectOverviewField,
+        SelectSearchRow, SelectTermsRow, ShowDocument, ShowDocumentsHit, ShowDocumentsSearchHit,
+        ShowTermsField, SortOverview, StartCommitsScreen, StartDocumentsScreen, StartOpenWindow,
+        StartOverview, StartRuntimesWindow, StartSearchScreen, StartTermsScreen, StepDocument,
+        StepSearchHit, StepTermsPosting, SubmitSearch, Version, WalkBackTerms,
     },
     protocol::{
         BytesValue, CommitsView, DocValuesNumber, DocumentsArrangeParams, DocumentsDocParams,
         DocumentsFilterParams, DocumentsHitParams, DocumentsMarkParams, DocumentsRebuildState,
-        DocumentsRowParams, DocumentsSort, DocumentsStepParams, DocumentsView, DocumentsWalk,
-        ErrorCode, Feature, FormatPoint, FormatValuesParams, IndexOptions, KnnGraphRowKind,
-        OpenMode, OpenPathParams, OpenView, OpenWindowState, OverviewRowParams, OverviewScanParams,
-        OverviewSort, OverviewSortParams, OverviewView, RuntimesRowKind, RuntimesSectionParams,
-        RuntimesWindowState, SessionParams, StartCommitsParams, StartDocumentsParams,
+        DocumentsRowParams, DocumentsSearchHitParams, DocumentsSort, DocumentsStepParams,
+        DocumentsView, DocumentsWalk, ErrorCode, Feature, FormatPoint, FormatValuesParams,
+        IndexOptions, KnnGraphRowKind, OpenMode, OpenPathParams, OpenView, OpenWindowState,
+        OverviewRowParams, OverviewScanParams, OverviewSort, OverviewSortParams, OverviewView,
+        RuntimesRowKind, RuntimesSectionParams, RuntimesWindowState, SearchFilterParams,
+        SearchHandOffKind, SearchHitList, SearchList, SearchMarkParams, SearchMode,
+        SearchRowParams, SearchScrollParams, SearchStepParams, SearchSubmitParams,
+        SearchTermParams, SearchView, SessionParams, StartCommitsParams, StartDocumentsParams,
         StartFilterParams, StartOpenWindowParams, StartOverviewParams, StartRuntimesWindowParams,
-        StartTermsParams, StoredFieldsScanState, TermsColumn, TermsFilterParams, TermsFocusParams,
-        TermsMarkParams, TermsOpen, TermsRowKind, TermsRowParams, TermsScrollParams,
-        TermsSeekParams, TermsShowParams, TermsStepParams, TermsView, VersionParams,
+        StartSearchScreenParams, StartTermsParams, StoredFieldsScanState, TermsColumn,
+        TermsFilterParams, TermsFocusParams, TermsMarkParams, TermsOpen, TermsRowKind,
+        TermsRowParams, TermsScrollParams, TermsSeekParams, TermsShowParams, TermsStepParams,
+        TermsView, VersionParams,
     },
     rpc::{Call, Client},
+    screens::{documents, search},
     session::Session,
 };
 
@@ -778,6 +785,226 @@ fn terms_settled(s: &Screens) -> Option<&TermsView> {
 }
 
 /// The sessions of the test, which take every frame's notifications together, as the app's do.
+fn search_settled(s: &Screens) -> Option<&SearchView> {
+    s.search.view().filter(|v| !s.search.busy() && !v.busy)
+}
+
+/// The search's hits once it settled.
+fn hits(s: &Screens) -> Option<&SearchHitList> {
+    search_settled(s)?.submitted.as_ref()?.hits.as_ref()
+}
+
+/// Sends what the search handed over to the documents, as the GUI does.
+fn hand_over(s: &mut Screens, client: &Client, show: documents::Show) {
+    let session = s.documents.id().unwrap();
+    match show {
+        documents::Show::SearchHit { doc_id, matches } => {
+            s.documents.push(
+                client.call::<ShowDocumentsSearchHit>(DocumentsSearchHitParams {
+                    session,
+                    doc_id,
+                    matches: matches.map(|m| *m),
+                }),
+            );
+        }
+        documents::Show::Filter {
+            label,
+            filter,
+            start_doc,
+        } => {
+            s.documents
+                .push(client.call::<FilterDocuments>(DocumentsFilterParams {
+                    session,
+                    label,
+                    filter: *filter,
+                    start_doc,
+                }));
+        }
+        other => panic!("not handed over here: {other:?}"),
+    }
+}
+
+/// The search's newest hand-off, if newer than `after`.
+fn handed(s: &Screens, after: i64) -> Option<crate::protocol::SearchHandOff> {
+    s.search
+        .view()?
+        .hand_off
+        .clone()
+        .filter(|h| h.serial > after)
+}
+
+#[test]
+#[ignore = "needs LEIA, a built leia with its runtimes, and a Lucene 9 index"]
+fn the_search_submits_scrolls_explains_hands_off_walks_filters_and_restores_a_mark() {
+    let client = Client::spawn(&leia(), || {}).unwrap();
+    let mut s = Screens::new(index());
+    s.open_index(&client, OpenMode::Reader);
+    let features = s
+        .open
+        .view()
+        .unwrap()
+        .opened
+        .as_ref()
+        .unwrap()
+        .features
+        .clone();
+    s.search.ensure_started(&client, |c| {
+        c.call::<StartSearchScreen>(StartSearchScreenParams { window: Some(2) })
+    });
+    s.documents.ensure_started(&client, |c| {
+        c.call::<StartDocumentsScreen>(StartDocumentsParams { doc_id: None })
+    });
+    s.settle(&client, |s| {
+        search_settled(s).is_some() && documents_settled(s).is_some_and(|v| v.loaded)
+    });
+    let session = s.search.id().unwrap();
+    assert_eq!(s.search.view().unwrap().mode, SearchMode::Classic);
+
+    // Every document, a window of two around the selection.
+    s.search
+        .push(client.call::<SubmitSearch>(SearchSubmitParams {
+            session,
+            line: "*:*".into(),
+            knn_filter: String::new(),
+            k: None,
+        }));
+    s.settle(&client, |s| hits(s).is_some());
+    let list = hits(&s).unwrap().clone();
+    assert!(list.size >= 2, "the index has documents: {}", list.size);
+    assert_eq!((list.offset, list.selected), (0, Some(0)));
+    assert!(list.hits.len() <= 3);
+
+    // Scrolled to the last hit fetched: its window, the selection where it was (ADR 0153).
+    if list.size >= 5 {
+        s.search
+            .push(client.call::<ScrollSearch>(SearchScrollParams {
+                session,
+                list: SearchList::Hits,
+                row: list.size - 1,
+            }));
+        s.settle(&client, |s| hits(s).is_some_and(|h| h.offset > 0));
+        let scrolled = hits(&s).unwrap().clone();
+        assert_eq!(scrolled.selected, Some(0));
+        assert_eq!(scrolled.list, list.list, "a scroll keeps the list");
+        // The selection moved: the window around it again.
+        for row in [1, 0] {
+            s.search
+                .push(client.call::<SelectSearchRow>(SearchRowParams {
+                    session,
+                    list: SearchList::Hits,
+                    row,
+                }));
+            s.settle(&client, |s| {
+                hits(s).is_some_and(|h| h.selected == Some(row) && h.offset <= row)
+            });
+        }
+    }
+    let first = hits(&s).unwrap().hits[0].doc_id;
+
+    if features.contains(&Feature::Explain) {
+        s.search
+            .push(client.call::<ExplainSearchHit>(SessionParams { session }));
+        s.settle(&client, |s| {
+            search_settled(s)
+                .and_then(|v| v.explain.as_ref())
+                .is_some_and(|e| e.explanation.is_some() || e.error.is_some())
+        });
+        let explain = s.search.view().unwrap().explain.clone().unwrap();
+        assert_eq!(explain.doc_id, first);
+        assert!(explain.explanation.unwrap().match_);
+    }
+
+    // Enter: the hit handed to the documents, which walk the hits from it.
+    s.search
+        .push(client.call::<OpenSearchRow>(SessionParams { session }));
+    s.settle(&client, |s| handed(s, 0).is_some());
+    let opened = handed(&s, 0).unwrap();
+    assert_eq!(opened.kind, SearchHandOffKind::Document);
+    assert_eq!(opened.doc_id, first);
+    let show = search::hand_off_show(opened.clone()).unwrap();
+    hand_over(&mut s, &client, show);
+    s.settle(&client, |s| {
+        documents_settled(s)
+            .is_some_and(|v| v.doc_id == first && v.walk == Some(DocumentsWalk::SearchHits))
+    });
+
+    // The walk: the search steps to the next hit and hands it back.
+    s.search
+        .push(client.call::<StepSearchHit>(SearchStepParams {
+            session,
+            forward: true,
+        }));
+    s.settle(&client, |s| handed(s, opened.serial).is_some());
+    let stepped = handed(&s, opened.serial).unwrap();
+    assert_ne!(stepped.doc_id, first);
+    hand_over(
+        &mut s,
+        &client,
+        search::hand_off_show(stepped.clone()).unwrap(),
+    );
+    s.settle(&client, |s| {
+        documents_settled(s).is_some_and(|v| v.doc_id == stepped.doc_id)
+    });
+    assert_eq!(hits(&s).unwrap().selected, Some(1));
+
+    // Kept under a mark, another search, then the mark restored with its selection (ADR 0054).
+    s.search
+        .push(client.call::<MarkSearch>(SearchMarkParams { session, mark: 7 }));
+    s.search
+        .push(client.call::<SubmitSearch>(SearchSubmitParams {
+            session,
+            line: "*:*".into(),
+            knn_filter: String::new(),
+            k: None,
+        }));
+    s.settle(&client, |s| hits(s).is_some_and(|h| h.list != list.list));
+    assert_eq!(hits(&s).unwrap().selected, Some(0));
+    s.search
+        .push(client.call::<RestoreSearch>(SearchMarkParams { session, mark: 7 }));
+    s.settle(&client, |s| hits(s).is_some_and(|h| h.list == list.list));
+    assert_eq!(hits(&s).unwrap().selected, Some(1));
+
+    // A term of the terms searched, as the terms hand it over (SE-5 from TE-2).
+    if features.contains(&Feature::TermSearch) {
+        s.terms.ensure_started(&client, |c| {
+            c.call::<StartTermsScreen>(StartTermsParams {
+                window: Some(10),
+                filter: None,
+            })
+        });
+        s.settle(&client, |s| {
+            s.terms.view().is_some_and(|v| v.search.is_some())
+        });
+        let term = s.terms.view().unwrap().search.clone().unwrap();
+        s.search.push(client.call::<SearchTerm>(SearchTermParams {
+            session,
+            field: term.field.clone(),
+            term: term.term.clone(),
+        }));
+        s.settle(&client, |s| {
+            search_settled(s).is_some_and(|v| v.mode == SearchMode::Term)
+                && hits(s).is_some_and(|h| h.size >= 1)
+        });
+        assert_eq!(s.search.view().unwrap().line, term.term.value);
+    }
+
+    // The hits as the documents' filter.
+    if features.contains(&Feature::Filter) {
+        s.search
+            .push(client.call::<FilterSearchDocuments>(SearchFilterParams {
+                session,
+                with_deleted: false,
+            }));
+        s.settle(&client, |s| handed(s, stepped.serial).is_some());
+        let filter = handed(&s, stepped.serial).unwrap();
+        assert_eq!(filter.kind, SearchHandOffKind::Filter);
+        hand_over(&mut s, &client, search::hand_off_show(filter).unwrap());
+        s.settle(&client, |s| {
+            documents_settled(s).is_some_and(|v| v.filter.as_ref().is_some_and(|f| f.id.is_some()))
+        });
+    }
+}
+
 struct Screens {
     path: String,
     open: Session<OpenView>,
@@ -785,6 +1012,7 @@ struct Screens {
     commits: Session<CommitsView>,
     terms: Session<TermsView>,
     documents: Session<DocumentsView>,
+    search: Session<SearchView>,
 }
 
 impl Screens {
@@ -796,6 +1024,7 @@ impl Screens {
             commits: Session::default(),
             terms: Session::default(),
             documents: Session::default(),
+            search: Session::default(),
         }
     }
 
@@ -809,12 +1038,14 @@ impl Screens {
             self.commits.update(client, &changes);
             self.terms.update(client, &changes);
             self.documents.update(client, &changes);
+            self.search.update(client, &changes);
             if let Some(error) = self
                 .open
                 .error
                 .as_ref()
                 .or(self.terms.error.as_ref())
                 .or(self.documents.error.as_ref())
+                .or(self.search.error.as_ref())
             {
                 panic!("{error}");
             }

@@ -40,7 +40,7 @@ use crate::{
     },
 };
 
-use super::documents;
+use super::{documents, search};
 
 /// The rows the session sends on each side of a selection (ADR 0141): a few screens' worth.
 const WINDOW: i32 = 100;
@@ -72,9 +72,16 @@ pub struct TermsScreen {
     seek_list: Option<i64>,
     points: ValueTexts,
     focus: FocusSync,
+    /// A search of the selected term, asked in this frame (SE-5 from TE-2).
+    search_out: Option<search::Show>,
 }
 
 impl TermsScreen {
+    /// The search the terms asked for, once.
+    pub fn take_search(&mut self) -> Option<search::Show> {
+        self.search_out.take()
+    }
+
     /// Starts the terms' session once they are shown, and again once leia ended it, as it does
     /// when another index opens.
     pub fn ensure_started(&mut self, client: &impl Call) {
@@ -429,6 +436,9 @@ impl TermsScreen {
         seek: String,
     ) -> Option<documents::Show> {
         let mut out = None;
+        if asked.search.is_some() {
+            self.search_out = asked.search.clone();
+        }
         if seek != self.seek {
             self.seek = seek.clone();
             self.seek(client, seek);
@@ -509,13 +519,54 @@ fn pane_document(view: &TermsView, postings: bool) -> Option<documents::Show> {
 
 /// Opens the selection's document on the documents: a posting with where its term occurs.
 fn open_document(ui: &mut Ui, view: &TermsView, postings: bool) -> Option<documents::Show> {
-    theme::row(ui, 32.0, |ui| {
+    open_document_or_search(ui, view, postings, false).0
+}
+
+/// Opens the selection's document, as `open_document`; with `search`, the selected term's search
+/// beside it at the right, for the term to be searched (SE-5 from TE-2). Answers which was asked.
+fn open_document_or_search(
+    ui: &mut Ui,
+    view: &TermsView,
+    postings: bool,
+    search: bool,
+) -> (Option<documents::Show>, Option<search::Show>) {
+    let mut searched = None;
+    let show = theme::row(ui, 32.0, |ui| {
         ui.spacing_mut().item_spacing.x = 10.0;
+        if search && let Some(term) = &view.search {
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let button =
+                    theme::small_button(ui, "Search", Variant::Ghost).on_hover_text(format!(
+                        "The documents with “{}” in {}, on the search",
+                        term.term.value, term.field
+                    ));
+                if button.clicked() {
+                    searched = Some(search::Show::Term {
+                        field: term.field.clone(),
+                        term: term.term.clone(),
+                    });
+                }
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = 10.0;
+                    open_document_row(ui, view, postings)
+                })
+                .inner
+            })
+            .inner
+        } else {
+            open_document_row(ui, view, postings)
+        }
+    });
+    (show, searched)
+}
+
+fn open_document_row(ui: &mut Ui, view: &TermsView, postings: bool) -> Option<documents::Show> {
+    {
         let show = pane_document(view, postings)?;
         let doc_id = match &show {
             documents::Show::Hit(hit) => hit.doc_id,
             documents::Show::Point { doc_id, .. } => *doc_id,
-            documents::Show::Storing { .. } => return None,
+            _ => return None,
         };
         let button = theme::small_button(
             ui,
@@ -533,7 +584,7 @@ fn open_document(ui: &mut Ui, view: &TermsView, postings: bool) -> Option<docume
             );
         }
         button.clicked().then_some(show)
-    })
+    }
 }
 
 const COLUMNS: [TermsColumn; 3] = [
@@ -647,6 +698,7 @@ struct Asked {
     encoding: Option<(String, PointEncoding)>,
     only: Option<(i64, bool)>,
     document: Option<documents::Show>,
+    search: Option<search::Show>,
 }
 
 impl Asked {
@@ -670,6 +722,9 @@ impl Asked {
         if pane.only.is_some() {
             self.only = pane.only;
         }
+        if pane.search.is_some() {
+            self.search = pane.search;
+        }
     }
 }
 
@@ -679,6 +734,7 @@ struct Pane {
     table: TableResponse,
     walk_back: bool,
     document: Option<documents::Show>,
+    search: Option<search::Show>,
     encoding: Option<(String, PointEncoding)>,
     only: Option<(i64, bool)>,
 }
@@ -1131,7 +1187,8 @@ fn postings_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
                 cells
             },
         );
-    out.document = open_document(ui, view, true);
+    let can_search = ctx.features.contains(&Feature::TermSearch);
+    (out.document, out.search) = open_document_or_search(ui, view, true, can_search);
     caption(ui, postings_caption(postings, view.stepping));
     out
 }

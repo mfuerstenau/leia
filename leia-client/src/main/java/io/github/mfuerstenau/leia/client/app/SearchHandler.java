@@ -83,6 +83,9 @@ final class SearchHandler {
                 AppHandler.of(
                         AppMethods.SELECT_SEARCH_ROW,
                         params -> sessions.search(params.session()).selectRow(params.list(), params.row())),
+                AppHandler.of(
+                        AppMethods.SCROLL_SEARCH,
+                        params -> sessions.search(params.session()).scroll(params.list(), params.row())),
                 AppHandler.of(AppMethods.OPEN_SEARCH_ROW, params -> {
                     SearchSession session = sessions.search(params.session());
                     supports(Feature.DOCUMENTS, "read documents");

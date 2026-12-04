@@ -31,4 +31,4 @@ The anchor is `ScrollAnchor` of `leia-client`'s `…client.session`: the list's 
 
 - `scrollTerms` with `TermsScrollParams` in `leia-protocol`, `TermsModel.scroll` and `TermsSession.scroll` in `leia-client`, the golden `docs/rpc/leia.openrpc.json`.
 - The GUI's table asks for a scroll only when the rows in view reach past the window or the "Loading more" row is in view, at most every 0.1 s; its selection moves by keys and clicks alone.
-- The search screen takes the same operation for its hits when the GUI draws it (`scrollSearch`). The documents screen needs none: its lists are whole (ADR 0142 §2, §4 here).
+- The search screen takes the same operation for its hits and the regex scan's hits, `scrollSearch` with `SearchScrollParams` (`SearchModel.scrollHits`, `scrollScan`); a scroll to the last hit fetched fetches the next page, and the recall check's rows, whole, ignore it. The documents screen needs none: its lists are whole (ADR 0142 §2, §4 here).

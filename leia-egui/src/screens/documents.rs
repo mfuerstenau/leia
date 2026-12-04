@@ -15,22 +15,24 @@ use egui::{Align, Key, Layout, Modifiers, ScrollArea, Ui, vec2};
 
 use crate::{
     format::{self, NONE, num},
-    icons, keys,
+    icons, keys, marks,
     methods::{
         ArrangeDocuments, CancelDocuments, ClearDocumentsFilter, FilterDocuments, MarkDocuments,
         OpenDocumentsRow, PinDocumentsSegment, RebuildDocumentsField, RestoreDocuments,
         SeekDocumentsField, SelectDocumentsRow, ShowDocument, ShowDocumentsHit, ShowDocumentsPoint,
-        StartDocumentsScreen, StepDocument, StepDocumentsSegment,
+        ShowDocumentsSearchHit, StartDocumentsScreen, StepDocument, StepDocumentsSegment,
+        ViewDocumentsMatches,
     },
     protocol::{
         DocValuesNumber, DocumentField, DocumentsArrangeParams, DocumentsDocParams,
         DocumentsFilterParams, DocumentsHitParams, DocumentsJump, DocumentsJumpKind,
-        DocumentsMarkParams, DocumentsNormLength, DocumentsPinParams, DocumentsPointParams,
-        DocumentsRebuild, DocumentsRebuildState, DocumentsRow, DocumentsRowParams,
-        DocumentsSeekParams, DocumentsSort, DocumentsStepParams, DocumentsView, DocumentsWalk,
-        Feature, IndexField, IndexOptions, KnnVector, OpenIndexResult, PointValue, SessionChanged,
-        SessionParams, StartDocumentsParams, StartFilterParams, TermPosition, TermVectorTerm,
-        TermsHit, TermsRowKind, VectorEncoding,
+        DocumentsMarkParams, DocumentsMatchQuery, DocumentsNormLength, DocumentsPinParams,
+        DocumentsPointParams, DocumentsRebuild, DocumentsRebuildState, DocumentsRow,
+        DocumentsRowParams, DocumentsSearchHitParams, DocumentsSeekParams, DocumentsSort,
+        DocumentsStepParams, DocumentsView, DocumentsViewMatchesParams, DocumentsWalk, Feature,
+        FieldMatches, IndexField, IndexOptions, KnnVector, MatchSpan, OpenIndexResult, PointValue,
+        SessionChanged, SessionParams, StartDocumentsParams, StartFilterParams, TermPosition,
+        TermVectorTerm, TermsHit, TermsRowKind, VectorEncoding,
     },
     rpc::{Call, Client},
     session::Session,
@@ -45,7 +47,8 @@ use crate::{
     },
 };
 
-use super::terms;
+use super::{search, terms};
+pub use viewer::size;
 use viewer::{Delimiters, Viewer};
 
 /// The details' width until the divider is moved, and the least of either side.
@@ -78,6 +81,26 @@ pub enum Show {
     Point { field: String, doc_id: i32 },
     /// The documents that store a field, from the overview (DO-7 from OV-4).
     Storing { field: String },
+    /// A search's hit, with its matches marked and the walk through the hits (DO-8 from SE-1).
+    SearchHit {
+        doc_id: i32,
+        matches: Option<Box<DocumentsMatchQuery>>,
+    },
+    /// A hit's value whole, with every match in it, in the viewer (DO-2 from SE-11).
+    Matches {
+        doc_id: i32,
+        matches: Option<Box<DocumentsMatchQuery>>,
+        field: String,
+        index: i32,
+        spans: Vec<MatchSpan>,
+        match_count: i32,
+    },
+    /// A search's hits as the filter the steps go through (DO-7 from SE-13).
+    Filter {
+        label: String,
+        filter: Box<StartFilterParams>,
+        start_doc: i32,
+    },
 }
 
 /// What the documents ask of the other screens.
@@ -85,7 +108,11 @@ pub enum Show {
 pub enum Out {
     /// A field's terms, points or graph node, on the terms.
     Terms(terms::Show),
-    /// The next or previous posting of the hit's term: the terms step it, and hand it back.
+    /// A search: of the field's doc values, the documents like this one, or the nearest to its
+    /// vector.
+    Search(search::Show),
+    /// The next or previous posting of the hit's term, or hit of the search: the terms or the
+    /// search step it, and hand it back.
     Walk { forward: bool },
 }
 
@@ -194,6 +221,43 @@ impl DocumentsScreen {
                 Show::Storing { field } => self
                     .session
                     .push(client.call::<FilterDocuments>(storing_params(session, field))),
+                Show::SearchHit { doc_id, matches } => self.session.push(
+                    client.call::<ShowDocumentsSearchHit>(DocumentsSearchHitParams {
+                        session,
+                        doc_id,
+                        matches: matches.map(|m| *m),
+                    }),
+                ),
+                Show::Matches {
+                    doc_id,
+                    matches,
+                    field,
+                    index,
+                    spans,
+                    match_count,
+                } => self.session.push(client.call::<ViewDocumentsMatches>(
+                    DocumentsViewMatchesParams {
+                        session,
+                        doc_id,
+                        matches: matches.map(|m| *m),
+                        field,
+                        index,
+                        spans,
+                        match_count,
+                    },
+                )),
+                Show::Filter {
+                    label,
+                    filter,
+                    start_doc,
+                } => self
+                    .session
+                    .push(client.call::<FilterDocuments>(DocumentsFilterParams {
+                        session,
+                        label,
+                        filter: *filter,
+                        start_doc,
+                    })),
             }
         }
     }
@@ -209,6 +273,11 @@ impl DocumentsScreen {
             self.session
                 .push(client.call::<ShowDocumentsHit>(DocumentsHitParams { session, hit }));
         }
+    }
+
+    /// What the steps of Ctrl+[ and Ctrl+] walk through: a term's documents or a search's hits.
+    pub fn walk(&self) -> Option<DocumentsWalk> {
+        self.live().and_then(|v| v.walk)
     }
 
     /// The id of the documents' filter on the server, once it is built, for the terms (ADR 0032).
@@ -327,13 +396,37 @@ impl DocumentsScreen {
         if values.is_empty() {
             return;
         }
-        self.viewer = Some(Viewer::new(
+        let mut viewer = Viewer::new(
             view.doc_id,
             row.field.name.clone(),
             values,
             index,
             self.delimiters.clone(),
-        ));
+        );
+        // A search hit's matches in the field: marked, the value asked for shown.
+        let found = view
+            .matches
+            .as_ref()
+            .and_then(|m| m.selected.as_ref())
+            .filter(|m| m.field == row.field.name);
+        if let Some(found) = found {
+            let at = i32::try_from(index).unwrap_or(0);
+            let mut values: Vec<_> = found.values.iter().collect();
+            // The one asked for last, so that the viewer stays on it.
+            values.sort_by_key(|v| v.value_index == at);
+            for value in values {
+                let spans = value
+                    .spans
+                    .iter()
+                    .filter_map(|s| {
+                        Some(usize::try_from(s.start).ok()?..usize::try_from(s.end).ok()?)
+                    })
+                    .collect();
+                let count = usize::try_from(value.match_count).unwrap_or(0);
+                viewer = viewer.with_matches(value.value_index, spans, count);
+            }
+        }
+        self.viewer = Some(viewer);
     }
 
     /// A new document shown drops the viewer; a value the view asks to open opens it, once.
@@ -462,7 +555,7 @@ impl DocumentsScreen {
         asks.extend(fields);
         match details {
             Some(DetailsAsk::Ask(ask)) => asks.push(ask),
-            Some(DetailsAsk::Jump(jump)) => out = jump_to_terms(&jump),
+            Some(DetailsAsk::Jump(jump)) => out = jump_out(&jump),
             None => {}
         }
         if self.viewer.is_none() && ui.memory(|m| m.focused()).is_none() {
@@ -547,6 +640,29 @@ fn storing_params(session: i64, field: String) -> DocumentsFilterParams {
     }
 }
 
+/// Where a jump of the view leads: the terms, or a search; the others come with their screens.
+fn jump_out(jump: &DocumentsJump) -> Option<Out> {
+    jump.does.as_ref()?;
+    let search = match jump.kind {
+        DocumentsJumpKind::Terms => return jump_to_terms(jump),
+        DocumentsJumpKind::Search => search::Show::DocValues {
+            field: jump.field.clone()?,
+            number: jump.number.unwrap_or(DocValuesNumber::Long),
+            hex: jump.hex,
+            values: jump.values.clone(),
+        },
+        DocumentsJumpKind::Similar => search::Show::Like {
+            doc_id: jump.doc_id?,
+        },
+        DocumentsJumpKind::Nearest => search::Show::Nearest {
+            field: jump.field.clone()?,
+            doc_id: jump.doc_id?,
+        },
+        DocumentsJumpKind::Analysis | DocumentsJumpKind::Commit => return None,
+    };
+    Some(Out::Search(search))
+}
+
 /// Where the terms jump of the view leads on the terms.
 fn jump_to_terms(jump: &DocumentsJump) -> Option<Out> {
     if jump.kind != DocumentsJumpKind::Terms || jump.does.is_none() {
@@ -598,11 +714,11 @@ fn keys_of(
     } else if pressed(Modifiers::NONE, Key::ArrowRight) {
         asks.push(Ask::Step(true));
     } else if pressed(Modifiers::CTRL, Key::OpenBracket) {
-        if view.walk == Some(DocumentsWalk::TermDocs) {
+        if view.walk.is_some() {
             *out = Some(Out::Walk { forward: false });
         }
     } else if pressed(Modifiers::CTRL, Key::CloseBracket) {
-        if view.walk == Some(DocumentsWalk::TermDocs) {
+        if view.walk.is_some() {
             *out = Some(Out::Walk { forward: true });
         }
     } else if pressed(Modifiers::CTRL, Key::Comma) {
@@ -978,8 +1094,26 @@ fn strip(ui: &mut Ui, glyph: &str, label: &str, detail: &str, actions: &[&str]) 
 }
 
 /// The posting the document came with: its term, where it is among the term's documents, and the
-/// walk to the next or previous; answers the walk asked for.
+/// walk to the next or previous; or the search hit, with the fields its matches are in. Answers
+/// the walk asked for.
 fn hit_strip(ui: &mut Ui, view: &DocumentsView) -> Option<bool> {
+    if view.walk == Some(DocumentsWalk::SearchHits) {
+        let detail = match &view.matches {
+            Some(m) if m.error.is_some() => "can't find the matches".to_owned(),
+            Some(m) if m.finding => "finding the matches…".to_owned(),
+            Some(m) if m.fields == 1 => "matches in 1 field".to_owned(),
+            Some(m) => format!("matches in {} fields", num(m.fields)),
+            None => "without matches to mark".to_owned(),
+        };
+        return strip(
+            ui,
+            icons::SEARCH,
+            "A search hit",
+            &detail,
+            &["Previous", "Next"],
+        )
+        .map(|i| i == 1);
+    }
     let hit = view.hit.as_ref()?;
     let label = format!("{}:{}", hit.field, texts(&hit.term.value, hit.term.binary));
     let detail = if view.hit_shown {
@@ -1298,7 +1432,7 @@ fn vector_length(vector: &KnnVector) -> f64 {
 }
 
 /// The first `n` characters of `s`, and … if there were more.
-fn first_chars(s: &str, n: usize) -> String {
+pub fn first_chars(s: &str, n: usize) -> String {
     match s.char_indices().nth(n) {
         Some((at, _)) => format!("{}…", &s[..at]),
         None => s.to_owned(),
@@ -1485,8 +1619,14 @@ fn details(
                 theme::rule(ui);
                 hit_section(ui, view, hit);
             }
+            matches_section(ui, view, &row.field.name);
             theme::rule(ui);
-            if let Some(a) = stored_section(ui, &row.field, features) {
+            let found = view
+                .matches
+                .as_ref()
+                .and_then(|m| m.selected.as_ref())
+                .filter(|m| m.field == row.field.name);
+            if let Some(a) = stored_section(ui, &row.field, features, found) {
                 ask = Some(a);
             }
             if let Some(dv) = &row.field.doc_values {
@@ -1557,6 +1697,9 @@ fn field_head(ui: &mut Ui, view: &DocumentsView, row: &DocumentsRow) -> Option<D
         ui.spacing_mut().item_spacing.y = 4.0;
         theme::row(ui, 28.0, |ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if let Some(jump) = go_to_menu(ui, view) {
+                    ask = Some(DetailsAsk::Jump(jump));
+                }
                 let jump = view
                     .jumps
                     .iter()
@@ -1624,6 +1767,90 @@ fn capitalized(s: &str) -> String {
     })
 }
 
+/// The jumps that search: the field's doc values, the documents like this one, the nearest to its
+/// vector; each says what it does, or why it can't. Answers the one chosen.
+fn go_to_menu(ui: &mut Ui, view: &DocumentsView) -> Option<DocumentsJump> {
+    let searches: Vec<&DocumentsJump> = view
+        .jumps
+        .iter()
+        .filter(|j| {
+            matches!(
+                j.kind,
+                DocumentsJumpKind::Search | DocumentsJumpKind::Similar | DocumentsJumpKind::Nearest
+            )
+        })
+        .collect();
+    if searches.is_empty() {
+        return None;
+    }
+    let button = theme::small_button(ui, "Go to", Variant::Ghost);
+    keys::cap(&button, "J");
+    if ui.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::J)) && !keys::typing(ui.ctx()) {
+        egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(&button));
+    }
+    let mut chosen = None;
+    egui::Popup::menu(&button).show(|ui| {
+        ui.set_min_width(300.0);
+        for jump in searches {
+            let title = match jump.kind {
+                DocumentsJumpKind::Search => "Search these doc values",
+                DocumentsJumpKind::Similar => "Documents like this one",
+                _ => "Documents nearest to this vector",
+            };
+            let why = jump
+                .unsupported
+                .clone()
+                .or_else(|| jump.note.clone())
+                .unwrap_or_default();
+            let item = ui
+                .add_enabled_ui(jump.does.is_some(), |ui| ui.button(title))
+                .inner;
+            let item = match &jump.does {
+                Some(does) => item.on_hover_text(capitalized(does)),
+                None => item.on_disabled_hover_text(why),
+            };
+            if item.clicked() {
+                chosen = Some(jump.clone());
+            }
+        }
+    });
+    chosen
+}
+
+/// The search hit's matches in the selected field: how many, in how many values, and where their
+/// offsets came from; or why they couldn't be found.
+fn matches_section(ui: &mut Ui, view: &DocumentsView, field: &str) {
+    let Some(matches) = &view.matches else {
+        return;
+    };
+    if let Some(error) = &matches.error {
+        theme::rule(ui);
+        section(ui, "Matches", "");
+        theme::paragraph(ui, format!("Can't find them: {error}"), 12.0, c().red);
+        return;
+    }
+    let Some(found) = matches.selected.as_ref().filter(|m| m.field == field) else {
+        return;
+    };
+    let count: i64 = found.values.iter().map(|v| i64::from(v.match_count)).sum();
+    let values = found.values.len();
+    let mut detail = format!(
+        "{} in {} · offsets from {}",
+        num(count),
+        if values == 1 {
+            "1 value".to_owned()
+        } else {
+            format!("{} values", num(values))
+        },
+        search::offset_source(found.offset_source)
+    );
+    if found.truncated {
+        detail.push_str(" · the first ones only");
+    }
+    theme::rule(ui);
+    section(ui, "Matches", &detail);
+}
+
 /// The posting's term in the field: how often, its place among the term's documents, and where.
 fn hit_section(ui: &mut Ui, view: &DocumentsView, hit: &TermsHit) {
     let mut detail = String::new();
@@ -1658,7 +1885,12 @@ fn hit_section(ui: &mut Ui, view: &DocumentsView, hit: &TermsHit) {
 }
 
 /// The stored values: their beginnings, each with View; answers the viewer asked for.
-fn stored_section(ui: &mut Ui, field: &DocumentField, features: &[Feature]) -> Option<DetailsAsk> {
+fn stored_section(
+    ui: &mut Ui,
+    field: &DocumentField,
+    features: &[Feature],
+    found: Option<&FieldMatches>,
+) -> Option<DetailsAsk> {
     if field.stored.is_empty() {
         section(ui, "Stored", NONE);
         return None;
@@ -1681,8 +1913,24 @@ fn stored_section(ui: &mut Ui, field: &DocumentField, features: &[Feature]) -> O
             let text = texts(&value.value, value.binary);
             let shown = first_chars(&text, DETAIL_CHARS);
             let lines: Vec<&str> = shown.lines().take(5).collect();
-            let response =
-                ui.add(egui::Label::new(theme::text(lines.join("\n"), 12.0, c().fg, false)).wrap());
+            let joined = lines.join("\n");
+            // A search hit's matches, marked where the beginning shows them as they are.
+            let spans = found
+                .and_then(|f| {
+                    f.values
+                        .iter()
+                        .find(|v| usize::try_from(v.value_index).ok() == Some(i))
+                })
+                .filter(|_| !value.binary && text.starts_with(joined.trim_end_matches('…')));
+            let response = match spans {
+                Some(v) => {
+                    let ranges = marks::ranges(&v.spans, 0, joined.len());
+                    let mut job = marks::job(&joined, &ranges, 12.0, c().fg, true);
+                    job.wrap.max_width = ui.available_width();
+                    ui.add(egui::Label::new(job).wrap())
+                }
+                None => ui.add(egui::Label::new(theme::text(joined, 12.0, c().fg, false)).wrap()),
+            };
             theme::copy_menu(ui, &response, text.clone());
             theme::row(ui, 28.0, |ui| {
                 let note = match value.full_length {

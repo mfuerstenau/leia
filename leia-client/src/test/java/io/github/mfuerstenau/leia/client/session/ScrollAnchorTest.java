@@ -28,4 +28,13 @@ class ScrollAnchorTest {
         assertThat(anchor.centre(1, 6)).isEqualTo(6);
         assertThat(anchor.centre(2, 5)).isEqualTo(5);
     }
+
+    @Test
+    void aSelectionThatMovesAwayAndBackDoesntBringTheScrollBack() {
+        ScrollAnchor anchor = new ScrollAnchor();
+        anchor.scrolled(1, 0, 99);
+
+        assertThat(anchor.centre(1, 1)).isEqualTo(1);
+        assertThat(anchor.centre(1, 0)).isEqualTo(0);
+    }
 }

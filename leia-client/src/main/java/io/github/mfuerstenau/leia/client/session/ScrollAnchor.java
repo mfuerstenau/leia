@@ -20,8 +20,13 @@ public final class ScrollAnchor {
     /**
      * The row the window of list {@code list} is around, whose selection is {@code selected}: the row
      * scrolled to, if the frontend scrolled this list since its selection last moved, else the selection.
+     * Once the selection moved or the list is another, the scroll is over: a selection that comes back
+     * to the row it was on doesn't bring it back. Each view asks, so the move is seen.
      */
     public int centre(long list, int selected) {
-        return row >= 0 && this.list == list && this.selected == selected ? row : selected;
+        if (row >= 0 && (this.list != list || this.selected != selected)) {
+            row = -1;
+        }
+        return row >= 0 ? row : selected;
     }
 }

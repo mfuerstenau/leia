@@ -93,6 +93,7 @@ import io.github.mfuerstenau.leia.protocol.app.search.SearchOptionsParams;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchParserParams;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchRowParams;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchScoringParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchScrollParams;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchStepParams;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchStoredFieldsParams;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchSubmitParams;
@@ -687,6 +688,14 @@ public final class AppMethods {
             new RpcMethod<>("restoreSearch", SearchMarkParams.class, SearchView.class);
 
     /**
+     * The frontend scrolled a list of the search screen to show its rows up to a row (ADR 0153): the
+     * list's window is around that row until its selection moves, and the next page of hits comes once
+     * the last one fetched is shown. The selection stays.
+     */
+    public static final RpcMethod<SearchScrollParams, SearchView> SCROLL_SEARCH =
+            new RpcMethod<>("scrollSearch", SearchScrollParams.class, SearchView.class);
+
+    /**
      * Starts the analysis screen (ADR 0140, ADR 0144), and answers its first view; it fetches the
      * components. It needs no index, and outlives the open index: another index, or none, gives it
      * other fields. Fails with {@code INVALID_PARAMS} for a window out of range.
@@ -1225,6 +1234,7 @@ public final class AppMethods {
             SEARCH_NEAREST,
             MARK_SEARCH,
             RESTORE_SEARCH,
+            SCROLL_SEARCH,
             START_ANALYSIS_SCREEN,
             GET_ANALYSIS_SCREEN,
             SUBMIT_ANALYSIS,

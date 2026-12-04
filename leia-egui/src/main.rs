@@ -5,7 +5,7 @@
 //!           [--screenshot <png>]
 //!           [--size <w>x<h>] [--collapsed] [--hints] [--native-frame]
 //!           [--theme zinc-dark|zinc-light|nord] [--zoom <factor>] [--reduced-motion] [--tab <n>]
-//!           [--press <key>]
+//!           [--press <key>] [--type <text>]
 //! ```
 
 // A window, not a console, for the release on Windows.
@@ -17,6 +17,7 @@ mod format;
 mod history;
 mod icons;
 mod keys;
+mod marks;
 mod rpc;
 mod screens;
 mod session;
@@ -55,7 +56,10 @@ use egui::{Frame, Key, Margin, Modifiers, Panel, Ui};
 use crate::{
     history::History,
     methods::GetRuntimes,
-    protocol::{GetRuntimesParams, GetRuntimesResult, OpenIndexResult, OpenMode, RuntimeFolder},
+    protocol::{
+        DocumentsWalk, GetRuntimesParams, GetRuntimesResult, OpenIndexResult, OpenMode,
+        RuntimeFolder,
+    },
     rpc::{Call, Client, Pending},
     screens::{
         HandOff, Nav,
@@ -64,6 +68,7 @@ use crate::{
         overview::OverviewScreen,
         patterns::{Pattern, PatternsScreen},
         runtimes::RuntimesScreen,
+        search::SearchScreen,
         terms::TermsScreen,
     },
     settings::Settings,
@@ -85,7 +90,14 @@ struct Args {
     zoom: Option<f32>,
     reduced_motion: bool,
     tabs: u32,
-    presses: VecDeque<(Modifiers, Key)>,
+    presses: VecDeque<Press>,
+}
+
+/// What `--press` and `--type` give, in their order: a key, or a text typed into the focused field.
+#[derive(Clone, Debug, PartialEq)]
+enum Press {
+    Key(Modifiers, Key),
+    Text(String),
 }
 
 /// A key as `--press` names it: `ctrl+a`, `ctrl+shift+s`, `tab`, `arrowdown`, `enter`.
@@ -181,7 +193,11 @@ fn args() -> anyhow::Result<Args> {
             "--zoom" => args.zoom = Some(settings::clamp_zoom(value()?.parse()?)),
             "--reduced-motion" => args.reduced_motion = true,
             "--tab" => args.tabs = value()?.parse()?,
-            "--press" => args.presses.push_back(press(&value()?)?),
+            "--press" => {
+                let (modifiers, key) = press(&value()?)?;
+                args.presses.push_back(Press::Key(modifiers, key));
+            }
+            "--type" => args.presses.push_back(Press::Text(value()?)),
             other => bail!("unknown option {other}"),
         }
     }
@@ -256,6 +272,7 @@ struct App {
     overview: OverviewScreen,
     terms: TermsScreen,
     documents: DocumentsScreen,
+    search: SearchScreen,
     runtimes: RuntimesScreen,
     patterns: PatternsScreen,
     /// The places the hand-offs came from, for Back.
@@ -283,7 +300,7 @@ struct App {
     /// Tab presses still to make (`--tab`, for screenshots of the focus).
     tabs: u32,
     /// Keys still to press (`--press`, for screenshots of what they lead to).
-    presses: VecDeque<(Modifiers, Key)>,
+    presses: VecDeque<Press>,
 }
 
 struct Screenshot {
@@ -302,6 +319,7 @@ impl App {
             overview: OverviewScreen::default(),
             terms: TermsScreen::default(),
             documents: DocumentsScreen::default(),
+            search: SearchScreen::default(),
             history: History::default(),
             hand_off: None,
             walking: None,
@@ -344,12 +362,24 @@ impl App {
             self.overview.index_changed();
             self.terms.index_changed();
             self.documents.index_changed();
+            self.search.index_changed();
             self.history.clear();
             self.walking = None;
         }
         self.overview.poll(&self.client, &changes);
         self.terms.poll(&self.client, &changes);
         self.documents.poll(&self.client, &changes);
+        if let Some(stored) = self.overview.stored_field_names() {
+            self.search.set_stored_fields(stored);
+        }
+        if let Some(show) = self.search.poll(&self.client, &changes) {
+            if self.place == Nav::Search {
+                self.hand_off = Some(HandOff::Documents(show));
+            } else {
+                // The documents' walk through the hits: the hit the search stepped to.
+                self.documents.show(show);
+            }
+        }
         self.follow_walk();
         if !self.terms.calling() {
             self.terms
@@ -392,6 +422,7 @@ impl App {
             Nav::Overview => self.overview.ensure_started(&self.client),
             Nav::Terms => self.terms.ensure_started(&self.client),
             Nav::Documents => self.documents.ensure_started(&self.client),
+            Nav::Search => self.search.ensure_started(&self.client),
             _ => {}
         }
     }
@@ -410,6 +441,10 @@ impl App {
                 self.documents.show(show);
                 self.go(Nav::Documents);
             }
+            HandOff::Search(show) => {
+                self.search.show(show);
+                self.go(Nav::Search);
+            }
         }
     }
 
@@ -418,7 +453,12 @@ impl App {
     fn documents_out(&mut self, out: documents::Out) {
         match out {
             documents::Out::Terms(show) => self.hand_off = Some(HandOff::Terms(show)),
+            documents::Out::Search(show) => self.hand_off = Some(HandOff::Search(show)),
             documents::Out::Walk { forward } => {
+                if self.documents.walk() == Some(DocumentsWalk::SearchHits) {
+                    self.search.step_hit(&self.client, forward);
+                    return;
+                }
                 if self.walking.is_some() {
                     return;
                 }
@@ -464,6 +504,10 @@ impl App {
                 let mark = self.history.next_mark();
                 self.documents.mark(&self.client, mark).then_some(mark)
             }
+            Nav::Search => {
+                let mark = self.history.next_mark();
+                self.search.mark(&self.client, mark).then_some(mark)
+            }
             _ => None,
         }
     }
@@ -478,6 +522,7 @@ impl App {
             match entry.place {
                 Nav::Terms => self.terms.restore(&self.client, mark),
                 Nav::Documents => self.documents.restore(&self.client, mark),
+                Nav::Search => self.search.restore(&self.client, mark),
                 _ => {}
             }
         }
@@ -498,6 +543,10 @@ impl App {
                 || (self.place == Nav::Documents
                     && (self.documents.busy()
                         || (self.documents.waiting()
+                            && shell::blocked(self.place, self.facts()).is_none())))
+                || (self.place == Nav::Search
+                    && (self.search.busy()
+                        || (self.search.waiting()
                             && shell::blocked(self.place, self.facts()).is_none())))
                 || self.walking.is_some()
                 || self.runtimes_call.is_some()
@@ -577,6 +626,9 @@ impl App {
                 {
                     self.hand_off = Some(HandOff::Documents(show));
                 }
+                if let Some(show) = self.terms.take_search() {
+                    self.hand_off = Some(HandOff::Search(show));
+                }
                 None
             }
             Nav::Documents => {
@@ -584,6 +636,12 @@ impl App {
                     && let Some(out) = self.documents.ui(ui, &self.client, &opened)
                 {
                     self.documents_out(out);
+                }
+                None
+            }
+            Nav::Search => {
+                if let Some(opened) = self.opened.clone() {
+                    self.search.ui(ui, &self.client, &opened);
                 }
                 None
             }
@@ -666,21 +724,28 @@ impl eframe::App for App {
         }
         let press = if self.tabs > 0 {
             self.tabs -= 1;
-            Some((Modifiers::NONE, Key::Tab))
+            Some(Press::Key(Modifiers::NONE, Key::Tab))
         } else {
             self.presses.pop_front()
         };
-        if let Some((modifiers, key)) = press {
-            for pressed in [true, false] {
-                raw_input.events.push(egui::Event::Key {
-                    key,
-                    physical_key: Some(key),
-                    pressed,
-                    repeat: false,
-                    modifiers,
-                });
+        match press {
+            Some(Press::Key(modifiers, key)) => {
+                for pressed in [true, false] {
+                    raw_input.events.push(egui::Event::Key {
+                        key,
+                        physical_key: Some(key),
+                        pressed,
+                        repeat: false,
+                        modifiers,
+                    });
+                }
+                ctx.request_repaint();
             }
-            ctx.request_repaint();
+            Some(Press::Text(text)) => {
+                raw_input.events.push(egui::Event::Text(text));
+                ctx.request_repaint();
+            }
+            None => {}
         }
     }
 
@@ -819,7 +884,7 @@ impl eframe::App for App {
                         let max = match self.place {
                             Nav::Runtimes => 720.0,
                             Nav::Overview => 967.0,
-                            Nav::Terms | Nav::Documents => 1280.0,
+                            Nav::Terms | Nav::Documents | Nav::Search => 1280.0,
                             Nav::Patterns => self.patterns.pattern.width(),
                             _ => 640.0,
                         };

@@ -87,6 +87,7 @@ If leia can't start, or ends, the window shows its last lines on stderr and what
 | `--zoom <factor>` | the zoom, 0.75 to 2, for this run |
 | `--reduced-motion` | no animations, no smooth scrolling, a still spinner |
 | `--tab <n>` | presses Tab n times at the start, for screenshots of the focus |
+| `--type <text>` | (repeatable) types a text into the focused field, in its order among the `--press`es: `--screen search --open <index> --press ctrl+f --type "title:lamp" --press enter` |
 | `--press <key>` | (repeatable) presses a key once nothing runs, after the Tabs, for screenshots of what it leads to: `ctrl+a`, `ctrl+shift+s`, `tab`, `arrowdown`, `enter`; for example the overview counted and sorted, `--screen overview --open <index> --press ctrl+a --press ctrl+f --press ctrl+s --press ctrl+s` |
 
 The theme, the zoom and reduced motion chosen in the app are kept in
@@ -121,6 +122,14 @@ Hold Ctrl to see them. The keys are the TUI's, so that both frontends teach the 
 | Ctrl+N | the next doc values' number format (Documents) |
 | Ctrl+E | hide the empty fields, or show them (Documents) |
 | Ctrl+S, Ctrl+Shift+S | sort the fields by number or name, the other way (Documents) |
+| Ctrl+F (or /), Enter | the query line, and search (Search) |
+| Ctrl+M | the next mode the index has (Search) |
+| Ctrl+P, Ctrl+S, Ctrl+H | the parser or More-Like-This, the similarity and sort, the stored fields per hit, as popovers (Search) |
+| Ctrl+Shift+S | reverse the first sort level (Search) |
+| Ctrl+X, Ctrl+V | explain the selected hit, view its value with every match (Search) |
+| Ctrl+K, Ctrl+E | the recall check, exact or approximate (Search, nearest vectors) |
+| Ctrl+A, Ctrl+I, Ctrl+N | AND or OR, the regex's case, the doc values' number format or hex (Search) |
+| Ctrl+[, Ctrl+] | also the walk through a search's hits (Documents, from a hit) |
 | Ctrl+T | the next colour theme |
 | Ctrl +, Ctrl −, Ctrl 0 | zoom in, out, back to 100 % |
 

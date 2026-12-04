@@ -24,7 +24,7 @@ use crate::{
     },
     rpc::{Call, Client},
     screens::{
-        HandOff, documents,
+        HandOff, documents, search,
         terms::{self, Show},
     },
     session::Session,
@@ -300,6 +300,7 @@ impl OverviewScreen {
             Details::Storing(field) => {
                 return Some(HandOff::Documents(documents::Show::Storing { field }));
             }
+            Details::Search(show) => return Some(HandOff::Search(show)),
             Details::None => {}
         }
         None
@@ -396,6 +397,8 @@ enum Details {
     Terms(Show),
     /// The documents that store this field, on the documents.
     Storing(String),
+    /// Search this, on the search.
+    Search(search::Show),
 }
 
 /// The fields table's columns.
@@ -555,6 +558,25 @@ fn fields_to_scan(view: &OverviewView) -> Vec<String> {
         .filter_map(|r| field(view, r))
         .map(|f| f.name.clone())
         .collect()
+}
+
+impl OverviewScreen {
+    /// The stored fields the overview's scan found, once it is done: the search's hits show these,
+    /// and its regex scans them (SE-4 from OV-4).
+    pub fn stored_field_names(&self) -> Option<Vec<String>> {
+        let view = self.session.view()?;
+        let stored = view.stored_fields.as_ref()?;
+        if stored.state != StoredFieldsScanState::Done {
+            return None;
+        }
+        let mut names: Vec<String> = Vec::new();
+        for field in stored.fields.as_ref().map_or(&[][..], |f| &f.fields[..]) {
+            if !names.contains(&field.name) {
+                names.push(field.name.clone());
+            }
+        }
+        Some(names)
+    }
 }
 
 fn stored_state(view: &OverviewView) -> Option<StoredFieldsScanState> {
@@ -1046,7 +1068,10 @@ fn details(ui: &mut Ui, view: &OverviewView, features: &[Feature]) -> Details {
             );
             Details::None
         }
-        Panel::Top { top, more } => top_terms_list(ui, view, field, top, more && top_terms, terms),
+        Panel::Top { top, more } => {
+            let search = features.contains(&Feature::TermSearch);
+            top_terms_list(ui, view, field, top, more && top_terms, terms, search)
+        }
     };
     match storing_button(ui, view, row, field, features) {
         true => Details::Storing(field.name.clone()),
@@ -1171,8 +1196,12 @@ fn top_terms_list(
     top: &OverviewTopTerms,
     more: bool,
     to_terms: bool,
+    to_search: bool,
 ) -> Details {
     let mut out = Details::None;
+    let selected = usize::try_from(top.selected)
+        .ok()
+        .and_then(|i| top.terms.get(i));
     theme::row(ui, 28.0, |ui| {
         theme::label(
             ui,
@@ -1185,15 +1214,29 @@ fn top_terms_list(
             c().fg,
             true,
         );
-        if more {
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if theme::small_button(ui, &format!("Count top {}", view.top_n), Variant::Outline)
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            if more
+                && theme::small_button(ui, &format!("Count top {}", view.top_n), Variant::Outline)
                     .clicked()
-                {
-                    out = Details::Count(field.name.clone());
+            {
+                out = Details::Count(field.name.clone());
+            }
+            if to_search && let Some(term) = selected {
+                let search = theme::small_button(ui, "Search", Variant::Outline).on_hover_text(
+                    format!("The documents with “{}” in {}", term.term, field.name),
+                );
+                if search.clicked() {
+                    out = Details::Search(search::Show::Term {
+                        field: field.name.clone(),
+                        term: BytesValue {
+                            value: term.term.clone(),
+                            binary: term.binary,
+                        },
+                    });
                 }
-            });
-        }
+            }
+        });
     });
     if top.terms.is_empty() {
         states::empty_state(

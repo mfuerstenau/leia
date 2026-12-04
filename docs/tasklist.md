@@ -137,14 +137,14 @@ Goal: the modules are layered and checked by the build, and the frontends talk t
       - the overview's hand-off: the documents that store a field (`filterDocuments` with the storing filter, behind `STORED_FIELDS` and `FILTER`, refused once the stored fields scan found none).
       - the terms' hand-offs: a posting, a point or a node to its document, the posting's positions (TE-5, `showDocumentsHit`), marking the terms for Back; the walk, which steps the terms (`stepTermsPosting`) and hands the posting back; the documents' filter into the terms (`filterTerms`).
       - the jumps to the search, the analysis, the commits and the documents like this one come with their screens.
-  - [ ] Search (SE-1 to SE-13)
-    - [ ] Design: the query line with its mode, the settings as popups (parser, scoring and sort, hit fields, analyzer).
+  - [x] Search (SE-1 to SE-13)
+    - [x] Design: the query line with its mode, the settings as popups (parser, scoring and sort, hit fields, analyzer).
       - the hits as a window;
       - explain and highlight of a hit;
       - the term, doc values, like-this and nearest searches;
       - the regex scan and the recall check as jobs;
       - the results as a filter for the documents.
-    - [ ] egui: `startSearchScreen`, the popups, the hand-off to the documents (`SearchHandOff`), the marks.
+    - [x] egui: `startSearchScreen`, the popups, the hand-off to the documents (`SearchHandOff`), the marks.
       - the overview's hand-off: Search on a top term (`searchTerm`), and the stored fields scan's outcome (`setSearchStoredFields`).
       - the terms' hand-off: Search the selected term (the terms view's `search`).
   - [ ] Analysis (AN-1 to AN-6)

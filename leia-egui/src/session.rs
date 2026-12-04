@@ -92,6 +92,13 @@ impl<V> Default for Session<V> {
 }
 
 impl<V: View> Session<V> {
+    /// A view as if leia had answered it, for a screen's tests.
+    #[cfg(test)]
+    pub fn set_view_for_test(&mut self, view: V) {
+        self.view = Some(view);
+        self.started = true;
+    }
+
     /// The newest view; still the last one once the session is closed.
     pub fn view(&self) -> Option<&V> {
         self.view.as_ref()

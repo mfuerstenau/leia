@@ -24,6 +24,7 @@ import sys
 import documents
 import overview
 import patterns
+import search
 import terms
 import tokens as t
 from fc import REPO, Client
@@ -213,7 +214,7 @@ FRAMES = [
     ("shell-rail-hints", shell_rail_hints),
     ("runtimes-choose", runtimes_choose),
     ("runtimes-retry", runtimes_retry),
-] + patterns.FRAMES + overview.FRAMES + terms.FRAMES + documents.FRAMES
+] + patterns.FRAMES + overview.FRAMES + terms.FRAMES + documents.FRAMES + search.FRAMES
 
 
 def mono_font():

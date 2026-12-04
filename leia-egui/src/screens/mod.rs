@@ -5,6 +5,7 @@ pub mod open;
 pub mod overview;
 pub mod patterns;
 pub mod runtimes;
+pub mod search;
 pub mod terms;
 
 use crate::protocol::Feature;
@@ -14,6 +15,7 @@ use crate::protocol::Feature;
 pub enum HandOff {
     Terms(terms::Show),
     Documents(documents::Show),
+    Search(search::Show),
 }
 
 /// Where the sidebar leads. Only Open and Runtimes are built; the others show what they need.

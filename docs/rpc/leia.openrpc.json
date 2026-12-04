@@ -4353,6 +4353,45 @@
       "x-leia-side": "client"
     },
     {
+      "name": "scrollSearch",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "list",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/SearchList"
+          }
+        },
+        {
+          "name": "row",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "SearchView",
+        "schema": {
+          "$ref": "#/components/schemas/SearchView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SearchScrollParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
       "name": "startAnalysisScreen",
       "paramStructure": "by-name",
       "params": [
@@ -14845,6 +14884,28 @@
         "required": [
           "session",
           "scoring"
+        ],
+        "additionalProperties": false
+      },
+      "SearchScrollParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "list": {
+            "$ref": "#/components/schemas/SearchList"
+          },
+          "row": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "session",
+          "list",
+          "row"
         ],
         "additionalProperties": false
       },
