@@ -4495,6 +4495,13 @@
           "schema": {
             "type": "string"
           }
+        },
+        {
+          "name": "field",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
         }
       ],
       "result": {
@@ -4679,6 +4686,46 @@
       },
       "x-leia-params": {
         "$ref": "#/components/schemas/AnalysisRowParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "scrollAnalysis",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "list",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "row",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "AnalysisView",
+        "schema": {
+          "$ref": "#/components/schemas/AnalysisView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/AnalysisScrollParams"
       },
       "x-leia-side": "client"
     },
@@ -6456,6 +6503,29 @@
         ],
         "additionalProperties": false
       },
+      "AnalysisScrollParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "list": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "row": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "session",
+          "list",
+          "row"
+        ],
+        "additionalProperties": false
+      },
       "AnalysisStep": {
         "type": "object",
         "properties": {
@@ -6617,6 +6687,9 @@
             "type": "string"
           },
           "value": {
+            "type": "string"
+          },
+          "field": {
             "type": "string"
           }
         },

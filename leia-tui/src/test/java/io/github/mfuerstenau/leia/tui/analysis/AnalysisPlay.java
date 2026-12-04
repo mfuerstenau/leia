@@ -77,7 +77,8 @@ final class AnalysisPlay {
             screen.show(
                     switch (op) {
                         case Analysis.Op.Submit submit -> session.submit(submit.text());
-                        case Analysis.Op.AnalyzeValue value -> session.analyzeValue(value.label(), value.value());
+                        case Analysis.Op.AnalyzeValue value ->
+                            session.analyzeValue(value.label(), value.value(), value.field());
                         case Analysis.Op.Repeat _ -> session.repeat();
                         case Analysis.Op.SetField field -> session.setField(field.field());
                         case Analysis.Op.TryAnalyzer tried -> session.tryAnalyzer(tried.analyzer());

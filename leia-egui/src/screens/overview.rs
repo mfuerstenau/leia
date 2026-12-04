@@ -3,9 +3,9 @@
 //! the stored fields scan. All of it is the overview session's `OverviewView` (leia's ADR 0140);
 //! this side keeps nothing but what egui keeps of its widgets.
 //!
-//! The hand-offs to the terms are here: a field's Terms (or its point tree, or its graphs), and
-//! Enter on a top term, its postings. Those of the frames to the analysis, the documents that store
-//! a field and the search come with their screens.
+//! The hand-offs are here: a field's Terms (or its point tree, or its graphs), and Enter on a top
+//! term, its postings; Search on a top term; the documents that store a field; and a field on the
+//! analysis.
 
 use egui::{Align, Frame, Key, Layout, Margin, Modifiers, Stroke, Ui, vec2};
 
@@ -17,14 +17,14 @@ use crate::{
         SelectOverviewTerm, SetOverviewTopN, SortOverview, StartOverview,
     },
     protocol::{
-        BytesValue, Feature, IndexField, OpenIndexResult, OverviewRow, OverviewRowParams,
-        OverviewScanParams, OverviewSort, OverviewSortParams, OverviewTopNParams, OverviewTopTerms,
-        OverviewView, SessionChanged, SessionParams, StartOverviewParams, StoredFieldsScanState,
-        TermScanState, TermsRowKind, TopTerm,
+        BytesValue, Feature, IndexField, IndexOptions, OpenIndexResult, OverviewRow,
+        OverviewRowParams, OverviewScanParams, OverviewSort, OverviewSortParams,
+        OverviewTopNParams, OverviewTopTerms, OverviewView, SessionChanged, SessionParams,
+        StartOverviewParams, StoredFieldsScanState, TermScanState, TermsRowKind, TopTerm,
     },
     rpc::{Call, Client},
     screens::{
-        HandOff, documents, search,
+        HandOff, analysis, documents, search,
         terms::{self, Show},
     },
     session::Session,
@@ -301,6 +301,9 @@ impl OverviewScreen {
                 return Some(HandOff::Documents(documents::Show::Storing { field }));
             }
             Details::Search(show) => return Some(HandOff::Search(show)),
+            Details::Analyze(field) => {
+                return Some(HandOff::Analysis(analysis::Show::Field(field)));
+            }
             Details::None => {}
         }
         None
@@ -399,6 +402,8 @@ enum Details {
     Storing(String),
     /// Search this, on the search.
     Search(search::Show),
+    /// Analyze for this field, on the analysis.
+    Analyze(String),
 }
 
 /// The fields table's columns.
@@ -1073,10 +1078,35 @@ fn details(ui: &mut Ui, view: &OverviewView, features: &[Feature]) -> Details {
             top_terms_list(ui, view, field, top, more && top_terms, terms, search)
         }
     };
-    match storing_button(ui, view, row, field, features) {
-        true => Details::Storing(field.name.clone()),
-        false => out,
+    let (storing, analyze) = ui
+        .horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            (
+                storing_button(ui, view, row, field, features),
+                analyze_button(ui, field),
+            )
+        })
+        .inner;
+    if storing {
+        Details::Storing(field.name.clone())
+    } else if analyze {
+        Details::Analyze(field.name.clone())
+    } else {
+        out
     }
+}
+
+/// The field on the analysis (AN-4 from OV-2): what its analyzer makes of a text; only an indexed
+/// field has one.
+fn analyze_button(ui: &mut Ui, field: &IndexField) -> bool {
+    let indexed = field.index_options != IndexOptions::None;
+    ui.add_enabled_ui(indexed, |ui| {
+        theme::small_button(ui, &format!("Analyze for {}", field.name), Variant::Ghost)
+    })
+    .inner
+    .on_hover_text("A text analyzed with this field's analyzer, on the analysis")
+    .on_disabled_hover_text(format!("{} isn't indexed: it has no analyzer.", field.name))
+    .clicked()
 }
 
 /// The documents that store the field, on the documents (DO-7 from OV-4): refused once the stored

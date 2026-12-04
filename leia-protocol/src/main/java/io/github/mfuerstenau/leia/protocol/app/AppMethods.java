@@ -4,6 +4,7 @@ import io.github.mfuerstenau.leia.protocol.RpcMethod;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisAnalyzerParams;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisFieldParams;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisRowParams;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisScrollParams;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisStopWordsParams;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisSubmitParams;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisValueParams;
@@ -717,7 +718,8 @@ public final class AppMethods {
             new RpcMethod<>("submitAnalysis", AnalysisSubmitParams.class, AnalysisView.class);
 
     /**
-     * Analyzes a value from elsewhere, such as a document's stored value, for the shown field; a value
+     * Analyzes a value from elsewhere, such as a document's stored value, for its field if that is an
+     * indexed field of the open index, which becomes the shown one, else for the shown field; a value
      * longer than the server takes is cut to its start, and the view's {@code origin} says so.
      */
     public static final RpcMethod<AnalysisValueParams, AnalysisView> ANALYZE_ANALYSIS_VALUE =
@@ -761,6 +763,13 @@ public final class AppMethods {
      */
     public static final RpcMethod<AnalysisRowParams, AnalysisView> SELECT_ANALYSIS_TOKEN =
             new RpcMethod<>("selectAnalysisToken", AnalysisRowParams.class, AnalysisView.class);
+
+    /**
+     * The frontend scrolled the tokens to show them up to a token (ADR 0153): their window is around that
+     * token until the selection moves, or the list is another. The selection stays.
+     */
+    public static final RpcMethod<AnalysisScrollParams, AnalysisView> SCROLL_ANALYSIS =
+            new RpcMethod<>("scrollAnalysis", AnalysisScrollParams.class, AnalysisView.class);
 
     /**
      * Starts the search for auto stop words of the index's fields (ADR 0039), unless it runs; the words it
@@ -1245,6 +1254,7 @@ public final class AppMethods {
             DROP_ANALYSIS_FIELD_ANALYZER,
             SELECT_ANALYSIS_STEP,
             SELECT_ANALYSIS_TOKEN,
+            SCROLL_ANALYSIS,
             START_ANALYSIS_STOP_WORDS,
             STOP_ANALYSIS_STOP_WORDS,
             CLEAR_ANALYSIS_STOP_WORDS,

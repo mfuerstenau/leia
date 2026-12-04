@@ -17,33 +17,39 @@ use std::{
 
 use crate::{
     methods::{
-        ArrangeDocuments, CheckRuntimesSection, ClearDocumentsFilter, CloseSession,
-        ExplainSearchHit, FilterDocuments, FilterSearchDocuments, FilterTerms, FocusTerms,
-        FormatValues, GetRuntimesWindow, InstallRuntimes, MarkDocuments, MarkSearch, MarkTerms,
-        OpenIndexPath, OpenSearchRow, OpenTermsRow, RebuildDocumentsField, RestoreDocuments,
-        RestoreSearch, RestoreTerms, ScanOverviewFields, ScanOverviewStoredFields, ScrollSearch,
-        ScrollTerms, SearchTerm, SeekTerms, SelectDocumentsRow, SelectOverviewField,
-        SelectSearchRow, SelectTermsRow, ShowDocument, ShowDocumentsHit, ShowDocumentsSearchHit,
-        ShowTermsField, SortOverview, StartCommitsScreen, StartDocumentsScreen, StartOpenWindow,
-        StartOverview, StartRuntimesWindow, StartSearchScreen, StartTermsScreen, StepDocument,
-        StepSearchHit, StepTermsPosting, SubmitSearch, Version, WalkBackTerms,
+        AnalyzeAnalysisValue, ArrangeDocuments, CheckRuntimesSection, ClearAnalysisStopWords,
+        ClearDocumentsFilter, CloseIndex, CloseSession, ExplainSearchHit, FilterDocuments,
+        FilterSearchDocuments, FilterTerms, FocusTerms, FormatValues, GetRuntimesWindow,
+        InstallRuntimes, MarkDocuments, MarkSearch, MarkTerms, OpenIndexPath, OpenSearchRow,
+        OpenTermsRow, RebuildDocumentsField, RestoreDocuments, RestoreSearch, RestoreTerms,
+        ScanOverviewFields, ScanOverviewStoredFields, ScrollAnalysis, ScrollSearch, ScrollTerms,
+        SearchTerm, SeekTerms, SelectAnalysisStep, SelectAnalysisToken, SelectDocumentsRow,
+        SelectOverviewField, SelectSearchRow, SelectTermsRow, SetAnalysisField, ShowDocument,
+        ShowDocumentsHit, ShowDocumentsSearchHit, ShowTermsField, SortOverview,
+        StartAnalysisScreen, StartAnalysisStopWords, StartCommitsScreen, StartDocumentsScreen,
+        StartOpenWindow, StartOverview, StartRuntimesWindow, StartSearchScreen, StartTermsScreen,
+        StepDocument, StepSearchHit, StepTermsPosting, SubmitAnalysis, SubmitSearch,
+        TryAnalysisAnalyzer, Version, WalkBackTerms,
     },
     protocol::{
-        BytesValue, CommitsView, DocValuesNumber, DocumentsArrangeParams, DocumentsDocParams,
-        DocumentsFilterParams, DocumentsHitParams, DocumentsMarkParams, DocumentsRebuildState,
-        DocumentsRowParams, DocumentsSearchHitParams, DocumentsSort, DocumentsStepParams,
-        DocumentsView, DocumentsWalk, ErrorCode, Feature, FormatPoint, FormatValuesParams,
-        IndexOptions, KnnGraphRowKind, OpenMode, OpenPathParams, OpenView, OpenWindowState,
-        OverviewRowParams, OverviewScanParams, OverviewSort, OverviewSortParams, OverviewView,
-        RuntimesRowKind, RuntimesSectionParams, RuntimesWindowState, SearchFilterParams,
-        SearchHandOffKind, SearchHitList, SearchList, SearchMarkParams, SearchMode,
-        SearchRowParams, SearchScrollParams, SearchStepParams, SearchSubmitParams,
-        SearchTermParams, SearchView, SessionParams, StartCommitsParams, StartDocumentsParams,
-        StartFilterParams, StartOpenWindowParams, StartOverviewParams, StartRuntimesWindowParams,
-        StartSearchScreenParams, StartTermsParams, StoredFieldsScanState, TermsColumn,
-        TermsFilterParams, TermsFocusParams, TermsMarkParams, TermsOpen, TermsRowKind,
-        TermsRowParams, TermsScrollParams, TermsSeekParams, TermsShowParams, TermsStepParams,
-        TermsView, VersionParams,
+        AnalysisAnalyzer, AnalysisAnalyzerKind, AnalysisAnalyzerParams, AnalysisComponent,
+        AnalysisComponentsState, AnalysisFieldParams, AnalysisRowParams, AnalysisScrollParams,
+        AnalysisStepKind, AnalysisStopWordsParams, AnalysisSubmitParams, AnalysisValueParams,
+        AnalysisView, BytesValue, CloseIndexParams, CommitsView, CustomAnalyzer, DocValuesNumber,
+        DocumentsArrangeParams, DocumentsDocParams, DocumentsFilterParams, DocumentsHitParams,
+        DocumentsMarkParams, DocumentsRebuildState, DocumentsRowParams, DocumentsSearchHitParams,
+        DocumentsSort, DocumentsStepParams, DocumentsView, DocumentsWalk, ErrorCode, Feature,
+        Float64, FormatPoint, FormatValuesParams, IndexOptions, KnnGraphRowKind, OpenMode,
+        OpenPathParams, OpenView, OpenWindowState, OverviewRowParams, OverviewScanParams,
+        OverviewSort, OverviewSortParams, OverviewView, RuntimesRowKind, RuntimesSectionParams,
+        RuntimesWindowState, SearchFilterParams, SearchHandOffKind, SearchHitList, SearchList,
+        SearchMarkParams, SearchMode, SearchRowParams, SearchScrollParams, SearchStepParams,
+        SearchSubmitParams, SearchTermParams, SearchView, SessionParams, StartAnalysisScreenParams,
+        StartCommitsParams, StartDocumentsParams, StartFilterParams, StartOpenWindowParams,
+        StartOverviewParams, StartRuntimesWindowParams, StartSearchScreenParams, StartTermsParams,
+        StoredFieldsScanState, TermsColumn, TermsFilterParams, TermsFocusParams, TermsMarkParams,
+        TermsOpen, TermsRowKind, TermsRowParams, TermsScrollParams, TermsSeekParams,
+        TermsShowParams, TermsStepParams, TermsView, VersionParams,
     },
     rpc::{Call, Client},
     screens::{documents, search},
@@ -1005,6 +1011,230 @@ fn the_search_submits_scrolls_explains_hands_off_walks_filters_and_restores_a_ma
     }
 }
 
+/// The analysis's view, once no call is in flight and leia works on nothing for it.
+fn analysis_settled(s: &Screens) -> Option<&AnalysisView> {
+    s.analysis.view().filter(|v| {
+        !s.analysis.busy()
+            && !v.running
+            && !v.stop_words.running
+            && v.components.state != AnalysisComponentsState::Loading
+    })
+}
+
+/// A custom chain whose porter stems stack on their words, as `keywordRepeat` keeps them.
+fn custom(view: &AnalysisView, stop_params: &[(&str, &str)]) -> AnalysisAnalyzer {
+    let component = |name: &str, params: &[(&str, &str)]| AnalysisComponent {
+        name: name.into(),
+        params: params
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect(),
+    };
+    let mut analyzer = view.analyzer.clone();
+    analyzer.kind = AnalysisAnalyzerKind::Custom;
+    analyzer.custom = CustomAnalyzer {
+        char_filters: vec![component("htmlStrip", &[])],
+        tokenizer: component("standard", &[]),
+        token_filters: vec![
+            component("lowercase", &[]),
+            component("stop", stop_params),
+            component("keywordRepeat", &[]),
+            component("porterStem", &[]),
+            component("removeDuplicates", &[]),
+        ],
+        config_dir: None,
+    };
+    analyzer
+}
+
+#[test]
+#[ignore = "needs LEIA, a built leia with its runtimes, and a Lucene 9 index"]
+fn the_analysis_outlives_the_index_tries_scrolls_finds_stop_words_and_analyzes_a_value() {
+    let client = Client::spawn(&leia(), || {}).unwrap();
+    let mut s = Screens::new(index());
+
+    // Without an index: any field, the default analyzer, no stop words.
+    s.analysis.ensure_started(&client, |c| {
+        c.call::<StartAnalysisScreen>(StartAnalysisScreenParams { window: Some(5) })
+    });
+    s.settle(&client, |s| analysis_settled(s).is_some());
+    let session = s.analysis.id().unwrap();
+    let view = s.analysis.view().unwrap();
+    assert_eq!(view.components.state, AnalysisComponentsState::Loaded);
+    assert!(view.fields.is_empty() && view.stop_words_unsupported.is_some());
+    s.analysis
+        .push(client.call::<SubmitAnalysis>(AnalysisSubmitParams {
+            session,
+            text: "The Quick <b>brown</b> foxes jumped".into(),
+        }));
+    s.settle(&client, |s| {
+        analysis_settled(s).is_some_and(|v| !v.steps.is_empty())
+    });
+
+    // A refused analyzer says why in `tried`; a good one is kept, its stems stacked.
+    let refused = custom(s.analysis.view().unwrap(), &[("wrong", "x")]);
+    s.analysis
+        .push(client.call::<TryAnalysisAnalyzer>(AnalysisAnalyzerParams {
+            session,
+            analyzer: refused,
+        }));
+    s.settle(&client, |s| {
+        analysis_settled(s).is_some_and(|v| v.tried.is_some())
+    });
+    let tried = s.analysis.view().unwrap().tried.clone().unwrap();
+    assert!(
+        tried.error.as_deref().is_some_and(|e| e.contains("wrong")),
+        "{tried:?}"
+    );
+    assert_eq!(
+        s.analysis.view().unwrap().analyzer_text,
+        "standard analyzer"
+    );
+    let good = custom(s.analysis.view().unwrap(), &[("ignoreCase", "true")]);
+    s.analysis
+        .push(client.call::<TryAnalysisAnalyzer>(AnalysisAnalyzerParams {
+            session,
+            analyzer: good,
+        }));
+    s.settle(&client, |s| {
+        analysis_settled(s)
+            .is_some_and(|v| v.tried.as_ref().is_some_and(|t| t.serial > tried.serial))
+    });
+    let view = s.analysis.view().unwrap().clone();
+    assert!(view.tried.as_ref().unwrap().error.is_none());
+    assert!(
+        view.analyzer_text.starts_with("htmlStrip › standard"),
+        "{}",
+        view.analyzer_text
+    );
+    assert_eq!(view.steps.len(), 7);
+    assert_eq!(view.steps[0].kind, AnalysisStepKind::CharFilter);
+    s.analysis
+        .push(client.call::<SelectAnalysisStep>(AnalysisRowParams { session, row: 0 }));
+    s.settle(&client, |s| {
+        analysis_settled(s).is_some_and(|v| v.step == Some(0))
+    });
+    assert!(
+        s.analysis
+            .view()
+            .unwrap()
+            .char_filter_text
+            .as_deref()
+            .is_some_and(|t| !t.contains('<'))
+    );
+
+    // A long text's tokens come as a window that a scroll moves, the selection kept.
+    let long = (0..200)
+        .map(|i| format!("word{i}"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    s.analysis
+        .push(client.call::<SubmitAnalysis>(AnalysisSubmitParams {
+            session,
+            text: long,
+        }));
+    s.settle(&client, |s| {
+        analysis_settled(s).is_some_and(|v| v.tokens.as_ref().is_some_and(|t| t.size >= 200))
+    });
+    let tokens = s.analysis.view().unwrap().tokens.clone().unwrap();
+    s.analysis
+        .push(client.call::<SelectAnalysisToken>(AnalysisRowParams { session, row: 2 }));
+    s.analysis
+        .push(client.call::<ScrollAnalysis>(AnalysisScrollParams {
+            session,
+            list: tokens.list,
+            row: 150,
+        }));
+    s.settle(&client, |s| {
+        analysis_settled(s).is_some_and(|v| v.tokens.as_ref().is_some_and(|t| t.offset > 100))
+    });
+    let scrolled = s.analysis.view().unwrap().tokens.clone().unwrap();
+    assert_eq!((scrolled.selected, scrolled.offset), (2, 145));
+
+    // An index brings its fields and its stop words; the session goes on.
+    s.open_index(&client, OpenMode::Reader);
+    s.settle(&client, |s| {
+        analysis_settled(s).is_some_and(|v| !v.fields.is_empty())
+    });
+    assert_eq!(s.analysis.id(), Some(session));
+    let fields = s.analysis.view().unwrap().fields.clone();
+    let field = fields[0].clone();
+    s.analysis
+        .push(client.call::<SetAnalysisField>(AnalysisFieldParams {
+            session,
+            field: Some(field.clone()),
+        }));
+    s.analysis.push(
+        client.call::<StartAnalysisStopWords>(AnalysisStopWordsParams {
+            session,
+            fields: Vec::new(),
+            max_doc_freq: None,
+            max_percent_docs: Some(Float64::Double(0.3)),
+        }),
+    );
+    s.settle(&client, |s| {
+        analysis_settled(s)
+            .is_some_and(|v| v.stop_words.found.is_some() || v.stop_words.message.is_some())
+    });
+    let view = s.analysis.view().unwrap();
+    assert_eq!(view.field.as_deref(), Some(field.as_str()));
+    assert!(
+        view.stop_words.message.is_none(),
+        "{:?}",
+        view.stop_words.message
+    );
+    s.analysis
+        .push(client.call::<ClearAnalysisStopWords>(SessionParams { session }));
+    s.settle(&client, |s| {
+        analysis_settled(s).is_some_and(|v| v.stop_words.found.is_none())
+    });
+
+    // A document's value, for its field when indexed; a stored-only one keeps the field shown.
+    let last = fields.last().unwrap().clone();
+    s.analysis
+        .push(client.call::<AnalyzeAnalysisValue>(AnalysisValueParams {
+            session,
+            label: "doc 0 · ".to_owned() + &last,
+            value: "Fox budget".into(),
+            field: Some(last.clone()),
+        }));
+    s.settle(&client, |s| {
+        analysis_settled(s)
+            .is_some_and(|v| v.origin.is_some() && v.field.as_deref() == Some(last.as_str()))
+    });
+    s.analysis
+        .push(client.call::<AnalyzeAnalysisValue>(AnalysisValueParams {
+            session,
+            label: "doc 0 · stored only".into(),
+            value: "Fox".into(),
+            field: Some("no such field".into()),
+        }));
+    s.settle(&client, |s| {
+        analysis_settled(s).is_some_and(|v| v.origin.as_deref() == Some("doc 0 · stored only"))
+    });
+    assert_eq!(
+        s.analysis.view().unwrap().field.as_deref(),
+        Some(last.as_str())
+    );
+
+    // Closed, the index takes its fields along; the session and the analyzer stay.
+    client
+        .call::<CloseIndex>(CloseIndexParams {})
+        .wait(WAIT)
+        .unwrap();
+    s.settle(&client, |s| {
+        analysis_settled(s).is_some_and(|v| v.fields.is_empty())
+    });
+    assert!(!s.analysis.closed());
+    let view = s.analysis.view().unwrap();
+    assert!(
+        view.analyzer_text.starts_with("htmlStrip"),
+        "{}",
+        view.analyzer_text
+    );
+    assert_eq!(view.field, None);
+}
+
 struct Screens {
     path: String,
     open: Session<OpenView>,
@@ -1013,6 +1243,7 @@ struct Screens {
     terms: Session<TermsView>,
     documents: Session<DocumentsView>,
     search: Session<SearchView>,
+    analysis: Session<AnalysisView>,
 }
 
 impl Screens {
@@ -1025,6 +1256,7 @@ impl Screens {
             terms: Session::default(),
             documents: Session::default(),
             search: Session::default(),
+            analysis: Session::default(),
         }
     }
 
@@ -1039,6 +1271,7 @@ impl Screens {
             self.terms.update(client, &changes);
             self.documents.update(client, &changes);
             self.search.update(client, &changes);
+            self.analysis.update(client, &changes);
             if let Some(error) = self
                 .open
                 .error
@@ -1046,6 +1279,7 @@ impl Screens {
                 .or(self.terms.error.as_ref())
                 .or(self.documents.error.as_ref())
                 .or(self.search.error.as_ref())
+                .or(self.analysis.error.as_ref())
             {
                 panic!("{error}");
             }

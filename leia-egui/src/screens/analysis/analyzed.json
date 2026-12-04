@@ -1,0 +1,982 @@
+{
+ "session": 1,
+ "version": 8,
+ "fields": [
+  "id",
+  "title",
+  "title_key",
+  "body",
+  "keywords",
+  "labels",
+  "tagged",
+  "category",
+  "tags",
+  "binary_key",
+  "published",
+  "updated",
+  "note",
+  "odd_text",
+  "deleted_only"
+ ],
+ "field": "body",
+ "analyzer": {
+  "kind": "CUSTOM",
+  "preset": {
+   "className": "org.apache.lucene.analysis.en.EnglishAnalyzer",
+   "stopwords": {
+    "words": []
+   },
+   "stemExclusion": {
+    "file": "keep.txt"
+   }
+  },
+  "custom": {
+   "charFilters": [
+    {
+     "name": "htmlStrip",
+     "params": {}
+    }
+   ],
+   "tokenizer": {
+    "name": "standard",
+    "params": {}
+   },
+   "tokenFilters": [
+    {
+     "name": "englishPossessive",
+     "params": {}
+    },
+    {
+     "name": "lowercase",
+     "params": {}
+    },
+    {
+     "name": "stop",
+     "params": {
+      "ignoreCase": "true"
+     }
+    },
+    {
+     "name": "keywordRepeat",
+     "params": {}
+    },
+    {
+     "name": "porterStem",
+     "params": {}
+    },
+    {
+     "name": "removeDuplicates",
+     "params": {}
+    }
+   ]
+  }
+ },
+ "analyzerText": "htmlStrip › standard › englishPossessive › lowercase › stop(ignoreCase=true) › keywordRepeat › porterStem › removeDuplicates",
+ "own": true,
+ "fieldStopWords": 0,
+ "othersOwn": 0,
+ "stopWordsText": "",
+ "components": {
+  "state": "LOADED",
+  "components": {
+   "analyzers": [
+    {
+     "name": "ArabicAnalyzer",
+     "className": "org.apache.lucene.analysis.ar.ArabicAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "OPTIONAL",
+     "options": []
+    },
+    {
+     "name": "ArmenianAnalyzer",
+     "className": "org.apache.lucene.analysis.hy.ArmenianAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "OPTIONAL",
+     "options": []
+    },
+    {
+     "name": "BasqueAnalyzer",
+     "className": "org.apache.lucene.analysis.eu.BasqueAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "OPTIONAL",
+     "options": []
+    },
+    {
+     "name": "BengaliAnalyzer",
+     "className": "org.apache.lucene.analysis.bn.BengaliAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "OPTIONAL",
+     "options": []
+    },
+    {
+     "name": "BrazilianAnalyzer",
+     "className": "org.apache.lucene.analysis.br.BrazilianAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "OPTIONAL",
+     "options": []
+    },
+    {
+     "name": "BulgarianAnalyzer",
+     "className": "org.apache.lucene.analysis.bg.BulgarianAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "OPTIONAL",
+     "options": []
+    },
+    {
+     "name": "CatalanAnalyzer",
+     "className": "org.apache.lucene.analysis.ca.CatalanAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "OPTIONAL",
+     "options": []
+    },
+    {
+     "name": "CJKAnalyzer",
+     "className": "org.apache.lucene.analysis.cjk.CJKAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "NONE",
+     "options": []
+    },
+    {
+     "name": "ClassicAnalyzer",
+     "className": "org.apache.lucene.analysis.classic.ClassicAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "NONE",
+     "options": [
+      "MAX_TOKEN_LENGTH"
+     ]
+    },
+    {
+     "name": "CollationKeyAnalyzer",
+     "className": "org.apache.lucene.collation.CollationKeyAnalyzer",
+     "stopwords": "NONE",
+     "stemExclusion": "NONE",
+     "options": [
+      "COLLATION"
+     ]
+    },
+    {
+     "name": "CzechAnalyzer",
+     "className": "org.apache.lucene.analysis.cz.CzechAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "OPTIONAL",
+     "options": []
+    },
+    {
+     "name": "DanishAnalyzer",
+     "className": "org.apache.lucene.analysis.da.DanishAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "OPTIONAL",
+     "options": []
+    },
+    {
+     "name": "DutchAnalyzer",
+     "className": "org.apache.lucene.analysis.nl.DutchAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "OPTIONAL",
+     "options": [
+      "STEM_OVERRIDE"
+     ]
+    },
+    {
+     "name": "EnglishAnalyzer",
+     "className": "org.apache.lucene.analysis.en.EnglishAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "OPTIONAL",
+     "options": []
+    },
+    {
+     "name": "EstonianAnalyzer",
+     "className": "org.apache.lucene.analysis.et.EstonianAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "OPTIONAL",
+     "options": []
+    },
+    {
+     "name": "FinnishAnalyzer",
+     "className": "org.apache.lucene.analysis.fi.FinnishAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "OPTIONAL",
+     "options": []
+    },
+    {
+     "name": "FrenchAnalyzer",
+     "className": "org.apache.lucene.analysis.fr.FrenchAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "OPTIONAL",
+     "options": []
+    },
+    {
+     "name": "GalicianAnalyzer",
+     "className": "org.apache.lucene.analysis.gl.GalicianAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "OPTIONAL",
+     "options": []
+    },
+    {
+     "name": "GermanAnalyzer",
+     "className": "org.apache.lucene.analysis.de.GermanAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "OPTIONAL",
+     "options": []
+    },
+    {
+     "name": "GreekAnalyzer",
+     "className": "org.apache.lucene.analysis.el.GreekAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "NONE",
+     "options": []
+    },
+    {
+     "name": "HindiAnalyzer",
+     "className": "org.apache.lucene.analysis.hi.HindiAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "OPTIONAL",
+     "options": []
+    },
+    {
+     "name": "HungarianAnalyzer",
+     "className": "org.apache.lucene.analysis.hu.HungarianAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "OPTIONAL",
+     "options": []
+    },
+    {
+     "name": "IndonesianAnalyzer",
+     "className": "org.apache.lucene.analysis.id.IndonesianAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "OPTIONAL",
+     "options": []
+    },
+    {
+     "name": "IrishAnalyzer",
+     "className": "org.apache.lucene.analysis.ga.IrishAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "OPTIONAL",
+     "options": []
+    },
+    {
+     "name": "ItalianAnalyzer",
+     "className": "org.apache.lucene.analysis.it.ItalianAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "OPTIONAL",
+     "options": []
+    },
+    {
+     "name": "KeywordAnalyzer",
+     "className": "org.apache.lucene.analysis.core.KeywordAnalyzer",
+     "stopwords": "NONE",
+     "stemExclusion": "NONE",
+     "options": []
+    },
+    {
+     "name": "LatvianAnalyzer",
+     "className": "org.apache.lucene.analysis.lv.LatvianAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "OPTIONAL",
+     "options": []
+    },
+    {
+     "name": "LithuanianAnalyzer",
+     "className": "org.apache.lucene.analysis.lt.LithuanianAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "OPTIONAL",
+     "options": []
+    },
+    {
+     "name": "NepaliAnalyzer",
+     "className": "org.apache.lucene.analysis.ne.NepaliAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "OPTIONAL",
+     "options": []
+    },
+    {
+     "name": "NorwegianAnalyzer",
+     "className": "org.apache.lucene.analysis.no.NorwegianAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "OPTIONAL",
+     "options": []
+    },
+    {
+     "name": "PersianAnalyzer",
+     "className": "org.apache.lucene.analysis.fa.PersianAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "OPTIONAL",
+     "options": []
+    },
+    {
+     "name": "PortugueseAnalyzer",
+     "className": "org.apache.lucene.analysis.pt.PortugueseAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "OPTIONAL",
+     "options": []
+    },
+    {
+     "name": "RomanianAnalyzer",
+     "className": "org.apache.lucene.analysis.ro.RomanianAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "OPTIONAL",
+     "options": []
+    },
+    {
+     "name": "RussianAnalyzer",
+     "className": "org.apache.lucene.analysis.ru.RussianAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "OPTIONAL",
+     "options": []
+    },
+    {
+     "name": "SerbianAnalyzer",
+     "className": "org.apache.lucene.analysis.sr.SerbianAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "OPTIONAL",
+     "options": []
+    },
+    {
+     "name": "ShingleAnalyzerWrapper",
+     "className": "org.apache.lucene.analysis.shingle.ShingleAnalyzerWrapper",
+     "stopwords": "NONE",
+     "stemExclusion": "NONE",
+     "options": []
+    },
+    {
+     "name": "SimpleAnalyzer",
+     "className": "org.apache.lucene.analysis.core.SimpleAnalyzer",
+     "stopwords": "NONE",
+     "stemExclusion": "NONE",
+     "options": []
+    },
+    {
+     "name": "SoraniAnalyzer",
+     "className": "org.apache.lucene.analysis.ckb.SoraniAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "OPTIONAL",
+     "options": []
+    },
+    {
+     "name": "SpanishAnalyzer",
+     "className": "org.apache.lucene.analysis.es.SpanishAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "OPTIONAL",
+     "options": []
+    },
+    {
+     "name": "StandardAnalyzer",
+     "className": "org.apache.lucene.analysis.standard.StandardAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "NONE",
+     "options": [
+      "MAX_TOKEN_LENGTH"
+     ]
+    },
+    {
+     "name": "StopAnalyzer",
+     "className": "org.apache.lucene.analysis.core.StopAnalyzer",
+     "stopwords": "REQUIRED",
+     "stemExclusion": "NONE",
+     "options": []
+    },
+    {
+     "name": "SwedishAnalyzer",
+     "className": "org.apache.lucene.analysis.sv.SwedishAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "OPTIONAL",
+     "options": []
+    },
+    {
+     "name": "TamilAnalyzer",
+     "className": "org.apache.lucene.analysis.ta.TamilAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "OPTIONAL",
+     "options": []
+    },
+    {
+     "name": "TeluguAnalyzer",
+     "className": "org.apache.lucene.analysis.te.TeluguAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "OPTIONAL",
+     "options": []
+    },
+    {
+     "name": "ThaiAnalyzer",
+     "className": "org.apache.lucene.analysis.th.ThaiAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "NONE",
+     "options": []
+    },
+    {
+     "name": "TurkishAnalyzer",
+     "className": "org.apache.lucene.analysis.tr.TurkishAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "OPTIONAL",
+     "options": []
+    },
+    {
+     "name": "UAX29URLEmailAnalyzer",
+     "className": "org.apache.lucene.analysis.email.UAX29URLEmailAnalyzer",
+     "stopwords": "OPTIONAL",
+     "stemExclusion": "NONE",
+     "options": [
+      "MAX_TOKEN_LENGTH"
+     ]
+    },
+    {
+     "name": "UnicodeWhitespaceAnalyzer",
+     "className": "org.apache.lucene.analysis.core.UnicodeWhitespaceAnalyzer",
+     "stopwords": "NONE",
+     "stemExclusion": "NONE",
+     "options": []
+    },
+    {
+     "name": "WhitespaceAnalyzer",
+     "className": "org.apache.lucene.analysis.core.WhitespaceAnalyzer",
+     "stopwords": "NONE",
+     "stemExclusion": "NONE",
+     "options": [
+      "MAX_TOKEN_LENGTH"
+     ]
+    }
+   ],
+   "charFilters": [
+    {
+     "name": "cjkWidth",
+     "className": "org.apache.lucene.analysis.cjk.CJKWidthCharFilterFactory"
+    },
+    {
+     "name": "htmlStrip",
+     "className": "org.apache.lucene.analysis.charfilter.HTMLStripCharFilterFactory"
+    },
+    {
+     "name": "mapping",
+     "className": "org.apache.lucene.analysis.charfilter.MappingCharFilterFactory"
+    },
+    {
+     "name": "patternReplace",
+     "className": "org.apache.lucene.analysis.pattern.PatternReplaceCharFilterFactory"
+    },
+    {
+     "name": "persian",
+     "className": "org.apache.lucene.analysis.fa.PersianCharFilterFactory"
+    },
+    {
+     "name": "thai",
+     "className": "org.apache.lucene.analysis.th.ThaiCharFilterFactory"
+    }
+   ],
+   "tokenizers": [
+    {
+     "name": "classic",
+     "className": "org.apache.lucene.analysis.classic.ClassicTokenizerFactory"
+    },
+    {
+     "name": "edgeNGram",
+     "className": "org.apache.lucene.analysis.ngram.EdgeNGramTokenizerFactory"
+    },
+    {
+     "name": "keyword",
+     "className": "org.apache.lucene.analysis.core.KeywordTokenizerFactory"
+    },
+    {
+     "name": "letter",
+     "className": "org.apache.lucene.analysis.core.LetterTokenizerFactory"
+    },
+    {
+     "name": "nGram",
+     "className": "org.apache.lucene.analysis.ngram.NGramTokenizerFactory"
+    },
+    {
+     "name": "pathHierarchy",
+     "className": "org.apache.lucene.analysis.path.PathHierarchyTokenizerFactory"
+    },
+    {
+     "name": "pattern",
+     "className": "org.apache.lucene.analysis.pattern.PatternTokenizerFactory"
+    },
+    {
+     "name": "simplePattern",
+     "className": "org.apache.lucene.analysis.pattern.SimplePatternTokenizerFactory"
+    },
+    {
+     "name": "simplePatternSplit",
+     "className": "org.apache.lucene.analysis.pattern.SimplePatternSplitTokenizerFactory"
+    },
+    {
+     "name": "standard",
+     "className": "org.apache.lucene.analysis.standard.StandardTokenizerFactory"
+    },
+    {
+     "name": "thai",
+     "className": "org.apache.lucene.analysis.th.ThaiTokenizerFactory"
+    },
+    {
+     "name": "uax29UrlEmail",
+     "className": "org.apache.lucene.analysis.email.UAX29URLEmailTokenizerFactory"
+    },
+    {
+     "name": "whitespace",
+     "className": "org.apache.lucene.analysis.core.WhitespaceTokenizerFactory"
+    },
+    {
+     "name": "wikipedia",
+     "className": "org.apache.lucene.analysis.wikipedia.WikipediaTokenizerFactory"
+    }
+   ],
+   "tokenFilters": [
+    {
+     "name": "apostrophe",
+     "className": "org.apache.lucene.analysis.tr.ApostropheFilterFactory"
+    },
+    {
+     "name": "arabicNormalization",
+     "className": "org.apache.lucene.analysis.ar.ArabicNormalizationFilterFactory"
+    },
+    {
+     "name": "arabicStem",
+     "className": "org.apache.lucene.analysis.ar.ArabicStemFilterFactory"
+    },
+    {
+     "name": "asciiFolding",
+     "className": "org.apache.lucene.analysis.miscellaneous.ASCIIFoldingFilterFactory"
+    },
+    {
+     "name": "bengaliNormalization",
+     "className": "org.apache.lucene.analysis.bn.BengaliNormalizationFilterFactory"
+    },
+    {
+     "name": "bengaliStem",
+     "className": "org.apache.lucene.analysis.bn.BengaliStemFilterFactory"
+    },
+    {
+     "name": "brazilianStem",
+     "className": "org.apache.lucene.analysis.br.BrazilianStemFilterFactory"
+    },
+    {
+     "name": "bulgarianStem",
+     "className": "org.apache.lucene.analysis.bg.BulgarianStemFilterFactory"
+    },
+    {
+     "name": "capitalization",
+     "className": "org.apache.lucene.analysis.miscellaneous.CapitalizationFilterFactory"
+    },
+    {
+     "name": "caseFolding",
+     "className": "org.apache.lucene.analysis.core.CaseFoldingFilterFactory"
+    },
+    {
+     "name": "cjkBigram",
+     "className": "org.apache.lucene.analysis.cjk.CJKBigramFilterFactory"
+    },
+    {
+     "name": "cjkWidth",
+     "className": "org.apache.lucene.analysis.cjk.CJKWidthFilterFactory"
+    }
+   ]
+  }
+ },
+ "line": "The Quick <b>brown</b> foxes jumped over the lazy dogs' kennels",
+ "running": false,
+ "analyzedText": "The Quick <b>brown</b> foxes jumped over the lazy dogs' kennels",
+ "steps": [
+  {
+   "kind": "CHAR_FILTER",
+   "name": "htmlStrip",
+   "tokens": 0,
+   "truncated": false
+  },
+  {
+   "kind": "STAGE",
+   "name": "standard",
+   "tokens": 10,
+   "truncated": false
+  },
+  {
+   "kind": "STAGE",
+   "name": "englishPossessive",
+   "tokens": 10,
+   "truncated": false
+  },
+  {
+   "kind": "STAGE",
+   "name": "lowercase",
+   "tokens": 10,
+   "truncated": false
+  },
+  {
+   "kind": "STAGE",
+   "name": "stop",
+   "tokens": 8,
+   "truncated": false
+  },
+  {
+   "kind": "STAGE",
+   "name": "keywordRepeat",
+   "tokens": 16,
+   "truncated": false
+  },
+  {
+   "kind": "STAGE",
+   "name": "porterStem",
+   "tokens": 16,
+   "truncated": false
+  },
+  {
+   "kind": "STAGE",
+   "name": "removeDuplicates",
+   "tokens": 13,
+   "truncated": false
+  }
+ ],
+ "step": 7,
+ "tokens": {
+  "list": 3,
+  "offset": 0,
+  "size": 13,
+  "selected": 0,
+  "tokens": [
+   {
+    "term": "quick",
+    "position": 1,
+    "positionIncrement": 2,
+    "positionLength": 1,
+    "startOffset": 4,
+    "endOffset": 9,
+    "type": "<ALPHANUM>",
+    "attributes": [
+     {
+      "attribute": "TermToBytesRefAttribute",
+      "key": "bytes",
+      "value": "[71 75 69 63 6b]"
+     },
+     {
+      "attribute": "TermFrequencyAttribute",
+      "key": "termFrequency",
+      "value": "1"
+     },
+     {
+      "attribute": "KeywordAttribute",
+      "key": "keyword",
+      "value": "true"
+     }
+    ]
+   },
+   {
+    "term": "brown",
+    "position": 2,
+    "positionIncrement": 1,
+    "positionLength": 1,
+    "startOffset": 13,
+    "endOffset": 22,
+    "type": "<ALPHANUM>",
+    "attributes": [
+     {
+      "attribute": "TermToBytesRefAttribute",
+      "key": "bytes",
+      "value": "[62 72 6f 77 6e]"
+     },
+     {
+      "attribute": "TermFrequencyAttribute",
+      "key": "termFrequency",
+      "value": "1"
+     },
+     {
+      "attribute": "KeywordAttribute",
+      "key": "keyword",
+      "value": "true"
+     }
+    ]
+   },
+   {
+    "term": "foxes",
+    "position": 3,
+    "positionIncrement": 1,
+    "positionLength": 1,
+    "startOffset": 23,
+    "endOffset": 28,
+    "type": "<ALPHANUM>",
+    "attributes": [
+     {
+      "attribute": "TermToBytesRefAttribute",
+      "key": "bytes",
+      "value": "[66 6f 78 65 73]"
+     },
+     {
+      "attribute": "TermFrequencyAttribute",
+      "key": "termFrequency",
+      "value": "1"
+     },
+     {
+      "attribute": "KeywordAttribute",
+      "key": "keyword",
+      "value": "true"
+     }
+    ]
+   },
+   {
+    "term": "fox",
+    "position": 3,
+    "positionIncrement": 0,
+    "positionLength": 1,
+    "startOffset": 23,
+    "endOffset": 28,
+    "type": "<ALPHANUM>",
+    "attributes": [
+     {
+      "attribute": "TermToBytesRefAttribute",
+      "key": "bytes",
+      "value": "[66 6f 78]"
+     },
+     {
+      "attribute": "TermFrequencyAttribute",
+      "key": "termFrequency",
+      "value": "1"
+     },
+     {
+      "attribute": "KeywordAttribute",
+      "key": "keyword",
+      "value": "false"
+     }
+    ]
+   },
+   {
+    "term": "jumped",
+    "position": 4,
+    "positionIncrement": 1,
+    "positionLength": 1,
+    "startOffset": 29,
+    "endOffset": 35,
+    "type": "<ALPHANUM>",
+    "attributes": [
+     {
+      "attribute": "TermToBytesRefAttribute",
+      "key": "bytes",
+      "value": "[6a 75 6d 70 65 64]"
+     },
+     {
+      "attribute": "TermFrequencyAttribute",
+      "key": "termFrequency",
+      "value": "1"
+     },
+     {
+      "attribute": "KeywordAttribute",
+      "key": "keyword",
+      "value": "true"
+     }
+    ]
+   },
+   {
+    "term": "jump",
+    "position": 4,
+    "positionIncrement": 0,
+    "positionLength": 1,
+    "startOffset": 29,
+    "endOffset": 35,
+    "type": "<ALPHANUM>",
+    "attributes": [
+     {
+      "attribute": "TermToBytesRefAttribute",
+      "key": "bytes",
+      "value": "[6a 75 6d 70]"
+     },
+     {
+      "attribute": "TermFrequencyAttribute",
+      "key": "termFrequency",
+      "value": "1"
+     },
+     {
+      "attribute": "KeywordAttribute",
+      "key": "keyword",
+      "value": "false"
+     }
+    ]
+   },
+   {
+    "term": "over",
+    "position": 5,
+    "positionIncrement": 1,
+    "positionLength": 1,
+    "startOffset": 36,
+    "endOffset": 40,
+    "type": "<ALPHANUM>",
+    "attributes": [
+     {
+      "attribute": "TermToBytesRefAttribute",
+      "key": "bytes",
+      "value": "[6f 76 65 72]"
+     },
+     {
+      "attribute": "TermFrequencyAttribute",
+      "key": "termFrequency",
+      "value": "1"
+     },
+     {
+      "attribute": "KeywordAttribute",
+      "key": "keyword",
+      "value": "true"
+     }
+    ]
+   },
+   {
+    "term": "lazy",
+    "position": 7,
+    "positionIncrement": 2,
+    "positionLength": 1,
+    "startOffset": 45,
+    "endOffset": 49,
+    "type": "<ALPHANUM>",
+    "attributes": [
+     {
+      "attribute": "TermToBytesRefAttribute",
+      "key": "bytes",
+      "value": "[6c 61 7a 79]"
+     },
+     {
+      "attribute": "TermFrequencyAttribute",
+      "key": "termFrequency",
+      "value": "1"
+     },
+     {
+      "attribute": "KeywordAttribute",
+      "key": "keyword",
+      "value": "true"
+     }
+    ]
+   },
+   {
+    "term": "lazi",
+    "position": 7,
+    "positionIncrement": 0,
+    "positionLength": 1,
+    "startOffset": 45,
+    "endOffset": 49,
+    "type": "<ALPHANUM>",
+    "attributes": [
+     {
+      "attribute": "TermToBytesRefAttribute",
+      "key": "bytes",
+      "value": "[6c 61 7a 69]"
+     },
+     {
+      "attribute": "TermFrequencyAttribute",
+      "key": "termFrequency",
+      "value": "1"
+     },
+     {
+      "attribute": "KeywordAttribute",
+      "key": "keyword",
+      "value": "false"
+     }
+    ]
+   },
+   {
+    "term": "dogs",
+    "position": 8,
+    "positionIncrement": 1,
+    "positionLength": 1,
+    "startOffset": 50,
+    "endOffset": 54,
+    "type": "<ALPHANUM>",
+    "attributes": [
+     {
+      "attribute": "TermToBytesRefAttribute",
+      "key": "bytes",
+      "value": "[64 6f 67 73]"
+     },
+     {
+      "attribute": "TermFrequencyAttribute",
+      "key": "termFrequency",
+      "value": "1"
+     },
+     {
+      "attribute": "KeywordAttribute",
+      "key": "keyword",
+      "value": "true"
+     }
+    ]
+   },
+   {
+    "term": "dog",
+    "position": 8,
+    "positionIncrement": 0,
+    "positionLength": 1,
+    "startOffset": 50,
+    "endOffset": 54,
+    "type": "<ALPHANUM>",
+    "attributes": [
+     {
+      "attribute": "TermToBytesRefAttribute",
+      "key": "bytes",
+      "value": "[64 6f 67]"
+     },
+     {
+      "attribute": "TermFrequencyAttribute",
+      "key": "termFrequency",
+      "value": "1"
+     },
+     {
+      "attribute": "KeywordAttribute",
+      "key": "keyword",
+      "value": "false"
+     }
+    ]
+   },
+   {
+    "term": "kennels",
+    "position": 9,
+    "positionIncrement": 1,
+    "positionLength": 1,
+    "startOffset": 56,
+    "endOffset": 63,
+    "type": "<ALPHANUM>",
+    "attributes": [
+     {
+      "attribute": "TermToBytesRefAttribute",
+      "key": "bytes",
+      "value": "[6b 65 6e 6e 65 6c 73]"
+     },
+     {
+      "attribute": "TermFrequencyAttribute",
+      "key": "termFrequency",
+      "value": "1"
+     },
+     {
+      "attribute": "KeywordAttribute",
+      "key": "keyword",
+      "value": "true"
+     }
+    ]
+   },
+   {
+    "term": "kennel",
+    "position": 9,
+    "positionIncrement": 0,
+    "positionLength": 1,
+    "startOffset": 56,
+    "endOffset": 63,
+    "type": "<ALPHANUM>",
+    "attributes": [
+     {
+      "attribute": "TermToBytesRefAttribute",
+      "key": "bytes",
+      "value": "[6b 65 6e 6e 65 6c]"
+     },
+     {
+      "attribute": "TermFrequencyAttribute",
+      "key": "termFrequency",
+      "value": "1"
+     },
+     {
+      "attribute": "KeywordAttribute",
+      "key": "keyword",
+      "value": "false"
+     }
+    ]
+   }
+  ]
+ },
+ "tried": {
+  "serial": 1
+ },
+ "stopWords": {
+  "running": false,
+  "scanned": 0
+ }
+}

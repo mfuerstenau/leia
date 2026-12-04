@@ -43,6 +43,18 @@ It began as a look-and-feel prototype and tries out a flat, minimalist look, the
   the term's documents (Previous and Next, which step the terms); the documents that store a
   field, from the overview; and the viewer of a value whole, in a dialog: text, hex, JSON
   pretty-printed or split at delimiters, a cut value fetched whole;
+- **Search**: a query line in each mode the index has, its toggles and its settings as popovers,
+  the hits as a window that scrolls apart from the selection, a hit's highlights, explanation and
+  value with every match, the regex scan and the recall check as jobs, and the hits handed to the
+  documents, one at a time or as their filter;
+- **Analysis**: a text and what the analyzer makes of it, step by step: the steps as a chain of
+  chips, the text after a char filter, the tokens after the tokenizer and each filter as a window
+  that scrolls apart from the selection, and the selected token's attributes; the field it is
+  analyzed for; the analyzer in a dialog (standard, a preset with the options it takes, or a
+  custom chain of components with their parameters, and the shingles and token limit around it),
+  which leia tries and keeps or refuses with why; the auto stop words as a job; a field from the
+  overview and a document's value from the documents. Its session needs no index and outlives
+  each, and the search analyzes its queries with its analyzer;
 - **Back**: a hand-off keeps the place it came from, with where its view was (the terms' and the
   documents' marks), and Back in the title bar or Alt+← returns there.
 
@@ -130,6 +142,13 @@ Hold Ctrl to see them. The keys are the TUI's, so that both frontends teach the 
 | Ctrl+K, Ctrl+E | the recall check, exact or approximate (Search, nearest vectors) |
 | Ctrl+A, Ctrl+I, Ctrl+N | AND or OR, the regex's case, the doc values' number format or hex (Search) |
 | Ctrl+[, Ctrl+] | also the walk through a search's hits (Documents, from a hit) |
+| /, Ctrl+Enter | the text, and analyze it (Analysis) |
+| ←, → | the step before or after (Analysis, outside the text) |
+| Ctrl+E, Ctrl+W | the analyzer's dialog, the auto stop words' (Analysis) |
+| Ctrl+R | analyze the text again (Analysis) |
+| Ctrl+F, Ctrl+Shift+F | the next or previous field, through Any field (Analysis) |
+| Ctrl+Shift+D | drop the field's own analyzer (Analysis) |
+| Ctrl+← →, Ctrl+Enter | the analyzer's kind, and try it (Analysis, the analyzer's dialog) |
 | Ctrl+T | the next colour theme |
 | Ctrl +, Ctrl −, Ctrl 0 | zoom in, out, back to 100 % |
 
@@ -183,7 +202,7 @@ every runtime missing without touching the real ones.
 | `src/failure.rs` | the window shown when leia can't start or ends |
 | `src/values.rs` | the texts of points and doc values' numbers from `formatValues`, asked for in batches and kept, which the terms and the documents share |
 | `src/wire_test.rs` | the views of both windows decoded through a real leia, a whole install included, the overview's and the commits' sessions ended by another open and started again, without a reader too, the overview's count, sort and stored fields scan, the terms' postings, seek, point tree, graph walk and mark, and the documents' steps, sort, rebuild, a posting with the walk, the storing filter handed to the terms, and a mark (`LEIA=… cargo test -- --ignored`; the Lucene 9 index that `./gradlew build` writes, or `LEIA_INDEX`) |
-| `design/` | the FigCraft design (`leia-egui.figcraft`), its frames as PNGs, the egui screenshots beside them (`egui-*.png`, `egui-patterns-*.png` beside `patterns-*.png`), and `src/` that builds the frames (`python3 design/src/frames.py [slug …]`): `tokens.py` the palettes, `ui.py` the components, `shell.py` the sidebar, the title bar, the Appearance popup and the hints, `frames.py` the screens, `overview.py` the overview (`overview-*.png`: counted and sorted in each palette, scanning, two indexes with one skipped and a field not counted, compact), `terms.py` the terms (`terms-*.png`: a term's postings from the overview's hand-off in each palette, a seek, the documents' filter, a point tree down to a leaf, an HNSW walk, the states, compact; with the jumps out, which come with their screens), `documents.py` the documents (`documents-*.png`: a document with its body's term vector in each palette, a posting from the terms with the walk, the filter, a rebuild with the segment pinned, the jumps menu, the viewer as text, hex, JSON and delimited, the states, compact; it draws egui's monospace font, Hack, which `frames.py` copies from cargo's registry), `patterns.py` the patterns the index screens share (`patterns-*.png`: the windowed table in each palette, the split and its compact stacking, running work with the title bar's jobs popover, errors with their hints, the empty, loading and disabled states, a place that needs a reader, a modal question, a popup form) |
+| `design/` | the FigCraft design (`leia-egui.figcraft`), its frames as PNGs, the egui screenshots beside them (`egui-*.png`, `egui-patterns-*.png` beside `patterns-*.png`), and `src/` that builds the frames (`python3 design/src/frames.py [slug …]`): `tokens.py` the palettes, `ui.py` the components, `shell.py` the sidebar, the title bar, the Appearance popup and the hints, `frames.py` the screens, `overview.py` the overview (`overview-*.png`: counted and sorted in each palette, scanning, two indexes with one skipped and a field not counted, compact), `terms.py` the terms (`terms-*.png`: a term's postings from the overview's hand-off in each palette, a seek, the documents' filter, a point tree down to a leaf, an HNSW walk, the states, compact; with the jumps out, which come with their screens), `documents.py` the documents (`documents-*.png`: a document with its body's term vector in each palette, a posting from the terms with the walk, the filter, a rebuild with the segment pinned, the jumps menu, the viewer as text, hex, JSON and delimited, the states, compact; it draws egui's monospace font, Hack, which `frames.py` copies from cargo's registry), `search.py` the search (`search-*.png`), `analysis.py` the analysis (`analysis-*.png`: a custom chain's tokens, fox stacked on foxes, in each palette, a char filter's text, the analyzer's dialog as a custom chain, a preset, refused and with its component picker, the auto stop words found and running, a document's value, no index, the states, compact), `patterns.py` the patterns the index screens share (`patterns-*.png`: the windowed table in each palette, the split and its compact stacking, running work with the title bar's jobs popover, errors with their hints, the empty, loading and disabled states, a place that needs a reader, a modal question, a popup form) |
 | `tools/figcraft/` | FigCraft, downloaded locally (ignored): see its README |
 | `deny.toml` | `cargo deny check`: the licenses allowed, the advisories |
 | `about.toml`, `about.hbs`, `THIRD-PARTY.md` | the licenses of the crates in `leia-gui`, for the zip: `cargo about generate --locked --offline --fail about.hbs > THIRD-PARTY.md` after a change of `Cargo.lock`; the release checks it |

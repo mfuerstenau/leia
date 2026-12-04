@@ -38,6 +38,8 @@ It differs from the other screens in two ways:
    - `tryAnalysisAnalyzer` analyzes the text with a draft, which becomes the field's analyzer once the server took it. The view's `tried` says how it went, with a serial that is new for each try. With no error, the form closes; with one, it shows it and stays open.
 5. **The auto stop words popup is the frontend's.** It chooses the fields and the threshold, and draws the search. The session keeps the search whether the popup is open or not, and the view carries it: whether it runs, the terms scanned, the words found and why it stopped. Words found or cleared change the analysis, and the text is analyzed again.
 6. **The tokens come as a window** around the selected token (ADR 0141 §1), since a stage holds up to 10,000. A new analysis, or another step, is a new list. The steps come whole, each with its kind, name, token count and whether it was cut. So does the text after the selected char filter.
+
+   *Amended 2026-12-05 (ADR 0153):* `scrollAnalysis` moves the tokens' window to the token a frontend shows, apart from the selection, until the selection moves or the list is another. Its params name the list by its id, so a scroll that crosses a new analysis changes nothing.
 7. **Analyses aren't jobs.** An operation that analyzes answers with `running`, and the analysis comes with a `sessionChanged`. The server answers them in order, so the last one asked for is the one shown.
 8. **The components are fetched again by themselves.** Jars added by `addJars`, or runtimes loaded by `loadRuntimes`, may bring components, so each analysis session that has fetched them fetches them again.
 9. **Errors.**
@@ -46,6 +48,7 @@ It differs from the other screens in two ways:
    - A window out of range is `INVALID_PARAMS`.
    - A step or token row is clamped to its list.
    - A text longer than the server takes shows why in the view's `error`, as the screen did; a value from elsewhere is cut to the part it takes.
+10. **A value from elsewhere is analyzed for its field.** *Added 2026-12-05.* `analyzeAnalysisValue` takes the field the value is of, as the documents screen's jump names it. If the open index indexes that field, it becomes the shown one, and the value is analyzed with its analyzer; otherwise, for a field stored only or none given, the shown field stays. It is no error, since a stored value's field needn't be indexed. Both frontends send the field.
 
 ## Alternatives considered
 

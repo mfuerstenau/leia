@@ -6,8 +6,8 @@
 //! walk through the term's documents; and the viewer of a value whole. All of it is the documents
 //! session's `DocumentsView` (leia's ADR 0140, ADR 0142, ADR 0154), its lists whole.
 //!
-//! The jumps to the terms are wired; those to the search, the analysis and the commits come with
-//! their screens, as the frames draw them.
+//! The jumps to the terms, the search and the analysis are wired; the commit's comes with its
+//! screen, as the frames draw it.
 
 mod viewer;
 
@@ -47,7 +47,7 @@ use crate::{
     },
 };
 
-use super::{search, terms};
+use super::{analysis, search, terms};
 pub use viewer::size;
 use viewer::{Delimiters, Viewer};
 
@@ -114,6 +114,8 @@ pub enum Out {
     /// The next or previous posting of the hit's term, or hit of the search: the terms or the
     /// search step it, and hand it back.
     Walk { forward: bool },
+    /// The selected field's value, analyzed for its field.
+    Analysis(analysis::Show),
 }
 
 /// The doc values' number formats, in the order Ctrl+N goes through them.
@@ -640,11 +642,20 @@ fn storing_params(session: i64, field: String) -> DocumentsFilterParams {
     }
 }
 
-/// Where a jump of the view leads: the terms, or a search; the others come with their screens.
+/// Where a jump of the view leads: the terms, a search or the analysis; the commit's comes with
+/// its screen.
 fn jump_out(jump: &DocumentsJump) -> Option<Out> {
     jump.does.as_ref()?;
     let search = match jump.kind {
         DocumentsJumpKind::Terms => return jump_to_terms(jump),
+        DocumentsJumpKind::Analysis => {
+            let field = jump.field.clone()?;
+            return Some(Out::Analysis(analysis::Show::Value {
+                label: format!("doc {} · {field}", jump.doc_id?),
+                value: jump.text.clone()?,
+                field: Some(field),
+            }));
+        }
         DocumentsJumpKind::Search => search::Show::DocValues {
             field: jump.field.clone()?,
             number: jump.number.unwrap_or(DocValuesNumber::Long),
@@ -658,7 +669,7 @@ fn jump_out(jump: &DocumentsJump) -> Option<Out> {
             field: jump.field.clone()?,
             doc_id: jump.doc_id?,
         },
-        DocumentsJumpKind::Analysis | DocumentsJumpKind::Commit => return None,
+        DocumentsJumpKind::Commit => return None,
     };
     Some(Out::Search(search))
 }
@@ -1767,8 +1778,9 @@ fn capitalized(s: &str) -> String {
     })
 }
 
-/// The jumps that search: the field's doc values, the documents like this one, the nearest to its
-/// vector; each says what it does, or why it can't. Answers the one chosen.
+/// The jumps that search or analyze: the field's doc values, the documents like this one, the
+/// nearest to its vector, the field's value analyzed; each says what it does, or why it can't.
+/// Answers the one chosen.
 fn go_to_menu(ui: &mut Ui, view: &DocumentsView) -> Option<DocumentsJump> {
     let searches: Vec<&DocumentsJump> = view
         .jumps
@@ -1776,7 +1788,10 @@ fn go_to_menu(ui: &mut Ui, view: &DocumentsView) -> Option<DocumentsJump> {
         .filter(|j| {
             matches!(
                 j.kind,
-                DocumentsJumpKind::Search | DocumentsJumpKind::Similar | DocumentsJumpKind::Nearest
+                DocumentsJumpKind::Search
+                    | DocumentsJumpKind::Similar
+                    | DocumentsJumpKind::Nearest
+                    | DocumentsJumpKind::Analysis
             )
         })
         .collect();
@@ -1795,6 +1810,7 @@ fn go_to_menu(ui: &mut Ui, view: &DocumentsView) -> Option<DocumentsJump> {
             let title = match jump.kind {
                 DocumentsJumpKind::Search => "Search these doc values",
                 DocumentsJumpKind::Similar => "Documents like this one",
+                DocumentsJumpKind::Analysis => "Analyze this value",
                 _ => "Documents nearest to this vector",
             };
             let why = jump

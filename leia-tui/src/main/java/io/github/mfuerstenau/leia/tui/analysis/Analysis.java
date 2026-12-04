@@ -99,7 +99,8 @@ public final class Analysis {
 
         record Submit(String text) implements Op {}
 
-        record AnalyzeValue(String label, String value) implements Op {}
+        record AnalyzeValue(
+                String label, String value, @Nullable String field) implements Op {}
 
         record Repeat() implements Op {}
 
@@ -216,8 +217,16 @@ public final class Analysis {
      * {@code label} says where it is from. The session cuts a value longer than the backend takes.
      */
     public Op analyzeValue(String label, String value) {
+        return analyzeValue(label, value, null);
+    }
+
+    /**
+     * Analyzes a value of {@code field} from elsewhere, for that field if it is indexed, else with the
+     * current analyzer; {@code label} says where it is from.
+     */
+    public Op analyzeValue(String label, String value, @Nullable String field) {
         editing = false;
-        return new Op.AnalyzeValue(label, value);
+        return new Op.AnalyzeValue(label, value, field);
     }
 
     /**

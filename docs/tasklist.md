@@ -147,12 +147,15 @@ Goal: the modules are layered and checked by the build, and the frontends talk t
     - [x] egui: `startSearchScreen`, the popups, the hand-off to the documents (`SearchHandOff`), the marks.
       - the overview's hand-off: Search on a top term (`searchTerm`), and the stored fields scan's outcome (`setSearchStoredFields`).
       - the terms' hand-off: Search the selected term (the terms view's `search`).
-  - [ ] Analysis (AN-1 to AN-6)
-    - [ ] Design: the text and the steps with their tokens, the analyzer form (custom analyzer, for a field), the auto stop words.
+  - [x] Analysis (AN-1 to AN-6)
+    - [x] Design: the text and the steps with their tokens, the analyzer form (custom analyzer, for a field), the auto stop words (`analysis.py`, `design/analysis-*.png`).
       - a document's value analyzed;
       - outliving the index.
-    - [ ] egui: `startAnalysisScreen`, started once and kept across indexes; the analyzer the search uses.
-      - the overview's hand-off: Analyze on a field (`setAnalysisField`).
+    - [x] leia: `scrollAnalysis`, the tokens' window apart from the selection (ADR 0153 amended); `analyzeAnalysisValue` takes the value's field, analyzed for when indexed, in the TUI too (ADR 0144 §10).
+    - [x] egui: `startAnalysisScreen`, started once and kept across indexes; the analyzer the search uses; the steps as chips, the analyzer's dialog, the auto stop words' (`design/egui-analysis*.png`).
+      - the overview's hand-off: Analyze for a field (`setAnalysisField`).
+      - the documents' hand-off: Go to › Analyze this value (`analyzeAnalysisValue` with its field).
+      - `build.rs` keeps an empty word set apart from none (`KEEP_EMPTY`).
   - [ ] Commits (CO-1 to CO-3)
     - [ ] Design: the commits of each index directory, a commit's details with its segments, a segment leading to its documents.
     - [ ] egui: `startCommitsScreen`, also without a reader.

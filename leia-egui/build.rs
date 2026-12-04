@@ -21,9 +21,20 @@ fn main() {
     fs::write(out.join("methods.rs"), methods(&openrpc)).expect("write the methods");
 }
 
+/// The optional collections whose absence and emptiness differ: typify makes an optional array a
+/// `Vec` left out when empty, which would turn a word set of no words (`[]`, as leia sends it) into
+/// one of neither words nor file, which leia refuses. Each becomes an `Option`.
+const KEEP_EMPTY: [(&str, &str); 2] = [("WordSet", "words"), ("StemDictionary", "entries")];
+
 /// The records: typify reads a JSON Schema's definitions, so the components become those.
 fn records(openrpc: &Value) -> String {
-    let schemas = openrpc["components"]["schemas"]
+    let mut components = openrpc["components"]["schemas"].clone();
+    for (record, property) in KEEP_EMPTY {
+        let schema = &mut components[record]["properties"][property];
+        let kind = schema["type"].clone();
+        schema["type"] = serde_json::json!([kind, "null"]);
+    }
+    let schemas = components
         .to_string()
         .replace("#/components/schemas/", "#/definitions/");
     let root = serde_json::json!({

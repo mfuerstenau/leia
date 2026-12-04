@@ -252,6 +252,76 @@ class AnalysisSessionTest {
     }
 
     @Test
+    void aScrollMovesTheWindowAndKeepsTheSelection() {
+        last = analyzed(session(), "many", 50);
+        AnalysisTokens first = tokens(last.selectStep(1));
+
+        AnalysisTokens scrolled = tokens(last.scroll(first.list(), 30));
+        assertThat(scrolled.list()).isEqualTo(first.list());
+        assertThat(scrolled.selected()).as("the selection stays").isZero();
+        assertThat(scrolled.offset()).isEqualTo(25);
+        assertThat(scrolled.tokens()).extracting(Token::position).contains(30);
+        assertThat(tokens(last.view()).offset()).as("until the selection moves").isEqualTo(25);
+        assertThat(tokens(last.scroll(first.list(), 99)).offset()).as("clamped").isEqualTo(44);
+        assertThat(server.calls()).isEmpty();
+
+        AnalysisTokens selected = tokens(last.selectToken(2));
+        assertThat(selected.offset()).as("a select ends the scroll").isZero();
+        assertThat(selected.selected()).isEqualTo(2);
+    }
+
+    @Test
+    void aScrollEndsWithItsListAndAStaleOneIsIgnored() {
+        last = analyzed(session(), "many", 50);
+        AnalysisTokens first = tokens(last.selectStep(1));
+        last.scroll(first.list(), 30);
+
+        last.repeat();
+        server.last(Methods.ANALYZE).complete(result(50));
+        AnalysisTokens again = tokens(last.selectStep(1));
+        assertThat(again.list()).isNotEqualTo(first.list());
+        assertThat(again.offset()).as("a new analysis ends the scroll").isZero();
+
+        AnalysisTokens stale = tokens(last.scroll(first.list(), 30));
+        assertThat(stale.offset()).as("a scroll of a list no longer shown").isZero();
+        assertThat(tokens(last.scroll(again.list(), 30)).offset()).isEqualTo(25);
+        assertThat(last.selectStep(0).tokens()).isEmpty();
+        assertThat(last.scroll(again.list(), 30).tokens())
+                .as("a char filter has none")
+                .isEmpty();
+    }
+
+    @Test
+    void aValueOfAnIndexedFieldIsAnalyzedForIt() {
+        last = analyzed(session(List.of("title", "body"), null, 5), "red", 1);
+
+        AnalysisView view = last.analyzeValue("doc 3 · body", "blue sky", "body");
+
+        assertThat(view.field()).hasValue("body");
+        assertThat(view.origin()).hasValue("doc 3 · body");
+        AnalyzeParams params = (AnalyzeParams) server.last(Methods.ANALYZE).params();
+        assertThat(params.text()).isEqualTo("blue sky");
+        assertThat(params.field()).hasValue("body");
+        assertThat(server.names()).as("one analysis").containsExactly("analyze");
+    }
+
+    @Test
+    void aValueOfAFieldNotIndexedKeepsTheShownField() throws RpcException {
+        last = analyzed(session(List.of("title", "body"), null, 5), "red", 1);
+        last.setField("title");
+        server.clear();
+
+        AnalysisView view = last.analyzeValue("doc 3 · id", "x-1", "id");
+
+        assertThat(view.field()).hasValue("title");
+        assertThat(((AnalyzeParams) server.last(Methods.ANALYZE).params()).field())
+                .hasValue("title");
+        String long_ = "a".repeat(AnalyzeParams.MAX_TEXT_LENGTH + 1);
+        assertThat(last.analyzeValue("doc 4 · body", long_, "body").origin())
+                .hasValue("doc 4 · body · first " + AnalyzeParams.MAX_TEXT_LENGTH + " characters");
+    }
+
+    @Test
     void aNewAnalysisIsANewList() {
         last = analyzed(session(), "many", 5);
         long before = tokens(last.view()).list();

@@ -8,6 +8,7 @@ import io.github.mfuerstenau.leia.client.query.AnalyzerSettings;
 import io.github.mfuerstenau.leia.client.session.Failures;
 import io.github.mfuerstenau.leia.client.session.Scheduler;
 import io.github.mfuerstenau.leia.client.session.ScreenSession;
+import io.github.mfuerstenau.leia.client.session.ScrollAnchor;
 import io.github.mfuerstenau.leia.client.session.ViewVersion;
 import io.github.mfuerstenau.leia.protocol.Backend;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
@@ -78,6 +79,9 @@ public final class AnalysisSession implements ScreenSession {
     private @Nullable ListKey listKey;
 
     private long listId;
+
+    /** Where the frontend scrolled the tokens to (ADR 0153). */
+    private final ScrollAnchor anchor = new ScrollAnchor();
 
     /** What the view showed last, without its version. */
     private @Nullable AnalysisView shown;
@@ -165,7 +169,15 @@ public final class AnalysisSession implements ScreenSession {
 
     /** Analyzes a value from elsewhere, which {@code label} says where it is from, cut to what the server takes. */
     public AnalysisView analyzeValue(String label, String value) {
-        model.analyzeValue(label, value).ifPresent(this::perform);
+        return analyzeValue(label, value, null);
+    }
+
+    /**
+     * Analyzes a value of {@code field} from elsewhere, for that field if it is indexed, which becomes
+     * the shown one, else for the shown field: a field stored only, or of another index, is no error.
+     */
+    public AnalysisView analyzeValue(String label, String value, @Nullable String field) {
+        model.analyzeValue(label, value, field).ifPresent(this::perform);
         return answer();
     }
 
@@ -209,6 +221,19 @@ public final class AnalysisSession implements ScreenSession {
     /** Selects token {@code row} of the selected step, or the nearest there is. */
     public AnalysisView selectToken(int row) {
         model.selectToken(row);
+        return answer();
+    }
+
+    /**
+     * The frontend shows the tokens of list {@code list} up to token {@code row}, or the nearest there is
+     * (ADR 0153): their window is around it until the selection moves or the list is another. A list no
+     * longer shown changes nothing.
+     */
+    public AnalysisView scroll(long list, int row) {
+        int size = model.stageTokens().map(List::size).orElse(0);
+        if (size > 0 && list == listId()) {
+            anchor.scrolled(list, model.selectedTokenIndex(), Math.clamp(row, 0, size - 1));
+        }
         return answer();
     }
 
@@ -308,7 +333,7 @@ public final class AnalysisSession implements ScreenSession {
         }
         version.handedOut();
         watch();
-        return AnalysisViews.of(model, id, version.version(), window, listId(), analyzing > 0, tried);
+        return AnalysisViews.of(model, id, version.version(), window, listId(), anchor, analyzing > 0, tried);
     }
 
     /** After the session's own work: a new version, notified, if the view changed. */
@@ -325,7 +350,7 @@ public final class AnalysisSession implements ScreenSession {
     }
 
     private AnalysisView content() {
-        return AnalysisViews.of(model, id, 0, window, listId(), analyzing > 0, tried);
+        return AnalysisViews.of(model, id, 0, window, listId(), anchor, analyzing > 0, tried);
     }
 
     /** The id of the tokens' list: new with each analysis and each step selected. */

@@ -63,6 +63,7 @@ use crate::{
     rpc::{Call, Client, Pending},
     screens::{
         HandOff, Nav,
+        analysis::AnalysisScreen,
         documents::{self, DocumentsScreen},
         open::OpenScreen,
         overview::OverviewScreen,
@@ -273,6 +274,8 @@ struct App {
     terms: TermsScreen,
     documents: DocumentsScreen,
     search: SearchScreen,
+    /// The analysis, whose session outlives the index (leia's ADR 0144).
+    analysis: AnalysisScreen,
     runtimes: RuntimesScreen,
     patterns: PatternsScreen,
     /// The places the hand-offs came from, for Back.
@@ -320,6 +323,7 @@ impl App {
             terms: TermsScreen::default(),
             documents: DocumentsScreen::default(),
             search: SearchScreen::default(),
+            analysis: AnalysisScreen::default(),
             history: History::default(),
             hand_off: None,
             walking: None,
@@ -380,6 +384,7 @@ impl App {
                 self.documents.show(show);
             }
         }
+        self.analysis.poll(&self.client, &changes);
         self.follow_walk();
         if !self.terms.calling() {
             self.terms
@@ -423,6 +428,7 @@ impl App {
             Nav::Terms => self.terms.ensure_started(&self.client),
             Nav::Documents => self.documents.ensure_started(&self.client),
             Nav::Search => self.search.ensure_started(&self.client),
+            Nav::Analysis => self.analysis.ensure_started(&self.client),
             _ => {}
         }
     }
@@ -445,6 +451,10 @@ impl App {
                 self.search.show(show);
                 self.go(Nav::Search);
             }
+            HandOff::Analysis(show) => {
+                self.analysis.show(show);
+                self.go(Nav::Analysis);
+            }
         }
     }
 
@@ -454,6 +464,7 @@ impl App {
         match out {
             documents::Out::Terms(show) => self.hand_off = Some(HandOff::Terms(show)),
             documents::Out::Search(show) => self.hand_off = Some(HandOff::Search(show)),
+            documents::Out::Analysis(show) => self.hand_off = Some(HandOff::Analysis(show)),
             documents::Out::Walk { forward } => {
                 if self.documents.walk() == Some(DocumentsWalk::SearchHits) {
                     self.search.step_hit(&self.client, forward);
@@ -547,6 +558,10 @@ impl App {
                 || (self.place == Nav::Search
                     && (self.search.busy()
                         || (self.search.waiting()
+                            && shell::blocked(self.place, self.facts()).is_none())))
+                || (self.place == Nav::Analysis
+                    && (self.analysis.busy()
+                        || (self.analysis.waiting()
                             && shell::blocked(self.place, self.facts()).is_none())))
                 || self.walking.is_some()
                 || self.runtimes_call.is_some()
@@ -644,6 +659,10 @@ impl App {
                     self.search.ui(ui, &self.client, &opened);
                 }
                 None
+            }
+            Nav::Analysis => {
+                let opened = self.opened.clone();
+                self.analysis.ui(ui, &self.client, opened.as_ref())
             }
             other => {
                 theme::page_header(
@@ -884,7 +903,7 @@ impl eframe::App for App {
                         let max = match self.place {
                             Nav::Runtimes => 720.0,
                             Nav::Overview => 967.0,
-                            Nav::Terms | Nav::Documents | Nav::Search => 1280.0,
+                            Nav::Terms | Nav::Documents | Nav::Search | Nav::Analysis => 1280.0,
                             Nav::Patterns => self.patterns.pattern.width(),
                             _ => 640.0,
                         };

@@ -1744,7 +1744,7 @@ public final class App {
     private Optional<Action> analyzeValue(int docId, String field, String text) {
         jump(Screen.ANALYSIS);
         analysisCalls.dropHeld();
-        return analysisCall(analysis.analyzeValue("doc " + docId + " · " + field, text));
+        return analysisCall(analysis.analyzeValue("doc " + docId + " · " + field, text, field));
     }
 
     /** Goes where a jump from the documents screen leads, as its view says (ADR 0052, ADR 0141 §5). */

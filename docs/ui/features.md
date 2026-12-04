@@ -165,7 +165,8 @@ Analysis works without an index. An index only adds its fields and their auto st
 
 **AN-2 Analyze a text**: what an analyzer makes of a text, step by step: the text after each char filter, and the tokens with their attributes after the tokenizer and each token filter.
 - Requires: S1 · input: a text, an analyzer (the default, AN-3 or AN-4)
-- Methods: `analyze`; `submitAnalysis`, `repeatAnalysis`, `selectAnalysisStep`, `selectAnalysisToken`
+- Methods: `analyze`; `submitAnalysis`, `repeatAnalysis`, `selectAnalysisStep`, `selectAnalysisToken`, `scrollAnalysis`
+- Notes: the tokens come as a window around the selected token, or the one scrolled to (ADR 0153).
 
 **AN-3 Custom analyzer**: build an analyzer from components with their parameters, try it, and keep it as the field's, and so the search's.
 - Requires: S1 · input: AN-1
@@ -181,7 +182,7 @@ Analysis works without an index. An index only adds its fields and their auto st
 - Methods: `startAutoStopWords`, `getAutoStopWords`; `startAnalysisStopWords`, `stopAnalysisStopWords`, `clearAnalysisStopWords`
 - Notes: a job.
 
-**AN-6 Analyze a document's value**: analyze a stored value of a document for the shown field.
+**AN-6 Analyze a document's value**: analyze a stored value of a document for its field, if the index indexes it, else for the shown field.
 - Requires: S3 · input: a value of DO-2
 - Methods: `analyzeAnalysisValue`
 - Notes: a value longer than the server takes is cut, and the view says so.
