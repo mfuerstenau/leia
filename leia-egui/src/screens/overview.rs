@@ -7,7 +7,7 @@
 //! term, its postings; Search on a top term; the documents that store a field; and a field on the
 //! analysis.
 
-use egui::{Align, Frame, Key, Layout, Margin, Modifiers, Stroke, Ui, vec2};
+use egui::{Align, Frame, Id, Key, Layout, Margin, Modifiers, Stroke, Ui, vec2};
 
 use crate::{
     format::{self, NONE, num},
@@ -31,6 +31,7 @@ use crate::{
     theme::{self, Variant, c},
     widgets::{
         alert::{Kind, alert},
+        bands::{self, Foot},
         jobs::{self, Job},
         split,
         states::{self, Action},
@@ -49,6 +50,8 @@ const STACKED: f32 = 860.0;
 const MIN_FIELDS: f32 = 320.0;
 /// The top terms' height below the fields, and beside them at least.
 const MIN_TOP_TERMS: f32 = 240.0;
+/// The fields' caption's height with its gap, until it was measured.
+const CAPTION: f32 = 28.0;
 
 #[derive(Default)]
 pub struct OverviewScreen {
@@ -929,75 +932,107 @@ fn fields_table(
         selected: view.selected_row.and_then(|r| usize::try_from(r).ok()),
         ..Window::whole(&view.rows)
     };
-    let height = fields_height(view.rows.len(), stacked, theme::room_below(ui, MIN_FIELDS));
-    let answer = Table::new("overview-fields", &titles)
-        .height(height)
-        .sorted(sort_column(&columns, view.sort).map(|c| (c, view.descending)))
-        .show_copyable(
-            ui,
-            &window,
-            |ui, row, column, _| {
-                let Some(field) = field(view, row) else {
-                    return;
-                };
-                let postings = format::has_postings(field);
-                let fg = c().fg;
-                let muted = c().muted_fg;
-                let faint = c().faint_fg;
-                let small = |ui: &mut Ui, s: &str| {
-                    let color = if s == NONE { faint } else { muted };
-                    theme::label(ui, s, 12.0, color, false);
-                };
-                match columns[column].0 {
-                    Col::Number => {
-                        theme::label(ui, field.number.to_string(), 12.0, faint, false);
-                    }
-                    Col::Name => {
-                        theme::truncated(ui, &field.name, 13.0, fg, false);
-                    }
-                    Col::Postings => small(ui, format::postings(field.index_options)),
-                    Col::DocValues => small(ui, format::doc_values(field.doc_values_type)),
-                    Col::PointsVector => small(ui, &format::points_or_vector(field)),
-                    Col::Terms => {
-                        let text = terms_cell(row, postings);
-                        if row.scan == TermScanState::Running {
-                            theme::spinner(ui, 12.0);
+    let caption = fields_caption(view);
+    let table = |ui: &mut Ui, height: Height| {
+        Table::new("overview-fields", &titles)
+            .height(height)
+            .sorted(sort_column(&columns, view.sort).map(|c| (c, view.descending)))
+            .show_copyable(
+                ui,
+                &window,
+                |ui, row, column, _| {
+                    let Some(field) = field(view, row) else {
+                        return;
+                    };
+                    let postings = format::has_postings(field);
+                    let fg = c().fg;
+                    let muted = c().muted_fg;
+                    let faint = c().faint_fg;
+                    let small = |ui: &mut Ui, s: &str| {
+                        let color = if s == NONE { faint } else { muted };
+                        theme::label(ui, s, 12.0, color, false);
+                    };
+                    match columns[column].0 {
+                        Col::Number => {
+                            theme::label(ui, field.number.to_string(), 12.0, faint, false);
                         }
-                        let color = match row.scan {
-                            TermScanState::Done if postings => fg,
-                            TermScanState::Failed if postings => c().red,
-                            TermScanState::Queued | TermScanState::Running => muted,
-                            _ => faint,
-                        };
-                        let size = if row.scan == TermScanState::Done {
-                            13.0
-                        } else {
-                            12.0
-                        };
-                        theme::label(ui, text, size, color, false);
+                        Col::Name => {
+                            theme::truncated(ui, &field.name, 13.0, fg, false);
+                        }
+                        Col::Postings => small(ui, format::postings(field.index_options)),
+                        Col::DocValues => small(ui, format::doc_values(field.doc_values_type)),
+                        Col::PointsVector => small(ui, &format::points_or_vector(field)),
+                        Col::Terms => {
+                            let text = terms_cell(row, postings);
+                            if row.scan == TermScanState::Running {
+                                theme::spinner(ui, 12.0);
+                            }
+                            let color = match row.scan {
+                                TermScanState::Done if postings => fg,
+                                TermScanState::Failed if postings => c().red,
+                                TermScanState::Queued | TermScanState::Running => muted,
+                                _ => faint,
+                            };
+                            let size = if row.scan == TermScanState::Done {
+                                13.0
+                            } else {
+                                12.0
+                            };
+                            theme::label(ui, text, size, color, false);
+                        }
+                        Col::Share => {
+                            let text = share_cell(row, postings, view.total_terms);
+                            let color = if text == NONE || text == "?" {
+                                faint
+                            } else {
+                                muted
+                            };
+                            theme::label(ui, text, 12.0, color, false);
+                        }
+                        Col::Stored => {
+                            let text = stored_cell(view, row);
+                            let color = if text.starts_with(|c: char| c.is_ascii_digit()) {
+                                muted
+                            } else {
+                                faint
+                            };
+                            theme::label(ui, text, 13.0, color, false);
+                        }
                     }
-                    Col::Share => {
-                        let text = share_cell(row, postings, view.total_terms);
-                        let color = if text == NONE || text == "?" {
-                            faint
-                        } else {
-                            muted
-                        };
-                        theme::label(ui, text, 12.0, color, false);
-                    }
-                    Col::Stored => {
-                        let text = stored_cell(view, row);
-                        let color = if text.starts_with(|c: char| c.is_ascii_digit()) {
-                            muted
-                        } else {
-                            faint
-                        };
-                        theme::label(ui, text, 13.0, color, false);
-                    }
-                }
-            },
-            |row| field_texts(view, row, &columns),
-        );
+                },
+                |row| field_texts(view, row, &columns),
+            )
+    };
+    let label = |ui: &mut Ui| theme::label(ui, &caption, 12.0, c().faint_fg, false);
+    // Beside the details, the table and its caption fit the page: the caption below the table as
+    // high as it was last; the table takes the rest, or its rows alone where they are fewer.
+    let foot = Id::unique("overview-fields-foot");
+    let caption_height: f32 = ui.ctx().data(|d| d.get_temp(foot)).unwrap_or(CAPTION);
+    let room = theme::room_below(ui, MIN_FIELDS);
+    let answer = match fields_height(view.rows.len(), stacked, room - caption_height) {
+        Height::Fixed(_) if !stacked => {
+            bands::bands(
+                ui,
+                room,
+                0.0,
+                Foot::Measured(foot),
+                |_| {},
+                |ui, height| table(ui, Height::Fixed(height)),
+                |ui| label(ui),
+            )
+            .1
+        }
+        height => {
+            let answer = table(ui, height);
+            label(ui);
+            answer
+        }
+    };
+    (answer, columns.iter().map(|(col, _)| *col).collect())
+}
+
+/// The fields' caption: how many, their terms once counted, and where the stored fields came from.
+fn fields_caption(view: &OverviewView) -> String {
     let mut caption = format!("{} fields", view.rows.len());
     if let Some(total) = view.total_terms {
         caption.push_str(&format!(" · {} terms", num(total)));
@@ -1013,8 +1048,7 @@ fn fields_table(
             stored.segments, stored.cached_segments
         ));
     }
-    theme::label(ui, caption, 12.0, c().faint_fg, false);
-    (answer, columns.iter().map(|(col, _)| *col).collect())
+    caption
 }
 
 /// The selected field in full, and its top terms or what stands before them (OV-3).
@@ -1056,6 +1090,7 @@ fn details(
     } else {
         &[]
     };
+    let mut actions = None;
     let out = match panel(view) {
         Panel::Nothing => Details::None,
         Panel::NoPostings => {
@@ -1123,25 +1158,30 @@ fn details(
         }
         Panel::Top { top, more } => {
             let search = features.contains(&Feature::TermSearch);
-            top_terms_list(
-                ui,
-                view,
-                field,
-                top,
-                (more && top_terms, terms, search),
-                stacked,
-            )
+            let flags = (more && top_terms, terms, search);
+            if stacked {
+                top_terms_list(ui, view, field, top, flags, None)
+            } else {
+                // Beside the fields, down to the page's bottom, the actions below the top terms.
+                let ((), out, asked) = bands::bands(
+                    ui,
+                    theme::room_below(ui, MIN_TOP_TERMS),
+                    0.0,
+                    Foot::Measured(Id::unique("overview-details-foot")),
+                    |_| {},
+                    |ui, height| {
+                        ui.spacing_mut().item_spacing.y = 14.0;
+                        top_terms_list(ui, view, field, top, flags, Some(height))
+                    },
+                    |ui| field_actions(ui, view, row, field, features),
+                );
+                actions = Some(asked);
+                out
+            }
         }
     };
-    let (storing, analyze) = ui
-        .horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            (
-                storing_button(ui, view, row, field, features),
-                analyze_button(ui, field),
-            )
-        })
-        .inner;
+    let (storing, analyze) =
+        actions.unwrap_or_else(|| field_actions(ui, view, row, field, features));
     if storing {
         Details::Storing(field.name.clone())
     } else if analyze {
@@ -1154,6 +1194,24 @@ fn details(
 /// The field on the analysis (AN-4 from OV-2): what its analyzer makes of a text; only an indexed
 /// field has one.
 /// Whether a field's terms can be exported: it has terms, and the runtime exports them.
+/// The field's actions below its top terms: the documents that store it, and its analysis.
+fn field_actions(
+    ui: &mut Ui,
+    view: &OverviewView,
+    row: &OverviewRow,
+    field: &IndexField,
+    features: &[Feature],
+) -> (bool, bool) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        (
+            storing_button(ui, view, row, field, features),
+            analyze_button(ui, field),
+        )
+    })
+    .inner
+}
+
 fn exports_terms(field: &IndexField, features: &[Feature]) -> bool {
     field.terms.is_some() && features.contains(&Feature::ExportTerms)
 }
@@ -1303,7 +1361,7 @@ fn top_terms_list(
     field: &IndexField,
     top: &OverviewTopTerms,
     (more, to_terms, to_search): (bool, bool, bool),
-    stacked: bool,
+    room: Option<f32>,
 ) -> Details {
     let mut out = Details::None;
     let selected = usize::try_from(top.selected)
@@ -1360,11 +1418,10 @@ fn top_terms_list(
         selected: usize::try_from(top.selected).ok(),
         ..Window::whole(&top.terms)
     };
-    // Beside the fields, down to the page's bottom; below them, a fixed height.
-    let height = if stacked {
-        MIN_TOP_TERMS
-    } else {
-        theme::room_below(ui, MIN_TOP_TERMS)
+    // Beside the fields, what the pane's `room` leaves below the head; below them, a fixed height.
+    let height = match room {
+        Some(_) => (ui.max_rect().bottom() - ui.cursor().top()).max(HEADER + 1.0 + 3.0 * ROW),
+        None => MIN_TOP_TERMS,
     };
     let answer = Table::new("overview-top-terms", &TOP_COLUMNS)
         .height(Height::Fixed(height))
