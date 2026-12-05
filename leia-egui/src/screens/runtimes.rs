@@ -149,14 +149,7 @@ impl RuntimesScreen {
             }
             return;
         };
-        theme::page_header(
-            ui,
-            "Runtimes",
-            &format!(
-                "leia reads each Lucene version with a runtime of its own, downloaded into {}.",
-                view.runtimes_dir
-            ),
-        );
+        theme::page_header(ui, "Runtimes", &intro(&view.runtimes_dir));
         theme::gap(ui, 8.0);
         if let Some(error) = &self.session.error {
             alert(ui, Kind::Error, "That didn't work", &error.to_string(), &[]);
@@ -830,4 +823,30 @@ pub fn bytes(n: i64) -> String {
 
 fn plural(n: usize) -> &'static str {
     if n == 1 { "" } else { "s" }
+}
+
+/// The page's line under its title: where the runtimes go, below the home folder as `~`.
+fn intro(runtimes_dir: &str) -> String {
+    format!(
+        "leia reads each Lucene version with a runtime of its own, downloaded into {}.",
+        crate::format::tilde(runtimes_dir)
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_intro_shows_the_folder_below_home_with_a_tilde() {
+        let home = crate::format::home_dir().expect("a home folder");
+        assert_eq!(
+            intro(&format!("{home}/leia/runtimes")),
+            "leia reads each Lucene version with a runtime of its own, downloaded into ~/leia/runtimes."
+        );
+        assert_eq!(
+            intro("/opt/leia/runtimes"),
+            "leia reads each Lucene version with a runtime of its own, downloaded into /opt/leia/runtimes."
+        );
+    }
 }

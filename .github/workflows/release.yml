@@ -1,12 +1,20 @@
 # Builds a draft release for a tag release/vMAJOR.MINOR.HOTFIX (ADR 0123): the whole build with all
 # tests first, the GUI for Linux and Windows beside it (ADR 0152), then the dist zip with both and a
 # sources zip as assets of a release that stays a draft until it is published by hand on GitHub.
+# Run by hand (workflow_dispatch) on any branch, it is a dry run: the same tests, GUIs and zips as
+# an artifact, with the version given, but no check of main and no release.
 name: Release
 
 on:
   push:
     tags:
       - 'release/v[0-9]+.[0-9]+.[0-9]+'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'The version the dry run packs, MAJOR.MINOR.HOTFIX'
+        default: '0.0.0'
+        required: true
 
 permissions:
   contents: read
@@ -20,10 +28,16 @@ jobs:
     steps:
       - name: Version from the tag
         id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          version="${GITHUB_REF_NAME#release/v}"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            version="$INPUT_VERSION"
+          else
+            version="${GITHUB_REF_NAME#release/v}"
+          fi
           if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::'$GITHUB_REF_NAME' is not release/vMAJOR.MINOR.HOTFIX"
+            echo "::error::'$GITHUB_REF_NAME' is not release/vMAJOR.MINOR.HOTFIX, or '$version' not MAJOR.MINOR.HOTFIX"
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -34,6 +48,7 @@ jobs:
           fetch-depth: 0
 
       - name: Tagged commit is on main
+        if: github.event_name == 'push'
         run: |
           git fetch --no-tags origin main
           if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
@@ -156,6 +171,8 @@ jobs:
   release:
     name: Draft release
     needs: [build, pack]
+    # A dry run ends with the zips as the artifact dist.
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: write

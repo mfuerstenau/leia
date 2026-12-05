@@ -1,0 +1,321 @@
+#!/usr/bin/env bash
+# Retakes the egui screenshots, design/egui-<slug>.png, beside the frames of the same slug.
+#
+#   design/shots.sh             every shot
+#   design/shots.sh overview    only the shots whose slug starts with one of the words given
+#   design/shots.sh --list      the slugs
+#
+# Every shot runs leia-gui in a home of its own, /home/ana, so that no path of this machine shows:
+# a user namespace (unshare -rm) mounts a staging folder over /home, which holds leia installed as
+# from the zip (~/leia: leia.jar, the scripts, runtimes/ and leia-gui), the indexes the shots open
+# (~/indexes), the jars (~/leia-jars), a seeded history of recent paths and empty XDG folders; the
+# JDK is mounted as ~/.jdks/temurin-25. Nothing outside the staging folder changes.
+#
+# Needs: ./gradlew :leia-app:leiaFolder :leia-core:demoIndex :leia-server:analysisModules (and the
+# test indexes of leia-core and leia-lucene3, from their tests), a display (WSLg, X11 or Wayland),
+# unshare with unprivileged user namespaces, and cargo; leia-gui is built here with --release.
+# JAVA_HOME (else ~/.gradle/jdks/eclipse_adoptium-25-amd64-linux.2) is the Java 25 leia runs on.
+# SHOTS_DIR keeps the staging folder (a new temporary one, removed afterwards, by default).
+set -euo pipefail
+
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+egui=$(dirname "$here")
+repo=$(dirname "$egui")
+ana=/home/ana
+
+# --- The shots ------------------------------------------------------------------------------------
+# One line each: the slug, then leia-gui's arguments. $IX is ~/indexes, $JARS ~/leia-jars.
+# Each shot starts leia afresh, with the history seeded and no settings saved.
+
+shots() {
+    local demo=(--open "$IX/demo")
+    local light=(--theme zinc-light) nord=(--theme nord)
+    local counted=(--press ctrl+a --press ctrl+f --press ctrl+s --press ctrl+s)
+    local body_2024=(--press arrowdown --press arrowdown --press arrowdown --press enter --press enter)
+    local query=(--press ctrl+f --type 'title:lamp AND body:qu*' --press enter)
+    local body=(--press ctrl+f --press ctrl+f --press ctrl+f --press ctrl+f --press slash
+        --type "The Quick <b>brown</b> foxes jumped over the lazy dogs' kennels" --press ctrl+enter)
+    local down10=(--press arrowdown --press arrowdown --press arrowdown --press arrowdown --press arrowdown
+        --press arrowdown --press arrowdown --press arrowdown --press arrowdown --press arrowdown)
+    local down17=("${down10[@]}" --press arrowdown --press arrowdown --press arrowdown --press arrowdown
+        --press arrowdown --press arrowdown --press arrowdown)
+    # Keys on a table that has just taken the focus need a frame each: F7, which nothing takes, between them.
+    local open_down=(--press f7 --press enter --press f7 --press arrowdown)
+    local leaf=(--press enter "${open_down[@]}" "${open_down[@]}" "${open_down[@]}" "${open_down[@]}"
+        --press f7 --press enter)
+    local text_out=(--press escape --press f7)
+
+    # Open (OP-1 to OP-5)
+    shot open --screen open
+    shot open-zinc-light --screen open "${light[@]}"
+    shot open-nord --screen open "${nord[@]}"
+    shot open-failed --screen open --open "$HOME/Documents"
+    shot open-opened --screen open "${demo[@]}" "${light[@]}"
+    shot open-closed --screen open "${demo[@]}" "${light[@]}" --press ctrl+shift+w
+    shot index-menu-unchanged --screen terms "${demo[@]}" "${light[@]}" --press ctrl+shift+r
+    shot index-menu-no-reader --screen commits "${demo[@]}" --no-reader "${light[@]}" --press ctrl+shift+r
+
+    # Overview (OV-1 to OV-4)
+    shot overview --screen overview "${demo[@]}" "${counted[@]}"
+    shot overview-start --screen overview "${demo[@]}"
+    shot overview-zinc-light --screen overview "${demo[@]}" "${light[@]}" "${counted[@]}"
+    shot overview-nord --screen overview "${demo[@]}" "${nord[@]}" "${counted[@]}"
+    shot overview-compact --screen overview "${demo[@]}" --size 696x1000 "${counted[@]}"
+
+    # Terms (TE-1 to TE-7)
+    shot terms --screen terms "${demo[@]}" "${body_2024[@]}"
+    shot terms-zinc-light --screen terms "${demo[@]}" "${light[@]}" "${body_2024[@]}"
+    shot terms-nord --screen terms "${demo[@]}" "${nord[@]}" "${body_2024[@]}"
+    shot terms-compact --screen terms "${demo[@]}" --size 680x1040
+    shot terms-points --screen terms "${demo[@]}" "${down10[@]}" "${leaf[@]}"
+    shot terms-graph --screen terms "${demo[@]}" "${down17[@]}" --press enter "${open_down[@]}" "${open_down[@]}" \
+        --press f7 --press enter
+
+    # Documents (DO-1 to DO-8)
+    shot documents --screen documents "${demo[@]}" --press arrowright --press arrowdown \
+        --press arrowdown --press arrowdown --press enter
+    shot documents-zinc-light --screen documents "${demo[@]}" "${light[@]}" --press arrowright \
+        --press arrowdown --press arrowdown --press arrowdown --press enter
+    shot documents-nord --screen documents "${demo[@]}" "${nord[@]}" --press arrowright \
+        --press arrowdown --press arrowdown --press arrowdown --press enter
+    shot documents-compact --screen documents "${demo[@]}" --size 680x1040 --press arrowright \
+        --press arrowdown --press arrowdown --press arrowdown
+    shot documents-hit --screen terms "${demo[@]}" "${body_2024[@]}" --press arrowdown --press tab --press enter
+    shot documents-rebuild --screen documents "${demo[@]}" --press arrowright --press ctrl+p \
+        --press arrowdown --press ctrl+i
+    shot documents-viewer --screen documents "${demo[@]}" --press arrowright --press ctrl+f \
+        --type lines --press enter --press ctrl+v
+    shot documents-viewer-delimited --screen documents "${demo[@]}" --press arrowright --press ctrl+f \
+        --type csv --press enter --press ctrl+v --press d
+    shot documents-viewer-hex --screen documents "${demo[@]}" --press ctrl+g --type 42 --press enter \
+        --press ctrl+f --type blob --press enter --press ctrl+v --press h
+    shot documents-viewer-json --screen documents "${demo[@]}" --press ctrl+g --type 42 --press enter \
+        --press ctrl+f --type _source --press enter --press ctrl+v --press j
+
+    # Search (SE-1 to SE-13)
+    shot search --screen search "${demo[@]}" "${query[@]}"
+    shot search-zinc-light --screen search "${demo[@]}" "${light[@]}" "${query[@]}"
+    shot search-nord --screen search "${demo[@]}" "${nord[@]}" "${query[@]}"
+    shot search-compact --screen search "${demo[@]}" --size 680x1040 "${query[@]}"
+    shot search-hints --screen search "${demo[@]}" --hints "${query[@]}"
+    shot search-explain --screen search "${demo[@]}" "${query[@]}" --press ctrl+x
+    shot search-parser --screen search "${demo[@]}" "${query[@]}" --press ctrl+p
+    shot search-scoring --screen search "${demo[@]}" "${query[@]}" --press ctrl+s
+    shot search-hit-fields --screen search "${demo[@]}" "${query[@]}" --press ctrl+h
+    shot search-viewer --screen search "${demo[@]}" "${query[@]}" --press ctrl+v
+    shot search-on-documents --screen search "${demo[@]}" "${query[@]}" --press enter --press arrowdown
+    shot search-docvalues --screen search "${demo[@]}" --press ctrl+m --press ctrl+m --press ctrl+m \
+        --press ctrl+f --type kitchen --press enter
+    shot search-like --screen search "${demo[@]}" --press ctrl+m --press ctrl+m --press ctrl+m \
+        --press ctrl+m --press ctrl+m --press ctrl+f --type 223 --press enter
+    shot search-knn --screen search "${demo[@]}" --press ctrl+m --press ctrl+m --press ctrl+m \
+        --press ctrl+m --press ctrl+f --type 42 --press enter
+    shot search-recall --screen search "${demo[@]}" --press ctrl+m --press ctrl+m --press ctrl+m \
+        --press ctrl+m --press ctrl+k
+    shot search-regex --screen search "${demo[@]}" --press ctrl+m --press ctrl+m --press ctrl+m \
+        --press ctrl+m --press ctrl+m --press ctrl+m --press ctrl+m --press ctrl+f --type 'qu\w+' --press enter
+    # search-go-to: the Go to menu is a popup, which --press can't open: kept as taken by hand.
+
+    # Analysis (AN-1 to AN-6)
+    shot analysis --screen analysis "${demo[@]}" "${body[@]}"
+    shot analysis-zinc-light --screen analysis "${demo[@]}" "${light[@]}" "${body[@]}"
+    shot analysis-nord --screen analysis "${demo[@]}" "${nord[@]}" "${body[@]}"
+    shot analysis-compact --screen analysis "${demo[@]}" --size 700x1000 "${body[@]}"
+    shot analysis-hints --screen analysis "${demo[@]}" --hints "${body[@]}"
+    shot analysis-no-index --screen analysis
+    shot analysis-analyzer-preset --screen analysis "${demo[@]}" "${body[@]}" "${text_out[@]}" --press ctrl+e \
+        --press ctrl+arrowright
+    shot analysis-analyzer-custom --screen analysis "${demo[@]}" "${body[@]}" "${text_out[@]}" --press ctrl+e \
+        --press ctrl+arrowright --press ctrl+arrowright
+    shot analysis-stop-words --screen analysis "${demo[@]}" "${body[@]}" "${text_out[@]}" --press ctrl+w \
+        --press ctrl+enter
+
+    # Commits (CO-1 to CO-3)
+    shot commits --screen commits "${demo[@]}"
+    shot commits-zinc-light --screen commits "${demo[@]}" "${light[@]}"
+    shot commits-nord --screen commits "${demo[@]}" "${nord[@]}"
+    shot commits-hints --screen commits "${demo[@]}" --hints --press enter --press arrowdown
+    shot commits-compact --screen commits "${demo[@]}" --size 736x1000 --press enter --press arrowdown
+    shot commits-segment --screen commits "${demo[@]}" --press enter --press arrowdown
+    shot commits-older --screen commits "${demo[@]}" --press arrowdown --press arrowdown --press arrowdown
+    shot commits-no-reader --screen commits "${demo[@]}" --no-reader --press enter --press arrowdown
+    shot commits-indexes --screen commits --open "$IX/test-indexes" --no-reader
+
+    # Check (CH-1 to CH-3)
+    shot check --screen check "${demo[@]}"
+    shot check-zinc-light --screen check "${demo[@]}" "${light[@]}"
+    shot check-nord --screen check "${demo[@]}" "${nord[@]}"
+    # The table takes the focus once nothing has it; Tab would go to the rows' boxes instead.
+    local mark_1=(--press f7 --press arrowdown --press f7 --press arrowdown --press f7 --press space)
+    shot check-hints --screen check "${demo[@]}" --hints "${mark_1[@]}"
+    shot check-marked --screen check "${demo[@]}" "${mark_1[@]}"
+    shot check-no-reader --screen check "${demo[@]}" --no-reader
+    shot check-old-lucene --screen check --open "$IX/lucene3"
+    shot check-done --screen check "${demo[@]}" --press f7 --press ctrl+a --press f7 --press enter
+    shot check-compact --screen check "${demo[@]}" --size 736x1000 --press f7 --press enter
+    shot check-bad --screen check --open "$IX/test-indexes" --no-reader --press f7 --press enter
+
+    # Export (XC-1 to XC-3)
+    shot export-terms --screen terms "${demo[@]}" --press ctrl+shift+e
+    shot export-terms-zinc-light --screen terms "${demo[@]}" "${light[@]}" --press ctrl+shift+e
+    shot export-terms-nord --screen terms "${demo[@]}" "${nord[@]}" --press ctrl+shift+e
+    shot export-terms-completion --screen terms "${demo[@]}" --press ctrl+shift+e --press ctrl+a \
+        --type exports --press tab
+    shot export-terms-done --screen terms "${demo[@]}" --press ctrl+shift+e --press ctrl+a \
+        --type exports/id.txt --press enter
+    shot export-terms-overwrite --screen terms "${demo[@]}" --press ctrl+shift+e --press ctrl+a \
+        --type exports/id.txt --press enter
+    shot export-terms-refused --screen terms "${demo[@]}" --press ctrl+shift+e --press ctrl+a \
+        --type '~/indexes/demo/id.txt' --press enter
+    shot export-document --screen documents "${demo[@]}" --press ctrl+shift+e
+    shot export-hints --screen documents "${demo[@]}" --hints --press ctrl+shift+e
+    shot export-document-copied --screen documents "${demo[@]}" --press ctrl+shift+e --press ctrl+shift+c
+
+    # The Converter (XC-4)
+    shot convert --screen converter --open "$IX/lucene5"
+    shot convert-zinc-light --screen converter --open "$IX/lucene5" "${light[@]}"
+    shot convert-nord --screen converter --open "$IX/lucene5" "${nord[@]}"
+    shot convert-hints --screen converter --open "$IX/lucene5" --hints
+    shot convert-compact --screen converter --open "$IX/lucene5" --size 736x1000
+    shot convert-demo --screen converter "${demo[@]}"
+    shot convert-refused --screen converter --open "$IX/lucene5" --press ctrl+a --type exports --press enter
+    shot convert-done --screen converter --open "$IX/lucene5" --press enter
+
+    # The rest of the shell (SH-1, SH-5, EX-1, EX-2)
+    shot about --screen overview "${demo[@]}" "${light[@]}" --press f1
+    shot log --screen log "${demo[@]}" "${light[@]}"
+    shot log-hints --screen log "${demo[@]}" "${light[@]}" --hints
+    shot jars --screen jars "${demo[@]}" "${light[@]}"
+    shot jars-added --screen jars "${demo[@]}" "${light[@]}" --type '~/leia-jars/phonetic' --press ctrl+enter
+    shot jars-error --screen jars "${demo[@]}" "${light[@]}" --type '~/leia-jars/nope' --press ctrl+enter
+    shot runtimes --screen runtimes
+    shot runtimes-zinc-light --screen runtimes "${light[@]}"
+    shot runtimes-nord --screen runtimes "${nord[@]}"
+
+    # The shared patterns, with made-up data
+    shot patterns-table --screen patterns --pattern table
+    shot patterns-table-zinc-light --screen patterns --pattern table "${light[@]}"
+    shot patterns-table-nord --screen patterns --pattern table "${nord[@]}"
+    shot patterns-split --screen patterns --pattern split
+    shot patterns-split-compact --screen patterns --pattern split --size 640x760
+    shot patterns-jobs --screen patterns --pattern jobs
+    shot patterns-errors --screen patterns --pattern errors
+    shot patterns-states --screen patterns --pattern states
+    shot patterns-blocked --screen patterns --pattern blocked
+    shot patterns-dialog --screen patterns --pattern dialog
+    shot patterns-popover --screen patterns --pattern popover
+    shot patterns-output --screen patterns --pattern output
+}
+
+# What a shot finds in the home besides what every shot finds.
+prepare() {
+    rm -rf "$HOME"/indexes/*-lucene10
+    case $1 in
+        export-terms-done) rm -f "$HOME/exports/id.txt" ;;
+        export-terms-overwrite) echo "id" > "$HOME/exports/id.txt" ;;
+    esac
+}
+
+# --- Inside the namespace ---------------------------------------------------------------------------
+
+shot() {
+    local slug=$1
+    shift
+    [[ $# -gt 0 ]] || return 0
+    if ((${#only[@]})); then
+        local word match=
+        for word in "${only[@]}"; do [[ $slug == "$word"* ]] && match=1; done
+        [[ -n $match ]] || return 0
+    fi
+    if [[ -n ${list:-} ]]; then
+        echo "$slug"
+        return 0
+    fi
+    rm -rf "$HOME/.config/leia-egui"
+    prepare "$slug"
+    printf '%s\n' "${history[@]}" > "$HOME/.local/state/leia/history"
+    echo "egui-$slug.png" >&2
+    if ! timeout 120 "$HOME/leia/leia-gui" --screenshot "$out/egui-$slug.png" "$@" > "$out/$slug.log" 2>&1; then
+        echo "  failed, see $out/$slug.log" >&2
+        failed+=("$slug")
+    fi
+}
+
+inside() {
+    local stage=$1
+    shift
+    only=("$@")
+    out=$stage/out
+    failed=()
+    mkdir -p "$stage/home/ana/.jdks/temurin-25"
+    mount --bind "$java" "$stage/home/ana/.jdks/temurin-25"
+    mount --rbind "$stage/home" /home
+    export HOME=$ana USER=ana LOGNAME=ana JAVA_HOME=$ana/.jdks/temurin-25
+    unset XDG_CONFIG_DIRS LEIA
+    # As uid 0 in the namespace, Java would take root's home from the passwd file.
+    export LEIA_OPTS="-Duser.home=$ana"
+    export XDG_CONFIG_HOME=$ana/.config XDG_DATA_HOME=$ana/.local/share XDG_STATE_HOME=$ana/.local/state
+    export XDG_CACHE_HOME=$ana/.cache XDG_DATA_DIRS=/usr/local/share:/usr/share
+    export PATH=$JAVA_HOME/bin:/usr/local/bin:/usr/bin:/bin
+    cd "$HOME"
+    IX=$HOME/indexes
+    JARS=$HOME/leia-jars
+    history=("$IX/demo" "$IX/lucene9" "$IX/lucene5" "$IX/test-indexes" "$IX/lucene3")
+    mkdir -p "$HOME/.local/state/leia" "$HOME/.config" "$HOME/.cache" "$HOME/.local/share"
+    shots
+    if ((${#failed[@]})); then
+        echo "failed: ${failed[*]}" >&2
+        exit 1
+    fi
+}
+
+# --- Outside: stage, enter, copy back ---------------------------------------------------------------
+
+stage_home() {
+    local home=$1/home/ana
+    mkdir -p "$home/leia" "$home/indexes" "$home/leia-jars" "$1/out"
+    cp -a "$repo/leia-app/build/leia/." "$home/leia/"
+    cp "$egui/target/release/leia-gui" "$home/leia/"
+    cp -a "$repo/leia-core/build/test-indexes/demo" "$home/indexes/demo"
+    cp -a "$repo/leia-core/build/test-indexes" "$home/indexes/test-indexes"
+    cp -a "$repo/leia-core/build/test-indexes/lucene9" "$home/indexes/lucene9"
+    cp -a "$repo/leia-lucene5/build/test-indexes/lucene5" "$home/indexes/lucene5"
+    cp -a "$repo/leia-lucene3/build/test-indexes/lucene3" "$home/indexes/lucene3"
+    cp -a "$repo/leia-server/build/analysis-modules/." "$home/leia-jars/"
+    # A folder with no index in it, a non-empty folder and two to complete.
+    mkdir -p "$home/Documents" "$home/exports" "$home/exports-2025"
+    echo "notes" > "$home/Documents/notes.txt"
+    echo "terms" > "$home/exports/body.txt"
+}
+
+if [[ ${1:-} == --inside ]]; then
+    shift
+    java=$1
+    shift
+    inside "$@"
+    exit
+fi
+
+if [[ ${1:-} == --list ]]; then
+    list=1
+    only=()
+    IX=$ana/indexes
+    HOME=$ana
+    shots
+    exit
+fi
+
+java=${JAVA_HOME:-$HOME/.gradle/jdks/eclipse_adoptium-25-amd64-linux.2}
+[[ -x $java/bin/java ]] || { echo "no Java at $java: set JAVA_HOME to a Java 25" >&2; exit 1; }
+[[ -f $repo/leia-app/build/leia/leia.jar ]] || { echo "run ./gradlew :leia-app:leiaFolder first" >&2; exit 1; }
+[[ -d $repo/leia-core/build/test-indexes/demo ]] || { echo "run ./gradlew :leia-core:demoIndex first" >&2; exit 1; }
+(cd "$egui" && cargo build --locked --release --quiet)
+
+stage=${SHOTS_DIR:-$(mktemp -d)}
+[[ -n ${SHOTS_DIR:-} ]] || trap 'rm -rf "$stage"' EXIT
+rm -rf "$stage/home" "$stage/out"
+stage_home "$stage"
+status=0
+unshare -rm "$here/shots.sh" --inside "$java" "$stage" "$@" || status=$?
+cp "$stage"/out/egui-*.png "$here/" 2>/dev/null || true
+exit $status

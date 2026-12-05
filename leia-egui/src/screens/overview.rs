@@ -240,7 +240,7 @@ impl OverviewScreen {
         export_blocked: Option<&str>,
     ) -> Option<HandOff> {
         let Some(view) = self.session.view().cloned() else {
-            theme::page_header(ui, "Overview", &opened.path);
+            theme::page_header(ui, "Overview", &crate::format::tilde(&opened.path));
             if let Some(error) = &self.session.error {
                 alert(
                     ui,
@@ -708,15 +708,26 @@ fn panel(view: &OverviewView) -> Panel<'_> {
 
 // --- Drawing --------------------------------------------------------------------------------------
 
-fn header(ui: &mut Ui, view: &OverviewView, opened: &OpenIndexResult) {
-    let stats = &view.stats;
+/// The path (below the home folder as `~`), the `Directory` and the Lucene that reads it.
+fn subtitle(
+    stats: &crate::protocol::GetIndexStatsResult,
+    runtime: &str,
+    server: Option<&str>,
+) -> String {
     let mut sub = format!(
-        "{} · {} · read by Lucene {}",
-        stats.path, stats.directory_impl, opened.lucene_runtime
+        "{} · {} · read by Lucene {runtime}",
+        crate::format::tilde(&stats.path),
+        stats.directory_impl
     );
-    if let Some(server) = opened.server.as_deref().filter(|s| !s.is_empty()) {
+    if let Some(server) = server.filter(|s| !s.is_empty()) {
         sub.push_str(&format!(" of {server}"));
     }
+    sub
+}
+
+fn header(ui: &mut Ui, view: &OverviewView, opened: &OpenIndexResult) {
+    let stats = &view.stats;
+    let sub = subtitle(stats, &opened.lucene_runtime, opened.server.as_deref());
     theme::page_header(ui, "Overview", &sub);
     if let [index] = stats.indexes.as_slice()
         && !index.user_data.is_empty()
@@ -1551,6 +1562,26 @@ mod tests {
             total_terms: None,
             version: 1,
         }
+    }
+
+    #[test]
+    fn the_subtitle_shows_the_path_below_home_with_a_tilde() {
+        let home = crate::format::home_dir().expect("a home folder");
+        let mut stats = view(vec![], None).stats;
+        stats.path = format!("{home}/indexes/demo");
+        assert_eq!(
+            subtitle(&stats, "10.6.0", None),
+            "~/indexes/demo · MMapDirectory · read by Lucene 10.6.0"
+        );
+        assert_eq!(
+            subtitle(&stats, "9.10.0", Some("OpenSearch 2.13.0")),
+            "~/indexes/demo · MMapDirectory · read by Lucene 9.10.0 of OpenSearch 2.13.0"
+        );
+        stats.path = "/srv/indexes/demo".into();
+        assert_eq!(
+            subtitle(&stats, "10.6.0", Some("")),
+            "/srv/indexes/demo · MMapDirectory · read by Lucene 10.6.0"
+        );
     }
 
     #[test]

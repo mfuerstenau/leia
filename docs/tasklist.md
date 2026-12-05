@@ -183,7 +183,10 @@ Goal: the modules are layered and checked by the build, and the frontends talk t
       - reopen and close (OP-4, OP-5), the title bar's index badge as a menu, and on the Open place's card (`index_menu.py`, `index-menu-*.png`, `open-opened*.png`, `open-closed.png`).
     - [x] egui: `startLogWindow` (`log.rs`), `version` and the notices embedded (`about.rs`, F1), `getJars` and `addJars` (`jars.rs`, Ctrl+Shift+X), `reopenIndex` and `closeIndex` (`index.rs`, Ctrl+Shift+R, Ctrl+Shift+W) (`design/egui-log*.png`, `egui-about.png`, `egui-jars*.png`, `egui-index-menu-*.png`, `egui-open-*.png`).
       - the places' Ctrl shortcuts take only their own Shift (`keys::consume_exact`): Ctrl+Shift+D on the analysis no longer went to the runtimes.
-  - [ ] Release checks: the release workflow on a tag, `leia-gui.exe` on a real Windows machine, and the `design/egui-*.png` retaken without local paths.
+  - [ ] Release checks
+    - [x] The `design/egui-*.png` retaken without local paths: `design/shots.sh`, every shot in a home of its own (`/home/ana`, a user namespace), the overview's path and the runtimes' folder with `~`; `egui-search-go-to.png` by hand (a popup).
+    - [ ] The release workflow: a dry run by hand (`workflow_dispatch`, ADR 0123 §6) on the branch, then the tag `release/v1.0.0` once merged into `main`.
+    - [ ] `leia-gui.exe` on a real Windows machine, from the dry run's zip with a portable Temurin 25.
 
 ## MCP mode
 
