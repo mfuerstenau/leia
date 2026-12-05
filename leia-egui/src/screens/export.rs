@@ -10,6 +10,7 @@
 
 use egui::{Key, Modifiers, Ui};
 
+use crate::widgets::picker::Pick;
 use crate::{
     icons, keys,
     methods::{CopyExport, SetExportOptions, StartExportWindow, WriteExport},
@@ -337,6 +338,7 @@ impl ExportWindow {
                 lead: Some(icons::FILE_DOWN),
                 error: shown_error.is_some_and(|(_, question)| !question),
                 arrows: false,
+                pick: Some((Pick::Save, "Export to")),
             };
             let asked = self.file.show(ui, client, look);
             if asked.submitted && !starting && !self.file.text.trim().is_empty() {

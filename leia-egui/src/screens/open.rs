@@ -4,6 +4,7 @@
 
 use egui::{Align, Frame, Id, Key, Layout, Margin, Modifiers, Ui};
 
+use crate::widgets::picker::Pick;
 use crate::{
     methods::{BrowseOpenHistory, OpenIndexPath, SetOpenOptions, StartOpenWindow},
     protocol::{
@@ -330,6 +331,7 @@ impl OpenScreen {
         let look = PathLook {
             hint: "~/indexes/…",
             arrows: true,
+            pick: Some((Pick::Folder, "Open an index")),
             ..PathLook::default()
         };
         let asked = self.path.show(ui, client, look);

@@ -8,6 +8,7 @@
 
 use egui::{Key, Modifiers, Ui};
 
+use crate::widgets::picker::Pick;
 use crate::{
     icons, keys,
     methods::{
@@ -359,6 +360,7 @@ impl ConvertWindow {
                 lead: Some(icons::FOLDER_OPEN),
                 error: refused.is_some(),
                 arrows: false,
+                pick: Some((Pick::Folder, "The copy's folder")),
             };
             let asked = self.folder.show(ui, client, look);
             if asked.submitted && can_write(view, &self.folder.text) {

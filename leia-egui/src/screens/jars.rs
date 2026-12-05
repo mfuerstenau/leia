@@ -11,6 +11,7 @@ use std::path::Path;
 
 use egui::{Key, Modifiers, Ui};
 
+use crate::widgets::picker::Pick;
 use crate::{
     format::{expand_tilde, num, tilde},
     icons, keys,
@@ -28,6 +29,12 @@ use crate::{
         states::empty_state,
         table::{Column, Height, Table, Width, Window},
     },
+};
+
+/// What the jars' button picks: a jar; a folder of them is typed or completed.
+const JAR: Pick = Pick::File {
+    name: "Jars",
+    extensions: &["jar"],
 };
 
 const DESCRIPTION: &str = "Jars with analysis components, codecs or formats of their own, loaded as \
@@ -223,6 +230,7 @@ impl JarsScreen {
                                     lead: Some(icons::PUZZLE),
                                     error: failed.is_some(),
                                     arrows: false,
+                                    pick: Some((JAR, "Add a jar")),
                                 },
                             )
                         },

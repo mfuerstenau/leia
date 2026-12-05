@@ -4,18 +4,28 @@
 //! jars to add, with the jars among the folders.
 //!
 //! Tab completes only a line that changed since its last completion, and otherwise moves the focus
-//! on, so that the line is no trap.
+//! on, so that the line is no trap. A field that says what it picks has a button at its right that
+//! opens the system's file dialog (`widgets::picker`), from the path typed; the path chosen
+//! replaces the line, without submitting it.
 
 use egui::{Align, Id, Key, Layout, Modifiers, Response, TextEdit, Ui};
 
 use crate::{
+    format, icons,
     methods::CompletePath,
     protocol::{CompletePathParams, CompletePathResult, PathCandidate, PathFileKind},
     rpc::{Call, Pending},
     theme::{self, Variant, c},
 };
 
-use super::field;
+use super::{
+    button::{IconButton, Size},
+    field,
+    picker::{self, NO_DIALOG, Pick, Picker},
+};
+
+/// The room between the line and its picker's button.
+const PICK_GAP: f32 = 8.0;
 
 /// How many of the entries found show; more are found by typing on.
 const SHOWN: usize = 24;
@@ -35,6 +45,8 @@ pub struct PathField {
     focus: bool,
     /// The cursor goes to the line's end when it is next drawn: the line was completed or chosen.
     to_end: bool,
+    /// The system's dialog of the button, while it is open.
+    picker: Picker,
 }
 
 /// What the line was asked in a frame.
@@ -49,6 +61,8 @@ pub struct PathAsked {
     pub down: bool,
     /// The line has the focus.
     pub focused: bool,
+    /// The system's dialog chose the path that is now the line.
+    pub picked: bool,
 }
 
 /// How the line looks and which keys it takes.
@@ -61,6 +75,9 @@ pub struct PathLook<'a> {
     pub error: bool,
     /// ↑ and ↓ are the caller's, such as the open window's history.
     pub arrows: bool,
+    /// What the button at the right picks in the system's dialog, and the dialog's title; no
+    /// button without.
+    pub pick: Option<(Pick, &'a str)>,
 }
 
 impl PathField {
@@ -75,6 +92,7 @@ impl PathField {
             completed: None,
             focus: false,
             to_end: false,
+            picker: Picker::default(),
         }
     }
 
@@ -153,6 +171,13 @@ impl PathField {
             focused: ui.memory(|m| m.has_focus(self.id)),
             ..PathAsked::default()
         };
+        if let Some(path) = self.picker.poll() {
+            self.set(format::tilde(&path.to_string_lossy()));
+            self.focus = true;
+            self.to_end = true;
+            asked.picked = true;
+            asked.changed = true;
+        }
         let completes = self.completes();
         if asked.focused {
             let (tab, up, down) = ui.input_mut(|i| {
@@ -173,30 +198,46 @@ impl PathField {
             (false, true) => c().muted_fg,
             (false, false) => c().input,
         };
-        let width = ui.available_width();
-        let shown = field::frame(ui, width, field::HEIGHT, stroke, |ui| {
-            if let Some(glyph) = look.lead {
-                theme::icon(ui, glyph, 14.0, c().muted_fg);
+        let button = if look.pick.is_some() {
+            Size::Regular.height() + PICK_GAP
+        } else {
+            0.0
+        };
+        let width = ui.available_width() - button;
+        let row = ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = PICK_GAP;
+            let shown = field::frame(ui, width, field::HEIGHT, stroke, |ui| {
+                if let Some(glyph) = look.lead {
+                    theme::icon(ui, glyph, 14.0, c().muted_fg);
+                }
+                let cap = asked.focused && completes;
+                let width = ui.available_width() - if cap { 44.0 } else { 0.0 };
+                // Holding the focus on Tab, for the next frame, only while Tab completes.
+                let edit = TextEdit::singleline(&mut self.text)
+                    .id(self.id)
+                    .lock_focus(completes)
+                    .frame(egui::Frame::NONE)
+                    .margin(egui::Margin::ZERO)
+                    .font(egui::FontId::proportional(13.0))
+                    .hint_text(theme::text(look.hint, 13.0, c().faint_fg, false))
+                    .desired_width(width);
+                let response = ui.add(edit);
+                if cap {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        theme::kbd(ui, "Tab");
+                    });
+                }
+                response
+            });
+            if let Some((pick, title)) = look.pick {
+                self.pick_button(ui, pick, title);
             }
-            let cap = asked.focused && completes;
-            let width = ui.available_width() - if cap { 44.0 } else { 0.0 };
-            // Holding the focus on Tab, for the next frame, only while Tab completes.
-            let edit = TextEdit::singleline(&mut self.text)
-                .id(self.id)
-                .lock_focus(completes)
-                .frame(egui::Frame::NONE)
-                .margin(egui::Margin::ZERO)
-                .font(egui::FontId::proportional(13.0))
-                .hint_text(theme::text(look.hint, 13.0, c().faint_fg, false))
-                .desired_width(width);
-            let response = ui.add(edit);
-            if cap {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    theme::kbd(ui, "Tab");
-                });
-            }
-            response
+            shown
         });
+        let shown = row.inner;
+        if self.picker.failed() {
+            theme::label(ui, NO_DIALOG, 12.0, c().muted_fg, false);
+        }
         let response: Response = shown.inner;
         if std::mem::take(&mut self.focus) {
             response.request_focus();
@@ -217,6 +258,29 @@ impl PathField {
         asked.submitted = response.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
         theme::focus_ring_at(ui, &response, shown.response.rect, theme::RADIUS);
         asked
+    }
+
+    /// The button that opens the system's dialog, from the line's path.
+    fn pick_button(&mut self, ui: &mut Ui, pick: Pick, title: &str) {
+        let available = picker::available();
+        let open = self.picker.open();
+        let button = ui
+            .add_enabled_ui(available && !open, |ui| {
+                IconButton::new(icons::FOLDER_OPEN)
+                    .variant(Variant::Outline)
+                    .size(Size::Regular)
+                    .show(ui)
+            })
+            .inner
+            .on_hover_text(format!("{title}, in the system's dialog"))
+            .on_disabled_hover_text(if available {
+                "The dialog is open"
+            } else {
+                NO_DIALOG
+            });
+        if button.clicked() {
+            self.picker.start(ui.ctx(), pick, title, &self.text);
+        }
     }
 
     /// The entries found, as small buttons; a click takes one into the line and gives it the
@@ -261,6 +325,44 @@ mod tests {
             name: text.trim_end_matches('/').to_owned(),
             directory,
             text: text.to_owned(),
+        }
+    }
+
+    /// The rect the field takes in a column 400 wide, with its picker's button or without.
+    fn drawn(pick: Option<(Pick, &str)>) -> egui::Rect {
+        use egui::{Pos2, RawInput, Rect, vec2};
+        let ctx = egui::Context::default();
+        theme::apply(&ctx, crate::theme::Theme::ZincDark, true);
+        let calls = Recorder::default();
+        let mut field = PathField::new("drawn");
+        let mut rect = Rect::NOTHING;
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+            ..RawInput::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| {
+            rect = ui
+                .allocate_ui_with_layout(vec2(400.0, 100.0), Layout::top_down(Align::Min), |ui| {
+                    let look = PathLook {
+                        hint: "~/indexes/…",
+                        pick,
+                        ..PathLook::default()
+                    };
+                    field.show(ui, &calls, look);
+                    ui.min_rect()
+                })
+                .inner;
+        });
+        output.textures_delta.clear();
+        rect
+    }
+
+    #[test]
+    fn a_field_with_its_pickers_button_is_as_wide_as_its_column_and_as_high() {
+        for pick in [None, Some((Pick::Folder, "Open an index"))] {
+            let rect = drawn(pick);
+            assert_eq!(rect.width(), 400.0, "{pick:?}");
+            assert_eq!(rect.height(), field::HEIGHT, "{pick:?}");
         }
     }
 

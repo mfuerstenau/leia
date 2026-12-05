@@ -10,6 +10,7 @@ pub mod field;
 pub mod jobs;
 pub mod output;
 pub mod path;
+pub mod picker;
 pub mod popover;
 pub mod split;
 pub mod states;

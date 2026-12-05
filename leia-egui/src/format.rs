@@ -24,7 +24,7 @@ pub fn num(n: impl std::fmt::Display) -> String {
 }
 
 /// The user's home folder, where the environment names it.
-fn home_dir() -> Option<String> {
+pub fn home_dir() -> Option<String> {
     ["HOME", "USERPROFILE"]
         .iter()
         .find_map(|name| std::env::var(name).ok().filter(|h| !h.is_empty()))

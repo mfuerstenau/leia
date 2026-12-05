@@ -12,6 +12,7 @@
 // A window, not a console, for the release on Windows.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod app_icon;
 mod appearance;
 mod failure;
 mod format;
@@ -224,6 +225,9 @@ fn main() -> anyhow::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("leia")
+            // leia's own icon, which the dialogs it parents, such as the file picker, show too.
+            .with_icon(std::sync::Arc::new(app_icon::app_icon()))
+            .with_app_id("leia")
             .with_inner_size(args.size)
             .with_min_inner_size([560.0, 420.0])
             // The window's own title bar, unless --native-frame keeps the window manager's.
@@ -912,7 +916,9 @@ impl eframe::App for App {
         }
     }
 
-    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
+        // leia's window, which the file dialogs are parented to.
+        widgets::picker::set_parent(ui.ctx(), frame);
         if self.ended.is_none()
             && let Some(ended) = self.client.ended()
         {
