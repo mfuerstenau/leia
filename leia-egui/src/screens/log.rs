@@ -23,7 +23,8 @@ use crate::{
     theme::{self, Variant, c},
     widgets::{
         alert::{Kind, alert},
-        field::select,
+        button::Size,
+        field::Select,
         output::{Lines, Output, Tone},
     },
 };
@@ -189,7 +190,10 @@ fn toolbar(ui: &mut Ui, view: &LogView, message: Option<&str>, asks: &mut Vec<As
             ui.spacing_mut().item_spacing.x = 8.0;
             theme::label(ui, "Level", 12.0, c().muted_fg, false);
             let names: Vec<&str> = LEVELS.iter().map(|(_, name)| *name).collect();
-            if let Some(i) = select(ui, "log-level", 130.0, level_name(view.level), &names)
+            if let Some(i) = Select::new("log-level", level_name(view.level), &names)
+                .width(130.0)
+                .size(Size::Small)
+                .show(ui)
                 && LEVELS[i].0 != view.level
             {
                 asks.push(Ask::Level(LEVELS[i].0));

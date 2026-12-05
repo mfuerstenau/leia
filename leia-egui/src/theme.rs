@@ -619,47 +619,9 @@ pub fn switch(ui: &mut Ui, on: bool) -> Response {
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-/// A segmented control; answers the option clicked.
+/// A segmented control, as high as a field (`widgets::button::Segmented`).
 pub fn segmented(ui: &mut Ui, options: &[&str], active: usize) -> Option<usize> {
-    let mut clicked = None;
-    Frame::new()
-        .fill(c().muted)
-        .inner_margin(Margin::same(3))
-        .corner_radius(CornerRadius::same(RADIUS))
-        .show(ui, |ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
-            ui.horizontal(|ui| {
-                for (i, option) in options.iter().enumerate() {
-                    let on = i == active;
-                    let galley = ui.painter().layout_no_wrap(
-                        (*option).to_owned(),
-                        FontId::new(12.0, semibold()),
-                        c().fg,
-                    );
-                    let (rect, response) =
-                        ui.allocate_exact_size(galley.size() + vec2(24.0, 8.0), Sense::click());
-                    if on {
-                        ui.painter()
-                            .rect_filled(rect, CornerRadius::same(4), c().bg);
-                    }
-                    let color = if on || response.hovered() {
-                        c().fg
-                    } else {
-                        c().muted_fg
-                    };
-                    ui.painter().galley_with_override_text_color(
-                        rect.center() - galley.size() / 2.0,
-                        galley,
-                        color,
-                    );
-                    focus_ring(ui, &response, 4);
-                    if response.clicked() && !on {
-                        clicked = Some(i);
-                    }
-                }
-            });
-        });
-    clicked
+    crate::widgets::button::Segmented::new(options, active).show(ui)
 }
 
 /// A card: a bordered panel, slightly lifted from the background.

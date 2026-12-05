@@ -11,6 +11,7 @@
 
 use egui::{CornerRadius, Key, Modifiers, Sense, Stroke, Ui, pos2, vec2};
 
+use crate::widgets::{button::Size, field::Select};
 use crate::{
     format::{count, num, size},
     icons, keys,
@@ -366,7 +367,10 @@ fn toolbar(ui: &mut Ui, view: &CheckView, asks: &mut Vec<Ask>) {
         let level = ui.add_enabled_ui(has_levels && !running, |ui| {
             theme::label(ui, "Level", 12.0, c().muted_fg, false);
             let options: Vec<&str> = levels.iter().map(String::as_str).collect();
-            crate::widgets::field::select(ui, "check-level", 150.0, &current, &options)
+            Select::new("check-level", &current, &options)
+                .width(150.0)
+                .size(Size::Small)
+                .show(ui)
         });
         if !has_levels {
             level
@@ -387,7 +391,10 @@ fn toolbar(ui: &mut Ui, view: &CheckView, asks: &mut Vec<Ask>) {
         let chosen = ui.add_enabled_ui(has_threads && !running, |ui| {
             theme::label(ui, "Threads", 12.0, c().muted_fg, false);
             let options: Vec<&str> = threads.iter().map(String::as_str).collect();
-            crate::widgets::field::select(ui, "check-threads", 80.0, &current, &options)
+            Select::new("check-threads", &current, &options)
+                .width(80.0)
+                .size(Size::Small)
+                .show(ui)
         });
         if !has_threads {
             chosen

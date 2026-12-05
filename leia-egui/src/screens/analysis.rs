@@ -14,6 +14,7 @@ mod stop_words;
 
 use egui::{Align, Frame, Key, Layout, Margin, Modifiers, Stroke, Ui};
 
+use crate::widgets::{button::Size, field::Select};
 use crate::{
     format::num,
     icons, keys,
@@ -35,7 +36,6 @@ use crate::{
     theme::{self, Tone, Variant, c},
     widgets::{
         alert::{Kind, alert},
-        field::select,
         split, states,
         table::{Column, Height, RowState, Table, TableResponse, Width, Window},
     },
@@ -408,7 +408,10 @@ impl AnalysisScreen {
         let mut names: Vec<&str> = vec![ANY_FIELD];
         names.extend(view.fields.iter().map(String::as_str));
         let shown_select = ui.add_enabled_ui(!view.fields.is_empty(), |ui| {
-            select(ui, "analysis-field", 160.0, shown, &names)
+            Select::new("analysis-field", shown, &names)
+                .width(160.0)
+                .size(Size::Small)
+                .show(ui)
         });
         shown_select
             .response

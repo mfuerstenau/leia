@@ -10,11 +10,11 @@
 //! it end, and the app goes back to the open window with the path.
 
 use egui::{
-    Align, CornerRadius, Frame, Key, Layout, Margin, Modifiers, Popup, PopupCloseBehavior,
-    RectAlign, Response, Sense, Stroke, Ui, vec2,
+    Align, Frame, Key, Layout, Margin, Modifiers, Popup, PopupCloseBehavior, RectAlign, Response,
+    Stroke, Ui,
 };
 
-use crate::widgets::button::Size;
+use crate::widgets::button::{Button, MenuItem, Side, Size};
 use crate::{
     format::{num, tilde},
     icons,
@@ -326,95 +326,23 @@ pub fn apply(opened: &mut OpenIndexResult, result: ReopenIndexResult) {
 
 /// The badge as a button: its dot and words, or a database and the dot when brief, and a chevron.
 fn badge_button(ui: &mut Ui, label: &str, tone: Tone, brief: bool) -> Response {
-    let font = egui::FontId::new(12.0, theme::semibold());
-    let galley = (!brief).then(|| {
-        ui.painter()
-            .layout_no_wrap(label.to_owned(), font.clone(), c().fg)
-    });
-    let lead = if brief { 13.0 + 6.0 + 6.0 } else { 6.0 };
-    let text_width = galley.as_ref().map_or(0.0, |g| g.size().x);
-    let width = 8.0 + lead + if brief { 0.0 } else { 6.0 + text_width } + 6.0 + 12.0 + 6.0;
-    let (rect, response) =
-        ui.allocate_exact_size(vec2(width, Size::Compact.height()), Sense::click());
-    let open = Popup::is_id_open(ui.ctx(), Popup::default_response_id(&response));
-    let painter = ui.painter();
-    if open || response.hovered() {
-        painter.rect_filled(rect, CornerRadius::same(theme::RADIUS), c().muted);
-    }
-    painter.rect_stroke(
-        rect,
-        CornerRadius::same(theme::RADIUS),
-        Stroke::new(1.0, c().border),
-        egui::StrokeKind::Inside,
-    );
-    let mut x = rect.left() + 8.0;
-    let mid = rect.center().y;
+    let button = Button::new(if brief { "" } else { label })
+        .size(Size::Compact)
+        .dot(tone.color())
+        .chevron(Side::Trail);
     if brief {
-        theme::paint_icon(
-            painter,
-            egui::pos2(x + 6.5, mid),
-            icons::DATABASE,
-            13.0,
-            c().muted_fg,
-        );
-        x += 13.0 + 6.0;
+        button.lead(icons::DATABASE).show(ui)
+    } else {
+        button.show(ui)
     }
-    painter.circle_filled(egui::pos2(x + 3.0, mid), 3.0, tone.color());
-    x += 6.0 + 6.0;
-    if let Some(galley) = galley {
-        painter.galley(egui::pos2(x, mid - galley.size().y / 2.0), galley, c().fg);
-        x += text_width + 6.0;
-    }
-    theme::paint_icon(
-        painter,
-        egui::pos2(x + 6.0, mid),
-        icons::CHEVRON_DOWN,
-        12.0,
-        c().muted_fg,
-    );
-    theme::focus_ring(ui, &response, theme::RADIUS);
-    response
 }
 
-/// An item of the menu: its icon, its words and its shortcut, the row lit under the pointer.
+/// An item of the menu: its icon, its words and its shortcut.
 fn menu_item(ui: &mut Ui, glyph: &str, label: &str, key: &str, enabled: bool) -> Response {
-    let (rect, response) = ui.allocate_exact_size(
-        vec2(ui.available_width(), 30.0),
-        if enabled {
-            Sense::click()
-        } else {
-            Sense::hover()
-        },
-    );
-    let painter = ui.painter();
-    if enabled && (response.hovered() || response.has_focus()) {
-        painter.rect_filled(rect, CornerRadius::same(theme::RADIUS), c().muted);
-    }
-    let color = if enabled { c().fg } else { c().faint_fg };
-    let mid = rect.center().y;
-    theme::paint_icon(
-        painter,
-        egui::pos2(rect.left() + 15.0, mid),
-        glyph,
-        14.0,
-        color,
-    );
-    painter.text(
-        egui::pos2(rect.left() + 32.0, mid),
-        egui::Align2::LEFT_CENTER,
-        label,
-        egui::FontId::proportional(13.0),
-        color,
-    );
-    painter.text(
-        egui::pos2(rect.right() - 8.0, mid),
-        egui::Align2::RIGHT_CENTER,
-        key,
-        egui::FontId::proportional(12.0),
-        c().faint_fg,
-    );
-    theme::focus_ring(ui, &response, theme::RADIUS);
-    response
+    ui.add_enabled_ui(enabled, |ui| {
+        MenuItem::new(label).icon(glyph).key(key).show(ui)
+    })
+    .inner
 }
 
 /// A line under the items: why Reopen can't be used, or how the last reopen went.

@@ -3,16 +3,17 @@
 //! leads to each job's screen.
 
 use egui::{
-    Align, CornerRadius, Frame, Key, Layout, Margin, Modifiers, PopupCloseBehavior, RectAlign,
-    Sense, Stroke, Ui, vec2,
+    Align, Frame, Key, Layout, Margin, Modifiers, PopupCloseBehavior, RectAlign, Sense, Stroke, Ui,
+    vec2,
 };
 
+use super::button::{Button, Size};
 use super::states::{Action, actions, actions_width};
 use crate::{
     icons, keys,
     screens::Nav,
     shell,
-    theme::{self, c},
+    theme::{self, Variant, c},
 };
 
 /// A job as the widgets show it.
@@ -108,31 +109,17 @@ pub fn jobs_indicator(ui: &mut Ui, jobs: &[Job], open: bool) -> JobsAction {
     if jobs.is_empty() {
         return action;
     }
-    let (rect, response) = ui.allocate_exact_size(vec2(44.0, 28.0), Sense::click());
-    let popup_id = egui::Popup::default_response_id(&response);
-    let shown = egui::Popup::is_id_open(ui.ctx(), popup_id);
-    if shown || response.hovered() {
-        ui.painter()
-            .rect_filled(rect, CornerRadius::same(theme::RADIUS), c().muted);
-    }
-    let galley = ui.painter().layout_no_wrap(
-        jobs.len().to_string(),
-        egui::FontId::new(12.0, theme::semibold()),
-        c().fg,
-    );
-    let spinner = egui::pos2(
-        rect.center().x - galley.size().x / 2.0 - 3.0,
-        rect.center().y,
-    );
     let ended = jobs.iter().all(|job| job.done || job.failed);
     let glyph = if ended { icons::CHECK } else { icons::LOADER };
-    theme::paint_icon(ui.painter(), spinner, glyph, 14.0, c().fg);
-    ui.painter().galley(
-        egui::pos2(spinner.x + 10.0, rect.center().y - galley.size().y / 2.0),
-        galley,
-        c().fg,
-    );
-    theme::focus_ring(ui, &response, theme::RADIUS);
+    let count = jobs.len().to_string();
+    let response = Button::new(&count)
+        .variant(Variant::Ghost)
+        .size(Size::Compact)
+        .lead(glyph)
+        .popup()
+        .show(ui);
+    let popup_id = egui::Popup::default_response_id(&response);
+    let shown = egui::Popup::is_id_open(ui.ctx(), popup_id);
     keys::cap(&response, "⇧J");
     let words = if ended { "ended" } else { "running" };
     let response = response

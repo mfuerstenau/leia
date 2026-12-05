@@ -366,22 +366,10 @@ fn header(ui: &mut Ui, view: &CommitsView, opened: &OpenIndexResult) -> Option<i
                     .get(view.index_row as usize)
                     .map_or("", String::as_str);
                 let width = if theme::compact(ui) { 150.0 } else { 200.0 };
-                let combo = egui::ComboBox::from_id_salt("commits-index")
-                    .width(width)
-                    .selected_text(theme::text(shown, 13.0, c().fg, false))
-                    .icon(crate::widgets::field::chevron)
-                    .show_ui(ui, |ui| {
-                        for (i, index) in view.indexes.iter().enumerate() {
-                            if ui
-                                .selectable_label(i as i32 == view.index_row, index)
-                                .clicked()
-                                && i as i32 != view.index_row
-                            {
-                                picked = Some(i as i32);
-                            }
-                        }
-                    });
-                theme::focus_ring(ui, &combo.response, theme::RADIUS);
+                let names: Vec<&str> = view.indexes.iter().map(String::as_str).collect();
+                picked = crate::widgets::field::select(ui, "commits-index", width, shown, &names)
+                    .map(|i| i as i32)
+                    .filter(|i| *i != view.index_row);
                 theme::label(ui, "Index", 12.0, c().muted_fg, false);
             }
             ui.with_layout(Layout::top_down(Align::Min), |ui| {

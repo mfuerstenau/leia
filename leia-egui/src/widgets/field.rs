@@ -120,7 +120,75 @@ pub fn frame<R>(
     })
 }
 
-/// A choice of a few values, outlined like a field, with a chevron. Answers the value chosen.
+/// A choice of a few values, outlined like a field, with a chevron, as high as the fields and
+/// buttons of its size: a field's by default, a small button's in a toolbar of them.
+#[must_use]
+pub struct Select<'a> {
+    id: Id,
+    value: &'a str,
+    options: &'a [&'a str],
+    width: f32,
+    size: Size,
+}
+
+impl<'a> Select<'a> {
+    pub fn new(
+        id_salt: impl std::hash::Hash + std::fmt::Debug,
+        value: &'a str,
+        options: &'a [&'a str],
+    ) -> Self {
+        Self {
+            id: Id::unique(("leia-select", id_salt)),
+            value,
+            options,
+            width: 160.0,
+            size: Size::Regular,
+        }
+    }
+
+    /// Its width, the chevron's included.
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = width;
+        self
+    }
+
+    pub fn size(mut self, size: Size) -> Self {
+        self.size = size;
+        self
+    }
+
+    /// Draws it; answers the option chosen.
+    pub fn show(self, ui: &mut Ui) -> Option<usize> {
+        let mut chosen = None;
+        let combo = ui.scope(|ui| {
+            let height = self.size.height();
+            let font = egui::FontId::proportional(13.0);
+            let row = ui.fonts_mut(|f| f.row_height(&font));
+            ui.spacing_mut().interact_size.y = height;
+            ui.spacing_mut().button_padding.y = ((height - row) / 2.0).max(0.0);
+            egui::ComboBox::from_id_salt(self.id)
+                .width(self.width)
+                .height(240.0)
+                .selected_text(theme::text(self.value, 13.0, c().fg, false))
+                .icon(chevron)
+                .show_ui(ui, |ui| {
+                    for (i, option) in self.options.iter().enumerate() {
+                        if ui
+                            .selectable_label(*option == self.value, *option)
+                            .clicked()
+                        {
+                            chosen = Some(i);
+                        }
+                    }
+                })
+                .response
+        });
+        theme::focus_ring(ui, &combo.inner, theme::RADIUS);
+        chosen
+    }
+}
+
+/// A select of a field's height, `width` wide; answers the option chosen.
 pub fn select(
     ui: &mut Ui,
     id_salt: impl std::hash::Hash + std::fmt::Debug,
@@ -128,29 +196,7 @@ pub fn select(
     value: &str,
     options: &[&str],
 ) -> Option<usize> {
-    let mut chosen = None;
-    let combo = ui.scope(|ui| {
-        // As high as a small button, as the popover's is: a choice is a toolbar's control.
-        let small = Size::Small.height();
-        let row = ui.fonts_mut(|f| f.row_height(&egui::FontId::proportional(13.0)));
-        ui.spacing_mut().interact_size.y = small;
-        ui.spacing_mut().button_padding.y = ((small - row) / 2.0).max(0.0);
-        egui::ComboBox::from_id_salt(Id::unique(("leia-select", id_salt)))
-            .width(width - 24.0)
-            .height(240.0)
-            .selected_text(theme::text(value, 13.0, c().fg, false))
-            .icon(chevron)
-            .show_ui(ui, |ui| {
-                for (i, option) in options.iter().enumerate() {
-                    if ui.selectable_label(*option == value, *option).clicked() {
-                        chosen = Some(i);
-                    }
-                }
-            })
-            .response
-    });
-    theme::focus_ring(ui, &combo.inner, theme::RADIUS);
-    chosen
+    Select::new(id_salt, value, options).width(width).show(ui)
 }
 
 /// The chevron of a select, for `egui::ComboBox::icon`: up while it is open.
@@ -206,10 +252,10 @@ mod tests {
     }
 
     #[test]
-    fn a_select_is_as_high_as_a_small_button_and_leaves_the_spacing_alone() {
+    fn a_select_is_as_high_as_a_field_or_a_small_button_and_leaves_the_spacing_alone() {
         let ctx = egui::Context::default();
         theme::apply(&ctx, Theme::ZincDark, true);
-        let (mut height, mut after) = (0.0, 0.0);
+        let (mut height, mut small, mut after) = (0.0, 0.0, 0.0);
         let input = RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
             ..RawInput::default()
@@ -218,11 +264,37 @@ mod tests {
             let before = ui.cursor().top();
             select(ui, "x", 130.0, "INFO", &["INFO", "FINE"]);
             height = ui.cursor().top() - before - ui.spacing().item_spacing.y;
+            let before = ui.cursor().top();
+            Select::new("y", "INFO", &["INFO"])
+                .size(Size::Small)
+                .show(ui);
+            small = ui.cursor().top() - before - ui.spacing().item_spacing.y;
             after = ui.spacing().interact_size.y;
         });
         output.textures_delta.clear();
-        assert_eq!(height, Size::Small.height());
+        assert_eq!(height, HEIGHT);
+        assert_eq!(small, Size::Small.height());
         assert_eq!(after, ctx.global_style().spacing.interact_size.y);
+    }
+
+    #[test]
+    fn a_select_is_as_wide_as_asked() {
+        let ctx = egui::Context::default();
+        theme::apply(&ctx, Theme::ZincDark, true);
+        let mut width = 0.0;
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+            ..RawInput::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| {
+            let left = ui.cursor().left();
+            ui.horizontal(|ui| {
+                select(ui, "x", 130.0, "INFO", &["INFO", "FINE"]);
+                width = ui.cursor().left() - left - ui.spacing().item_spacing.x;
+            });
+        });
+        output.textures_delta.clear();
+        assert_eq!(width, 130.0);
     }
 
     #[test]

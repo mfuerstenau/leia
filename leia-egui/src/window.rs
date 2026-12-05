@@ -7,13 +7,12 @@ use egui::{
     Stroke, StrokeKind, Ui, ViewportCommand, vec2,
 };
 
-use crate::{icons, theme};
+use crate::{icons, theme, widgets::button::IconButton};
 
 /// The height of the title bar, and of the sidebar's top row beside it.
 pub const BAR: f32 = 44.0;
 const BUTTON: f32 = 46.0;
 const EDGE: f32 = 5.0;
-const CLOSE_HOVER: egui::Color32 = egui::Color32::from_rgb(0xe8, 0x11, 0x23);
 
 fn maximized(ctx: &Context) -> bool {
     ctx.input(|i| i.viewport().maximized.unwrap_or(false))
@@ -57,19 +56,12 @@ pub fn buttons(ui: &mut Ui) {
 }
 
 fn button(ui: &mut Ui, glyph: &str, close: bool) -> Response {
-    let (rect, response) = ui.allocate_exact_size(vec2(BUTTON, BAR), Sense::click());
-    let hovered = response.hovered();
-    let (fill, color) = match (hovered, close) {
-        (true, true) => (CLOSE_HOVER, egui::Color32::WHITE),
-        (true, false) => (theme::c().muted, theme::c().fg),
-        (false, _) => (egui::Color32::TRANSPARENT, theme::c().muted_fg),
-    };
-    ui.painter().rect_filled(rect, 0.0, fill);
-    // At the window's edge, the ring goes inside the button.
-    theme::focus_ring_at(ui, &response, rect.shrink(4.0), theme::RADIUS);
+    // The restore glyph, two squares, draws larger than the others.
     let size = if glyph == icons::COPY { 13.0 } else { 15.0 };
-    theme::paint_icon(ui.painter(), rect.center(), glyph, size, color);
-    response
+    IconButton::new(glyph)
+        .glyph_size(size)
+        .window(vec2(BUTTON, BAR), close)
+        .show(ui)
 }
 
 /// The resize band along the edges and corners. Call it after the panels, so that its cursor wins.

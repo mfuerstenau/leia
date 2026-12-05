@@ -489,21 +489,13 @@ impl RuntimesScreen {
         } else {
             (ui.available_width() - 220.0).clamp(180.0, 320.0)
         };
-        let combo = egui::ComboBox::from_id_salt("mirror")
-            .width(width)
-            .selected_text(theme::text(mirror_name(first), 13.0, theme::c().fg, false))
-            .icon(crate::widgets::field::chevron)
-            .show_ui(ui, |ui| {
-                for mirror in &view.mirrors {
-                    if ui
-                        .selectable_label(mirror.uri == first.uri, mirror_name(mirror))
-                        .clicked()
-                    {
-                        chosen = Some(mirror.uri.clone());
-                    }
-                }
-            });
-        theme::focus_ring(ui, &combo.response, theme::RADIUS);
+        let names: Vec<String> = view.mirrors.iter().map(mirror_name).collect();
+        let options: Vec<&str> = names.iter().map(String::as_str).collect();
+        if let Some(i) =
+            crate::widgets::field::select(ui, "mirror", width, &mirror_name(first), &options)
+        {
+            chosen = Some(view.mirrors[i].uri.clone());
+        }
         if let Some(uri) = chosen.filter(|uri| *uri != first.uri) {
             self.session
                 .push(client.call::<UseRuntimesMirror>(RuntimesMirrorParams {

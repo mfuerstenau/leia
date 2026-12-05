@@ -7,7 +7,7 @@ use egui::{
     Response, Stroke, Ui,
 };
 
-use super::button::{Button, Size};
+use super::button::{Button, Side, Size};
 use crate::theme::{self, Variant, c};
 
 /// How a form was left.
@@ -19,7 +19,10 @@ pub enum FormAnswer {
 
 /// A small outline button with a chevron, pressed while its popover is open.
 pub fn popover_button(ui: &mut Ui, label: &str) -> Response {
-    Button::new(label).size(Size::Small).popover().show(ui)
+    Button::new(label)
+        .size(Size::Small)
+        .chevron(Side::Lead)
+        .show(ui)
 }
 
 /// The form of `button`, while it is open: `rows` between the heading and Cancel and Apply.
