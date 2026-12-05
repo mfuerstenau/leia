@@ -446,6 +446,7 @@ impl<'c> Table<'c> {
                     let last = ((view.max.y / row_height).ceil() as usize).min(total);
                     draw(ui, first..last, ui.max_rect().top());
                 });
+                keep_the_wheel(ui, body, scrolls, false);
                 let offset = output.state.clamped_offset().y;
                 if forced.is_none() && (offset - memory.offset).abs() > 0.5 {
                     memory.scrolled = true;
@@ -600,6 +601,20 @@ fn loading_row(ui: &mut Ui, row: Rect) {
     ui.spacing_mut().item_spacing.x = 8.0;
     theme::spinner(&mut ui, 13.0);
     theme::label(&mut ui, "Loading more…", 12.0, c().muted_fg, false);
+}
+
+/// A list that scrolls keeps the wheel over it, also at its ends: egui would hand what it can't
+/// use to the page's scroll, which would move the whole page a little. `both` keeps the sideways
+/// wheel too.
+pub(crate) fn keep_the_wheel(ui: &Ui, area: Rect, scrolls: bool, both: bool) {
+    if scrolls && ui.rect_contains_pointer(area) {
+        ui.input_mut(|i| {
+            i.smooth_scroll_delta.y = 0.0;
+            if both {
+                i.smooth_scroll_delta.x = 0.0;
+            }
+        });
+    }
 }
 
 /// The scroll bar of the frames: a 6 px thumb in the input colour, over the rows' padding.

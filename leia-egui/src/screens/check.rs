@@ -245,7 +245,7 @@ impl CheckScreen {
         let rows = rows(&view);
         if !rows.is_empty() {
             self.cursor = self.cursor.min(rows.len() - 1);
-            let room = ui.clip_rect().bottom() - ui.cursor().top() - 32.0;
+            let room = theme::room_below(ui, 0.0);
             let whole = HEADER + 1.0 + rows.len() as f32 * ROW;
             let most = ((room - 36.0) * TARGETS_SHARE).max(HEADER + 1.0 + 3.0 * ROW);
             let height = if whole <= most {
@@ -286,7 +286,7 @@ impl CheckScreen {
             offset: usize::try_from(view.offset).unwrap_or(0),
             lines: &lines,
         };
-        let height = (ui.clip_rect().bottom() - ui.cursor().top() - 32.0 - 28.0).max(MIN_OUTPUT);
+        let height = theme::room_below(ui, MIN_OUTPUT + 28.0) - 28.0;
         let pane = Output::new("check-output", "Output").height(height).empty(
             "No check yet",
             "Its report shows here as it comes, and follows its end until you scroll up.",

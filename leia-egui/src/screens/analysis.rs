@@ -302,7 +302,7 @@ impl AnalysisScreen {
         let height = if theme::compact(ui) {
             STACKED_HEIGHT
         } else {
-            (ui.clip_rect().bottom() - ui.cursor().top() - 32.0).max(MIN_HEIGHT)
+            theme::room_below(ui, MIN_HEIGHT)
         };
         if view.steps.is_empty() {
             if view.error.is_none() {

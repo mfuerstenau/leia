@@ -34,6 +34,7 @@ use crate::{
     values::ValueTexts,
     widgets::{
         alert::{Kind, alert},
+        bands::{self, Foot},
         field::{TextField, select},
         split, states,
         table::{Column, Height, Table, TableResponse, Width, Window},
@@ -50,7 +51,7 @@ const FIELDS_W: f32 = 212.0;
 const NARROW: f32 = 860.0;
 /// The lists' height at least, and in a compact width each.
 const MIN_HEIGHT: f32 = 420.0;
-const STACKED_HEIGHT: f32 = 320.0;
+const STACKED_HEIGHT: f32 = 420.0;
 
 /// A hand-off to the terms: a field's row of a kind, its terms from a term on.
 #[derive(Clone, Debug)]
@@ -76,6 +77,8 @@ pub struct TermsScreen {
     search_out: Option<search::Show>,
     /// The terms of this field to export, asked in this frame (XC-1 from TE-1).
     export_out: Option<String>,
+    /// The fields' filter as typed: the fields whose name has it, in any case.
+    field_filter: String,
 }
 
 impl TermsScreen {
@@ -349,7 +352,7 @@ impl TermsScreen {
         let height = if compact {
             STACKED_HEIGHT
         } else {
-            (ui.clip_rect().bottom() - ui.cursor().top() - 32.0).max(MIN_HEIGHT)
+            theme::room_below(ui, MIN_HEIGHT)
         };
         let ctx = PaneCtx {
             features: &opened.features,
@@ -376,14 +379,14 @@ impl TermsScreen {
         } else {
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 20.0;
+                let filter = &mut self.field_filter;
                 let fields = ui
                     .allocate_ui_with_layout(
                         vec2(FIELDS_W, height),
                         Layout::top_down(Align::Min),
                         |ui| {
                             ui.set_width(FIELDS_W);
-                            // As high as the lists beside it, whose captions are below them.
-                            fields_table(ui, &view, height - CAPTION)
+                            fields_column(ui, &view, &ctx, filter)
                         },
                     )
                     .inner;
@@ -514,9 +517,6 @@ fn document_show(view: &TermsView) -> Option<documents::Show> {
         }),
     }
 }
-
-/// The room of the button that opens the selection's document, below a list.
-const OPEN: f32 = 32.0 + 10.0;
 
 /// What the button below a pane opens: the selected posting, whether its list has the focus or
 /// not, or the point's or node's document the focused selection points at.
@@ -824,18 +824,95 @@ const FIELD_COLUMNS: [Column<'static>; 2] = [
     Column::right("", Width::Fixed(70.0)),
 ];
 
-fn fields_table(ui: &mut Ui, view: &TermsView, height: f32) -> Pane {
+/// The fields with their head and the filter line above them, in the bands of the panes beside.
+fn fields_column(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>, filter: &mut String) -> Pane {
+    let shown = filtered_fields(&view.rows, filter);
+    let sub = if filter.trim().is_empty() {
+        count(view.rows.len(), "field")
+    } else {
+        format!(
+            "{} of {}",
+            num(shown.len()),
+            count(view.rows.len(), "field")
+        )
+    };
+    let ((), mut pane, ()) = pane(
+        ui,
+        ctx,
+        |ui| {
+            pane_head(ui, "Fields", &sub);
+            let field = TextField::new("terms-field-filter", filter)
+                .hint("Filter fields…")
+                .lead(icons::LIST_FILTER)
+                .show(ui);
+            if field.has_focus()
+                && ui.input_mut(|i| {
+                    i.consume_key(Modifiers::NONE, Key::Escape)
+                        || i.consume_key(Modifiers::NONE, Key::ArrowDown)
+                })
+            {
+                ui.memory_mut(|m| m.request_focus(table_id(TermsColumn::Fields)));
+            }
+        },
+        |ui, height| {
+            if shown.is_empty() {
+                ui.add_space(24.0);
+                states::empty_state(
+                    ui,
+                    icons::LIST_FILTER,
+                    "No field matches",
+                    "No field's name has what the filter says.",
+                    &[],
+                );
+                return Pane::default();
+            }
+            fields_table(ui, view, &shown, height)
+        },
+        |_| {},
+    );
+    // The table counts the fields it shows; the session, all of them.
+    pane.table.select = pane.table.select.and_then(|i| shown.get(i).copied());
+    pane.table.activate = pane.table.activate.and_then(|i| shown.get(i).copied());
+    pane
+}
+
+/// The rows whose field's name has `filter`, in any case, by their index; all of them without one.
+fn filtered_fields(rows: &[TermsFieldRow], filter: &str) -> Vec<usize> {
+    let filter = filter.trim().to_lowercase();
+    rows.iter()
+        .enumerate()
+        .filter(|(_, row)| filter.is_empty() || row.field.name.to_lowercase().contains(&filter))
+        .map(|(i, _)| i)
+        .collect()
+}
+
+/// `n` and the noun, in the plural unless `n` is 1.
+fn count(n: usize, noun: &str) -> String {
+    if n == 1 {
+        format!("1 {noun}")
+    } else {
+        format!("{} {noun}s", num(n))
+    }
+}
+
+/// The fields `shown`, by their index in the view's rows.
+fn fields_table(ui: &mut Ui, view: &TermsView, shown: &[usize], height: f32) -> Pane {
+    let rows: Vec<&TermsFieldRow> = shown.iter().map(|i| &view.rows[*i]).collect();
+    let selected = view
+        .selected_row
+        .and_then(|r| usize::try_from(r).ok())
+        .and_then(|r| shown.iter().position(|i| *i == r));
     let window = Window {
         list: view.session,
-        selected: view.selected_row.and_then(|r| usize::try_from(r).ok()),
-        ..Window::whole(&view.rows)
+        selected,
+        ..Window::whole(&rows)
     };
     Table::new("terms-fields", &FIELD_COLUMNS)
         .height(Height::Fixed(height))
         .show_copyable(
             ui,
             &window,
-            |ui, row: &TermsFieldRow, column, _| {
+            |ui, row: &&TermsFieldRow, column, _| {
                 if column == 0 {
                     theme::icon(ui, kind_glyph(row.kind), 13.0, c().faint_fg);
                     theme::truncated(ui, &row.field.name, 13.0, c().fg, false);
@@ -843,7 +920,7 @@ fn fields_table(ui: &mut Ui, view: &TermsView, height: f32) -> Pane {
                     theme::label(ui, holds(row), 12.0, c().muted_fg, false);
                 }
             },
-            |row: &TermsFieldRow| vec![row.field.name.clone(), holds(row)],
+            |row: &&TermsFieldRow| vec![row.field.name.clone(), holds(row)],
         )
         .into()
 }
@@ -975,10 +1052,40 @@ const TERM_COLUMNS: [Column<'static>; 3] = [
     Column::right("Freq", Width::Fixed(68.0)),
 ];
 
-/// The height a pane's head, a control line and a caption take above and below its table.
-const HEAD: f32 = 38.0 + 10.0;
-const LINE: f32 = 36.0 + 10.0;
-const CAPTION: f32 = 10.0 + 18.0;
+/// The bands of every pane, the fields' included, so that their tables have one top and one
+/// bottom: the head's, a pane's title and the line below it, then a control line (the seek line,
+/// the filter's, the point format, the walk); the foot's, the button that opens the selection's
+/// document, then the caption.
+const HEAD_BAND: f32 = 38.0 + 10.0 + 36.0 + bands::GAP;
+const FOOT_BAND: f32 = bands::GAP + 32.0 + 10.0 + 18.0;
+
+/// A pane in the panes' bands, `ctx.height` high: `body` gets the table's height.
+fn pane<H, B, F>(
+    ui: &mut Ui,
+    ctx: &PaneCtx<'_>,
+    head: impl FnOnce(&mut Ui) -> H,
+    body: impl FnOnce(&mut Ui, f32) -> B,
+    foot: impl FnOnce(&mut Ui) -> F,
+) -> (H, B, F) {
+    bands::bands(
+        ui,
+        ctx.height,
+        HEAD_BAND,
+        Foot::Fixed(FOOT_BAND),
+        |ui| {
+            ui.spacing_mut().item_spacing.y = 10.0;
+            head(ui)
+        },
+        |ui, height| {
+            ui.spacing_mut().item_spacing.y = 10.0;
+            body(ui, height)
+        },
+        |ui| {
+            ui.spacing_mut().item_spacing.y = 10.0;
+            foot(ui)
+        },
+    )
+}
 
 fn terms_pane(
     ui: &mut Ui,
@@ -991,45 +1098,65 @@ fn terms_pane(
     if let Some(terms) = &row.field.terms {
         sub.push_str(&format!(" · {} documents", num(terms.doc_count)));
     }
-    let mut export = None;
-    if let Some(field) = &view.export_field {
-        if pane_head_with(ui, &row.field.name, &sub, |ui| {
-            crate::screens::export::opener(ui, "Export…", ctx.export_blocked)
-        }) {
-            export = Some(field.clone());
-        }
-    } else {
-        pane_head(ui, &row.field.name, &sub);
-    }
-    let mut pane = terms_list(ui, view, ctx, seek);
+    let (export, mut pane, ()) = pane(
+        ui,
+        ctx,
+        |ui| {
+            let export = match &view.export_field {
+                Some(field) => pane_head_with(ui, &row.field.name, &sub, |ui| {
+                    crate::screens::export::opener(ui, "Export…", ctx.export_blocked)
+                })
+                .then(|| field.clone()),
+                None => {
+                    pane_head(ui, &row.field.name, &sub);
+                    None
+                }
+            };
+            if view.can_seek {
+                seek_line(ui, seek);
+            }
+            export
+        },
+        |ui, height| terms_list(ui, view, height),
+        |ui| {
+            if let Some(terms) = view.terms.as_ref().filter(|t| listed(t)) {
+                caption(ui, terms_caption(terms));
+            }
+        },
+    );
     pane.export = export;
     pane
 }
 
-/// The terms pane below its head: the seek line, the terms and their caption.
-fn terms_list(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>, seek: &mut String) -> Pane {
-    let mut table_height = ctx.height - HEAD - CAPTION;
-    if view.can_seek {
-        let field = TextField::new("terms-seek", seek)
-            .hint("Seek a term…")
-            .lead(icons::SEARCH)
-            .show(ui);
-        crate::keys::cap(&field, "F");
-        if ui.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::F)) {
-            field.request_focus();
-        }
-        if field.has_focus() && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-            ui.memory_mut(|m| m.request_focus(table_id(TermsColumn::Terms)));
-        }
-        table_height -= LINE;
+/// The seek line: Ctrl+F goes to it, Esc back to the terms.
+fn seek_line(ui: &mut Ui, seek: &mut String) {
+    let field = TextField::new("terms-seek", seek)
+        .hint("Seek a term…")
+        .lead(icons::SEARCH)
+        .show(ui);
+    crate::keys::cap(&field, "F");
+    if ui.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::F)) {
+        field.request_focus();
     }
+    if field.has_focus() && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+        ui.memory_mut(|m| m.request_focus(table_id(TermsColumn::Terms)));
+    }
+}
+
+/// Whether the terms show as a table: they came, without an error, and there are some.
+fn listed(terms: &TermsTermList) -> bool {
+    terms.error.is_none() && !(terms.entries.is_empty() && terms.size == 0)
+}
+
+/// The terms, `height` high, or what stands in their place.
+fn terms_list(ui: &mut Ui, view: &TermsView, height: f32) -> Pane {
     let Some(terms) = &view.terms else {
         return before_list(
             ui,
             view,
             "terms-middle",
             &TERM_COLUMNS,
-            table_height,
+            height,
             (
                 icons::LIST,
                 "No terms",
@@ -1041,7 +1168,7 @@ fn terms_list(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>, seek: &mut Strin
         alert(ui, Kind::Error, "Reading the terms failed", error, &[]);
         return Pane::default();
     }
-    if terms.entries.is_empty() && terms.size == 0 {
+    if !listed(terms) {
         let body = match &terms.from {
             Some(from) => format!(
                 "No term of {} sorts at or after “{}”.",
@@ -1054,8 +1181,8 @@ fn terms_list(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>, seek: &mut Strin
         return Pane::default();
     }
     let window = terms_window(terms);
-    let answer = Table::new("terms-middle", &TERM_COLUMNS)
-        .height(Height::Fixed(table_height))
+    Table::new("terms-middle", &TERM_COLUMNS)
+        .height(Height::Fixed(height))
         .show_copyable(
             ui,
             &window,
@@ -1088,9 +1215,8 @@ fn terms_list(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>, seek: &mut Strin
                     },
                 ]
             },
-        );
-    caption(ui, terms_caption(terms));
-    answer.into()
+        )
+        .into()
 }
 
 fn terms_window(terms: &TermsTermList) -> Window<'_, TermEntry> {
@@ -1143,44 +1269,81 @@ fn postings_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
     } else {
         &POSTING_COLUMNS
     };
-    let Some(postings) = &view.postings else {
-        pane_head(ui, "Postings", "The documents of the selected term.");
-        return before_list(
-            ui,
-            view,
-            "terms-details",
-            columns,
-            ctx.height - HEAD - CAPTION,
-            (
-                icons::FILE_TEXT,
-                "No term selected",
-                "Select a term to see its documents.",
-            ),
-        );
-    };
-    pane_head(ui, &postings.term.value, &postings_sub(postings));
-    let mut out = Pane::default();
-    let mut table_height = ctx.height - HEAD - OPEN - CAPTION;
-    if let Some(filter) = view.filter {
-        theme::row(ui, 26.0, |ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            theme::icon(ui, icons::LIST_FILTER, 13.0, c().fg);
-            theme::label(ui, "The documents' filter", 12.0, c().fg, true);
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let switch = theme::switch(ui, view.only_filtered)
-                    .on_hover_text("Only the postings the filter matches (Ctrl+Shift+F)");
-                if switch.clicked() {
-                    out.only = Some((filter, !view.only_filtered));
-                }
-                theme::label(ui, "Only these", 12.0, c().muted_fg, false);
+    let postings = view.postings.as_ref();
+    let listed = postings.is_some_and(|p| p.error.is_none());
+    let (only, table, (document, search)) = pane(
+        ui,
+        ctx,
+        |ui| {
+            let Some(postings) = postings else {
+                pane_head(ui, "Postings", "The documents of the selected term.");
+                return None;
+            };
+            pane_head(ui, &postings.term.value, &postings_sub(postings));
+            let filter = view.filter?;
+            let mut only = None;
+            theme::row(ui, 26.0, |ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                theme::icon(ui, icons::LIST_FILTER, 13.0, c().fg);
+                theme::label(ui, "The documents' filter", 12.0, c().fg, true);
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let switch = theme::switch(ui, view.only_filtered)
+                        .on_hover_text("Only the postings the filter matches (Ctrl+Shift+F)");
+                    if switch.clicked() {
+                        only = Some((filter, !view.only_filtered));
+                    }
+                    theme::label(ui, "Only these", 12.0, c().muted_fg, false);
+                });
             });
-        });
-        table_height -= 26.0 + 10.0;
+            only
+        },
+        |ui, height| {
+            let Some(postings) = postings else {
+                return before_list(
+                    ui,
+                    view,
+                    "terms-details",
+                    columns,
+                    height,
+                    (
+                        icons::FILE_TEXT,
+                        "No term selected",
+                        "Select a term to see its documents.",
+                    ),
+                );
+            };
+            if let Some(error) = &postings.error {
+                alert(ui, Kind::Error, "Reading the postings failed", error, &[]);
+                return Pane::default();
+            }
+            postings_table(ui, postings, columns, filtered, height).into()
+        },
+        |ui| {
+            let Some(postings) = postings.filter(|_| listed) else {
+                return (None, None);
+            };
+            let can_search = ctx.features.contains(&Feature::TermSearch);
+            let asked = open_document_or_search(ui, view, true, can_search);
+            caption(ui, postings_caption(postings, view.stepping));
+            asked
+        },
+    );
+    Pane {
+        only,
+        document,
+        search,
+        ..table
     }
-    if let Some(error) = &postings.error {
-        alert(ui, Kind::Error, "Reading the postings failed", error, &[]);
-        return out;
-    }
+}
+
+/// The postings, with their marks of the documents' filter where one is set.
+fn postings_table(
+    ui: &mut Ui,
+    postings: &TermsPostingList,
+    columns: &[Column<'_>],
+    filtered: bool,
+    height: f32,
+) -> TableResponse {
     let window = window(
         postings.list,
         postings.offset,
@@ -1190,8 +1353,8 @@ fn postings_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
         postings.more,
     );
     let shift = usize::from(filtered);
-    out.table = Table::new("terms-details", columns)
-        .height(Height::Fixed(table_height))
+    Table::new("terms-details", columns)
+        .height(Height::Fixed(height))
         .show_copyable(
             ui,
             &window,
@@ -1238,11 +1401,7 @@ fn postings_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
                 }
                 cells
             },
-        );
-    let can_search = ctx.features.contains(&Feature::TermSearch);
-    (out.document, out.search) = open_document_or_search(ui, view, true, can_search);
-    caption(ui, postings_caption(postings, view.stepping));
-    out
+        )
 }
 
 fn postings_sub(postings: &TermsPostingList) -> String {
@@ -1294,55 +1453,79 @@ fn point_tree_pane(ui: &mut Ui, view: &TermsView, row: &TermsFieldRow, ctx: &Pan
             )
         })
         .unwrap_or_else(|| holds(row));
-    pane_head(ui, field, &sub);
-    let mut out = Pane::default();
     let sample = tree.and_then(|t| t.rows.first()).map(|r| &r.min);
-    if let Some(sample) = sample
-        && let Some(formatted) = ctx.points.formatted(field, sample)
-    {
-        theme::row(ui, 36.0, |ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            theme::label(ui, "Shown as", 12.0, c().muted_fg, false);
-            let names: Vec<&str> = formatted
-                .encodings
-                .iter()
-                .map(|e| encoding_name(*e))
-                .collect();
-            if let Some(i) = select(
-                ui,
-                "terms-point-format",
-                120.0,
-                encoding_name(formatted.encoding),
-                &names,
-            ) {
-                out.encoding = Some((field.clone(), formatted.encodings[i]));
+    let listed = tree.is_some_and(|t| t.error.is_none());
+    let (encoding, table, ()) = pane(
+        ui,
+        ctx,
+        |ui| {
+            pane_head(ui, field, &sub);
+            let mut encoding = None;
+            if let Some(sample) = sample
+                && let Some(formatted) = ctx.points.formatted(field, sample)
+            {
+                theme::row(ui, 36.0, |ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    theme::label(ui, "Shown as", 12.0, c().muted_fg, false);
+                    let names: Vec<&str> = formatted
+                        .encodings
+                        .iter()
+                        .map(|e| encoding_name(*e))
+                        .collect();
+                    if let Some(i) = select(
+                        ui,
+                        "terms-point-format",
+                        120.0,
+                        encoding_name(formatted.encoding),
+                        &names,
+                    ) {
+                        encoding = Some((field.clone(), formatted.encodings[i]));
+                    }
+                });
             }
-        });
-    } else {
-        theme::row(ui, 36.0, |_| {});
-    }
-    let table_height = ctx.height - HEAD - LINE - CAPTION;
-    let Some(tree) = tree else {
-        return before_list(
-            ui,
-            view,
-            "terms-middle",
-            &TREE_COLUMNS,
-            table_height,
-            (
-                icons::LIST_TREE,
-                "No point tree",
-                "Its cells come once it is selected.",
-            ),
-        );
-    };
-    if let Some(error) = &tree.error {
-        alert(ui, Kind::Error, "Reading the point tree failed", error, &[]);
-        return out;
-    }
+            encoding
+        },
+        |ui, height| {
+            let Some(tree) = tree else {
+                return before_list(
+                    ui,
+                    view,
+                    "terms-middle",
+                    &TREE_COLUMNS,
+                    height,
+                    (
+                        icons::LIST_TREE,
+                        "No point tree",
+                        "Its cells come once it is selected.",
+                    ),
+                );
+            };
+            if let Some(error) = &tree.error {
+                alert(ui, Kind::Error, "Reading the point tree failed", error, &[]);
+                return Pane::default();
+            }
+            tree_table(ui, tree, field, ctx, height).into()
+        },
+        |ui| {
+            if listed {
+                caption(ui, "Enter opens a cell, or a leaf's points");
+            }
+        },
+    );
+    Pane { encoding, ..table }
+}
+
+/// The tree's cells, each with its range and its points.
+fn tree_table(
+    ui: &mut Ui,
+    tree: &TermsPointTree,
+    field: &str,
+    ctx: &PaneCtx<'_>,
+    height: f32,
+) -> TableResponse {
     let window = tree_window(tree);
-    out.table = Table::new("terms-middle", &TREE_COLUMNS)
-        .height(Height::Fixed(table_height))
+    Table::new("terms-middle", &TREE_COLUMNS)
+        .height(Height::Fixed(height))
         .show_copyable(
             ui,
             &window,
@@ -1379,9 +1562,7 @@ fn point_tree_pane(ui: &mut Ui, view: &TermsView, row: &TermsFieldRow, ctx: &Pan
                     .map_or(range.clone(), |n| format!("{n} {range}"));
                 vec![label, cell.size.to_string()]
             },
-        );
-    caption(ui, "Enter opens a cell, or a leaf's points");
-    out
+        )
 }
 
 fn tree_window(tree: &TermsPointTree) -> Window<'_, PointTreeRow> {
@@ -1435,58 +1616,69 @@ fn leaf_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
         .and_then(|s| s.name.clone())
         .unwrap_or_else(|| format!("segment {}", leaf.segment));
     let path: Vec<String> = leaf.path.iter().map(i32::to_string).collect();
-    pane_head(
+    let ((), table, document) = pane(
         ui,
-        &format!("Leaf of {segment}"),
-        &format!("{} points · cell {}", num(leaf.cell_size), path.join(" › ")),
+        ctx,
+        |ui| {
+            pane_head(
+                ui,
+                &format!("Leaf of {segment}"),
+                &format!("{} points · cell {}", num(leaf.cell_size), path.join(" › ")),
+            );
+        },
+        |ui, height| {
+            let window = window(
+                leaf.list,
+                leaf.offset,
+                &leaf.points,
+                leaf.size,
+                leaf.selected,
+                false,
+            );
+            Table::new("terms-details", &columns)
+                .height(Height::Fixed(height))
+                .show_copyable(
+                    ui,
+                    &window,
+                    |ui, point: &LeafPoint, column, _| match column {
+                        0 => {
+                            let color = if point.deleted { c().faint_fg } else { c().fg };
+                            theme::label(ui, num(point.doc_id), 13.0, color, false);
+                        }
+                        1 => {
+                            theme::truncated(
+                                ui,
+                                ctx.points.text(field, &point.value),
+                                13.0,
+                                c().muted_fg,
+                                false,
+                            );
+                        }
+                        _ => {
+                            if point.deleted {
+                                theme::badge(ui, "deleted", Tone::Warning);
+                            }
+                        }
+                    },
+                    |point: &LeafPoint| {
+                        vec![
+                            point.doc_id.to_string(),
+                            ctx.points.text(field, &point.value),
+                            deleted_text(point.deleted),
+                        ]
+                    },
+                )
+        },
+        |ui| {
+            let mut text = format!("{} of {} points", num(leaf.size), num(leaf.cell_size));
+            if leaf.points_cut {
+                text.push_str(" · cut short");
+            }
+            let document = open_document(ui, view, false);
+            caption(ui, text);
+            document
+        },
     );
-    let window = window(
-        leaf.list,
-        leaf.offset,
-        &leaf.points,
-        leaf.size,
-        leaf.selected,
-        false,
-    );
-    let table = Table::new("terms-details", &columns)
-        .height(Height::Fixed(ctx.height - HEAD - OPEN - CAPTION))
-        .show_copyable(
-            ui,
-            &window,
-            |ui, point: &LeafPoint, column, _| match column {
-                0 => {
-                    let color = if point.deleted { c().faint_fg } else { c().fg };
-                    theme::label(ui, num(point.doc_id), 13.0, color, false);
-                }
-                1 => {
-                    theme::truncated(
-                        ui,
-                        ctx.points.text(field, &point.value),
-                        13.0,
-                        c().muted_fg,
-                        false,
-                    );
-                }
-                _ => {
-                    if point.deleted {
-                        theme::badge(ui, "deleted", Tone::Warning);
-                    }
-                }
-            },
-            |point: &LeafPoint| {
-                vec![
-                    point.doc_id.to_string(),
-                    ctx.points.text(field, &point.value),
-                    deleted_text(point.deleted),
-                ]
-            },
-        );
-    let mut text = format!("{} of {} points", num(leaf.size), num(leaf.cell_size));
-    if leaf.points_cut {
-        text.push_str(" · cut short");
-    }
-    let document = open_document(ui, view, false);
-    caption(ui, text);
     Pane {
         document,
         ..table.into()
@@ -1513,39 +1705,57 @@ fn graph_pane(ui: &mut Ui, view: &TermsView, row: &TermsFieldRow, ctx: &PaneCtx<
             )
         })
         .unwrap_or_else(|| holds(row));
-    pane_head(ui, &row.field.name, &sub);
-    let table_height = ctx.height - HEAD - CAPTION;
-    if !ctx.features.contains(&Feature::KnnGraph) {
-        states::reason_card(
-            ui,
-            icons::BAN,
-            "No graphs",
-            "This index's runtime doesn't read HNSW graphs.",
-            &[],
-        );
-        return Pane::default();
-    }
-    let Some(graph) = graph else {
-        return before_list(
-            ui,
-            view,
-            "terms-middle",
-            &GRAPH_COLUMNS,
-            table_height,
-            (
-                icons::WAYPOINTS,
-                "No graphs",
-                "Its graphs come once it is selected.",
-            ),
-        );
-    };
-    if let Some(error) = &graph.error {
-        alert(ui, Kind::Error, "Reading the graphs failed", error, &[]);
-        return Pane::default();
-    }
+    let listed =
+        ctx.features.contains(&Feature::KnnGraph) && graph.is_some_and(|g| g.error.is_none());
+    let ((), table, ()) = pane(
+        ui,
+        ctx,
+        |ui| pane_head(ui, &row.field.name, &sub),
+        |ui, height| {
+            if !ctx.features.contains(&Feature::KnnGraph) {
+                states::reason_card(
+                    ui,
+                    icons::BAN,
+                    "No graphs",
+                    "This index's runtime doesn't read HNSW graphs.",
+                    &[],
+                );
+                return Pane::default();
+            }
+            let Some(graph) = graph else {
+                return before_list(
+                    ui,
+                    view,
+                    "terms-middle",
+                    &GRAPH_COLUMNS,
+                    height,
+                    (
+                        icons::WAYPOINTS,
+                        "No graphs",
+                        "Its graphs come once it is selected.",
+                    ),
+                );
+            };
+            if let Some(error) = &graph.error {
+                alert(ui, Kind::Error, "Reading the graphs failed", error, &[]);
+                return Pane::default();
+            }
+            graph_table(ui, graph, height).into()
+        },
+        |ui| {
+            if listed {
+                caption(ui, "Enter expands a segment or level, or shows a node");
+            }
+        },
+    );
+    table
+}
+
+/// The graphs as a tree: the segments, their entries and levels, and the levels' nodes.
+fn graph_table(ui: &mut Ui, graph: &TermsKnnGraph, height: f32) -> TableResponse {
     let window = graph_window(graph);
-    let table = Table::new("terms-middle", &GRAPH_COLUMNS)
-        .height(Height::Fixed(table_height))
+    Table::new("terms-middle", &GRAPH_COLUMNS)
+        .height(Height::Fixed(height))
         .show_copyable(
             ui,
             &window,
@@ -1572,9 +1782,7 @@ fn graph_pane(ui: &mut Ui, view: &TermsView, row: &TermsFieldRow, ctx: &PaneCtx<
                 let (_, _, label, _, right) = graph_row(graph, item);
                 vec![label, right]
             },
-        );
-    caption(ui, "Enter expands a segment or level, or shows a node");
-    table.into()
+        )
 }
 
 fn graph_window(graph: &TermsKnnGraph) -> Window<'_, KnnGraphRow> {
@@ -1754,48 +1962,67 @@ fn node_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
     } else {
         ""
     };
-    pane_head(
-        ui,
-        &format!(
-            "Node {} · document {}",
-            shown.node.ord,
-            num(shown.node.doc_id)
-        ),
-        &format!("{segment} · {levels}{deleted}"),
+    let title = format!(
+        "Node {} · document {}",
+        shown.node.ord,
+        num(shown.node.doc_id)
     );
-    let mut out = Pane::default();
-    theme::row(ui, 36.0, |ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
-        let back = ui
-            .add_enabled_ui(graph.walk.len() > 1, |ui| {
-                theme::small_button(ui, "Back", Variant::Ghost)
-            })
-            .inner
-            .on_hover_text("The node before on the walk (Backspace)")
-            .on_disabled_hover_text("The walk's first node");
-        out.walk_back = back.clicked();
-        theme::label(ui, "Walk", 12.0, c().muted_fg, false);
-        let walk = walk_shown(&graph.walk);
-        for (i, ord) in walk.iter().enumerate() {
-            if i > 0 {
-                theme::icon(ui, icons::CHEVRON_RIGHT, 12.0, c().faint_fg);
-            }
-            let last = i + 1 == walk.len();
-            let color = if last { c().fg } else { c().muted_fg };
-            theme::label(ui, ord, 13.0, color, last);
-        }
-    });
     let rows = neighbours(shown);
-    let window = Window {
-        list: graph.shown_list,
-        selected: usize::try_from(graph.neighbour).ok(),
-        ..Window::whole(&rows)
-    };
-    out.table = Table::new("terms-details", &NEIGHBOUR_COLUMNS)
-        .height(Height::Fixed(ctx.height - HEAD - LINE - OPEN - CAPTION))
+    let (walk_back, table, document) = pane(
+        ui,
+        ctx,
+        |ui| {
+            pane_head(ui, &title, &format!("{segment} · {levels}{deleted}"));
+            theme::row(ui, 36.0, |ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                let back = ui
+                    .add_enabled_ui(graph.walk.len() > 1, |ui| {
+                        theme::small_button(ui, "Back", Variant::Ghost)
+                    })
+                    .inner
+                    .on_hover_text("The node before on the walk (Backspace)")
+                    .on_disabled_hover_text("The walk's first node");
+                theme::label(ui, "Walk", 12.0, c().muted_fg, false);
+                let walk = walk_shown(&graph.walk);
+                for (i, ord) in walk.iter().enumerate() {
+                    if i > 0 {
+                        theme::icon(ui, icons::CHEVRON_RIGHT, 12.0, c().faint_fg);
+                    }
+                    let last = i + 1 == walk.len();
+                    let color = if last { c().fg } else { c().muted_fg };
+                    theme::label(ui, ord, 13.0, color, last);
+                }
+                back.clicked()
+            })
+        },
+        |ui, height| {
+            let window = Window {
+                list: graph.shown_list,
+                selected: usize::try_from(graph.neighbour).ok(),
+                ..Window::whole(&rows)
+            };
+            neighbours_table(ui, &window, height)
+        },
+        |ui| {
+            let document = open_document(ui, view, false);
+            caption(ui, "Enter walks on to the selected neighbour");
+            document
+        },
+    );
+    Pane {
+        walk_back,
+        document,
+        ..table.into()
+    }
+}
+
+/// A node's neighbours, level by level, with their scores.
+fn neighbours_table(ui: &mut Ui, window: &Window<'_, Neighbour<'_>>, height: f32) -> TableResponse {
+    Table::new("terms-details", &NEIGHBOUR_COLUMNS)
+        .height(Height::Fixed(height))
         .show_copyable(
             ui,
-            &window,
+            window,
             |ui, n: &Neighbour<'_>, column, _| {
                 let node = &n.neighbour.node;
                 let color = if node.deleted { c().faint_fg } else { c().fg };
@@ -1845,10 +2072,7 @@ fn node_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
                     deleted_text(node.deleted),
                 ]
             },
-        );
-    out.document = open_document(ui, view, false);
-    caption(ui, "Enter walks on to the selected neighbour");
-    out
+        )
 }
 
 /// The walk's nodes, the last few where it is long.

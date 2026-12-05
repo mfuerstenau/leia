@@ -40,6 +40,7 @@ use crate::{
     values::ValueTexts,
     widgets::{
         alert::{Kind, alert},
+        bands::{self, Foot},
         field::{TextField, select},
         jobs::{Job, job_row},
         split, states,
@@ -61,12 +62,6 @@ const STACKED_HEIGHT: f32 = 300.0;
 /// Below this width, the fields' controls go below the seek line.
 const NARROW_FOOTER: f32 = 560.0;
 
-/// The fields' footer below the table: the seek line and the controls, a row or two, and the
-/// caption, with the gaps above them.
-fn footer_height(width: f32) -> f32 {
-    let rows = if width < NARROW_FOOTER { 2.0 } else { 1.0 };
-    rows * (10.0 + 32.0) + 10.0 + 18.0
-}
 /// How many characters of a stored value the details show before the viewer.
 const DETAIL_CHARS: usize = 300;
 /// The value column's text at most.
@@ -569,7 +564,7 @@ impl DocumentsScreen {
         let height = if theme::compact(ui) {
             STACKED_HEIGHT
         } else {
-            (ui.clip_rect().bottom() - ui.cursor().top() - 32.0).max(MIN_HEIGHT)
+            theme::room_below(ui, MIN_HEIGHT)
         };
         let mut seek = self.seek.clone();
         let values = &self.values;
@@ -1241,15 +1236,60 @@ fn fields_pane(
     height: f32,
     seek: &mut String,
 ) -> Vec<Ask> {
-    let mut asks = Vec::new();
     ui.spacing_mut().item_spacing.y = 10.0;
+    let narrow = ui.available_width() < NARROW_FOOTER;
+    let ((), response, mut asks) = bands::bands(
+        ui,
+        height,
+        0.0,
+        Foot::Measured(egui::Id::unique("documents-fields-foot")),
+        |_| {},
+        |ui, height| fields_table(ui, view, values, height),
+        |ui| {
+            ui.spacing_mut().item_spacing.y = 10.0;
+            fields_footer(ui, view, seek, narrow)
+        },
+    );
+    if let Some(row) = response.select {
+        asks.push(Ask::Select(row));
+    }
+    if response.activate.is_some() {
+        asks.push(Ask::OpenRow);
+    }
+    if let Some(column) = response.sort {
+        let sort = if column == 0 {
+            DocumentsSort::Number
+        } else {
+            DocumentsSort::Name
+        };
+        asks.push(Ask::Arrange {
+            sort,
+            descending: if sort == view.sort {
+                !view.descending
+            } else {
+                false
+            },
+            hide_empty: view.hide_empty,
+            numbers: view.numbers,
+        });
+    }
+    asks
+}
+
+/// The document's fields, `height` high.
+fn fields_table(
+    ui: &mut Ui,
+    view: &DocumentsView,
+    values: &ValueTexts,
+    height: f32,
+) -> TableResponse {
     let window = Window {
         list: view.session,
         selected: view.selected_row.and_then(|r| usize::try_from(r).ok()),
         ..Window::whole(&view.rows)
     };
-    let response: TableResponse = Table::new("documents-fields", &FIELD_COLUMNS)
-        .height(Height::Fixed(height - footer_height(ui.available_width())))
+    Table::new("documents-fields", &FIELD_COLUMNS)
+        .height(Height::Fixed(height))
         .sorted(Some((sort_column(view.sort), view.descending)))
         .horizontal_arrows()
         .show_copyable(
@@ -1309,31 +1349,13 @@ fn fields_pane(
                     summary(&row.field, |n| values.number(n, view.numbers)),
                 ]
             },
-        );
-    if let Some(row) = response.select {
-        asks.push(Ask::Select(row));
-    }
-    if response.activate.is_some() {
-        asks.push(Ask::OpenRow);
-    }
-    if let Some(column) = response.sort {
-        let sort = if column == 0 {
-            DocumentsSort::Number
-        } else {
-            DocumentsSort::Name
-        };
-        asks.push(Ask::Arrange {
-            sort,
-            descending: if sort == view.sort {
-                !view.descending
-            } else {
-                false
-            },
-            hide_empty: view.hide_empty,
-            numbers: view.numbers,
-        });
-    }
-    let narrow = ui.available_width() < NARROW_FOOTER;
+        )
+}
+
+/// Below the fields: the field seek, hide empty and the number format, a row or two, and the
+/// caption.
+fn fields_footer(ui: &mut Ui, view: &DocumentsView, seek: &mut String, narrow: bool) -> Vec<Ask> {
+    let mut asks = Vec::new();
     let controls = |ui: &mut Ui, asks: &mut Vec<Ask>| {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
@@ -1648,7 +1670,7 @@ fn details(
         return None;
     };
     let mut ask = None;
-    ScrollArea::vertical()
+    let output = ScrollArea::vertical()
         .id_salt(("documents-details", view.shown))
         .max_height(height)
         .auto_shrink([false, true])
@@ -1720,6 +1742,8 @@ fn details(
                 }
             }
         });
+    let scrolls = output.content_size.y > output.inner_rect.height() + 0.5;
+    crate::widgets::table::keep_the_wheel(ui, output.inner_rect, scrolls, false);
     ask
 }
 

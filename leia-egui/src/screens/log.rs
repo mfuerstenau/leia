@@ -158,7 +158,7 @@ impl LogScreen {
             offset: usize::try_from(view.offset).unwrap_or(0),
             lines: &lines,
         };
-        let height = (ui.clip_rect().bottom() - ui.cursor().top() - 32.0 - 28.0).max(MIN_PANE);
+        let height = theme::room_below(ui, MIN_PANE + 28.0) - 28.0;
         let pane = Output::new("log-records", "Records").height(height).empty(
             "No record at this level",
             "Records show here as leia writes them. A more verbose level shows more.",

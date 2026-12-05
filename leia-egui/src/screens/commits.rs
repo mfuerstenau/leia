@@ -302,8 +302,7 @@ impl CommitsScreen {
                     theme::rule(ui);
                     (segments, details_pane(ui, &view, subject, STACKED_HEIGHT))
                 } else {
-                    let height =
-                        (ui.clip_rect().bottom() - ui.cursor().top() - 32.0).max(MIN_HEIGHT);
+                    let height = theme::room_below(ui, MIN_HEIGHT);
                     split::split(
                         ui,
                         "commits",

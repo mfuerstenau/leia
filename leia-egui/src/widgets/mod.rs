@@ -3,6 +3,7 @@
 //! the empty, loading and blocked states, a modal question and a popup form.
 
 pub mod alert;
+pub mod bands;
 pub mod dialog;
 pub mod field;
 pub mod jobs;

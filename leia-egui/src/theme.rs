@@ -372,6 +372,24 @@ pub fn set_compact(ctx: &egui::Context, compact: bool) {
     ctx.data_mut(|d| d.insert_temp(egui::Id::unique("leia-compact"), compact));
 }
 
+const PAGE_BOTTOM: &str = "leia-page-bottom";
+
+/// The page's bottom edge, its margin taken off, where it is in this frame: it moves with the
+/// page's scroll as the cursor does, so that what is below the cursor doesn't grow as it scrolls.
+pub fn set_page_bottom(ctx: &egui::Context, bottom: f32) {
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique(PAGE_BOTTOM), bottom));
+}
+
+/// The height from the cursor to the page's bottom edge, at least `min`: what a pane that fills
+/// the page has. Outside a page, the clip rect's bottom with the page's margin taken off.
+pub fn room_below(ui: &Ui, min: f32) -> f32 {
+    let bottom = ui
+        .ctx()
+        .data(|d| d.get_temp::<f32>(egui::Id::unique(PAGE_BOTTOM)))
+        .unwrap_or_else(|| ui.clip_rect().bottom() - 32.0);
+    (bottom - ui.cursor().top()).max(min)
+}
+
 /// Text in a size and colour, regular or semibold.
 pub fn text(s: impl Into<String>, size: f32, color: Color32, strong: bool) -> RichText {
     let text = RichText::new(s).size(size).color(color);

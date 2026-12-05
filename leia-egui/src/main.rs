@@ -1103,10 +1103,16 @@ impl eframe::App for App {
         egui::CentralPanel::default()
             .frame(Frame::new().fill(theme::c().bg))
             .show(ui, |ui| {
+                let viewport = ui.available_height();
                 egui::ScrollArea::vertical()
                     .auto_shrink(false)
                     .show(ui, |ui| {
                         let (x, y) = if compact { (20, 20) } else { (40, 32) };
+                        // The page's bottom edge, which moves with the scroll as the cursor does.
+                        theme::set_page_bottom(
+                            ui.ctx(),
+                            ui.max_rect().top() + viewport - f32::from(y),
+                        );
                         let max = match self.place {
                             Nav::Runtimes => 720.0,
                             Nav::Overview => 967.0,
