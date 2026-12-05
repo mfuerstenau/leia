@@ -45,8 +45,9 @@ Lucene.
 folder, by a double click or from a shell. It runs the `leia` script beside it with `--rpc`, so it
 needs a Java 25 as `leia` does: `JAVA_HOME`, else `java` on `PATH`. If leia can't start, the window
 shows why. The GUI is new: it has the open window, the runtimes, the overview, the terms, the
-documents, the search, the commits, the check and the analysis so far; the TUI also has the
-export, the copy in a newer Lucene, the log, the about screen and the jars.
+documents, the search, the commits, the check, the analysis, the export (Export… on the terms or a
+document, Ctrl+Shift+E) and the copy in a newer Lucene (Write a copy… on the overview, Ctrl+W) so
+far; the TUI also has the log, the about screen and the jars.
 
 - **Keys:** hold Ctrl for a moment to see the shortcuts, the TUI's keys with Ctrl: Ctrl+O opens,
   Ctrl+D the runtimes, Ctrl+B folds the sidebar. Tab and Shift+Tab move between the controls, F6

@@ -67,7 +67,9 @@ use crate::{
         analysis::AnalysisScreen,
         check::CheckScreen,
         commits::CommitsScreen,
+        convert::{self, ConvertWindow},
         documents::{self, DocumentsScreen},
+        export::{Export, ExportWindow},
         open::OpenScreen,
         overview::OverviewScreen,
         patterns::{Pattern, PatternsScreen},
@@ -77,7 +79,7 @@ use crate::{
     },
     settings::Settings,
     theme::Theme,
-    widgets::states,
+    widgets::{jobs, states},
 };
 
 struct Args {
@@ -113,7 +115,8 @@ fn press(name: &str) -> anyhow::Result<(Modifiers, Key)> {
     let key = parts.pop().unwrap_or_default();
     for part in parts {
         modifiers |= match part.to_lowercase().as_str() {
-            "ctrl" => Modifiers::CTRL,
+            // As winit has it off the Mac: Ctrl is the command key too, which TextEdit reads.
+            "ctrl" => Modifiers::CTRL | Modifiers::COMMAND,
             "shift" => Modifiers::SHIFT,
             "alt" => Modifiers::ALT,
             other => bail!("--press {name}: no modifier {other}"),
@@ -287,6 +290,10 @@ struct App {
     analysis: AnalysisScreen,
     runtimes: RuntimesScreen,
     patterns: PatternsScreen,
+    /// The export's dialog, whose session outlives it until the export ends (leia's ADR 0149).
+    export: ExportWindow,
+    /// The convert window's dialog over the overview (leia's ADR 0147).
+    convert: ConvertWindow,
     /// The places the hand-offs came from, for Back.
     history: History,
     /// A hand-off that a screen asked for in this frame.
@@ -340,6 +347,8 @@ impl App {
             walking: None,
             runtimes: RuntimesScreen::default(),
             patterns: PatternsScreen::new(args.pattern),
+            export: ExportWindow::default(),
+            convert: ConvertWindow::default(),
             opened: None,
             runtime_states: Vec::new(),
             open_on_start: args.open.clone(),
@@ -401,6 +410,8 @@ impl App {
             }
         }
         self.analysis.poll(&self.client, &changes);
+        self.export.poll(&self.client, &changes);
+        self.convert.poll(&self.client, &changes);
         self.follow_walk();
         if !self.terms.calling() {
             self.terms
@@ -600,6 +611,8 @@ impl App {
                         || (self.analysis.waiting()
                             && shell::blocked(self.place, self.facts()).is_none())))
                 || self.walking.is_some()
+                || self.export.busy()
+                || self.convert.busy()
                 || self.runtimes_call.is_some()
                 || (self.place == Nav::Patterns && self.patterns.busy())
                 || self.open_on_start.is_some())
@@ -667,18 +680,26 @@ impl App {
             Nav::Patterns => self.patterns.ui(ui),
             Nav::Overview => {
                 if let Some(opened) = self.opened.clone() {
-                    self.hand_off = self.overview.ui(ui, &self.client, &opened);
+                    let blocked = self.export.blocked();
+                    self.hand_off = self.overview.ui(ui, &self.client, &opened, blocked);
+                }
+                if let Some(field) = self.overview.take_export() {
+                    self.export.start(&self.client, &Export::Terms(field));
                 }
                 None
             }
             Nav::Terms => {
+                let blocked = self.export.blocked();
                 if let Some(opened) = self.opened.clone()
-                    && let Some(show) = self.terms.ui(ui, &self.client, &opened)
+                    && let Some(show) = self.terms.ui(ui, &self.client, &opened, blocked)
                 {
                     self.hand_off = Some(HandOff::Documents(show));
                 }
                 if let Some(show) = self.terms.take_search() {
                     self.hand_off = Some(HandOff::Search(show));
+                }
+                if let Some(field) = self.terms.take_export() {
+                    self.export.start(&self.client, &Export::Terms(field));
                 }
                 None
             }
@@ -836,6 +857,9 @@ impl eframe::App for App {
         let ctx = ui.ctx().clone();
         self.hints.update(&ctx);
         keys::begin_frame(&ctx);
+        // The dialogs first, so that their keys (Esc, Enter) come before the page's.
+        self.export.ui(&ctx, &self.client);
+        let converted = self.convert.ui(&ctx, &self.client);
         self.appearance_keys(&ctx);
 
         let width = ctx.content_rect().width();
@@ -857,6 +881,15 @@ impl eframe::App for App {
         let compact = width - sidebar < theme::COMPACT;
         theme::set_compact(&ctx, compact);
         let mut go = Self::shortcut(&ctx);
+        match converted {
+            Some(convert::Out::OpenCopy(path)) => {
+                self.open.start(&self.client, Some(path.clone()), None);
+                self.open_on_start = Some(path);
+                go = Some(Nav::Open);
+            }
+            Some(convert::Out::Runtimes) => go = Some(Nav::Runtimes),
+            None => {}
+        }
 
         keys::region(&ctx, keys::Region::Sidebar);
         Panel::left("sidebar")
@@ -873,6 +906,9 @@ impl eframe::App for App {
         keys::region(&ctx, keys::Region::TitleBar);
         let mut appearance = false;
         let mut going_back = ctx.input_mut(|i| i.consume_key(Modifiers::ALT, Key::ArrowLeft));
+        let mut start_convert = false;
+        let mut export_document = None;
+        let mut jobs_action = jobs::JobsAction::default();
         Panel::top("titlebar")
             .exact_size(window::BAR)
             .resizable(false)
@@ -885,6 +921,8 @@ impl eframe::App for App {
                 let reduced_by_flag = self.reduced_by_flag;
                 let runtimes = &mut self.runtimes;
                 let overview = &mut self.overview;
+                let documents = &self.documents;
+                let export = &self.export;
                 let commits = &mut self.commits;
                 let check = &mut self.check;
                 let patterns = &mut self.patterns;
@@ -896,7 +934,11 @@ impl eframe::App for App {
                         Nav::Runtimes => runtimes.actions(ui, client),
                         Nav::Overview if !blocked => {
                             let features = opened.as_ref().map_or(&[][..], |o| &o.features[..]);
-                            overview.actions(ui, client, features);
+                            start_convert = overview.actions(ui, client, features);
+                        }
+                        Nav::Documents if !blocked => {
+                            let features = opened.as_ref().map_or(&[][..], |o| &o.features[..]);
+                            export_document = documents.actions(ui, features, export.blocked());
                         }
                         Nav::Commits if !blocked => commits.actions(ui, client),
                         Nav::Check if !blocked => check.actions(ui, client),
@@ -933,6 +975,9 @@ impl eframe::App for App {
                             }
                         }
                     }
+                    // The export hidden in the jobs (SH-6), whose dialog its link shows again.
+                    let running: Vec<jobs::Job> = export.job().into_iter().collect();
+                    jobs_action = jobs::jobs_indicator(ui, &running, false);
                     // Left to right: the appearance last, nearest the window's buttons.
                     appearance = appearance::button(ui, settings, reduced_by_flag);
                 });
@@ -943,6 +988,18 @@ impl eframe::App for App {
             });
         if appearance {
             self.appearance_changed(&ctx);
+        }
+        if start_convert {
+            self.convert.start(&self.client);
+        }
+        if let Some(doc_id) = export_document {
+            self.export.start(&self.client, &Export::Document(doc_id));
+        }
+        if jobs_action.open.is_some() {
+            self.export.show_dialog();
+        }
+        if jobs_action.cancel.is_some() {
+            self.export.dismiss(&self.client);
         }
         keys::region(&ctx, keys::Region::Content);
         egui::CentralPanel::default()
@@ -1022,10 +1079,11 @@ mod tests {
 
     #[test]
     fn a_press_names_its_key_and_modifiers() {
-        assert_eq!(press("ctrl+a").unwrap(), (Modifiers::CTRL, Key::A));
+        let ctrl = Modifiers::CTRL | Modifiers::COMMAND;
+        assert_eq!(press("ctrl+a").unwrap(), (ctrl, Key::A));
         assert_eq!(
             press("ctrl+shift+s").unwrap(),
-            (Modifiers::CTRL | Modifiers::SHIFT, Key::S)
+            (ctrl | Modifiers::SHIFT, Key::S)
         );
         assert_eq!(press("tab").unwrap(), (Modifiers::NONE, Key::Tab));
         assert_eq!(

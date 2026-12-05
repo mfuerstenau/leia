@@ -455,7 +455,9 @@ fn status(ui: &mut Ui, view: &CheckView) -> bool {
                 fraction: None,
                 detail: run_detail(view),
                 place: None,
+                link: None,
                 failed: false,
+                done: false,
             };
             job_row(ui, &job, &[("Cancel", Variant::Ghost)]).is_some()
         }

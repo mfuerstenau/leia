@@ -135,6 +135,8 @@ impl StopWordsForm {
                         detail: format!("{} terms scanned", num(stop_words.scanned)),
                         place: None,
                         failed: false,
+                        link: None,
+                        done: false,
                     };
                     if job_row(ui, &job, &[("Stop", Variant::Ghost)]).is_some() {
                         answer.stop = true;

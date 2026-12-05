@@ -27,9 +27,11 @@ import org.jspecify.annotations.Nullable;
  */
 public final class ConvertModel {
 
-    /** Why there is nothing to write a copy with. */
-    public static final String NO_TARGET =
-            "No runtime that writes is loaded and new enough for this index: D on the start screen installs them";
+    /**
+     * Why there is nothing to write a copy with. A frontend says how to install the runtimes, with its own
+     * keys or buttons.
+     */
+    public static final String NO_TARGET = "No runtime that writes is loaded and new enough for this index";
 
     /** Why the copy stopped, when the frontend stopped it. */
     public static final String STOPPED = "Stopped: nothing of the copy is left.";

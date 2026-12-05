@@ -3,7 +3,9 @@
 pub mod analysis;
 pub mod check;
 pub mod commits;
+pub mod convert;
 pub mod documents;
+pub mod export;
 pub mod open;
 pub mod overview;
 pub mod patterns;

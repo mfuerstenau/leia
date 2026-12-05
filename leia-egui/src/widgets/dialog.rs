@@ -125,3 +125,46 @@ impl<'a> Dialog<'a> {
         }
     }
 }
+
+/// A window's own dialog, as the export and convert windows are: its title and what it does, a
+/// close button, and `add` below them, over the backdrop. Answers whether the close button was
+/// clicked; Esc is the caller's, whose meaning differs by state.
+pub fn window(
+    ctx: &egui::Context,
+    id_salt: &str,
+    width: f32,
+    title: &str,
+    body: &str,
+    add: impl FnOnce(&mut Ui),
+) -> bool {
+    let frame = Frame::new()
+        .fill(c().card)
+        .stroke(Stroke::new(1.0, c().border))
+        .corner_radius(10)
+        .inner_margin(Margin::same(24))
+        .shadow(ctx.global_style().visuals.window_shadow);
+    let mut closed = false;
+    egui::Modal::new(Id::unique(("leia-window", id_salt)))
+        .frame(frame)
+        .backdrop_color(c().backdrop)
+        .show(ctx, |ui| {
+            ui.set_width(width.min(ui.ctx().content_rect().width() - 48.0));
+            ui.spacing_mut().item_spacing.y = 20.0;
+            ui.horizontal_top(|ui| {
+                let room = ui.available_width() - 36.0;
+                ui.vertical(|ui| {
+                    ui.set_width(room);
+                    ui.spacing_mut().item_spacing.y = 6.0;
+                    theme::label(ui, title, 16.0, c().fg, true);
+                    theme::paragraph(ui, body, 13.0, c().muted_fg);
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                    closed = crate::shell::icon_button(ui, crate::icons::X)
+                        .on_hover_text("Close (Esc)")
+                        .clicked();
+                });
+            });
+            add(ui);
+        });
+    closed
+}

@@ -18,21 +18,21 @@ use std::{
 use crate::{
     methods::{
         AnalyzeAnalysisValue, ArrangeDocuments, CancelCheck, CheckRuntimesSection,
-        ClearAnalysisStopWords, ClearDocumentsFilter, CloseIndex, CloseSession, ExplainSearchHit,
-        FilterDocuments, FilterSearchDocuments, FilterTerms, FocusTerms, FormatValues,
-        GetRuntimesWindow, InstallRuntimes, MarkCommits, MarkDocuments, MarkSearch, MarkTerms,
-        OpenIndexPath, OpenSearchRow, OpenTermsRow, ReadCommitsAgain, RebuildDocumentsField,
-        RestoreCommits, RestoreDocuments, RestoreSearch, RestoreTerms, RunCheck,
-        ScanOverviewFields, ScanOverviewStoredFields, ScrollAnalysis, ScrollCheckOutput,
+        ClearAnalysisStopWords, ClearDocumentsFilter, CloseIndex, CloseSession, CopyExport,
+        ExplainSearchHit, FilterDocuments, FilterSearchDocuments, FilterTerms, FocusTerms,
+        FormatValues, GetRuntimesWindow, InstallRuntimes, MarkCommits, MarkDocuments, MarkSearch,
+        MarkTerms, OpenIndexPath, OpenSearchRow, OpenTermsRow, ReadCommitsAgain,
+        RebuildDocumentsField, RestoreCommits, RestoreDocuments, RestoreSearch, RestoreTerms,
+        RunCheck, ScanOverviewFields, ScanOverviewStoredFields, ScrollAnalysis, ScrollCheckOutput,
         ScrollSearch, ScrollTerms, SearchTerm, SeekTerms, SelectAnalysisStep, SelectAnalysisToken,
         SelectCommitSegment, SelectDocumentsRow, SelectOverviewField, SelectSearchRow,
         SelectTermsRow, SetAnalysisField, SetCheckLevel, ShowCommitsSegment, ShowDocument,
         ShowDocumentsHit, ShowDocumentsSearchHit, ShowDocumentsSegment, ShowTermsField,
         SortOverview, StartAnalysisScreen, StartAnalysisStopWords, StartCheckScreen,
-        StartCommitsScreen, StartDocumentsScreen, StartOpenWindow, StartOverview,
-        StartRuntimesWindow, StartSearchScreen, StartTermsScreen, StepDocument, StepSearchHit,
-        StepTermsPosting, SubmitAnalysis, SubmitSearch, ToggleCheck, TryAnalysisAnalyzer, Version,
-        WalkBackTerms,
+        StartCommitsScreen, StartConvertWindow, StartDocumentsScreen, StartExportWindow,
+        StartOpenWindow, StartOverview, StartRuntimesWindow, StartSearchScreen, StartTermsScreen,
+        StepDocument, StepSearchHit, StepTermsPosting, SubmitAnalysis, SubmitSearch, ToggleCheck,
+        TryAnalysisAnalyzer, Version, WalkBackTerms, WriteConvertCopy, WriteExport,
     },
     protocol::{
         AnalysisAnalyzer, AnalysisAnalyzerKind, AnalysisAnalyzerParams, AnalysisComponent,
@@ -40,23 +40,24 @@ use crate::{
         AnalysisStepKind, AnalysisStopWordsParams, AnalysisSubmitParams, AnalysisValueParams,
         AnalysisView, BytesValue, CheckLevelParams, CheckListing, CheckMark, CheckScrollParams,
         CheckState, CheckToggleParams, CheckTone, CheckView, CloseIndexParams, CommitsFetch,
-        CommitsMarkParams, CommitsRowParams, CommitsSegmentParams, CommitsView, CustomAnalyzer,
-        DocValuesNumber, DocumentsArrangeParams, DocumentsDocParams, DocumentsFilterParams,
-        DocumentsHitParams, DocumentsJumpKind, DocumentsMarkParams, DocumentsRebuildState,
-        DocumentsRowParams, DocumentsSearchHitParams, DocumentsSegmentParams, DocumentsSort,
-        DocumentsStepParams, DocumentsView, DocumentsWalk, ErrorCode, Feature, Float64,
-        FormatPoint, FormatValuesParams, IndexOptions, KnnGraphRowKind, OpenMode, OpenPathParams,
-        OpenView, OpenWindowState, OverviewRowParams, OverviewScanParams, OverviewSort,
-        OverviewSortParams, OverviewView, RuntimesRowKind, RuntimesSectionParams,
+        CommitsMarkParams, CommitsRowParams, CommitsSegmentParams, CommitsView, ConvertView,
+        ConvertWindowState, ConvertWriteParams, CustomAnalyzer, DocValuesNumber,
+        DocumentsArrangeParams, DocumentsDocParams, DocumentsFilterParams, DocumentsHitParams,
+        DocumentsJumpKind, DocumentsMarkParams, DocumentsRebuildState, DocumentsRowParams,
+        DocumentsSearchHitParams, DocumentsSegmentParams, DocumentsSort, DocumentsStepParams,
+        DocumentsView, DocumentsWalk, ErrorCode, ExportView, ExportWindowState, ExportWriteParams,
+        Feature, Float64, FormatPoint, FormatValuesParams, IndexOptions, KnnGraphRowKind, OpenMode,
+        OpenPathParams, OpenView, OpenWindowState, OverviewRowParams, OverviewScanParams,
+        OverviewSort, OverviewSortParams, OverviewView, RuntimesRowKind, RuntimesSectionParams,
         RuntimesWindowState, SearchFilterParams, SearchHandOffKind, SearchHitList, SearchList,
         SearchMarkParams, SearchMode, SearchRowParams, SearchScrollParams, SearchStepParams,
         SearchSubmitParams, SearchTermParams, SearchView, SessionParams, StartAnalysisScreenParams,
-        StartCheckScreenParams, StartCommitsParams, StartDocumentsParams, StartFilterParams,
-        StartOpenWindowParams, StartOverviewParams, StartRuntimesWindowParams,
-        StartSearchScreenParams, StartTermsParams, StoredFieldsScanState, TermsColumn,
-        TermsFilterParams, TermsFocusParams, TermsMarkParams, TermsOpen, TermsRowKind,
-        TermsRowParams, TermsScrollParams, TermsSeekParams, TermsShowParams, TermsStepParams,
-        TermsView, VersionParams,
+        StartCheckScreenParams, StartCommitsParams, StartConvertWindowParams, StartDocumentsParams,
+        StartExportWindowParams, StartFilterParams, StartOpenWindowParams, StartOverviewParams,
+        StartRuntimesWindowParams, StartSearchScreenParams, StartTermsParams,
+        StoredFieldsScanState, TermsColumn, TermsFilterParams, TermsFocusParams, TermsMarkParams,
+        TermsOpen, TermsRowKind, TermsRowParams, TermsScrollParams, TermsSeekParams,
+        TermsShowParams, TermsStepParams, TermsView, VersionParams,
     },
     rpc::{Call, Client},
     screens::{documents, search},
@@ -1481,6 +1482,164 @@ fn the_check_runs_on_the_marked_segment_and_its_output_scrolls_without_a_reader(
     s.check.close(&client);
 }
 
+/// A folder of its own below the temporary folder, empty, for a test to write into.
+fn scratch(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("leia-egui-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+#[test]
+#[ignore = "needs LEIA, a built leia with its runtimes, and a Lucene 9 index"]
+fn the_export_writes_a_fields_terms_asks_before_overwriting_and_copies_a_document() {
+    let client = Client::spawn(&leia(), || {}).unwrap();
+    let mut s = Screens::new(index());
+    s.open_index(&client, OpenMode::Reader);
+    s.start_screens(&client);
+    s.settle(&client, |s| s.overview.view().is_some());
+    let field = s
+        .overview
+        .view()
+        .unwrap()
+        .stats
+        .fields
+        .iter()
+        .find(|f| f.terms.is_some())
+        .expect("a field with terms")
+        .name
+        .clone();
+    let dir = scratch("export");
+    let file = dir.join("terms.txt").to_string_lossy().into_owned();
+
+    let write = |s: &mut Screens, file: &str| {
+        let session = s.export.id().unwrap();
+        s.export.push(client.call::<WriteExport>(ExportWriteParams {
+            session,
+            file: file.to_owned(),
+        }));
+    };
+    let start = |s: &mut Screens, field: Option<String>, doc_id: Option<i32>| {
+        let start = client.call::<StartExportWindow>(StartExportWindowParams { field, doc_id });
+        s.export.start(&client, start);
+        s.settle(&client, |s| s.export.id().is_some());
+    };
+    let ended = |s: &Screens| {
+        s.export
+            .view()
+            .is_some_and(|v| matches!(v.state, ExportWindowState::Done | ExportWindowState::Failed))
+    };
+
+    // The terms to a new file.
+    start(&mut s, Some(field.clone()), None);
+    let view = s.export.view().unwrap();
+    assert_eq!(view.state, ExportWindowState::Form);
+    assert!(!view.file.is_empty(), "leia proposes a file");
+    write(&mut s, &file);
+    s.settle(&client, ended);
+    let view = s.export.view().unwrap();
+    assert_eq!(view.state, ExportWindowState::Done, "{:?}", view.error);
+    assert!(view.done_text.as_deref().unwrap().starts_with("Exported "));
+    let written = std::fs::read_to_string(&file).unwrap();
+    assert_eq!(written.lines().count() as i64, view.terms_written);
+    s.export.close(&client);
+
+    // The same file again: the question, then the same file once more overwrites it.
+    start(&mut s, Some(field), None);
+    write(&mut s, &file);
+    s.settle(&client, |s| {
+        s.export
+            .view()
+            .is_some_and(|v| v.state == ExportWindowState::Form && v.error.is_some())
+    });
+    let view = s.export.view().unwrap();
+    assert!(view.overwrite_question, "{:?}", view.error);
+    write(&mut s, &file);
+    s.settle(&client, ended);
+    assert_eq!(s.export.view().unwrap().state, ExportWindowState::Done);
+    s.export.close(&client);
+
+    // A document's JSON to the clipboard.
+    start(&mut s, None, Some(0));
+    let session = s.export.id().unwrap();
+    s.export
+        .push(client.call::<CopyExport>(SessionParams { session }));
+    s.settle(&client, ended);
+    let view = s.export.view().unwrap();
+    assert_eq!(view.state, ExportWindowState::Done, "{:?}", view.error);
+    let json: serde_json::Value =
+        serde_json::from_str(view.copy.as_deref().expect("the JSON")).unwrap();
+    assert_eq!(json["format"], "leia-document");
+    assert_eq!(json["docId"], 0);
+    s.export.close(&client);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+#[ignore = "needs LEIA, a built leia with its runtimes, and a Lucene 9 index"]
+fn the_convert_window_plans_and_writes_a_copy_that_opens() {
+    let client = Client::spawn(&leia(), || {}).unwrap();
+    let mut s = Screens::new(index());
+    s.open_index(&client, OpenMode::Reader);
+    let start = client.call::<StartConvertWindow>(StartConvertWindowParams {});
+    s.convert.start(&client, start);
+    s.settle(&client, |s| {
+        s.convert
+            .view()
+            .is_some_and(|v| v.state != ConvertWindowState::Loading && !v.busy)
+    });
+    let view = s.convert.view().unwrap();
+    assert_eq!(view.state, ConvertWindowState::Form, "{:?}", view.error);
+    assert!(
+        view.targets.iter().any(|t| t.runtime == "lucene10"),
+        "{:?}",
+        view.targets
+    );
+    assert!(view.plan.is_some() && view.startable, "{:?}", view.error);
+    assert!(!view.folder.is_empty(), "leia proposes a folder");
+
+    // A folder that isn't empty is refused, about that folder.
+    let dir = scratch("convert");
+    std::fs::write(dir.join("keep"), "").unwrap();
+    let write = |s: &mut Screens, folder: &str| {
+        let session = s.convert.id().unwrap();
+        s.convert
+            .push(client.call::<WriteConvertCopy>(ConvertWriteParams {
+                session,
+                folder: folder.to_owned(),
+            }));
+    };
+    let full = dir.to_string_lossy().into_owned();
+    write(&mut s, &full);
+    s.settle(&client, |s| {
+        s.convert.view().is_some_and(|v| {
+            v.state == ConvertWindowState::Form && !v.busy && v.start_error.is_some()
+        })
+    });
+    assert_eq!(s.convert.view().unwrap().folder, full);
+
+    // A new folder: the copy is written, and it opens.
+    let copy = dir.join("copy").to_string_lossy().into_owned();
+    write(&mut s, &copy);
+    s.settle(&client, |s| {
+        s.convert.view().is_some_and(|v| {
+            matches!(
+                v.state,
+                ConvertWindowState::Done | ConvertWindowState::Failed | ConvertWindowState::Stopped
+            )
+        })
+    });
+    let view = s.convert.view().unwrap();
+    assert_eq!(view.state, ConvertWindowState::Done, "{:?}", view.error);
+    let path = view.result.as_ref().expect("where it is").path.clone();
+    assert!(view.written_text.as_deref().unwrap().starts_with("Wrote "));
+    s.convert.close(&client);
+
+    s.path = path;
+    s.open_index(&client, OpenMode::Reader);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 struct Screens {
     path: String,
     open: Session<OpenView>,
@@ -1491,6 +1650,8 @@ struct Screens {
     documents: Session<DocumentsView>,
     search: Session<SearchView>,
     analysis: Session<AnalysisView>,
+    export: Session<ExportView>,
+    convert: Session<ConvertView>,
 }
 
 impl Screens {
@@ -1505,6 +1666,8 @@ impl Screens {
             documents: Session::default(),
             search: Session::default(),
             analysis: Session::default(),
+            export: Session::default(),
+            convert: Session::default(),
         }
     }
 
@@ -1521,6 +1684,8 @@ impl Screens {
             self.documents.update(client, &changes);
             self.search.update(client, &changes);
             self.analysis.update(client, &changes);
+            self.export.update(client, &changes);
+            self.convert.update(client, &changes);
             if let Some(error) = self
                 .open
                 .error
@@ -1530,6 +1695,8 @@ impl Screens {
                 .or(self.search.error.as_ref())
                 .or(self.analysis.error.as_ref())
                 .or(self.check.error.as_ref())
+                .or(self.export.error.as_ref())
+                .or(self.convert.error.as_ref())
             {
                 panic!("{error}");
             }

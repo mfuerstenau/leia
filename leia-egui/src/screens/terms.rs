@@ -74,12 +74,19 @@ pub struct TermsScreen {
     focus: FocusSync,
     /// A search of the selected term, asked in this frame (SE-5 from TE-2).
     search_out: Option<search::Show>,
+    /// The terms of this field to export, asked in this frame (XC-1 from TE-1).
+    export_out: Option<String>,
 }
 
 impl TermsScreen {
     /// The search the terms asked for, once.
     pub fn take_search(&mut self) -> Option<search::Show> {
         self.search_out.take()
+    }
+
+    /// The field whose terms the terms asked to export, once.
+    pub fn take_export(&mut self) -> Option<String> {
+        self.export_out.take()
     }
 
     /// Starts the terms' session once they are shown, and again once leia ended it, as it does
@@ -273,11 +280,14 @@ impl TermsScreen {
     }
 
     /// Draws the terms of `opened`; answers a hand-off to the documents, if one was asked for.
+    /// Draws the terms of `opened`; `export_blocked` says why a field's terms can't be exported
+    /// now. Answers a document to show, if one was asked for.
     pub fn ui(
         &mut self,
         ui: &mut Ui,
         client: &Client,
         opened: &OpenIndexResult,
+        export_blocked: Option<&str>,
     ) -> Option<documents::Show> {
         let Some(view) = self.session.view().cloned() else {
             theme::page_header(ui, "Terms", "The terms, points and graphs of the fields.");
@@ -345,6 +355,7 @@ impl TermsScreen {
             features: &opened.features,
             height,
             points: &self.points,
+            export_blocked,
         };
         let mut asked = Asked::default();
         let mut seek = self.seek.clone();
@@ -438,6 +449,9 @@ impl TermsScreen {
         let mut out = None;
         if asked.search.is_some() {
             self.search_out = asked.search.clone();
+        }
+        if asked.export.is_some() {
+            self.export_out = asked.export.clone();
         }
         if seek != self.seek {
             self.seek = seek.clone();
@@ -699,6 +713,7 @@ struct Asked {
     only: Option<(i64, bool)>,
     document: Option<documents::Show>,
     search: Option<search::Show>,
+    export: Option<String>,
 }
 
 impl Asked {
@@ -725,6 +740,9 @@ impl Asked {
         if pane.search.is_some() {
             self.search = pane.search;
         }
+        if pane.export.is_some() {
+            self.export = pane.export;
+        }
     }
 }
 
@@ -737,6 +755,7 @@ struct Pane {
     search: Option<search::Show>,
     encoding: Option<(String, PointEncoding)>,
     only: Option<(i64, bool)>,
+    export: Option<String>,
 }
 
 impl From<TableResponse> for Pane {
@@ -753,6 +772,8 @@ struct PaneCtx<'a> {
     features: &'a [Feature],
     height: f32,
     points: &'a ValueTexts,
+    /// Why the field's terms can't be exported now.
+    export_blocked: Option<&'a str>,
 }
 
 /// A view's window of a list, as the table takes it.
@@ -885,6 +906,21 @@ fn details(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
     }
 }
 
+/// A pane's title and the line below it, with an action at the right; answers the action's.
+fn pane_head_with<R>(ui: &mut Ui, title: &str, sub: &str, action: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.horizontal_top(|ui| {
+        ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+            let answer = action(ui);
+            ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                pane_head(ui, title, sub);
+            });
+            answer
+        })
+        .inner
+    })
+    .inner
+}
+
 /// A pane's title and the line below it.
 fn pane_head(ui: &mut Ui, title: &str, sub: &str) {
     ui.vertical(|ui| {
@@ -955,7 +991,23 @@ fn terms_pane(
     if let Some(terms) = &row.field.terms {
         sub.push_str(&format!(" · {} documents", num(terms.doc_count)));
     }
-    pane_head(ui, &row.field.name, &sub);
+    let mut export = None;
+    if let Some(field) = &view.export_field {
+        if pane_head_with(ui, &row.field.name, &sub, |ui| {
+            crate::screens::export::opener(ui, "Export…", ctx.export_blocked)
+        }) {
+            export = Some(field.clone());
+        }
+    } else {
+        pane_head(ui, &row.field.name, &sub);
+    }
+    let mut pane = terms_list(ui, view, ctx, seek);
+    pane.export = export;
+    pane
+}
+
+/// The terms pane below its head: the seek line, the terms and their caption.
+fn terms_list(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>, seek: &mut String) -> Pane {
     let mut table_height = ctx.height - HEAD - CAPTION;
     if view.can_seek {
         let field = TextField::new("terms-seek", seek)

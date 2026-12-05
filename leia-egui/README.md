@@ -165,6 +165,10 @@ Hold Ctrl to see them. The keys are the TUI's, so that both frontends teach the 
 | Ctrl+F, Ctrl+Shift+F | the next or previous field, through Any field (Analysis) |
 | Ctrl+Shift+D | drop the field's own analyzer (Analysis) |
 | Ctrl+← →, Ctrl+Enter | the analyzer's kind, and try it (Analysis, the analyzer's dialog) |
+| Ctrl+Shift+E | Export…: a field's terms (Terms), the document (Documents) |
+| Ctrl+Shift+C | the document's JSON to the clipboard (the export's dialog) |
+| Ctrl+W | Write a copy… in a newer Lucene (Overview) |
+| Ctrl+Shift+J | the title bar's running work, where there is any: an export hidden; Esc closes it |
 | Ctrl+T | the next colour theme |
 | Ctrl +, Ctrl −, Ctrl 0 | zoom in, out, back to 100 % |
 
@@ -177,10 +181,10 @@ Without Ctrl:
 | Enter, Space | press the focused control |
 | F6, Shift+F6 | the next or the previous region: the sidebar, the title bar, the content |
 | Tab, in the path | completes it, once for each change; another Tab moves on |
-| Esc | in the retry question, stops the install, as in the TUI |
+| Esc | in the retry question, stops the install, as in the TUI; in the export's dialog, cancels it, or hides a running export in the title bar's jobs; in the convert window, stops a running copy, else closes it |
+| Enter, in the export's or the convert window's path | export, or write the copy; after "Overwrite it?", Enter again overwrites |
 | ↑/↓, PgUp/PgDn, Home/End, Enter | in a table: move the selection, which the scroll follows, and activate it; the table is one Tab stop. Scrolling with the wheel or the bar leaves the selection where it is; leia sends the rows scrolled to, and the next page at the end (ADR 0153) |
 | ←/→ | on a split's divider: move it by 24 px |
-| Ctrl+J | the title bar's running work, where there is any; Esc closes it |
 | Alt+← | back to the place a hand-off came from |
 | Enter, on the terms | what the selection leads to: a field's terms, a term's postings, a cell opened, a node's neighbours, the walk on to a neighbour |
 | Backspace, on the neighbours | the walk's node before |

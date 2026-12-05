@@ -168,12 +168,15 @@ Goal: the modules are layered and checked by the build, and the frontends talk t
     - [x] leia: the view's failed listing no longer ends with the TUI's key; the TUI adds it.
     - [x] egui: `startCheckScreen`, started when the place is first shown; the marks, the level and threads, the check with Cancel (Esc), List again (Ctrl+R), Mark all (Ctrl+A) (`design/egui-check*.png`).
       - `widgets/output.rs`, the output as a window that `scrollCheckOutput` moves, following its end until scrolled up; for the log window too (`--pattern output`).
-  - [ ] Export and convert (XC-1 to XC-4)
-    - [ ] Design: the export of the terms and of a document (the file, the overwrite question, progress, outcome), the copy to the clipboard.
-      - the convert window: target, plan and its warnings, folder and options, the copy as a job.
-    - [ ] egui: `startExportWindow` and `startConvertWindow`, the folder line with `completePath` (SH-8).
-      - the convert window from the overview (the TUI's `W`).
-      - the export of a field's terms from the terms (the terms view's `exportField`).
+  - [x] Export and convert (XC-1 to XC-4)
+    - [x] Design: the export of the terms and of a document (the file, the overwrite question, progress, outcome), the copy to the clipboard (`export.py`, `design/export-*.png`).
+      - the convert window: target, plan and its warnings, folder and options, the copy as a job (`convert.py`, `design/convert-*.png`).
+      - a running export hidden in the title bar's jobs, and one that ended there; Export… on the overview's field and Write a copy… in its title bar.
+    - [x] leia: the convert view's error without a runtime no longer ends with the TUI's key; the TUI adds it.
+    - [x] egui: `startExportWindow` and `startConvertWindow`, each a dialog; the file's and the folder's line with `completePath` (SH-8, `widgets/path.rs`, the open window's too) (`design/egui-export*.png`, `egui-convert*.png`).
+      - the convert window from the overview (Write a copy…, Ctrl+W), Open the copy when done.
+      - the export of a field's terms from the terms (the terms view's `exportField`, Export… in the terms pane's head) and the overview's field, and of a document from the documents' title bar (Ctrl+Shift+E), Copy JSON (Ctrl+Shift+C).
+      - the jobs indicator for real (SH-6, Ctrl+Shift+J): a hidden export, its Cancel, and its link back to the dialog.
   - [ ] The rest of the shell
     - [ ] Design: the log window (SH-5) and the about window (SH-1) with the notices and why an index opens only without a reader.
       - the loaded jars and adding jars (EX-1, EX-2);

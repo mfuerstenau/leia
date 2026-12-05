@@ -165,7 +165,8 @@ def prop(label, value):
 
 def field_head(name, kinds, props, hand_offs=True):
     lines = [row("name", [text(name, 16, t.FG, "SemiBold"), push()] + ([
-        button("Terms", "outline", True, "list"), button("Analyze", "ghost", True, "flask")] if hand_offs else []),
+        button("Terms", "outline", True, "list"), button("Analyze", "ghost", True, "flask"),
+        button("Export…", "ghost", True, "file-down")] if hand_offs else []),
                  sizingH="fill", gap=6),
              text(kinds, 12, t.MUTED_FG)]
     grid = col("props", [prop(label, value) for label, value in props], gap=4)
@@ -236,9 +237,10 @@ def top_n(n=50):
 def actions(busy=False, hints=False):
     count = button("Count all", "outline", True, "list")
     stored = button("Stored fields", "outline", True, "database")
+    write = button("Write a copy…", "outline", True, "copy")
     if hints:
-        count, stored = capped(count, "A", 104), capped(stored, "F", 124)
-    items = [count, stored, top_n()]
+        count, stored, write = capped(count, "A", 104), capped(stored, "F", 124), capped(write, "W", 124)
+    items = [count, stored, top_n(), write]
     if busy:
         items.append(button("Cancel", "ghost", True, "x"))
     return [row("actions", items, gap=8)]

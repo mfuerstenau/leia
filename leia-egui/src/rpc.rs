@@ -301,3 +301,58 @@ fn read(
     waiting.lock().unwrap().clear();
     repaint();
 }
+
+/// What the screens' and widgets' tests call through: a [`Call`] that records each call, for the
+/// test to answer or not.
+#[cfg(test)]
+pub mod testing {
+    use std::{cell::RefCell, sync::mpsc::Sender};
+
+    use serde_json::Value;
+
+    use super::{Answer, Call, Method, Pending, RpcError};
+
+    /// Records each call with its params; none is answered until the test answers it.
+    #[derive(Default)]
+    pub struct Recorder {
+        calls: RefCell<Vec<(&'static str, Value, Sender<Answer>)>>,
+    }
+
+    impl Call for Recorder {
+        fn call<M: Method>(&self, params: M::Params) -> Pending<M::Result> {
+            let (sender, pending) = Pending::channel();
+            let params = serde_json::to_value(params).expect("the params write");
+            self.calls.borrow_mut().push((M::NAME, params, sender));
+            pending
+        }
+    }
+
+    impl Recorder {
+        /// The methods called, in order.
+        pub fn names(&self) -> Vec<&'static str> {
+            self.calls.borrow().iter().map(|(name, ..)| *name).collect()
+        }
+
+        /// The params of the call at `i`.
+        pub fn params(&self, i: usize) -> Value {
+            self.calls.borrow()[i].1.clone()
+        }
+
+        /// Answers the call at `i` with `result`.
+        pub fn answer(&self, i: usize, result: Value) {
+            let _ = self.calls.borrow()[i].2.send(Ok(result));
+        }
+
+        /// Answers the call at `i` with a failure.
+        pub fn fail(&self, i: usize, message: &str) {
+            let _ = self.calls.borrow()[i].2.send(Err(RpcError {
+                message: message.to_owned(),
+                error: None,
+            }));
+        }
+
+        pub fn clear(&self) {
+            self.calls.borrow_mut().clear();
+        }
+    }
+}

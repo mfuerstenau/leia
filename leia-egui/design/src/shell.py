@@ -144,7 +144,7 @@ def titlebar(s, actions=(), compact=False):
     appearance = icon_button("palette", hovered=s.pressed == "Appearance")
     if s.focus == "Appearance":
         appearance = focused(appearance)
-    indicator = [capped_button(jobs_indicator(s), "J", JOBS_BUTTON, s.hints)] if s.jobs else []
+    indicator = [capped_button(jobs_indicator(s), "⇧J", JOBS_BUTTON, s.hints)] if s.jobs else []
     right = list(actions) + indicator + [capped_button(appearance, "T", 28, s.hints),
                              row("divider", [rule(vertical=True)], width=17, height=20, sizingH="fixed",
                                  sizingV="fixed", mainAlign="center"),

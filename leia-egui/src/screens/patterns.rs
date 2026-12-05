@@ -423,7 +423,9 @@ fn running_jobs() -> Vec<Job> {
         fraction,
         detail: detail.into(),
         place: Some(place),
+        link: None,
         failed: false,
+        done: false,
     };
     vec![
         job(
@@ -888,7 +890,9 @@ impl PatternsScreen {
                     fraction: Some(1.0),
                     detail: "Failed: read past EOF in _4.tim".into(),
                     place: Some(Nav::Overview),
+                    link: None,
                     failed: true,
+                    done: false,
                 };
                 if jobs::job_row(
                     ui,

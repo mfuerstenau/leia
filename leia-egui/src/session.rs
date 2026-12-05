@@ -151,14 +151,7 @@ impl<V: View> Session<V> {
         }
     }
 
-    /// Closes the session, as its screen or window closes.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the windows to come close theirs, the convert window first"
-        )
-    )]
+    /// Closes the session, as its window closes: the export's and the convert window's.
     pub fn close(&mut self, c: &impl Call) {
         self.end(c);
     }

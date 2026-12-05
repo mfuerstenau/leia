@@ -1,0 +1,15 @@
+{
+  "session": 7,
+  "version": 1,
+  "index": "/data/indexes/lucene5",
+  "state": "LOADING",
+  "targets": [],
+  "folder": "",
+  "segments": "KEEP",
+  "norms": "COPY",
+  "normsChoosable": false,
+  "normsText": "copied",
+  "changes": [],
+  "busy": true,
+  "startable": false
+}

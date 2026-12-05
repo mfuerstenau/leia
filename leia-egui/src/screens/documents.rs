@@ -321,6 +321,25 @@ impl DocumentsScreen {
         }
     }
 
+    /// The title bar's Export… of the document shown (XC-2, XC-3), Ctrl+Shift+E; disabled with
+    /// `export_blocked` (another export running). Answers the document to export, once asked.
+    pub fn actions(
+        &self,
+        ui: &mut Ui,
+        features: &[Feature],
+        export_blocked: Option<&str>,
+    ) -> Option<i32> {
+        let view = self.live()?;
+        let why_not = if !features.contains(&Feature::Documents) {
+            Some("This index's runtime doesn't read documents.")
+        } else if !view.loaded {
+            Some("No document is shown.")
+        } else {
+            export_blocked
+        };
+        crate::screens::export::opener(ui, "Export…", why_not).then_some(view.doc_id)
+    }
+
     /// The live view, for an operation: none once leia ended the session.
     fn live(&self) -> Option<&DocumentsView> {
         self.session.view().filter(|_| !self.session.closed())
@@ -2141,6 +2160,8 @@ fn rebuild_section(
                 detail: rebuild.summary.clone(),
                 place: None,
                 failed: false,
+                link: None,
+                done: false,
             };
             (job_row(ui, &job, &[("Cancel", Variant::Ghost)]) == Some(0))
                 .then_some(DetailsAsk::Ask(Ask::Cancel))

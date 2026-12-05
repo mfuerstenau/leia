@@ -1,0 +1,62 @@
+{
+  "session": 7,
+  "version": 12,
+  "index": "/data/indexes/lucene5",
+  "state": "FORM",
+  "targets": [
+    {
+      "runtime": "lucene10",
+      "luceneVersion": "10.6.0",
+      "major": 10
+    },
+    {
+      "runtime": "lucene9",
+      "luceneVersion": "9.12.3",
+      "major": 9
+    },
+    {
+      "runtime": "lucene7",
+      "luceneVersion": "7.7.3",
+      "major": 7
+    },
+    {
+      "runtime": "lucene5",
+      "luceneVersion": "5.5.5",
+      "major": 5
+    }
+  ],
+  "target": {
+    "runtime": "lucene10",
+    "luceneVersion": "10.6.0",
+    "major": 10
+  },
+  "folder": "/data/exports",
+  "segments": "ONE",
+  "norms": "RECOMPUTE",
+  "normsChoosable": true,
+  "normsText": "computed anew",
+  "plan": {
+    "target": {
+      "runtime": "lucene10",
+      "luceneVersion": "10.6.0",
+      "major": 10
+    },
+    "segments": 2,
+    "documents": 6,
+    "deletedDocuments": 1,
+    "norms": "RECOMPUTE",
+    "changes": [],
+    "warnings": [
+      "1 deleted documents are dropped, so the documents after them get new numbers",
+      "Norms are computed anew from each field's length, as Lucene 10.6.0 does; index-time boosts in the old norms are lost",
+      "Numeric fields of Lucene before 6 are trie-encoded terms, and stay terms, not points",
+      "Per-field formats, such as those of completion fields, become Lucene 10.6.0's defaults"
+    ],
+    "errors": []
+  },
+  "planSummary": "6 documents in 2 segments; 1 deleted one dropped",
+  "changes": [],
+  "startError": "The folder isn't empty: /data/exports (OUTPUT_NOT_WRITABLE -32016)",
+  "busy": false,
+  "startable": true
+}

@@ -51,9 +51,16 @@ const ALL_ROWS: usize = 14;
 #[derive(Default)]
 pub struct OverviewScreen {
     session: Session<OverviewView>,
+    /// The terms of this field to export, asked in this frame (XC-1 from OV-2).
+    export_out: Option<String>,
 }
 
 impl OverviewScreen {
+    /// The field whose terms the overview asked to export, once.
+    pub fn take_export(&mut self) -> Option<String> {
+        self.export_out.take()
+    }
+
     /// Starts the overview's session once it is shown, and again once leia ended it, as it does
     /// when another index opens.
     pub fn ensure_started(&mut self, client: &impl Call) {
@@ -130,11 +137,12 @@ impl OverviewScreen {
         }
     }
 
-    /// The title bar's actions: count all, the stored fields, the top N, and Cancel while a scan
-    /// runs; with their keys, Ctrl+A, Ctrl+F, Ctrl+S (the sort, with Shift the other way) and Esc.
-    pub fn actions(&mut self, ui: &mut Ui, client: &Client, features: &[Feature]) {
+    /// The title bar's actions: count all, the stored fields, the top N, Write a copy… (XC-4), and
+    /// Cancel while a scan runs; with their keys, Ctrl+A, Ctrl+F, Ctrl+S (the sort, with Shift the
+    /// other way), Ctrl+W and Esc. Answers whether a copy was asked for.
+    pub fn actions(&mut self, ui: &mut Ui, client: &Client, features: &[Feature]) -> bool {
         let Some(view) = self.live().cloned() else {
-            return;
+            return false;
         };
         let compact = theme::compact(ui);
         let top_terms = features.contains(&Feature::TopTerms);
@@ -204,6 +212,19 @@ impl OverviewScreen {
             });
         }
 
+        let write = theme::small_button(
+            ui,
+            if compact {
+                "Copy…"
+            } else {
+                "Write a copy…"
+            },
+            Variant::Outline,
+        )
+        .on_hover_text("A copy of the index in a newer Lucene, into a new folder (Ctrl+W)");
+        keys::cap(&write, "W");
+        let convert = write.clicked() || ui.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::W));
+
         if view.busy {
             let cancel = theme::small_button(ui, "Cancel", Variant::Ghost);
             if cancel.clicked() || ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
@@ -216,15 +237,17 @@ impl OverviewScreen {
         } else if ui.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::S)) {
             self.sort(client, next_sort(view.sort), None);
         }
+        convert
     }
 
-    /// Draws the overview of `opened`.
     /// Draws the overview of `opened`; answers a hand-off to the terms, if one was asked for.
+    /// `export_blocked` says why a field's terms can't be exported now.
     pub fn ui(
         &mut self,
         ui: &mut Ui,
         client: &Client,
         opened: &OpenIndexResult,
+        export_blocked: Option<&str>,
     ) -> Option<HandOff> {
         let Some(view) = self.session.view().cloned() else {
             theme::page_header(ui, "Overview", &opened.path);
@@ -256,7 +279,7 @@ impl OverviewScreen {
         let ((fields, shown), details) = if ui.available_width() < STACKED {
             let fields = fields_table(ui, &view);
             theme::rule(ui);
-            (fields, details(ui, &view, features))
+            (fields, details(ui, &view, features, export_blocked))
         } else {
             split::split(
                 ui,
@@ -264,7 +287,7 @@ impl OverviewScreen {
                 (ui.available_width() - 49.0 - 320.0).max(NARROW),
                 300.0,
                 |ui| fields_table(ui, &view),
-                |ui| details(ui, &view, features),
+                |ui| details(ui, &view, features, export_blocked),
             )
         };
         if let Some(row) = fields.select {
@@ -304,6 +327,7 @@ impl OverviewScreen {
             Details::Analyze(field) => {
                 return Some(HandOff::Analysis(analysis::Show::Field(field)));
             }
+            Details::Export(field) => self.export_out = Some(field),
             Details::None => {}
         }
         None
@@ -339,7 +363,9 @@ impl OverviewScreen {
                     fraction: (max > 0).then(|| scanned as f32 / max as f32),
                     detail: format!("{} of {} documents", num(scanned), num(max)),
                     place: None,
+                    link: None,
                     failed: false,
+                    done: false,
                 },
                 !view.scanning,
             ));
@@ -404,6 +430,8 @@ enum Details {
     Search(search::Show),
     /// Analyze for this field, on the analysis.
     Analyze(String),
+    /// Export this field's terms.
+    Export(String),
 }
 
 /// The fields table's columns.
@@ -609,7 +637,9 @@ fn term_job(view: &OverviewView) -> Option<Job> {
         fraction: None,
         detail,
         place: None,
+        link: None,
         failed: false,
+        done: false,
     })
 }
 
@@ -980,7 +1010,12 @@ fn fields_table(
 }
 
 /// The selected field in full, and its top terms or what stands before them (OV-3).
-fn details(ui: &mut Ui, view: &OverviewView, features: &[Feature]) -> Details {
+fn details(
+    ui: &mut Ui,
+    view: &OverviewView,
+    features: &[Feature],
+    export_blocked: Option<&str>,
+) -> Details {
     let top_terms = features.contains(&Feature::TopTerms);
     let terms = features.contains(&Feature::Terms);
     ui.spacing_mut().item_spacing.y = 14.0;
@@ -994,7 +1029,11 @@ fn details(ui: &mut Ui, view: &OverviewView, features: &[Feature]) -> Details {
         );
         return Details::None;
     };
-    if let Some(kind) = field_head(ui, view, row, field, features) {
+    let (kind, export) = field_head(ui, view, row, field, features, export_blocked);
+    if export {
+        return Details::Export(field.name.clone());
+    }
+    if let Some(kind) = kind {
         return Details::Terms(Show {
             field: field.name.clone(),
             kind,
@@ -1098,6 +1137,26 @@ fn details(ui: &mut Ui, view: &OverviewView, features: &[Feature]) -> Details {
 
 /// The field on the analysis (AN-4 from OV-2): what its analyzer makes of a text; only an indexed
 /// field has one.
+/// Whether a field's terms can be exported: it has terms, and the runtime exports them.
+fn exports_terms(field: &IndexField, features: &[Feature]) -> bool {
+    field.terms.is_some() && features.contains(&Feature::ExportTerms)
+}
+
+/// The field's terms to a file (XC-1 from OV-2); disabled while another export runs.
+fn export_button(ui: &mut Ui, field: &str, blocked: Option<&str>) -> bool {
+    let button = ui
+        .add_enabled_ui(blocked.is_none(), |ui| {
+            theme::small_button(ui, "Export…", Variant::Ghost)
+        })
+        .inner
+        .on_hover_text(format!("The terms of {field} to a file"));
+    let button = match blocked {
+        Some(why) => button.on_disabled_hover_text(why),
+        None => button,
+    };
+    button.clicked()
+}
+
 fn analyze_button(ui: &mut Ui, field: &IndexField) -> bool {
     let indexed = field.index_options != IndexOptions::None;
     ui.add_enabled_ui(indexed, |ui| {
@@ -1152,7 +1211,8 @@ fn field_head(
     row: &OverviewRow,
     field: &IndexField,
     features: &[Feature],
-) -> Option<TermsRowKind> {
+    export_blocked: Option<&str>,
+) -> (Option<TermsRowKind>, bool) {
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = 4.0;
         let kind = terms::kind_of(field, features);
@@ -1168,10 +1228,12 @@ fn field_head(
                         ))
                         .clicked()
                 });
+                let export = exports_terms(field, features)
+                    && export_button(ui, &field.name, export_blocked);
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     theme::truncated(ui, &field.name, 16.0, c().fg, true);
                 });
-                clicked
+                (clicked, export)
             })
             .inner
         });

@@ -531,6 +531,8 @@ impl RuntimesScreen {
                 detail: format!("{} of {}", bytes(progress.done), bytes(progress.total)),
                 place: None,
                 failed: false,
+                link: None,
+                done: false,
             };
             // Its Cancel is the title bar's.
             jobs::job_row(ui, &job, &[]);

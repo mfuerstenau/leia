@@ -1,0 +1,16 @@
+{
+  "session": 4,
+  "version": 4,
+  "kind": "DOCUMENT",
+  "docId": 0,
+  "state": "RUNNING",
+  "file": "/data/exports/doc0.json",
+  "indexedTerms": true,
+  "rebuilds": true,
+  "overwriteQuestion": false,
+  "busy": false,
+  "termsWritten": 0,
+  "documentState": "REBUILDING",
+  "scanned": 0,
+  "progressText": "Exporting doc 0: 0 terms and points"
+}

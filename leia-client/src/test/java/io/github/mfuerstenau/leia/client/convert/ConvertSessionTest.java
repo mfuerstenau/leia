@@ -134,6 +134,8 @@ class ConvertSessionTest {
         assertThat(view.state()).isEqualTo(ConvertWindowState.FORM);
         assertThat(view.target()).isEmpty();
         assertThat(view.error()).hasValue(ConvertModel.NO_TARGET);
+        // A frontend's keys aren't the view's: each says how it installs the runtimes.
+        assertThat(view.error().orElseThrow()).doesNotContain("D on the start screen");
         assertThat(view.busy()).isFalse();
         assertThat(server.calls(Methods.PLAN_CONVERT)).hasSize(1);
     }

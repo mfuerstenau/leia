@@ -25,7 +25,12 @@ pub struct Job {
     pub detail: String,
     /// The screen it belongs to.
     pub place: Option<Nav>,
+    /// Where else its link leads, such as a dialog of its own, by these words; the indicator
+    /// answers the job's index when it is clicked.
+    pub link: Option<String>,
     pub failed: bool,
+    /// It ended well, and stays to be seen.
+    pub done: bool,
 }
 
 /// The width of the jobs' popover.
@@ -35,6 +40,7 @@ const POPOVER: f32 = 360.0;
 fn bar(ui: &mut Ui, job: &Job, width: f32) {
     match (job.failed, job.fraction) {
         (true, _) => theme::progress(ui, width, 1.0, c().red),
+        (false, _) if job.done => theme::progress(ui, width, 1.0, c().green),
         (false, Some(fraction)) => theme::progress(ui, width, fraction, c().primary),
         (false, None) => theme::progress_indeterminate(ui, width, c().primary),
     }
@@ -47,6 +53,8 @@ pub fn job_row(ui: &mut Ui, job: &Job, buttons: &[Action<'_>]) -> Option<usize> 
         ui.spacing_mut().item_spacing.x = 12.0;
         if job.failed {
             theme::icon(ui, icons::CIRCLE_X, 15.0, c().red);
+        } else if job.done {
+            theme::icon(ui, icons::CHECK, 15.0, c().green);
         } else {
             theme::spinner(ui, 15.0);
         }
@@ -69,7 +77,13 @@ fn labels(ui: &mut Ui, job: &Job, size: f32) {
     theme::row(ui, 17.0, |ui| {
         theme::truncated(ui, &job.label, size, c().fg, true);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let color = if job.failed { c().red } else { c().muted_fg };
+            let color = if job.failed {
+                c().red
+            } else if job.done {
+                c().green
+            } else {
+                c().muted_fg
+            };
             theme::label(ui, &job.detail, 12.0, color, false);
         });
     });
@@ -80,12 +94,15 @@ fn labels(ui: &mut Ui, job: &Job, size: f32) {
 pub struct JobsAction {
     /// The screen of a job, to go to.
     pub go: Option<Nav>,
-    /// A job to cancel, by its index.
+    /// A job to cancel, or one that ended to dismiss, by its index.
     pub cancel: Option<usize>,
+    /// A job whose link was clicked, by its index.
+    pub open: Option<usize>,
 }
 
-/// The title bar's indicator of the jobs running: a spinner and their number, Ctrl+J or a click
-/// opening their popover; `open` opens it (for screenshots).
+/// The title bar's indicator of the jobs running, or ended and not seen yet: a spinner (a check once
+/// every one ended) and their number, Ctrl+Shift+J or a click opening their popover; `open` opens
+/// it (for screenshots). Ctrl+J is the documents' Go to.
 pub fn jobs_indicator(ui: &mut Ui, jobs: &[Job], open: bool) -> JobsAction {
     let mut action = JobsAction::default();
     if jobs.is_empty() {
@@ -107,18 +124,21 @@ pub fn jobs_indicator(ui: &mut Ui, jobs: &[Job], open: bool) -> JobsAction {
         rect.center().x - galley.size().x / 2.0 - 3.0,
         rect.center().y,
     );
-    theme::paint_icon(ui.painter(), spinner, icons::LOADER, 14.0, c().fg);
+    let ended = jobs.iter().all(|job| job.done || job.failed);
+    let glyph = if ended { icons::CHECK } else { icons::LOADER };
+    theme::paint_icon(ui.painter(), spinner, glyph, 14.0, c().fg);
     ui.painter().galley(
         egui::pos2(spinner.x + 10.0, rect.center().y - galley.size().y / 2.0),
         galley,
         c().fg,
     );
     theme::focus_ring(ui, &response, theme::RADIUS);
-    keys::cap(&response, "J");
+    keys::cap(&response, "⇧J");
+    let words = if ended { "ended" } else { "running" };
     let response = response
-        .on_hover_text(format!("{} running", plural(jobs.len())))
+        .on_hover_text(format!("{} {words}", plural(jobs.len())))
         .on_hover_cursor(egui::CursorIcon::PointingHand);
-    if open || ui.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::J)) {
+    if open || ui.input_mut(|i| i.consume_key(Modifiers::CTRL | Modifiers::SHIFT, Key::J)) {
         if open {
             egui::Popup::open_id(ui.ctx(), popup_id);
         } else {
@@ -146,9 +166,8 @@ pub fn jobs_indicator(ui: &mut Ui, jobs: &[Job], open: bool) -> JobsAction {
             ui.spacing_mut().item_spacing.y = 4.0;
             theme::row(ui, 20.0, |ui| {
                 ui.add_space(6.0);
-                ui.label(
-                    theme::text("RUNNING", 11.0, c().faint_fg, true).extra_letter_spacing(0.6),
-                );
+                let heading = if ended { "ENDED" } else { "RUNNING" };
+                ui.label(theme::text(heading, 11.0, c().faint_fg, true).extra_letter_spacing(0.6));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.add_space(6.0);
                     theme::label(ui, plural(jobs.len()), 12.0, c().faint_fg, false);
@@ -161,10 +180,13 @@ pub fn jobs_indicator(ui: &mut Ui, jobs: &[Job], open: bool) -> JobsAction {
                 }
                 if item.go {
                     action.go = job.place;
+                    if job.place.is_none() {
+                        action.open = Some(i);
+                    }
                 }
             }
         });
-    if action.go.is_some() {
+    if action.go.is_some() || action.open.is_some() {
         egui::Popup::close_id(ui.ctx(), popup_id);
     }
     action
@@ -193,10 +215,17 @@ fn popover_item(ui: &mut Ui, index: usize, job: &Job) -> Item {
                     bar(ui, job, width);
                     if let Some(place) = job.place {
                         item.go = place_link(ui, index, place.title());
+                    } else if let Some(link) = &job.link {
+                        item.go = place_link(ui, index, link);
                     }
                 });
+                let close = if job.done || job.failed {
+                    "Dismiss"
+                } else {
+                    "Cancel"
+                };
                 item.cancel = shell::icon_button(ui, icons::X)
-                    .on_hover_text("Cancel")
+                    .on_hover_text(close)
                     .clicked();
             });
         });

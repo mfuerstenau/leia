@@ -1082,6 +1082,8 @@ fn running_job(view: &SearchView) -> Option<Job> {
             detail: format!("{} documents searched", num(running.docs_searched)),
             place: None,
             failed: false,
+            link: None,
+            done: false,
         });
     }
     let scan = view.scan.as_ref().filter(|s| s.running)?;
@@ -1096,6 +1098,8 @@ fn running_job(view: &SearchView) -> Option<Job> {
         ),
         place: None,
         failed: false,
+        link: None,
+        done: false,
     })
 }
 

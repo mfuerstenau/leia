@@ -2,21 +2,21 @@
 //! `Directory` and whether to open a reader, and the open with its failure. All of it is the
 //! session's `OpenView` (leia's ADR 0150); this side keeps only the line being typed.
 
-use egui::{Align, Frame, Id, Key, Layout, Margin, Modifiers, Stroke, TextEdit, Ui};
+use egui::{Align, Frame, Id, Key, Layout, Margin, Modifiers, Ui};
 
 use crate::{
-    methods::{BrowseOpenHistory, CompletePath, OpenIndexPath, SetOpenOptions, StartOpenWindow},
+    methods::{BrowseOpenHistory, OpenIndexPath, SetOpenOptions, StartOpenWindow},
     protocol::{
-        CompletePathParams, CompletePathResult, DirectoryImpl, ErrorCode, OpenBrowseParams,
-        OpenIndexResult, OpenMode, OpenOptionsParams, OpenPathParams, OpenView, OpenWindowState,
-        PathCandidate, SessionChanged, StartOpenWindowParams,
+        DirectoryImpl, ErrorCode, OpenBrowseParams, OpenIndexResult, OpenMode, OpenOptionsParams,
+        OpenPathParams, OpenView, OpenWindowState, SessionChanged, StartOpenWindowParams,
     },
-    rpc::{Call, Client, Pending},
+    rpc::{Call, Client},
     screens::Nav,
     session::Session,
     theme::{self, Tone, Variant},
     widgets::{
         alert::{Kind, alert},
+        path::{PathField, PathLook},
         states::Action,
     },
 };
@@ -27,28 +27,33 @@ const RECENT: usize = 5;
 const DIRECTORIES: [DirectoryImpl; 3] =
     [DirectoryImpl::Fs, DirectoryImpl::Mmap, DirectoryImpl::Nio];
 
-#[derive(Default)]
 pub struct OpenScreen {
     session: Session<OpenView>,
     /// The line, which the view's `path` replaces whenever that changes (a step through the history).
-    typed: String,
+    path: PathField,
     view_path: Option<String>,
-    completion: Option<Pending<CompletePathResult>>,
-    candidates: Vec<PathCandidate>,
-    candidates_base: String,
-    /// The line as the last completion left it: Tab completes only a line that changed since, and
-    /// otherwise moves the focus on, so that the line is no trap.
-    completed: Option<String>,
     reported: Option<(i64, i64)>,
     /// The last open that failed for want of a runtime: its path and leia's message.
     missing_runtime: Option<(String, String)>,
+}
+
+impl Default for OpenScreen {
+    fn default() -> Self {
+        Self {
+            session: Session::default(),
+            path: PathField::new("open-path"),
+            view_path: None,
+            reported: None,
+            missing_runtime: None,
+        }
+    }
 }
 
 impl OpenScreen {
     /// Starts the window's session, closing the one it had.
     pub fn start(&mut self, client: &Client, path: Option<String>, mode: Option<OpenMode>) {
         self.view_path = None;
-        self.candidates.clear();
+        self.path.set("");
         let start = client.call::<StartOpenWindow>(StartOpenWindowParams { mode, path });
         self.session.start(client, start);
     }
@@ -64,7 +69,7 @@ impl OpenScreen {
     /// Starts a new window with `path` and a reader chosen, for the user to open it again.
     pub fn with_reader(&mut self, client: &Client, path: &str) {
         self.view_path = None;
-        self.candidates.clear();
+        self.path.set("");
         let start = client.call::<StartOpenWindow>(StartOpenWindowParams {
             mode: Some(OpenMode::Reader),
             path: Some(path.to_owned()),
@@ -90,17 +95,7 @@ impl OpenScreen {
     /// Takes the answers and notifications; answers what an open opened, once.
     pub fn poll(&mut self, client: &Client, changes: &[SessionChanged]) -> Option<OpenIndexResult> {
         self.session.update(client, changes);
-        if let Some(completion) = &self.completion
-            && let Some(answer) = completion.poll()
-        {
-            self.completion = None;
-            if let Ok(result) = answer {
-                self.completed = Some(result.input.clone());
-                self.typed = result.input;
-                self.candidates_base = result.base;
-                self.candidates = result.candidates;
-            }
-        }
+        self.path.poll();
         let view = self.session.view()?;
         if view.error_code == Some(ErrorCode::MissingRuntime)
             && let Some(error) = &view.error
@@ -109,7 +104,7 @@ impl OpenScreen {
         }
         if self.view_path.as_deref() != Some(view.path.as_str()) {
             self.view_path = Some(view.path.clone());
-            self.typed = view.path.clone();
+            self.path.set(view.path.clone());
         }
         let key = (view.session, view.version);
         if view.state == OpenWindowState::Opened && self.reported != Some(key) {
@@ -142,12 +137,10 @@ impl OpenScreen {
 
     fn open(&mut self, client: &Client) {
         if let Some(session) = self.session.id() {
-            self.candidates.clear();
+            let path = self.path.text.clone();
+            self.path.set(path.clone());
             self.session
-                .push(client.call::<OpenIndexPath>(OpenPathParams {
-                    session,
-                    path: self.typed.clone(),
-                }));
+                .push(client.call::<OpenIndexPath>(OpenPathParams { session, path }));
         }
     }
 
@@ -195,9 +188,7 @@ impl OpenScreen {
                 ui.spacing_mut().item_spacing.y = 8.0;
                 theme::label(ui, "Path", 13.0, theme::c().fg, true);
                 self.path_line(ui, client, &view);
-                if !self.candidates.is_empty() {
-                    self.candidate_list(ui);
-                }
+                self.path.candidate_list(ui);
                 if let Some(error) = &view.error {
                     nav = self.error(ui, client, &view, error);
                 }
@@ -297,95 +288,22 @@ impl OpenScreen {
     }
 
     fn path_line(&mut self, ui: &mut Ui, client: &Client, view: &OpenView) {
-        let id = Id::unique("open-path");
-        let focused = ui.memory(|m| m.has_focus(id));
-        let completes = !self.typed.trim().is_empty()
-            && self.completed.as_deref() != Some(self.typed.as_str())
-            && self.completion.is_none();
-        if focused {
-            let (tab, up, down) = ui.input_mut(|i| {
-                (
-                    completes && i.consume_key(Modifiers::NONE, Key::Tab),
-                    i.consume_key(Modifiers::NONE, Key::ArrowUp),
-                    i.consume_key(Modifiers::NONE, Key::ArrowDown),
-                )
-            });
-            if tab && self.completion.is_none() {
-                self.completion = Some(client.call::<CompletePath>(CompletePathParams {
-                    files: None,
-                    input: self.typed.clone(),
-                }));
-            }
-            if (up || down) && view.can_browse {
-                self.session
-                    .push(client.call::<BrowseOpenHistory>(OpenBrowseParams {
-                        session: view.session,
-                        older: up,
-                        typed: self.typed.clone(),
-                    }));
-            }
-        }
-        let stroke = if focused {
-            theme::c().muted_fg
-        } else {
-            theme::c().input
+        let look = PathLook {
+            hint: "~/indexes/…",
+            arrows: true,
+            ..PathLook::default()
         };
-        let shown = Frame::new()
-            .stroke(Stroke::new(1.0, stroke))
-            .corner_radius(theme::RADIUS)
-            .inner_margin(Margin::symmetric(12, 8))
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    let cap = focused && completes;
-                    let width = ui.available_width() - if cap { 44.0 } else { 0.0 };
-                    // Holding the focus on Tab, for the next frame, only while Tab completes.
-                    let edit = TextEdit::singleline(&mut self.typed)
-                        .id(id)
-                        .lock_focus(completes)
-                        .frame(egui::Frame::NONE)
-                        .font(egui::FontId::proportional(13.0))
-                        .hint_text(theme::text("~/indexes/…", 13.0, theme::c().faint_fg, false))
-                        .desired_width(width);
-                    let response = ui.add(edit);
-                    if response.changed() {
-                        self.candidates.clear();
-                    }
-                    if response.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
-                        self.open(client);
-                    }
-                    if cap {
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            theme::kbd(ui, "Tab")
-                        });
-                    }
-                    response
-                })
-                .inner
-            });
-        theme::focus_ring_at(ui, &shown.inner, shown.response.rect, theme::RADIUS);
-    }
-
-    fn candidate_list(&mut self, ui: &mut Ui) {
-        let mut chosen = None;
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
-            for candidate in self.candidates.iter().take(24) {
-                if theme::small_button(ui, &candidate.text, Variant::Outline)
-                    .on_hover_text(if candidate.directory {
-                        "A folder"
-                    } else {
-                        "A file"
-                    })
-                    .clicked()
-                {
-                    chosen = Some(format!("{}{}", self.candidates_base, candidate.text));
-                }
-            }
-        });
-        if let Some(path) = chosen {
-            self.typed = path;
-            self.candidates.clear();
-            ui.memory_mut(|m| m.request_focus(Id::unique("open-path")));
+        let asked = self.path.show(ui, client, look);
+        if (asked.up || asked.down) && view.can_browse {
+            self.session
+                .push(client.call::<BrowseOpenHistory>(OpenBrowseParams {
+                    session: view.session,
+                    older: asked.up,
+                    typed: self.path.text.clone(),
+                }));
+        }
+        if asked.submitted {
+            self.open(client);
         }
     }
 
@@ -393,7 +311,7 @@ impl OpenScreen {
         theme::label(ui, "Recent", 12.0, theme::c().faint_fg, true);
         ui.spacing_mut().item_spacing.y = 2.0;
         for path in view.recent.iter().take(RECENT) {
-            let selected = *path == self.typed;
+            let selected = *path == self.path.text;
             let response = Frame::new()
                 .fill(if selected {
                     theme::c().muted
@@ -423,11 +341,10 @@ impl OpenScreen {
                 .on_hover_text("Click to choose, double-click to open");
             theme::focus_ring(ui, &response, theme::RADIUS);
             if response.clicked() {
-                self.typed = path.clone();
-                self.candidates.clear();
+                self.path.set(path.clone());
             }
             if response.double_clicked() {
-                self.typed = path.clone();
+                self.path.set(path.clone());
                 self.open(client);
             }
         }
