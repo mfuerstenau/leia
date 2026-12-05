@@ -1,5 +1,5 @@
 //! The log (feature SH-5 of leia's `docs/ui/features.md`): leia's log records from a level on,
-//! followed as they come, and copied whole. All of it is the log window's session, `LogView`
+//! followed as they come, selected and copied as text, and copied whole. All of it is the log window's session, `LogView`
 //! (leia's ADR 0151): the records' lines as a window around an anchor, which the output pane moves
 //! (`widgets::output`, as the check's report), the level shown, which is also the level leia logs
 //! at, and the copy, once, in the view that `copyLog` answers.
@@ -166,8 +166,12 @@ impl LogScreen {
         if ui.memory(|m| m.focused()).is_none() {
             ui.memory_mut(|m| m.request_focus(pane.id()));
         }
-        if let Some((top, follow)) = pane.show(ui, &records).scroll {
+        let shown = pane.show(ui, &records);
+        if let Some((top, follow)) = shown.scroll {
             asks.push(Ask::Scroll(top, follow));
+        }
+        if let Some((lines, selected)) = shown.copied {
+            self.message = Some(selection_copied(lines, selected));
         }
         for ask in asks {
             self.act(client, ask);
@@ -180,7 +184,8 @@ impl LogScreen {
 fn toolbar(ui: &mut Ui, view: &LogView, message: Option<&str>, asks: &mut Vec<Ask>) {
     theme::row(ui, 36.0, |ui| {
         ui.spacing_mut().item_spacing.x = 16.0;
-        ui.horizontal(|ui| {
+        // Centred in the row's height, the label on the select's middle.
+        ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             theme::label(ui, "Level", 12.0, c().muted_fg, false);
             let names: Vec<&str> = LEVELS.iter().map(|(_, name)| *name).collect();
@@ -237,6 +242,22 @@ pub fn dropped_line(view: &LogView) -> Option<String> {
             if view.dropped == 1 { "" } else { "s" }
         )
     })
+}
+
+/// What a copy of the selection put on the clipboard: the lines the view carries, which are fewer
+/// than those selected where the selection reaches past them.
+pub fn selection_copied(lines: usize, selected: usize) -> String {
+    let plural = |n: usize| if n == 1 { "line" } else { "lines" };
+    if lines < selected {
+        format!(
+            "Copied {} of {} {}; Copy all copies every record",
+            num(lines),
+            num(selected),
+            plural(selected)
+        )
+    } else {
+        format!("Copied {} {}", num(lines), plural(lines))
+    }
 }
 
 /// What a copy put on the clipboard.

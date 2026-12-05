@@ -14,6 +14,7 @@ use egui::{
     RectAlign, Response, Sense, Stroke, Ui, vec2,
 };
 
+use crate::widgets::button::Size;
 use crate::{
     format::{num, tilde},
     icons,
@@ -333,7 +334,8 @@ fn badge_button(ui: &mut Ui, label: &str, tone: Tone, brief: bool) -> Response {
     let lead = if brief { 13.0 + 6.0 + 6.0 } else { 6.0 };
     let text_width = galley.as_ref().map_or(0.0, |g| g.size().x);
     let width = 8.0 + lead + if brief { 0.0 } else { 6.0 + text_width } + 6.0 + 12.0 + 6.0;
-    let (rect, response) = ui.allocate_exact_size(vec2(width, 24.0), Sense::click());
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(width, Size::Compact.height()), Sense::click());
     let open = Popup::is_id_open(ui.ctx(), Popup::default_response_id(&response));
     let painter = ui.painter();
     if open || response.hovered() {

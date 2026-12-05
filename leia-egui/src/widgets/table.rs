@@ -809,11 +809,11 @@ fn copy_menu(ui: &Ui, id: Id, menu: &CopyMenu) -> bool {
                 .corner_radius(theme::RADIUS)
                 .show(ui, |ui| {
                     ui.set_min_width(120.0);
-                    if menu_item(ui, "Copy").clicked() {
+                    if super::button::menu_item(ui, "Copy").clicked() {
                         ctx.copy_text(menu.cell.clone());
                         open = false;
                     }
-                    if menu_item(ui, "Copy row").clicked() {
+                    if super::button::menu_item(ui, "Copy row").clicked() {
                         ctx.copy_text(menu.row.clone());
                         open = false;
                     }
@@ -829,15 +829,6 @@ fn copy_menu(ui: &Ui, id: Id, menu: &CopyMenu) -> bool {
         open = false;
     }
     open
-}
-
-/// An item of a menu: its label, lit under the pointer.
-fn menu_item(ui: &mut Ui, label: &str) -> egui::Response {
-    ui.add(
-        egui::Button::new(theme::text(label, 13.0, c().fg, false))
-            .frame(false)
-            .min_size(vec2(ui.available_width(), 26.0)),
-    )
 }
 
 /// The offset that just brings `row` into view, if it isn't.
@@ -1197,6 +1188,53 @@ mod interaction {
         let (selects, scrolls) = scrolled(&mut Harness::new(), &window, 2000.0);
         assert!(selects.is_empty());
         assert_eq!(scrolls.last(), Some(&19));
+    }
+
+    /// The page's scroll after wheeling `points` down over a table of `n` rows, 300 high, at the
+    /// top of a page taller than the screen.
+    fn page_after_wheel(n: usize, points: f32) -> f32 {
+        let ctx = egui::Context::default();
+        theme::apply(&ctx, Theme::ZincDark, true);
+        let rows = rows(n);
+        let window = window(&rows, n, 0);
+        let mut page = 0.0;
+        let mut time = 0.0;
+        let over = Pos2::new(100.0, 150.0);
+        let mut events = vec![vec![Event::PointerMoved(over)]];
+        events.extend((0..4).map(|_| vec![wheel(points)]));
+        events.extend((0..20).map(|_| vec![]));
+        for frame in events {
+            time += 0.05;
+            let input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(600.0, 500.0))),
+                time: Some(time),
+                events: frame,
+                ..RawInput::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                let shown = egui::ScrollArea::vertical().id_salt("page").show(ui, |ui| {
+                    Table::new("t", &COLUMNS).height(Height::Fixed(300.0)).show(
+                        ui,
+                        &window,
+                        |_, _, _, _| {},
+                    );
+                    ui.add_space(600.0);
+                });
+                page = shown.state.clamped_offset().y;
+            });
+            output.textures_delta.clear();
+        }
+        page
+    }
+
+    #[test]
+    fn a_wheel_past_a_scrolling_tables_end_leaves_the_page_where_it_is() {
+        assert_eq!(page_after_wheel(100, 4000.0), 0.0);
+    }
+
+    #[test]
+    fn a_wheel_over_a_table_that_doesnt_scroll_scrolls_the_page() {
+        assert!(page_after_wheel(3, 200.0) > 0.0);
     }
 
     #[test]

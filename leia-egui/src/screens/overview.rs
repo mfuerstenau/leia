@@ -34,7 +34,7 @@ use crate::{
         jobs::{self, Job},
         split,
         states::{self, Action},
-        table::{Column, Height, Table, Width, Window},
+        table::{Column, HEADER, Height, ROW, Table, Width, Window},
     },
 };
 
@@ -45,8 +45,10 @@ const TOP_N_STEPS: [i32; 7] = [10, 20, 50, 100, 200, 500, 1000];
 /// Below this width, the selected field goes below the fields, and the statistics two by two.
 const STACKED: f32 = 860.0;
 
-/// Up to this many fields, the table shows them all; more scroll.
-const ALL_ROWS: usize = 14;
+/// The fields' table's height below the details' at most, and beside them at least.
+const MIN_FIELDS: f32 = 320.0;
+/// The top terms' height below the fields, and beside them at least.
+const MIN_TOP_TERMS: f32 = 240.0;
 
 #[derive(Default)]
 pub struct OverviewScreen {
@@ -277,17 +279,17 @@ impl OverviewScreen {
         let features = &opened.features[..];
         let top_terms = features.contains(&Feature::TopTerms);
         let ((fields, shown), details) = if ui.available_width() < STACKED {
-            let fields = fields_table(ui, &view);
+            let fields = fields_table(ui, &view, true);
             theme::rule(ui);
-            (fields, details(ui, &view, features, export_blocked))
+            (fields, details(ui, &view, features, export_blocked, true))
         } else {
             split::split(
                 ui,
                 "overview",
                 (ui.available_width() - 49.0 - 320.0).max(NARROW),
                 300.0,
-                |ui| fields_table(ui, &view),
-                |ui| details(ui, &view, features, export_blocked),
+                |ui| fields_table(ui, &view, false),
+                |ui| details(ui, &view, features, export_blocked, false),
             )
         };
         if let Some(row) = fields.select {
@@ -900,14 +902,26 @@ fn cell(ui: &mut Ui, width: f32, text: &str, size: f32, color: egui::Color32) {
     );
 }
 
+/// The fields' table's height: beside the details, down to the page's bottom (`room`), or the
+/// rows alone where they are fewer; below them, the rows alone up to a few, else a fixed height.
+fn fields_height(rows: usize, stacked: bool, room: f32) -> Height {
+    let whole = HEADER + 1.0 + rows as f32 * ROW;
+    let most = if stacked { MIN_FIELDS } else { room };
+    if whole <= most {
+        Height::Auto
+    } else {
+        Height::Fixed(most)
+    }
+}
+
 /// The fields (OV-2), sorted by a header.
 /// Draws the fields; answers what the table asks for, and its columns.
 fn fields_table(
     ui: &mut Ui,
     view: &OverviewView,
+    stacked: bool,
 ) -> (crate::widgets::table::TableResponse, Vec<Col>) {
     ui.spacing_mut().item_spacing.y = 10.0;
-    let compact = theme::compact(ui);
     let columns = columns(ui.available_width());
     let titles: Vec<Column<'static>> = columns.iter().map(|(_, c)| *c).collect();
     let window = Window {
@@ -915,13 +929,7 @@ fn fields_table(
         selected: view.selected_row.and_then(|r| usize::try_from(r).ok()),
         ..Window::whole(&view.rows)
     };
-    let height = if view.rows.len() <= ALL_ROWS {
-        Height::Auto
-    } else if compact || ui.available_width() < STACKED {
-        Height::Fixed(320.0)
-    } else {
-        Height::Fixed(470.0)
-    };
+    let height = fields_height(view.rows.len(), stacked, theme::room_below(ui, MIN_FIELDS));
     let answer = Table::new("overview-fields", &titles)
         .height(height)
         .sorted(sort_column(&columns, view.sort).map(|c| (c, view.descending)))
@@ -1015,6 +1023,7 @@ fn details(
     view: &OverviewView,
     features: &[Feature],
     export_blocked: Option<&str>,
+    stacked: bool,
 ) -> Details {
     let top_terms = features.contains(&Feature::TopTerms);
     let terms = features.contains(&Feature::Terms);
@@ -1114,7 +1123,14 @@ fn details(
         }
         Panel::Top { top, more } => {
             let search = features.contains(&Feature::TermSearch);
-            top_terms_list(ui, view, field, top, more && top_terms, terms, search)
+            top_terms_list(
+                ui,
+                view,
+                field,
+                top,
+                (more && top_terms, terms, search),
+                stacked,
+            )
         }
     };
     let (storing, analyze) = ui
@@ -1286,9 +1302,8 @@ fn top_terms_list(
     view: &OverviewView,
     field: &IndexField,
     top: &OverviewTopTerms,
-    more: bool,
-    to_terms: bool,
-    to_search: bool,
+    (more, to_terms, to_search): (bool, bool, bool),
+    stacked: bool,
 ) -> Details {
     let mut out = Details::None;
     let selected = usize::try_from(top.selected)
@@ -1345,7 +1360,12 @@ fn top_terms_list(
         selected: usize::try_from(top.selected).ok(),
         ..Window::whole(&top.terms)
     };
-    let height = if theme::compact(ui) { 200.0 } else { 300.0 };
+    // Beside the fields, down to the page's bottom; below them, a fixed height.
+    let height = if stacked {
+        MIN_TOP_TERMS
+    } else {
+        theme::room_below(ui, MIN_TOP_TERMS)
+    };
     let answer = Table::new("overview-top-terms", &TOP_COLUMNS)
         .height(Height::Fixed(height))
         .show_copyable(
@@ -1406,6 +1426,17 @@ fn top_terms_list(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_fields_fill_the_page_beside_the_details() {
+        // Many rows: down to the page's bottom.
+        assert_eq!(fields_height(100, false, 600.0), Height::Fixed(600.0));
+        // Few: the rows alone.
+        assert_eq!(fields_height(3, false, 600.0), Height::Auto);
+        // Below the details, the page scrolls: a fixed height for many.
+        assert_eq!(fields_height(100, true, 600.0), Height::Fixed(MIN_FIELDS));
+        assert_eq!(fields_height(3, true, 600.0), Height::Auto);
+    }
     use crate::protocol::{
         DocValuesType, GetIndexStatsResult, IndexOptions, OverviewStoredFields, TermStats,
     };

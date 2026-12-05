@@ -2280,6 +2280,21 @@ mod tests {
     }
 
     #[test]
+    fn the_filter_keeps_the_fields_whose_name_has_it_by_their_index() {
+        let row = |name: &str| TermsFieldRow {
+            field: field(name, IndexOptions::Docs, 0, 0),
+            kind: TermsRowKind::Terms,
+        };
+        let rows = vec![row("id"), row("title"), row("title_key"), row("body")];
+        assert_eq!(filtered_fields(&rows, ""), vec![0, 1, 2, 3]);
+        assert_eq!(filtered_fields(&rows, "  "), vec![0, 1, 2, 3]);
+        // Any case, and the view's index, which the session selects by.
+        assert_eq!(filtered_fields(&rows, "TITLE"), vec![1, 2]);
+        assert_eq!(filtered_fields(&rows, "_key"), vec![2]);
+        assert!(filtered_fields(&rows, "price").is_empty());
+    }
+
+    #[test]
     fn the_rows_say_what_they_hold() {
         let body = TermsFieldRow {
             field: field(

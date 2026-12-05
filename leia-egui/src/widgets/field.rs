@@ -1,9 +1,16 @@
 //! A one-line text field as the frames draw it: an outline, an icon before the text if any, and a
 //! red outline while its value is refused (with `alert::field_error` under it).
 
-use egui::{Frame, Id, Margin, Response, Stroke, TextEdit, Ui};
+use egui::{Align, Frame, Id, Layout, Margin, Response, Stroke, TextEdit, Ui, vec2};
 
+use super::button::Size;
 use crate::theme::{self, c};
+
+/// A field's height, as a regular button's (`widgets::button::Size::Regular`); a small field's is
+/// a small button's, beside them in a toolbar.
+pub const HEIGHT: f32 = Size::Regular.height();
+/// The room at the text's left and right.
+const PAD_X: i8 = 12;
 
 pub struct TextField<'a> {
     id: Id,
@@ -12,6 +19,7 @@ pub struct TextField<'a> {
     lead: Option<&'a str>,
     error: bool,
     width: Option<f32>,
+    size: Size,
 }
 
 impl<'a> TextField<'a> {
@@ -23,6 +31,7 @@ impl<'a> TextField<'a> {
             lead: None,
             error: false,
             width: None,
+            size: Size::Regular,
         }
     }
 
@@ -42,6 +51,12 @@ impl<'a> TextField<'a> {
         self
     }
 
+    /// As high as the buttons of `size`, with which it shares a row.
+    pub fn size(mut self, size: Size) -> Self {
+        self.size = size;
+        self
+    }
+
     /// The field's width; else all that is left.
     pub fn width(mut self, width: f32) -> Self {
         self.width = Some(width);
@@ -57,32 +72,52 @@ impl<'a> TextField<'a> {
             (false, false) => c().input,
         };
         let width = self.width.unwrap_or_else(|| ui.available_width());
-        let shown = Frame::new()
-            .fill(c().bg)
-            .stroke(Stroke::new(1.0, stroke))
-            .corner_radius(theme::RADIUS)
-            .inner_margin(Margin::symmetric(12, 8))
-            .show(ui, |ui| {
-                ui.set_width(width - 24.0);
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    if let Some(glyph) = self.lead {
-                        theme::icon(ui, glyph, 14.0, c().muted_fg);
-                    }
-                    let edit = TextEdit::singleline(self.text)
-                        .id(self.id)
-                        .frame(Frame::NONE)
-                        .font(egui::FontId::proportional(13.0))
-                        .text_color(c().fg)
-                        .hint_text(theme::text(self.hint, 13.0, c().faint_fg, false))
-                        .desired_width(ui.available_width());
-                    ui.add(edit)
-                })
-                .inner
-            });
+        let shown = frame(ui, width, self.size.height(), stroke, |ui| {
+            if let Some(glyph) = self.lead {
+                theme::icon(ui, glyph, 14.0, c().muted_fg);
+            }
+            let edit = TextEdit::singleline(self.text)
+                .id(self.id)
+                .frame(Frame::NONE)
+                .margin(Margin::ZERO)
+                .font(egui::FontId::proportional(13.0))
+                .text_color(c().fg)
+                .hint_text(theme::text(self.hint, 13.0, c().faint_fg, false))
+                .desired_width(ui.available_width());
+            ui.add(edit)
+        });
         theme::focus_ring_at(ui, &shown.inner, shown.response.rect, theme::RADIUS);
         shown.inner
     }
+}
+
+/// A field's outline, `width` wide and `height` high, its stroke in `stroke`: `add` lays its
+/// content out left to right, centred, between the paddings. Every field is drawn in one.
+pub fn frame<R>(
+    ui: &mut Ui,
+    width: f32,
+    height: f32,
+    stroke: egui::Color32,
+    add: impl FnOnce(&mut Ui) -> R,
+) -> egui::InnerResponse<R> {
+    let frame = Frame::new()
+        .fill(c().bg)
+        .stroke(Stroke::new(1.0, stroke))
+        .corner_radius(theme::RADIUS)
+        .inner_margin(Margin::symmetric(PAD_X, 0));
+    // The stroke is outside the inner margin: the content gets what both leave.
+    let inner = vec2(
+        width - frame.total_margin().sum().x,
+        height - frame.total_margin().sum().y,
+    );
+    frame.show(ui, |ui| {
+        ui.allocate_ui_with_layout(inner, Layout::left_to_right(Align::Center), |ui| {
+            ui.set_min_size(inner);
+            ui.spacing_mut().item_spacing.x = 8.0;
+            add(ui)
+        })
+        .inner
+    })
 }
 
 /// A choice of a few values, outlined like a field, with a chevron. Answers the value chosen.
@@ -94,19 +129,27 @@ pub fn select(
     options: &[&str],
 ) -> Option<usize> {
     let mut chosen = None;
-    let combo = egui::ComboBox::from_id_salt(Id::unique(("leia-select", id_salt)))
-        .width(width - 24.0)
-        .height(240.0)
-        .selected_text(theme::text(value, 13.0, c().fg, false))
-        .icon(chevron)
-        .show_ui(ui, |ui| {
-            for (i, option) in options.iter().enumerate() {
-                if ui.selectable_label(*option == value, *option).clicked() {
-                    chosen = Some(i);
+    let combo = ui.scope(|ui| {
+        // As high as a small button, as the popover's is: a choice is a toolbar's control.
+        let small = Size::Small.height();
+        let row = ui.fonts_mut(|f| f.row_height(&egui::FontId::proportional(13.0)));
+        ui.spacing_mut().interact_size.y = small;
+        ui.spacing_mut().button_padding.y = ((small - row) / 2.0).max(0.0);
+        egui::ComboBox::from_id_salt(Id::unique(("leia-select", id_salt)))
+            .width(width - 24.0)
+            .height(240.0)
+            .selected_text(theme::text(value, 13.0, c().fg, false))
+            .icon(chevron)
+            .show_ui(ui, |ui| {
+                for (i, option) in options.iter().enumerate() {
+                    if ui.selectable_label(*option == value, *option).clicked() {
+                        chosen = Some(i);
+                    }
                 }
-            }
-        });
-    theme::focus_ring(ui, &combo.response, theme::RADIUS);
+            })
+            .response
+    });
+    theme::focus_ring(ui, &combo.inner, theme::RADIUS);
     chosen
 }
 
@@ -118,4 +161,72 @@ pub fn chevron(ui: &Ui, rect: egui::Rect, _: &egui::style::WidgetVisuals, open: 
         crate::icons::CHEVRON_DOWN
     };
     theme::paint_icon(ui.painter(), rect.center(), glyph, 14.0, c().muted_fg);
+}
+
+#[cfg(test)]
+mod tests {
+    use egui::{Pos2, RawInput, Rect};
+
+    use super::*;
+    use crate::theme::Theme;
+
+    /// The rect a field takes in a column `column` wide, with `width` set or not.
+    fn drawn(column: f32, width: Option<f32>) -> Rect {
+        let ctx = egui::Context::default();
+        theme::apply(&ctx, Theme::ZincDark, true);
+        let mut rect = Rect::NOTHING;
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+            ..RawInput::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| {
+            let mut text = String::new();
+            rect = ui
+                .allocate_ui_with_layout(vec2(column, 100.0), Layout::top_down(Align::Min), |ui| {
+                    let mut field = TextField::new("f", &mut text)
+                        .hint("Filter fields…")
+                        .lead(crate::icons::LIST_FILTER);
+                    if let Some(w) = width {
+                        field = field.width(w);
+                    }
+                    field.show(ui);
+                    ui.min_rect()
+                })
+                .inner;
+        });
+        output.textures_delta.clear();
+        rect
+    }
+
+    #[test]
+    fn a_field_ends_where_its_column_does() {
+        let rect = drawn(212.0, None);
+        assert_eq!(rect.width(), 212.0);
+        assert_eq!(rect.height(), HEIGHT);
+    }
+
+    #[test]
+    fn a_select_is_as_high_as_a_small_button_and_leaves_the_spacing_alone() {
+        let ctx = egui::Context::default();
+        theme::apply(&ctx, Theme::ZincDark, true);
+        let (mut height, mut after) = (0.0, 0.0);
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+            ..RawInput::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| {
+            let before = ui.cursor().top();
+            select(ui, "x", 130.0, "INFO", &["INFO", "FINE"]);
+            height = ui.cursor().top() - before - ui.spacing().item_spacing.y;
+            after = ui.spacing().interact_size.y;
+        });
+        output.textures_delta.clear();
+        assert_eq!(height, Size::Small.height());
+        assert_eq!(after, ctx.global_style().spacing.interact_size.y);
+    }
+
+    #[test]
+    fn a_field_is_as_wide_as_asked() {
+        assert_eq!(drawn(600.0, Some(180.0)).width(), 180.0);
+    }
 }

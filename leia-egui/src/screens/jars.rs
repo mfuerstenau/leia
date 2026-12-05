@@ -210,7 +210,7 @@ impl JarsScreen {
             theme::label(ui, "Add jars", 13.0, c().fg, true);
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 12.0;
-                let button_width = theme::button_width(ui, "Adding…") + 12.0;
+                let button_width = crate::widgets::button::Button::new("Adding…").width(ui) + 12.0;
                 let asked = ui
                     .allocate_ui(
                         egui::vec2(ui.available_width() - button_width, 40.0),

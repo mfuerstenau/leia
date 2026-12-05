@@ -13,6 +13,7 @@ mod viewer;
 
 use egui::{Align, Key, Layout, Modifiers, ScrollArea, Ui, vec2};
 
+use crate::widgets::button::{IconButton, Size, menu_item};
 use crate::{
     format::{self, NONE, num},
     icons, keys, marks,
@@ -41,7 +42,7 @@ use crate::{
     widgets::{
         alert::{Kind, alert},
         bands::{self, Foot},
-        field::{TextField, select},
+        field::{self, TextField, select},
         jobs::{Job, job_row},
         split, states,
         table::{Column, Height, Table, TableResponse, Width, Window},
@@ -831,38 +832,14 @@ fn keys_of(
 
 // --- The header and the strips -------------------------------------------------------------------
 
-/// A 32 px square outline button with an icon, filled while `on`.
+/// A small square outline button with an icon, filled while `on`.
 fn outline_icon(ui: &mut Ui, glyph: &str, on: bool, enabled: bool) -> egui::Response {
     ui.add_enabled_ui(enabled, |ui| {
-        let (rect, response) = ui.allocate_exact_size(vec2(32.0, 32.0), egui::Sense::click());
-        let fill = if on {
-            c().accent
-        } else if response.hovered() && enabled {
-            c().muted
-        } else {
-            egui::Color32::TRANSPARENT
-        };
-        ui.painter().rect(
-            rect,
-            egui::CornerRadius::same(theme::RADIUS),
-            fill,
-            egui::Stroke::new(1.0, c().input),
-            egui::StrokeKind::Inside,
-        );
-        let color = if !enabled {
-            c().faint_fg
-        } else if on || response.hovered() {
-            c().fg
-        } else {
-            c().muted_fg
-        };
-        theme::paint_icon(ui.painter(), rect.center(), glyph, 15.0, color);
-        theme::focus_ring(ui, &response, theme::RADIUS);
-        if enabled {
-            response.on_hover_cursor(egui::CursorIcon::PointingHand)
-        } else {
-            response
-        }
+        IconButton::new(glyph)
+            .variant(Variant::Outline)
+            .size(Size::Small)
+            .on(on)
+            .show(ui)
     })
     .inner
 }
@@ -1068,6 +1045,7 @@ fn go_to_line(
     asks: &mut Vec<Ask>,
 ) {
     let line = TextField::new("documents-go-to", go_to)
+        .size(Size::Small)
         .width(78.0)
         .error(go_to_error.is_some())
         .show(ui);
@@ -1385,7 +1363,7 @@ fn fields_footer(ui: &mut Ui, view: &DocumentsView, seek: &mut String, narrow: b
             theme::label(ui, "Hide empty", 12.0, c().muted_fg, false);
         });
     };
-    theme::row(ui, 32.0, |ui| {
+    theme::row(ui, field::HEIGHT, |ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
         let line = TextField::new("documents-seek", seek)
             .lead(icons::SEARCH)
@@ -1887,7 +1865,7 @@ fn go_to_menu(ui: &mut Ui, view: &DocumentsView) -> Option<DocumentsJump> {
                 .or_else(|| jump.note.clone())
                 .unwrap_or_default();
             let item = ui
-                .add_enabled_ui(jump.does.is_some(), |ui| ui.button(title))
+                .add_enabled_ui(jump.does.is_some(), |ui| menu_item(ui, title))
                 .inner;
             let item = match &jump.does {
                 Some(does) => item.on_hover_text(capitalized(does)),

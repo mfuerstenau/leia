@@ -106,3 +106,16 @@ fn a_copy_of_nothing_is_worded_too() {
     assert_eq!(copied(0, 0), "Copied 0 records, 0 B");
     assert_eq!(copied(1, 10), "Copied 1 record, 10 B");
 }
+
+#[test]
+fn a_selection_copied_says_whether_it_had_every_line() {
+    assert_eq!(selection_copied(1, 1), "Copied 1 line");
+    assert_eq!(selection_copied(12, 12), "Copied 12 lines");
+    assert_eq!(
+        selection_copied(401, 1200),
+        format!(
+            "Copied 401 of {} lines; Copy all copies every record",
+            num(1200)
+        )
+    );
+}

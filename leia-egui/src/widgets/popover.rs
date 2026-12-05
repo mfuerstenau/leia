@@ -3,14 +3,12 @@
 //! Cancel close it and give the focus back to the button.
 
 use egui::{
-    Align, CornerRadius, FocusDirection, Frame, Key, Layout, Margin, Modifiers, PopupCloseBehavior,
-    RectAlign, Response, Sense, Stroke, StrokeKind, Ui, vec2,
+    Align, FocusDirection, Frame, Key, Layout, Margin, Modifiers, PopupCloseBehavior, RectAlign,
+    Response, Stroke, Ui,
 };
 
-use crate::{
-    icons,
-    theme::{self, Variant, c},
-};
+use super::button::{Button, Size};
+use crate::theme::{self, Variant, c};
 
 /// How a form was left.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -21,44 +19,7 @@ pub enum FormAnswer {
 
 /// A small outline button with a chevron, pressed while its popover is open.
 pub fn popover_button(ui: &mut Ui, label: &str) -> Response {
-    let font = egui::FontId::new(13.0, theme::semibold());
-    let galley = ui.painter().layout_no_wrap(label.to_owned(), font, c().fg);
-    let size = vec2(12.0 + 14.0 + 6.0 + galley.size().x + 12.0, 32.0);
-    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
-    let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&response));
-    let fill = if open {
-        c().accent
-    } else if response.hovered() {
-        c().muted
-    } else {
-        egui::Color32::TRANSPARENT
-    };
-    ui.painter().rect(
-        rect,
-        CornerRadius::same(theme::RADIUS),
-        fill,
-        Stroke::new(1.0, c().input),
-        StrokeKind::Inside,
-    );
-    let chevron = if open {
-        icons::CHEVRON_UP
-    } else {
-        icons::CHEVRON_DOWN
-    };
-    theme::paint_icon(
-        ui.painter(),
-        egui::pos2(rect.left() + 12.0 + 7.0, rect.center().y),
-        chevron,
-        14.0,
-        c().fg,
-    );
-    ui.painter().galley(
-        egui::pos2(rect.left() + 32.0, rect.center().y - galley.size().y / 2.0),
-        galley,
-        c().fg,
-    );
-    theme::focus_ring(ui, &response, theme::RADIUS);
-    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    Button::new(label).size(Size::Small).popover().show(ui)
 }
 
 /// The form of `button`, while it is open: `rows` between the heading and Cancel and Apply.

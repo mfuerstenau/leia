@@ -4,6 +4,7 @@
 
 pub mod alert;
 pub mod bands;
+pub mod button;
 pub mod dialog;
 pub mod field;
 pub mod jobs;

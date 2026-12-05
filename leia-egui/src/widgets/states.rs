@@ -5,6 +5,8 @@ use egui::{Align, CornerRadius, Frame, Layout, Margin, Rect, Sense, Stroke, Ui, 
 
 use crate::theme::{self, Variant, c};
 
+use super::button::{Button, Size};
+
 /// Paints a placeholder bar, where a value is still on its way; `on_accent` on a selected row, whose
 /// fill would hide the bar's own colour.
 pub fn paint_skeleton(painter: &egui::Painter, rect: Rect, on_accent: bool) {
@@ -25,11 +27,13 @@ pub type Action<'a> = (&'a str, Variant);
 
 /// The width of a row of buttons, as `actions` lays it out.
 pub fn actions_width(ui: &Ui, buttons: &[Action<'_>], small: bool) -> f32 {
-    let padding = if small { 24.0 } else { 32.0 };
     let spacing = 8.0 * buttons.len().saturating_sub(1) as f32;
     buttons
         .iter()
-        .map(|(label, _)| theme::button_width(ui, label) + padding)
+        .map(|(label, _)| {
+            let size = if small { Size::Small } else { Size::Regular };
+            Button::new(label).size(size).width(ui)
+        })
         .sum::<f32>()
         + spacing
 }

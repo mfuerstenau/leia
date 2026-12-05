@@ -236,3 +236,13 @@ fn the_files_and_the_field_formats_are_grouped() {
     let vectors = &kinds[2].1["Lucene99HnswVectorsFormat"];
     assert_eq!(vectors, &["embedding", "fingerprint"]);
 }
+
+#[test]
+fn a_file_name_gets_what_the_size_and_the_segment_leave() {
+    assert_eq!(file_columns(350.0, false), (350.0 - 76.0 - 12.0, 76.0, 0.0));
+    assert_eq!(
+        file_columns(350.0, true),
+        (350.0 - 76.0 - 56.0 - 24.0, 76.0, 56.0)
+    );
+    assert_eq!(file_columns(100.0, true).0, 60.0);
+}

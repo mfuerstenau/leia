@@ -3,17 +3,24 @@
 //! whole report's height and width, the lines outside the window as placeholders. While it follows,
 //! it shows the end as lines come; a scroll up stops that, and a scroll to the end, End or the
 //! Follow switch starts it again. Each change of following, and each scroll that leaves the window,
-//! asks the session to move the window (`scroll`), at most every 100 ms. The check's output is
-//! one; the log's lines will be another (`design/patterns-output.png`).
+//! asks the session to move the window (`scroll`), at most every 100 ms. Its text is selected as a
+//! text field's, by the pointer, Shift, a double click or Ctrl+A, and Ctrl+C or the menu copies it;
+//! the selection is kept by line and column, so that it stays as the pane scrolls, and a copy takes
+//! the lines the view carries. The check's output is one; the log's lines are another
+//! (`design/patterns-output.png`).
 
 use egui::{
-    CornerRadius, Event, EventFilter, FontId, Id, Key, Modifiers, Rect, ScrollArea, Sense, Stroke,
-    StrokeKind, Ui, UiBuilder, pos2, vec2,
+    CornerRadius, CursorIcon, Event, EventFilter, FontId, Id, Key, Modifiers, Pos2, Rect,
+    ScrollArea, Sense, Stroke, StrokeKind, Ui, UiBuilder, containers::scroll_area::ScrollSource,
+    pos2, vec2,
 };
 
 use crate::{
     theme::{self, c},
-    widgets::{states::paint_skeleton, table::style_scroll_bar},
+    widgets::{
+        states::paint_skeleton,
+        table::{keep_the_wheel, style_scroll_bar},
+    },
 };
 
 /// A line's height: Hack at 12 px and its leading.
@@ -55,6 +62,56 @@ pub struct Lines<'a> {
 pub struct OutputResponse {
     /// Move the window to this top line, following the end or not.
     pub scroll: Option<(usize, bool)>,
+    /// The selection went onto the clipboard: the lines copied, of the lines selected, which are
+    /// more where the selection reaches past the lines the view carries.
+    pub copied: Option<(usize, usize)>,
+}
+
+/// A place in the report: a line and a column, in characters.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Spot {
+    pub line: usize,
+    pub column: usize,
+}
+
+/// A selection: where it started and where it ends now, either way round.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Selection {
+    pub anchor: Spot,
+    pub cursor: Spot,
+}
+
+impl Selection {
+    fn at(spot: Spot) -> Self {
+        Self {
+            anchor: spot,
+            cursor: spot,
+        }
+    }
+
+    /// A whole line.
+    fn line(line: usize) -> Self {
+        Self {
+            anchor: Spot { line, column: 0 },
+            cursor: Spot {
+                line,
+                column: usize::MAX,
+            },
+        }
+    }
+
+    /// Its start and its end.
+    pub fn ordered(self) -> (Spot, Spot) {
+        if self.anchor <= self.cursor {
+            (self.anchor, self.cursor)
+        } else {
+            (self.cursor, self.anchor)
+        }
+    }
+
+    fn is_empty(self) -> bool {
+        self.anchor == self.cursor
+    }
 }
 
 /// What the pane remembers of a report between frames.
@@ -71,6 +128,8 @@ struct Memory {
     asked_at: f64,
     /// The line a right-click landed on, for the copy menu.
     menu: Option<usize>,
+    /// The text selected, by its lines and columns, which the scroll leaves where it is.
+    selection: Option<Selection>,
 }
 
 pub struct Output<'a> {
@@ -171,10 +230,17 @@ impl<'a> Output<'a> {
         let pane = ui.interact(
             Rect::from_min_max(rect.min, rect.max - vec2(BAR_ROOM, BAR_ROOM)),
             self.id,
-            Sense::click(),
+            Sense::click_and_drag(),
         );
-        if pane.clicked() || pane.secondary_clicked() {
+        if pane.clicked() || pane.secondary_clicked() || pane.drag_started() {
             pane.request_focus();
+        }
+        // The report got shorter than where the selection starts, as a buffer that dropped lines.
+        if memory
+            .selection
+            .is_some_and(|s| s.ordered().0.line >= report.count)
+        {
+            memory.selection = None;
         }
         let viewport = vec2(rect.width(), rect.height());
         let content = vec2(
@@ -208,6 +274,84 @@ impl<'a> Output<'a> {
                 follow = to.y >= bottom - 0.5;
                 memory.follow = Some(follow);
             }
+            if report.count > 0 && ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::A)) {
+                memory.selection = Some(Selection {
+                    anchor: Spot::default(),
+                    cursor: Spot {
+                        line: report.count - 1,
+                        column: usize::MAX,
+                    },
+                });
+            }
+            if memory.selection.is_some()
+                && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
+            {
+                memory.selection = None;
+            }
+            let copy = ui.input(|i| i.events.iter().any(|e| matches!(e, Event::Copy)));
+            if copy && let Some(selection) = memory.selection.filter(|s| !s.is_empty()) {
+                let (from, to) = selection.ordered();
+                let copied = selected_text(report.lines, report.offset, from, to);
+                ui.ctx().copy_text(copied.text);
+                out.copied = Some((copied.lines, copied.selected));
+            }
+        }
+
+        // The selection, by the pointer: a drag selects, Shift extends, a double click takes the
+        // line, a click lets go; a drag past the top or the bottom scrolls.
+        if pane.hovered() || pane.dragged() {
+            ui.ctx().set_cursor_icon(CursorIcon::Text);
+        }
+        let to_spot = |p: Pos2| spot_at(p - rect.min + memory.offset, char_width, report.count);
+        let shift = ui.input(|i| i.modifiers.shift);
+        if report.count > 0 {
+            if pane.drag_started()
+                && let Some(origin) = ui.input(|i| i.pointer.press_origin())
+            {
+                let at = to_spot(origin);
+                memory.selection = Some(match memory.selection {
+                    Some(s) if shift => Selection { cursor: at, ..s },
+                    _ => Selection::at(at),
+                });
+                // Lines that come at the end would move what is selected.
+                if follow {
+                    follow = false;
+                    memory.follow = Some(false);
+                }
+            }
+            if pane.dragged()
+                && let Some(p) = ui.input(|i| i.pointer.latest_pos())
+                && let Some(selection) = &mut memory.selection
+            {
+                selection.cursor = to_spot(p);
+                let past = if p.y < rect.top() {
+                    -LINE
+                } else if p.y > rect.bottom() - BAR_ROOM {
+                    LINE
+                } else {
+                    0.0
+                };
+                if past != 0.0 {
+                    let y = (memory.offset.y + past).clamp(0.0, bottom);
+                    wanted = Some(vec2(memory.offset.x, y));
+                    ui.ctx().request_repaint();
+                }
+            }
+            if pane.double_clicked()
+                && let Some(p) = pane.interact_pointer_pos()
+            {
+                memory.selection = Some(Selection::line(to_spot(p).line));
+            } else if pane.clicked()
+                && let Some(p) = pane.interact_pointer_pos()
+            {
+                memory.selection = match memory.selection {
+                    Some(s) if shift => Some(Selection {
+                        cursor: to_spot(p),
+                        ..s
+                    }),
+                    _ => None,
+                };
+            }
         }
         if fresh
             && !follow
@@ -227,7 +371,12 @@ impl<'a> Output<'a> {
         let mut area = ScrollArea::both()
             .id_salt(memory_id)
             .auto_shrink(false)
-            .max_height(viewport.y);
+            .max_height(viewport.y)
+            // A drag selects.
+            .scroll_source(ScrollSource {
+                drag: egui::containers::scroll_area::DragScroll::Never,
+                ..ScrollSource::default()
+            });
         if follow {
             area = area.vertical_scroll_offset(bottom);
         } else if let Some(to) = wanted {
@@ -241,6 +390,11 @@ impl<'a> Output<'a> {
         let mut inner = ui.new_child(UiBuilder::new().max_rect(rect));
         inner.set_clip_rect(rect.intersect(ui.clip_rect()));
         style_scroll_bar(&mut inner);
+        let selection = memory
+            .selection
+            .filter(|s| !s.is_empty())
+            .map(Selection::ordered);
+        let selected_fill = ui.visuals().selection.bg_fill;
         let output = area.show_viewport(&mut inner, |ui, view| {
             ui.set_width(content.x);
             ui.set_height(content.y);
@@ -250,10 +404,26 @@ impl<'a> Output<'a> {
             for i in first.min(last)..last {
                 let top = origin.y + PAD_Y + i as f32 * LINE;
                 let at = pos2(origin.x + PAD_X, top + (LINE - 12.0) / 2.0 - 1.0);
-                match i
+                let loaded = i
                     .checked_sub(report.offset)
-                    .and_then(|k| report.lines.get(k))
+                    .and_then(|k| report.lines.get(k));
+                if let Some((from, to)) = selection
+                    && let Some((start, end)) = selected_columns(
+                        i,
+                        from,
+                        to,
+                        loaded.map(|(text, _)| text.chars().count()),
+                        (view.width() / char_width) as usize,
+                    )
                 {
+                    let left = at.x + start as f32 * char_width;
+                    let band = Rect::from_min_max(
+                        pos2(left, top),
+                        pos2(left + (end - start) as f32 * char_width, top + LINE),
+                    );
+                    ui.painter().rect_filled(band, 0.0, selected_fill);
+                }
+                match loaded {
                     Some((text, tone)) => {
                         let color = match tone {
                             Tone::Plain => c().fg,
@@ -275,6 +445,12 @@ impl<'a> Output<'a> {
             }
         });
         let offset = output.state.clamped_offset();
+        keep_the_wheel(
+            ui,
+            rect,
+            content.y > viewport.y || content.x > viewport.x,
+            true,
+        );
         // A scroll of the user's, by the wheel or a bar: at the end, the pane follows again.
         if switched.is_none() && (offset.y - memory.offset.y).abs() > 0.5 && wanted.is_none() {
             let at_end = offset.y >= bottom - 0.5;
@@ -350,24 +526,117 @@ impl<'a> Output<'a> {
             memory.menu = (line >= 0.0).then_some(line as usize);
         }
         let menu_line = memory.menu;
+        let mut menu_copied = None;
         pane.context_menu(|ui| {
+            if let Some((from, to)) = selection
+                && super::button::menu_item(ui, "Copy").clicked()
+            {
+                let copied = selected_text(report.lines, report.offset, from, to);
+                ui.ctx().copy_text(copied.text);
+                menu_copied = Some((copied.lines, copied.selected));
+                ui.close();
+            }
             let text = menu_line
                 .and_then(|i| i.checked_sub(report.offset))
                 .and_then(|k| report.lines.get(k));
             if let Some((text, _)) = text
-                && ui.button("Copy line").clicked()
+                && super::button::menu_item(ui, "Copy line").clicked()
             {
                 ui.ctx().copy_text((*text).to_owned());
                 ui.close();
             }
-            if ui.button("Copy the lines loaded").clicked() {
+            if super::button::menu_item(ui, "Copy the lines loaded").clicked() {
                 let all: Vec<&str> = report.lines.iter().map(|(t, _)| *t).collect();
                 ui.ctx().copy_text(all.join("\n"));
                 ui.close();
             }
         });
+        if menu_copied.is_some() {
+            out.copied = menu_copied;
+        }
         ui.ctx().data_mut(|d| d.insert_temp(memory_id, memory));
         out
+    }
+}
+
+/// The spot at `at`, a point in the report's content from its top left: the line under it, of
+/// `count`, and the column nearest, in characters `char_width` wide.
+pub fn spot_at(at: egui::Vec2, char_width: f32, count: usize) -> Spot {
+    let line = ((at.y - PAD_Y) / LINE).floor().max(0.0) as usize;
+    let column = ((at.x - PAD_X) / char_width).round().max(0.0) as usize;
+    Spot {
+        line: line.min(count.saturating_sub(1)),
+        column,
+    }
+}
+
+/// The columns of line `line` that the selection from `from` to `to` covers, if any: its
+/// characters, `len` where it is loaded, else `room` of them, and a character more for the line's
+/// end where the selection goes on below.
+fn selected_columns(
+    line: usize,
+    from: Spot,
+    to: Spot,
+    len: Option<usize>,
+    room: usize,
+) -> Option<(usize, usize)> {
+    if line < from.line || line > to.line {
+        return None;
+    }
+    let len = len.unwrap_or(room);
+    let start = if line == from.line {
+        from.column.min(len)
+    } else {
+        0
+    };
+    let end = if line == to.line {
+        to.column.min(len)
+    } else {
+        len + 1
+    };
+    (end > start).then_some((start, end))
+}
+
+/// What a copy of a selection takes.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Copied {
+    pub text: String,
+    /// The lines copied: those the view carries.
+    pub lines: usize,
+    /// The lines selected.
+    pub selected: usize,
+}
+
+/// The text from `from` to `to` of the lines the view carries, `lines` from line `offset`, a line
+/// to a line of the text; the lines the view doesn't carry are left out.
+pub fn selected_text(lines: &[(&str, Tone)], offset: usize, from: Spot, to: Spot) -> Copied {
+    let mut text = Vec::new();
+    for i in from.line..=to.line {
+        let Some((line, _)) = i.checked_sub(offset).and_then(|k| lines.get(k)) else {
+            continue;
+        };
+        let len = line.chars().count();
+        let start = if i == from.line {
+            from.column.min(len)
+        } else {
+            0
+        };
+        let end = if i == to.line {
+            to.column.min(len)
+        } else {
+            len
+        };
+        text.push(
+            line.chars()
+                .skip(start)
+                .take(end.saturating_sub(start))
+                .collect::<String>(),
+        );
+    }
+    Copied {
+        lines: text.len(),
+        text: text.join("\n"),
+        selected: to.line - from.line + 1,
     }
 }
 
@@ -514,9 +783,198 @@ mod tests {
         assert_eq!(scroll_ask(995, 10, 1000, false, false, 795, 205), None);
     }
 
+    const LINES: [(&str, Tone); 3] = [
+        ("INFO opened /data/demo", Tone::Plain),
+        ("WARNING a slow segment", Tone::Warning),
+        ("FINE read 12 terms", Tone::Plain),
+    ];
+
+    fn spot(line: usize, column: usize) -> Spot {
+        Spot { line, column }
+    }
+
+    #[test]
+    fn a_selection_copies_from_its_start_to_its_end_a_line_to_a_line() {
+        // From "opened" on line 100 to "a slow" on line 101.
+        let copied = selected_text(&LINES, 100, spot(100, 5), spot(101, 14));
+        assert_eq!(copied.text, "opened /data/demo\nWARNING a slow");
+        assert_eq!((copied.lines, copied.selected), (2, 2));
+        // Within a line; a column past its end is its end.
+        assert_eq!(
+            selected_text(&LINES, 100, spot(102, 5), spot(102, 999)).text,
+            "read 12 terms"
+        );
+    }
+
+    #[test]
+    fn a_selection_past_the_lines_loaded_copies_those_it_has() {
+        let copied = selected_text(&LINES, 100, spot(98, 0), spot(101, usize::MAX));
+        assert_eq!(
+            copied.text,
+            "INFO opened /data/demo\nWARNING a slow segment"
+        );
+        assert_eq!((copied.lines, copied.selected), (2, 4));
+    }
+
+    #[test]
+    fn a_point_is_the_line_under_it_and_the_nearest_column() {
+        let at = |x: f32, y: f32| spot_at(vec2(x, y), 7.0, 50);
+        assert_eq!(at(PAD_X, PAD_Y), spot(0, 0));
+        assert_eq!(at(PAD_X + 7.0 * 3.4, PAD_Y + LINE * 2.5), spot(2, 3));
+        assert_eq!(at(PAD_X + 7.0 * 3.6, PAD_Y + LINE * 2.5), spot(2, 4));
+        // Left of the text, and below the last line.
+        assert_eq!(at(0.0, PAD_Y + LINE * 80.0), spot(49, 0));
+    }
+
+    #[test]
+    fn the_selection_covers_its_lines_and_their_ends_between() {
+        let (from, to) = (spot(3, 4), spot(5, 2));
+        assert_eq!(selected_columns(2, from, to, Some(10), 80), None);
+        assert_eq!(selected_columns(3, from, to, Some(10), 80), Some((4, 11)));
+        assert_eq!(selected_columns(4, from, to, None, 80), Some((0, 81)));
+        assert_eq!(selected_columns(5, from, to, Some(10), 80), Some((0, 2)));
+        assert_eq!(
+            selected_columns(3, spot(3, 4), spot(3, 4), Some(10), 80),
+            None
+        );
+    }
+
     #[test]
     fn placeholders_keep_their_width() {
         assert_eq!(skeleton_width(3), skeleton_width(3));
         assert!((120.0..380.0).contains(&skeleton_width(1000)));
+    }
+}
+
+/// The pane driven as a user would, through egui's input, without a window.
+#[cfg(test)]
+mod interaction {
+    use egui::{Event, Modifiers, OutputCommand, PointerButton, RawInput, vec2};
+
+    use super::*;
+    use crate::theme::{self, Theme};
+
+    const LINES: [(&str, Tone); 3] = [
+        ("first line", Tone::Plain),
+        ("second line", Tone::Plain),
+        ("third line", Tone::Plain),
+    ];
+
+    struct Harness {
+        ctx: egui::Context,
+        time: f64,
+        /// How far a frame moves the clock: within egui's double click, or past the throttle.
+        step: f64,
+        rect: Rect,
+    }
+
+    impl Harness {
+        fn new() -> Self {
+            let ctx = egui::Context::default();
+            theme::apply(&ctx, Theme::ZincDark, true);
+            Self {
+                ctx,
+                time: 0.0,
+                step: 0.2,
+                rect: Rect::NOTHING,
+            }
+        }
+
+        /// A frame with `events`; answers the pane's response and what was copied.
+        fn frame(&mut self, events: Vec<Event>) -> (OutputResponse, Option<String>) {
+            self.time += self.step;
+            let input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(600.0, 400.0))),
+                time: Some(self.time),
+                events,
+                ..RawInput::default()
+            };
+            let report = Lines {
+                list: 1,
+                count: 3,
+                widest: 11,
+                follow: false,
+                offset: 0,
+                lines: &LINES,
+            };
+            let mut out = OutputResponse::default();
+            let mut rect = Rect::NOTHING;
+            let mut output = self.ctx.run_ui(input, |ui| {
+                let top = ui.cursor().min;
+                out = Output::new("o", "Lines").height(200.0).show(ui, &report);
+                rect = Rect::from_min_max(top, ui.cursor().min);
+            });
+            output.textures_delta.clear();
+            self.rect = rect;
+            let copied = output
+                .platform_output
+                .commands
+                .iter()
+                .find_map(|c| match c {
+                    OutputCommand::CopyText(text) => Some(text.clone()),
+                    _ => None,
+                });
+            (out, copied)
+        }
+
+        /// The point at `column` of `line`, in the pane below its header.
+        fn at(&self, line: usize, column: usize) -> Pos2 {
+            let char_width = self
+                .ctx
+                .fonts_mut(|f| f.glyph_width(&FontId::monospace(12.0), 'M'));
+            let pane_top = self.rect.bottom() - 200.0;
+            pos2(
+                self.rect.left() + PAD_X + column as f32 * char_width + 1.0,
+                pane_top + PAD_Y + (line as f32 + 0.5) * LINE,
+            )
+        }
+    }
+
+    fn button(at: Pos2, pressed: bool) -> Event {
+        Event::PointerButton {
+            pos: at,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        }
+    }
+
+    #[test]
+    fn a_drag_selects_across_lines_and_ctrl_c_copies_it() {
+        let mut h = Harness::new();
+        h.frame(vec![]);
+        let (from, to) = (h.at(0, 6), h.at(1, 6));
+        h.frame(vec![Event::PointerMoved(from), button(from, true)]);
+        // Past the drag's threshold, in steps, to the end.
+        let mid = from + vec2(0.0, 10.0);
+        h.frame(vec![Event::PointerMoved(mid)]);
+        h.frame(vec![Event::PointerMoved(to)]);
+        h.frame(vec![button(to, false)]);
+        let (out, copied) = h.frame(vec![Event::Copy]);
+        assert_eq!(copied.as_deref(), Some("line\nsecond"));
+        assert_eq!(out.copied, Some((2, 2)));
+    }
+
+    #[test]
+    fn a_double_click_takes_the_line_and_esc_lets_go() {
+        let mut h = Harness::new();
+        h.step = 0.05;
+        h.frame(vec![]);
+        let at = h.at(2, 2);
+        for _ in 0..2 {
+            h.frame(vec![Event::PointerMoved(at), button(at, true)]);
+            h.frame(vec![button(at, false)]);
+        }
+        let (_, copied) = h.frame(vec![Event::Copy]);
+        assert_eq!(copied.as_deref(), Some("third line"));
+        h.frame(vec![Event::Key {
+            key: Key::Escape,
+            physical_key: Some(Key::Escape),
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        }]);
+        let (out, copied) = h.frame(vec![Event::Copy]);
+        assert_eq!((out.copied, copied), (None, None));
     }
 }

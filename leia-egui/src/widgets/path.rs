@@ -6,7 +6,7 @@
 //! Tab completes only a line that changed since its last completion, and otherwise moves the focus
 //! on, so that the line is no trap.
 
-use egui::{Align, Frame, Id, Key, Layout, Margin, Modifiers, Response, Stroke, TextEdit, Ui};
+use egui::{Align, Id, Key, Layout, Modifiers, Response, TextEdit, Ui};
 
 use crate::{
     methods::CompletePath,
@@ -14,6 +14,8 @@ use crate::{
     rpc::{Call, Pending},
     theme::{self, Variant, c},
 };
+
+use super::field;
 
 /// How many of the entries found show; more are found by typing on.
 const SHOWN: usize = 24;
@@ -171,36 +173,30 @@ impl PathField {
             (false, true) => c().muted_fg,
             (false, false) => c().input,
         };
-        let shown = Frame::new()
-            .stroke(Stroke::new(1.0, stroke))
-            .corner_radius(theme::RADIUS)
-            .inner_margin(Margin::symmetric(12, 8))
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    if let Some(glyph) = look.lead {
-                        theme::icon(ui, glyph, 14.0, c().muted_fg);
-                    }
-                    let cap = asked.focused && completes;
-                    let width = ui.available_width() - if cap { 44.0 } else { 0.0 };
-                    // Holding the focus on Tab, for the next frame, only while Tab completes.
-                    let edit = TextEdit::singleline(&mut self.text)
-                        .id(self.id)
-                        .lock_focus(completes)
-                        .frame(egui::Frame::NONE)
-                        .font(egui::FontId::proportional(13.0))
-                        .hint_text(theme::text(look.hint, 13.0, c().faint_fg, false))
-                        .desired_width(width);
-                    let response = ui.add(edit);
-                    if cap {
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            theme::kbd(ui, "Tab");
-                        });
-                    }
-                    response
-                })
-                .inner
-            });
+        let width = ui.available_width();
+        let shown = field::frame(ui, width, field::HEIGHT, stroke, |ui| {
+            if let Some(glyph) = look.lead {
+                theme::icon(ui, glyph, 14.0, c().muted_fg);
+            }
+            let cap = asked.focused && completes;
+            let width = ui.available_width() - if cap { 44.0 } else { 0.0 };
+            // Holding the focus on Tab, for the next frame, only while Tab completes.
+            let edit = TextEdit::singleline(&mut self.text)
+                .id(self.id)
+                .lock_focus(completes)
+                .frame(egui::Frame::NONE)
+                .margin(egui::Margin::ZERO)
+                .font(egui::FontId::proportional(13.0))
+                .hint_text(theme::text(look.hint, 13.0, c().faint_fg, false))
+                .desired_width(width);
+            let response = ui.add(edit);
+            if cap {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    theme::kbd(ui, "Tab");
+                });
+            }
+            response
+        });
         let response: Response = shown.inner;
         if std::mem::take(&mut self.focus) {
             response.request_focus();

@@ -451,7 +451,7 @@ pub fn copy_menu(ui: &Ui, response: &Response, s: String) {
         return;
     }
     response.context_menu(|ui| {
-        if ui.button("Copy").clicked() {
+        if crate::widgets::button::menu_item(ui, "Copy").clicked() {
             ui.ctx().copy_text(s);
             ui.close();
         }
@@ -466,94 +466,19 @@ pub enum Variant {
     Destructive,
 }
 
-/// A button as shadcn/ui draws it: flat, 6 px radius, its label semibold.
+/// A regular button, 36 px high (`widgets::button`).
 pub fn button(ui: &mut Ui, label: &str, variant: Variant) -> Response {
-    button_sized(ui, label, variant, false)
+    crate::widgets::button::Button::new(label)
+        .variant(variant)
+        .show(ui)
 }
 
+/// A small button, 32 px high (`widgets::button`).
 pub fn small_button(ui: &mut Ui, label: &str, variant: Variant) -> Response {
-    button_sized(ui, label, variant, true)
-}
-
-/// The width of a button's label, without its padding.
-pub fn button_width(ui: &Ui, label: &str) -> f32 {
-    ui.painter()
-        .layout_no_wrap(label.to_owned(), FontId::new(13.0, semibold()), c().fg)
-        .size()
-        .x
-}
-
-fn button_sized(ui: &mut Ui, label: &str, variant: Variant, small: bool) -> Response {
-    let padding = if small {
-        vec2(12.0, 6.0)
-    } else {
-        vec2(16.0, 8.0)
-    };
-    let galley =
-        ui.painter()
-            .layout_no_wrap(label.to_owned(), FontId::new(13.0, semibold()), c().fg);
-    let size = galley.size() + padding * 2.0;
-    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
-    let enabled = ui.is_enabled();
-    let hovered = response.hovered() && enabled;
-    let (fill, fg, stroke) = match variant {
-        Variant::Primary => (
-            if hovered {
-                c().primary_hover
-            } else {
-                c().primary
-            },
-            c().primary_fg,
-            None,
-        ),
-        Variant::Outline => (
-            if hovered {
-                c().muted
-            } else {
-                Color32::TRANSPARENT
-            },
-            c().fg,
-            Some(c().input),
-        ),
-        Variant::Ghost => (
-            if hovered {
-                c().muted
-            } else {
-                Color32::TRANSPARENT
-            },
-            if hovered { c().fg } else { c().muted_fg },
-            None,
-        ),
-        Variant::Destructive => (
-            if hovered {
-                c().red_bg
-            } else {
-                Color32::TRANSPARENT
-            },
-            c().red,
-            None,
-        ),
-    };
-    let alpha = if enabled { 1.0 } else { 0.5 };
-    let painter = ui.painter();
-    painter.rect(
-        rect,
-        CornerRadius::same(RADIUS),
-        fill.gamma_multiply(alpha),
-        stroke.map_or(Stroke::NONE, |c| Stroke::new(1.0, c.gamma_multiply(alpha))),
-        StrokeKind::Inside,
-    );
-    painter.galley_with_override_text_color(
-        rect.center() - galley.size() / 2.0,
-        galley,
-        fg.gamma_multiply(alpha),
-    );
-    focus_ring(ui, &response, RADIUS);
-    if enabled {
-        response.on_hover_cursor(egui::CursorIcon::PointingHand)
-    } else {
-        response
-    }
+    crate::widgets::button::Button::new(label)
+        .variant(variant)
+        .size(crate::widgets::button::Size::Small)
+        .show(ui)
 }
 
 /// A key cap, as the sidebar shows the keys: 18 px high, whatever the row.

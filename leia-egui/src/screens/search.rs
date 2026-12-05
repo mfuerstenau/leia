@@ -12,6 +12,7 @@ mod forms;
 
 use egui::{Align, Key, Layout, Modifiers, ScrollArea, Ui, text::LayoutJob};
 
+use crate::widgets::button::menu_item;
 use crate::{
     format::{NONE, num},
     icons, keys, marks,
@@ -40,7 +41,7 @@ use crate::{
     theme::{self, Variant, c},
     widgets::{
         alert::{Kind, alert},
-        field::{TextField, select},
+        field::{self, TextField, select},
         jobs::{Job, job_row},
         popover::{FormAnswer, popover_button, popover_form},
         split, states,
@@ -565,13 +566,14 @@ impl SearchScreen {
         if compact {
             theme::row(ui, 34.0, |ui| mode_and_field(ui, view, asks));
         }
-        theme::row(ui, 34.0, |ui| {
+        theme::row(ui, field::HEIGHT, |ui| {
             if !compact {
                 mode_and_field(ui, view, asks);
             }
             ui.spacing_mut().item_spacing.x = 10.0;
-            // The button is its label and 16 px on either side.
-            let width = ui.available_width() - theme::button_width(ui, "Search") - 32.0 - 10.0;
+            let width = ui.available_width()
+                - crate::widgets::button::Button::new("Search").width(ui)
+                - 10.0;
             let response = TextField::new("search-line", &mut self.line)
                 .hint(line_hint(view.mode))
                 .lead(icons::SEARCH)
@@ -1946,7 +1948,7 @@ fn go_to_menu(
     egui::Popup::menu(button).show(|ui| {
         ui.set_min_width(280.0);
         let item = |ui: &mut Ui, label: &str, enabled: bool, why: &str| -> bool {
-            ui.add_enabled_ui(enabled, |ui| ui.button(label))
+            ui.add_enabled_ui(enabled, |ui| menu_item(ui, label))
                 .inner
                 .on_disabled_hover_text(why)
                 .clicked()

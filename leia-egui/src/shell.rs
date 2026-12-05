@@ -4,6 +4,7 @@
 
 use egui::{Align, Color32, CornerRadius, Frame, Layout, Margin, Rect, Sense, Stroke, Ui, vec2};
 
+use crate::widgets::button::{Button, IconButton, Size};
 use crate::{
     icons, keys,
     protocol::{Feature, OpenIndexResult, OpenMode, RuntimeFolder, RuntimeState},
@@ -517,67 +518,15 @@ pub fn titlebar(
 
 /// Back to the place a hand-off came from: an arrow and the place's title, outlined.
 fn back_button(ui: &mut Ui, title: &str) -> egui::Response {
-    let font = egui::FontId::new(13.0, theme::semibold());
-    let galley = ui
-        .painter()
-        .layout_no_wrap(title.to_owned(), font, theme::c().muted_fg);
-    let size = vec2(6.0 + 14.0 + 6.0 + galley.size().x + 8.0, 28.0);
-    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
-    let hovered = response.hovered();
-    let color = if hovered {
-        theme::c().fg
-    } else {
-        theme::c().muted_fg
-    };
-    let painter = ui.painter();
-    painter.rect(
-        rect,
-        CornerRadius::same(theme::RADIUS),
-        if hovered {
-            theme::c().muted
-        } else {
-            egui::Color32::TRANSPARENT
-        },
-        Stroke::new(1.0, theme::c().border),
-        egui::StrokeKind::Inside,
-    );
-    theme::paint_icon(
-        painter,
-        egui::pos2(rect.left() + 6.0 + 7.0, rect.center().y),
-        icons::ARROW_LEFT,
-        14.0,
-        color,
-    );
-    painter.galley_with_override_text_color(
-        egui::pos2(rect.left() + 26.0, rect.center().y - galley.size().y / 2.0),
-        galley,
-        color,
-    );
-    theme::focus_ring(ui, &response, theme::RADIUS);
-    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    Button::new(title)
+        .size(Size::Compact)
+        .lead(icons::ARROW_LEFT)
+        .show(ui)
 }
 
-/// A 28 px square ghost button with an icon.
+/// A square ghost button with an icon, as high as the title bar's buttons.
 pub fn icon_button(ui: &mut Ui, glyph: &str) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::click());
-    let hovered = response.hovered();
-    if hovered {
-        ui.painter()
-            .rect_filled(rect, CornerRadius::same(theme::RADIUS), theme::c().muted);
-    }
-    theme::paint_icon(
-        ui.painter(),
-        rect.center(),
-        glyph,
-        15.0,
-        if hovered {
-            theme::c().fg
-        } else {
-            theme::c().muted_fg
-        },
-    );
-    theme::focus_ring(ui, &response, theme::RADIUS);
-    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    IconButton::new(glyph).show(ui)
 }
 
 pub fn file_name(path: &str) -> &str {

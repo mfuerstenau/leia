@@ -1031,36 +1031,78 @@ fn pairs(ui: &mut Ui, items: &[(String, String)], width: f32) {
     });
 }
 
-/// The files, each with its size, and with `with_segment` the segment it belongs to.
+/// The files, each with its size, and with `with_segment` the segment it belongs to: the name on
+/// one line, in what the size and the segment leave.
 fn files(ui: &mut Ui, files: &[CommitFile], with_segment: bool) {
     if files.is_empty() {
         theme::label(ui, "none", 12.0, c().faint_fg, false);
         return;
     }
-    egui::Grid::new(("commits-files", with_segment))
-        .num_columns(if with_segment { 3 } else { 2 })
-        .spacing(vec2(12.0, 4.0))
-        .show(ui, |ui| {
-            for file in files {
-                mono(ui, &file.name, c().fg);
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    match file.size {
-                        Some(bytes) => theme::label(ui, size(bytes), 12.0, c().muted_fg, false),
-                        None => theme::label(ui, "missing", 12.0, c().red, false),
-                    };
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 4.0;
+        let (name_w, size_w, segment_w) = file_columns(ui.available_width(), with_segment);
+        for file in files {
+            theme::row(ui, 18.0, |ui| {
+                ui.spacing_mut().item_spacing.x = FILE_GAP;
+                fixed(ui, name_w, Align::Min, |ui| {
+                    mono_truncated(ui, &file.name, c().fg);
+                });
+                fixed(ui, size_w, Align::Max, |ui| match file.size {
+                    Some(bytes) => theme::label(ui, size(bytes), 12.0, c().muted_fg, false),
+                    None => theme::label(ui, "missing", 12.0, c().red, false),
                 });
                 if with_segment {
-                    theme::label(
-                        ui,
-                        file.segment.as_deref().unwrap_or(""),
-                        12.0,
-                        c().faint_fg,
-                        false,
-                    );
+                    fixed(ui, segment_w, Align::Min, |ui| {
+                        theme::truncated(
+                            ui,
+                            file.segment.as_deref().unwrap_or(""),
+                            12.0,
+                            c().faint_fg,
+                            false,
+                        );
+                    });
                 }
-                ui.end_row();
-            }
-        });
+            });
+        }
+    });
+}
+
+/// The room between the files' columns.
+const FILE_GAP: f32 = 12.0;
+
+/// The files' columns in `width`: the name's, the size's and, `with_segment`, the segment's.
+fn file_columns(width: f32, with_segment: bool) -> (f32, f32, f32) {
+    let size = 76.0;
+    let segment = if with_segment { 56.0 } else { 0.0 };
+    let gaps = FILE_GAP * if with_segment { 2.0 } else { 1.0 };
+    ((width - size - segment - gaps).max(60.0), size, segment)
+}
+
+/// A cell `width` wide, its content at `align`.
+fn fixed<R>(ui: &mut Ui, width: f32, align: Align, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let layout = match align {
+        Align::Max => Layout::right_to_left(Align::Center),
+        _ => Layout::left_to_right(Align::Center),
+    };
+    ui.allocate_ui_with_layout(vec2(width, 18.0), layout, |ui| {
+        ui.set_width(width);
+        add(ui)
+    })
+    .inner
+}
+
+/// A monospace line cut short with "…" where it doesn't fit; its copy menu copies it whole.
+fn mono_truncated(ui: &mut Ui, text: &str, color: egui::Color32) {
+    let response = ui.add(
+        egui::Label::new(
+            egui::RichText::new(text)
+                .monospace()
+                .size(12.0)
+                .color(color),
+        )
+        .truncate(),
+    );
+    theme::copy_menu(ui, &response, text.to_owned());
 }
 
 fn mono(ui: &mut Ui, text: &str, color: egui::Color32) {
