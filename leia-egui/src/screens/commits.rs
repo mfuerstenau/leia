@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, HashMap};
 use egui::{Align, Key, Layout, Modifiers, ScrollArea, Ui, vec2};
 
 use crate::{
-    format::num,
+    format::{count, num, size},
     icons, keys,
     methods::{
         MarkCommits, ReadCommitsAgain, RestoreCommits, SelectCommit, SelectCommitSegment,
@@ -1080,14 +1080,6 @@ fn mono(ui: &mut Ui, text: &str, color: egui::Color32) {
 // --- The words, as the TUI's (leia-tui's `Commits`, leia-client's `CommitText`) -------------------
 
 /// `n` and the noun, in the plural unless `n` is 1.
-fn count(n: usize, noun: &str) -> String {
-    if n == 1 {
-        format!("1 {noun}")
-    } else {
-        format!("{} {noun}s", num(n))
-    }
-}
-
 fn yes_no(b: bool) -> &'static str {
     if b { "yes" } else { "no" }
 }
@@ -1122,20 +1114,6 @@ fn user_data(map: &HashMap<String, String>) -> String {
 }
 
 /// A size in bytes, as leia-client's `Units.size`: `351 B`, `524.6 KiB`, `1.0 MiB`.
-fn size(bytes: i64) -> String {
-    let kib = 1024.0;
-    let b = bytes as f64;
-    if bytes < 1024 {
-        format!("{bytes} B")
-    } else if bytes < 1024 * 1024 {
-        format!("{:.1} KiB", b / kib)
-    } else if bytes < 1024 * 1024 * 1024 {
-        format!("{:.1} MiB", b / kib / kib)
-    } else {
-        format!("{:.1} GiB", b / kib / kib / kib)
-    }
-}
-
 /// The files' count and their size: `42 files · 1.0 MiB`; the size unknown if one's is.
 fn files_detail(files: &[CommitFile]) -> String {
     let total: Option<i64> = files.iter().map(|f| f.size).sum();

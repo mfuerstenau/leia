@@ -6,6 +6,7 @@ pub mod alert;
 pub mod dialog;
 pub mod field;
 pub mod jobs;
+pub mod output;
 pub mod popover;
 pub mod split;
 pub mod states;

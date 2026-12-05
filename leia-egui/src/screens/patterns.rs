@@ -17,6 +17,7 @@ use crate::{
         dialog::Dialog,
         field::{self, TextField},
         jobs::{self, Job},
+        output::{self, Lines, Output},
         popover::{self, FormAnswer},
         split,
         states::{self, Action},
@@ -34,10 +35,11 @@ pub enum Pattern {
     Blocked,
     Dialog,
     Popover,
+    Output,
 }
 
 impl Pattern {
-    pub const ALL: [Pattern; 8] = [
+    pub const ALL: [Pattern; 9] = [
         Pattern::Table,
         Pattern::Split,
         Pattern::Jobs,
@@ -46,6 +48,7 @@ impl Pattern {
         Pattern::Blocked,
         Pattern::Dialog,
         Pattern::Popover,
+        Pattern::Output,
     ];
 
     pub fn slug(self) -> &'static str {
@@ -58,6 +61,7 @@ impl Pattern {
             Pattern::Blocked => "blocked",
             Pattern::Dialog => "dialog",
             Pattern::Popover => "popover",
+            Pattern::Output => "output",
         }
     }
 
@@ -75,6 +79,7 @@ impl Pattern {
             Pattern::Blocked => "Blocked",
             Pattern::Dialog => "Dialog",
             Pattern::Popover => "Popover",
+            Pattern::Output => "Output",
         }
     }
 
@@ -153,6 +158,115 @@ pub fn term(row: usize) -> Term {
         docs,
         freq,
     }
+}
+
+/// A report of `REPORT` lines as a session keeps it (leia's ADR 0146 §6), in this process: a scroll
+/// is answered after a while with the lines around its top, or around the end while following.
+pub struct FakeReport {
+    follow: bool,
+    anchor: usize,
+    /// Whether it answers at all; the far pane's never does, so that its placeholders stay.
+    answers: bool,
+    pending: Option<(usize, bool, Instant)>,
+}
+
+/// The fake report's length, and the lines its window carries on either side of the anchor.
+const REPORT: usize = 145;
+const REPORT_WINDOW: usize = 5;
+
+impl FakeReport {
+    pub fn new(follow: bool) -> Self {
+        Self {
+            follow,
+            anchor: if follow { REPORT - 1 } else { 0 },
+            answers: follow,
+            pending: None,
+        }
+    }
+
+    pub fn scroll(&mut self, top: usize, follow: bool) {
+        if self.answers {
+            self.pending = Some((top, follow, Instant::now() + DELAY));
+        }
+    }
+
+    pub fn poll(&mut self, now: Instant) {
+        if let Some((top, follow, due)) = self.pending
+            && due <= now
+        {
+            self.pending = None;
+            self.follow = follow;
+            self.anchor = if follow { REPORT - 1 } else { top };
+        }
+    }
+
+    pub fn busy(&self) -> bool {
+        self.pending.is_some()
+    }
+
+    fn offset(&self) -> usize {
+        self.anchor.saturating_sub(REPORT_WINDOW * 6)
+    }
+
+    /// The lines of the window, as `report` hands them on.
+    pub fn lines(&self) -> Vec<(String, output::Tone)> {
+        (self.offset()..(self.anchor + REPORT_WINDOW * 6 + 1).min(REPORT))
+            .map(report_line)
+            .collect()
+    }
+
+    pub fn report<'a>(&self, lines: &'a [(&'a str, output::Tone)]) -> Lines<'a> {
+        Lines {
+            list: 1,
+            count: REPORT,
+            widest: 120,
+            follow: self.follow,
+            offset: self.offset(),
+            lines,
+        }
+    }
+}
+
+/// A line of the fake report: a check of five indexes, each of a segment, one of them broken.
+fn report_line(i: usize) -> (String, output::Tone) {
+    const SEGMENT: [&str; 12] = [
+        "1 of 1: name=_0 maxDoc=3",
+        "    version=10.6.0",
+        "    codec=Lucene104",
+        "    compound=true",
+        "    test: open reader.........OK [took 0.004 sec]",
+        "    test: check integrity.....OK [took 0.001 sec]",
+        "    test: check live docs.....OK [took 0.000 sec]",
+        "    test: field infos.........OK [33 fields] [took 0.000 sec]",
+        "    test: terms, freq, prox...OK [2549 terms; 12696 terms/docs pairs] [took 0.057 sec]",
+        "",
+        "No problems were detected with this index.",
+        "",
+    ];
+    let k = i % 29;
+    let index = i / 29 + 1;
+    let line = match k {
+        0 => format!("Checking index {index} of 5: /data/indexes/index-{index}"),
+        1 => "Checking with Lucene 10.6.0, 20 threads".to_owned(),
+        2 => "0.00% total deletions; 3 documents; 0 deletions".to_owned(),
+        3..=14 => SEGMENT[k - 3].to_owned(),
+        _ => format!("    diagnostics = {{source=flush, lucene.version=10.6.0, line={i}}}"),
+    };
+    let tone = if index == 2 && k == 7 {
+        output::Tone::Error
+    } else if index == 2 && k == 8 {
+        output::Tone::Warning
+    } else {
+        output::Tone::Plain
+    };
+    let line = match tone {
+        output::Tone::Error => "    test: open reader.........FAILED".to_owned(),
+        output::Tone::Warning => {
+            "    WARNING: exorciseIndex() would remove reference to this segment".to_owned()
+        }
+        output::Tone::Plain => line,
+    };
+    (line, tone)
 }
 
 /// The rows of the fake list.
@@ -281,6 +395,8 @@ pub struct PatternsScreen {
     pub pattern: Pattern,
     terms: FakeTerms,
     past: FakeTerms,
+    following: FakeReport,
+    far: FakeReport,
     seek: String,
     field: usize,
     postings: Option<usize>,
@@ -349,6 +465,8 @@ impl PatternsScreen {
         Self {
             pattern: pattern.unwrap_or(Pattern::Table),
             terms: FakeTerms::new(2097, 2090),
+            following: FakeReport::new(true),
+            far: FakeReport::new(false),
             past: FakeTerms::waiting(2097, 1987, 1990),
             seek: String::new(),
             field: 0,
@@ -370,10 +488,11 @@ impl PatternsScreen {
         let now = Instant::now();
         self.terms.poll(now);
         self.past.poll(now);
+        self.following.poll(now);
     }
 
     pub fn busy(&self) -> bool {
-        self.terms.busy() || self.past.busy()
+        self.terms.busy() || self.past.busy() || self.following.busy()
     }
 
     /// The title bar's part: the patterns to switch between, and the jobs' indicator.
@@ -417,6 +536,7 @@ impl PatternsScreen {
             Pattern::States => self.states_page(ui),
             Pattern::Blocked => return self.blocked_page(ui),
             Pattern::Popover => self.popover_page(ui),
+            Pattern::Output => self.output_page(ui),
         }
         None
     }
@@ -431,6 +551,53 @@ impl PatternsScreen {
     }
 
     // --- Table, and the dialog over it ---------------------------------------------------------
+    /// A report as a window of lines (ADR 0146 §6): following its end on the left; on the right
+    /// dragged far up, its lines placeholders, as the fake there never answers.
+    fn output_page(&mut self, ui: &mut Ui) {
+        theme::page_header(
+            ui,
+            "Output",
+            "A long report as a window of lines around an anchor, scrolled by the screen.",
+        );
+        let half = (ui.available_width() - 24.0) / 2.0;
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 24.0;
+            ui.vertical(|ui| {
+                ui.set_width(half);
+                ui.spacing_mut().item_spacing.y = 10.0;
+                let owned = self.following.lines();
+                let lines: Vec<(&str, output::Tone)> =
+                    owned.iter().map(|(t, k)| (t.as_str(), *k)).collect();
+                let pane = Output::new("patterns-following", "Output").height(520.0);
+                self.focus_once(ui, pane.id());
+                if let Some((top, follow)) = pane.show(ui, &self.following.report(&lines)).scroll {
+                    self.following.scroll(top, follow);
+                }
+                caption(
+                    ui,
+                    "Following: each new line scrolls the pane; scrolling up stops it, Follow or \
+                     the end starts it again.",
+                );
+            });
+            ui.vertical(|ui| {
+                ui.set_width(half);
+                ui.spacing_mut().item_spacing.y = 10.0;
+                let owned = self.far.lines();
+                let lines: Vec<(&str, output::Tone)> =
+                    owned.iter().map(|(t, k)| (t.as_str(), *k)).collect();
+                Output::new("patterns-far", "Output")
+                    .height(520.0)
+                    .start_at(60)
+                    .show(ui, &self.far.report(&lines));
+                caption(
+                    ui,
+                    "Dragged to line 61: the window the view carries reaches only so far, and the \
+                     rest come once leia sends the lines around the new top.",
+                );
+            });
+        });
+    }
+
     fn table_page(&mut self, ui: &mut Ui) {
         theme::page_header(
             ui,

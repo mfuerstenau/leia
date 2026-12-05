@@ -23,6 +23,30 @@ pub fn num(n: impl std::fmt::Display) -> String {
     out
 }
 
+/// A count and its noun, plural but for one: `1 segment`, `3 segments`.
+pub fn count(n: usize, noun: &str) -> String {
+    if n == 1 {
+        format!("1 {noun}")
+    } else {
+        format!("{} {noun}s", num(n))
+    }
+}
+
+/// A size in bytes as the TUI words it: `351 B`, `526.1 KiB`, `1.0 MiB`.
+pub fn size(bytes: i64) -> String {
+    let kib = 1024.0;
+    let b = bytes as f64;
+    if bytes < 1024 {
+        format!("{bytes} B")
+    } else if bytes < 1024 * 1024 {
+        format!("{:.1} KiB", b / kib)
+    } else if bytes < 1024 * 1024 * 1024 {
+        format!("{:.1} MiB", b / kib / kib)
+    } else {
+        format!("{:.1} GiB", b / kib / kib / kib)
+    }
+}
+
 /// `part` of `whole` in percent with `decimals` places, `0` of nothing.
 pub fn percent(part: i64, whole: i64, decimals: usize) -> String {
     let share = if whole > 0 {

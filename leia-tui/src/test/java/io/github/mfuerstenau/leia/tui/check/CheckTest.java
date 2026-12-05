@@ -334,7 +334,9 @@ class CheckTest {
         CheckPlay play = play(true, true);
         assertThat(play.render(80, 40)).contains("Listing the segments…");
         play.listFailed("boom");
-        assertThat(play.render(80, 40)).contains("Cannot list the segments: boom");
+        assertThat(play.render(80, 40))
+                .contains("Cannot list the segments: boom")
+                .contains("(r tries again)");
 
         assertThat(play.press(key('r'))).contains(new Check.Op.ListAgain());
         play.listed(new GetCheckTargetsResult(List.of(target("/data/a", false, "_0"))));

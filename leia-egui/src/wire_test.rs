@@ -17,43 +17,46 @@ use std::{
 
 use crate::{
     methods::{
-        AnalyzeAnalysisValue, ArrangeDocuments, CheckRuntimesSection, ClearAnalysisStopWords,
-        ClearDocumentsFilter, CloseIndex, CloseSession, ExplainSearchHit, FilterDocuments,
-        FilterSearchDocuments, FilterTerms, FocusTerms, FormatValues, GetRuntimesWindow,
-        InstallRuntimes, MarkCommits, MarkDocuments, MarkSearch, MarkTerms, OpenIndexPath,
-        OpenSearchRow, OpenTermsRow, ReadCommitsAgain, RebuildDocumentsField, RestoreCommits,
-        RestoreDocuments, RestoreSearch, RestoreTerms, ScanOverviewFields,
-        ScanOverviewStoredFields, ScrollAnalysis, ScrollSearch, ScrollTerms, SearchTerm, SeekTerms,
-        SelectAnalysisStep, SelectAnalysisToken, SelectCommitSegment, SelectDocumentsRow,
-        SelectOverviewField, SelectSearchRow, SelectTermsRow, SetAnalysisField, ShowCommitsSegment,
-        ShowDocument, ShowDocumentsHit, ShowDocumentsSearchHit, ShowDocumentsSegment,
-        ShowTermsField, SortOverview, StartAnalysisScreen, StartAnalysisStopWords,
+        AnalyzeAnalysisValue, ArrangeDocuments, CancelCheck, CheckRuntimesSection,
+        ClearAnalysisStopWords, ClearDocumentsFilter, CloseIndex, CloseSession, ExplainSearchHit,
+        FilterDocuments, FilterSearchDocuments, FilterTerms, FocusTerms, FormatValues,
+        GetRuntimesWindow, InstallRuntimes, MarkCommits, MarkDocuments, MarkSearch, MarkTerms,
+        OpenIndexPath, OpenSearchRow, OpenTermsRow, ReadCommitsAgain, RebuildDocumentsField,
+        RestoreCommits, RestoreDocuments, RestoreSearch, RestoreTerms, RunCheck,
+        ScanOverviewFields, ScanOverviewStoredFields, ScrollAnalysis, ScrollCheckOutput,
+        ScrollSearch, ScrollTerms, SearchTerm, SeekTerms, SelectAnalysisStep, SelectAnalysisToken,
+        SelectCommitSegment, SelectDocumentsRow, SelectOverviewField, SelectSearchRow,
+        SelectTermsRow, SetAnalysisField, SetCheckLevel, ShowCommitsSegment, ShowDocument,
+        ShowDocumentsHit, ShowDocumentsSearchHit, ShowDocumentsSegment, ShowTermsField,
+        SortOverview, StartAnalysisScreen, StartAnalysisStopWords, StartCheckScreen,
         StartCommitsScreen, StartDocumentsScreen, StartOpenWindow, StartOverview,
         StartRuntimesWindow, StartSearchScreen, StartTermsScreen, StepDocument, StepSearchHit,
-        StepTermsPosting, SubmitAnalysis, SubmitSearch, TryAnalysisAnalyzer, Version,
+        StepTermsPosting, SubmitAnalysis, SubmitSearch, ToggleCheck, TryAnalysisAnalyzer, Version,
         WalkBackTerms,
     },
     protocol::{
         AnalysisAnalyzer, AnalysisAnalyzerKind, AnalysisAnalyzerParams, AnalysisComponent,
         AnalysisComponentsState, AnalysisFieldParams, AnalysisRowParams, AnalysisScrollParams,
         AnalysisStepKind, AnalysisStopWordsParams, AnalysisSubmitParams, AnalysisValueParams,
-        AnalysisView, BytesValue, CloseIndexParams, CommitsFetch, CommitsMarkParams,
-        CommitsRowParams, CommitsSegmentParams, CommitsView, CustomAnalyzer, DocValuesNumber,
-        DocumentsArrangeParams, DocumentsDocParams, DocumentsFilterParams, DocumentsHitParams,
-        DocumentsJumpKind, DocumentsMarkParams, DocumentsRebuildState, DocumentsRowParams,
-        DocumentsSearchHitParams, DocumentsSegmentParams, DocumentsSort, DocumentsStepParams,
-        DocumentsView, DocumentsWalk, ErrorCode, Feature, Float64, FormatPoint, FormatValuesParams,
-        IndexOptions, KnnGraphRowKind, OpenMode, OpenPathParams, OpenView, OpenWindowState,
-        OverviewRowParams, OverviewScanParams, OverviewSort, OverviewSortParams, OverviewView,
-        RuntimesRowKind, RuntimesSectionParams, RuntimesWindowState, SearchFilterParams,
-        SearchHandOffKind, SearchHitList, SearchList, SearchMarkParams, SearchMode,
-        SearchRowParams, SearchScrollParams, SearchStepParams, SearchSubmitParams,
-        SearchTermParams, SearchView, SessionParams, StartAnalysisScreenParams, StartCommitsParams,
-        StartDocumentsParams, StartFilterParams, StartOpenWindowParams, StartOverviewParams,
-        StartRuntimesWindowParams, StartSearchScreenParams, StartTermsParams,
-        StoredFieldsScanState, TermsColumn, TermsFilterParams, TermsFocusParams, TermsMarkParams,
-        TermsOpen, TermsRowKind, TermsRowParams, TermsScrollParams, TermsSeekParams,
-        TermsShowParams, TermsStepParams, TermsView, VersionParams,
+        AnalysisView, BytesValue, CheckLevelParams, CheckListing, CheckMark, CheckScrollParams,
+        CheckState, CheckToggleParams, CheckTone, CheckView, CloseIndexParams, CommitsFetch,
+        CommitsMarkParams, CommitsRowParams, CommitsSegmentParams, CommitsView, CustomAnalyzer,
+        DocValuesNumber, DocumentsArrangeParams, DocumentsDocParams, DocumentsFilterParams,
+        DocumentsHitParams, DocumentsJumpKind, DocumentsMarkParams, DocumentsRebuildState,
+        DocumentsRowParams, DocumentsSearchHitParams, DocumentsSegmentParams, DocumentsSort,
+        DocumentsStepParams, DocumentsView, DocumentsWalk, ErrorCode, Feature, Float64,
+        FormatPoint, FormatValuesParams, IndexOptions, KnnGraphRowKind, OpenMode, OpenPathParams,
+        OpenView, OpenWindowState, OverviewRowParams, OverviewScanParams, OverviewSort,
+        OverviewSortParams, OverviewView, RuntimesRowKind, RuntimesSectionParams,
+        RuntimesWindowState, SearchFilterParams, SearchHandOffKind, SearchHitList, SearchList,
+        SearchMarkParams, SearchMode, SearchRowParams, SearchScrollParams, SearchStepParams,
+        SearchSubmitParams, SearchTermParams, SearchView, SessionParams, StartAnalysisScreenParams,
+        StartCheckScreenParams, StartCommitsParams, StartDocumentsParams, StartFilterParams,
+        StartOpenWindowParams, StartOverviewParams, StartRuntimesWindowParams,
+        StartSearchScreenParams, StartTermsParams, StoredFieldsScanState, TermsColumn,
+        TermsFilterParams, TermsFocusParams, TermsMarkParams, TermsOpen, TermsRowKind,
+        TermsRowParams, TermsScrollParams, TermsSeekParams, TermsShowParams, TermsStepParams,
+        TermsView, VersionParams,
     },
     rpc::{Call, Client},
     screens::{documents, search},
@@ -1376,11 +1379,114 @@ fn the_commits_lead_to_a_segments_documents_and_back_and_need_no_reader() {
     s.commits.close(&client);
 }
 
+fn check_settled(s: &Screens) -> Option<&CheckView> {
+    s.check.view().filter(|v| {
+        !s.check.busy()
+            && !s.check.closed()
+            && v.listing == CheckListing::Loaded
+            && v.check != CheckState::Running
+    })
+}
+
+#[test]
+#[ignore = "needs LEIA, a built leia with its runtimes, and a Lucene 9 index"]
+fn the_check_runs_on_the_marked_segment_and_its_output_scrolls_without_a_reader() {
+    let client = Client::spawn(&leia(), || {}).unwrap();
+    let mut s = Screens::new(index());
+    s.open_index(&client, OpenMode::DirectoryOnly);
+    // A narrow window, so that the report is longer than it.
+    s.check.ensure_started(&client, |c| {
+        c.call::<StartCheckScreen>(StartCheckScreenParams { window: Some(5) })
+    });
+    s.settle(&client, |s| check_settled(s).is_some());
+    let session = s.check.id().unwrap();
+    let view = s.check.view().unwrap().clone();
+    assert_eq!(view.check, CheckState::Idle);
+    assert!(!view.marked);
+    let index = &view.indexes[0];
+    let segment = index.segments[0].target.name.clone();
+    assert!(
+        index.target.segments_file.is_some(),
+        "{:?}",
+        index.target.error
+    );
+
+    // Its one segment marked: the index is marked whole, and the check is of the marked.
+    s.check.push(client.call::<ToggleCheck>(CheckToggleParams {
+        session,
+        index: 0,
+        segment: Some(segment.clone()),
+    }));
+    s.check
+        .push(client.call::<SetCheckLevel>(CheckLevelParams { session, level: 1 }));
+    s.settle(&client, |s| {
+        check_settled(s).is_some_and(|v| v.marked && v.level == 1)
+    });
+    assert_eq!(s.check.view().unwrap().indexes[0].mark, CheckMark::All);
+
+    s.check
+        .push(client.call::<RunCheck>(SessionParams { session }));
+    s.settle(&client, |s| {
+        check_settled(s).is_some_and(|v| v.check != CheckState::Idle)
+    });
+    let done = s.check.view().unwrap().clone();
+    assert_eq!(done.check, CheckState::Done, "{}", done.status);
+    assert_eq!(done.tone, CheckTone::Ok, "{}", done.status);
+    let outcome = done.indexes[0].outcome.as_ref().expect("its outcome");
+    // Every segment of the index marked: it is checked whole.
+    assert!(
+        outcome.only_segments.is_empty(),
+        "{:?}",
+        outcome.only_segments
+    );
+    assert!(done.indexes[0].segments[0].outcome.is_some());
+
+    // The output follows its end, a window of lines around the last.
+    assert!(done.follow);
+    assert!(done.line_count > 11, "{} lines", done.line_count);
+    assert_eq!(done.anchor, done.line_count - 1);
+    assert_eq!(done.offset, done.anchor - 5);
+    assert_eq!(done.lines.len(), 6);
+    assert!(done.widest > 0);
+
+    // Scrolled to the top, it stops following, and the window is the top's.
+    s.check
+        .push(client.call::<ScrollCheckOutput>(CheckScrollParams {
+            session,
+            top: 0,
+            follow: false,
+        }));
+    s.settle(&client, |s| check_settled(s).is_some_and(|v| !v.follow));
+    let top = s.check.view().unwrap().clone();
+    assert_eq!((top.anchor, top.offset), (0, 0));
+    assert_eq!(top.lines.len(), 6);
+    assert!(
+        top.lines[0].text.starts_with("Checking"),
+        "{}",
+        top.lines[0].text
+    );
+
+    // A second check, cancelled at once: it stops, or it was done before the cancel came.
+    s.check
+        .push(client.call::<RunCheck>(SessionParams { session }));
+    s.check
+        .push(client.call::<CancelCheck>(SessionParams { session }));
+    s.settle(&client, |s| {
+        check_settled(s).is_some_and(|v| matches!(v.check, CheckState::Stopped | CheckState::Done))
+    });
+    assert!(
+        s.check.view().unwrap().follow,
+        "a new check follows its end"
+    );
+    s.check.close(&client);
+}
+
 struct Screens {
     path: String,
     open: Session<OpenView>,
     overview: Session<OverviewView>,
     commits: Session<CommitsView>,
+    check: Session<CheckView>,
     terms: Session<TermsView>,
     documents: Session<DocumentsView>,
     search: Session<SearchView>,
@@ -1394,6 +1500,7 @@ impl Screens {
             open: Session::default(),
             overview: Session::default(),
             commits: Session::default(),
+            check: Session::default(),
             terms: Session::default(),
             documents: Session::default(),
             search: Session::default(),
@@ -1409,6 +1516,7 @@ impl Screens {
             self.open.update(client, &changes);
             self.overview.update(client, &changes);
             self.commits.update(client, &changes);
+            self.check.update(client, &changes);
             self.terms.update(client, &changes);
             self.documents.update(client, &changes);
             self.search.update(client, &changes);
@@ -1421,6 +1529,7 @@ impl Screens {
                 .or(self.documents.error.as_ref())
                 .or(self.search.error.as_ref())
                 .or(self.analysis.error.as_ref())
+                .or(self.check.error.as_ref())
             {
                 panic!("{error}");
             }

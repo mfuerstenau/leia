@@ -5,7 +5,8 @@
 - running work: inline, and the title bar's indicator with its popover (SH-6);
 - errors with their hints (SH-7);
 - empty, loading and disabled states, and a place that can't be entered yet (SH-2);
-- a modal question, and a popup form anchored to its button.
+- a modal question, and a popup form anchored to its button;
+- a long output as a window of lines around an anchor (ADR 0146 §6), following its end or scrolled away.
 """
 
 import tokens as t
@@ -379,6 +380,29 @@ def patterns_popover():
                  overlays=[floating(parser_popover(), x, y)])
 
 
+# --- A long output as a window around an anchor (ADR 0146 §6) --------------------------------------
+def patterns_output():
+    """A report thousands of lines long, as the check's and the log's: on the left it follows its end as lines
+    come; on the right it was dragged far up, and the lines there wait as placeholders until the view moves its
+    window to them."""
+    import check
+    import check_output
+    t.use("zinc-dark")
+    half = (967 - 24) // 2
+    tail = [line for line in check_output.TESTS[100:146]]
+    following = col("following", [check.output(check_output.TESTS[:146], 146 - 27, 146, 520, width=half),
+                                  caption("Following: each new line scrolls the pane; scrolling up stops it, "
+                                          "Follow or the end starts it again.", half)], gap=10, width=half,
+                    sizingH="fixed")
+    far = col("far", [check.output(tail[:6], 60, 146, 520, follow=False, placeholders=True, width=half),
+                      caption("Dragged to line 61: the window the view carries reaches only so far, and the rest "
+                              "come once leia sends the lines around the new top.", half)],
+              gap=10, width=half, sizingH="fixed")
+    body = content([page("Output", "A long report as a window of lines around an anchor, scrolled by the screen."),
+                    row("panes", [following, far], gap=24, crossAlign="min")], width=967)
+    return shell("Patterns — output", Shell("Check", opened=OPENED, enabled=READER), body)
+
+
 FRAMES = [
     ("patterns-table", patterns_table),
     ("patterns-table-zinc-light", lambda: patterns_table("zinc-light", "Patterns — table, zinc light")),
@@ -391,4 +415,5 @@ FRAMES = [
     ("patterns-blocked", patterns_blocked),
     ("patterns-dialog", patterns_dialog),
     ("patterns-popover", patterns_popover),
+    ("patterns-output", patterns_output),
 ]

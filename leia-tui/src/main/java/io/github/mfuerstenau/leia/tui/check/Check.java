@@ -19,6 +19,7 @@ import dev.tamboui.widgets.paragraph.Paragraph;
 import io.github.mfuerstenau.leia.protocol.app.check.CheckIndexRow;
 import io.github.mfuerstenau.leia.protocol.app.check.CheckLevel;
 import io.github.mfuerstenau.leia.protocol.app.check.CheckLineTone;
+import io.github.mfuerstenau.leia.protocol.app.check.CheckListing;
 import io.github.mfuerstenau.leia.protocol.app.check.CheckMark;
 import io.github.mfuerstenau.leia.protocol.app.check.CheckOutputLine;
 import io.github.mfuerstenau.leia.protocol.app.check.CheckSegmentRow;
@@ -605,7 +606,10 @@ public final class Check {
                         case PLAIN -> Line.from(status);
                     });
         }
-        view.listingText().ifPresent(listing -> shown.add(Line.from(listing)));
+        // The view's words are a frontend's own; the key that tries again is this screen's.
+        view.listingText()
+                .ifPresent(listing -> shown.add(
+                        Line.from(view.listing() == CheckListing.FAILED ? listing + " (r tries again)" : listing)));
         return shown;
     }
 

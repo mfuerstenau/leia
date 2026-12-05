@@ -65,6 +65,7 @@ use crate::{
     screens::{
         HandOff, Nav,
         analysis::AnalysisScreen,
+        check::CheckScreen,
         commits::CommitsScreen,
         documents::{self, DocumentsScreen},
         open::OpenScreen,
@@ -281,6 +282,7 @@ struct App {
     documents: DocumentsScreen,
     search: SearchScreen,
     commits: CommitsScreen,
+    check: CheckScreen,
     /// The analysis, whose session outlives the index (leia's ADR 0144).
     analysis: AnalysisScreen,
     runtimes: RuntimesScreen,
@@ -331,6 +333,7 @@ impl App {
             documents: DocumentsScreen::default(),
             search: SearchScreen::default(),
             commits: CommitsScreen::default(),
+            check: CheckScreen::default(),
             analysis: AnalysisScreen::default(),
             history: History::default(),
             hand_off: None,
@@ -377,6 +380,7 @@ impl App {
             self.documents.index_changed();
             self.search.index_changed();
             self.commits.index_changed();
+            self.check.index_changed();
             self.history.clear();
             self.walking = None;
         }
@@ -384,6 +388,7 @@ impl App {
         self.terms.poll(&self.client, &changes);
         self.documents.poll(&self.client, &changes);
         self.commits.poll(&self.client, &changes);
+        self.check.poll(&self.client, &changes);
         if let Some(stored) = self.overview.stored_field_names() {
             self.search.set_stored_fields(stored);
         }
@@ -440,6 +445,7 @@ impl App {
             Nav::Documents => self.documents.ensure_started(&self.client),
             Nav::Search => self.search.ensure_started(&self.client),
             Nav::Commits => self.commits.ensure_started(&self.client),
+            Nav::Check => self.check.ensure_started(&self.client),
             Nav::Analysis => self.analysis.ensure_started(&self.client),
             _ => {}
         }
@@ -585,6 +591,10 @@ impl App {
                     && (self.commits.busy()
                         || (self.commits.waiting()
                             && shell::blocked(self.place, self.facts()).is_none())))
+                || (self.place == Nav::Check
+                    && (self.check.busy()
+                        || (self.check.waiting()
+                            && shell::blocked(self.place, self.facts()).is_none())))
                 || (self.place == Nav::Analysis
                     && (self.analysis.busy()
                         || (self.analysis.waiting()
@@ -689,6 +699,12 @@ impl App {
             Nav::Commits => {
                 if let Some(opened) = self.opened.clone() {
                     self.hand_off = self.commits.ui(ui, &self.client, &opened);
+                }
+                None
+            }
+            Nav::Check => {
+                if self.opened.is_some() {
+                    self.check.ui(ui, &self.client);
                 }
                 None
             }
@@ -870,6 +886,7 @@ impl eframe::App for App {
                 let runtimes = &mut self.runtimes;
                 let overview = &mut self.overview;
                 let commits = &mut self.commits;
+                let check = &mut self.check;
                 let patterns = &mut self.patterns;
                 let client = &self.client;
                 let go = &mut go;
@@ -882,6 +899,7 @@ impl eframe::App for App {
                             overview.actions(ui, client, features);
                         }
                         Nav::Commits if !blocked => commits.actions(ui, client),
+                        Nav::Check if !blocked => check.actions(ui, client),
                         Nav::Patterns => {
                             if let Some(place) = patterns.actions(ui) {
                                 *go = Some(place);
@@ -941,6 +959,7 @@ impl eframe::App for App {
                             | Nav::Documents
                             | Nav::Search
                             | Nav::Commits
+                            | Nav::Check
                             | Nav::Analysis => 1280.0,
                             Nav::Patterns => self.patterns.pattern.width(),
                             _ => 640.0,

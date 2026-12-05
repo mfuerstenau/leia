@@ -1,0 +1,522 @@
+//! A long report as a window of lines around an anchor (leia's ADR 0146 §6): the view carries the
+//! line count, the widest line and the lines near the anchor, with their `offset`; the pane draws the
+//! whole report's height and width, the lines outside the window as placeholders. While it follows,
+//! it shows the end as lines come; a scroll up stops that, and a scroll to the end, End or the
+//! Follow switch starts it again. Each change of following, and each scroll that leaves the window,
+//! asks the session to move the window (`scroll`), at most every 100 ms. The check's output is
+//! one; the log's lines will be another (`design/patterns-output.png`).
+
+use egui::{
+    CornerRadius, Event, EventFilter, FontId, Id, Key, Modifiers, Rect, ScrollArea, Sense, Stroke,
+    StrokeKind, Ui, UiBuilder, pos2, vec2,
+};
+
+use crate::{
+    theme::{self, c},
+    widgets::{states::paint_skeleton, table::style_scroll_bar},
+};
+
+/// A line's height: Hack at 12 px and its leading.
+pub const LINE: f32 = 18.0;
+/// The padding around the lines.
+const PAD_X: f32 = 12.0;
+const PAD_Y: f32 = 10.0;
+/// The room the scroll bars take at the right and the bottom.
+const BAR_ROOM: f32 = 14.0;
+/// How far ←/→ scroll sideways, in characters, as the TUI's.
+const COLUMN_STEP: f32 = 20.0;
+/// How often a scroll may ask for lines, at most.
+const ASK_EVERY: f64 = 0.1;
+
+/// How a line reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tone {
+    Plain,
+    Warning,
+    Error,
+}
+
+/// The report's window, as a view carries it.
+pub struct Lines<'a> {
+    /// Changes when the report starts anew, such as with each check: its scroll is kept per list.
+    pub list: i64,
+    pub count: usize,
+    /// The widest line, in characters, for the sideways scroll.
+    pub widest: usize,
+    /// Whether the view follows the end.
+    pub follow: bool,
+    /// The first line the window carries.
+    pub offset: usize,
+    pub lines: &'a [(&'a str, Tone)],
+}
+
+/// What the pane asks of its session.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct OutputResponse {
+    /// Move the window to this top line, following the end or not.
+    pub scroll: Option<(usize, bool)>,
+}
+
+/// What the pane remembers of a report between frames.
+#[derive(Clone, Default)]
+struct Memory {
+    /// Following as the pane last decided, until the view says the same.
+    follow: Option<bool>,
+    /// The scroll's offsets after the last frame.
+    offset: egui::Vec2,
+    /// A move to ask for, kept while the throttle holds it back.
+    pending: Option<(usize, bool)>,
+    /// What was asked last, and when.
+    asked: Option<(usize, bool)>,
+    asked_at: f64,
+    /// The line a right-click landed on, for the copy menu.
+    menu: Option<usize>,
+}
+
+pub struct Output<'a> {
+    id: Id,
+    title: &'a str,
+    height: f32,
+    /// What the pane says while it has no lines: a title and a line under it.
+    empty: (&'a str, &'a str),
+    /// The line a pane shown the first time starts at, unless it follows.
+    start_at: Option<usize>,
+}
+
+impl<'a> Output<'a> {
+    pub fn new(id_salt: impl std::hash::Hash + std::fmt::Debug, title: &'a str) -> Self {
+        Self {
+            id: Id::unique(("leia-output", id_salt)),
+            title,
+            height: 300.0,
+            empty: ("Nothing yet", ""),
+            start_at: None,
+        }
+    }
+
+    /// Starts a pane shown the first time at `line`, unless it follows: for the patterns' page.
+    pub fn start_at(mut self, line: usize) -> Self {
+        self.start_at = Some(line);
+        self
+    }
+
+    /// What the pane says while it has no lines.
+    pub fn empty(mut self, title: &'a str, body: &'a str) -> Self {
+        self.empty = (title, body);
+        self
+    }
+
+    /// The pane's height, its header not included.
+    pub fn height(mut self, height: f32) -> Self {
+        self.height = height;
+        self
+    }
+
+    /// The id of the pane's focus stop.
+    pub fn id(&self) -> Id {
+        self.id
+    }
+
+    /// Draws the header and the pane over `report`.
+    pub fn show(self, ui: &mut Ui, report: &Lines<'_>) -> OutputResponse {
+        let memory_id = self.id.with(report.list);
+        let remembered: Option<Memory> = ui.ctx().data(|d| d.get_temp(memory_id));
+        let fresh = remembered.is_none();
+        let mut memory = remembered.unwrap_or_default();
+        if memory.follow == Some(report.follow) {
+            memory.follow = None;
+        }
+        let mut follow = memory.follow.unwrap_or(report.follow);
+        let mut out = OutputResponse::default();
+        let rows = ((self.height - 2.0 * PAD_Y - BAR_ROOM) / LINE)
+            .floor()
+            .max(1.0) as usize;
+        let shown_top = if follow {
+            report.count.saturating_sub(rows)
+        } else {
+            ((memory.offset.y / LINE).floor().max(0.0) as usize).min(report.count)
+        };
+
+        // The header: the title, the lines shown, and Follow.
+        let mut switched = None;
+        theme::row(ui, 20.0, |ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            theme::label(ui, self.title, 13.0, c().fg, true);
+            theme::label(
+                ui,
+                shown(shown_top, rows, report.count),
+                12.0,
+                c().muted_fg,
+                false,
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let switch = theme::switch(ui, follow).on_hover_text(if follow {
+                    "Stop at the lines shown"
+                } else {
+                    "Show the end as lines come"
+                });
+                if switch.clicked() {
+                    switched = Some(!follow);
+                }
+                theme::label(ui, "Follow", 12.0, c().muted_fg, false);
+            });
+        });
+        // 8 px between the header and the pane, whatever the page's spacing.
+        ui.add_space(8.0 - ui.spacing().item_spacing.y);
+
+        let font = FontId::monospace(12.0);
+        let char_width = ui.fonts_mut(|f| f.glyph_width(&font, 'M')).max(1.0);
+        let (rect, _) =
+            ui.allocate_exact_size(vec2(ui.available_width(), self.height), Sense::hover());
+        let pane = ui.interact(
+            Rect::from_min_max(rect.min, rect.max - vec2(BAR_ROOM, BAR_ROOM)),
+            self.id,
+            Sense::click(),
+        );
+        if pane.clicked() || pane.secondary_clicked() {
+            pane.request_focus();
+        }
+        let viewport = vec2(rect.width(), rect.height());
+        let content = vec2(
+            (report.widest as f32 * char_width + 2.0 * PAD_X).max(viewport.x),
+            report.count as f32 * LINE + 2.0 * PAD_Y + BAR_ROOM,
+        );
+        let bottom = (content.y - viewport.y).max(0.0);
+
+        // The keys, while the pane has the focus: up, down, a page, the ends, and sideways.
+        let mut wanted = None;
+        if pane.has_focus() {
+            ui.memory_mut(|m| {
+                m.set_focus_lock_filter(
+                    self.id,
+                    EventFilter {
+                        vertical_arrows: true,
+                        horizontal_arrows: true,
+                        ..EventFilter::default()
+                    },
+                )
+            });
+            let page = rows.saturating_sub(1).max(1) as f32 * LINE;
+            let step = COLUMN_STEP * char_width;
+            let from = if follow {
+                vec2(memory.offset.x, bottom)
+            } else {
+                memory.offset
+            };
+            if let Some(to) = keyed(ui, from, page, step, bottom, content.x - viewport.x) {
+                wanted = Some(to);
+                follow = to.y >= bottom - 0.5;
+                memory.follow = Some(follow);
+            }
+        }
+        if fresh
+            && !follow
+            && let Some(line) = self.start_at
+        {
+            wanted = Some(vec2(0.0, line as f32 * LINE));
+        }
+        if let Some(on) = switched {
+            follow = on;
+            memory.follow = Some(on);
+            if !on {
+                wanted = Some(vec2(memory.offset.x, bottom));
+            }
+            memory.pending = Some((ask_top(follow, shown_top, rows, report.count), follow));
+        }
+
+        let mut area = ScrollArea::both()
+            .id_salt(memory_id)
+            .auto_shrink(false)
+            .max_height(viewport.y);
+        if follow {
+            area = area.vertical_scroll_offset(bottom);
+        } else if let Some(to) = wanted {
+            area = area.vertical_scroll_offset(to.y);
+        }
+        if let Some(to) = wanted {
+            area = area.horizontal_scroll_offset(to.x);
+        }
+        ui.painter()
+            .rect_filled(rect, CornerRadius::same(8), c().card);
+        let mut inner = ui.new_child(UiBuilder::new().max_rect(rect));
+        inner.set_clip_rect(rect.intersect(ui.clip_rect()));
+        style_scroll_bar(&mut inner);
+        let output = area.show_viewport(&mut inner, |ui, view| {
+            ui.set_width(content.x);
+            ui.set_height(content.y);
+            let origin = ui.max_rect().min;
+            let first = ((view.min.y - PAD_Y) / LINE).floor().max(0.0) as usize;
+            let last = (((view.max.y - PAD_Y) / LINE).ceil().max(0.0) as usize).min(report.count);
+            for i in first.min(last)..last {
+                let top = origin.y + PAD_Y + i as f32 * LINE;
+                let at = pos2(origin.x + PAD_X, top + (LINE - 12.0) / 2.0 - 1.0);
+                match i
+                    .checked_sub(report.offset)
+                    .and_then(|k| report.lines.get(k))
+                {
+                    Some((text, tone)) => {
+                        let color = match tone {
+                            Tone::Plain => c().fg,
+                            Tone::Warning => c().amber,
+                            Tone::Error => c().red,
+                        };
+                        ui.painter()
+                            .text(at, egui::Align2::LEFT_TOP, *text, font.clone(), color);
+                    }
+                    None => {
+                        let w = skeleton_width(i);
+                        paint_skeleton(
+                            ui.painter(),
+                            Rect::from_min_size(pos2(at.x, top + 5.0), vec2(w, 8.0)),
+                            false,
+                        );
+                    }
+                }
+            }
+        });
+        let offset = output.state.clamped_offset();
+        // A scroll of the user's, by the wheel or a bar: at the end, the pane follows again.
+        if switched.is_none() && (offset.y - memory.offset.y).abs() > 0.5 && wanted.is_none() {
+            let at_end = offset.y >= bottom - 0.5;
+            if at_end != follow {
+                follow = at_end;
+                memory.follow = Some(follow);
+            }
+        }
+        memory.offset = offset;
+        let top = if follow {
+            report.count.saturating_sub(rows)
+        } else {
+            ((offset.y / LINE).floor().max(0.0) as usize).min(report.count)
+        };
+        if switched.is_none()
+            && let Some(ask) = scroll_ask(
+                top,
+                rows,
+                report.count,
+                follow,
+                report.follow,
+                report.offset,
+                report.lines.len(),
+            )
+        {
+            memory.pending = Some(ask);
+        }
+        if let Some(ask) = memory.pending {
+            let now = ui.input(|i| i.time);
+            if memory.asked == Some(ask) && ask.1 == report.follow {
+                memory.pending = None;
+            } else if now - memory.asked_at >= ASK_EVERY {
+                memory.pending = None;
+                memory.asked = Some(ask);
+                memory.asked_at = now;
+                out.scroll = Some(ask);
+            } else {
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_millis(100));
+            }
+        }
+
+        ui.painter().rect_stroke(
+            rect,
+            CornerRadius::same(8),
+            Stroke::new(1.0, c().border),
+            StrokeKind::Inside,
+        );
+        theme::focus_ring_at(ui, &pane, rect, 8);
+        if report.count == 0 {
+            let (title, body) = self.empty;
+            let middle = rect.center();
+            ui.painter().text(
+                middle - vec2(0.0, 10.0),
+                egui::Align2::CENTER_CENTER,
+                title,
+                FontId::new(13.0, theme::semibold()),
+                c().fg,
+            );
+            ui.painter().text(
+                middle + vec2(0.0, 10.0),
+                egui::Align2::CENTER_CENTER,
+                body,
+                FontId::proportional(12.0),
+                c().muted_fg,
+            );
+        }
+        // A right-click copies the line under the pointer, or every line the view carries.
+        if pane.secondary_clicked()
+            && let Some(p) = pane.interact_pointer_pos()
+        {
+            let line = ((p.y - rect.top() - PAD_Y + offset.y) / LINE).floor();
+            memory.menu = (line >= 0.0).then_some(line as usize);
+        }
+        let menu_line = memory.menu;
+        pane.context_menu(|ui| {
+            let text = menu_line
+                .and_then(|i| i.checked_sub(report.offset))
+                .and_then(|k| report.lines.get(k));
+            if let Some((text, _)) = text
+                && ui.button("Copy line").clicked()
+            {
+                ui.ctx().copy_text((*text).to_owned());
+                ui.close();
+            }
+            if ui.button("Copy the lines loaded").clicked() {
+                let all: Vec<&str> = report.lines.iter().map(|(t, _)| *t).collect();
+                ui.ctx().copy_text(all.join("\n"));
+                ui.close();
+            }
+        });
+        ui.ctx().data_mut(|d| d.insert_temp(memory_id, memory));
+        out
+    }
+}
+
+/// `lines 3–40 of 212`, or that nothing came yet.
+pub fn shown(top: usize, rows: usize, count: usize) -> String {
+    if count == 0 {
+        "nothing yet".to_owned()
+    } else {
+        let first = top.min(count - 1) + 1;
+        format!("lines {first}–{} of {count}", (top + rows).min(count))
+    }
+}
+
+/// The top line to ask for: the end's while following.
+fn ask_top(follow: bool, top: usize, rows: usize, count: usize) -> usize {
+    if follow {
+        count.saturating_sub(rows)
+    } else {
+        top
+    }
+}
+
+/// What a scroll asks the session for: a change of following, or, while not following, the lines
+/// from `top` once those in view (`rows` of `count`) reach past the window of `len` lines from
+/// `offset`. None while the view already says it.
+pub fn scroll_ask(
+    top: usize,
+    rows: usize,
+    count: usize,
+    follow: bool,
+    view_follow: bool,
+    offset: usize,
+    len: usize,
+) -> Option<(usize, bool)> {
+    if follow != view_follow {
+        return Some((ask_top(follow, top, rows, count), follow));
+    }
+    if follow || count == 0 {
+        return None;
+    }
+    let end = (top + rows).min(count);
+    let inside = top >= offset && end <= offset + len;
+    (!inside).then_some((top, false))
+}
+
+/// Where this frame's keys move the scroll from `from`, if anywhere.
+fn keyed(
+    ui: &Ui,
+    from: egui::Vec2,
+    page: f32,
+    step: f32,
+    bottom: f32,
+    right: f32,
+) -> Option<egui::Vec2> {
+    let keys: Vec<Key> = ui.input(|i| {
+        i.events
+            .iter()
+            .filter_map(|e| match e {
+                Event::Key {
+                    key,
+                    pressed: true,
+                    modifiers,
+                    ..
+                } if modifiers.is_none() => Some(*key),
+                _ => None,
+            })
+            .collect()
+    });
+    let mut to = from;
+    let mut moved = false;
+    for key in keys {
+        let (y, x) = match key {
+            Key::ArrowUp => (to.y - LINE, to.x),
+            Key::ArrowDown => (to.y + LINE, to.x),
+            Key::PageUp => (to.y - page, to.x),
+            Key::PageDown => (to.y + page, to.x),
+            Key::Home => (0.0, to.x),
+            Key::End => (bottom, to.x),
+            Key::ArrowLeft => (to.y, to.x - step),
+            Key::ArrowRight => (to.y, to.x + step),
+            _ => continue,
+        };
+        ui.input_mut(|i| i.consume_key(Modifiers::NONE, key));
+        to = vec2(x.clamp(0.0, right.max(0.0)), y.clamp(0.0, bottom));
+        moved = true;
+    }
+    (moved && to != from).then_some(to)
+}
+
+/// A placeholder bar's width, about a line's, the same for a line each time.
+fn skeleton_width(line: usize) -> f32 {
+    120.0 + ((line * 37) % 260) as f32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shown_says_the_lines_in_view() {
+        assert_eq!(shown(0, 10, 0), "nothing yet");
+        assert_eq!(shown(0, 10, 4), "lines 1–4 of 4");
+        assert_eq!(shown(30, 10, 212), "lines 31–40 of 212");
+        assert_eq!(shown(205, 10, 212), "lines 206–212 of 212");
+    }
+
+    #[test]
+    fn a_change_of_following_is_always_asked() {
+        // Scrolled up from the end: the top shown, not following.
+        assert_eq!(
+            scroll_ask(40, 10, 212, false, true, 12, 200),
+            Some((40, false))
+        );
+        // Back to the end: the end's top, following.
+        assert_eq!(
+            scroll_ask(0, 10, 212, true, false, 0, 200),
+            Some((202, true))
+        );
+    }
+
+    #[test]
+    fn following_asks_nothing_more() {
+        assert_eq!(scroll_ask(202, 10, 212, true, true, 12, 200), None);
+        assert_eq!(scroll_ask(0, 10, 0, false, false, 0, 0), None);
+    }
+
+    #[test]
+    fn a_scroll_inside_the_window_asks_nothing() {
+        assert_eq!(scroll_ask(40, 10, 1000, false, false, 0, 201), None);
+        assert_eq!(scroll_ask(191, 10, 1000, false, false, 0, 201), None);
+    }
+
+    #[test]
+    fn a_scroll_past_the_window_asks_for_the_lines_from_its_top() {
+        assert_eq!(
+            scroll_ask(192, 10, 1000, false, false, 0, 201),
+            Some((192, false))
+        );
+        assert_eq!(
+            scroll_ask(5, 10, 1000, false, false, 100, 201),
+            Some((5, false))
+        );
+        // The last lines, where fewer than a page remain.
+        assert_eq!(scroll_ask(995, 10, 1000, false, false, 795, 205), None);
+    }
+
+    #[test]
+    fn placeholders_keep_their_width() {
+        assert_eq!(skeleton_width(3), skeleton_width(3));
+        assert!((120.0..380.0).contains(&skeleton_width(1000)));
+    }
+}

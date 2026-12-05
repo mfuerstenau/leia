@@ -162,9 +162,12 @@ Goal: the modules are layered and checked by the build, and the frontends talk t
     - [x] egui: `startCommitsScreen`, also without a reader; the details of the commit or the segment, whichever was chosen last; Read again (Ctrl+R) (`design/egui-commits*.png`).
       - the hand-offs: a segment's documents, pinned (`showDocumentsSegment`), and a document's commit from the documents' Go to (`showCommitsSegment`), with the marks for Back.
       - `--no-reader` for `--open`; Alt+← was lost to the title bar's Back button, now both go back.
-  - [ ] Check (CH-1 to CH-3)
-    - [ ] Design: the indexes and segments with their marks, the level and threads, the check as a job with its output and outcome joined to the targets.
-    - [ ] egui: `startCheckScreen`, the output as a window that `scrollCheckOutput` moves.
+  - [x] Check (CH-1 to CH-3)
+    - [x] Design: the indexes and segments with their marks, the level and threads, the check as a job with its output and outcome joined to the targets (`check.py`, `design/check-*.png`).
+      - a check running, done and scrolled up, problems found, without a reader, a Lucene without levels, the states; the output as a pattern (`patterns-output.png`).
+    - [x] leia: the view's failed listing no longer ends with the TUI's key; the TUI adds it.
+    - [x] egui: `startCheckScreen`, started when the place is first shown; the marks, the level and threads, the check with Cancel (Esc), List again (Ctrl+R), Mark all (Ctrl+A) (`design/egui-check*.png`).
+      - `widgets/output.rs`, the output as a window that `scrollCheckOutput` moves, following its end until scrolled up; for the log window too (`--pattern output`).
   - [ ] Export and convert (XC-1 to XC-4)
     - [ ] Design: the export of the terms and of a document (the file, the overwrite question, progress, outcome), the copy to the clipboard.
       - the convert window: target, plan and its warnings, folder and options, the copy as a job.

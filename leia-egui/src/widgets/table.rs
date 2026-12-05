@@ -603,7 +603,7 @@ fn loading_row(ui: &mut Ui, row: Rect) {
 }
 
 /// The scroll bar of the frames: a 6 px thumb in the input colour, over the rows' padding.
-fn style_scroll_bar(ui: &mut Ui) {
+pub(crate) fn style_scroll_bar(ui: &mut Ui) {
     let style = ui.style_mut();
     let scroll = &mut style.spacing.scroll;
     scroll.floating = true;

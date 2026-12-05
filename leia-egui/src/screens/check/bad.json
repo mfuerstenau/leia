@@ -1,0 +1,546 @@
+{
+ "session": 1,
+ "version": 9,
+ "levels": [
+  {
+   "level": 1,
+   "name": "checksums"
+  },
+  {
+   "level": 2,
+   "name": "integrity"
+  },
+  {
+   "level": 3,
+   "name": "slow"
+  }
+ ],
+ "level": 1,
+ "threadChoices": [
+  1,
+  2,
+  4,
+  8,
+  16,
+  20
+ ],
+ "threads": 20,
+ "listing": "LOADED",
+ "indexes": [
+  {
+   "name": "custom-codec",
+   "target": {
+    "path": "/data/indexes/custom-codec",
+    "skipped": false,
+    "segments": [],
+    "error": "segments_1 can't be read: Missing codec: the index needs the codec 'LeiaTest', which isn't loaded"
+   },
+   "mark": "NONE",
+   "outcome": {
+    "path": "/data/indexes/custom-codec",
+    "skipped": false,
+    "clean": false,
+    "missingSegments": true,
+    "toolOutOfDate": false,
+    "segmentCount": 0,
+    "badSegments": 0,
+    "lostDocs": 0,
+    "validCounter": false,
+    "segments": [],
+    "segmentsNotFound": []
+   },
+   "problems": [
+    "A commit can't be read: see the output for why."
+   ],
+   "segments": []
+  },
+  {
+   "name": "custom-formats",
+   "target": {
+    "path": "/data/indexes/custom-formats",
+    "skipped": false,
+    "segmentsFile": "segments_1",
+    "segments": [
+     {
+      "name": "_0",
+      "maxDoc": 3,
+      "sizeBytes": 4232
+     }
+    ]
+   },
+   "mark": "NONE",
+   "outcome": {
+    "path": "/data/indexes/custom-formats",
+    "skipped": false,
+    "clean": false,
+    "segmentsFile": "segments_1",
+    "missingSegments": false,
+    "toolOutOfDate": false,
+    "segmentCount": 1,
+    "badSegments": 1,
+    "lostDocs": 3,
+    "validCounter": true,
+    "segments": [
+     {
+      "name": "_0",
+      "maxDoc": 3,
+      "codec": "Lucene104",
+      "compound": false,
+      "files": 27,
+      "sizeBytes": 4232,
+      "hasDeletions": false,
+      "openReaderPassed": false,
+      "error": "An SPI class of type org.apache.lucene.codecs.PostingsFormat with name 'LeiaTestPostings' does not exist.  You need to add the corresponding JAR file supporting this SPI to your classpath.  The current classpath supports the following names: [IDVersion, completion, Completion84, Completion90, Completion99, Completion912, Completion101, Completion104, Lucene50, Lucene84, Lucene90, Lucene99, Lucene912, Lucene101, Lucene103, BlockTreeOrds, BloomFilter, Direct, FST50, UniformSplit, SharedTermsUniformSplit, Lucene104]"
+     }
+    ],
+    "segmentsNotFound": []
+   },
+   "problems": [],
+   "segments": [
+    {
+     "target": {
+      "name": "_0",
+      "maxDoc": 3,
+      "sizeBytes": 4232
+     },
+     "marked": false,
+     "outcome": {
+      "name": "_0",
+      "maxDoc": 3,
+      "codec": "Lucene104",
+      "compound": false,
+      "files": 27,
+      "sizeBytes": 4232,
+      "hasDeletions": false,
+      "openReaderPassed": false,
+      "error": "An SPI class of type org.apache.lucene.codecs.PostingsFormat with name 'LeiaTestPostings' does not exist.  You need to add the corresponding JAR file supporting this SPI to your classpath.  The current classpath supports the following names: [IDVersion, completion, Completion84, Completion90, Completion99, Completion912, Completion101, Completion104, Lucene50, Lucene84, Lucene90, Lucene99, Lucene912, Lucene101, Lucene103, BlockTreeOrds, BloomFilter, Direct, FST50, UniformSplit, SharedTermsUniformSplit, Lucene104]"
+     }
+    }
+   ]
+  },
+  {
+   "name": "demo",
+   "target": {
+    "path": "/data/indexes/demo",
+    "skipped": false,
+    "segmentsFile": "segments_4",
+    "segments": [
+     {
+      "name": "_0",
+      "maxDoc": 200,
+      "sizeBytes": 538704
+     },
+     {
+      "name": "_1",
+      "maxDoc": 200,
+      "sizeBytes": 336142
+     },
+     {
+      "name": "_2",
+      "maxDoc": 100,
+      "sizeBytes": 179279
+     }
+    ]
+   },
+   "mark": "NONE",
+   "outcome": {
+    "path": "/data/indexes/demo",
+    "skipped": false,
+    "clean": true,
+    "segmentsFile": "segments_4",
+    "missingSegments": false,
+    "toolOutOfDate": false,
+    "segmentCount": 3,
+    "badSegments": 0,
+    "lostDocs": 0,
+    "validCounter": true,
+    "segments": [
+     {
+      "name": "_0",
+      "maxDoc": 200,
+      "codec": "Lucene104",
+      "compound": true,
+      "files": 4,
+      "sizeBytes": 538704,
+      "hasDeletions": true,
+      "openReaderPassed": true
+     },
+     {
+      "name": "_1",
+      "maxDoc": 200,
+      "codec": "Lucene104",
+      "compound": true,
+      "files": 4,
+      "sizeBytes": 336142,
+      "hasDeletions": true,
+      "openReaderPassed": true
+     },
+     {
+      "name": "_2",
+      "maxDoc": 100,
+      "codec": "Lucene104",
+      "compound": false,
+      "files": 33,
+      "sizeBytes": 179279,
+      "hasDeletions": true,
+      "openReaderPassed": true
+     }
+    ],
+    "segmentsNotFound": []
+   },
+   "problems": [],
+   "segments": [
+    {
+     "target": {
+      "name": "_0",
+      "maxDoc": 200,
+      "sizeBytes": 538704
+     },
+     "marked": false,
+     "outcome": {
+      "name": "_0",
+      "maxDoc": 200,
+      "codec": "Lucene104",
+      "compound": true,
+      "files": 4,
+      "sizeBytes": 538704,
+      "hasDeletions": true,
+      "openReaderPassed": true
+     }
+    },
+    {
+     "target": {
+      "name": "_1",
+      "maxDoc": 200,
+      "sizeBytes": 336142
+     },
+     "marked": false,
+     "outcome": {
+      "name": "_1",
+      "maxDoc": 200,
+      "codec": "Lucene104",
+      "compound": true,
+      "files": 4,
+      "sizeBytes": 336142,
+      "hasDeletions": true,
+      "openReaderPassed": true
+     }
+    },
+    {
+     "target": {
+      "name": "_2",
+      "maxDoc": 100,
+      "sizeBytes": 179279
+     },
+     "marked": false,
+     "outcome": {
+      "name": "_2",
+      "maxDoc": 100,
+      "codec": "Lucene104",
+      "compound": false,
+      "files": 33,
+      "sizeBytes": 179279,
+      "hasDeletions": true,
+      "openReaderPassed": true
+     }
+    }
+   ]
+  },
+  {
+   "name": "lucene8",
+   "target": {
+    "path": "/data/indexes/lucene8",
+    "skipped": false,
+    "segmentsFile": "segments_2",
+    "segments": [
+     {
+      "name": "_0",
+      "maxDoc": 3,
+      "sizeBytes": 2265
+     }
+    ]
+   },
+   "mark": "NONE",
+   "outcome": {
+    "path": "/data/indexes/lucene8",
+    "skipped": false,
+    "clean": true,
+    "segmentsFile": "segments_2",
+    "missingSegments": false,
+    "toolOutOfDate": false,
+    "segmentCount": 1,
+    "badSegments": 0,
+    "lostDocs": 0,
+    "validCounter": true,
+    "segments": [
+     {
+      "name": "_0",
+      "maxDoc": 3,
+      "codec": "Lucene87",
+      "compound": true,
+      "files": 4,
+      "sizeBytes": 2265,
+      "hasDeletions": true,
+      "openReaderPassed": true
+     }
+    ],
+    "segmentsNotFound": []
+   },
+   "problems": [],
+   "segments": [
+    {
+     "target": {
+      "name": "_0",
+      "maxDoc": 3,
+      "sizeBytes": 2265
+     },
+     "marked": false,
+     "outcome": {
+      "name": "_0",
+      "maxDoc": 3,
+      "codec": "Lucene87",
+      "compound": true,
+      "files": 4,
+      "sizeBytes": 2265,
+      "hasDeletions": true,
+      "openReaderPassed": true
+     }
+    }
+   ]
+  },
+  {
+   "name": "lucene9",
+   "target": {
+    "path": "/data/indexes/lucene9",
+    "skipped": false,
+    "segmentsFile": "segments_2",
+    "segments": [
+     {
+      "name": "_0",
+      "maxDoc": 3,
+      "sizeBytes": 3657
+     }
+    ]
+   },
+   "mark": "NONE",
+   "outcome": {
+    "path": "/data/indexes/lucene9",
+    "skipped": false,
+    "clean": true,
+    "segmentsFile": "segments_2",
+    "missingSegments": false,
+    "toolOutOfDate": false,
+    "segmentCount": 1,
+    "badSegments": 0,
+    "lostDocs": 0,
+    "validCounter": true,
+    "segments": [
+     {
+      "name": "_0",
+      "maxDoc": 3,
+      "codec": "Lucene912",
+      "compound": true,
+      "files": 4,
+      "sizeBytes": 3657,
+      "hasDeletions": true,
+      "openReaderPassed": true
+     }
+    ],
+    "segmentsNotFound": []
+   },
+   "problems": [],
+   "segments": [
+    {
+     "target": {
+      "name": "_0",
+      "maxDoc": 3,
+      "sizeBytes": 3657
+     },
+     "marked": false,
+     "outcome": {
+      "name": "_0",
+      "maxDoc": 3,
+      "codec": "Lucene912",
+      "compound": true,
+      "files": 4,
+      "sizeBytes": 3657,
+      "hasDeletions": true,
+      "openReaderPassed": true
+     }
+    }
+   ]
+  }
+ ],
+ "marked": false,
+ "check": "DONE",
+ "status": "BAD: problems in 2 of 5 indexes (took 0.1 s)",
+ "tone": "BAD",
+ "unlisted": [],
+ "lineCount": 146,
+ "widest": 554,
+ "follow": true,
+ "anchor": 145,
+ "offset": 0,
+ "lines": [
+  {
+   "text": "Checking index 1 of 5: /data/indexes/custom-codec",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "Checking with Lucene 10.6.0, 20 threads",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "ERROR: could not read latest commit point from segments file \"segments_1\" in directory",
+   "tone": "ERROR"
+  },
+  {
+   "text": "java.lang.IllegalArgumentException: An SPI class of type org.apache.lucene.codecs.Codec with name 'LeiaTest' does not exist.  You need to add the corresponding JAR file supporting this SPI to your classpath.  The current classpath supports the following names: [Lucene80, Lucene84, Lucene86, Lucene87, Lucene90, Lucene91, Lucene92, Lucene94, Lucene95, Lucene99, Lucene912, Lucene100, Lucene101, Lucene103, SimpleText, Lucene104]",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    at org.apache.lucene.util.NamedSPILoader.lookup(NamedSPILoader.java:113)",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    at org.apache.lucene.codecs.Codec.forName(Codec.java:119)",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    at org.apache.lucene.index.SegmentInfos.readCodec(SegmentInfos.java:564)",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    at org.apache.lucene.index.SegmentInfos.parseSegmentInfos(SegmentInfos.java:407)",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    at org.apache.lucene.index.SegmentInfos.readCommit(SegmentInfos.java:364)",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    at org.apache.lucene.index.SegmentInfos.readCommit(SegmentInfos.java:313)",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    at org.apache.lucene.index.CheckIndex.checkIndex(CheckIndex.java:644)",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    at io.github.mfuerstenau.leia.core.IndexCheck.run(IndexCheck.java:168)",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    at io.github.mfuerstenau.leia.core.IndexCheck.check(IndexCheck.java:142)",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    at io.github.mfuerstenau.leia.lucene10.Lucene10Check.check(Lucene10Check.java:30)",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    at io.github.mfuerstenau.leia.server.runtime.RuntimeResults.check(RuntimeResults.java:1591)",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    at io.github.mfuerstenau.leia.server.check.StartCheckIndexHandler.check(StartCheckIndexHandler.java:162)",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    at io.github.mfuerstenau.leia.server.check.StartCheckIndexHandler.lambda$handle$0(StartCheckIndexHandler.java:80)",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    at io.github.mfuerstenau.leia.server.job.Jobs$Job.run(Jobs.java:227)",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    at io.github.mfuerstenau.leia.server.job.Jobs.lambda$startJob$0(Jobs.java:105)",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    at java.base/java.util.concurrent.ThreadPerTaskExecutor$TaskRunner.run(ThreadPerTaskExecutor.java:291)",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    at java.base/java.lang.Thread.run(Thread.java:1474)",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    Suppressed: org.apache.lucene.index.CorruptIndexException: checksum passed (f45fd6ad). possibly transient resource issue, or a Lucene or JVM bug (resource=BufferedChecksumIndexInput(MemorySegmentIndexInput(path=\"/data/indexes/custom-codec/segments_1\")))",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "        at org.apache.lucene.codecs.CodecUtil.checkFooter(CodecUtil.java:501)",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "        at org.apache.lucene.index.SegmentInfos.readCommit(SegmentInfos.java:371)",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "        ... 12 more",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "Checking index 2 of 5: /data/indexes/custom-formats",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "Checking with Lucene 10.6.0, 20 threads",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "0.00% total deletions; 3 documents; 0 deletions",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "Segments file=segments_1 numSegments=1 version=10.6.0 id=d8fe207999e4f07e56236bb885477f0b",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "1 of 1: name=_0 maxDoc=3",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    version=10.6.0",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    id=d8fe207999e4f07e56236bb885477f08",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    codec=Lucene104",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    compound=false",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    numFiles=27",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    size (MB)=0.004",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    diagnostics = {timestamp=1795999981463, java.runtime.version=25.0.4.1+1-LTS, os=Linux, java.vendor=Eclipse Adoptium, os.arch=amd64, os.version=6.18.58.1-microsoft-standard-WSL2, lucene.version=10.6.0, source=flush}",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    no deletions",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    test: open reader.........FAILED",
+   "tone": "ERROR"
+  },
+  {
+   "text": "    WARNING: exorciseIndex() would remove reference to this segment; full exception:",
+   "tone": "WARNING"
+  }
+ ]
+}

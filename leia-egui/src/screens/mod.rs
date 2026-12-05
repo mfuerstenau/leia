@@ -1,6 +1,7 @@
 //! The screens of this prototype, and the places the sidebar leads to.
 
 pub mod analysis;
+pub mod check;
 pub mod commits;
 pub mod documents;
 pub mod open;
@@ -22,7 +23,7 @@ pub enum HandOff {
     Commits(commits::Show),
 }
 
-/// Where the sidebar leads. Only Open and Runtimes are built; the others show what they need.
+/// Where the sidebar leads. The log is still to be built; it shows what it will need.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Nav {
     Open,
