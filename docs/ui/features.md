@@ -131,9 +131,9 @@ leia ships no Lucene. Without runtimes, indexes open only without a reader (S2),
 
 ### 3.4 Opening an index (OP)
 
-**OP-1 Recent paths**: the paths opened before, newest first, kept between starts.
+**OP-1 Recent paths**: the paths opened before, newest first, kept between starts, and forgotten all at once.
 - Requires: S0
-- Methods: `getHistory`, `addHistory`; `browseOpenHistory`
+- Methods: `getHistory`, `addHistory`; `browseOpenHistory`, `clearOpenHistory`
 
 **OP-2 Open options**: the `Directory` to open through (`fs`, `mmap`, `nio`) and whether to open a reader.
 - Requires: S0

@@ -5816,6 +5816,30 @@
       "x-leia-side": "client"
     },
     {
+      "name": "clearOpenHistory",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "OpenView",
+        "schema": {
+          "$ref": "#/components/schemas/OpenView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
       "name": "setOpenOptions",
       "paramStructure": "by-name",
       "params": [

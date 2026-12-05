@@ -73,6 +73,20 @@ class OpenModelTest {
     }
 
     @Test
+    void clearingTheRecentPathsKeepsThePathAndEndsTheSteps() {
+        OpenModel model = new OpenModel("/typed").withRecent(List.of("/a", "/b"));
+        model.browse(true, "/typed");
+
+        model.clearRecent();
+
+        assertThat(model.recent()).isEmpty();
+        assertThat(model.path()).isEqualTo("/a");
+        assertThat(model.canBrowse()).isFalse();
+        model.browse(false, "/a");
+        assertThat(model.path()).isEqualTo("/a");
+    }
+
+    @Test
     void opensANonBlankPathAsTyped() {
         OpenModel model = new OpenModel("");
 

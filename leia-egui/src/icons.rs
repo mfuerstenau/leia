@@ -12,6 +12,7 @@ pub const SHIELD_CHECK: &str = "\u{e1ff}";
 pub const FLASK: &str = "\u{e0d5}";
 pub const PACKAGE: &str = "\u{e129}";
 pub const SCROLL_TEXT: &str = "\u{e45f}";
+pub const ARROW_RIGHT_LEFT: &str = "\u{e417}";
 pub const PANEL_LEFT_CLOSE: &str = "\u{e21c}";
 pub const PANEL_LEFT_OPEN: &str = "\u{e21d}";
 pub const MINUS: &str = "\u{e11c}";

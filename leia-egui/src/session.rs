@@ -92,6 +92,12 @@ impl<V> Default for Session<V> {
 }
 
 impl<V: View> Session<V> {
+    /// As though leia had ended the session, for a screen's tests.
+    #[cfg(test)]
+    pub fn close_for_test(&mut self) {
+        self.closed = true;
+    }
+
     /// A view as if leia had answered it, for a screen's tests.
     #[cfg(test)]
     pub fn set_view_for_test(&mut self, view: V) {

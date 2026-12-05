@@ -6,10 +6,13 @@ use egui::{Align, Frame, Id, Key, Layout, Margin, Modifiers, Ui};
 
 use crate::widgets::picker::Pick;
 use crate::{
-    methods::{BrowseOpenHistory, OpenIndexPath, SetOpenOptions, StartOpenWindow},
+    methods::{
+        BrowseOpenHistory, ClearOpenHistory, OpenIndexPath, SetOpenOptions, StartOpenWindow,
+    },
     protocol::{
         DirectoryImpl, ErrorCode, OpenBrowseParams, OpenIndexResult, OpenMode, OpenOptionsParams,
-        OpenPathParams, OpenView, OpenWindowState, SessionChanged, StartOpenWindowParams,
+        OpenPathParams, OpenView, OpenWindowState, SessionChanged, SessionParams,
+        StartOpenWindowParams,
     },
     rpc::{Call, Client},
     screens::Nav,
@@ -17,6 +20,7 @@ use crate::{
     theme::{self, Tone, Variant},
     widgets::{
         alert::{Kind, alert},
+        button::{Button, Size},
         path::{PathField, PathLook},
         states::Action,
     },
@@ -349,7 +353,26 @@ impl OpenScreen {
     }
 
     fn recent(&mut self, ui: &mut Ui, client: &Client, view: &OpenView) {
-        theme::label(ui, "Recent", 12.0, theme::c().faint_fg, true);
+        // The label with Clear at its right, which forgets them here and between starts (OP-1).
+        let clear = theme::row(ui, Size::Compact.height(), |ui| {
+            theme::label(ui, "Recent", 12.0, theme::c().faint_fg, true);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                Button::new("Clear")
+                    .variant(Variant::Ghost)
+                    .size(Size::Compact)
+                    .show(ui)
+                    .on_hover_text("Forget the recent paths")
+                    .clicked()
+            })
+            .inner
+        });
+        if clear {
+            self.session
+                .push(client.call::<ClearOpenHistory>(SessionParams {
+                    session: view.session,
+                }));
+            return;
+        }
         ui.spacing_mut().item_spacing.y = 2.0;
         for path in view.recent.iter().take(RECENT) {
             let selected = *path == self.path.text;

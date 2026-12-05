@@ -142,12 +142,11 @@ impl OverviewScreen {
         }
     }
 
-    /// The title bar's actions: count all, the stored fields, the top N, Write a copy… (XC-4), and
-    /// Cancel while a scan runs; with their keys, Ctrl+A, Ctrl+F, Ctrl+S (the sort, with Shift the
-    /// other way), Ctrl+W and Esc. Answers whether a copy was asked for.
-    pub fn actions(&mut self, ui: &mut Ui, client: &Client, features: &[Feature]) -> bool {
+    /// The title bar's actions: count all, the stored fields, the top N, and Cancel while a scan
+    /// runs; with their keys, Ctrl+A, Ctrl+F, Ctrl+S (the sort, with Shift the other way) and Esc.
+    pub fn actions(&mut self, ui: &mut Ui, client: &Client, features: &[Feature]) {
         let Some(view) = self.live().cloned() else {
-            return false;
+            return;
         };
         let compact = theme::compact(ui);
         let top_terms = features.contains(&Feature::TopTerms);
@@ -217,19 +216,6 @@ impl OverviewScreen {
             });
         }
 
-        let write = theme::small_button(
-            ui,
-            if compact {
-                "Copy…"
-            } else {
-                "Write a copy…"
-            },
-            Variant::Outline,
-        )
-        .on_hover_text("A copy of the index in a newer Lucene, into a new folder (Ctrl+W)");
-        keys::cap(&write, "W");
-        let convert = write.clicked() || ui.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::W));
-
         if view.busy {
             let cancel = theme::small_button(ui, "Cancel", Variant::Ghost);
             if cancel.clicked() || ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
@@ -242,7 +228,6 @@ impl OverviewScreen {
         } else if ui.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::S)) {
             self.sort(client, next_sort(view.sort), None);
         }
-        convert
     }
 
     /// Draws the overview of `opened`; answers a hand-off to the terms, if one was asked for.

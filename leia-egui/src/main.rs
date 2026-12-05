@@ -69,7 +69,7 @@ use crate::{
         analysis::AnalysisScreen,
         check::CheckScreen,
         commits::CommitsScreen,
-        convert::{self, ConvertWindow},
+        convert::{self, Converter},
         documents::{self, DocumentsScreen},
         export::{Export, ExportWindow},
         index::{self, IndexMenu},
@@ -308,8 +308,8 @@ struct App {
     patterns: PatternsScreen,
     /// The export's dialog, whose session outlives it until the export ends (leia's ADR 0149).
     export: ExportWindow,
-    /// The convert window's dialog over the overview (leia's ADR 0147).
-    convert: ConvertWindow,
+    /// The Converter, a place under Tools (leia's ADR 0147).
+    convert: Converter,
     /// The places the hand-offs came from, for Back.
     history: History,
     /// A hand-off that a screen asked for in this frame.
@@ -370,7 +370,7 @@ impl App {
             index_menu: IndexMenu::default(),
             patterns: PatternsScreen::new(args.pattern),
             export: ExportWindow::default(),
-            convert: ConvertWindow::default(),
+            convert: Converter::default(),
             opened: None,
             runtime_states: Vec::new(),
             runtime_servers: Vec::new(),
@@ -482,6 +482,7 @@ impl App {
         self.search.index_changed();
         self.commits.index_changed();
         self.check.index_changed();
+        self.convert.index_changed();
         self.index_menu.index_changed();
         self.history.clear();
         self.walking = None;
@@ -526,6 +527,7 @@ impl App {
             Nav::Search => self.search.ensure_started(&self.client),
             Nav::Commits => self.commits.ensure_started(&self.client),
             Nav::Check => self.check.ensure_started(&self.client),
+            Nav::Convert => self.convert.ensure_started(&self.client),
             Nav::Analysis => self.analysis.ensure_started(&self.client),
             _ => {}
         }
@@ -685,7 +687,10 @@ impl App {
                 || self.index_menu.busy()
                 || self.walking.is_some()
                 || self.export.busy()
-                || self.convert.busy()
+                || (self.place == Nav::Convert
+                    && (self.convert.busy()
+                        || (self.convert.waiting()
+                            && shell::blocked(self.place, self.facts()).is_none())))
                 || self.runtimes_call.is_some()
                 || (self.place == Nav::Patterns && self.patterns.busy())
                 || self.open_on_start.is_some())
@@ -819,6 +824,14 @@ impl App {
                 self.log.ui(ui, &self.client);
                 None
             }
+            Nav::Convert => match self.convert.ui(ui, &self.client)? {
+                convert::Out::OpenCopy(path) => {
+                    self.open.start(&self.client, Some(path.clone()), None);
+                    self.open_on_start = Some(path);
+                    Some(Nav::Open)
+                }
+                convert::Out::Runtimes => Some(Nav::Runtimes),
+            },
             Nav::Jars => self.jars.ui(ui, &self.client, &self.runtime_states),
         }
     }
@@ -940,7 +953,6 @@ impl eframe::App for App {
         keys::begin_frame(&ctx);
         // The dialogs first, so that their keys (Esc, Enter) come before the page's.
         self.export.ui(&ctx, &self.client);
-        let converted = self.convert.ui(&ctx, &self.client);
         let about_nav = {
             let opened = self.opened.as_ref();
             let missing = opened
@@ -981,15 +993,6 @@ impl eframe::App for App {
         if let Some(opened) = &self.opened {
             self.index_menu.keys(&ctx, &self.client, opened);
         }
-        match converted {
-            Some(convert::Out::OpenCopy(path)) => {
-                self.open.start(&self.client, Some(path.clone()), None);
-                self.open_on_start = Some(path);
-                go = Some(Nav::Open);
-            }
-            Some(convert::Out::Runtimes) => go = Some(Nav::Runtimes),
-            None => {}
-        }
 
         keys::region(&ctx, keys::Region::Sidebar);
         Panel::left("sidebar")
@@ -1006,7 +1009,6 @@ impl eframe::App for App {
         keys::region(&ctx, keys::Region::TitleBar);
         let mut appearance = false;
         let mut going_back = ctx.input_mut(|i| i.consume_key(Modifiers::ALT, Key::ArrowLeft));
-        let mut start_convert = false;
         let mut export_document = None;
         let mut jobs_action = jobs::JobsAction::default();
         let mut about_opened = false;
@@ -1024,6 +1026,7 @@ impl eframe::App for App {
                 let overview = &mut self.overview;
                 let documents = &self.documents;
                 let export = &self.export;
+                let convert = &self.convert;
                 let commits = &mut self.commits;
                 let check = &mut self.check;
                 let patterns = &mut self.patterns;
@@ -1037,7 +1040,7 @@ impl eframe::App for App {
                         Nav::Runtimes => runtimes.actions(ui, client),
                         Nav::Overview if !blocked => {
                             let features = opened.as_ref().map_or(&[][..], |o| &o.features[..]);
-                            start_convert = overview.actions(ui, client, features);
+                            overview.actions(ui, client, features);
                         }
                         Nav::Documents if !blocked => {
                             let features = opened.as_ref().map_or(&[][..], |o| &o.features[..]);
@@ -1075,8 +1078,10 @@ impl eframe::App for App {
                         };
                         index_menu.button(ui, client, opened, own || compact);
                     }
-                    // The export hidden in the jobs (SH-6), whose dialog its link shows again.
-                    let running: Vec<jobs::Job> = export.job().into_iter().collect();
+                    // The jobs (SH-6): the export hidden, whose dialog its link shows again, and
+                    // the Converter's copy, whose link leads to it.
+                    let running: Vec<jobs::Job> =
+                        export.job().into_iter().chain(convert.job()).collect();
                     jobs_action = jobs::jobs_indicator(ui, &running, false);
                     about_opened = about.button(ui);
                     // Left to right: the appearance last, nearest the window's buttons.
@@ -1093,17 +1098,21 @@ impl eframe::App for App {
         if about_opened {
             self.read_runtimes();
         }
-        if start_convert {
-            self.convert.start(&self.client);
-        }
         if let Some(doc_id) = export_document {
             self.export.start(&self.client, &Export::Document(doc_id));
         }
         if jobs_action.open.is_some() {
             self.export.show_dialog();
         }
-        if jobs_action.cancel.is_some() {
-            self.export.dismiss(&self.client);
+        // The export's job comes first, when there is one.
+        let export_jobs = usize::from(self.export.job().is_some());
+        match jobs_action.cancel {
+            Some(i) if i < export_jobs => self.export.dismiss(&self.client),
+            Some(_) => self.convert.stop(&self.client),
+            None => {}
+        }
+        if let Some(place) = jobs_action.go {
+            go = Some(place);
         }
         keys::region(&ctx, keys::Region::Content);
         egui::CentralPanel::default()
@@ -1120,7 +1129,7 @@ impl eframe::App for App {
                             ui.max_rect().top() + viewport - f32::from(y),
                         );
                         let max = match self.place {
-                            Nav::Runtimes => 720.0,
+                            Nav::Runtimes | Nav::Convert => 720.0,
                             Nav::Overview => 967.0,
                             Nav::Terms
                             | Nav::Documents

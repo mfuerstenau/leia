@@ -1035,6 +1035,12 @@ public final class AppMethods {
             new RpcMethod<>("browseOpenHistory", OpenBrowseParams.class, OpenView.class);
 
     /**
+     * Forgets the recent paths, the window's and those kept between starts, in any state.
+     */
+    public static final RpcMethod<SessionParams, OpenView> CLEAR_OPEN_HISTORY =
+            new RpcMethod<>("clearOpenHistory", SessionParams.class, OpenView.class);
+
+    /**
      * Sets the {@code Directory} and whether a reader is opened, each absolute; only in the form.
      */
     public static final RpcMethod<OpenOptionsParams, OpenView> SET_OPEN_OPTIONS =
@@ -1292,6 +1298,7 @@ public final class AppMethods {
             START_OPEN_WINDOW,
             GET_OPEN_WINDOW,
             BROWSE_OPEN_HISTORY,
+            CLEAR_OPEN_HISTORY,
             SET_OPEN_OPTIONS,
             OPEN_INDEX_PATH,
             START_RUNTIMES_WINDOW,

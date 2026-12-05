@@ -418,11 +418,12 @@ it, past the prompt while the export runs, and `closeSession` stops a running ex
 So is the open prompt, which needs no index and survives its own open: `startOpenWindow` answers
 its first view, from the path given, else the one that failed in the window closed last, else the
 open index's, with the recent paths and the `Directory` chosen last. `browseOpenHistory` steps
-through the recent paths from the frontend's line, `setOpenOptions` sets the `Directory` and the
-reader, and `openIndexPath` opens the line; with a reader, leia reads the statistics too, and
-closes the index again if it can't. A `sessionChanged` brings the outcome: `opened` once open, or
-the `error`, its `errorCode` and whether opening without a reader may help. The frontend then
-starts the screens it shows, and closes the window with `closeSession`.
+through the recent paths from the frontend's line, `clearOpenHistory` forgets them,
+`setOpenOptions` sets the `Directory` and the reader, and `openIndexPath` opens the line; with a
+reader, leia reads the statistics too, and closes the index again if it can't. A `sessionChanged`
+brings the outcome: `opened` once open, or the `error`, its `errorCode` and whether opening
+without a reader may help. The frontend then starts the screens it shows, and closes the window
+with `closeSession`.
 
 So is the log window, which needs no index and outlives each: `startLogWindow` answers its first
 view, with the last records leia logged from the level chosen last, else from the level logged at.

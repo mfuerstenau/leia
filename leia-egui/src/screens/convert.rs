@@ -1,10 +1,12 @@
-//! The convert window (feature XC-4 of leia's `docs/ui/features.md`): a copy of the open index,
-//! written by a newer runtime into a new, empty folder, with its plan first. A dialog over the
-//! overview; all of it is the convert window's `ConvertView` (leia's ADR 0147, ADR 0134); this side
-//! keeps only the folder's line.
+//! The Converter (feature XC-4 of leia's `docs/ui/features.md`), a place under Tools: a copy of
+//! the open index, written by a newer runtime into a new, empty folder, with its plan first. All of
+//! it is the convert window's `ConvertView` (leia's ADR 0147, ADR 0134); this side keeps only the
+//! folder's line.
 //!
-//! The session starts with the dialog and ends with it: closing it stops a running copy, and the
-//! copy's job removes what it wrote. Done, Open the copy opens it in place of the index.
+//! The session starts as the place is first shown and outlives a visit, so that a copy goes on while
+//! other places are shown, the title bar's jobs leading back here; it ends with the index, which
+//! stops a running copy, and the copy's job removes what it wrote. Done, Open the copy opens it in
+//! place of the index; Write another starts a session anew.
 
 use egui::{Key, Modifiers, Ui};
 
@@ -21,20 +23,16 @@ use crate::{
         SessionParams, StartConvertWindowParams,
     },
     rpc::Call,
-    screens::export::footer,
+    screens::{Nav, export::footer},
     session::Session,
     theme::{self, Variant, c},
     widgets::{
         alert::{Kind, alert, field_error},
-        dialog,
         field::select,
         jobs::{Job, job_row},
         path::{PathField, PathLook},
     },
 };
-
-/// The dialog's width, as the frames have it.
-const WIDTH: f32 = 720.0;
 
 const SEGMENTS: [(ConvertSegments, &str); 2] = [
     (ConvertSegments::Keep, "One for each, in order"),
@@ -46,7 +44,7 @@ const NORMS: [(ConvertNorms, &str); 2] = [
     (ConvertNorms::Recompute, "Computed anew"),
 ];
 
-/// What the dialog asks of the others.
+/// What the page asks of the others.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Out {
     /// Open the copy written there.
@@ -55,7 +53,7 @@ pub enum Out {
     Runtimes,
 }
 
-/// What the dialog asks of the session in a frame.
+/// What the page asks of the session in a frame.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Ask {
     /// The target runtime, with the folder's line.
@@ -65,54 +63,91 @@ enum Ask {
     Write,
     Stop,
     Back,
-    Close,
+    /// A session anew, for another copy, after one ended.
+    Again,
 }
 
-pub struct ConvertWindow {
+pub struct Converter {
     session: Session<ConvertView>,
     folder: PathField,
     /// The session whose proposed folder the line took: later views leave the line as typed.
     folder_of: Option<i64>,
-    open: bool,
     /// The view whose refused folder gave the line the focus back, once.
     refused: Option<(i64, i64)>,
 }
 
-impl Default for ConvertWindow {
+impl Default for Converter {
     fn default() -> Self {
         Self {
             session: Session::default(),
             folder: PathField::new("convert-folder"),
             folder_of: None,
-            open: false,
             refused: None,
         }
     }
 }
 
-impl ConvertWindow {
-    /// Opens the dialog with a session of its own.
-    pub fn start(&mut self, client: &impl Call) {
+impl Converter {
+    /// Starts the session as the place is shown, unless one lives: again once leia ended it with
+    /// its index.
+    pub fn ensure_started(&mut self, client: &impl Call) {
+        if self.session.needs_start() {
+            self.restart(client);
+        }
+    }
+
+    /// A session anew, closing the one it had, with the folder's line empty until leia proposes one.
+    fn restart(&mut self, client: &impl Call) {
+        // The old one first, so that its copy ends before the next is planned.
+        self.session.close(client);
         self.session.start(
             client,
             client.call::<StartConvertWindow>(StartConvertWindowParams {}),
         );
         self.folder_of = None;
         self.folder.set("");
-        self.open = true;
     }
 
-    /// Whether the dialog waits for leia, for the screenshots.
+    /// Another index opened: a start that failed is tried again for it.
+    pub fn index_changed(&mut self) {
+        if self.session.view().is_none() && self.session.error.is_some() && !self.session.busy() {
+            self.session.forget();
+        }
+    }
+
+    /// Whether the first view is still to come.
+    pub fn waiting(&self) -> bool {
+        self.session.view().is_none() && self.session.error.is_none()
+    }
+
+    /// Whether the page waits for leia, for the screenshots.
     pub fn busy(&self) -> bool {
-        self.open
-            && (self.session.busy()
-                || self.session.view().is_some_and(|v| {
-                    v.busy
-                        || matches!(
-                            v.state,
-                            ConvertWindowState::Starting | ConvertWindowState::Running
-                        )
-                }))
+        self.session.busy() || self.running() || self.session.view().is_some_and(|v| v.busy)
+    }
+
+    /// Whether a copy is being written.
+    fn running(&self) -> bool {
+        !self.session.closed()
+            && self.session.view().is_some_and(|v| {
+                matches!(
+                    v.state,
+                    ConvertWindowState::Starting | ConvertWindowState::Running
+                )
+            })
+    }
+
+    /// The copy being written, for the title bar's jobs, whose link leads here.
+    pub fn job(&self) -> Option<Job> {
+        self.running()
+            .then(|| self.session.view().map(job))
+            .flatten()
+    }
+
+    /// Stops the copy, from the title bar's jobs.
+    pub fn stop(&mut self, client: &impl Call) {
+        if self.running() {
+            self.act(client, &Ask::Stop);
+        }
     }
 
     /// Takes the answers and notifications.
@@ -137,10 +172,8 @@ impl ConvertWindow {
     }
 
     fn act(&mut self, client: &impl Call, ask: &Ask) {
-        if *ask == Ask::Close {
-            self.open = false;
-            self.session.close(client);
-            self.folder_of = None;
+        if *ask == Ask::Again {
+            self.restart(client);
             return;
         }
         let Some(session) = (!self.session.closed())
@@ -170,61 +203,56 @@ impl ConvertWindow {
             }
             Ask::Stop => client.call::<StopConvertCopy>(SessionParams { session }),
             Ask::Back => client.call::<BackConvertWindow>(SessionParams { session }),
-            Ask::Close => unreachable!("closed above"),
+            Ask::Again => unreachable!("restarted above"),
         };
         self.session.push(call);
     }
 
-    /// Draws the dialog while it is open; answers what it asks of the others.
-    pub fn ui(&mut self, ctx: &egui::Context, client: &impl Call) -> Option<Out> {
-        if !self.open {
-            return None;
-        }
+    /// Draws the page; answers what it asks of the others.
+    pub fn ui(&mut self, ui: &mut Ui, client: &impl Call) -> Option<Out> {
         let view = self.session.view().cloned();
         let closed = self.session.closed();
         let error = self.session.error.as_ref().map(ToString::to_string);
         let index = view
             .as_ref()
-            .map_or("the index", |v| crate::shell::file_name(&v.index));
-        let body = format!(
-            "A copy of {index} into a new, empty folder, written by the runtime chosen. The index \
-             itself is only read."
+            .map_or("the open index", |v| crate::shell::file_name(&v.index));
+        theme::page_header(
+            ui,
+            Nav::Convert.title(),
+            &format!(
+                "A copy of {index} in a newer Lucene, into a new, empty folder, written by the \
+                 runtime chosen. The index itself is only read."
+            ),
         );
         let mut asks = Vec::new();
         let mut out = None;
-        let x = dialog::window(
-            ctx,
-            "convert",
-            WIDTH,
-            "Write a copy in a newer Lucene",
-            &body,
-            |ui| match &view {
-                None => {
-                    if let Some(error) = &error {
-                        alert(ui, Kind::Error, "The window didn't start", error, &[]);
-                    } else {
-                        loading(ui);
+        theme::card(ui, |ui| {
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 16.0;
+                match &view {
+                    None => {
+                        if let Some(error) = &error {
+                            alert(ui, Kind::Error, "The Converter didn't start", error, &[]);
+                            if footer(ui, &[("Try again", Variant::Outline)]).is_some() {
+                                asks.push(Ask::Again);
+                            }
+                        } else {
+                            loading(ui);
+                        }
                     }
-                    if footer(ui, &[("Cancel", Variant::Ghost)]).is_some() {
-                        asks.push(Ask::Close);
+                    Some(view) => {
+                        out = self.body(ui, client, view, closed, error.as_deref(), &mut asks);
                     }
                 }
-                Some(view) => {
-                    out = self.body(ui, client, view, closed, error.as_deref(), &mut asks);
-                }
-            },
-        );
-        if x {
-            asks.push(Ask::Close);
-        }
-        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-            asks.push(escape(view.as_ref(), closed));
+            });
+        });
+        if let Some(ask) = escape(view.as_ref(), closed)
+            && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
+        {
+            asks.push(ask);
         }
         for ask in asks {
             self.act(client, &ask);
-        }
-        if let Some(Out::OpenCopy(_)) = &out {
-            self.act(client, &Ask::Close);
         }
         out
     }
@@ -243,20 +271,15 @@ impl ConvertWindow {
                 ui,
                 icons::INFO,
                 c().muted_fg,
-                "The index was closed, which ended this window.",
+                "The index was closed, which ended this copy.",
             );
-            if footer(ui, &[("Close", Variant::Primary)]).is_some() {
-                asks.push(Ask::Close);
+            if footer(ui, &[("Start again", Variant::Primary)]).is_some() {
+                asks.push(Ask::Again);
             }
             return None;
         }
         match view.state {
-            ConvertWindowState::Loading => {
-                loading(ui);
-                if footer(ui, &[("Cancel", Variant::Ghost)]).is_some() {
-                    asks.push(Ask::Close);
-                }
-            }
+            ConvertWindowState::Loading => loading(ui),
             ConvertWindowState::Form if view.targets.is_empty() => {
                 let message = view
                     .error
@@ -266,16 +289,13 @@ impl ConvertWindow {
                     ui,
                     Kind::Error,
                     "No runtime can write a copy",
-                    &format!(
-                        "{message}. Install the runtimes you need, then open this window again."
-                    ),
+                    &format!("{message}. Install the runtimes you need, then start again."),
                     &[("Runtimes", Variant::Outline)],
                 );
-                if footer(ui, &[("Close", Variant::Primary)]).is_some() {
-                    asks.push(Ask::Close);
+                if footer(ui, &[("Start again", Variant::Outline)]).is_some() {
+                    asks.push(Ask::Again);
                 }
                 if clicked.is_some() {
-                    asks.push(Ask::Close);
                     return Some(Out::Runtimes);
                 }
             }
@@ -285,7 +305,8 @@ impl ConvertWindow {
                 job_row(ui, &job(view), &[]);
                 theme::paragraph(
                     ui,
-                    "Stop (Esc) or closing this stops the copy, and nothing of it is left.",
+                    "Stop (Esc) stops the copy, and nothing of it is left. It goes on while \
+                     other places are shown; closing the index stops it too.",
                     12.0,
                     c().muted_fg,
                 );
@@ -307,15 +328,15 @@ impl ConvertWindow {
                 let path = view.result.as_ref().map(|r| r.path.clone());
                 let actions: &[(&str, Variant)] = if path.is_some() {
                     &[
-                        ("Close", Variant::Ghost),
+                        ("Write another", Variant::Ghost),
                         ("Open the copy", Variant::Primary),
                     ]
                 } else {
-                    &[("Close", Variant::Primary)]
+                    &[("Write another", Variant::Primary)]
                 };
                 match footer(ui, actions) {
                     Some(1) => return path.map(Out::OpenCopy),
-                    Some(_) => asks.push(Ask::Close),
+                    Some(_) => asks.push(Ask::Again),
                     None => {}
                 }
             }
@@ -325,17 +346,15 @@ impl ConvertWindow {
                     .as_deref()
                     .unwrap_or("Stopped: nothing of the copy is left.");
                 outcome(ui, icons::INFO, c().muted_fg, line);
-                if footer(ui, &[("Close", Variant::Primary)]).is_some() {
-                    asks.push(Ask::Close);
+                if footer(ui, &[("Start again", Variant::Primary)]).is_some() {
+                    asks.push(Ask::Again);
                 }
             }
             ConvertWindowState::Failed => {
                 let line = view.error.as_deref().unwrap_or("The copy failed.");
                 outcome(ui, icons::CIRCLE_X, c().red, line);
-                match footer(ui, &[("Close", Variant::Ghost), ("Back", Variant::Outline)]) {
-                    Some(0) => asks.push(Ask::Close),
-                    Some(_) => asks.push(Ask::Back),
-                    None => {}
+                if footer(ui, &[("Back", Variant::Outline)]).is_some() {
+                    asks.push(Ask::Back);
                 }
             }
         }
@@ -396,9 +415,6 @@ impl ConvertWindow {
                 if go.clicked() {
                     asks.push(Ask::Write);
                 }
-                if theme::small_button(ui, "Cancel", Variant::Ghost).clicked() {
-                    asks.push(Ask::Close);
-                }
                 if view.busy {
                     theme::spinner(ui, 14.0);
                 }
@@ -427,11 +443,14 @@ fn start_error<'a>(view: &'a ConvertView, line: &str) -> Option<&'a str> {
         .filter(|_| line.trim() == view.folder)
 }
 
-/// Esc: a copy running or starting stops; anything else closes.
-fn escape(view: Option<&ConvertView>, closed: bool) -> Ask {
+/// Esc: a copy running or starting stops, a failed one goes back to the form; else Esc is left
+/// to the others.
+fn escape(view: Option<&ConvertView>, closed: bool) -> Option<Ask> {
     match view.map(|v| v.state) {
-        Some(ConvertWindowState::Starting | ConvertWindowState::Running) if !closed => Ask::Stop,
-        _ => Ask::Close,
+        _ if closed => None,
+        Some(ConvertWindowState::Starting | ConvertWindowState::Running) => Some(Ask::Stop),
+        Some(ConvertWindowState::Failed) => Some(Ask::Back),
+        _ => None,
     }
 }
 
@@ -452,7 +471,7 @@ fn job(view: &ConvertView) -> Job {
             .progress_text
             .clone()
             .unwrap_or_else(|| "Starting the copy…".into()),
-        place: None,
+        place: Some(Nav::Convert),
         link: None,
         failed: false,
         done: false,

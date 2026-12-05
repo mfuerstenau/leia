@@ -132,7 +132,7 @@ Hold Ctrl to see them. The keys are the TUI's, so that both frontends teach the 
 
 | Keys | |
 |---|---|
-| Ctrl+O, Ctrl+1 … 7, Ctrl+D, Ctrl+Shift+X, Ctrl+L | Open, the index's places, Analysis, Runtimes, Jars, Log (where they can be entered) |
+| Ctrl+O, Ctrl+1 … 8, Ctrl+D, Ctrl+Shift+X, Ctrl+L | Open, the index's places, Analysis, the Converter, Runtimes, Jars, Log (where they can be entered) |
 | Ctrl+Shift+R, Ctrl+Shift+W | reopen the open index if its latest commit changed, close it (the title bar's badge has both, and says how the reopen went) |
 | F1 | About: leia's version, the Java, the runtimes and why one isn't loaded, the open index, the notices |
 | Ctrl+B | collapse or expand the sidebar |
@@ -169,8 +169,7 @@ Hold Ctrl to see them. The keys are the TUI's, so that both frontends teach the 
 | Ctrl+← →, Ctrl+Enter | the analyzer's kind, and try it (Analysis, the analyzer's dialog) |
 | Ctrl+Shift+E | Export…: a field's terms (Terms), the document (Documents) |
 | Ctrl+Shift+C | the document's JSON to the clipboard (the export's dialog) |
-| Ctrl+W | Write a copy… in a newer Lucene (Overview) |
-| Ctrl+Shift+J | the title bar's running work, where there is any: an export hidden; Esc closes it |
+| Ctrl+Shift+J | the title bar's running work, where there is any: an export hidden, the Converter's copy; Esc closes it |
 | Ctrl+Enter | add the jars of the line (Jars) |
 | Ctrl+Shift+C | the log's records to the clipboard, as `leia.log` has them (Log) |
 | Ctrl+T | the next colour theme |
@@ -185,8 +184,8 @@ Without Ctrl:
 | Enter, Space | press the focused control |
 | F6, Shift+F6 | the next or the previous region: the sidebar, the title bar, the content |
 | Tab, in the path | completes it, once for each change; another Tab moves on |
-| Esc | in the retry question, stops the install, as in the TUI; in the export's dialog, cancels it, or hides a running export in the title bar's jobs; in the convert window, stops a running copy, else closes it |
-| Enter, in the export's or the convert window's path | export, or write the copy; after "Overwrite it?", Enter again overwrites |
+| Esc | in the retry question, stops the install, as in the TUI; in the export's dialog, cancels it, or hides a running export in the title bar's jobs; on the Converter, stops a running copy, or goes back from a failed one |
+| Enter, in the export's or the Converter's path | export, or write the copy; after "Overwrite it?", Enter again overwrites |
 | ↑/↓, PgUp/PgDn, Home/End, Enter | in a table: move the selection, which the scroll follows, and activate it; the table is one Tab stop. Scrolling with the wheel or the bar leaves the selection where it is; leia sends the rows scrolled to, and the next page at the end (ADR 0153) |
 | ←/→ | on a split's divider: move it by 24 px |
 | Alt+← | back to the place a hand-off came from |

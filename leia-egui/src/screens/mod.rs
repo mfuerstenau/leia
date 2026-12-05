@@ -40,6 +40,8 @@ pub enum Nav {
     Commits,
     Check,
     Analysis,
+    /// The Converter: a copy of the index in a newer Lucene (XC-4).
+    Convert,
     Runtimes,
     Jars,
     Log,
@@ -78,7 +80,13 @@ impl Nav {
         Nav::Commits,
         Nav::Check,
     ];
-    pub const TOOLS: [Nav; 4] = [Nav::Analysis, Nav::Runtimes, Nav::Jars, Nav::Log];
+    pub const TOOLS: [Nav; 5] = [
+        Nav::Analysis,
+        Nav::Convert,
+        Nav::Runtimes,
+        Nav::Jars,
+        Nav::Log,
+    ];
 
     /// Whether its title is a plural, for "Terms need a reader".
     pub fn plural(self) -> bool {
@@ -95,6 +103,7 @@ impl Nav {
             Nav::Commits => "Commits",
             Nav::Check => "Check",
             Nav::Analysis => "Analysis",
+            Nav::Convert => "Converter",
             Nav::Runtimes => "Runtimes",
             Nav::Jars => "Jars",
             Nav::Log => "Log",
@@ -102,7 +111,8 @@ impl Nav {
         }
     }
 
-    /// The key the TUI has for it, shown as the sidebar's key cap.
+    /// The key the TUI has for it, shown as the sidebar's key cap; the Converter, whose `W` the
+    /// TUI has on its overview only, takes the digit after Analysis (Ctrl+W is Analysis's own).
     pub fn key(self) -> &'static str {
         match self {
             Nav::Open => "O",
@@ -113,6 +123,7 @@ impl Nav {
             Nav::Commits => "5",
             Nav::Check => "6",
             Nav::Analysis => "7",
+            Nav::Convert => "8",
             Nav::Runtimes => "D",
             Nav::Jars => "⇧X",
             Nav::Log => "L",
@@ -132,6 +143,7 @@ impl Nav {
             Nav::Commits => i::GIT_COMMIT,
             Nav::Check => i::SHIELD_CHECK,
             Nav::Analysis => i::FLASK,
+            Nav::Convert => i::ARROW_RIGHT_LEFT,
             Nav::Runtimes => i::PACKAGE,
             Nav::Jars => i::PUZZLE,
             Nav::Log => i::SCROLL_TEXT,
@@ -152,6 +164,7 @@ impl Nav {
             Nav::Commits => K::Num5,
             Nav::Check => K::Num6,
             Nav::Analysis => K::Num7,
+            Nav::Convert => K::Num8,
             Nav::Runtimes => K::D,
             Nav::Jars => return (M::CTRL | M::SHIFT, K::X),
             Nav::Log => K::L,
@@ -163,7 +176,7 @@ impl Nav {
 
     pub fn needs(self) -> Needs {
         match self {
-            Nav::Overview => Needs::Index(&[Feature::IndexStats]),
+            Nav::Overview | Nav::Convert => Needs::Index(&[Feature::IndexStats]),
             Nav::Terms => Needs::Index(&[Feature::Terms]),
             Nav::Documents => Needs::Index(&[Feature::Documents]),
             Nav::Search => Needs::Index(&SEARCH),

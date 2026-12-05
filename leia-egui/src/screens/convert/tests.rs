@@ -1,4 +1,4 @@
-//! The convert window's own decisions, on views that a real leia answered on leia-lucene5's test
+//! The Converter's own decisions, on views that a real leia answered on leia-lucene5's test
 //! index (the JSON beside this file, the paths shortened): loading, the plan for lucene10 and for
 //! lucene7, a plan on its way, a folder refused, the copy running and done.
 
@@ -21,10 +21,10 @@ fn view(name: &str) -> ConvertView {
     serde_json::from_str(json).expect("the view reads")
 }
 
-/// A window whose session answered `name` as its start.
-fn started(calls: &Recorder, name: &str) -> ConvertWindow {
-    let mut window = ConvertWindow::default();
-    window.start(calls);
+/// A Converter whose session answered `name` as its start.
+fn started(calls: &Recorder, name: &str) -> Converter {
+    let mut window = Converter::default();
+    window.ensure_started(calls);
     calls.answer(0, serde_json::to_value(view(name)).unwrap());
     window.poll(calls, &[]);
     calls.clear();
@@ -103,6 +103,21 @@ fn a_refused_folder_shows_while_the_line_is_that_folder() {
 }
 
 #[test]
+fn a_session_starts_once_and_again_once_leia_ended_it() {
+    let calls = Recorder::default();
+    let mut window = started(&calls, "lucene5");
+    window.ensure_started(&calls);
+    assert!(
+        calls.names().is_empty(),
+        "the session lives on between visits"
+    );
+
+    window.session.close_for_test();
+    window.ensure_started(&calls);
+    assert_eq!(calls.names(), ["startConvertWindow"]);
+}
+
+#[test]
 fn write_sends_the_line_and_esc_stops_a_running_copy() {
     let calls = Recorder::default();
     let mut window = started(&calls, "lucene5");
@@ -111,20 +126,43 @@ fn write_sends_the_line_and_esc_stops_a_running_copy() {
     assert_eq!(calls.names(), ["writeConvertCopy"]);
     assert_eq!(calls.params(0)["folder"], "/data/copies/five");
 
-    assert_eq!(escape(Some(&view("running")), false), Ask::Stop);
-    assert_eq!(escape(Some(&view("lucene5")), false), Ask::Close);
-    assert_eq!(escape(Some(&view("running")), true), Ask::Close);
+    assert_eq!(escape(Some(&view("running")), false), Some(Ask::Stop));
+    assert_eq!(
+        escape(Some(&view("lucene5")), false),
+        None,
+        "the form leaves Esc to the others"
+    );
+    assert_eq!(escape(Some(&view("running")), true), None);
 }
 
 #[test]
-fn closing_closes_the_session_which_stops_the_copy() {
+fn another_copy_closes_the_session_and_starts_one_anew() {
+    let calls = Recorder::default();
+    let mut window = started(&calls, "done");
+    window.act(&calls, &Ask::Again);
+    assert_eq!(calls.names(), ["closeSession", "startConvertWindow"]);
+    assert_eq!(window.folder.text, "", "until leia proposes a folder");
+    window.act(&calls, &Ask::Stop);
+    assert_eq!(
+        calls.names(),
+        ["closeSession", "startConvertWindow"],
+        "nothing to stop before the start answers"
+    );
+}
+
+#[test]
+fn a_running_copy_is_a_job_that_leads_here_and_stops_from_there() {
     let calls = Recorder::default();
     let mut window = started(&calls, "running");
-    window.act(&calls, &Ask::Close);
-    assert_eq!(calls.names(), ["closeSession"]);
-    assert!(!window.open);
-    window.act(&calls, &Ask::Stop);
-    assert_eq!(calls.names(), ["closeSession"], "nothing is left to stop");
+    assert_eq!(window.job().and_then(|j| j.place), Some(Nav::Convert));
+    window.stop(&calls);
+    assert_eq!(calls.names(), ["stopConvertCopy"]);
+
+    let calls = Recorder::default();
+    let mut window = started(&calls, "done");
+    assert!(window.job().is_none());
+    window.stop(&calls);
+    assert!(calls.names().is_empty());
 }
 
 #[test]
