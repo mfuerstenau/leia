@@ -1,0 +1,130 @@
+{
+ "session": 1,
+ "version": 8,
+ "level": "FINE",
+ "logged": "FINE",
+ "dropped": 0,
+ "lineCount": 29,
+ "widest": 349,
+ "follow": true,
+ "anchor": 28,
+ "offset": 0,
+ "lines": [
+  {
+   "text": "19:30:56.014 INFO    [Main] leia started with [--rpc]",
+   "level": "INFO"
+  },
+  {
+   "text": "19:30:56.236 WARNING [VectorizationProvider] Java vector incubator module is not readable. For optimal vector performance, pass '--add-modules jdk.incubator.vector' to enable Vector API.",
+   "level": "WARNING"
+  },
+  {
+   "text": "19:30:56.337 INFO    [RuntimeFolders] Loaded the runtime /opt/leia/runtimes/lucene10",
+   "level": "INFO"
+  },
+  {
+   "text": "19:30:56.348 INFO    [RuntimeFolders] Loaded the runtime /opt/leia/runtimes/lucene9",
+   "level": "INFO"
+  },
+  {
+   "text": "19:30:56.357 INFO    [RuntimeFolders] Loaded the runtime /opt/leia/runtimes/lucene7",
+   "level": "INFO"
+  },
+  {
+   "text": "19:30:56.413 INFO    [RuntimeFolders] Loaded the runtime /opt/leia/runtimes/lucene5",
+   "level": "INFO"
+  },
+  {
+   "text": "19:30:56.417 INFO    [RuntimeFolders] Loaded the runtime /opt/leia/runtimes/lucene3",
+   "level": "INFO"
+  },
+  {
+   "text": "19:30:56.427 INFO    [LeiaBackend] leia backend 1.0.0-SNAPSHOT (fa97d049) ready on Java 25.0.4.1+1-LTS",
+   "level": "INFO"
+  },
+  {
+   "text": "19:30:56.460 INFO    [Main] Lucene jars are copied from Maven's local repository, ~/.m2/repository, where they match",
+   "level": "INFO"
+  },
+  {
+   "text": "19:30:56.461 INFO    [Main] Lucene jars are copied from Gradle's cache, ~/.gradle/caches/modules-2/files-2.1, where they match",
+   "level": "INFO"
+  },
+  {
+   "text": "19:30:56.502 INFO    [Main] RPC mode: serving on stdin and stdout",
+   "level": "INFO"
+  },
+  {
+   "text": "19:30:56.695 INFO    [AddJarsHandler] Added the jars [/home/ana/leia-jars/stempel/lucene-analysis-stempel-10.6.0.jar, /home/ana/leia-jars/phonetic/commons-codec-1.17.2.jar, /home/ana/leia-jars/phonetic/lucene-analysis-phonetic-10.6.0.jar]",
+   "level": "INFO"
+  },
+  {
+   "text": "19:30:56.849 INFO    [OpenIndexHandler] Opened /data/indexes/demo (segments_4, 500 docs, segments by Lucene 10.6.0, 10.6.0, 10.6.0, read with Lucene 10.6.0, FS)",
+   "level": "INFO"
+  },
+  {
+   "text": "19:30:56.873 INFO    [LogBuffer] Logging at FINE",
+   "level": "INFO"
+  },
+  {
+   "text": "19:30:56.876 FINE    [RpcServer] closeIndex 14 {}",
+   "level": "FINE"
+  },
+  {
+   "text": "19:30:56.882 INFO    [CurrentIndex] Closed /data/indexes/demo",
+   "level": "INFO"
+  },
+  {
+   "text": "19:30:56.883 FINE    [LeiaBackend] closeIndex CloseIndexParams[]",
+   "level": "FINE"
+  },
+  {
+   "text": "    -> CloseIndexResult[path=Optional[/data/indexes/demo]]",
+   "level": "FINE"
+  },
+  {
+   "text": "19:30:56.884 FINE    [RpcServer] -> {\"jsonrpc\":\"2.0\",\"id\":14,\"result\":{\"path\":\"/data/indexes/demo\"}}",
+   "level": "FINE"
+  },
+  {
+   "text": "19:30:56.885 FINE    [RpcServer] closeIndex 15 {}",
+   "level": "FINE"
+  },
+  {
+   "text": "19:30:56.885 FINE    [LeiaBackend] closeIndex CloseIndexParams[]",
+   "level": "FINE"
+  },
+  {
+   "text": "    -> CloseIndexResult[path=Optional.empty]",
+   "level": "FINE"
+  },
+  {
+   "text": "19:30:56.885 FINE    [RpcServer] -> {\"jsonrpc\":\"2.0\",\"id\":15,\"result\":{}}",
+   "level": "FINE"
+  },
+  {
+   "text": "19:30:56.886 FINE    [RpcServer] reopenIndex 16 {}",
+   "level": "FINE"
+  },
+  {
+   "text": "19:30:56.887 FINE    [LeiaBackend] reopenIndex ReopenIndexParams[]",
+   "level": "FINE"
+  },
+  {
+   "text": "    -> NO_INDEX_OPEN: No index is open",
+   "level": "FINE"
+  },
+  {
+   "text": "19:30:56.887 FINE    [RpcServer] reopenIndex 16 failed: NO_INDEX_OPEN No index is open",
+   "level": "FINE"
+  },
+  {
+   "text": "19:30:56.887 FINE    [RpcServer] -> {\"jsonrpc\":\"2.0\",\"id\":16,\"error\":{\"code\":-32004,\"message\":\"No index is open\",\"data\":{\"error\":\"NO_INDEX_OPEN\"}}}",
+   "level": "FINE"
+  },
+  {
+   "text": "19:30:56.966 FINE    [RpcServer] -> {\"jsonrpc\":\"2.0\",\"method\":\"sessionChanged\",\"params\":{\"session\":1,\"version\":5,\"closed\":false}}",
+   "level": "FINE"
+  }
+ ]
+}

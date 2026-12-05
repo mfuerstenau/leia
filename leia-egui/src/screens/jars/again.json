@@ -1,0 +1,16 @@
+{
+ "jars": [],
+ "alreadyLoaded": [
+  "/home/ana/leia-jars/stempel/lucene-analysis-stempel-10.6.0.jar"
+ ],
+ "added": {
+  "analyzers": [],
+  "charFilters": [],
+  "tokenizers": [],
+  "tokenFilters": [],
+  "codecs": [],
+  "postingsFormats": [],
+  "docValuesFormats": [],
+  "knnVectorsFormats": []
+ }
+}

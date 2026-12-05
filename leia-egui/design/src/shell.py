@@ -3,8 +3,8 @@ expanded or as a rail, the window's own title bar with its buttons, the Appearan
 keyboard hints."""
 
 import tokens as t
-from ui import (ICON, badge, box, button, capped, col, floating, focused, gap, heading, icon, icon_button, kbd,
-                popup, progress, radio, row, rule, spacer, spinner, switch, text, tooltip)
+from ui import (ICON, box, button, capped, col, floating, focused, gap, heading, icon, icon_button, kbd, badge,
+                popup, progress, radio, row, rule, spacer, spinner, switch, text, tooltip, wrapped)
 
 W, H = 1280, 800
 SIDEBAR, RAIL = 232, 56
@@ -16,7 +16,8 @@ COMPACT = 640       # theme::COMPACT: below this content width, smaller margins 
 INDEX = [("Open", "O", "folder-open"), ("Overview", "1", "layout-dashboard"), ("Terms", "2", "list"),
          ("Documents", "3", "file-text"), ("Search", "4", "search"), ("Commits", "5", "git-commit"),
          ("Check", "6", "shield-check")]
-TOOLS = [("Analysis", "7", "flask"), ("Runtimes", "D", "package"), ("Log", "L", "scroll-text")]
+TOOLS = [("Analysis", "7", "flask"), ("Runtimes", "D", "package"), ("Jars", "⇧X", "puzzle"),
+         ("Log", "L", "scroll-text")]
 TOOL_PLACES = {title for title, _, _ in TOOLS}
 
 
@@ -34,7 +35,8 @@ class Shell:
         # The places that can be entered; by default those that need no index.
         self.enabled = enabled if enabled is not None else {"Open"} | TOOL_PLACES
         self.jobs = jobs              # the jobs running, which the title bar's indicator counts (SH-6)
-        self.pressed = pressed        # the title bar's button whose popover is open: "Jobs" or "Appearance"
+        self.pressed = pressed        # the title bar's button whose popover is open: "Jobs", "Index", "About"
+        #                               or "Appearance"
         self.back = back              # the place a hand-off came from, which Back returns to
 
 
@@ -133,7 +135,7 @@ def capped_button(node, key, width, hints):
     return capped(node, key, width) if hints else node
 
 
-def titlebar(s, actions=(), compact=False):
+def titlebar(s, actions=(), compact=False, brief=False):
     toggle = icon_button("panel-left-open" if s.collapsed else "panel-left-close")
     left = [row("toggle", [capped_button(toggle, "B", 28, s.hints)], padding=[0, 4, 0, 0])]
     if s.back:
@@ -144,8 +146,12 @@ def titlebar(s, actions=(), compact=False):
     appearance = icon_button("palette", hovered=s.pressed == "Appearance")
     if s.focus == "Appearance":
         appearance = focused(appearance)
+    about = icon_button("info", hovered=s.pressed == "About")
+    if s.focus == "About":
+        about = focused(about)
     indicator = [capped_button(jobs_indicator(s), "⇧J", JOBS_BUTTON, s.hints)] if s.jobs else []
-    right = list(actions) + indicator + [capped_button(appearance, "T", 28, s.hints),
+    index = [index_button(s, brief or compact)] if s.opened else []
+    right = list(actions) + index + indicator + [about, capped_button(appearance, "T", 28, s.hints),
                              row("divider", [rule(vertical=True)], width=17, height=20, sizingH="fixed",
                                  sizingV="fixed", mainAlign="center"),
                              window_buttons()]
@@ -161,13 +167,76 @@ def back_button(place):
 
 
 def index_status(s, compact=False):
-    """What the title bar says of the open index, on a screen without actions of its own."""
+    """What the title bar says of the open index, on a screen without actions of its own: its name beside the
+    index menu, or that none is open."""
     if s.opened:
-        children = [badge("Lucene 10.3.1", "success")]
-        if not compact:
-            children.append(text(s.opened[0], 12, t.MUTED_FG))
-        return [row("index", children, gap=8)]
+        return [] if compact else [text(s.opened[0], 12, t.MUTED_FG)]
     return [] if compact else [text("No index open", 12, t.FAINT_FG)]
+
+
+# --- The open index's menu (OP-4, OP-5) ----------------------------------------------------------------
+INDEX_MENU = 320
+
+
+def index_label(s):
+    """The badge's words: the Lucene that reads the index, and whether it has no reader."""
+    name, how = s.opened
+    lucene = how.split(",")[0]
+    if "without" in how:
+        return f"{lucene} · no reader", "warning"
+    return lucene, "success"
+
+
+def index_button(s, brief=False):
+    """The open index's badge, a menu button: Reopen and Close (Ctrl+Shift+R, Ctrl+Shift+W). Brief beside a
+    place's own actions, or in a compact window: the dot alone, the Lucene in its tooltip."""
+    label, tone = index_label(s)
+    color = {"success": t.GREEN, "warning": t.AMBER}[tone]
+    dot = {"type": "ellipse", "name": "dot", "width": 6, "height": 6, "props": {"fill": color}}
+    props = {"cornerRadius": t.RADIUS, "stroke": t.BORDER, "strokeWeight": 1, "strokeAlign": "inside"}
+    if s.pressed == "Index":
+        props["fill"] = t.MUTED
+    children = [icon("database", 13, t.MUTED_FG), dot] if brief else [dot, text(label, 12, t.FG, "SemiBold")]
+    node = row("index", children + [icon("chevron-down", 12, t.MUTED_FG)], gap=6,
+               height=24, sizingV="fixed", padding=[0, 6, 0, 8], **props)
+    return focused(node) if s.focus == "Index" else node
+
+
+def menu_item(glyph, label, key=None, enabled=True, hovered=False, color=None):
+    color = color or t.FG
+    children = [icon(glyph, 14, color if enabled else t.FAINT_FG),
+                text(label, 13, color if enabled else t.FAINT_FG, sizingH="fill")]
+    if key:
+        children.append(text(key, 12, t.FAINT_FG))
+    props = {"fill": t.MUTED} if hovered else {}
+    return row(f"item/{label}", children, gap=10, sizingH="fill", height=30, sizingV="fixed", padding=[0, 8, 0, 8],
+               cornerRadius=t.RADIUS, **props)
+
+
+def index_menu(path, what, reopen=True, why=None, outcome=None, hovered=None):
+    """The menu of the open index: its path and how it is read, Reopen (disabled where the index can't, saying
+    why), Close, and the last reopen's outcome."""
+    head = col("index", [text(path, 13, t.FG, "SemiBold"), text(what, 12, t.MUTED_FG)], gap=2, sizingH="fill",
+               padding=[2, 8, 6, 8])
+    items = [head, rule(),
+             col("items", [menu_item("rotate-cw", "Reopen", "Ctrl+Shift+R", reopen, hovered == "Reopen"),
+                           menu_item("folder-x", "Close", "Ctrl+Shift+W", True, hovered == "Close")], gap=2,
+                 sizingH="fill", padding=[4, 0, 0, 0])]
+    if why:
+        items.append(col("why", [wrapped(why, 12)], sizingH="fill", padding=[2, 8, 2, 8]))
+    if outcome:
+        glyph, line, tone = outcome
+        color = {"plain": t.MUTED_FG, "ok": t.GREEN, "error": t.RED}[tone]
+        items += [rule(), row("outcome", [icon(glyph, 14, color), wrapped(line, 12, color)], gap=8,
+                              sizingH="fill", crossAlign="min", padding=[6, 8, 2, 8])]
+    return popup("index-menu", items, width=INDEX_MENU)
+
+
+def index_menu_at(w, s):
+    """Where the menu opens: below the badge, its right edge at the badge's (the jobs and About to its right)."""
+    about_left = w - 3 * WINDOW_BUTTON - 17 - 8 - 28 - 8 - 28
+    jobs = JOBS_BUTTON + 8 if s.jobs else 0
+    return about_left - 8 - jobs - INDEX_MENU, BAR + 6
 
 
 # --- Running work (SH-6) -------------------------------------------------------------------------
@@ -204,7 +273,7 @@ def jobs_popover(jobs):
 def jobs_at(w):
     """Where the jobs popover opens: below the indicator, its right edge at the indicator's."""
     appearance_left, _ = appearance_at(w)
-    indicator_right = appearance_left + 264 - 28 - 8
+    indicator_right = appearance_left + 264 - 28 - 8 - 28 - 8   # left of About
     return indicator_right - JOBS_POPOVER, BAR + 6
 
 
@@ -238,7 +307,8 @@ def shell(name, s, body, actions=None, size=(W, H), compact=False, overlays=()):
     """The whole window: sidebar, title bar and body, with the window's outline and any overlays."""
     w, h = size
     bar_actions = index_status(s, compact) if actions is None else actions
-    main = col("main", [titlebar(s, bar_actions, compact), rule(), body], gap=0, sizingH="fill", sizingV="fill",
+    brief = actions is not None and len(actions) > 0
+    main = col("main", [titlebar(s, bar_actions, compact, brief), rule(), body], gap=0, sizingH="fill", sizingV="fill",
                fill=t.BG, clip=True)
     window = row("window", [sidebar(s), rule(vertical=True), main], gap=0, sizingH="fill", sizingV="fill",
                  crossAlign="min")
@@ -280,6 +350,7 @@ def appearance_popup(theme="Zinc dark", reduced=False, zoom="100 %"):
 
 def appearance_at(w):
     """Where the popup opens: below the Appearance button, its right edge at the button's."""
+    # The About button sits left of it now; the popup still opens below the Appearance button.
     button_right = w - 3 * WINDOW_BUTTON - 17 - 8
     return button_right - 264, BAR + 6
 

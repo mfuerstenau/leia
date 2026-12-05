@@ -177,11 +177,12 @@ Goal: the modules are layered and checked by the build, and the frontends talk t
       - the convert window from the overview (Write a copy…, Ctrl+W), Open the copy when done.
       - the export of a field's terms from the terms (the terms view's `exportField`, Export… in the terms pane's head) and the overview's field, and of a document from the documents' title bar (Ctrl+Shift+E), Copy JSON (Ctrl+Shift+C).
       - the jobs indicator for real (SH-6, Ctrl+Shift+J): a hidden export, its Cancel, and its link back to the dialog.
-  - [ ] The rest of the shell
-    - [ ] Design: the log window (SH-5) and the about window (SH-1) with the notices and why an index opens only without a reader.
-      - the loaded jars and adding jars (EX-1, EX-2);
-      - reopen and close (OP-4, OP-5).
-    - [ ] egui: `startLogWindow`, `version`, `getJars` and `addJars`, `reopenIndex` and `closeIndex`.
+  - [x] The rest of the shell
+    - [x] Design: the log (SH-5, `log.py`) and About (SH-1, `about.py`) with the notices and why an index opens only without a reader (`design/log-*.png`, `about-*.png`).
+      - the loaded jars and adding jars (EX-1, EX-2), a place of the tools (`jars.py`, `jars-*.png`);
+      - reopen and close (OP-4, OP-5), the title bar's index badge as a menu, and on the Open place's card (`index_menu.py`, `index-menu-*.png`, `open-opened*.png`, `open-closed.png`).
+    - [x] egui: `startLogWindow` (`log.rs`), `version` and the notices embedded (`about.rs`, F1), `getJars` and `addJars` (`jars.rs`, Ctrl+Shift+X), `reopenIndex` and `closeIndex` (`index.rs`, Ctrl+Shift+R, Ctrl+Shift+W) (`design/egui-log*.png`, `egui-about.png`, `egui-jars*.png`, `egui-index-menu-*.png`, `egui-open-*.png`).
+      - the places' Ctrl shortcuts take only their own Shift (`keys::consume_exact`): Ctrl+Shift+D on the analysis no longer went to the runtimes.
   - [ ] Release checks: the release workflow on a tag, `leia-gui.exe` on a real Windows machine, and the `design/egui-*.png` retaken without local paths.
 
 ## MCP mode

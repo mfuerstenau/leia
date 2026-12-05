@@ -1811,3 +1811,166 @@ fn poll_runtimes(
         std::thread::sleep(Duration::from_millis(100));
     }
 }
+
+#[test]
+#[ignore = "needs LEIA, a built leia"]
+fn the_log_follows_records_sets_the_level_and_copies_them_once() {
+    use crate::{
+        methods::{CopyLog, GetLogWindow, ScrollLog, SetLogLevel, StartLogWindow},
+        protocol::{LogLevel, LogLevelParams, LogScrollParams, StartLogWindowParams},
+    };
+    let client = Client::spawn(&leia(), || {}).unwrap();
+    let view = client
+        .call::<StartLogWindow>(StartLogWindowParams { window: Some(50) })
+        .wait(WAIT)
+        .unwrap();
+    let session = view.session;
+    assert!(view.line_count > 0, "leia logged its start");
+    assert!(view.follow);
+
+    let view = client
+        .call::<SetLogLevel>(LogLevelParams {
+            session,
+            level: LogLevel::Fine,
+        })
+        .wait(WAIT)
+        .unwrap();
+    assert_eq!((view.level, view.logged), (LogLevel::Fine, LogLevel::Fine));
+    let before = view.line_count;
+    // At FINE, each call of leia's is a record; the log window's own aren't.
+    client.call::<Version>(VersionParams {}).wait(WAIT).unwrap();
+    let deadline = Instant::now() + WAIT;
+    let view = loop {
+        let view = client
+            .call::<GetLogWindow>(SessionParams { session })
+            .wait(WAIT)
+            .unwrap();
+        if view.line_count > before {
+            break view;
+        }
+        assert!(Instant::now() < deadline, "no new record came");
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    assert!(
+        view.lines
+            .iter()
+            .any(|l| l.level == LogLevel::Fine && l.text.contains("version")),
+        "the call to version is a record"
+    );
+
+    let view = client
+        .call::<ScrollLog>(LogScrollParams {
+            session,
+            top: 0,
+            follow: false,
+        })
+        .wait(WAIT)
+        .unwrap();
+    assert!(!view.follow);
+    assert_eq!(view.offset, 0);
+
+    let view = client
+        .call::<CopyLog>(SessionParams { session })
+        .wait(WAIT)
+        .unwrap();
+    let copy = view.copy.expect("the copy");
+    assert!(copy.records > 0);
+    assert!(copy.text.contains("leia started"));
+    let view = client
+        .call::<GetLogWindow>(SessionParams { session })
+        .wait(WAIT)
+        .unwrap();
+    assert!(view.copy.is_none(), "a copy is in one view");
+    client
+        .call::<SetLogLevel>(LogLevelParams {
+            session,
+            level: LogLevel::Info,
+        })
+        .wait(WAIT)
+        .unwrap();
+    client
+        .call::<CloseSession>(SessionParams { session })
+        .wait(WAIT)
+        .unwrap();
+}
+
+#[test]
+#[ignore = "needs LEIA, a built leia with its runtimes, and a Lucene 9 index"]
+fn jars_add_and_list_and_the_index_reopens_unchanged_and_closes() {
+    use crate::{
+        methods::{AddJars, GetJars, ReopenIndex},
+        protocol::{AddJarsParams, GetJarsParams, ReopenIndexParams},
+    };
+    let client = Client::spawn(&leia(), || {}).unwrap();
+    let before = client
+        .call::<GetJars>(GetJarsParams {})
+        .wait(WAIT)
+        .unwrap()
+        .jars;
+    let missing = client
+        .call::<AddJars>(AddJarsParams {
+            paths: vec!["/nonexistent-leia-egui/x.jar".into()],
+        })
+        .wait(WAIT)
+        .unwrap_err();
+    assert_eq!(missing.error, Some(ErrorCode::InvalidJar));
+
+    // A jar of Lucene's analysis modules, which `./gradlew :leia-server:analysisModules` writes.
+    let stempel = PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../leia-server/build/analysis-modules/stempel"
+    ));
+    if stempel.is_dir() {
+        let folder = stempel
+            .canonicalize()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        let added = client
+            .call::<AddJars>(AddJarsParams {
+                paths: vec![folder.clone()],
+            })
+            .wait(WAIT)
+            .unwrap();
+        assert_eq!(added.jars.len(), 1);
+        assert!(!added.added.token_filters.is_empty());
+        let again = client
+            .call::<AddJars>(AddJarsParams {
+                paths: vec![folder],
+            })
+            .wait(WAIT)
+            .unwrap();
+        assert!(again.jars.is_empty());
+        assert_eq!(again.already_loaded, added.jars);
+        let after = client
+            .call::<GetJars>(GetJarsParams {})
+            .wait(WAIT)
+            .unwrap()
+            .jars;
+        assert_eq!(after.len(), before.len() + 1);
+        assert_eq!(after.last(), added.jars.first());
+    }
+
+    let mut s = Screens::new(index());
+    s.open_index(&client, OpenMode::Reader);
+    s.start_screens(&client);
+    s.settle(&client, |s| s.commits.id().is_some());
+    let reopened = client
+        .call::<ReopenIndex>(ReopenIndexParams {})
+        .wait(WAIT)
+        .unwrap();
+    assert!(!reopened.changed, "nothing wrote to the test index");
+    assert!(reopened.features.contains(&Feature::Reopen));
+
+    let closed = client
+        .call::<CloseIndex>(CloseIndexParams {})
+        .wait(WAIT)
+        .unwrap();
+    assert_eq!(closed.path.as_deref(), Some(index().as_str()));
+    s.settle(&client, |s| s.commits.closed());
+    let none = client
+        .call::<ReopenIndex>(ReopenIndexParams {})
+        .wait(WAIT)
+        .unwrap_err();
+    assert_eq!(none.error, Some(ErrorCode::NoIndexOpen));
+}

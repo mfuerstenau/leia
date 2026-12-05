@@ -1,0 +1,11 @@
+{
+ "name": "leia-server",
+ "version": "1.0.0-SNAPSHOT",
+ "commit": "fa97d049",
+ "commitTime": "2026-12-05T18:24:13+01:00",
+ "java": {
+  "version": "25.0.4.1+1-LTS",
+  "vendor": "Eclipse Adoptium",
+  "home": "/usr/lib/jvm/temurin-25"
+ }
+}

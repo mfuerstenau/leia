@@ -18,7 +18,7 @@ from ui import (alert, button, capped, card, col, empty_state, icon, job_row, pu
                 table_header, table_row, text)
 
 OPENED = ("demo", "Lucene 10.6.0, with a reader")
-READER = {"Open", "Overview", "Terms", "Documents", "Search", "Commits", "Check", "Analysis", "Runtimes", "Log"}
+READER = {"Open", "Overview", "Terms", "Documents", "Search", "Commits", "Check", "Analysis", "Runtimes", "Jars", "Log"}
 TOTAL_TERMS = 5502
 MAX_DOC = 500
 
@@ -252,7 +252,7 @@ def split(left, right, height):
                crossAlign="min")
 
 
-def overview(theme="zinc-dark", name="Overview"):
+def overview(theme="zinc-dark", name="Overview", pressed=None, overlays=(), opened=OPENED, enabled=READER):
     """Every field counted and the stored fields scanned; sorted by terms, body selected, its top terms
     focused."""
     t.use(theme)
@@ -261,7 +261,8 @@ def overview(theme="zinc-dark", name="Overview"):
                           caption("19 fields · 5 502 terms · 487 documents scanned for stored fields")],
                gap=10, width=LIST_W, sizingH="fixed")
     body = content([header(), statistics(), split(left, details_body(DETAILS_W, 236), 500)], width=967)
-    return shell(name, Shell("Overview", opened=OPENED, enabled=READER), body, actions=actions())
+    return shell(name, Shell("Overview", opened=opened, enabled=enabled, pressed=pressed), body, actions=actions(),
+                 overlays=overlays)
 
 
 def overview_scanning():

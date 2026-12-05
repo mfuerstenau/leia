@@ -1,0 +1,20 @@
+{
+ "jars": [
+  "/opt/leia/runtimes/lucene10/leia-lucene10.jar",
+  "/opt/leia/runtimes/lucene10/leia-core-1.0.0-SNAPSHOT.jar",
+  "/opt/leia/runtimes/lucene10/lucene-queryparser-10.6.0.jar",
+  "/opt/leia/runtimes/lucene10/lucene-highlighter-10.6.0.jar",
+  "/opt/leia/runtimes/lucene10/lucene-sandbox-10.6.0.jar",
+  "/opt/leia/runtimes/lucene10/lucene-queries-10.6.0.jar",
+  "/opt/leia/runtimes/lucene10/lucene-suggest-10.6.0.jar",
+  "/opt/leia/runtimes/lucene10/lucene-analysis-common-10.6.0.jar",
+  "/opt/leia/runtimes/lucene10/lucene-backward-codecs-10.6.0.jar",
+  "/opt/leia/runtimes/lucene10/lucene-codecs-10.6.0.jar",
+  "/opt/leia/runtimes/lucene10/lucene-memory-10.6.0.jar",
+  "/opt/leia/runtimes/lucene10/lucene-facet-10.6.0.jar",
+  "/opt/leia/runtimes/lucene10/lucene-core-10.6.0.jar",
+  "/home/ana/leia-jars/stempel/lucene-analysis-stempel-10.6.0.jar",
+  "/home/ana/leia-jars/phonetic/commons-codec-1.17.2.jar",
+  "/home/ana/leia-jars/phonetic/lucene-analysis-phonetic-10.6.0.jar"
+ ]
+}

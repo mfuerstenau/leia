@@ -23,6 +23,33 @@ pub fn num(n: impl std::fmt::Display) -> String {
     out
 }
 
+/// The user's home folder, where the environment names it.
+fn home_dir() -> Option<String> {
+    ["HOME", "USERPROFILE"]
+        .iter()
+        .find_map(|name| std::env::var(name).ok().filter(|h| !h.is_empty()))
+}
+
+/// A path with the home folder as `~`, for showing.
+pub fn tilde(path: &str) -> String {
+    match home_dir() {
+        Some(home) if path.starts_with(&home) => format!("~{}", &path[home.len()..]),
+        _ => path.to_owned(),
+    }
+}
+
+/// A typed path with its `~` as the home folder, for a method that takes the path as it is.
+pub fn expand_tilde(path: &str) -> String {
+    let rest = match path.strip_prefix('~') {
+        Some(rest) if rest.is_empty() || rest.starts_with(['/', '\\']) => rest,
+        _ => return path.to_owned(),
+    };
+    match home_dir() {
+        Some(home) => format!("{home}{rest}"),
+        None => path.to_owned(),
+    }
+}
+
 /// A count and its noun, plural but for one: `1 segment`, `3 segments`.
 pub fn count(n: usize, noun: &str) -> String {
     if n == 1 {

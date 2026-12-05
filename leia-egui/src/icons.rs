@@ -46,3 +46,7 @@ pub const CHEVRONS_RIGHT: &str = "\u{e073}";
 pub const PIN: &str = "\u{e259}";
 pub const FILE_DOWN: &str = "\u{e318}";
 pub const ALERT_TRIANGLE: &str = "\u{e193}";
+pub const PUZZLE: &str = "\u{e29c}";
+pub const ROTATE_CW: &str = "\u{e149}";
+pub const FOLDER_X: &str = "\u{e33e}";
+pub const EXTERNAL_LINK: &str = "\u{e0b9}";

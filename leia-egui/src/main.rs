@@ -59,17 +59,21 @@ use crate::{
     methods::GetRuntimes,
     protocol::{
         DocumentsWalk, GetRuntimesParams, GetRuntimesResult, OpenIndexResult, OpenMode,
-        RuntimeFolder,
+        RuntimeFolder, ServerRuntimeInfo,
     },
     rpc::{Call, Client, Pending},
     screens::{
         HandOff, Nav,
+        about::{self, AboutWindow},
         analysis::AnalysisScreen,
         check::CheckScreen,
         commits::CommitsScreen,
         convert::{self, ConvertWindow},
         documents::{self, DocumentsScreen},
         export::{Export, ExportWindow},
+        index::{self, IndexMenu},
+        jars::{self, JarsScreen},
+        log::LogScreen,
         open::OpenScreen,
         overview::OverviewScreen,
         patterns::{Pattern, PatternsScreen},
@@ -289,6 +293,14 @@ struct App {
     /// The analysis, whose session outlives the index (leia's ADR 0144).
     analysis: AnalysisScreen,
     runtimes: RuntimesScreen,
+    /// The jars added and loaded (EX-1, EX-2).
+    jars: JarsScreen,
+    /// leia's log, whose session lives while the place is shown (leia's ADR 0151).
+    log: LogScreen,
+    /// The dialog of the title bar's ⓘ (SH-1).
+    about: AboutWindow,
+    /// The title bar's menu of the open index: Reopen and Close (OP-4, OP-5).
+    index_menu: IndexMenu,
     patterns: PatternsScreen,
     /// The export's dialog, whose session outlives it until the export ends (leia's ADR 0149).
     export: ExportWindow,
@@ -303,6 +315,8 @@ struct App {
     walking: Option<i32>,
     opened: Option<OpenIndexResult>,
     runtime_states: Vec<RuntimeFolder>,
+    /// The servers of `--server`, as `getRuntimes` answered.
+    runtime_servers: Vec<ServerRuntimeInfo>,
     runtimes_call: Option<Pending<GetRuntimesResult>>,
     open_on_start: Option<String>,
     screenshot: Option<Screenshot>,
@@ -346,11 +360,16 @@ impl App {
             hand_off: None,
             walking: None,
             runtimes: RuntimesScreen::default(),
+            jars: JarsScreen::default(),
+            log: LogScreen::default(),
+            about: AboutWindow::default(),
+            index_menu: IndexMenu::default(),
             patterns: PatternsScreen::new(args.pattern),
             export: ExportWindow::default(),
             convert: ConvertWindow::default(),
             opened: None,
             runtime_states: Vec::new(),
+            runtime_servers: Vec::new(),
             open_on_start: args.open.clone(),
             sidebar: args.collapsed.then_some(true),
             narrow: None,
@@ -373,9 +392,8 @@ impl App {
         };
         let mode = args.no_reader.then_some(OpenMode::DirectoryOnly);
         app.open.start(&app.client, args.open, mode);
-        if app.place == Nav::Runtimes {
-            app.runtimes.ensure_started(&app.client);
-        }
+        app.about.start(&app.client);
+        app.entered(app.place);
         app
     }
 
@@ -384,15 +402,30 @@ impl App {
         let changes = self.client.notifications();
         if let Some(opened) = self.open.poll(&self.client, &changes) {
             self.opened = Some(opened);
-            self.overview.index_changed();
-            self.terms.index_changed();
-            self.documents.index_changed();
-            self.search.index_changed();
-            self.commits.index_changed();
-            self.check.index_changed();
-            self.history.clear();
-            self.walking = None;
+            self.index_changed();
         }
+        match self.index_menu.poll() {
+            Some(index::Out::Reopened(result)) => {
+                if let Some(opened) = &mut self.opened {
+                    index::apply(opened, result);
+                }
+                // The marks were of the commit before (OP-4).
+                self.history.clear();
+                self.walking = None;
+            }
+            Some(index::Out::Closed(path)) => {
+                self.opened = None;
+                self.index_changed();
+                self.open.closed(&self.client, path);
+                self.go(Nav::Open);
+            }
+            None => {}
+        }
+        self.log.poll(&self.client, &changes);
+        if self.jars.poll(&self.client) == Some(jars::Out::Loaded) {
+            self.read_runtimes();
+        }
+        self.about.poll();
         self.overview.poll(&self.client, &changes);
         self.terms.poll(&self.client, &changes);
         self.documents.poll(&self.client, &changes);
@@ -429,6 +462,7 @@ impl App {
             self.runtimes_call = None;
             if let Ok(result) = answer {
                 self.runtime_states = result.runtimes;
+                self.runtime_servers = result.servers;
             }
         }
         if self.open.session().is_some() && self.open_on_start.take().is_some() {
@@ -436,12 +470,43 @@ impl App {
         }
     }
 
-    fn go(&mut self, place: Nav) {
-        self.place = place;
-        if place == Nav::Runtimes {
-            self.runtimes.ensure_started(&self.client);
+    /// Another index opened, or the index closed: the index screens start anew, the marks go.
+    fn index_changed(&mut self) {
+        self.overview.index_changed();
+        self.terms.index_changed();
+        self.documents.index_changed();
+        self.search.index_changed();
+        self.commits.index_changed();
+        self.check.index_changed();
+        self.index_menu.index_changed();
+        self.history.clear();
+        self.walking = None;
+    }
+
+    /// Asks for the runtimes' states again, unless it is asking: jars loaded or About opened.
+    fn read_runtimes(&mut self) {
+        if self.runtimes_call.is_none() {
+            self.runtimes_call = Some(self.client.call::<GetRuntimes>(GetRuntimesParams {}));
         }
+    }
+
+    fn go(&mut self, place: Nav) {
+        if self.place == Nav::Log && place != Nav::Log {
+            self.log.close(&self.client);
+        }
+        self.place = place;
+        self.entered(place);
         self.start_shown();
+    }
+
+    /// Starts what a place that needs no index shows, as it is entered.
+    fn entered(&mut self, place: Nav) {
+        match place {
+            Nav::Runtimes => self.runtimes.ensure_started(&self.client),
+            Nav::Log => self.log.ensure_started(&self.client),
+            Nav::Jars => self.jars.refresh(&self.client),
+            _ => {}
+        }
     }
 
     /// Starts the shown index screen's session once it can be used, and again once leia ended it
@@ -610,6 +675,10 @@ impl App {
                     && (self.analysis.busy()
                         || (self.analysis.waiting()
                             && shell::blocked(self.place, self.facts()).is_none())))
+                || (self.place == Nav::Log && (self.log.busy() || self.log.waiting()))
+                || (self.place == Nav::Jars && (self.jars.busy() || self.jars.waiting()))
+                || self.about.busy()
+                || self.index_menu.busy()
                 || self.walking.is_some()
                 || self.export.busy()
                 || self.convert.busy()
@@ -646,13 +715,13 @@ impl App {
         }
     }
 
-    /// The places' shortcuts, Ctrl and the TUI's key; a blocked place shows why.
+    /// The places' shortcuts, Ctrl and the TUI's key; a blocked place shows why. Shift must be as
+    /// the shortcut has it, so that a screen's Ctrl+Shift+D isn't the runtimes' Ctrl+D.
     fn shortcut(ctx: &egui::Context) -> Option<Nav> {
-        Nav::INDEX
-            .iter()
-            .chain(&Nav::TOOLS)
-            .copied()
-            .find(|place| ctx.input_mut(|i| i.consume_key(Modifiers::CTRL, place.shortcut())))
+        Nav::INDEX.iter().chain(&Nav::TOOLS).copied().find(|place| {
+            let (modifiers, key) = place.shortcut();
+            keys::consume_exact(ctx, modifiers, key)
+        })
     }
 
     /// What decides whether a place can be used (SH-2).
@@ -672,7 +741,16 @@ impl App {
             return self.blocked(ui, &blocked);
         }
         match self.place {
-            Nav::Open => self.open.ui(ui, &self.client),
+            Nav::Open => {
+                let current = self.opened.clone();
+                let nav = self.open.ui(ui, &self.client, current.as_ref());
+                match (self.open.take_index_ask(), &self.opened) {
+                    (Some(true), Some(opened)) => self.index_menu.reopen(&self.client, opened),
+                    (Some(false), Some(_)) => self.index_menu.close(&self.client),
+                    _ => {}
+                }
+                nav
+            }
             Nav::Runtimes => {
                 self.runtimes.ui(ui, &self.client, &self.runtime_states);
                 None
@@ -733,14 +811,11 @@ impl App {
                 let opened = self.opened.clone();
                 self.analysis.ui(ui, &self.client, opened.as_ref())
             }
-            other => {
-                theme::page_header(
-                    ui,
-                    other.title(),
-                    "Not in this prototype yet: it has the open and the runtimes windows.",
-                );
+            Nav::Log => {
+                self.log.ui(ui, &self.client);
                 None
             }
+            Nav::Jars => self.jars.ui(ui, &self.client, &self.runtime_states),
         }
     }
 
@@ -860,6 +935,21 @@ impl eframe::App for App {
         // The dialogs first, so that their keys (Esc, Enter) come before the page's.
         self.export.ui(&ctx, &self.client);
         let converted = self.convert.ui(&ctx, &self.client);
+        let about_nav = {
+            let opened = self.opened.as_ref();
+            let missing = opened
+                .filter(|o| o.mode == OpenMode::DirectoryOnly)
+                .and_then(|o| self.open.missing_runtime(&o.path));
+            self.about.ui(
+                &ctx,
+                &about::Facts {
+                    runtimes: &self.runtime_states,
+                    servers: &self.runtime_servers,
+                    opened,
+                    missing_runtime: missing,
+                },
+            )
+        };
         self.appearance_keys(&ctx);
 
         let width = ctx.content_rect().width();
@@ -880,7 +970,11 @@ impl eframe::App for App {
         };
         let compact = width - sidebar < theme::COMPACT;
         theme::set_compact(&ctx, compact);
-        let mut go = Self::shortcut(&ctx);
+        let mut go = Self::shortcut(&ctx).or(about_nav);
+        // The open index's shortcuts come before the screens' Ctrl+R and Ctrl+W.
+        if let Some(opened) = &self.opened {
+            self.index_menu.keys(&ctx, &self.client, opened);
+        }
         match converted {
             Some(convert::Out::OpenCopy(path)) => {
                 self.open.start(&self.client, Some(path.clone()), None);
@@ -909,6 +1003,7 @@ impl eframe::App for App {
         let mut start_convert = false;
         let mut export_document = None;
         let mut jobs_action = jobs::JobsAction::default();
+        let mut about_opened = false;
         Panel::top("titlebar")
             .exact_size(window::BAR)
             .resizable(false)
@@ -926,6 +1021,8 @@ impl eframe::App for App {
                 let commits = &mut self.commits;
                 let check = &mut self.check;
                 let patterns = &mut self.patterns;
+                let index_menu = &mut self.index_menu;
+                let about = &mut self.about;
                 let client = &self.client;
                 let go = &mut go;
                 let back = self.history.last().map(|e| e.place);
@@ -949,18 +1046,6 @@ impl eframe::App for App {
                         }
                         _ => {
                             if let Some(opened) = &opened {
-                                let (badge, tone) = if opened.mode == OpenMode::DirectoryOnly {
-                                    (
-                                        format!("Lucene {} · no reader", opened.lucene_runtime),
-                                        theme::Tone::Warning,
-                                    )
-                                } else {
-                                    (
-                                        format!("Lucene {}", opened.lucene_runtime),
-                                        theme::Tone::Success,
-                                    )
-                                };
-                                theme::badge(ui, &badge, tone);
                                 if !compact {
                                     theme::label(
                                         ui,
@@ -975,9 +1060,19 @@ impl eframe::App for App {
                             }
                         }
                     }
+                    // The open index's menu (OP-4, OP-5): brief beside a place's own actions.
+                    if let Some(opened) = &opened {
+                        let own = match place {
+                            Nav::Runtimes | Nav::Patterns => true,
+                            Nav::Overview | Nav::Documents | Nav::Commits | Nav::Check => !blocked,
+                            _ => false,
+                        };
+                        index_menu.button(ui, client, opened, own || compact);
+                    }
                     // The export hidden in the jobs (SH-6), whose dialog its link shows again.
                     let running: Vec<jobs::Job> = export.job().into_iter().collect();
                     jobs_action = jobs::jobs_indicator(ui, &running, false);
+                    about_opened = about.button(ui);
                     // Left to right: the appearance last, nearest the window's buttons.
                     appearance = appearance::button(ui, settings, reduced_by_flag);
                 });
@@ -988,6 +1083,9 @@ impl eframe::App for App {
             });
         if appearance {
             self.appearance_changed(&ctx);
+        }
+        if about_opened {
+            self.read_runtimes();
         }
         if start_convert {
             self.convert.start(&self.client);
@@ -1017,7 +1115,9 @@ impl eframe::App for App {
                             | Nav::Search
                             | Nav::Commits
                             | Nav::Check
-                            | Nav::Analysis => 1280.0,
+                            | Nav::Analysis
+                            | Nav::Log
+                            | Nav::Jars => 1280.0,
                             Nav::Patterns => self.patterns.pattern.width(),
                             _ => 640.0,
                         };

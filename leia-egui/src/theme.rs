@@ -569,7 +569,7 @@ pub fn paint_kbd(painter: &egui::Painter, rect: Rect, key: &str, floating: bool)
     painter.galley(rect.center() - galley.size() / 2.0, galley, color);
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tone {
     Success,
     Warning,

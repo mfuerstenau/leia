@@ -16,7 +16,7 @@ from ui import (alert, badge, button, card, col, dialog, empty_state, floating, 
                 table_header, table_row, text, wrapped)
 
 OPENED = ("demo", "Lucene 10.3.1, with a reader")
-READER = {"Open", "Overview", "Terms", "Documents", "Search", "Commits", "Check", "Analysis", "Runtimes", "Log"}
+READER = {"Open", "Overview", "Terms", "Documents", "Search", "Commits", "Check", "Analysis", "Runtimes", "Jars", "Log"}
 
 # The terms of `body` around the selection: (term, documents, occurrences).
 TERMS = [("lucerne", 3, 3), ("lucid", 41, 48), ("lucidity", 6, 6), ("luck", 288, 351), ("luckier", 12, 12),
@@ -303,7 +303,7 @@ def patterns_states():
 def patterns_blocked():
     """demo opened without a reader, because lucene9 is missing: Terms says why, and what helps."""
     t.use("zinc-dark")
-    enabled = {"Open", "Commits", "Check", "Analysis", "Runtimes", "Log"}
+    enabled = {"Open", "Commits", "Check", "Analysis", "Runtimes", "Jars", "Log"}
     s = Shell("Terms", focus="Terms", opened=("demo", "Lucene 8.11, without a reader"), enabled=enabled,
               runtimes=("4 of 5 runtimes loaded", "warning"))
     place = empty_state("lock", "Terms need a reader",
@@ -313,7 +313,7 @@ def patterns_blocked():
     body = col("content", [place], sizingH="fill", sizingV="fill", crossAlign="center", mainAlign="center",
                padding=[0, 40, 80, 40])
     tip = place_tip("Terms", "Needs a reader: lucene9 isn't installed, so demo opened without one.")
-    return shell("Patterns — blocked", s, body, actions=[badge("Lucene 8.11 · no reader", "warning")],
+    return shell("Patterns — blocked", s, body, actions=[text("demo", 12, t.MUTED_FG)],
                  overlays=[tip])
 
 

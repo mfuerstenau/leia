@@ -9,7 +9,9 @@ The frames:
 - the open window (as a form in each palette, and failed) and the runtimes window (choosing, and
   installing with a failed download);
 - the shared patterns of the index screens (patterns.py);
-- the overview (overview.py) and the terms with the index structures (terms.py).
+- the overview (overview.py) and the terms with the index structures (terms.py), and so on, a module per screen;
+- the rest of the shell: the log (log.py), About (about.py), the jars (jars.py) and the open index's menu
+  (index_menu.py).
 
 The tokens are those of src/theme.rs (tokens.py); change both together. The icons are Lucide's, from
 assets/fonts/lucide.ttf, which the session loads as egui does.
@@ -21,12 +23,16 @@ import re
 import shutil
 import sys
 
+import about
 import analysis
 import check
 import commits
 import convert
 import documents
 import export
+import index_menu
+import jars
+import log
 import overview
 import patterns
 import search
@@ -219,7 +225,8 @@ FRAMES = [
     ("shell-rail-hints", shell_rail_hints),
     ("runtimes-choose", runtimes_choose),
     ("runtimes-retry", runtimes_retry),
-] + patterns.FRAMES + overview.FRAMES + terms.FRAMES + documents.FRAMES + search.FRAMES + analysis.FRAMES + commits.FRAMES + check.FRAMES + export.FRAMES + convert.FRAMES
+] + patterns.FRAMES + overview.FRAMES + terms.FRAMES + documents.FRAMES + search.FRAMES + analysis.FRAMES + commits.FRAMES + check.FRAMES + export.FRAMES + convert.FRAMES \
+    + log.FRAMES + about.FRAMES + jars.FRAMES + index_menu.FRAMES
 
 
 def mono_font():

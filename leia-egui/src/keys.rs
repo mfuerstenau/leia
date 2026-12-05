@@ -259,6 +259,28 @@ pub fn begin_frame(ctx: &Context) {
     }
 }
 
+/// Consumes a press of `key` with exactly the Shift and Alt of `modifiers`: egui's `consume_key`
+/// takes Ctrl+Shift+D for Ctrl+D, which would leave a screen's Ctrl+Shift+D to a place's Ctrl+D.
+pub fn consume_exact(ctx: &Context, modifiers: egui::Modifiers, key: egui::Key) -> bool {
+    ctx.input_mut(|i| {
+        let mut consumed = false;
+        i.events.retain(|event| {
+            let hit = !consumed
+                && matches!(
+                    event,
+                    egui::Event::Key { key: k, pressed: true, modifiers: m, .. }
+                        if *k == key
+                            && m.shift == modifiers.shift
+                            && m.alt == modifiers.alt
+                            && m.matches_logically(modifiers)
+                );
+            consumed |= hit;
+            !hit
+        });
+        consumed
+    })
+}
+
 /// Whether a text field has the focus: its keys are the text's, not the screen's.
 pub fn typing(ctx: &Context) -> bool {
     ctx.memory(|m| m.focused())
@@ -274,4 +296,45 @@ pub fn show_focus(ctx: &Context) {
 pub fn focus_visible(ctx: &Context) -> bool {
     ctx.data(|d| d.get_temp::<bool>(Id::unique(FOCUS_VISIBLE)))
         .unwrap_or(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use egui::{Event, Key, Modifiers, RawInput};
+
+    use super::consume_exact;
+
+    /// What `consume_exact` answers in a frame where `modifiers` + D is pressed.
+    fn pressed(modifiers: Modifiers, pattern: Modifiers) -> bool {
+        let ctx = egui::Context::default();
+        let input = RawInput {
+            events: vec![Event::Key {
+                key: Key::D,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers,
+            }],
+            ..RawInput::default()
+        };
+        let mut consumed = false;
+        let mut output = ctx.run_ui(input, |ui| {
+            consumed = consume_exact(ui.ctx(), pattern, Key::D)
+        });
+        // Nothing paints here.
+        output.textures_delta.clear();
+        consumed
+    }
+
+    #[test]
+    fn a_shortcut_takes_only_its_own_shift() {
+        let shift = Modifiers::CTRL | Modifiers::SHIFT;
+        assert!(pressed(Modifiers::CTRL, Modifiers::CTRL));
+        assert!(
+            !pressed(shift, Modifiers::CTRL),
+            "the analysis' Ctrl+Shift+D isn't the runtimes' Ctrl+D"
+        );
+        assert!(pressed(shift, shift));
+        assert!(!pressed(Modifiers::CTRL, shift));
+    }
 }

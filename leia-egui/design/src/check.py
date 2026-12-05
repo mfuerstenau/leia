@@ -22,7 +22,7 @@ from ui import (alert, box, button, capped, col, floating, focused, icon, job_ro
                 skeleton, spinner, switch, table, table_header, table_row, text, tooltip, wrapped)
 
 WIDTH = 967
-NO_READER = {"Open", "Commits", "Check", "Analysis", "Runtimes", "Log"}
+NO_READER = {"Open", "Commits", "Check", "Analysis", "Runtimes", "Jars", "Log"}
 NO_READER_OPENED = ("demo", "Lucene 10.6.0, without a reader")
 TESTS_OPENED = ("test-indexes", "5 indexes, without a reader")
 IDLE = ("Lucene's CheckIndex reports what is broken; it writes nothing, and works without a reader. "
@@ -158,12 +158,16 @@ def demo_rows(marks=("none", False, False, False), oks=None, cursor=None, focus=
     return rows
 
 
-def output(lines, top, count, height, follow=True, widest=218, column=0, placeholders=False, width=WIDTH):
+EMPTY = ("No check yet", "Its report shows here as it comes, and follows its end until you scroll up.")
+
+
+def output(lines, top, count, height, follow=True, widest=218, column=0, placeholders=False, width=WIDTH,
+           title="Output", empty=EMPTY):
     """The output pane: its header with the lines shown and Follow, and the lines from `top` in Hack."""
     shown = (height - 2 * OUTPUT_PAD) // LINE_H
     last = min(top + shown, count)
     where = f"lines {top + 1}–{last} of {count}" if count else "nothing yet"
-    head = row("head", [text("Output", 13, t.FG, "SemiBold"), text(where, 12, t.MUTED_FG), push(),
+    head = row("head", [text(title, 13, t.FG, "SemiBold"), text(where, 12, t.MUTED_FG), push(),
                         text("Follow", 12, t.MUTED_FG), switch(follow)], gap=8, sizingH="fill")
     body = []
     for i in range(top, last):
@@ -177,9 +181,8 @@ def output(lines, top, count, height, follow=True, widest=218, column=0, placeho
         body.append(row("line", [mono(line[column:column + fits] or " ", 12, color)], height=LINE_H,
                         sizingV="fixed"))
     if not count:
-        body = [col("empty", [text("No check yet", 13, t.FG, "SemiBold"),
-                              wrapped("Its report shows here as it comes, and follows its end until you scroll up.",
-                                      12, textAlign="center")], gap=4, width=360, sizingH="fixed",
+        body = [col("empty", [text(empty[0], 13, t.FG, "SemiBold"),
+                              wrapped(empty[1], 12, textAlign="center")], gap=4, width=360, sizingH="fixed",
                     crossAlign="center")]
     pane = col("lines", body, gap=0, width=width, sizingH="fixed", height=height, sizingV="fixed",
                padding=[OUTPUT_PAD, 12, OUTPUT_PAD, 12], cornerRadius=8, fill=t.CARD, stroke=t.BORDER, strokeWeight=1,

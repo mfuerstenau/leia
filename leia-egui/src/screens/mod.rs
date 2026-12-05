@@ -1,11 +1,15 @@
 //! The screens of this prototype, and the places the sidebar leads to.
 
+pub mod about;
 pub mod analysis;
 pub mod check;
 pub mod commits;
 pub mod convert;
 pub mod documents;
 pub mod export;
+pub mod index;
+pub mod jars;
+pub mod log;
 pub mod open;
 pub mod overview;
 pub mod patterns;
@@ -25,7 +29,7 @@ pub enum HandOff {
     Commits(commits::Show),
 }
 
-/// Where the sidebar leads. The log is still to be built; it shows what it will need.
+/// Where the sidebar leads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Nav {
     Open,
@@ -37,6 +41,7 @@ pub enum Nav {
     Check,
     Analysis,
     Runtimes,
+    Jars,
     Log,
     /// The shared patterns with data of their own, for screenshots (`--screen patterns`); not in
     /// the sidebar.
@@ -73,7 +78,7 @@ impl Nav {
         Nav::Commits,
         Nav::Check,
     ];
-    pub const TOOLS: [Nav; 3] = [Nav::Analysis, Nav::Runtimes, Nav::Log];
+    pub const TOOLS: [Nav; 4] = [Nav::Analysis, Nav::Runtimes, Nav::Jars, Nav::Log];
 
     /// Whether its title is a plural, for "Terms need a reader".
     pub fn plural(self) -> bool {
@@ -91,6 +96,7 @@ impl Nav {
             Nav::Check => "Check",
             Nav::Analysis => "Analysis",
             Nav::Runtimes => "Runtimes",
+            Nav::Jars => "Jars",
             Nav::Log => "Log",
             Nav::Patterns => "Patterns",
         }
@@ -108,6 +114,7 @@ impl Nav {
             Nav::Check => "6",
             Nav::Analysis => "7",
             Nav::Runtimes => "D",
+            Nav::Jars => "⇧X",
             Nav::Log => "L",
             Nav::Patterns => "",
         }
@@ -126,15 +133,17 @@ impl Nav {
             Nav::Check => i::SHIELD_CHECK,
             Nav::Analysis => i::FLASK,
             Nav::Runtimes => i::PACKAGE,
+            Nav::Jars => i::PUZZLE,
             Nav::Log => i::SCROLL_TEXT,
             Nav::Patterns => i::LAYOUT_DASHBOARD,
         }
     }
 
-    /// The key that, with Ctrl, leads here: the TUI's (`key`).
-    pub fn shortcut(self) -> egui::Key {
-        use egui::Key as K;
-        match self {
+    /// The key that, with Ctrl, leads here: the TUI's (`key`), with Shift where Ctrl alone is
+    /// taken (Ctrl+X is Cut).
+    pub fn shortcut(self) -> (egui::Modifiers, egui::Key) {
+        use egui::{Key as K, Modifiers as M};
+        let key = match self {
             Nav::Open => K::O,
             Nav::Overview => K::Num1,
             Nav::Terms => K::Num2,
@@ -144,10 +153,12 @@ impl Nav {
             Nav::Check => K::Num6,
             Nav::Analysis => K::Num7,
             Nav::Runtimes => K::D,
+            Nav::Jars => return (M::CTRL | M::SHIFT, K::X),
             Nav::Log => K::L,
             // Not in the sidebar, so not bound: `App::shortcut` looks at its places only.
             Nav::Patterns => K::F12,
-        }
+        };
+        (M::CTRL, key)
     }
 
     pub fn needs(self) -> Needs {
@@ -159,7 +170,7 @@ impl Nav {
             Nav::Commits => Needs::Index(&[Feature::Commits]),
             Nav::Check => Needs::Index(&[Feature::CheckIndex]),
             Nav::Analysis => Needs::Runtime,
-            Nav::Open | Nav::Runtimes | Nav::Log | Nav::Patterns => Needs::Nothing,
+            Nav::Open | Nav::Runtimes | Nav::Jars | Nav::Log | Nav::Patterns => Needs::Nothing,
         }
     }
 }

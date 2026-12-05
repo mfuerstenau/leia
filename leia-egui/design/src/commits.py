@@ -28,7 +28,7 @@ DETAILS_W = 350
 LIST_W = WIDTH - DETAILS_W - 2 * 24 - 1   # 568
 COMMITS_H = 41 + 4 * 32 + 2
 PANES_H = 384
-NO_READER = {"Open", "Commits", "Check", "Analysis", "Runtimes", "Log"}
+NO_READER = {"Open", "Commits", "Check", "Analysis", "Runtimes", "Jars", "Log"}
 NO_READER_OPENED = ("demo", "Lucene 10.6.0, without a reader")
 
 # The demo's commits: (generation, file, opened, version, segments, docs, deleted, Lucene, user data).
@@ -70,9 +70,10 @@ MISSING_CODEC = "Missing codec: the index needs the codec 'LeiaTest', which isn'
 
 
 # --- The parts --------------------------------------------------------------------------------------------
-def frame(name, children, back=None, hints=False, opened=OPENED, enabled=READER, focus=None):
-    s = Shell("Commits", opened=opened, enabled=enabled, back=back, hints=hints, focus=focus)
-    return shell(name, s, content(children, width=WIDTH), actions=actions(hints))
+def frame(name, children, back=None, hints=False, opened=OPENED, enabled=READER, focus=None, pressed=None,
+          overlays=()):
+    s = Shell("Commits", opened=opened, enabled=enabled, back=back, hints=hints, focus=focus, pressed=pressed)
+    return shell(name, s, content(children, width=WIDTH), actions=actions(hints), overlays=overlays)
 
 
 def actions(hints=False):
@@ -270,13 +271,13 @@ def commits_merged():
     return frame("Commits — merged away", body, opened=("catalog", "Lucene 10.6.0, with a reader"))
 
 
-def commits_no_reader():
+def commits_no_reader(name="Commits — without a reader", pressed=None, overlays=()):
     """The demo opened without a reader: the commits are all there, but no documents to jump to."""
     t.use("zinc-dark")
     left = segments_pane(segments_table(selected=1, focus=True))
     right = segment_details(does=False, note="opened without a reader: no documents to show")
     body = [header("demo · 4 commits · without a reader"), commits_table(focus=False), panes(left, right)]
-    return frame("Commits — without a reader", body, opened=NO_READER_OPENED, enabled=NO_READER)
+    return frame(name, body, opened=NO_READER_OPENED, enabled=NO_READER, pressed=pressed, overlays=overlays)
 
 
 def commits_indexes():

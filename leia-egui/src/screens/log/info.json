@@ -1,0 +1,58 @@
+{
+ "session": 1,
+ "version": 1,
+ "level": "INFO",
+ "logged": "INFO",
+ "dropped": 0,
+ "lineCount": 11,
+ "widest": 186,
+ "follow": true,
+ "anchor": 10,
+ "offset": 0,
+ "lines": [
+  {
+   "text": "19:30:56.014 INFO    [Main] leia started with [--rpc]",
+   "level": "INFO"
+  },
+  {
+   "text": "19:30:56.236 WARNING [VectorizationProvider] Java vector incubator module is not readable. For optimal vector performance, pass '--add-modules jdk.incubator.vector' to enable Vector API.",
+   "level": "WARNING"
+  },
+  {
+   "text": "19:30:56.337 INFO    [RuntimeFolders] Loaded the runtime /opt/leia/runtimes/lucene10",
+   "level": "INFO"
+  },
+  {
+   "text": "19:30:56.348 INFO    [RuntimeFolders] Loaded the runtime /opt/leia/runtimes/lucene9",
+   "level": "INFO"
+  },
+  {
+   "text": "19:30:56.357 INFO    [RuntimeFolders] Loaded the runtime /opt/leia/runtimes/lucene7",
+   "level": "INFO"
+  },
+  {
+   "text": "19:30:56.413 INFO    [RuntimeFolders] Loaded the runtime /opt/leia/runtimes/lucene5",
+   "level": "INFO"
+  },
+  {
+   "text": "19:30:56.417 INFO    [RuntimeFolders] Loaded the runtime /opt/leia/runtimes/lucene3",
+   "level": "INFO"
+  },
+  {
+   "text": "19:30:56.427 INFO    [LeiaBackend] leia backend 1.0.0-SNAPSHOT (fa97d049) ready on Java 25.0.4.1+1-LTS",
+   "level": "INFO"
+  },
+  {
+   "text": "19:30:56.460 INFO    [Main] Lucene jars are copied from Maven's local repository, ~/.m2/repository, where they match",
+   "level": "INFO"
+  },
+  {
+   "text": "19:30:56.461 INFO    [Main] Lucene jars are copied from Gradle's cache, ~/.gradle/caches/modules-2/files-2.1, where they match",
+   "level": "INFO"
+  },
+  {
+   "text": "19:30:56.502 INFO    [Main] RPC mode: serving on stdin and stdout",
+   "level": "INFO"
+  }
+ ]
+}

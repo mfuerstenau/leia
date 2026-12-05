@@ -319,7 +319,7 @@ fn lacks(place: Nav, opened: &OpenIndexResult, features: &[Feature]) -> Blocked 
 }
 
 /// leia's message without the folder it ends with (": /the/index"), which the page names already.
-fn without_dir<'a>(message: &'a str, path: &str) -> &'a str {
+pub(crate) fn without_dir<'a>(message: &'a str, path: &str) -> &'a str {
     match message.rsplit_once(": ") {
         Some((head, dir)) if dir.starts_with(path.trim_end_matches('/')) => head,
         _ => message.trim_end_matches('.'),

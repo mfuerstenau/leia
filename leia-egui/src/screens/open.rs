@@ -35,6 +35,10 @@ pub struct OpenScreen {
     reported: Option<(i64, i64)>,
     /// The last open that failed for want of a runtime: its path and leia's message.
     missing_runtime: Option<(String, String)>,
+    /// The index closed last, until another opens (OP-5).
+    closed: Option<String>,
+    /// Reopen (true) or Close (false), asked on the Opened card, for the app's index menu.
+    index_ask: Option<bool>,
 }
 
 impl Default for OpenScreen {
@@ -45,6 +49,8 @@ impl Default for OpenScreen {
             view_path: None,
             reported: None,
             missing_runtime: None,
+            closed: None,
+            index_ask: None,
         }
     }
 }
@@ -109,9 +115,21 @@ impl OpenScreen {
         let key = (view.session, view.version);
         if view.state == OpenWindowState::Opened && self.reported != Some(key) {
             self.reported = Some(key);
+            self.closed = None;
             return view.opened.clone();
         }
         None
+    }
+
+    /// The index was closed: a new window with its path, to open it again, saying it closed.
+    pub fn closed(&mut self, client: &Client, path: Option<String>) {
+        self.closed = Some(path.clone().unwrap_or_else(|| "The index".to_owned()));
+        self.start(client, path, None);
+    }
+
+    /// Reopen (true) or Close (false), if the Opened card asked for it.
+    pub fn take_index_ask(&mut self) -> Option<bool> {
+        self.index_ask.take()
     }
 
     fn call_options(
@@ -144,7 +162,12 @@ impl OpenScreen {
         }
     }
 
-    pub fn ui(&mut self, ui: &mut Ui, client: &Client) -> Option<Nav> {
+    pub fn ui(
+        &mut self,
+        ui: &mut Ui,
+        client: &Client,
+        current: Option<&OpenIndexResult>,
+    ) -> Option<Nav> {
         let mut nav = None;
         theme::page_header(
             ui,
@@ -152,6 +175,22 @@ impl OpenScreen {
             "Read-only: leia never writes to an index.",
         );
         theme::gap(ui, 8.0);
+        if let Some(closed) = &self.closed {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 10.0;
+                theme::badge(ui, "Closed", Tone::Neutral);
+                theme::label(
+                    ui,
+                    format!(
+                        "{}: its screens and jobs ended.",
+                        crate::format::tilde(closed)
+                    ),
+                    13.0,
+                    theme::c().muted_fg,
+                    false,
+                );
+            });
+        }
         let Some(view) = self.session.view().cloned() else {
             if let Some(error) = &self.session.error {
                 alert(
@@ -167,7 +206,7 @@ impl OpenScreen {
             return None;
         };
         if view.state == OpenWindowState::Opened {
-            self.opened(ui, client, &view);
+            self.opened(ui, client, &view, current);
             return None;
         }
         // Ctrl+Enter opens, Ctrl+N switches the reader, as the TUI's open prompt does.
@@ -327,7 +366,7 @@ impl OpenScreen {
                     } else {
                         theme::c().muted_fg
                     };
-                    theme::truncated(ui, home(path), 13.0, color, false);
+                    theme::truncated(ui, crate::format::tilde(path), 13.0, color, false);
                 })
                 .response;
             // An id of its own, not the frame's, which would take the focus away again.
@@ -385,12 +424,26 @@ impl OpenScreen {
         nav
     }
 
-    fn opened(&mut self, ui: &mut Ui, client: &Client, view: &OpenView) {
+    fn opened(
+        &mut self,
+        ui: &mut Ui,
+        client: &Client,
+        view: &OpenView,
+        current: Option<&OpenIndexResult>,
+    ) {
         let Some(opened) = &view.opened else { return };
+        // After a reopen, the index as it is now.
+        let opened = current.filter(|c| c.path == opened.path).unwrap_or(opened);
         theme::card(ui, |ui| {
             ui.horizontal(|ui| {
                 theme::badge(ui, "Opened", Tone::Success);
-                theme::truncated(ui, home(&opened.path), 13.0, theme::c().fg, true);
+                theme::truncated(
+                    ui,
+                    crate::format::tilde(&opened.path),
+                    13.0,
+                    theme::c().fg,
+                    true,
+                );
             });
             let mode = match opened.mode {
                 OpenMode::Reader => "with a reader",
@@ -440,6 +493,27 @@ impl OpenScreen {
             });
             theme::rule(ui);
             theme::row(ui, 36.0, |ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                let why = crate::screens::index::why_not(opened);
+                let reopen = ui
+                    .add_enabled_ui(why.is_none(), |ui| {
+                        theme::small_button(ui, "Reopen", Variant::Outline)
+                    })
+                    .inner;
+                let reopen = match why {
+                    Some(why) => reopen.on_disabled_hover_text(why),
+                    None => reopen.on_hover_text("Open the latest commit, if it changed"),
+                };
+                crate::keys::cap(&reopen, "⇧R");
+                if reopen.clicked() {
+                    self.index_ask = Some(true);
+                }
+                let close = theme::small_button(ui, "Close", Variant::Outline)
+                    .on_hover_text("Close the index and stop its jobs");
+                crate::keys::cap(&close, "⇧W");
+                if close.clicked() {
+                    self.index_ask = Some(false);
+                }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if theme::button(ui, "Open another index", Variant::Outline).clicked() {
                         self.start(client, None, None);
@@ -447,16 +521,6 @@ impl OpenScreen {
                 });
             });
         });
-    }
-}
-
-/// A path with the home folder as `~`, for showing.
-fn home(path: &str) -> String {
-    match std::env::var("HOME") {
-        Ok(home) if !home.is_empty() && path.starts_with(&home) => {
-            format!("~{}", &path[home.len()..])
-        }
-        _ => path.to_owned(),
     }
 }
 

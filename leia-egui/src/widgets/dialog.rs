@@ -156,7 +156,9 @@ pub fn window(
                     ui.set_width(room);
                     ui.spacing_mut().item_spacing.y = 6.0;
                     theme::label(ui, title, 16.0, c().fg, true);
-                    theme::paragraph(ui, body, 13.0, c().muted_fg);
+                    if !body.is_empty() {
+                        theme::paragraph(ui, body, 13.0, c().muted_fg);
+                    }
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
                     closed = crate::shell::icon_button(ui, crate::icons::X)

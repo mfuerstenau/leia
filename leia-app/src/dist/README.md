@@ -44,10 +44,12 @@ Lucene.
 `leia-gui` (Linux) and `leia-gui.exe` (Windows) are leia in a window. Start one from the unzipped
 folder, by a double click or from a shell. It runs the `leia` script beside it with `--rpc`, so it
 needs a Java 25 as `leia` does: `JAVA_HOME`, else `java` on `PATH`. If leia can't start, the window
-shows why. The GUI is new: it has the open window, the runtimes, the overview, the terms, the
+shows why. It has what the TUI has: the open window, the runtimes, the overview, the terms, the
 documents, the search, the commits, the check, the analysis, the export (Export… on the terms or a
-document, Ctrl+Shift+E) and the copy in a newer Lucene (Write a copy… on the overview, Ctrl+W) so
-far; the TUI also has the log, the about screen and the jars.
+document, Ctrl+Shift+E), the copy in a newer Lucene (Write a copy… on the overview, Ctrl+W), the
+jars (Ctrl+Shift+X), the log (Ctrl+L) and About (the ⓘ in the title bar, F1), which says what each
+runtime reads and why an index opened without a reader. The open index's badge in the title bar
+reopens it (Ctrl+Shift+R) or closes it (Ctrl+Shift+W).
 
 - **Keys:** hold Ctrl for a moment to see the shortcuts, the TUI's keys with Ctrl: Ctrl+O opens,
   Ctrl+D the runtimes, Ctrl+B folds the sidebar. Tab and Shift+Tab move between the controls, F6

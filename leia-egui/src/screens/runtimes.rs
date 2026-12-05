@@ -11,7 +11,7 @@ use crate::{
         StartRuntimesWindow, ToggleRuntimesRow, UseRuntimesMirror,
     },
     protocol::{
-        InstallAnswer, InstallJarState, InstallResultKind, MirrorInfo, RuntimeFolder, RuntimeState,
+        InstallAnswer, InstallJarState, InstallResultKind, MirrorInfo, RuntimeFolder,
         RuntimesLineTone, RuntimesMirrorParams, RuntimesRetry, RuntimesRetryMirror,
         RuntimesRetryParams, RuntimesRow, RuntimesRowKind, RuntimesRowParams,
         RuntimesSectionParams, RuntimesView, RuntimesWindowState, SessionChanged, SessionParams,
@@ -741,11 +741,10 @@ fn state(row: &RuntimesRow, known: &[RuntimeFolder]) -> (String, Tone) {
         .as_ref()
         .or_else(|| known.iter().find(|r| r.folder == row.folder));
     match runtime.map(|r| r.state) {
-        Some(RuntimeState::Loaded) => ("Loaded".into(), Tone::Success),
-        Some(RuntimeState::Missing) => ("Missing".into(), Tone::Error),
-        Some(RuntimeState::Incomplete) => ("Incomplete".into(), Tone::Warning),
-        Some(RuntimeState::Refused) => ("Refused".into(), Tone::Error),
-        Some(RuntimeState::Restart) => ("Restart".into(), Tone::Info),
+        Some(state) => {
+            let (label, tone) = crate::screens::about::state_badge(state);
+            (label.into(), tone)
+        }
         None => (
             row.state.clone().unwrap_or_else(|| "—".into()),
             Tone::Neutral,

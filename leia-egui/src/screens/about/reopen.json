@@ -1,0 +1,54 @@
+{
+ "changed": false,
+ "path": "/data/indexes/demo",
+ "mode": "READER",
+ "numDocs": 487,
+ "maxDoc": 500,
+ "indexes": [
+  {
+   "path": "/data/indexes/demo",
+   "reader": {
+    "docBase": 0,
+    "segmentsFile": "segments_4",
+    "numDocs": 487,
+    "maxDoc": 500,
+    "createdVersionMajor": 10,
+    "minSegmentLuceneVersion": "10.6.0"
+   }
+  }
+ ],
+ "skipped": [],
+ "features": [
+  "INDEX_STATS",
+  "TOP_TERMS",
+  "DOCUMENTS",
+  "STORED_VALUES",
+  "TERM_VECTORS",
+  "POSITIONS",
+  "RECONSTRUCT",
+  "FILTER",
+  "TERMS",
+  "POSTINGS",
+  "POINTS",
+  "DOC_VALUES",
+  "KNN_VECTORS",
+  "KNN_GRAPH",
+  "COMMITS",
+  "CLASSIC_SEARCH",
+  "TERM_SEARCH",
+  "SCORING",
+  "DOC_VALUES_SEARCH",
+  "STANDARD_SEARCH",
+  "MORE_LIKE_THIS",
+  "EXPLAIN",
+  "HIGHLIGHT",
+  "STORED_SCAN",
+  "STORED_FIELDS",
+  "CHECK_INDEX",
+  "CHECK_LEVELS",
+  "CHECK_THREADS",
+  "EXPORT_TERMS",
+  "REOPEN",
+  "AUTO_STOP_WORDS"
+ ]
+}

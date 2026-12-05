@@ -1,6 +1,7 @@
 //! A path typed on the client's machine, completed with Tab (feature SH-8 of leia's
 //! `docs/ui/features.md`): the line, Tab asking leia's `completePath`, and the entries it found to
-//! choose from. The open window's path, the export's file and the convert window's folder.
+//! choose from. The open window's path, the export's file, the convert window's folder and the
+//! jars to add, with the jars among the folders.
 //!
 //! Tab completes only a line that changed since its last completion, and otherwise moves the focus
 //! on, so that the line is no trap.
@@ -9,7 +10,7 @@ use egui::{Align, Frame, Id, Key, Layout, Margin, Modifiers, Response, Stroke, T
 
 use crate::{
     methods::CompletePath,
-    protocol::{CompletePathParams, CompletePathResult, PathCandidate},
+    protocol::{CompletePathParams, CompletePathResult, PathCandidate, PathFileKind},
     rpc::{Call, Pending},
     theme::{self, Variant, c},
 };
@@ -19,6 +20,8 @@ const SHOWN: usize = 24;
 
 pub struct PathField {
     id: Id,
+    /// The files offered besides the folders; folders alone without.
+    files: Option<PathFileKind>,
     /// The line as typed.
     pub text: String,
     completion: Option<Pending<CompletePathResult>>,
@@ -62,6 +65,7 @@ impl PathField {
     pub fn new(id_salt: &str) -> Self {
         Self {
             id: Id::unique(("leia-path", id_salt)),
+            files: None,
             text: String::new(),
             completion: None,
             candidates: Vec::new(),
@@ -70,6 +74,12 @@ impl PathField {
             focus: false,
             to_end: false,
         }
+    }
+
+    /// Offers these files besides the folders, as the jars to add are.
+    pub fn with_files(mut self, files: PathFileKind) -> Self {
+        self.files = Some(files);
+        self
     }
 
     /// Gives the line the focus when it is next drawn, as a dialog opens.
@@ -115,7 +125,7 @@ impl PathField {
     pub fn complete(&mut self, c: &impl Call) {
         if self.completes() {
             self.completion = Some(c.call::<CompletePath>(CompletePathParams {
-                files: None,
+                files: self.files,
                 input: self.text.clone(),
             }));
         }
