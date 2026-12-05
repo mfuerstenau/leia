@@ -22,6 +22,7 @@ import shutil
 import sys
 
 import analysis
+import commits
 import documents
 import overview
 import patterns
@@ -215,7 +216,7 @@ FRAMES = [
     ("shell-rail-hints", shell_rail_hints),
     ("runtimes-choose", runtimes_choose),
     ("runtimes-retry", runtimes_retry),
-] + patterns.FRAMES + overview.FRAMES + terms.FRAMES + documents.FRAMES + search.FRAMES + analysis.FRAMES
+] + patterns.FRAMES + overview.FRAMES + terms.FRAMES + documents.FRAMES + search.FRAMES + analysis.FRAMES + commits.FRAMES
 
 
 def mono_font():

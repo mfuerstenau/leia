@@ -20,33 +20,37 @@ use crate::{
         AnalyzeAnalysisValue, ArrangeDocuments, CheckRuntimesSection, ClearAnalysisStopWords,
         ClearDocumentsFilter, CloseIndex, CloseSession, ExplainSearchHit, FilterDocuments,
         FilterSearchDocuments, FilterTerms, FocusTerms, FormatValues, GetRuntimesWindow,
-        InstallRuntimes, MarkDocuments, MarkSearch, MarkTerms, OpenIndexPath, OpenSearchRow,
-        OpenTermsRow, RebuildDocumentsField, RestoreDocuments, RestoreSearch, RestoreTerms,
-        ScanOverviewFields, ScanOverviewStoredFields, ScrollAnalysis, ScrollSearch, ScrollTerms,
-        SearchTerm, SeekTerms, SelectAnalysisStep, SelectAnalysisToken, SelectDocumentsRow,
-        SelectOverviewField, SelectSearchRow, SelectTermsRow, SetAnalysisField, ShowDocument,
-        ShowDocumentsHit, ShowDocumentsSearchHit, ShowTermsField, SortOverview,
-        StartAnalysisScreen, StartAnalysisStopWords, StartCommitsScreen, StartDocumentsScreen,
-        StartOpenWindow, StartOverview, StartRuntimesWindow, StartSearchScreen, StartTermsScreen,
-        StepDocument, StepSearchHit, StepTermsPosting, SubmitAnalysis, SubmitSearch,
-        TryAnalysisAnalyzer, Version, WalkBackTerms,
+        InstallRuntimes, MarkCommits, MarkDocuments, MarkSearch, MarkTerms, OpenIndexPath,
+        OpenSearchRow, OpenTermsRow, ReadCommitsAgain, RebuildDocumentsField, RestoreCommits,
+        RestoreDocuments, RestoreSearch, RestoreTerms, ScanOverviewFields,
+        ScanOverviewStoredFields, ScrollAnalysis, ScrollSearch, ScrollTerms, SearchTerm, SeekTerms,
+        SelectAnalysisStep, SelectAnalysisToken, SelectCommitSegment, SelectDocumentsRow,
+        SelectOverviewField, SelectSearchRow, SelectTermsRow, SetAnalysisField, ShowCommitsSegment,
+        ShowDocument, ShowDocumentsHit, ShowDocumentsSearchHit, ShowDocumentsSegment,
+        ShowTermsField, SortOverview, StartAnalysisScreen, StartAnalysisStopWords,
+        StartCommitsScreen, StartDocumentsScreen, StartOpenWindow, StartOverview,
+        StartRuntimesWindow, StartSearchScreen, StartTermsScreen, StepDocument, StepSearchHit,
+        StepTermsPosting, SubmitAnalysis, SubmitSearch, TryAnalysisAnalyzer, Version,
+        WalkBackTerms,
     },
     protocol::{
         AnalysisAnalyzer, AnalysisAnalyzerKind, AnalysisAnalyzerParams, AnalysisComponent,
         AnalysisComponentsState, AnalysisFieldParams, AnalysisRowParams, AnalysisScrollParams,
         AnalysisStepKind, AnalysisStopWordsParams, AnalysisSubmitParams, AnalysisValueParams,
-        AnalysisView, BytesValue, CloseIndexParams, CommitsView, CustomAnalyzer, DocValuesNumber,
+        AnalysisView, BytesValue, CloseIndexParams, CommitsFetch, CommitsMarkParams,
+        CommitsRowParams, CommitsSegmentParams, CommitsView, CustomAnalyzer, DocValuesNumber,
         DocumentsArrangeParams, DocumentsDocParams, DocumentsFilterParams, DocumentsHitParams,
-        DocumentsMarkParams, DocumentsRebuildState, DocumentsRowParams, DocumentsSearchHitParams,
-        DocumentsSort, DocumentsStepParams, DocumentsView, DocumentsWalk, ErrorCode, Feature,
-        Float64, FormatPoint, FormatValuesParams, IndexOptions, KnnGraphRowKind, OpenMode,
-        OpenPathParams, OpenView, OpenWindowState, OverviewRowParams, OverviewScanParams,
-        OverviewSort, OverviewSortParams, OverviewView, RuntimesRowKind, RuntimesSectionParams,
-        RuntimesWindowState, SearchFilterParams, SearchHandOffKind, SearchHitList, SearchList,
-        SearchMarkParams, SearchMode, SearchRowParams, SearchScrollParams, SearchStepParams,
-        SearchSubmitParams, SearchTermParams, SearchView, SessionParams, StartAnalysisScreenParams,
-        StartCommitsParams, StartDocumentsParams, StartFilterParams, StartOpenWindowParams,
-        StartOverviewParams, StartRuntimesWindowParams, StartSearchScreenParams, StartTermsParams,
+        DocumentsJumpKind, DocumentsMarkParams, DocumentsRebuildState, DocumentsRowParams,
+        DocumentsSearchHitParams, DocumentsSegmentParams, DocumentsSort, DocumentsStepParams,
+        DocumentsView, DocumentsWalk, ErrorCode, Feature, Float64, FormatPoint, FormatValuesParams,
+        IndexOptions, KnnGraphRowKind, OpenMode, OpenPathParams, OpenView, OpenWindowState,
+        OverviewRowParams, OverviewScanParams, OverviewSort, OverviewSortParams, OverviewView,
+        RuntimesRowKind, RuntimesSectionParams, RuntimesWindowState, SearchFilterParams,
+        SearchHandOffKind, SearchHitList, SearchList, SearchMarkParams, SearchMode,
+        SearchRowParams, SearchScrollParams, SearchStepParams, SearchSubmitParams,
+        SearchTermParams, SearchView, SessionParams, StartAnalysisScreenParams, StartCommitsParams,
+        StartDocumentsParams, StartFilterParams, StartOpenWindowParams, StartOverviewParams,
+        StartRuntimesWindowParams, StartSearchScreenParams, StartTermsParams,
         StoredFieldsScanState, TermsColumn, TermsFilterParams, TermsFocusParams, TermsMarkParams,
         TermsOpen, TermsRowKind, TermsRowParams, TermsScrollParams, TermsSeekParams,
         TermsShowParams, TermsStepParams, TermsView, VersionParams,
@@ -1233,6 +1237,143 @@ fn the_analysis_outlives_the_index_tries_scrolls_finds_stop_words_and_analyzes_a
         view.analyzer_text
     );
     assert_eq!(view.field, None);
+}
+
+/// The commits' view, once no call is in flight and the list and the selected commit are in.
+fn commits_settled(s: &Screens) -> Option<&CommitsView> {
+    s.commits.view().filter(|v| {
+        !s.commits.busy()
+            && !s.commits.closed()
+            && !v.loading
+            && v.list == CommitsFetch::Loaded
+            && (v.details == CommitsFetch::Loaded || v.commits.is_empty())
+    })
+}
+
+#[test]
+#[ignore = "needs LEIA, a built leia with its runtimes, and a Lucene 9 index"]
+fn the_commits_lead_to_a_segments_documents_and_back_and_need_no_reader() {
+    let client = Client::spawn(&leia(), || {}).unwrap();
+    let mut s = Screens::new(index());
+    s.open_index(&client, OpenMode::Reader);
+    s.commits.ensure_started(&client, |c| {
+        c.call::<StartCommitsScreen>(StartCommitsParams {})
+    });
+    s.settle(&client, |s| commits_settled(s).is_some());
+    let session = s.commits.id().unwrap();
+    let view = s.commits.view().unwrap().clone();
+    assert!(view.reader_open);
+    let current = view
+        .commits
+        .iter()
+        .position(|c| c.current)
+        .expect("the opened commit");
+    assert_eq!(
+        view.commit_row, current as i32,
+        "the opened commit selected"
+    );
+    let details = view.commit.as_ref().expect("the opened commit whole");
+    assert_eq!(details.commit.generation, view.commits[current].generation);
+    assert!(!details.segments.is_empty() && !details.files.is_empty());
+
+    // The last segment: its documents are in the reader.
+    let last = details.segments.len() - 1;
+    let (name, base) = (
+        details.segments[last].name.clone(),
+        details.segments[last].doc_base,
+    );
+    let select = |s: &mut Screens, row: usize| {
+        s.commits
+            .push(client.call::<SelectCommitSegment>(CommitsRowParams {
+                session,
+                row: row as i32,
+            }));
+        s.settle(&client, |s| {
+            commits_settled(s).is_some_and(|v| v.segment_row == row as i32)
+        });
+    };
+    select(&mut s, last);
+    let jump = s
+        .commits
+        .view()
+        .unwrap()
+        .documents
+        .clone()
+        .expect("where its documents are");
+    assert_eq!(jump.segment, name);
+    assert!(jump.does.is_some(), "{:?}", jump.note);
+
+    // A mark keeps the selection; read again keeps it too.
+    s.commits
+        .push(client.call::<MarkCommits>(CommitsMarkParams { session, mark: 1 }));
+    select(&mut s, 0);
+    s.commits
+        .push(client.call::<RestoreCommits>(CommitsMarkParams { session, mark: 1 }));
+    s.settle(&client, |s| {
+        commits_settled(s).is_some_and(|v| v.segment_row == last as i32)
+    });
+    s.commits
+        .push(client.call::<ReadCommitsAgain>(SessionParams { session }));
+    s.settle(&client, |s| {
+        commits_settled(s).is_some_and(|v| v.segment_row == last as i32)
+    });
+
+    // Its documents, the segment pinned (DO-6 from CO-2).
+    s.documents.ensure_started(&client, |c| {
+        c.call::<StartDocumentsScreen>(StartDocumentsParams { doc_id: None })
+    });
+    s.settle(&client, |s| documents_settled(s).is_some_and(|v| v.loaded));
+    let documents = s.documents.id().unwrap();
+    s.documents
+        .push(client.call::<ShowDocumentsSegment>(DocumentsSegmentParams {
+            session: documents,
+            index: jump.index,
+            segment: jump.segment.clone(),
+        }));
+    s.settle(&client, |s| {
+        documents_settled(s).is_some_and(|v| v.loaded && v.doc_id == base && v.pinned.is_some())
+    });
+
+    // The document's commit, from the documents (CO-3): the opened commit, the segment selected.
+    let to = s
+        .documents
+        .view()
+        .unwrap()
+        .jumps
+        .iter()
+        .find(|j| j.kind == DocumentsJumpKind::Commit)
+        .cloned()
+        .expect("the commit jump");
+    assert!(to.does.is_some(), "{:?}", to.unsupported);
+    assert_eq!(to.segment.as_deref(), Some(name.as_str()));
+    select(&mut s, 0);
+    s.commits
+        .push(client.call::<ShowCommitsSegment>(CommitsSegmentParams {
+            session,
+            index: to.index.unwrap(),
+            segment: to.segment.unwrap(),
+        }));
+    s.settle(&client, |s| {
+        commits_settled(s)
+            .is_some_and(|v| v.commit_row == current as i32 && v.segment_row == last as i32)
+    });
+
+    // Without a reader: the commits again, and no documents to show.
+    s.open_index(&client, OpenMode::DirectoryOnly);
+    s.settle(&client, |s| s.commits.closed() && s.documents.closed());
+    s.commits.ensure_started(&client, |c| {
+        c.call::<StartCommitsScreen>(StartCommitsParams {})
+    });
+    s.settle(&client, |s| {
+        s.commits.id().is_some_and(|id| id > session) && commits_settled(s).is_some()
+    });
+    let view = s.commits.view().unwrap();
+    assert!(!view.reader_open);
+    assert!(view.commit.is_some(), "the commits whole without a reader");
+    let jump = view.documents.clone().expect("why there are no documents");
+    assert!(jump.does.is_none());
+    assert!(jump.note.is_some_and(|n| n.contains("without a reader")));
+    s.commits.close(&client);
 }
 
 struct Screens {

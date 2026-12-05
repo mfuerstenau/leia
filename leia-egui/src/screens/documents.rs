@@ -20,19 +20,19 @@ use crate::{
         ArrangeDocuments, CancelDocuments, ClearDocumentsFilter, FilterDocuments, MarkDocuments,
         OpenDocumentsRow, PinDocumentsSegment, RebuildDocumentsField, RestoreDocuments,
         SeekDocumentsField, SelectDocumentsRow, ShowDocument, ShowDocumentsHit, ShowDocumentsPoint,
-        ShowDocumentsSearchHit, StartDocumentsScreen, StepDocument, StepDocumentsSegment,
-        ViewDocumentsMatches,
+        ShowDocumentsSearchHit, ShowDocumentsSegment, StartDocumentsScreen, StepDocument,
+        StepDocumentsSegment, ViewDocumentsMatches,
     },
     protocol::{
         DocValuesNumber, DocumentField, DocumentsArrangeParams, DocumentsDocParams,
         DocumentsFilterParams, DocumentsHitParams, DocumentsJump, DocumentsJumpKind,
         DocumentsMarkParams, DocumentsMatchQuery, DocumentsNormLength, DocumentsPinParams,
         DocumentsPointParams, DocumentsRebuild, DocumentsRebuildState, DocumentsRow,
-        DocumentsRowParams, DocumentsSearchHitParams, DocumentsSeekParams, DocumentsSort,
-        DocumentsStepParams, DocumentsView, DocumentsViewMatchesParams, DocumentsWalk, Feature,
-        FieldMatches, IndexField, IndexOptions, KnnVector, MatchSpan, OpenIndexResult, PointValue,
-        SessionChanged, SessionParams, StartDocumentsParams, StartFilterParams, TermPosition,
-        TermVectorTerm, TermsHit, TermsRowKind, VectorEncoding,
+        DocumentsRowParams, DocumentsSearchHitParams, DocumentsSeekParams, DocumentsSegmentParams,
+        DocumentsSort, DocumentsStepParams, DocumentsView, DocumentsViewMatchesParams,
+        DocumentsWalk, Feature, FieldMatches, IndexField, IndexOptions, KnnVector, MatchSpan,
+        OpenIndexResult, PointValue, SessionChanged, SessionParams, StartDocumentsParams,
+        StartFilterParams, TermPosition, TermVectorTerm, TermsHit, TermsRowKind, VectorEncoding,
     },
     rpc::{Call, Client},
     session::Session,
@@ -47,7 +47,7 @@ use crate::{
     },
 };
 
-use super::{analysis, search, terms};
+use super::{analysis, commits, search, terms};
 pub use viewer::size;
 use viewer::{Delimiters, Viewer};
 
@@ -101,6 +101,8 @@ pub enum Show {
         filter: Box<StartFilterParams>,
         start_doc: i32,
     },
+    /// A segment's first document, the segment pinned, from the commits (DO-6 from CO-2).
+    Segment { index: i32, segment: String },
 }
 
 /// What the documents ask of the other screens.
@@ -116,6 +118,8 @@ pub enum Out {
     Walk { forward: bool },
     /// The selected field's value, analyzed for its field.
     Analysis(analysis::Show),
+    /// The document's segment, in the opened commit, on the commits (CO-3).
+    Commit(commits::Show),
 }
 
 /// The doc values' number formats, in the order Ctrl+N goes through them.
@@ -260,6 +264,14 @@ impl DocumentsScreen {
                         filter: *filter,
                         start_doc,
                     })),
+                Show::Segment { index, segment } => {
+                    self.session
+                        .push(client.call::<ShowDocumentsSegment>(DocumentsSegmentParams {
+                            session,
+                            index,
+                            segment,
+                        }))
+                }
             }
         }
     }
@@ -642,8 +654,7 @@ fn storing_params(session: i64, field: String) -> DocumentsFilterParams {
     }
 }
 
-/// Where a jump of the view leads: the terms, a search or the analysis; the commit's comes with
-/// its screen.
+/// Where a jump of the view leads: the terms, a search, the analysis or the commits.
 fn jump_out(jump: &DocumentsJump) -> Option<Out> {
     jump.does.as_ref()?;
     let search = match jump.kind {
@@ -669,7 +680,12 @@ fn jump_out(jump: &DocumentsJump) -> Option<Out> {
             field: jump.field.clone()?,
             doc_id: jump.doc_id?,
         },
-        DocumentsJumpKind::Commit => return None,
+        DocumentsJumpKind::Commit => {
+            return Some(Out::Commit(commits::Show::Segment {
+                index: jump.index?,
+                segment: jump.segment.clone()?,
+            }));
+        }
     };
     Some(Out::Search(search))
 }
@@ -1778,11 +1794,11 @@ fn capitalized(s: &str) -> String {
     })
 }
 
-/// The jumps that search or analyze: the field's doc values, the documents like this one, the
-/// nearest to its vector, the field's value analyzed; each says what it does, or why it can't.
-/// Answers the one chosen.
+/// The jumps that search, analyze or show the commit: the field's doc values, the documents like
+/// this one, the nearest to its vector, the field's value analyzed, the document's segment in the
+/// opened commit; each says what it does, or why it can't. Answers the one chosen.
 fn go_to_menu(ui: &mut Ui, view: &DocumentsView) -> Option<DocumentsJump> {
-    let searches: Vec<&DocumentsJump> = view
+    let jumps: Vec<&DocumentsJump> = view
         .jumps
         .iter()
         .filter(|j| {
@@ -1792,10 +1808,11 @@ fn go_to_menu(ui: &mut Ui, view: &DocumentsView) -> Option<DocumentsJump> {
                     | DocumentsJumpKind::Similar
                     | DocumentsJumpKind::Nearest
                     | DocumentsJumpKind::Analysis
+                    | DocumentsJumpKind::Commit
             )
         })
         .collect();
-    if searches.is_empty() {
+    if jumps.is_empty() {
         return None;
     }
     let button = theme::small_button(ui, "Go to", Variant::Ghost);
@@ -1806,11 +1823,19 @@ fn go_to_menu(ui: &mut Ui, view: &DocumentsView) -> Option<DocumentsJump> {
     let mut chosen = None;
     egui::Popup::menu(&button).show(|ui| {
         ui.set_min_width(300.0);
-        for jump in searches {
+        for jump in jumps {
+            let commit;
             let title = match jump.kind {
                 DocumentsJumpKind::Search => "Search these doc values",
                 DocumentsJumpKind::Similar => "Documents like this one",
                 DocumentsJumpKind::Analysis => "Analyze this value",
+                DocumentsJumpKind::Commit => {
+                    commit = format!(
+                        "Commit of segment {}",
+                        jump.segment.as_deref().unwrap_or("")
+                    );
+                    &commit
+                }
                 _ => "Documents nearest to this vector",
             };
             let why = jump

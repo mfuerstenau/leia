@@ -156,9 +156,12 @@ Goal: the modules are layered and checked by the build, and the frontends talk t
       - the overview's hand-off: Analyze for a field (`setAnalysisField`).
       - the documents' hand-off: Go to › Analyze this value (`analyzeAnalysisValue` with its field).
       - `build.rs` keeps an empty word set apart from none (`KEEP_EMPTY`).
-  - [ ] Commits (CO-1 to CO-3)
-    - [ ] Design: the commits of each index directory, a commit's details with its segments, a segment leading to its documents.
-    - [ ] egui: `startCommitsScreen`, also without a reader.
+  - [x] Commits (CO-1 to CO-3)
+    - [x] Design: the commits of each index directory, a commit's details with its segments, a segment leading to its documents (`commits.py`, `design/commits-*.png`).
+      - an older commit, a segment merged away, several index directories with an unreadable commit, the states.
+    - [x] egui: `startCommitsScreen`, also without a reader; the details of the commit or the segment, whichever was chosen last; Read again (Ctrl+R) (`design/egui-commits*.png`).
+      - the hand-offs: a segment's documents, pinned (`showDocumentsSegment`), and a document's commit from the documents' Go to (`showCommitsSegment`), with the marks for Back.
+      - `--no-reader` for `--open`; Alt+← was lost to the title bar's Back button, now both go back.
   - [ ] Check (CH-1 to CH-3)
     - [ ] Design: the indexes and segments with their marks, the level and threads, the check as a job with its output and outcome joined to the targets.
     - [ ] egui: `startCheckScreen`, the output as a window that `scrollCheckOutput` moves.

@@ -1,6 +1,7 @@
 //! The screens of this prototype, and the places the sidebar leads to.
 
 pub mod analysis;
+pub mod commits;
 pub mod documents;
 pub mod open;
 pub mod overview;
@@ -18,6 +19,7 @@ pub enum HandOff {
     Documents(documents::Show),
     Search(search::Show),
     Analysis(analysis::Show),
+    Commits(commits::Show),
 }
 
 /// Where the sidebar leads. Only Open and Runtimes are built; the others show what they need.

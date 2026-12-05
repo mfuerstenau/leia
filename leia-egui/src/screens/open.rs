@@ -46,10 +46,10 @@ pub struct OpenScreen {
 
 impl OpenScreen {
     /// Starts the window's session, closing the one it had.
-    pub fn start(&mut self, client: &Client, path: Option<String>) {
+    pub fn start(&mut self, client: &Client, path: Option<String>, mode: Option<OpenMode>) {
         self.view_path = None;
         self.candidates.clear();
-        let start = client.call::<StartOpenWindow>(StartOpenWindowParams { mode: None, path });
+        let start = client.call::<StartOpenWindow>(StartOpenWindowParams { mode, path });
         self.session.start(client, start);
     }
 
@@ -525,7 +525,7 @@ impl OpenScreen {
             theme::row(ui, 36.0, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if theme::button(ui, "Open another index", Variant::Outline).clicked() {
-                        self.start(client, None);
+                        self.start(client, None, None);
                     }
                 });
             });

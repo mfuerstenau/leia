@@ -2,6 +2,7 @@
 //!
 //! ```text
 //! leia-gui [--leia <script>] [--screen <place>|patterns] [--pattern <name>] [--open <path>]
+//!           [--no-reader]
 //!           [--screenshot <png>]
 //!           [--size <w>x<h>] [--collapsed] [--hints] [--native-frame]
 //!           [--theme zinc-dark|zinc-light|nord] [--zoom <factor>] [--reduced-motion] [--tab <n>]
@@ -64,6 +65,7 @@ use crate::{
     screens::{
         HandOff, Nav,
         analysis::AnalysisScreen,
+        commits::CommitsScreen,
         documents::{self, DocumentsScreen},
         open::OpenScreen,
         overview::OverviewScreen,
@@ -82,6 +84,8 @@ struct Args {
     screen: Nav,
     pattern: Option<Pattern>,
     open: Option<String>,
+    /// `--open` opens without a reader.
+    no_reader: bool,
     screenshot: Option<PathBuf>,
     size: [f32; 2],
     collapsed: bool,
@@ -136,6 +140,7 @@ fn args() -> anyhow::Result<Args> {
         open: None,
         screenshot: None,
         size: [1280.0, 800.0],
+        no_reader: false,
         collapsed: false,
         hints: false,
         native_frame: false,
@@ -180,6 +185,7 @@ fn args() -> anyhow::Result<Args> {
                     .with_context(|| format!("--size {size}: <width>x<height>"))?;
                 args.size = [w.parse()?, h.parse()?];
             }
+            "--no-reader" => args.no_reader = true,
             "--collapsed" => args.collapsed = true,
             "--hints" => args.hints = true,
             "--native-frame" => args.native_frame = true,
@@ -274,6 +280,7 @@ struct App {
     terms: TermsScreen,
     documents: DocumentsScreen,
     search: SearchScreen,
+    commits: CommitsScreen,
     /// The analysis, whose session outlives the index (leia's ADR 0144).
     analysis: AnalysisScreen,
     runtimes: RuntimesScreen,
@@ -323,6 +330,7 @@ impl App {
             terms: TermsScreen::default(),
             documents: DocumentsScreen::default(),
             search: SearchScreen::default(),
+            commits: CommitsScreen::default(),
             analysis: AnalysisScreen::default(),
             history: History::default(),
             hand_off: None,
@@ -351,7 +359,8 @@ impl App {
             }),
             client,
         };
-        app.open.start(&app.client, args.open);
+        let mode = args.no_reader.then_some(OpenMode::DirectoryOnly);
+        app.open.start(&app.client, args.open, mode);
         if app.place == Nav::Runtimes {
             app.runtimes.ensure_started(&app.client);
         }
@@ -367,12 +376,14 @@ impl App {
             self.terms.index_changed();
             self.documents.index_changed();
             self.search.index_changed();
+            self.commits.index_changed();
             self.history.clear();
             self.walking = None;
         }
         self.overview.poll(&self.client, &changes);
         self.terms.poll(&self.client, &changes);
         self.documents.poll(&self.client, &changes);
+        self.commits.poll(&self.client, &changes);
         if let Some(stored) = self.overview.stored_field_names() {
             self.search.set_stored_fields(stored);
         }
@@ -428,6 +439,7 @@ impl App {
             Nav::Terms => self.terms.ensure_started(&self.client),
             Nav::Documents => self.documents.ensure_started(&self.client),
             Nav::Search => self.search.ensure_started(&self.client),
+            Nav::Commits => self.commits.ensure_started(&self.client),
             Nav::Analysis => self.analysis.ensure_started(&self.client),
             _ => {}
         }
@@ -455,6 +467,10 @@ impl App {
                 self.analysis.show(show);
                 self.go(Nav::Analysis);
             }
+            HandOff::Commits(show) => {
+                self.commits.show(show);
+                self.go(Nav::Commits);
+            }
         }
     }
 
@@ -465,6 +481,7 @@ impl App {
             documents::Out::Terms(show) => self.hand_off = Some(HandOff::Terms(show)),
             documents::Out::Search(show) => self.hand_off = Some(HandOff::Search(show)),
             documents::Out::Analysis(show) => self.hand_off = Some(HandOff::Analysis(show)),
+            documents::Out::Commit(show) => self.hand_off = Some(HandOff::Commits(show)),
             documents::Out::Walk { forward } => {
                 if self.documents.walk() == Some(DocumentsWalk::SearchHits) {
                     self.search.step_hit(&self.client, forward);
@@ -519,6 +536,10 @@ impl App {
                 let mark = self.history.next_mark();
                 self.search.mark(&self.client, mark).then_some(mark)
             }
+            Nav::Commits => {
+                let mark = self.history.next_mark();
+                self.commits.mark(&self.client, mark).then_some(mark)
+            }
             _ => None,
         }
     }
@@ -534,6 +555,7 @@ impl App {
                 Nav::Terms => self.terms.restore(&self.client, mark),
                 Nav::Documents => self.documents.restore(&self.client, mark),
                 Nav::Search => self.search.restore(&self.client, mark),
+                Nav::Commits => self.commits.restore(&self.client, mark),
                 _ => {}
             }
         }
@@ -558,6 +580,10 @@ impl App {
                 || (self.place == Nav::Search
                     && (self.search.busy()
                         || (self.search.waiting()
+                            && shell::blocked(self.place, self.facts()).is_none())))
+                || (self.place == Nav::Commits
+                    && (self.commits.busy()
+                        || (self.commits.waiting()
                             && shell::blocked(self.place, self.facts()).is_none())))
                 || (self.place == Nav::Analysis
                     && (self.analysis.busy()
@@ -657,6 +683,12 @@ impl App {
             Nav::Search => {
                 if let Some(opened) = self.opened.clone() {
                     self.search.ui(ui, &self.client, &opened);
+                }
+                None
+            }
+            Nav::Commits => {
+                if let Some(opened) = self.opened.clone() {
+                    self.hand_off = self.commits.ui(ui, &self.client, &opened);
                 }
                 None
             }
@@ -837,6 +869,7 @@ impl eframe::App for App {
                 let reduced_by_flag = self.reduced_by_flag;
                 let runtimes = &mut self.runtimes;
                 let overview = &mut self.overview;
+                let commits = &mut self.commits;
                 let patterns = &mut self.patterns;
                 let client = &self.client;
                 let go = &mut go;
@@ -848,6 +881,7 @@ impl eframe::App for App {
                             let features = opened.as_ref().map_or(&[][..], |o| &o.features[..]);
                             overview.actions(ui, client, features);
                         }
+                        Nav::Commits if !blocked => commits.actions(ui, client),
                         Nav::Patterns => {
                             if let Some(place) = patterns.actions(ui) {
                                 *go = Some(place);
@@ -887,7 +921,7 @@ impl eframe::App for App {
                 if bar.toggle_sidebar {
                     self.sidebar = Some(!collapsed);
                 }
-                going_back = bar.back;
+                going_back |= bar.back;
             });
         if appearance {
             self.appearance_changed(&ctx);
@@ -903,7 +937,11 @@ impl eframe::App for App {
                         let max = match self.place {
                             Nav::Runtimes => 720.0,
                             Nav::Overview => 967.0,
-                            Nav::Terms | Nav::Documents | Nav::Search | Nav::Analysis => 1280.0,
+                            Nav::Terms
+                            | Nav::Documents
+                            | Nav::Search
+                            | Nav::Commits
+                            | Nav::Analysis => 1280.0,
                             Nav::Patterns => self.patterns.pattern.width(),
                             _ => 640.0,
                         };
