@@ -59,6 +59,7 @@ The frame around every feature: what has to be there before any index is open.
 **SH-3 Keys and help**: the keys or actions of what is shown.
 - Requires: S0
 - Methods: none (frontend only).
+- Notes: the key names follow the language (SH-9), such as Strg for Ctrl under `de`.
 
 **SH-4 Theme**: the colours, chosen and kept for the next start.
 - Requires: S0
@@ -77,12 +78,21 @@ The frame around every feature: what has to be there before any index is open.
 **SH-7 Errors and hints**: an expected failure shown with its reason and what to do about it.
 - Requires: S0
 - Methods: every method's `ErrorCode` (with the name in `data.error` over `--rpc`)
-- Notes: the TUI words the hints with its own keys (`ErrorHints`), for example "open without a reader" after `MISSING_RUNTIME`.
+- Notes: the TUI words the hints with its own keys (`ErrorHints`), for example "open without a reader" after `MISSING_RUNTIME`. The headline is the frontend's, in its language and keyed by the `ErrorCode`, and the server's English text is the detail below it (ADR 0155 §7).
 
 **SH-8 Path completion**: a typed path completed on the client's machine.
 - Requires: S0
 - Methods: `completePath`
 - Notes: used by OP-3, EX-1, XC-1, XC-2 and XC-4.
+
+**SH-9 Language**: the language of the texts, chosen and kept for the next start (ADR 0155).
+- Requires: S0
+- Methods: `getLanguages`, `setLanguage`
+- Notes:
+  - The TUI cycles the languages with a key on the start screen, as `T` cycles the themes. The GUI has a Language section in its settings.
+  - The choice is kept in the `language` file of the config folder, which both frontends share. `--lang` and `LEIA_LANG` choose for one run.
+  - A switch renders the views again from their messages, without fetching them. A text already shown, such as a toast, keeps its language.
+  - The languages are `en`, `de` and the user's own from `locales/` in the config folders. A broken file is named, as a broken theme is.
 
 ### 3.2 Runtimes (RT), S0
 
