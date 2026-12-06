@@ -1761,6 +1761,44 @@
       "x-leia-side": "client"
     },
     {
+      "name": "getLanguages",
+      "paramStructure": "by-name",
+      "params": [ ],
+      "result": {
+        "name": "GetLanguagesResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetLanguagesResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/GetLanguagesParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "setLanguage",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "code",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "GetLanguagesResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetLanguagesResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SetLanguageParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
       "name": "formatValues",
       "paramStructure": "by-name",
       "params": [
@@ -7017,6 +7055,34 @@
         "properties": { },
         "additionalProperties": false
       },
+      "BrokenLocaleFile": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/LocaleOrigin"
+          },
+          "line": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "problem": {
+            "$ref": "#/components/schemas/LocaleProblem"
+          }
+        },
+        "required": [
+          "path",
+          "code",
+          "origin",
+          "problem"
+        ],
+        "additionalProperties": false
+      },
       "BytesValue": {
         "type": "object",
         "properties": {
@@ -10556,6 +10622,47 @@
         ],
         "additionalProperties": false
       },
+      "GetLanguagesParams": {
+        "type": "object",
+        "properties": { },
+        "additionalProperties": false
+      },
+      "GetLanguagesResult": {
+        "type": "object",
+        "properties": {
+          "languages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LanguageInfo"
+            }
+          },
+          "userFiles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserLocaleFile"
+            }
+          },
+          "broken": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrokenLocaleFile"
+            }
+          },
+          "saved": {
+            "type": "string"
+          },
+          "canSave": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "languages",
+          "userFiles",
+          "broken",
+          "canSave"
+        ],
+        "additionalProperties": false
+      },
       "GetPointCellParams": {
         "type": "object",
         "properties": {
@@ -12141,6 +12248,29 @@
         },
         "additionalProperties": false
       },
+      "LanguageInfo": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "nativeName": {
+            "type": "string"
+          },
+          "origins": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocaleOrigin"
+            }
+          }
+        },
+        "required": [
+          "code",
+          "nativeName",
+          "origins"
+        ],
+        "additionalProperties": false
+      },
       "LeafPoint": {
         "type": "object",
         "properties": {
@@ -12239,6 +12369,30 @@
           "runtimes"
         ],
         "additionalProperties": false
+      },
+      "LocaleOrigin": {
+        "type": "string",
+        "enum": [
+          "USER",
+          "SYSTEM",
+          "BUNDLED"
+        ]
+      },
+      "LocaleProblem": {
+        "type": "string",
+        "enum": [
+          "SYNTAX",
+          "FUNCTION",
+          "TERM_ARGUMENTS",
+          "TERM_ATTRIBUTE",
+          "SELECTOR",
+          "NO_DEFAULT",
+          "NUMBER_LITERAL",
+          "DUPLICATE",
+          "PLURAL_RULE",
+          "UNREADABLE",
+          "BAD_CODE"
+        ]
       },
       "LogCopy": {
         "type": "object",
@@ -15643,6 +15797,15 @@
         ],
         "additionalProperties": false
       },
+      "SetLanguageParams": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "Shingles": {
         "type": "object",
         "properties": {
@@ -17543,6 +17706,30 @@
         },
         "required": [
           "mirrors"
+        ],
+        "additionalProperties": false
+      },
+      "UserLocaleFile": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/LocaleOrigin"
+          },
+          "path": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "origin",
+          "path",
+          "text"
         ],
         "additionalProperties": false
       },

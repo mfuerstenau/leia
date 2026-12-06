@@ -12,7 +12,9 @@ import io.github.mfuerstenau.leia.i18n.Ftl.Term;
 import io.github.mfuerstenau.leia.i18n.Ftl.VariableReference;
 import io.github.mfuerstenau.leia.i18n.Ftl.Variant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,11 +39,17 @@ public final class Locales {
     private final Map<String, Language> languages;
     private final List<BrokenFile> broken;
     private final List<LocaleFile> userFiles;
+    private final Map<String, Set<Origin>> origins;
 
-    private Locales(Map<String, Language> languages, List<BrokenFile> broken, List<LocaleFile> userFiles) {
+    private Locales(
+            Map<String, Language> languages,
+            List<BrokenFile> broken,
+            List<LocaleFile> userFiles,
+            Map<String, Set<Origin>> origins) {
         this.languages = languages;
         this.broken = broken;
         this.userFiles = userFiles;
+        this.origins = origins;
     }
 
     /**
@@ -58,6 +66,7 @@ public final class Locales {
         Map<String, Map<String, Term>> terms = new TreeMap<>();
         List<BrokenFile> broken = new ArrayList<>(alreadyBroken);
         List<LocaleFile> userFiles = new ArrayList<>();
+        Map<String, Set<Origin>> origins = new TreeMap<>();
         for (LocaleFile file : files) {
             Resource resource;
             try {
@@ -73,6 +82,8 @@ public final class Locales {
             if (file.origin() != Origin.BUNDLED) {
                 userFiles.add(file);
             }
+            origins.computeIfAbsent(file.code(), c -> EnumSet.noneOf(Origin.class))
+                    .add(file.origin());
         }
         Map<String, Language> languages = new TreeMap<>();
         messages.forEach((code, languageMessages) -> languages.put(
@@ -82,7 +93,9 @@ public final class Locales {
                         Map.copyOf(terms.getOrDefault(code, Map.of())),
                         plural(languageMessages))));
         broken.sort(BROKEN_ORDER);
-        return new Locales(languages, List.copyOf(broken), List.copyOf(userFiles));
+        Map<String, Set<Origin>> originsOf = new TreeMap<>();
+        origins.forEach((code, set) -> originsOf.put(code, Collections.unmodifiableSet(set)));
+        return new Locales(languages, List.copyOf(broken), List.copyOf(userFiles), Map.copyOf(originsOf));
     }
 
     /** A language's own plural rule, never English's: without one, it knows other alone (ADR 0155 §5). */
@@ -124,6 +137,14 @@ public final class Locales {
     /** The user's and the system's files that were read, for the GUI, which doesn't read the folders. */
     public List<LocaleFile> userFiles() {
         return userFiles;
+    }
+
+    /**
+     * Where the language's files that parsed come from, in the order user, system, bundled; none for
+     * a language that isn't loaded.
+     */
+    public Set<Origin> origins(Lang lang) {
+        return origins.getOrDefault(lang.code(), Set.of());
     }
 
     /** The translator into a language; one that isn't loaded falls back to English throughout. */

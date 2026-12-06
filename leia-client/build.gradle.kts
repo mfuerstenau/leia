@@ -19,6 +19,8 @@ dependencies {
     api(project(":leia-protocol"))
     // The runtimes leia knows and their folders' lists, which the install writes (ADR 0078).
     api(project(":leia-catalog"))
+    // The languages, their files and the translator (ADR 0155), which the frontends render with.
+    api(project(":leia-i18n"))
     // The document export writes its JSON with it (ADR 0030).
     implementation(platform(libs.jackson.bom))
     implementation(libs.jackson.databind)

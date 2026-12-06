@@ -5,6 +5,7 @@ import dev.tamboui.tui.TuiConfig;
 import dev.tamboui.tui.TuiRunner;
 import io.github.mfuerstenau.leia.client.app.AppBackend;
 import io.github.mfuerstenau.leia.client.history.History;
+import io.github.mfuerstenau.leia.client.i18n.LanguageStore;
 import io.github.mfuerstenau.leia.client.log.LeiaLog;
 import io.github.mfuerstenau.leia.client.platform.DefaultJars;
 import io.github.mfuerstenau.leia.client.platform.Platform;
@@ -125,7 +126,8 @@ public final class Tui {
         try (AppBackend client = AppBackend.start(
                 backend,
                 new AppBackend.Services(history, start.runtimes(), start.directory())
-                        .withLog(start.log().buffer()))) {
+                        .withLog(start.log().buffer())
+                        .withLanguages(LanguageStore.of(platform)))) {
             return run(start, out, err, exitAfterFirstFrame, terminal, app, client, log);
         }
     }

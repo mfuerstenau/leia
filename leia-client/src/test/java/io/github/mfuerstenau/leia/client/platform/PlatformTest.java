@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import io.github.mfuerstenau.leia.catalog.RuntimesDir;
+import io.github.mfuerstenau.leia.i18n.ConfigFolder;
+import io.github.mfuerstenau.leia.i18n.Origin;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -126,6 +128,34 @@ class PlatformTest {
         Platform redirected = new Platform(Map.of("APPDATA", "/share/roaming")::get, HOME, true, null);
         assertThat(redirected.configDirs()).containsExactly(Path.of("/share/roaming/leia"));
         assertThat(new Platform(Map.<String, String>of()::get, null, true, null).configDirs())
+                .isEmpty();
+    }
+
+    @Test
+    void theLanguagesFoldersAreTheUsersConfigFoldersThenTheSystems() {
+        Platform platform = linux(Map.of("XDG_CONFIG_HOME", "/config", "XDG_CONFIG_DIRS", "/etc/a:/etc/b"), HOME);
+
+        assertThat(platform.localeFolders())
+                .containsExactly(
+                        new ConfigFolder(Path.of("/config/leia"), Origin.USER),
+                        new ConfigFolder(HOME.resolve(".config/leia"), Origin.USER),
+                        new ConfigFolder(Path.of("/etc/a/leia"), Origin.SYSTEM),
+                        new ConfigFolder(Path.of("/etc/b/leia"), Origin.SYSTEM));
+        assertThat(platform.languageFiles())
+                .containsExactly(
+                        Path.of("/config/leia/language"),
+                        HOME.resolve(".config/leia/language"),
+                        Path.of("/etc/a/leia/language"),
+                        Path.of("/etc/b/leia/language"));
+    }
+
+    @Test
+    void theLanguageIsWrittenToTheUsersConfigFolder() throws IOException {
+        Path user = Files.createDirectories(tmp.resolve("user/leia"));
+        Platform platform = linux(Map.of("XDG_CONFIG_HOME", tmp.resolve("user").toString()), null);
+
+        assertThat(platform.languageWriteFile()).hasValue(user.resolve("language"));
+        assertThat(new Platform(Map.<String, String>of()::get, null, false, null).languageWriteFile())
                 .isEmpty();
     }
 

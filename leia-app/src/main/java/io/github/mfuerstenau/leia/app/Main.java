@@ -4,6 +4,7 @@ import io.github.mfuerstenau.leia.catalog.RuntimesDir;
 import io.github.mfuerstenau.leia.client.app.AppBackend;
 import io.github.mfuerstenau.leia.client.convert.ConsoleConvert;
 import io.github.mfuerstenau.leia.client.history.History;
+import io.github.mfuerstenau.leia.client.i18n.LanguageStore;
 import io.github.mfuerstenau.leia.client.log.LeiaLog;
 import io.github.mfuerstenau.leia.client.platform.DefaultJars;
 import io.github.mfuerstenau.leia.client.platform.Platform;
@@ -338,7 +339,8 @@ public final class Main {
                     AppBackend app = AppBackend.start(
                             started,
                             new AppBackend.Services(History.of(platform), runtimeService(platform))
-                                    .withLog(log.buffer()))) {
+                                    .withLog(log.buffer())
+                                    .withLanguages(LanguageStore.of(platform)))) {
                 LOG.info("RPC mode: serving on stdin and stdout");
                 RpcServer rpc = new RpcServer(app);
                 // The screen sessions' notifications go out as JSON-RPC notifications (ADR 0140).

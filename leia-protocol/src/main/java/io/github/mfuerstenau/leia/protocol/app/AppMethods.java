@@ -50,6 +50,9 @@ import io.github.mfuerstenau.leia.protocol.app.export.StartExportWindowParams;
 import io.github.mfuerstenau.leia.protocol.app.history.AddHistoryParams;
 import io.github.mfuerstenau.leia.protocol.app.history.GetHistoryParams;
 import io.github.mfuerstenau.leia.protocol.app.history.GetHistoryResult;
+import io.github.mfuerstenau.leia.protocol.app.i18n.GetLanguagesParams;
+import io.github.mfuerstenau.leia.protocol.app.i18n.GetLanguagesResult;
+import io.github.mfuerstenau.leia.protocol.app.i18n.SetLanguageParams;
 import io.github.mfuerstenau.leia.protocol.app.log.LogLevelParams;
 import io.github.mfuerstenau.leia.protocol.app.log.LogScrollParams;
 import io.github.mfuerstenau.leia.protocol.app.log.LogView;
@@ -146,6 +149,24 @@ public final class AppMethods {
      */
     public static final RpcMethod<AddHistoryParams, GetHistoryResult> ADD_HISTORY =
             new RpcMethod<>("addHistory", AddHistoryParams.class, GetHistoryResult.class);
+
+    /**
+     * The languages leia has, bundled and the user's (ADR 0155 §8), the user's and the system's files
+     * that parsed, for a frontend that doesn't read the config folders, the files left out, and the
+     * language saved last (§9). The folders are read anew on each call. Needs no index.
+     */
+    public static final RpcMethod<GetLanguagesParams, GetLanguagesResult> GET_LANGUAGES =
+            new RpcMethod<>("getLanguages", GetLanguagesParams.class, GetLanguagesResult.class);
+
+    /**
+     * Saves the language, {@code language} in the user's config folder, which the TUI and the GUI
+     * start with unless {@code --lang} or {@code LEIA_LANG} say otherwise (ADR 0155 §9); or, without a
+     * code, deletes the user's, so that a system folder's, if there is one, holds again. Answers the
+     * languages as they are then. A code that is no language's fails with {@code INVALID_PARAMS}; a
+     * failed write is no error, and {@code saved} shows what is saved.
+     */
+    public static final RpcMethod<SetLanguageParams, GetLanguagesResult> SET_LANGUAGE =
+            new RpcMethod<>("setLanguage", SetLanguageParams.class, GetLanguagesResult.class);
 
     /**
      * Decodes the raw numbers of doc values and the bytes of points as the TUI shows them (ADR 0033,
@@ -1171,6 +1192,8 @@ public final class AppMethods {
     public static final List<RpcMethod<?, ?>> ALL = List.of(
             GET_HISTORY,
             ADD_HISTORY,
+            GET_LANGUAGES,
+            SET_LANGUAGE,
             FORMAT_VALUES,
             START_DOCUMENT_EXPORT,
             GET_DOCUMENT_EXPORT,

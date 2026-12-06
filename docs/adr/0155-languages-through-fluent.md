@@ -150,6 +150,13 @@ The lane "Languages (i18n)" of the task list asks for English, the default and s
      - **The GUI:** it resolves its own `--lang`, `LEIA_LANG` and the saved value that `getLanguages` reports.
      - **`--rpc` and `--mcp`** accept `--lang` and ignore it.
    - `setLanguage` writes `language`, or clears it. The TUI and the GUI share it. `leia-gui --lang` holds for one run and isn't saved.
+     - It takes a code as `--lang` does, by its primary subtag, and refuses with `INVALID_PARAMS` a code that is no language's.
+     - Clearing deletes the user's file alone, so that a system folder's default holds again.
+     - A failed write is no error, as for the theme.
+   - `getLanguages` (and `setLanguage`'s answer) reports, besides the languages, the user's files and the broken ones:
+     - `saved`, the saved language as read;
+     - `canSave`, whether a user config folder can hold it.
+     - It names no language in use, since no language is in use under `--rpc`, whose frontend chooses its own. The folders are read anew on each call, so that a translator's edit shows without a restart.
 10. **Not translated:** MCP's results (they carry the fallbacks), the names on the `--rpc` wire (methods, records, error codes), `leia.log`, `--version`, `--help`, CheckIndex's output, and Lucene's and the OS's messages.
 
 ## Alternatives considered

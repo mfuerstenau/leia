@@ -38,6 +38,7 @@ class LocaleLoaderTest {
         assertThat(locales.languages()).containsExactly(DE, Lang.EN, FR, new Lang("it"));
         assertThat(locales.nativeName(FR)).isEqualTo("Français");
         assertThat(locales.nativeName(new Lang("it"))).isEqualTo("it");
+        assertThat(locales.origins(FR)).containsExactly(Origin.USER);
         Tr fr = locales.tr(FR);
         assertThat(fr.keys("Ctrl+Shift")).isEqualTo("Ctrl-fr+Shift");
         assertThat(fr.count(1204553)).isEqualTo("1,204,553");
@@ -72,6 +73,8 @@ class LocaleLoaderTest {
                 new ConfigFolder(tmp.resolve("user"), Origin.USER),
                 new ConfigFolder(tmp.resolve("system"), Origin.SYSTEM)));
         assertThat(locales.tr(DE).keys("Ctrl+Alt+Shift")).isEqualTo("USER+SYSTEM-ALT+Umschalt");
+        assertThat(locales.origins(DE)).containsExactly(Origin.USER, Origin.SYSTEM, Origin.BUNDLED);
+        assertThat(locales.origins(Lang.EN)).containsExactly(Origin.BUNDLED);
     }
 
     @Test
@@ -101,6 +104,7 @@ class LocaleLoaderTest {
         Locales locales = LocaleLoader.bundled();
         assertThat(locales.languages()).containsExactly(DE, Lang.EN);
         assertThat(locales.userFiles()).isEmpty();
+        assertThat(locales.origins(new Lang("fr"))).isEmpty();
     }
 
     private Path write(String path, String text) throws IOException {

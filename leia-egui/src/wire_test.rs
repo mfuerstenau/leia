@@ -108,6 +108,94 @@ fn the_open_window_answers_views_that_decode() {
 }
 
 #[test]
+#[ignore = "needs LEIA, a built leia"]
+fn the_languages_bring_the_users_files_which_this_parser_reads() {
+    use crate::i18n::{Lang, LocaleFile, Locales, Origin};
+    use crate::methods::{GetLanguages, SetLanguage};
+    use crate::protocol::{GetLanguagesParams, LocaleOrigin, SetLanguageParams};
+
+    // A home of its own, so that the developer's config folders don't count.
+    let home = std::env::temp_dir().join(format!("leia-egui-languages-{}", std::process::id()));
+    let french = home.join("config/leia/locales/fr");
+    std::fs::create_dir_all(&french).unwrap();
+    std::fs::write(
+        french.join("language.ftl"),
+        "language-name = Français\nlanguage-plural-one = i = 0,1\n",
+    )
+    .unwrap();
+    std::fs::write(french.join("keys.ftl"), "key-ctrl = Ctrl-fr\n").unwrap();
+    let config = home.join("config");
+    let none = home.join("none");
+    let client = Client::spawn_with(
+        &leia(),
+        &[
+            ("HOME", home.to_str().unwrap()),
+            ("XDG_CONFIG_HOME", config.to_str().unwrap()),
+            ("XDG_CONFIG_DIRS", none.to_str().unwrap()),
+        ],
+        || {},
+    )
+    .unwrap();
+
+    let languages = client
+        .call::<GetLanguages>(GetLanguagesParams {})
+        .wait(WAIT)
+        .unwrap();
+    let codes: Vec<(&str, &str)> = languages
+        .languages
+        .iter()
+        .map(|l| (l.code.as_str(), l.native_name.as_str()))
+        .collect();
+    assert_eq!(
+        codes,
+        [("de", "Deutsch"), ("en", "English"), ("fr", "Français")]
+    );
+    assert!(languages.broken.is_empty(), "{:?}", languages.broken);
+    assert_eq!(languages.saved, None);
+    assert!(languages.can_save);
+
+    let files: Vec<LocaleFile> = languages
+        .user_files
+        .into_iter()
+        .map(|f| LocaleFile {
+            code: f.code,
+            origin: match f.origin {
+                LocaleOrigin::User => Origin::User,
+                LocaleOrigin::System => Origin::System,
+                LocaleOrigin::Bundled => Origin::Bundled,
+            },
+            path: f.path,
+            text: f.text,
+        })
+        .collect();
+    assert_eq!(files.len(), 2);
+    let locales = std::sync::Arc::new(Locales::with_user_files(files));
+    assert!(locales.broken().is_empty(), "{:?}", locales.broken());
+    let fr = locales.tr(Lang("fr".to_owned()));
+    assert_eq!(fr.keys("Ctrl+Shift"), "Ctrl-fr+Shift");
+    assert_eq!(locales.native_name(&Lang("fr".to_owned())), "Français");
+
+    let saved = client
+        .call::<SetLanguage>(SetLanguageParams {
+            code: Some("fr-CA".to_owned()),
+        })
+        .wait(WAIT)
+        .unwrap();
+    assert_eq!(saved.saved.as_deref(), Some("fr"));
+    assert_eq!(
+        std::fs::read_to_string(config.join("leia/language")).unwrap(),
+        "fr\n"
+    );
+    let cleared = client
+        .call::<SetLanguage>(SetLanguageParams { code: None })
+        .wait(WAIT)
+        .unwrap();
+    assert_eq!(cleared.saved, None);
+    drop(client);
+    std::fs::remove_dir_all(&home).ok();
+}
+
+#[test]
 #[ignore = "needs LEIA, a built leia, and Lucene's jars in a local cache or the network"]
 fn an_install_goes_through_every_state_of_the_runtimes_window() {
     let folder = std::env::temp_dir().join(format!("leia-egui-runtimes-{}", std::process::id()));

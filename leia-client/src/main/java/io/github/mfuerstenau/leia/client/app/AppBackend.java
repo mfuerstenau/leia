@@ -1,6 +1,7 @@
 package io.github.mfuerstenau.leia.client.app;
 
 import io.github.mfuerstenau.leia.client.history.History;
+import io.github.mfuerstenau.leia.client.i18n.LanguageStore;
 import io.github.mfuerstenau.leia.client.log.LogBuffer;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeService;
 import io.github.mfuerstenau.leia.protocol.Backend;
@@ -66,6 +67,7 @@ public final class AppBackend implements Backend, AutoCloseable {
      * @param directory the {@code Directory} an open window starts with until one is chosen there
      *     (ADR 0020, ADR 0150)
      * @param log the last records leia logged, which the log windows show (ADR 0087, ADR 0151)
+     * @param languages the user's languages and the language saved (ADR 0155 §8, §9)
      */
     public record Services(
             History history,
@@ -73,16 +75,17 @@ public final class AppBackend implements Backend, AutoCloseable {
             @Nullable Path home,
             Path cwd,
             DirectoryImpl directory,
-            LogBuffer log) {
+            LogBuffer log,
+            LanguageStore languages) {
 
-        /** With a buffer that nothing logs to. */
+        /** With a buffer that nothing logs to, and the bundled languages alone. */
         public Services(
                 History history,
                 @Nullable RuntimeService runtimes,
                 @Nullable Path home,
                 Path cwd,
                 DirectoryImpl directory) {
-            this(history, runtimes, home, cwd, directory, LogBuffer.detached());
+            this(history, runtimes, home, cwd, directory, LogBuffer.detached(), LanguageStore.none());
         }
 
         /** With {@link DirectoryImpl#FS}. */
@@ -107,7 +110,12 @@ public final class AppBackend implements Backend, AutoCloseable {
 
         /** These, with the log windows showing the records of {@code log}. */
         public Services withLog(LogBuffer log) {
-            return new Services(history, runtimes, home, cwd, directory, log);
+            return new Services(history, runtimes, home, cwd, directory, log, languages);
+        }
+
+        /** These, with the languages and the language saved of {@code languages}. */
+        public Services withLanguages(LanguageStore languages) {
+            return new Services(history, runtimes, home, cwd, directory, log, languages);
         }
 
         /** The home of the user that runs the process; null if not known. */
@@ -204,12 +212,15 @@ public final class AppBackend implements Backend, AutoCloseable {
         History history = services.history();
         ExportHandler export = new ExportHandler(server, opened, jobs);
         InstallHandler install = new InstallHandler(services.runtimes(), jobs);
+        LanguagesHandler languages = new LanguagesHandler(services.languages());
         return List.of(
                 AppHandler.of(AppMethods.GET_HISTORY, _ -> new GetHistoryResult(history.paths())),
                 AppHandler.of(AppMethods.ADD_HISTORY, params -> {
                     history.add(params.path());
                     return new GetHistoryResult(history.paths());
                 }),
+                AppHandler.of(AppMethods.GET_LANGUAGES, _ -> languages.get()),
+                AppHandler.of(AppMethods.SET_LANGUAGE, languages::set),
                 AppHandler.of(AppMethods.FORMAT_VALUES, ValuesHandler::format),
                 AppHandler.of(AppMethods.START_DOCUMENT_EXPORT, export::start),
                 AppHandler.of(AppMethods.GET_DOCUMENT_EXPORT, export::get),
