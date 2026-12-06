@@ -1,6 +1,6 @@
 # ADR 0155 — Languages through Fluent
 
-- **Status:** Accepted; §3, the library, to be confirmed by the spike of the i18n lane
+- **Status:** Accepted
 - **Date:** 2026-12-07
 - **Amends:** ADR 0122 (a config item `language` and a merged folder `locales/`), ADR 0136 (a standalone module `leia-i18n`, which joins `SEAM`), ADR 0140 §3 (a view carries leia's words as messages, not finished English), ADR 0152 (the GUI embeds `leia-i18n`'s files)
 
@@ -17,22 +17,35 @@ The lane "Languages (i18n)" of the task list asks for English, the default and s
 
 ## Decision
 
-1. **Fluent, one set of files.**
+1. **Fluent, one set of files,** in the subset of §3.
    - Each language is a folder with one file per area: `<code>/{common,tui,gui,client,keys,language}.ftl`, in `leia-i18n/src/main/resources/leia/locales/`. Beside them is `GLOSSARY.md`, the terms each language uses.
    - Each key starts with its area: `common-`, `tui-`, `gui-`, `client-`, `key-`, `language-`. An attribute is addressed as `message.attribute`.
    - `leia.jar` holds the files as resources. `leia-egui` embeds the same files at build time: its `build.rs` lists them for `include_str!`, as it already reads `docs/rpc/leia.openrpc.json` in place. There is no second copy, and both frontends show their texts even when nothing else loads.
-2. **The module `leia-i18n`.** It is standalone, with the JDK and the Fluent library alone, and it holds:
+2. **The module `leia-i18n`.** It is standalone, with the JDK alone, and it holds:
    - `Lang`, the languages: the bundled codes and those of the user's folders, `parse` and `nativeName`;
    - `Tr`, the translator (§4);
+   - the parser of §3 and the plural rules of §5;
    - the loader, which reads the bundled files and the user's folders (§8).
 
    `leia-client` exports it through its `api`. `SEAM` in `Layers.kt` grows by `:leia-i18n`, so that the TUI can render. MCP renders nothing and takes the English fallback (§6).
-3. **The library.**
-   - **Java:** `net.xyzsd.fluent:fluent-base` 0.70, with `fluent-functions-cldr` for the plural rules, which avoids ICU4J.
-   - **Rust:** `fluent-bundle` 0.16 and `unic-langid`, pinned with `=` and checked by `cargo deny` and `THIRD-PARTY.md`.
-   - In both, bidi isolation is off, so that no U+2068 or U+2069 reaches a terminal or a label.
-   - **The fallback.** `fluent-base` is before 1.0. If it falls short, leia parses the subset it uses with a parser of its own: messages, attributes, terms, variables, and selectors on plural categories and literals. It needs no `NUMBER()` and no date functions, since numbers arrive formatted (§5).
-   - The spike of the lane checks that the Java library parses the files as Rust does, that isolation can be turned off and a resource can override messages, and its size in `leia.jar`. It records the outcome here, with the dependency's entries in `NOTICE` and `gradle/verification-metadata.xml`.
+3. **The format: a subset of Fluent, which leia parses itself.** No Fluent library is used, in Java or in Rust, so that neither side needs CLDR or ICU, and both read the files alike.
+   - **Supported:**
+     - messages, with a value or attributes or both, and attributes addressed as `message.attribute`;
+     - terms (`-brand`), which may carry attributes as notes for the translators, such as `.gender`, but nothing can reference them;
+     - references to messages, a message's attributes and terms: `{ other }`, `{ other.title }`, `{ -brand }`;
+     - variables, `{ $x }`, whose names may hold `-`;
+     - string literals with Fluent's escapes `\"`, `\\`, `\uXXXX` and `\UXXXXXX`, for the characters a text can't hold, such as `{ "{" }`, or that can't start a line, such as `{ "[" }`;
+     - comments, `#`, `##` and `###`;
+     - multiline values, by Fluent's rule: the lines are joined with line breaks, blank lines at the start and the end are dropped and inner ones kept, the common indent is stripped, and trailing spaces are dropped;
+     - select expressions on a variable, with `[key]` variants and exactly one `*[default]`, nested if need be; a key is a name or an integer.
+   - **Not supported:** functions (`NUMBER()`, `DATETIME()`, any call), a select on anything but a variable (a term's attribute among them), a term with arguments (`-term(case: "x")`), and number literals in placeables.
+   - **A broken file is broken whole.** A file with anything outside the subset, or anything that Fluent would read as Junk, is left out whole, with the line and the reason (§8). leia doesn't recover entry by entry, as Fluent does.
+   - **No bidi isolation.** leia never writes U+2068 or U+2069, so none reaches a terminal or a label.
+   - **Two parsers, one behaviour.**
+     - `leia-i18n` parses the subset in Java, and `leia-egui/src/i18n.rs` in Rust.
+     - A fixture that both test suites read pins what they render: `i18n-cases.json` with its `.ftl` files, in `leia-i18n`'s test resources.
+     - In `leia-egui`'s tests, `fluent-syntax`, a dev-dependency pinned with `=`, parses every bundled file and finds no Junk. So the files stay valid Fluent, and translators' Fluent tools, such as Weblate, Pontoon and editors, keep working on them.
+   - **Checked against Fluent's parser** (`fluent-syntax` 0.12, 2026-12-07): every construct above parses without Junk, the rules of §5 included as text values. `{ -brand.gender }` as a placeable is Junk in Fluent too (`TermAttributeAsPlaceable`), and a select without a default is Junk (`MissingDefaultVariant`).
 4. **Lookup and the translator.**
    - A key is looked up in the chosen language, then in `en`. A key missing in `en` too returns the key id, and fails an assertion: Java's `assert`, which the tests turn on, and Rust's `debug_assert!`.
    - `Tr` holds the loaded bundles and the language. It is immutable and cheap to copy.
@@ -45,24 +58,36 @@ The lane "Languages (i18n)" of the task list asks for English, the default and s
      - `keys` (§5);
      - `withLang`.
    - The Rust side has the same API.
-5. **Numbers, sizes, dates and key names belong to the language.**
+5. **Plurals, numbers, sizes, dates and key names belong to the language,** and each language's `language.ftl` brings them, so that no CLDR data is needed.
    - `language.ftl` holds:
      - `language-name`, the native name the pickers show;
      - `language-group-separator`;
      - `language-decimal-separator`;
-     - `language-date-pattern`, in a subset both sides implement alike (`yyyy`, `MM`, `dd`, `HH`, `mm`, `ss`, and literal characters).
+     - `language-date-pattern`, in a subset both sides implement alike (`yyyy`, `MM`, `dd`, `HH`, `mm`, `ss`, and literal characters);
+     - `language-plural-zero`, `-one`, `-two`, `-few` and `-many`, each optional: the plural rule (below).
    - The two languages' values:
 
-     | | Groups | Decimal | Date |
-     |---|---|---|---|
-     | `en` | `,` | `.` | `yyyy-MM-dd HH:mm:ss` |
-     | `de` | `.` | `,` | `dd.MM.yyyy HH:mm:ss` |
+     | | Groups | Decimal | Date | Plural |
+     |---|---|---|---|---|
+     | `en` | `,` | `.` | `yyyy-MM-dd HH:mm:ss` | `one = i = 1 and v = 0` |
+     | `de` | `.` | `,` | `dd.MM.yyyy HH:mm:ss` | `one = i = 1 and v = 0` |
 
      So `en` writes `1,204,553` and `4.2 MiB`, and `de` writes `1.204.553` and `4,2 MiB`, in both frontends. This replaces `Units`' ungrouped digits and `format::num`'s spaces.
    - A number that is data stays unformatted: a document id, a doc value, a point, an ordinal, a byte offset.
-   - Fluent's own number display isn't used, because Java's and Rust's differ. A text gets a number formatted, as a variable of its own, and the raw number only to select a plural.
-     - A number argument `x` reaches Fluent twice: `$x`, formatted for display, and `$x-n`, the raw number, for selectors.
-     - So a message reads `{ $count-n -> [one] one document *[other] { $count } documents }`.
+   - **The plural rule** is in CLDR's syntax, restricted to integers, so that a rule copied from CLDR's chart works:
+     ```
+     language-plural-one = i = 1 and v = 0
+     language-plural-few = n % 10 = 2..4 and n % 100 != 12..14
+     ```
+     - The categories are tried in the order `zero`, `one`, `two`, `few`, `many`, and the first whose condition holds is the number's; else it is `other`.
+     - The grammar: the operands `n`, `i`, `v`, `w`, `f`, `t`, `c` and `e`, of which an integer has `n` and `i` as itself and the others 0; `%`; `=` and `!=`; a value, a range `a..b` or a list of both, `2,22,32..39`; `and`, which binds tighter than `or`. Everything from `@` on, CLDR's samples, is ignored.
+     - A rule that doesn't parse breaks its file.
+     - A language without rules knows `other` alone. Its integer keys, such as `[0]` and `[1]`, still match.
+   - **Selection.**
+     - On a `NUMBER` or `SIZE` argument, as in Fluent: the integer key equal to the number first, then the number's category, then the default.
+     - On a `TEXT` or `KEY` argument: the key equal to its value, then the default.
+   - **A number argument is one variable.** `$count` shows the number formatted, and a select on `$count` takes its raw value. So a message reads `{ $count -> [one] one document *[other] { $count } documents }`, which is plain Fluent.
+   - Month and weekday names aren't needed by any text yet. If they are, they become `language-month-1` and so on in the same file.
    - `keys("Ctrl+Shift+A")` maps a key's names token by token through `key-*`. Under `de` they are Strg, Umschalt, Eingabe, Entf, Pos1, Ende, Bild↑, Bild↓, Leertaste and Rücktaste. Arrows, F-keys and letters stay as they are.
 6. **Views carry messages, not texts** (amends ADR 0140 §3).
    - `…protocol.app.i18n` has three new records:
@@ -103,7 +128,7 @@ The lane "Languages (i18n)" of the task list asks for English, the default and s
      - it is logged as a WARNING;
      - it is named once, on the start screen or in the GUI's About;
      - `--lang` naming a language that has only broken files exits 2 with the reason.
-   - **In the GUI.** The GUI doesn't read the folders. It takes the user's files from leia through `getLanguages`, so the search paths of ADR 0122 are written once. A file that leia accepts but Rust's parser refuses is logged on its stderr and left out. The GUI's failure window, which shows when leia can't start, has the bundled texts.
+   - **In the GUI.** The GUI doesn't read the folders. It takes the user's files from leia through `getLanguages`, so the search paths of ADR 0122 are written once. A file that leia accepts but the GUI's parser refuses, which the fixture of §3 should rule out, is logged on its stderr and left out. The GUI's failure window, which shows when leia can't start, has the bundled texts.
 9. **Choosing a language.**
    - In order:
      - `--lang <code>`;
@@ -129,9 +154,15 @@ The lane "Languages (i18n)" of the task list asks for English, the default and s
   - `--rpc` would need a language per connection;
   - two frontends in different languages, such as a test beside the TUI, couldn't share a client.
 - **A copy of the files in `leia-egui`.** Rejected for the reason ADR 0152 rejected a copy of the schema: two copies drift, and the drift shows later.
-- **The files in `leia-client`.** It would save a module, but the Fluent library would become a dependency of the facade's own code, and `leia-egui` would embed files from the client's resources.
+- **The files in `leia-client`.** It would save a module, but the parser would become the facade's own code, and `leia-egui` would embed files from the client's resources.
 - **The OS locale as the default.** Rejected: a German Windows would show a translation the user never chose, and a terminal's locale says little about the reader.
+- **A Fluent library on each side**, checked on 2026-12-07:
+  - `net.xyzsd.fluent:fluent-base` 2.0 (June 2026), the maintained line, which this ADR first named at 0.70. Rejected: it needs ICU4J at runtime, 15.2 MB, which would more than double `leia.jar` (10.1 MB). Shrinking it with ProGuard would leave ICU's data files, most of its size, to be filtered by hand on each update.
+  - `fluent-base` 0.72 (May 2025) with `fluent-functions-cldr`, 175 KB with its plural rules. Rejected: a line that 2.0 left behind, whose plural rules and number formatting are its own and would have to match Rust's.
+  - `fluent-bundle` 0.16 in Rust and a parser of leia's own in Java. Rejected: two different parsers would disagree on edge cases, such as multiline values, that only the fixture would catch. With both of leia's own, the fixture is the specification.
+- **CLDR's plural rules built in**, through a library on each side. Rejected: Java and Rust would carry different CLDR versions, and a user's language would get the rules its library knows rather than those of its file.
 - **Fluent's own number formatting.** Rejected: Java's and Rust's differ, and the shared fixture of the lane would fail on grouping.
+- **A raw number beside the formatted one** (`$count` and `$count-n`), as this ADR first had it, because Fluent libraries format a number argument themselves. Rejected with the libraries: leia's own parser formats `$count` and selects on its raw value.
 - **No grouping in `en`,** as the TUI has today. Rejected by the user for `1,204,553`, the same in both frontends.
 
 ## Consequences
@@ -139,5 +170,7 @@ The lane "Languages (i18n)" of the task list asks for English, the default and s
 - Every view that carries leia's words changes: about 40 components. The schema `docs/rpc/leia.openrpc.json` is regenerated, and the GUI's build follows it in the same commit (ADR 0152).
 - MCP's results and leia's log read as before: the English fallback is the text they used to have.
 - The TUI's columns of counts grow by their separators, and German texts are longer. A Pilot test renders each screen under `de` at 80×24, and the GUI's screenshots are taken under `de` too.
-- `leia.jar` gains the Fluent library and its CLDR plural rules, and `NOTICE` names them.
+- No dependency is added to `leia.jar` and `NOTICE` doesn't change. `leia-egui` gains `fluent-syntax` for its tests only.
+- leia maintains two small parsers of the subset, one per language, which the shared fixture keeps in step.
+- A translation of a new language must bring its plural rule, from CLDR's chart.
 - A user who sees the wrong word can fix it in a file of their own, without building leia.
