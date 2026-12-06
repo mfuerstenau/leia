@@ -201,6 +201,21 @@ class OpenSessionTest {
     }
 
     @Test
+    void clearsTheRecentPathsOfTheViewAndTheHistory() {
+        history.add("/b");
+        history.add("/a");
+        OpenSession session = session(new OpenModel("/x").withRecent(history.paths()));
+        OpenView before = session.start();
+
+        OpenView view = session.clearHistory();
+
+        assertThat(view.recent()).isEmpty();
+        assertThat(view.canBrowse()).isFalse();
+        assertThat(view.version()).isGreaterThan(before.version());
+        assertThat(history.paths()).isEmpty();
+    }
+
+    @Test
     void theOptionsAreAbsolute() {
         OpenSession session = session();
 

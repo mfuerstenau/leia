@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-02
-- **Amended by:** ADR 0143 (§4: the walk through a search's hits steps the search session)
+- **Amended by:** ADR 0143 (§4: the walk through a search's hits steps the search session), ADR 0154 (§2: a row carries its norm's length, the rebuild its tokens)
 - **Amends:** ADR 0140 (§1, §3 and §5 for the documents screen), ADR 0141 (§3, §5), ADR 0032 (the filter is built again by the session)
 
 ## Context

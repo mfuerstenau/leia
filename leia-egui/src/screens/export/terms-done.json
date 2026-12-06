@@ -1,0 +1,18 @@
+{
+  "session": 1,
+  "version": 5,
+  "kind": "TERMS",
+  "field": "body",
+  "state": "DONE",
+  "file": "/data/exports/body.txt",
+  "delimiter": "COMMA",
+  "format": "FULL",
+  "indexedTerms": false,
+  "rebuilds": false,
+  "overwriteQuestion": false,
+  "busy": false,
+  "termsWritten": 2161,
+  "scanned": 0,
+  "writtenPath": "/data/exports/body.txt",
+  "doneText": "Exported 2161 terms to exports/body.txt"
+}

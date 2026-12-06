@@ -113,6 +113,13 @@ public final class OpenSession implements ScreenSession {
         return answer();
     }
 
+    /** Forgets the recent paths, the window's and those kept between starts (OP-1). */
+    public OpenView clearHistory() {
+        history.clear();
+        model.clearRecent();
+        return answer();
+    }
+
     /** The {@code Directory} and whether a reader is opened, each absolute, null unchanged; only in the form. */
     public OpenView setOptions(@Nullable DirectoryImpl directory, @Nullable OpenMode mode) {
         model.setOptions(directory, mode);

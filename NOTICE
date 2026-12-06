@@ -38,3 +38,13 @@ The Lucene jars in the folder runtimes/ beside leia.jar are not part of this
 distribution. leia downloads them on request from Maven Central
 (https://repo1.maven.org/maven2/), unchanged, as the Apache Software
 Foundation publishes them; each carries its own LICENSE and NOTICE.
+
+Third-party software in leia-gui and leia-gui.exe
+-------------------------------------------------
+
+  Inter (font)                        SIL Open Font License, Version 1.1
+  Lucide 1.87.0 (icon font)           ISC License
+
+Each is embedded unmodified; their licenses are Inter-OFL.txt and
+Lucide-LICENSE.txt. The Rust crates the GUI is built from, each under its
+own license, are listed with their license texts in THIRD-PARTY.md.

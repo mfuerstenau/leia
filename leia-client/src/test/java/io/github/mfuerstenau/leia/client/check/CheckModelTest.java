@@ -83,7 +83,7 @@ class CheckModelTest {
         assertThat(model.initialRequest()).isEmpty();
         assertThat(model.listing()).hasValue("Listing the segments…");
         model.targetsFailed("boom");
-        assertThat(model.listing()).hasValue("Cannot list the segments: boom (r tries again)");
+        assertThat(model.listing()).hasValue("Cannot list the segments: boom");
         assertThat(model.listAgain()).hasValue(new Request.LoadTargets());
         assertThat(model.listAgain()).isEmpty();
         model.targetsLoaded(new GetCheckTargetsResult(List.of(target("/data/a", "_0"))));

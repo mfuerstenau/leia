@@ -15,6 +15,7 @@ import io.github.mfuerstenau.leia.protocol.analysis.Analyzer;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsJump;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsJumpKind;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsMatchQuery;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsNormLength;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsRebuildState;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsRow;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsSeek;
@@ -385,6 +386,21 @@ class DocumentsSessionTest {
     }
 
     @Test
+    void aRowSaysTheLengthsItsNormStandsFor() {
+        DocumentsSession session = session();
+        session.start(0);
+        DocumentField body = new DocumentField(
+                "body", OptionalLong.of(57), List.of(string("red")), Optional.empty(), false, Optional.empty());
+        server.last(Methods.GET_DOCUMENT)
+                .complete(new GetDocumentResult(0, false, List.of(field("id", List.of(string("doc-0")), null), body)));
+
+        List<DocumentsRow> rows = session.view().rows();
+
+        assertThat(rows.get(0).normLength()).isEmpty();
+        assertThat(rows.get(1).normLength()).hasValue(new DocumentsNormLength(96, 103, false));
+    }
+
+    @Test
     void aRebuildIsPolledUntilItIsDone() {
         DocumentsSession session = showing(0);
 
@@ -402,7 +418,12 @@ class DocumentsSessionTest {
                 "id",
                 IndexOptions.DOCS,
                 ReconstructSource.POSTINGS,
-                List.of(new TermVectorTerm("doc-0", false, 1, List.of())),
+                List.of(new TermVectorTerm(
+                        "doc-0",
+                        false,
+                        1,
+                        List.of(new TermPosition(
+                                OptionalInt.of(0), OptionalInt.empty(), OptionalInt.empty(), Optional.empty())))),
                 List.of());
         server.last(Methods.GET_RECONSTRUCT)
                 .complete(new GetReconstructResult(
@@ -414,6 +435,8 @@ class DocumentsSessionTest {
             assertThat(rebuild.state()).isEqualTo(DocumentsRebuildState.DONE);
             assertThat(rebuild.result()).hasValue(rebuilt);
             assertThat(rebuild.summary()).isEqualTo("1 term, from the postings");
+            assertThat(rebuild.tokens()).hasValue("doc-0");
+            assertThat(rebuild.freqs()).isFalse();
         });
         server.clear();
         scheduler.advance(1000);

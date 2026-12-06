@@ -135,6 +135,15 @@ public final class TermsSession implements ScreenSession {
         return answer();
     }
 
+    /**
+     * The frontend shows the rows of {@code column} up to row {@code row} (ADR 0153): the window is
+     * around it, and the next page is fetched once the last one fetched is shown; the selection stays.
+     */
+    public TermsView scroll(TermsColumn column, int row) {
+        model.scroll(column, row).ifPresent(this::perform);
+        return answer();
+    }
+
     /** Moves the focus to {@code column}. */
     public TermsView focus(TermsColumn column) {
         model.setNote(null);

@@ -846,7 +846,7 @@ public final class Session {
             case Analysis.Op.AnalyzeValue value ->
                 backend.call(
                         AppMethods.ANALYZE_ANALYSIS_VALUE,
-                        new AnalysisValueParams(session, value.label(), value.value()));
+                        new AnalysisValueParams(session, value.label(), value.value(), value.field()));
             case Analysis.Op.Repeat _ -> backend.call(AppMethods.REPEAT_ANALYSIS, new SessionParams(session));
             case Analysis.Op.SetField field ->
                 backend.call(AppMethods.SET_ANALYSIS_FIELD, new AnalysisFieldParams(session, field.field()));

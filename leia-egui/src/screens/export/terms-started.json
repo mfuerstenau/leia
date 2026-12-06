@@ -1,0 +1,16 @@
+{
+  "session": 1,
+  "version": 3,
+  "kind": "TERMS",
+  "field": "body",
+  "state": "STARTING",
+  "file": "/data/exports/body.txt",
+  "delimiter": "COMMA",
+  "format": "FULL",
+  "indexedTerms": false,
+  "rebuilds": false,
+  "overwriteQuestion": false,
+  "busy": true,
+  "termsWritten": 0,
+  "scanned": 0
+}

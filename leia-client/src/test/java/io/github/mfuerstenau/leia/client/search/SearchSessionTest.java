@@ -321,6 +321,68 @@ class SearchSessionTest {
     }
 
     @Test
+    void aScrollMovesTheHitsWindowWithoutTheSelection() {
+        SearchSession session = searched(session(Feature.all(), 2), 10, 10);
+
+        SearchView scrolled = session.scroll(SearchList.HITS, 8);
+
+        assertThat(hits(scrolled).offset()).isEqualTo(6);
+        assertThat(hits(scrolled).hits()).extracting(Hit::docId).containsExactly(6, 7, 8, 9);
+        assertThat(hits(scrolled).selected()).hasValue(0);
+        assertThat(scrolled.document()).hasValue(0);
+        assertThat(hits(session.scroll(SearchList.HITS, 99)).offset()).isEqualTo(7);
+        assertThat(hits(session.scroll(SearchList.HITS, -5)).offset()).isZero();
+        assertThat(server.calls()).isEmpty();
+
+        session.scroll(SearchList.HITS, 8);
+        assertThat(hits(session.selectRow(SearchList.HITS, 3)).offset()).isEqualTo(1);
+    }
+
+    @Test
+    void aScrollToTheLastHitFetchesTheNextPageAndKeepsTheSelection() {
+        SearchSession session = searched(session(), 100, 250);
+
+        SearchView scrolled = session.scroll(SearchList.HITS, 99);
+
+        assertThat(scrolled.running())
+                .hasValueSatisfying(r -> assertThat(r.more()).isTrue());
+        assertThat(((StartSearchParams) server.last(Methods.START_SEARCH).params()).offset())
+                .isEqualTo(100);
+        runSearch(6, page(100, 200, 250));
+        SearchHitList more = hits(session.view());
+        assertThat(more.size()).isEqualTo(200);
+        assertThat(more.selected()).hasValue(0);
+    }
+
+    @Test
+    void aScrollMovesTheScanWindowAndTheRecallRowsComeWhole() throws RpcException {
+        SearchSession session = session(Feature.all(), 1);
+        session.start();
+        session.setMode(SearchMode.REGEX);
+        session.submit("re.", "", null);
+        server.last(Methods.START_STORED_SCAN).complete(new JobStarted(11));
+        scheduler.advance(10);
+        List<StoredScanHit> found = new ArrayList<>();
+        for (int doc = 0; doc < 4; doc++) {
+            found.add(new StoredScanHit(
+                    doc, false, "body", 0, 8, 1, List.of(new MatchSpan(0, 3)), new Snippet(0, "red blue")));
+        }
+        server.last(Methods.GET_STORED_SCAN)
+                .complete(new GetStoredScanResult(
+                        500, 4, 4, found, Optional.of(new StoredScanResult(500, 4, 4, false, 0, List.of(), 7))));
+        session.view();
+        server.clear();
+        sink.clear();
+
+        var scan = session.scroll(SearchList.SCAN, 3).scan().orElseThrow();
+
+        assertThat(scan.offset()).isEqualTo(2);
+        assertThat(scan.selected()).hasValue(0);
+        assertThat(session.scroll(SearchList.RECALL, 3).recall()).isEmpty();
+        assertThat(server.calls()).isEmpty();
+    }
+
+    @Test
     void aSearchReplacedBeforeItStartsIsCancelledOnceItDoes() {
         SearchSession session = session();
         session.start();

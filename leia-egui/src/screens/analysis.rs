@@ -1,0 +1,980 @@
+//! The analysis (features AN-1 to AN-6 of leia's `docs/ui/features.md`): a text and what an
+//! analyzer makes of it, step by step: the text after each char filter, the tokens after the
+//! tokenizer and each token filter, as a window that scrolls apart from the selection, and the
+//! selected token's attributes; the field it is analyzed for, of the open index or any; its
+//! analyzer, which a dialog edits and tries; the auto stop words, a job; and a document's value
+//! handed over from the documents.
+//!
+//! The analysis is the client's: the search analyzes its queries with it. Its session needs no
+//! index and outlives each, so it is started once and never closed by an open (leia's ADR 0144).
+//! All of it is the session's `AnalysisView`.
+
+mod form;
+mod stop_words;
+
+use egui::{Align, Frame, Key, Layout, Margin, Modifiers, Stroke, Ui};
+
+use crate::widgets::{button::Size, field::Select};
+use crate::{
+    format::num,
+    icons, keys,
+    methods::{
+        AnalyzeAnalysisValue, ClearAnalysisStopWords, DropAnalysisFieldAnalyzer, RepeatAnalysis,
+        ScrollAnalysis, SelectAnalysisStep, SelectAnalysisToken, SetAnalysisField,
+        StartAnalysisScreen, StartAnalysisStopWords, StopAnalysisStopWords, SubmitAnalysis,
+        TryAnalysisAnalyzer,
+    },
+    protocol::{
+        AnalysisAnalyzer, AnalysisAnalyzerParams, AnalysisComponentsState, AnalysisFieldParams,
+        AnalysisRowParams, AnalysisScrollParams, AnalysisStep, AnalysisStepKind,
+        AnalysisStopWordsParams, AnalysisSubmitParams, AnalysisValueParams, AnalysisView, Float64,
+        OpenIndexResult, SessionChanged, SessionParams, StartAnalysisScreenParams, Token,
+    },
+    rpc::{Call, Client},
+    screens::Nav,
+    session::Session,
+    theme::{self, Tone, Variant, c},
+    widgets::{
+        alert::{Kind, alert},
+        split, states,
+        table::{Column, Height, RowState, Table, TableResponse, Width, Window},
+    },
+};
+
+use form::AnalyzerForm;
+use stop_words::StopWordsForm;
+
+/// How many tokens the view carries around the selection, or the token scrolled to.
+const WINDOW: i32 = 100;
+/// The details' width until the divider is moved, and the least of either side.
+const DETAILS_W: f32 = 280.0;
+const MIN_SIDE: f32 = 280.0;
+/// The panes' height at least, and below the compact width.
+const MIN_HEIGHT: f32 = 300.0;
+const STACKED_HEIGHT: f32 = 280.0;
+/// The heading above the steps and the tokens.
+const HEADING: f32 = 26.0;
+/// The text's height.
+const TEXT_HEIGHT: f32 = 64.0;
+
+/// What another screen hands to the analysis.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Show {
+    /// Analyze for this field of the open index (AN-4), from the overview.
+    Field(String),
+    /// Analyze a document's value (AN-6), from the documents: for its field, if it is indexed.
+    Value {
+        label: String,
+        value: String,
+        field: Option<String>,
+    },
+}
+
+#[derive(Default)]
+pub struct AnalysisScreen {
+    session: Session<AnalysisView>,
+    /// The hand-offs, sent once the session is live.
+    pending: Vec<Show>,
+    /// The text as typed, and the view's line it was last taken from.
+    text: String,
+    text_from: Option<(i64, String)>,
+    /// The analyzer dialog, while it is open; a key asked to open it in the next frame.
+    form: Option<AnalyzerForm>,
+    open_form: bool,
+    /// The auto stop words dialog, while it is open.
+    stop_words: Option<StopWordsForm>,
+    open_stop_words: bool,
+    /// Focus the text in the next frame.
+    focus_text: bool,
+}
+
+impl AnalysisScreen {
+    /// Starts the analysis's session once: it outlives the index, and leia never ends it.
+    pub fn ensure_started(&mut self, client: &impl Call) {
+        self.session.ensure_started(client, |c| {
+            c.call::<StartAnalysisScreen>(StartAnalysisScreenParams {
+                window: Some(WINDOW),
+            })
+        });
+    }
+
+    /// Whether the first view is still to come.
+    pub fn waiting(&self) -> bool {
+        self.session.view().is_none() && self.session.error.is_none()
+    }
+
+    /// Whether a call is in flight, or leia analyzes or searches for stop words.
+    pub fn busy(&self) -> bool {
+        self.session.busy()
+            || !self.pending.is_empty()
+            || self.session.view().is_some_and(|v| {
+                v.running
+                    || v.stop_words.running
+                    || v.components.state == AnalysisComponentsState::Loading
+            })
+    }
+
+    /// Analyzes what another screen handed over, once the session is live.
+    pub fn show(&mut self, show: Show) {
+        self.pending.push(show);
+    }
+
+    /// Takes the answers and this frame's notifications, and sends the hand-offs once it can.
+    pub fn poll(&mut self, client: &impl Call, changes: &[SessionChanged]) {
+        self.session.update(client, changes);
+        let Some(session) = self.live().map(|v| v.session) else {
+            return;
+        };
+        for show in std::mem::take(&mut self.pending) {
+            let call = match show {
+                Show::Field(field) => client.call::<SetAnalysisField>(AnalysisFieldParams {
+                    session,
+                    field: Some(field),
+                }),
+                Show::Value {
+                    label,
+                    value,
+                    field,
+                } => client.call::<AnalyzeAnalysisValue>(AnalysisValueParams {
+                    session,
+                    label,
+                    value,
+                    field,
+                }),
+            };
+            self.session.push(call);
+        }
+        if let Some(form) = &mut self.form {
+            let tried = self.session.view().and_then(|v| v.tried.as_ref());
+            if form.tried(
+                tried.map(|t| t.serial),
+                tried.and_then(|t| t.error.as_deref()),
+            ) {
+                self.form = None;
+            }
+        }
+    }
+
+    /// The live view, for an operation: none once leia ended the session.
+    fn live(&self) -> Option<&AnalysisView> {
+        self.session.view().filter(|_| !self.session.closed())
+    }
+
+    fn call<M: crate::rpc::Method<Result = AnalysisView>>(
+        &mut self,
+        client: &impl Call,
+        params: impl FnOnce(i64) -> M::Params,
+    ) {
+        if let Some(session) = self.live().map(|v| v.session) {
+            self.session.push(client.call::<M>(params(session)));
+        }
+    }
+
+    fn act(&mut self, client: &impl Call, ask: Ask) {
+        match ask {
+            Ask::Submit => {
+                let text = self.text.clone();
+                self.call::<SubmitAnalysis>(client, |session| AnalysisSubmitParams {
+                    session,
+                    text,
+                });
+            }
+            Ask::Repeat => self.call::<RepeatAnalysis>(client, |session| SessionParams { session }),
+            Ask::Field(field) => {
+                self.call::<SetAnalysisField>(client, |session| AnalysisFieldParams {
+                    session,
+                    field,
+                });
+            }
+            Ask::Try(analyzer) => {
+                self.call::<TryAnalysisAnalyzer>(client, |session| AnalysisAnalyzerParams {
+                    session,
+                    analyzer: *analyzer,
+                });
+            }
+            Ask::Drop => {
+                self.call::<DropAnalysisFieldAnalyzer>(client, |session| SessionParams { session });
+            }
+            Ask::Step(row) => {
+                self.call::<SelectAnalysisStep>(client, |session| AnalysisRowParams {
+                    session,
+                    row,
+                });
+            }
+            Ask::Token(row) => {
+                self.call::<SelectAnalysisToken>(client, |session| AnalysisRowParams {
+                    session,
+                    row,
+                });
+            }
+            Ask::Scroll(list, row) => {
+                self.call::<ScrollAnalysis>(client, |session| AnalysisScrollParams {
+                    session,
+                    list,
+                    row,
+                });
+            }
+            Ask::StopWords(start) => {
+                self.call::<StartAnalysisStopWords>(client, |session| AnalysisStopWordsParams {
+                    session,
+                    fields: start.fields,
+                    max_doc_freq: start.max_doc_freq,
+                    max_percent_docs: start.max_fraction.map(Float64::Double),
+                });
+            }
+            Ask::StopStopWords => {
+                self.call::<StopAnalysisStopWords>(client, |session| SessionParams { session });
+            }
+            Ask::ClearStopWords => {
+                self.call::<ClearAnalysisStopWords>(client, |session| SessionParams { session });
+            }
+        }
+    }
+
+    /// The text follows the view when leia changed it, such as a value handed over; what is typed
+    /// stays otherwise.
+    fn follow(&mut self, view: &AnalysisView) {
+        let from = (view.session, view.line.clone());
+        if self.text_from.as_ref() != Some(&from) {
+            self.text = view.line.clone();
+            self.text_from = Some(from);
+        }
+    }
+
+    /// Draws the analysis; answers a place to go to, such as the runtimes when none has analysis.
+    pub fn ui(
+        &mut self,
+        ui: &mut Ui,
+        client: &Client,
+        opened: Option<&OpenIndexResult>,
+    ) -> Option<Nav> {
+        let Some(view) = self.session.view().cloned() else {
+            theme::page_header(
+                ui,
+                "Analysis",
+                "What an analyzer makes of a text, step by step.",
+            );
+            if let Some(error) = &self.session.error {
+                alert(
+                    ui,
+                    Kind::Error,
+                    "The analysis didn't start",
+                    &error.message,
+                    &[],
+                );
+            } else {
+                theme::spinner(ui, 16.0);
+            }
+            return None;
+        };
+        self.follow(&view);
+        let mut asks: Vec<Ask> = Vec::new();
+        theme::page_header(ui, "Analysis", &subtitle(opened));
+        if let Some(error) = &self.session.error {
+            alert(ui, Kind::Error, "That didn't work", &error.to_string(), &[]);
+        }
+        match view.components.state {
+            AnalysisComponentsState::NoAnalysis => {
+                let clicked = alert(
+                    ui,
+                    Kind::Error,
+                    "No loaded runtime has analysis",
+                    "Install a runtime to analyze: the standard analyzer and the components come with it.",
+                    &[("Install runtimes", Variant::Outline)],
+                );
+                return clicked.map(|_| Nav::Runtimes);
+            }
+            AnalysisComponentsState::Failed => {
+                let error = view
+                    .components
+                    .error
+                    .as_deref()
+                    .unwrap_or("for no reason given");
+                alert(ui, Kind::Error, "Can't list the components", error, &[]);
+            }
+            AnalysisComponentsState::Loading | AnalysisComponentsState::Loaded => {}
+        }
+        self.analyzer_bar(ui, &view, &mut asks);
+        ui.vertical(|ui| self.text_block(ui, &view, &mut asks));
+        if let Some(error) = &view.error {
+            alert(ui, Kind::Error, "Can't analyze", error, &[]);
+        }
+        let height = if theme::compact(ui) {
+            STACKED_HEIGHT
+        } else {
+            theme::room_below(ui, MIN_HEIGHT)
+        };
+        if view.steps.is_empty() {
+            if view.error.is_none() {
+                ui.add_space(24.0);
+                states::empty_state(
+                    ui,
+                    icons::FLASK,
+                    "Analyze a text",
+                    "Type a text and Analyze: each step of the analyzer, with the tokens it made.",
+                    &[],
+                );
+            }
+        } else {
+            asks.extend(panes(ui, &view, height));
+        }
+
+        let components = view.components.components.as_ref();
+        if std::mem::take(&mut self.open_form) && self.form.is_none() && components.is_some() {
+            self.form = Some(AnalyzerForm::new(&view.analyzer, view.field.as_deref()));
+        }
+        if let Some(form) = &mut self.form {
+            let answer = form.show(ui.ctx(), components, view.tried.as_ref().map(|t| t.serial));
+            if let Some(analyzer) = answer.tried {
+                asks.push(Ask::Try(Box::new(analyzer)));
+            }
+            if answer.closed {
+                self.form = None;
+            }
+        }
+        if std::mem::take(&mut self.open_stop_words) && self.stop_words.is_none() {
+            self.stop_words = Some(StopWordsForm::new(&view));
+        }
+        if let Some(form) = &mut self.stop_words {
+            let answer = form.show(ui.ctx(), &view);
+            if let Some(start) = answer.start {
+                asks.push(Ask::StopWords(start));
+            }
+            if answer.stop {
+                asks.push(Ask::StopStopWords);
+            }
+            if answer.clear {
+                asks.push(Ask::ClearStopWords);
+            }
+            if answer.closed {
+                self.stop_words = None;
+            }
+        }
+        if self.form.is_none() && self.stop_words.is_none() && !keys::typing(ui.ctx()) {
+            if ui.memory(|m| m.focused()).is_none() && view.tokens.is_some() {
+                ui.memory_mut(|m| m.request_focus(tokens_id()));
+            }
+            self.keys_of(ui, &view, &mut asks);
+        }
+        for ask in asks {
+            self.act(client, ask);
+        }
+        None
+    }
+
+    /// The field the text is analyzed for, its analyzer in words and whose it is; Drop, the
+    /// analyzer's dialog and the stop words'.
+    fn analyzer_bar(&mut self, ui: &mut Ui, view: &AnalysisView, asks: &mut Vec<Ask>) {
+        let compact = theme::compact(ui);
+        Frame::new()
+            .fill(c().muted)
+            .stroke(Stroke::new(1.0, c().border))
+            .corner_radius(8)
+            .inner_margin(Margin {
+                left: 12,
+                right: 8,
+                top: 8,
+                bottom: 8,
+            })
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                theme::row(ui, 34.0, |ui| {
+                    ui.spacing_mut().item_spacing.x = 10.0;
+                    theme::label(ui, "For", 12.0, c().muted_fg, false);
+                    self.field_select(ui, view, asks);
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        self.bar_buttons(ui, view, asks);
+                        if !compact {
+                            badges(ui, view);
+                            analyzer_words(ui, view);
+                        }
+                    });
+                });
+                if compact {
+                    theme::row(ui, 24.0, |ui| {
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            ui.spacing_mut().item_spacing.x = 8.0;
+                            badges(ui, view);
+                            analyzer_words(ui, view);
+                        });
+                    });
+                }
+            });
+    }
+
+    fn field_select(&self, ui: &mut Ui, view: &AnalysisView, asks: &mut Vec<Ask>) {
+        let shown = view.field.as_deref().unwrap_or(ANY_FIELD);
+        let mut names: Vec<&str> = vec![ANY_FIELD];
+        names.extend(view.fields.iter().map(String::as_str));
+        let shown_select = ui.add_enabled_ui(!view.fields.is_empty(), |ui| {
+            Select::new("analysis-field", shown, &names)
+                .width(160.0)
+                .size(Size::Small)
+                .show(ui)
+        });
+        shown_select
+            .response
+            .on_disabled_hover_text("No index open, or one without a reader: any field");
+        if let Some(i) = shown_select.inner {
+            asks.push(Ask::Field(field_at(view, i)));
+        }
+    }
+
+    fn bar_buttons(&mut self, ui: &mut Ui, view: &AnalysisView, asks: &mut Vec<Ask>) {
+        let stop = ui
+            .add_enabled_ui(view.stop_words_unsupported.is_none(), |ui| {
+                theme::small_button(ui, "Stop words", Variant::Outline)
+            })
+            .inner;
+        keys::cap(&stop, "W");
+        let stop = match &view.stop_words_unsupported {
+            Some(why) => stop.on_disabled_hover_text(format!("Auto stop words: {why}")),
+            None => stop.on_hover_text("The terms of most documents, as stop words"),
+        };
+        if stop.clicked() {
+            self.open_stop_words = true;
+        }
+        let loaded = view.components.components.is_some();
+        let edit = ui
+            .add_enabled_ui(loaded, |ui| {
+                theme::small_button(ui, "Analyzer", Variant::Outline)
+            })
+            .inner
+            .on_hover_text("Edit the analyzer and try it")
+            .on_disabled_hover_text("The components are still loading");
+        keys::cap(&edit, "E");
+        if edit.clicked() {
+            self.open_form = true;
+        }
+        if view.own {
+            let drop = theme::small_button(ui, "Drop", Variant::Ghost)
+                .on_hover_text("Drop the field's own analyzer: it has the default one again");
+            if drop.clicked() {
+                asks.push(Ask::Drop);
+            }
+        }
+    }
+
+    /// The text, a few lines high, with Analyze; Ctrl+Enter analyzes too.
+    fn text_block(&mut self, ui: &mut Ui, view: &AnalysisView, asks: &mut Vec<Ask>) {
+        let id = egui::Id::unique("leia-analysis-text");
+        if std::mem::take(&mut self.focus_text) {
+            ui.memory_mut(|m| m.request_focus(id));
+        }
+        let focused = ui.memory(|m| m.has_focus(id));
+        // Before the text edit, which would take Ctrl+Enter as a line break.
+        if focused && ui.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::Enter)) {
+            asks.push(Ask::Submit);
+        }
+        let stroke = if focused { c().muted_fg } else { c().input };
+        ui.spacing_mut().item_spacing.y = 8.0;
+        let shown = Frame::new()
+            .fill(c().bg)
+            .stroke(Stroke::new(1.0, stroke))
+            .corner_radius(theme::RADIUS)
+            .inner_margin(Margin::symmetric(12, 10))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                egui::ScrollArea::vertical()
+                    .max_height(TEXT_HEIGHT)
+                    .min_scrolled_height(TEXT_HEIGHT)
+                    .id_salt("analysis-text")
+                    .show(ui, |ui| {
+                        ui.add(
+                            egui::TextEdit::multiline(&mut self.text)
+                                .id(id)
+                                .frame(Frame::NONE)
+                                .font(egui::FontId::proportional(13.0))
+                                .text_color(c().fg)
+                                .hint_text(theme::text(
+                                    "A text to analyze, such as The Quick Brown Foxes",
+                                    13.0,
+                                    c().faint_fg,
+                                    false,
+                                ))
+                                .desired_rows(3)
+                                .desired_width(f32::INFINITY),
+                        )
+                    })
+                    .inner
+            });
+        let text = shown.inner;
+        theme::focus_ring_at(ui, &text, shown.response.rect, theme::RADIUS);
+        keys::cap(&text, "/");
+        theme::row(ui, 32.0, |ui| {
+            ui.spacing_mut().item_spacing.x = 10.0;
+            if let Some(origin) = &view.origin {
+                theme::icon(ui, icons::FILE_TEXT, 13.0, c().muted_fg);
+                theme::truncated(ui, origin.as_str(), 12.0, c().muted_fg, false);
+            }
+            if stale(view, &self.text) {
+                theme::label(ui, "not analyzed yet", 12.0, c().amber, false);
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                let analyze = theme::small_button(ui, "Analyze", Variant::Primary)
+                    .on_hover_text("Analyze the text (Ctrl+Enter)");
+                if analyze.clicked() {
+                    asks.push(Ask::Submit);
+                }
+                if view.running {
+                    theme::spinner(ui, 14.0);
+                }
+            });
+        });
+    }
+
+    /// The screen's keys, while nothing takes typing: `/` the text; ← and → the step before and
+    /// after; Ctrl+E the analyzer, Ctrl+R
+    /// analyzes again, Ctrl+F and Ctrl+Shift+F the next and previous field, Ctrl+Shift+D drops the
+    /// field's own analyzer, Ctrl+W the auto stop words; Esc stops their search.
+    fn keys_of(&mut self, ui: &Ui, view: &AnalysisView, asks: &mut Vec<Ask>) {
+        let pressed = |modifiers, key| ui.input_mut(|i| i.consume_key(modifiers, key));
+        let shift = Modifiers::CTRL | Modifiers::SHIFT;
+        if pressed(Modifiers::NONE, Key::Slash) {
+            self.focus_text = true;
+            ui.ctx().request_repaint();
+        } else if pressed(Modifiers::CTRL, Key::E) {
+            self.open_form = view.components.components.is_some();
+        } else if pressed(Modifiers::CTRL, Key::R) {
+            asks.push(Ask::Repeat);
+        } else if pressed(shift, Key::F) {
+            if let Some(field) = next_field(view, false) {
+                asks.push(Ask::Field(field));
+            }
+        } else if pressed(Modifiers::CTRL, Key::F) {
+            if let Some(field) = next_field(view, true) {
+                asks.push(Ask::Field(field));
+            }
+        } else if pressed(shift, Key::D) {
+            if view.own {
+                asks.push(Ask::Drop);
+            }
+        } else if pressed(Modifiers::CTRL, Key::W) {
+            self.open_stop_words = view.stop_words_unsupported.is_none();
+        } else if pressed(Modifiers::CTRL, Key::Enter) {
+            asks.push(Ask::Submit);
+        } else if pressed(Modifiers::NONE, Key::ArrowLeft) {
+            if let Some(step) = view.step.filter(|s| *s > 0) {
+                asks.push(Ask::Step(step - 1));
+            }
+        } else if pressed(Modifiers::NONE, Key::ArrowRight) {
+            let last = i32::try_from(view.steps.len()).unwrap_or(i32::MAX) - 1;
+            if let Some(step) = view.step.filter(|s| *s < last) {
+                asks.push(Ask::Step(step + 1));
+            }
+        } else if pressed(Modifiers::NONE, Key::Escape) && view.stop_words.running {
+            asks.push(Ask::StopStopWords);
+        }
+    }
+}
+
+/// What the screen's parts ask of the session.
+#[derive(Debug)]
+enum Ask {
+    Submit,
+    Repeat,
+    Field(Option<String>),
+    Try(Box<AnalysisAnalyzer>),
+    Drop,
+    Step(i32),
+    Token(i32),
+    Scroll(i64, i32),
+    StopWords(stop_words::Start),
+    StopStopWords,
+    ClearStopWords,
+}
+
+const ANY_FIELD: &str = "Any field";
+
+fn subtitle(opened: Option<&OpenIndexResult>) -> String {
+    match opened {
+        Some(opened) => format!(
+            "{} · the search analyzes its queries with this analysis",
+            crate::shell::file_name(&opened.path)
+        ),
+        None => {
+            "No index open: any field, the default analyzer; the search will analyze with it".into()
+        }
+    }
+}
+
+/// The field of the select's row `i`: none for Any field.
+fn field_at(view: &AnalysisView, i: usize) -> Option<String> {
+    i.checked_sub(1).and_then(|i| view.fields.get(i)).cloned()
+}
+
+/// The next or previous field from the shown one, through Any field.
+fn next_field(view: &AnalysisView, forward: bool) -> Option<Option<String>> {
+    if view.fields.is_empty() {
+        return None;
+    }
+    let rows = view.fields.len() + 1;
+    let at = view
+        .field
+        .as_ref()
+        .and_then(|f| view.fields.iter().position(|g| g == f))
+        .map_or(0, |i| i + 1);
+    let next = if forward {
+        (at + 1) % rows
+    } else {
+        (at + rows - 1) % rows
+    };
+    Some(field_at(view, next))
+}
+
+/// The analyzer in words, with the stop words of the analysis.
+fn analyzer_text(view: &AnalysisView) -> String {
+    format!("{}{}", view.analyzer_text, view.stop_words_text)
+}
+
+/// Whose the analyzer is, the field's own or the default, and the field's auto stop words.
+fn badges(ui: &mut Ui, view: &AnalysisView) {
+    if view.field_stop_words > 0 {
+        theme::badge(
+            ui,
+            &count(view.field_stop_words, "stop word"),
+            Tone::Warning,
+        );
+    }
+    if view.field.is_some() {
+        let (whose, tone) = if view.own {
+            ("its own", Tone::Info)
+        } else {
+            ("the default", Tone::Neutral)
+        };
+        theme::badge(ui, whose, tone);
+    }
+}
+
+fn analyzer_words(ui: &mut Ui, view: &AnalysisView) {
+    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+        ui.add(
+            egui::Label::new(theme::text(analyzer_text(view), 12.0, c().fg, false).monospace())
+                .truncate(),
+        )
+        .on_hover_text(analyzer_text(view));
+    });
+}
+
+/// Whether the text differs from the one analyzed last.
+fn stale(view: &AnalysisView, text: &str) -> bool {
+    match &view.analyzed_text {
+        Some(analyzed) => analyzed != text,
+        None => !text.is_empty() && view.error.is_none(),
+    }
+}
+
+fn tokens_id() -> egui::Id {
+    Table::new("analysis-tokens", &[]).id()
+}
+
+/// The steps as a chain, then the selected step's tokens or text, split from the selected
+/// token's details.
+fn panes(ui: &mut Ui, view: &AnalysisView, height: f32) -> Vec<Ask> {
+    let top = ui.cursor().top();
+    let mut asks = steps_bar(ui, view);
+    let height = (height - (ui.cursor().top() - top)).max(MIN_HEIGHT - 60.0);
+    let (tokens, ()) = split::split(
+        ui,
+        "analysis",
+        ui.available_width() - DETAILS_W - 49.0,
+        MIN_SIDE,
+        |ui| tokens_pane(ui, view, height),
+        |ui| details_pane(ui, view, height),
+    );
+    asks.extend(tokens);
+    asks
+}
+
+/// The steps in order, a chip each with its count, the selected one filled; a click selects it.
+fn steps_bar(ui: &mut Ui, view: &AnalysisView) -> Vec<Ask> {
+    let selected = view.step.and_then(|s| usize::try_from(s).ok());
+    let mut asks = Vec::new();
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = egui::vec2(6.0, 8.0);
+        for (i, step) in view.steps.iter().enumerate() {
+            if i > 0 {
+                theme::icon(ui, icons::CHEVRON_RIGHT, 12.0, c().faint_fg);
+            }
+            if step_chip(ui, i, step, selected == Some(i)).clicked() {
+                asks.push(Ask::Step(i32::try_from(i).unwrap_or(i32::MAX)));
+            }
+        }
+    });
+    asks
+}
+
+fn step_chip(ui: &mut Ui, index: usize, step: &AnalysisStep, on: bool) -> egui::Response {
+    let name_color = match (on, step.kind) {
+        (true, _) | (false, AnalysisStepKind::Stage) => c().fg,
+        (false, AnalysisStepKind::CharFilter) => c().muted_fg,
+    };
+    let frame = Frame::new()
+        .fill(if on { c().accent } else { c().bg })
+        .stroke(Stroke::new(1.0, if on { c().muted_fg } else { c().border }))
+        .corner_radius(theme::RADIUS)
+        .inner_margin(Margin::symmetric(10, 5))
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            ui.label(theme::text(step.name.as_str(), 12.0, name_color, on));
+            ui.label(theme::text(step_count(step), 12.0, c().muted_fg, false));
+        });
+    let response = ui
+        .interact(
+            frame.response.rect,
+            egui::Id::unique(("leia-analysis-step", index)),
+            egui::Sense::click(),
+        )
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    match step.kind {
+        AnalysisStepKind::CharFilter => {
+            response.on_hover_text("The text after this char filter (← →)")
+        }
+        AnalysisStepKind::Stage => response.on_hover_text("The tokens after this step (← →)"),
+    }
+}
+
+fn heading(ui: &mut Ui, title: &str, detail: &str) {
+    theme::row(ui, HEADING - 8.0, |ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        theme::label(ui, title, 13.0, c().fg, true);
+        theme::truncated(ui, detail, 12.0, c().muted_fg, false);
+    });
+}
+
+/// A step's count: `text` for a char filter, else its tokens, `+` if leia cut them.
+fn step_count(step: &AnalysisStep) -> String {
+    match step.kind {
+        AnalysisStepKind::CharFilter => "text".into(),
+        AnalysisStepKind::Stage if step.truncated => format!("{}+", num(i64::from(step.tokens))),
+        AnalysisStepKind::Stage => num(i64::from(step.tokens)),
+    }
+}
+
+/// The position: `n`, `n–m` for a token spanning positions, and `·` after a gap.
+fn position(token: &Token) -> String {
+    let mut s = token.position.to_string();
+    if token.position_length > 1 {
+        s.push_str(&format!("–{}", token.position + token.position_length - 1));
+    }
+    if token.position_increment > 1 {
+        s.push_str(" ·");
+    }
+    s
+}
+
+fn offsets(token: &Token) -> String {
+    format!("{}–{}", token.start_offset, token.end_offset)
+}
+
+const TOKEN_COLUMNS: [Column<'static>; 5] = [
+    Column::right("Pos", Width::Fixed(52.0)),
+    Column::left("", Width::Fixed(12.0)),
+    Column::left("Term", Width::Fill(1.0)),
+    Column::left("Offsets", Width::Fixed(72.0)),
+    Column::left("Type", Width::Fixed(100.0)),
+];
+
+fn tokens_pane(ui: &mut Ui, view: &AnalysisView, height: f32) -> Vec<Ask> {
+    let step = view
+        .step
+        .and_then(|s| usize::try_from(s).ok())
+        .and_then(|s| view.steps.get(s));
+    let Some(step) = step else {
+        return Vec::new();
+    };
+    if step.kind == AnalysisStepKind::CharFilter {
+        heading(
+            ui,
+            &format!("Text after {}", step.name),
+            "a char filter changes the text, before any token",
+        );
+        Frame::new()
+            .fill(c().bg)
+            .stroke(Stroke::new(1.0, c().border))
+            .corner_radius(8)
+            .inner_margin(Margin::symmetric(14, 12))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.set_height(height - HEADING - 24.0);
+                egui::ScrollArea::vertical()
+                    .id_salt("analysis-char-text")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        theme::paragraph(
+                            ui,
+                            view.char_filter_text.clone().unwrap_or_default(),
+                            13.0,
+                            c().fg,
+                        );
+                    });
+            });
+        return Vec::new();
+    }
+    let Some(tokens) = &view.tokens else {
+        return Vec::new();
+    };
+    let stacked = tokens
+        .tokens
+        .iter()
+        .filter(|t| t.position_increment == 0)
+        .count();
+    let mut detail = num(i64::from(tokens.size));
+    if step.truncated {
+        detail.push_str(" · the first only");
+    }
+    if stacked > 0 && usize::try_from(tokens.size).is_ok_and(|n| n == tokens.tokens.len()) {
+        detail.push_str(&format!(" · {stacked} stacked"));
+    }
+    heading(ui, &format!("Tokens after {}", step.name), &detail);
+    let window = Window {
+        list: tokens.list,
+        offset: usize::try_from(tokens.offset).unwrap_or(0),
+        rows: &tokens.tokens,
+        size: usize::try_from(tokens.size)
+            .unwrap_or(0)
+            .max(tokens.tokens.len()),
+        selected: usize::try_from(tokens.selected).ok(),
+        more: false,
+    };
+    if tokens.size == 0 {
+        ui.add_space(24.0);
+        states::empty_state(
+            ui,
+            icons::INBOX,
+            "No tokens",
+            &format!("{} left no token of the text.", step.name),
+            &[],
+        );
+        return Vec::new();
+    }
+    let response = Table::new("analysis-tokens", &TOKEN_COLUMNS)
+        .height(Height::Fixed(height - HEADING))
+        .horizontal_arrows()
+        .show_copyable(
+            ui,
+            &window,
+            |ui, token: &Token, column, state| {
+                let stacked = token.position_increment == 0;
+                let strong = if stacked { c().muted_fg } else { c().fg };
+                let faint = if stacked && state == RowState::Normal {
+                    c().faint_fg
+                } else {
+                    c().muted_fg
+                };
+                match column {
+                    0 => {
+                        theme::label(ui, position(token), 12.0, faint, false);
+                    }
+                    2 => {
+                        theme::truncated(ui, token.term.as_str(), 12.0, strong, false);
+                    }
+                    3 => {
+                        theme::label(ui, offsets(token), 12.0, c().muted_fg, false);
+                    }
+                    4 => {
+                        theme::truncated(ui, token.type_.as_str(), 12.0, c().muted_fg, false);
+                    }
+                    _ => {}
+                }
+            },
+            |token| {
+                vec![
+                    position(token),
+                    String::new(),
+                    token.term.clone(),
+                    offsets(token),
+                    token.type_.clone(),
+                ]
+            },
+        );
+    asks_of(tokens.list, &response)
+}
+
+fn asks_of(list: i64, response: &TableResponse) -> Vec<Ask> {
+    let row = |r: usize| i32::try_from(r).unwrap_or(i32::MAX);
+    let mut asks = Vec::new();
+    if let Some(r) = response.scroll {
+        asks.push(Ask::Scroll(list, row(r)));
+    }
+    if let Some(r) = response.select.or(response.activate) {
+        asks.push(Ask::Token(row(r)));
+    }
+    asks
+}
+
+/// The selected token: its term, where it stands, and every attribute leia read of it.
+fn details_pane(ui: &mut Ui, view: &AnalysisView, height: f32) {
+    let token = view.tokens.as_ref().and_then(|tokens| {
+        let at = usize::try_from(tokens.selected - tokens.offset).ok()?;
+        tokens.tokens.get(at)
+    });
+    let Some(token) = token else {
+        return;
+    };
+    egui::ScrollArea::vertical()
+        .id_salt("analysis-details")
+        .max_height(height)
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 10.0;
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 4.0;
+                theme::truncated(ui, token.term.as_str(), 16.0, c().fg, true);
+                let place = if token.position_increment == 0 {
+                    "stacked on the token before it".to_owned()
+                } else {
+                    format!("position {}", token.position)
+                };
+                theme::label(ui, place, 12.0, c().muted_fg, false);
+            });
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 4.0;
+                prop(ui, "position", &token.position.to_string(), false);
+                prop(
+                    ui,
+                    "increment",
+                    &token.position_increment.to_string(),
+                    false,
+                );
+                prop(ui, "length", &token.position_length.to_string(), false);
+                prop(ui, "offsets", &offsets(token), false);
+                prop(ui, "type", &token.type_, false);
+            });
+            let mut attribute: Option<&str> = None;
+            for a in &token.attributes {
+                if attribute != Some(a.attribute.as_str()) {
+                    theme::rule(ui);
+                    theme::label(ui, a.attribute.as_str(), 13.0, c().fg, true);
+                    attribute = Some(a.attribute.as_str());
+                }
+                prop(ui, &a.key, &a.value, true);
+            }
+        });
+}
+
+fn prop(ui: &mut Ui, label: &str, value: &str, mono: bool) {
+    theme::row(ui, 16.0, |ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        ui.allocate_ui(egui::vec2(96.0, 16.0), |ui| {
+            theme::truncated(ui, label, 12.0, c().muted_fg, false);
+        });
+        let text = theme::text(value, 12.0, c().fg, false);
+        let text = if mono { text.monospace() } else { text };
+        let response = ui.add(egui::Label::new(text).truncate());
+        theme::copy_menu(ui, &response, value.to_owned());
+    });
+}
+
+fn count(n: i32, noun: &str) -> String {
+    if n == 1 {
+        format!("1 {noun}")
+    } else {
+        format!("{n} {noun}s")
+    }
+}
+
+#[cfg(test)]
+mod tests;

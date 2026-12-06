@@ -28,7 +28,11 @@ final class AnalysisHandler {
                         params -> sessions.analysis(params.session()).submit(params.text())),
                 AppHandler.of(
                         AppMethods.ANALYZE_ANALYSIS_VALUE,
-                        params -> sessions.analysis(params.session()).analyzeValue(params.label(), params.value())),
+                        params -> sessions.analysis(params.session())
+                                .analyzeValue(
+                                        params.label(),
+                                        params.value(),
+                                        params.field().orElse(null))),
                 AppHandler.of(
                         AppMethods.REPEAT_ANALYSIS,
                         params -> sessions.analysis(params.session()).repeat()),
@@ -48,6 +52,9 @@ final class AnalysisHandler {
                 AppHandler.of(
                         AppMethods.SELECT_ANALYSIS_TOKEN,
                         params -> sessions.analysis(params.session()).selectToken(params.row())),
+                AppHandler.of(
+                        AppMethods.SCROLL_ANALYSIS,
+                        params -> sessions.analysis(params.session()).scroll(params.list(), params.row())),
                 AppHandler.of(
                         AppMethods.START_ANALYSIS_STOP_WORDS,
                         params -> sessions.analysis(params.session())

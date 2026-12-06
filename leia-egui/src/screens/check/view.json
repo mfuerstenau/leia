@@ -1,0 +1,254 @@
+{
+ "session": 1,
+ "version": 11,
+ "levels": [
+  {
+   "level": 1,
+   "name": "checksums"
+  },
+  {
+   "level": 2,
+   "name": "integrity"
+  },
+  {
+   "level": 3,
+   "name": "slow"
+  }
+ ],
+ "level": 2,
+ "threadChoices": [
+  1,
+  2,
+  4,
+  8,
+  16,
+  20
+ ],
+ "threads": 20,
+ "listing": "LOADED",
+ "indexes": [
+  {
+   "name": ".",
+   "target": {
+    "path": "/data/indexes/demo",
+    "skipped": false,
+    "segmentsFile": "segments_4",
+    "segments": [
+     {
+      "name": "_0",
+      "maxDoc": 200,
+      "sizeBytes": 538704
+     },
+     {
+      "name": "_1",
+      "maxDoc": 200,
+      "sizeBytes": 336142
+     },
+     {
+      "name": "_2",
+      "maxDoc": 100,
+      "sizeBytes": 179279
+     }
+    ]
+   },
+   "mark": "SOME",
+   "outcome": {
+    "path": "/data/indexes/demo",
+    "skipped": false,
+    "clean": true,
+    "segmentsFile": "segments_4",
+    "missingSegments": false,
+    "toolOutOfDate": false,
+    "segmentCount": 3,
+    "badSegments": 0,
+    "lostDocs": 0,
+    "validCounter": true,
+    "segments": [
+     {
+      "name": "_1",
+      "maxDoc": 200,
+      "codec": "Lucene104",
+      "compound": true,
+      "files": 4,
+      "sizeBytes": 336142,
+      "hasDeletions": true,
+      "openReaderPassed": true
+     }
+    ],
+    "onlySegments": [
+     "_1"
+    ],
+    "segmentsNotFound": []
+   },
+   "problems": [],
+   "segments": [
+    {
+     "target": {
+      "name": "_0",
+      "maxDoc": 200,
+      "sizeBytes": 538704
+     },
+     "marked": false
+    },
+    {
+     "target": {
+      "name": "_1",
+      "maxDoc": 200,
+      "sizeBytes": 336142
+     },
+     "marked": true,
+     "outcome": {
+      "name": "_1",
+      "maxDoc": 200,
+      "codec": "Lucene104",
+      "compound": true,
+      "files": 4,
+      "sizeBytes": 336142,
+      "hasDeletions": true,
+      "openReaderPassed": true
+     }
+    },
+    {
+     "target": {
+      "name": "_2",
+      "maxDoc": 100,
+      "sizeBytes": 179279
+     },
+     "marked": false
+    }
+   ]
+  }
+ ],
+ "marked": true,
+ "check": "DONE",
+ "status": "OK: no problems found in 1 index (took 0.2 s)",
+ "tone": "OK",
+ "unlisted": [],
+ "lineCount": 30,
+ "widest": 218,
+ "follow": true,
+ "anchor": 29,
+ "offset": 0,
+ "lines": [
+  {
+   "text": "Checking /data/indexes/demo",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "Checking with Lucene 10.6.0, 20 threads, segments _1",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "2.60% total deletions; 500 documents; 13 deletions",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "Segments file=segments_4 numSegments=3 version=10.6.0 id=9e78511d349288c0568a4f9860865ac1 userData={docs=500, source=demo product catalogue, writer=leia DemoIndexWriter}",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "Checking only these segments: _1:",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "2 of 3: name=_1 maxDoc=200",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    version=10.6.0",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    id=9e78511d349288c0568a4f9860865ab6",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    codec=Lucene104",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    compound=true",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    numFiles=4",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    size (MB)=0.321",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    diagnostics = {java.vendor=Eclipse Adoptium, os=Linux, java.runtime.version=25.0.4.1+1-LTS, timestamp=1795999635850, source=flush, lucene.version=10.6.0, os.version=6.18.58.1-microsoft-standard-WSL2, os.arch=amd64}",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    has deletions [delGen=1]",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    test: open reader.........OK [took 0.003 sec]",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    test: check integrity.....OK [took 0.001 sec]",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    test: check live docs.....OK [5 deleted docs] [took 0.000 sec]",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    test: field infos.........OK [33 fields] [took 0.000 sec]",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    test: field norms.........OK [7 fields] [took 0.002 sec]",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    test: terms, freq, prox...OK [2549 terms; 12696 terms/docs pairs; 16427 tokens] [took 0.057 sec]",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    test: stored fields.......OK [6923 total field count; avg 35.5 fields per doc] [took 0.018 sec]",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    test: term vectors........OK [390 total term vector count; avg 2.0 term/freq vector fields per doc] [took 0.091 sec]",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    test: docvalues...........OK [10 docvalues fields; 1 BINARY; 3 NUMERIC; 1 SORTED; 4 SORTED_NUMERIC; 1 SORTED_SET; 0 SKIPPING INDEX] [took 0.009 sec]",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    test: points..............OK [5 fields, 1000 points] [took 0.004 sec]",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "    test: vectors.............OK [2 fields, 400 vectors] [took 0.022 sec]",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "No problems were detected with this index.",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "",
+   "tone": "PLAIN"
+  },
+  {
+   "text": "Took 0.219 sec total.",
+   "tone": "PLAIN"
+  }
+ ]
+}

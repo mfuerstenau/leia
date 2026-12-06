@@ -1,0 +1,41 @@
+{
+  "session": 7,
+  "version": 4,
+  "index": "/data/indexes/lucene5",
+  "state": "FORM",
+  "targets": [
+    {
+      "runtime": "lucene10",
+      "luceneVersion": "10.6.0",
+      "major": 10
+    },
+    {
+      "runtime": "lucene9",
+      "luceneVersion": "9.12.3",
+      "major": 9
+    },
+    {
+      "runtime": "lucene7",
+      "luceneVersion": "7.7.3",
+      "major": 7
+    },
+    {
+      "runtime": "lucene5",
+      "luceneVersion": "5.5.5",
+      "major": 5
+    }
+  ],
+  "target": {
+    "runtime": "lucene7",
+    "luceneVersion": "7.7.3",
+    "major": 7
+  },
+  "folder": "/data/exports/copy5",
+  "segments": "KEEP",
+  "norms": "COPY",
+  "normsChoosable": false,
+  "normsText": "copied",
+  "changes": [],
+  "busy": true,
+  "startable": false
+}

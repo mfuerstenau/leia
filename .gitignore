@@ -46,3 +46,11 @@ leia.md
 secring.*
 *.asc
 credentials*.json
+
+# --- leia-egui (Rust, ADR 0152) ---
+/leia-egui/target/
+/leia-egui/tools/figcraft/*
+!/leia-egui/tools/figcraft/README.md
+__pycache__/
+
+/tmp

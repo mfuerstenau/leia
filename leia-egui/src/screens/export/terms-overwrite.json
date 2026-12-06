@@ -1,0 +1,17 @@
+{
+  "session": 2,
+  "version": 2,
+  "kind": "TERMS",
+  "field": "body",
+  "state": "FORM",
+  "file": "/data/exports/body.txt",
+  "delimiter": "TAB",
+  "format": "LUKE",
+  "indexedTerms": false,
+  "rebuilds": false,
+  "error": "File exists: /data/exports/body.txt",
+  "overwriteQuestion": true,
+  "busy": false,
+  "termsWritten": 0,
+  "scanned": 0
+}

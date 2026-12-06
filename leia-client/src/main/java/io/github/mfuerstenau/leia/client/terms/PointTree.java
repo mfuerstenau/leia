@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.client.terms;
 
+import io.github.mfuerstenau.leia.client.session.ScrollAnchor;
 import io.github.mfuerstenau.leia.protocol.points.GetPointCellResult;
 import io.github.mfuerstenau.leia.protocol.points.GetPointTreeResult;
 import io.github.mfuerstenau.leia.protocol.points.LeafPoint;
@@ -170,6 +171,11 @@ public final class PointTree {
     Node leaf;
 
     int pointSelected;
+
+    /** Where the frontend scrolled the visible rows and the leaf's points to (ADR 0153). */
+    final ScrollAnchor anchor = new ScrollAnchor();
+
+    final ScrollAnchor pointAnchor = new ScrollAnchor();
 
     /** The id of the shown leaf's points (ADR 0141); 0 before one is opened. */
     long leafList;

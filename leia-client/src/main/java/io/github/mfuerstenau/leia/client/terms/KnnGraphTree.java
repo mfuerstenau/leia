@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.client.terms;
 
+import io.github.mfuerstenau.leia.client.session.ScrollAnchor;
 import io.github.mfuerstenau.leia.protocol.knn.GetKnnGraphNodeResult;
 import io.github.mfuerstenau.leia.protocol.knn.GetKnnGraphNodesResult;
 import io.github.mfuerstenau.leia.protocol.knn.GetKnnGraphResult;
@@ -199,6 +200,9 @@ public final class KnnGraphTree {
 
     /** The selected visible row. */
     int selected;
+
+    /** Where the frontend scrolled the visible rows to (ADR 0153). */
+    final ScrollAnchor anchor = new ScrollAnchor();
 
     /** The nodes walked through, the last one shown; empty before one is opened. */
     final List<Shown> path = new ArrayList<>();

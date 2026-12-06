@@ -4,6 +4,7 @@ import io.github.mfuerstenau.leia.protocol.RpcMethod;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisAnalyzerParams;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisFieldParams;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisRowParams;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisScrollParams;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisStopWordsParams;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisSubmitParams;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisValueParams;
@@ -93,6 +94,7 @@ import io.github.mfuerstenau.leia.protocol.app.search.SearchOptionsParams;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchParserParams;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchRowParams;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchScoringParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchScrollParams;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchStepParams;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchStoredFieldsParams;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchSubmitParams;
@@ -107,6 +109,7 @@ import io.github.mfuerstenau.leia.protocol.app.terms.TermsFocusParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsMarkParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsNodeParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowParams;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsScrollParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsSeekParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsShowParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsStepParams;
@@ -365,6 +368,14 @@ public final class AppMethods {
      */
     public static final RpcMethod<TermsMarkParams, TermsView> RESTORE_TERMS =
             new RpcMethod<>("restoreTerms", TermsMarkParams.class, TermsView.class);
+
+    /**
+     * The frontend scrolled a column of the terms screen to show its rows up to a row (ADR 0153): the
+     * column's window is around that row until its selection moves, and the next page of terms or
+     * postings comes once the last one fetched is shown. The selection stays.
+     */
+    public static final RpcMethod<TermsScrollParams, TermsView> SCROLL_TERMS =
+            new RpcMethod<>("scrollTerms", TermsScrollParams.class, TermsView.class);
 
     /**
      * Starts the documents screen of the open index (ADR 0140, ADR 0142), and answers its first view,
@@ -678,6 +689,14 @@ public final class AppMethods {
             new RpcMethod<>("restoreSearch", SearchMarkParams.class, SearchView.class);
 
     /**
+     * The frontend scrolled a list of the search screen to show its rows up to a row (ADR 0153): the
+     * list's window is around that row until its selection moves, and the next page of hits comes once
+     * the last one fetched is shown. The selection stays.
+     */
+    public static final RpcMethod<SearchScrollParams, SearchView> SCROLL_SEARCH =
+            new RpcMethod<>("scrollSearch", SearchScrollParams.class, SearchView.class);
+
+    /**
      * Starts the analysis screen (ADR 0140, ADR 0144), and answers its first view; it fetches the
      * components. It needs no index, and outlives the open index: another index, or none, gives it
      * other fields. Fails with {@code INVALID_PARAMS} for a window out of range.
@@ -699,7 +718,8 @@ public final class AppMethods {
             new RpcMethod<>("submitAnalysis", AnalysisSubmitParams.class, AnalysisView.class);
 
     /**
-     * Analyzes a value from elsewhere, such as a document's stored value, for the shown field; a value
+     * Analyzes a value from elsewhere, such as a document's stored value, for its field if that is an
+     * indexed field of the open index, which becomes the shown one, else for the shown field; a value
      * longer than the server takes is cut to its start, and the view's {@code origin} says so.
      */
     public static final RpcMethod<AnalysisValueParams, AnalysisView> ANALYZE_ANALYSIS_VALUE =
@@ -743,6 +763,13 @@ public final class AppMethods {
      */
     public static final RpcMethod<AnalysisRowParams, AnalysisView> SELECT_ANALYSIS_TOKEN =
             new RpcMethod<>("selectAnalysisToken", AnalysisRowParams.class, AnalysisView.class);
+
+    /**
+     * The frontend scrolled the tokens to show them up to a token (ADR 0153): their window is around that
+     * token until the selection moves, or the list is another. The selection stays.
+     */
+    public static final RpcMethod<AnalysisScrollParams, AnalysisView> SCROLL_ANALYSIS =
+            new RpcMethod<>("scrollAnalysis", AnalysisScrollParams.class, AnalysisView.class);
 
     /**
      * Starts the search for auto stop words of the index's fields (ADR 0039), unless it runs; the words it
@@ -1008,6 +1035,12 @@ public final class AppMethods {
             new RpcMethod<>("browseOpenHistory", OpenBrowseParams.class, OpenView.class);
 
     /**
+     * Forgets the recent paths, the window's and those kept between starts, in any state.
+     */
+    public static final RpcMethod<SessionParams, OpenView> CLEAR_OPEN_HISTORY =
+            new RpcMethod<>("clearOpenHistory", SessionParams.class, OpenView.class);
+
+    /**
      * Sets the {@code Directory} and whether a reader is opened, each absolute; only in the form.
      */
     public static final RpcMethod<OpenOptionsParams, OpenView> SET_OPEN_OPTIONS =
@@ -1168,6 +1201,7 @@ public final class AppMethods {
             STEP_TERMS_POSTING,
             MARK_TERMS,
             RESTORE_TERMS,
+            SCROLL_TERMS,
             START_DOCUMENTS_SCREEN,
             GET_DOCUMENTS_SCREEN,
             SHOW_DOCUMENT,
@@ -1215,6 +1249,7 @@ public final class AppMethods {
             SEARCH_NEAREST,
             MARK_SEARCH,
             RESTORE_SEARCH,
+            SCROLL_SEARCH,
             START_ANALYSIS_SCREEN,
             GET_ANALYSIS_SCREEN,
             SUBMIT_ANALYSIS,
@@ -1225,6 +1260,7 @@ public final class AppMethods {
             DROP_ANALYSIS_FIELD_ANALYZER,
             SELECT_ANALYSIS_STEP,
             SELECT_ANALYSIS_TOKEN,
+            SCROLL_ANALYSIS,
             START_ANALYSIS_STOP_WORDS,
             STOP_ANALYSIS_STOP_WORDS,
             CLEAR_ANALYSIS_STOP_WORDS,
@@ -1262,6 +1298,7 @@ public final class AppMethods {
             START_OPEN_WINDOW,
             GET_OPEN_WINDOW,
             BROWSE_OPEN_HISTORY,
+            CLEAR_OPEN_HISTORY,
             SET_OPEN_OPTIONS,
             OPEN_INDEX_PATH,
             START_RUNTIMES_WINDOW,

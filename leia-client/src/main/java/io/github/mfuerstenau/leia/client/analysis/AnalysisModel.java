@@ -375,6 +375,17 @@ public final class AnalysisModel {
      * {@code label} says where it is from. A value longer than the backend takes is cut to its start.
      */
     public Optional<Request> analyzeValue(String label, String value) {
+        return analyzeValue(label, value, null);
+    }
+
+    /**
+     * Analyzes a value of {@code ofField} from elsewhere, for that field if it is indexed, which becomes
+     * the shown one, else for the shown field; cut to what the backend takes.
+     */
+    public Optional<Request> analyzeValue(String label, String value, @Nullable String ofField) {
+        if (ofField != null && fields.contains(ofField)) {
+            field = ofField;
+        }
         String text = withinLimit(value);
         boolean cut = text.length() < value.length();
         line = text;

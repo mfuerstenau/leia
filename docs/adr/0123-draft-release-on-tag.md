@@ -15,6 +15,7 @@ The release zip came from `build-dist.sh` on a developer's machine, with the ver
 3. **Tests first:** `./gradlew build` (all tests, `jarsTest`, `serverTest`, `spotlessCheck`, the jar checks) runs before the zip is packed; a failure ends the workflow with no release.
 4. **Assets:** `leia-<version>.zip` (the one zip for Linux and Windows, ADR 0082) and `leia-<version>-sources.zip` (`git archive` of the tagged commit).
 5. **Draft:** the release is created as a draft with generated notes. A person publishes it on GitHub; the workflow never does. The job that writes to the repository is separate from the one that runs the build and tests, and holds the only `contents: write`.
+6. **Dry run:** *Amended 2026-12-06:* run by hand (`workflow_dispatch`) on any branch, with a `version` (default `0.0.0`), the workflow tests, builds both GUIs and packs the zips into the artifact `dist`, but neither checks that the commit is on `main` nor drafts a release: `gh workflow run release.yml --ref <branch>`, then `gh run download -n dist`.
 
 ## Consequences
 

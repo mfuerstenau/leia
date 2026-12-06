@@ -9,6 +9,7 @@ import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsFilter;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsJump;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsJumpKind;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsMatches;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsNormLength;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsPositions;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsRebuild;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsRebuildState;
@@ -182,9 +183,18 @@ public final class DocumentsViews {
                     indexed,
                     FieldFlags.of(indexed.orElse(null), field),
                     FieldFlags.isEmpty(field),
-                    model.matchesIn(field.name()).isPresent()));
+                    model.matchesIn(field.name()).isPresent(),
+                    normLength(model, field)));
         }
         return rows;
+    }
+
+    /** The field lengths the norm of the shown document's {@code field} stands for. */
+    private static Optional<DocumentsNormLength> normLength(DocumentsModel model, DocumentField field) {
+        if (field.norm().isEmpty()) {
+            return Optional.empty();
+        }
+        return NormLengths.of(field.norm().getAsLong(), model.createdVersionMajorOf(model.docId()));
     }
 
     private static DocumentsPositions positions(DocumentsModel.Positions positions) {
@@ -231,7 +241,9 @@ public final class DocumentsViews {
                         OptionalLong.empty(),
                         summary,
                         Optional.empty(),
-                        Optional.empty());
+                        Optional.empty(),
+                        Optional.empty(),
+                        false);
             case Reconstruction.Running running ->
                 new DocumentsRebuild(
                         field,
@@ -240,7 +252,9 @@ public final class DocumentsViews {
                         running.total() == null ? OptionalLong.empty() : OptionalLong.of(running.total()),
                         summary,
                         Optional.empty(),
-                        Optional.empty());
+                        Optional.empty(),
+                        Optional.empty(),
+                        false);
             case Reconstruction.Done done ->
                 new DocumentsRebuild(
                         field,
@@ -249,7 +263,9 @@ public final class DocumentsViews {
                         OptionalLong.empty(),
                         summary,
                         Optional.of(done.field()),
-                        Optional.empty());
+                        Optional.empty(),
+                        terms ? Reconstruction.tokenLine(done.field().terms()) : Optional.empty(),
+                        Reconstruction.hasFreqs(done.field()));
             case Reconstruction.Failed failed ->
                 new DocumentsRebuild(
                         field,
@@ -258,7 +274,9 @@ public final class DocumentsViews {
                         OptionalLong.empty(),
                         summary,
                         Optional.empty(),
-                        Optional.of(failed.error()));
+                        Optional.of(failed.error()),
+                        Optional.empty(),
+                        false);
         };
     }
 

@@ -1,0 +1,648 @@
+{
+ "session": 1,
+ "version": 4,
+ "indexes": [
+  "."
+ ],
+ "indexRow": 0,
+ "readerOpen": true,
+ "loading": false,
+ "list": "LOADED",
+ "commits": [
+  {
+   "generation": 4,
+   "segmentsFile": "segments_4",
+   "current": true,
+   "version": 13,
+   "segmentCount": 3,
+   "maxDoc": 500,
+   "delCount": 13,
+   "luceneVersion": "10.6.0",
+   "userData": {
+    "source": "demo product catalogue",
+    "writer": "leia DemoIndexWriter",
+    "docs": "500"
+   }
+  },
+  {
+   "generation": 3,
+   "segmentsFile": "segments_3",
+   "current": false,
+   "version": 10,
+   "segmentCount": 3,
+   "maxDoc": 500,
+   "delCount": 0,
+   "luceneVersion": "10.6.0",
+   "userData": {}
+  },
+  {
+   "generation": 2,
+   "segmentsFile": "segments_2",
+   "current": false,
+   "version": 7,
+   "segmentCount": 2,
+   "maxDoc": 400,
+   "delCount": 0,
+   "luceneVersion": "10.6.0",
+   "userData": {}
+  },
+  {
+   "generation": 1,
+   "segmentsFile": "segments_1",
+   "current": false,
+   "version": 4,
+   "segmentCount": 1,
+   "maxDoc": 200,
+   "delCount": 0,
+   "luceneVersion": "10.6.0",
+   "userData": {}
+  }
+ ],
+ "unreadable": [],
+ "commitRow": 0,
+ "details": "LOADED",
+ "commit": {
+  "commit": {
+   "generation": 4,
+   "segmentsFile": "segments_4",
+   "current": true,
+   "version": 13,
+   "segmentCount": 3,
+   "maxDoc": 500,
+   "delCount": 13,
+   "luceneVersion": "10.6.0",
+   "userData": {
+    "source": "demo product catalogue",
+    "writer": "leia DemoIndexWriter",
+    "docs": "500"
+   }
+  },
+  "segments": [
+   {
+    "name": "_0",
+    "id": "9e78511d349288c0568a4f9860865ab2",
+    "maxDoc": 200,
+    "docBase": 0,
+    "delCount": 5,
+    "softDelCount": 0,
+    "delGen": 1,
+    "overlayFields": 0,
+    "overlayLayers": 0,
+    "luceneVersion": "10.6.0",
+    "minLuceneVersion": "10.6.0",
+    "codec": "Lucene104",
+    "formats": {
+     "postings": "PerField40",
+     "docValues": "PerFieldDV40",
+     "storedFields": "Lucene90StoredFieldsFormat",
+     "termVectors": "Lucene90TermVectorsFormat",
+     "norms": "Lucene90NormsFormat",
+     "points": "Lucene90PointsFormat",
+     "knnVectors": "PerFieldVectors90",
+     "fieldInfos": "Lucene94FieldInfosFormat",
+     "segmentInfo": "Lucene99SegmentInfoFormat",
+     "liveDocs": "Lucene90LiveDocsFormat",
+     "compound": "Lucene90CompoundFormat"
+    },
+    "fieldFormats": [
+     {
+      "field": "_source"
+     },
+     {
+      "field": "binary_key",
+      "postings": "Lucene104"
+     },
+     {
+      "field": "blob"
+     },
+     {
+      "field": "body",
+      "postings": "Lucene104"
+     },
+     {
+      "field": "category",
+      "postings": "Lucene104",
+      "docValues": "Lucene90"
+     },
+     {
+      "field": "checksum",
+      "docValues": "Lucene90"
+     },
+     {
+      "field": "csv"
+     },
+     {
+      "field": "deleted_only",
+      "postings": "Lucene104"
+     },
+     {
+      "field": "embedding",
+      "knnVectors": "Lucene99HnswVectorsFormat"
+     },
+     {
+      "field": "empty_string"
+     },
+     {
+      "field": "fingerprint",
+      "knnVectors": "Lucene99HnswVectorsFormat"
+     },
+     {
+      "field": "id",
+      "postings": "Lucene104"
+     },
+     {
+      "field": "json"
+     },
+     {
+      "field": "keywords",
+      "postings": "Lucene104"
+     },
+     {
+      "field": "kv"
+     },
+     {
+      "field": "labels",
+      "postings": "Lucene104"
+     },
+     {
+      "field": "lines"
+     },
+     {
+      "field": "location",
+      "docValues": "Lucene90"
+     },
+     {
+      "field": "log"
+     },
+     {
+      "field": "mixed"
+     },
+     {
+      "field": "note",
+      "postings": "Lucene104"
+     },
+     {
+      "field": "odd_text",
+      "postings": "Lucene104"
+     },
+     {
+      "field": "price",
+      "docValues": "Lucene90"
+     },
+     {
+      "field": "published",
+      "postings": "Lucene104"
+     },
+     {
+      "field": "quantity",
+      "docValues": "Lucene90"
+     },
+     {
+      "field": "rating",
+      "docValues": "Lucene90"
+     },
+     {
+      "field": "scores",
+      "docValues": "Lucene90"
+     },
+     {
+      "field": "tagged",
+      "postings": "Lucene104"
+     },
+     {
+      "field": "tags",
+      "postings": "Lucene104",
+      "docValues": "Lucene90"
+     },
+     {
+      "field": "timestamp",
+      "docValues": "Lucene90"
+     },
+     {
+      "field": "title",
+      "postings": "Lucene104"
+     },
+     {
+      "field": "title_key",
+      "postings": "Lucene104"
+     },
+     {
+      "field": "tsv"
+     },
+     {
+      "field": "unit_separated"
+     },
+     {
+      "field": "updated",
+      "postings": "Lucene104"
+     },
+     {
+      "field": "weight",
+      "docValues": "Lucene90"
+     }
+    ],
+    "compound": true,
+    "hasBlocks": false,
+    "sizeInBytes": 538704,
+    "diagnostics": {
+     "os.version": "6.18.58.1-microsoft-standard-WSL2",
+     "os.arch": "amd64",
+     "java.vendor": "Eclipse Adoptium",
+     "os": "Linux",
+     "java.runtime.version": "25.0.4.1+1-LTS",
+     "timestamp": "1795999635556",
+     "source": "flush",
+     "lucene.version": "10.6.0"
+    },
+    "attributes": {
+     "Lucene90StoredFieldsFormat.mode": "BEST_SPEED"
+    }
+   },
+   {
+    "name": "_1",
+    "id": "9e78511d349288c0568a4f9860865ab6",
+    "maxDoc": 200,
+    "docBase": 200,
+    "delCount": 5,
+    "softDelCount": 0,
+    "delGen": 1,
+    "overlayFields": 0,
+    "overlayLayers": 0,
+    "luceneVersion": "10.6.0",
+    "minLuceneVersion": "10.6.0",
+    "codec": "Lucene104",
+    "formats": {
+     "postings": "PerField40",
+     "docValues": "PerFieldDV40",
+     "storedFields": "Lucene90StoredFieldsFormat",
+     "termVectors": "Lucene90TermVectorsFormat",
+     "norms": "Lucene90NormsFormat",
+     "points": "Lucene90PointsFormat",
+     "knnVectors": "PerFieldVectors90",
+     "fieldInfos": "Lucene94FieldInfosFormat",
+     "segmentInfo": "Lucene99SegmentInfoFormat",
+     "liveDocs": "Lucene90LiveDocsFormat",
+     "compound": "Lucene90CompoundFormat"
+    },
+    "fieldFormats": [
+     {
+      "field": "_source"
+     },
+     {
+      "field": "binary_key",
+      "postings": "Lucene104"
+     },
+     {
+      "field": "body",
+      "postings": "Lucene104"
+     },
+     {
+      "field": "category",
+      "postings": "Lucene104",
+      "docValues": "Lucene90"
+     },
+     {
+      "field": "checksum",
+      "docValues": "Lucene90"
+     },
+     {
+      "field": "csv"
+     },
+     {
+      "field": "embedding",
+      "knnVectors": "Lucene99HnswVectorsFormat"
+     },
+     {
+      "field": "empty_string"
+     },
+     {
+      "field": "fingerprint",
+      "knnVectors": "Lucene99HnswVectorsFormat"
+     },
+     {
+      "field": "id",
+      "postings": "Lucene104"
+     },
+     {
+      "field": "json"
+     },
+     {
+      "field": "keywords",
+      "postings": "Lucene104"
+     },
+     {
+      "field": "kv"
+     },
+     {
+      "field": "labels",
+      "postings": "Lucene104"
+     },
+     {
+      "field": "lines"
+     },
+     {
+      "field": "location",
+      "docValues": "Lucene90"
+     },
+     {
+      "field": "log"
+     },
+     {
+      "field": "mixed"
+     },
+     {
+      "field": "note",
+      "postings": "Lucene104"
+     },
+     {
+      "field": "price",
+      "docValues": "Lucene90"
+     },
+     {
+      "field": "published",
+      "postings": "Lucene104"
+     },
+     {
+      "field": "quantity",
+      "docValues": "Lucene90"
+     },
+     {
+      "field": "rating",
+      "docValues": "Lucene90"
+     },
+     {
+      "field": "scores",
+      "docValues": "Lucene90"
+     },
+     {
+      "field": "tagged",
+      "postings": "Lucene104"
+     },
+     {
+      "field": "tags",
+      "postings": "Lucene104",
+      "docValues": "Lucene90"
+     },
+     {
+      "field": "timestamp",
+      "docValues": "Lucene90"
+     },
+     {
+      "field": "title",
+      "postings": "Lucene104"
+     },
+     {
+      "field": "title_key",
+      "postings": "Lucene104"
+     },
+     {
+      "field": "tsv"
+     },
+     {
+      "field": "unit_separated"
+     },
+     {
+      "field": "updated",
+      "postings": "Lucene104"
+     },
+     {
+      "field": "weight",
+      "docValues": "Lucene90"
+     }
+    ],
+    "compound": true,
+    "hasBlocks": false,
+    "sizeInBytes": 336142,
+    "diagnostics": {
+     "os.version": "6.18.58.1-microsoft-standard-WSL2",
+     "os.arch": "amd64",
+     "java.vendor": "Eclipse Adoptium",
+     "os": "Linux",
+     "java.runtime.version": "25.0.4.1+1-LTS",
+     "timestamp": "1795999635850",
+     "source": "flush",
+     "lucene.version": "10.6.0"
+    },
+    "attributes": {
+     "Lucene90StoredFieldsFormat.mode": "BEST_SPEED"
+    }
+   },
+   {
+    "name": "_2",
+    "id": "9e78511d349288c0568a4f9860865aba",
+    "maxDoc": 100,
+    "docBase": 400,
+    "delCount": 3,
+    "softDelCount": 0,
+    "delGen": 1,
+    "overlayFields": 0,
+    "overlayLayers": 0,
+    "luceneVersion": "10.6.0",
+    "minLuceneVersion": "10.6.0",
+    "codec": "Lucene104",
+    "formats": {
+     "postings": "PerField40",
+     "docValues": "PerFieldDV40",
+     "storedFields": "Lucene90StoredFieldsFormat",
+     "termVectors": "Lucene90TermVectorsFormat",
+     "norms": "Lucene90NormsFormat",
+     "points": "Lucene90PointsFormat",
+     "knnVectors": "PerFieldVectors90",
+     "fieldInfos": "Lucene94FieldInfosFormat",
+     "segmentInfo": "Lucene99SegmentInfoFormat",
+     "liveDocs": "Lucene90LiveDocsFormat",
+     "compound": "Lucene90CompoundFormat"
+    },
+    "fieldFormats": [
+     {
+      "field": "_source"
+     },
+     {
+      "field": "binary_key",
+      "postings": "Lucene104"
+     },
+     {
+      "field": "body",
+      "postings": "Lucene104"
+     },
+     {
+      "field": "category",
+      "postings": "Lucene104",
+      "docValues": "Lucene90"
+     },
+     {
+      "field": "checksum",
+      "docValues": "Lucene90"
+     },
+     {
+      "field": "csv"
+     },
+     {
+      "field": "embedding",
+      "knnVectors": "Lucene99HnswVectorsFormat"
+     },
+     {
+      "field": "empty_string"
+     },
+     {
+      "field": "fingerprint",
+      "knnVectors": "Lucene99HnswVectorsFormat"
+     },
+     {
+      "field": "id",
+      "postings": "Lucene104"
+     },
+     {
+      "field": "json"
+     },
+     {
+      "field": "keywords",
+      "postings": "Lucene104"
+     },
+     {
+      "field": "kv"
+     },
+     {
+      "field": "labels",
+      "postings": "Lucene104"
+     },
+     {
+      "field": "lines"
+     },
+     {
+      "field": "location",
+      "docValues": "Lucene90"
+     },
+     {
+      "field": "log"
+     },
+     {
+      "field": "mixed"
+     },
+     {
+      "field": "note",
+      "postings": "Lucene104"
+     },
+     {
+      "field": "price",
+      "docValues": "Lucene90"
+     },
+     {
+      "field": "published",
+      "postings": "Lucene104"
+     },
+     {
+      "field": "quantity",
+      "docValues": "Lucene90"
+     },
+     {
+      "field": "rating",
+      "docValues": "Lucene90"
+     },
+     {
+      "field": "scores",
+      "docValues": "Lucene90"
+     },
+     {
+      "field": "tagged",
+      "postings": "Lucene104"
+     },
+     {
+      "field": "tags",
+      "postings": "Lucene104",
+      "docValues": "Lucene90"
+     },
+     {
+      "field": "timestamp",
+      "docValues": "Lucene90"
+     },
+     {
+      "field": "title",
+      "postings": "Lucene104"
+     },
+     {
+      "field": "title_key",
+      "postings": "Lucene104"
+     },
+     {
+      "field": "tsv"
+     },
+     {
+      "field": "unit_separated"
+     },
+     {
+      "field": "updated",
+      "postings": "Lucene104"
+     },
+     {
+      "field": "weight",
+      "docValues": "Lucene90"
+     }
+    ],
+    "compound": false,
+    "hasBlocks": false,
+    "sizeInBytes": 179279,
+    "diagnostics": {
+     "os.version": "6.18.58.1-microsoft-standard-WSL2",
+     "os.arch": "amd64",
+     "java.vendor": "Eclipse Adoptium",
+     "os": "Linux",
+     "java.runtime.version": "25.0.4.1+1-LTS",
+     "timestamp": "1795999636034",
+     "source": "flush",
+     "lucene.version": "10.6.0"
+    },
+    "attributes": {
+     "Lucene90StoredFieldsFormat.mode": "BEST_SPEED"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "_0.cfe",
+    "segment": "_0",
+    "size": 1071
+   },
+   {
+    "name": "_0.cfs",
+    "segment": "_0",
+    "size": 537191
+   },
+   {
+    "name": "_0.si",
+    "segment": "_0",
+    "size": 351
+   },
+   {
+    "name": "_1.cfe",
+    "segment": "_1",
+    "size": 1071
+   },
+   {
+    "name": "_1.cfs",
+    "segment": "_1",
+    "size": 334629
+   },
+   {
+    "name": "_1.si",
+    "segment": "_1",
+    "size": 351
+   },
+   {
+    "name": "_1_1.liv",
+    "segment": "_1",
+    "size": 91
+   },
+   {
+    "name": "segments_4",
+    "size": 400
+   }
+  ]
+ },
+ "segmentRow": 1,
+ "documents": {
+  "index": 0,
+  "segment": "_1",
+  "does": "documents of _1"
+ }
+}

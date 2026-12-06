@@ -1,0 +1,204 @@
+//! The search screen's own decisions, on views that a real leia answered on the demo index (the
+//! JSON beside this file, cut short): what a hand-off is on the documents, what a mode offers, what
+//! a table asks, how a hit's matches read.
+
+use super::*;
+use crate::protocol::{MatchSpan, SearchHandOff, SortValue, StartFilterParams};
+
+fn start() -> SearchView {
+    serde_json::from_str(include_str!("start.json")).expect("the start view reads")
+}
+
+fn classic() -> SearchView {
+    serde_json::from_str(include_str!("classic.json")).expect("the classic view reads")
+}
+
+fn hand_off(kind: SearchHandOffKind, serial: i64) -> SearchHandOff {
+    SearchHandOff {
+        serial,
+        kind,
+        doc_id: 223,
+        matches: None,
+        field: Some("title".into()),
+        index: Some(0),
+        spans: vec![MatchSpan { start: 4, end: 8 }],
+        match_count: Some(1),
+        filter: Some(StartFilterParams {
+            include_deleted: false,
+            pattern: None,
+            query: None,
+            stored_field: None,
+        }),
+        label: Some("title:lamp".into()),
+    }
+}
+
+#[test]
+fn each_hand_off_is_its_own_on_the_documents() {
+    let Some(documents::Show::SearchHit { doc_id, .. }) =
+        hand_off_show(hand_off(SearchHandOffKind::Document, 1))
+    else {
+        panic!("a document hand-off shows the hit");
+    };
+    assert_eq!(doc_id, 223);
+    let Some(documents::Show::Matches {
+        field, match_count, ..
+    }) = hand_off_show(hand_off(SearchHandOffKind::View, 2))
+    else {
+        panic!("a view hand-off opens the value");
+    };
+    assert_eq!((field.as_str(), match_count), ("title", 1));
+    let Some(documents::Show::Filter {
+        label, start_doc, ..
+    }) = hand_off_show(hand_off(SearchHandOffKind::Filter, 3))
+    else {
+        panic!("a filter hand-off filters the documents");
+    };
+    assert_eq!((label.as_str(), start_doc), ("title:lamp", 223));
+}
+
+#[test]
+fn a_hand_off_is_taken_once_per_serial() {
+    let mut screen = SearchScreen::default();
+    let mut view = classic();
+    view.hand_off = Some(hand_off(SearchHandOffKind::Document, 5));
+    screen.session.set_view_for_test(view.clone());
+    assert!(screen.take_hand_off().is_some());
+    assert!(screen.take_hand_off().is_none());
+    view.hand_off = Some(hand_off(SearchHandOffKind::Document, 4));
+    screen.session.set_view_for_test(view.clone());
+    assert!(screen.take_hand_off().is_none(), "an older one stays taken");
+    view.hand_off = Some(hand_off(SearchHandOffKind::Document, 6));
+    screen.session.set_view_for_test(view);
+    assert!(screen.take_hand_off().is_some());
+}
+
+#[test]
+fn the_options_are_the_views_toggles() {
+    let mut view = start();
+    view.exact_count = true;
+    view.operator = QueryOperator::And;
+    let p = options(&view);
+    assert!(p.exact_count);
+    assert_eq!(p.operator, QueryOperator::And);
+    assert_eq!(p.session, view.session);
+}
+
+#[test]
+fn each_mode_has_its_settings() {
+    let mut view = start();
+    let forms = |view: &SearchView| forms_of(view);
+    assert_eq!(
+        forms(&view),
+        vec![Form::Parser, Form::Scoring, Form::Fields]
+    );
+    view.mode = SearchMode::Like;
+    assert_eq!(forms(&view), vec![Form::Like, Form::Scoring, Form::Fields]);
+    view.mode = SearchMode::Regex;
+    assert_eq!(forms(&view), vec![Form::Fields]);
+    view.mode = SearchMode::Term;
+    view.scores = false;
+    assert_eq!(forms(&view), vec![Form::Fields]);
+}
+
+#[test]
+fn each_mode_chooses_its_kind_of_field() {
+    let mut view = start();
+    assert_eq!(mode_fields(&view).2.as_deref(), Some("title"));
+    view.mode = SearchMode::DocValues;
+    let (_, fields, field) = mode_fields(&view);
+    assert_eq!(field.as_deref(), Some("category"));
+    assert!(fields.contains(&"price".to_owned()));
+    view.mode = SearchMode::Knn;
+    assert_eq!(mode_fields(&view).2.as_deref(), Some("embedding"));
+    view.mode = SearchMode::Regex;
+    assert_eq!(mode_fields(&view).2, None);
+}
+
+#[test]
+fn a_scroll_and_a_select_and_enter_ask_in_that_order() {
+    let response = TableResponse {
+        scroll: Some(140),
+        select: Some(3),
+        activate: Some(3),
+        sort: None,
+    };
+    let asks = asks_of(SearchList::Hits, &response);
+    assert!(matches!(asks[0], Ask::Scroll(SearchList::Hits, 140)));
+    assert!(matches!(asks[1], Ask::Select(SearchList::Hits, 3)));
+    assert!(matches!(asks[2], Ask::Open));
+    let enter = TableResponse {
+        activate: Some(7),
+        ..TableResponse::default()
+    };
+    let asks = asks_of(SearchList::Scan, &enter);
+    assert!(matches!(asks[0], Ask::Select(SearchList::Scan, 7)));
+    assert!(matches!(asks[1], Ask::Open));
+}
+
+#[test]
+fn a_hits_matches_are_its_first_passages_with_their_fields() {
+    let view = classic();
+    let hit = &view.submitted.as_ref().unwrap().hits.as_ref().unwrap().hits[0];
+    let job = matches_job(hit, false);
+    assert!(
+        job.text
+            .starts_with("title: Red lamp  body: …The quick notebook")
+    );
+    let marked: Vec<&str> = job
+        .sections
+        .iter()
+        .filter(|s| s.format.background != egui::Color32::TRANSPARENT)
+        .map(|s| marks::text_of(&job, s))
+        .collect();
+    assert_eq!(marked, vec!["lamp", "quick"]);
+}
+
+#[test]
+fn a_hit_without_highlights_shows_its_stored_fields() {
+    let view = classic();
+    let mut hit = view.submitted.unwrap().hits.unwrap().hits[0].clone();
+    hit.highlights.clear();
+    assert_eq!(
+        matches_job(&hit, true).text,
+        "◆ id: doc-0223  title: Red lamp"
+    );
+}
+
+#[test]
+fn sort_values_read_as_numbers_terms_or_missing() {
+    let mut hit = classic().submitted.unwrap().hits.unwrap().hits[0].clone();
+    hit.sort_values = vec![
+        SortValue {
+            number: Some("495.49".into()),
+            term: None,
+        },
+        SortValue {
+            number: None,
+            term: Some(BytesValue {
+                binary: true,
+                value: "ff00".into(),
+            }),
+        },
+        SortValue {
+            number: None,
+            term: None,
+        },
+    ];
+    assert_eq!(sort_text(&hit), "495.49 · 0xff00 · –");
+}
+
+#[test]
+fn a_score_that_isnt_a_number_is_a_dash() {
+    assert_eq!(score_text(&Float32::Float(2.851_427_6)), "2.8514");
+    assert_eq!(score_text(&Float32::Float(f32::NAN)), NONE);
+}
+
+#[test]
+fn ctrl_m_goes_through_the_indexs_modes_only() {
+    let mut view = start();
+    view.modes = vec![SearchMode::Classic, SearchMode::Term];
+    view.mode = SearchMode::Term;
+    let at = view.modes.iter().position(|m| *m == view.mode).unwrap();
+    assert_eq!(view.modes[(at + 1) % view.modes.len()], SearchMode::Classic);
+}

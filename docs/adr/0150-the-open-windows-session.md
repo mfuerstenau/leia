@@ -18,10 +18,11 @@ A frontend in another language would have to write all of that again.
 
 ## Decision
 
-1. **The session.** `OpenSession` in `…client.open` holds an `OpenModel`, and opens its path through the client's own `Backend`. The open, and the close after statistics that fail, thus bring the client's open index and screen sessions up to the server (ADR 0137, ADR 0140) before the session's reply runs. Its view is `OpenView` in `…protocol.app.open`. Its five methods:
+1. **The session.** `OpenSession` in `…client.open` holds an `OpenModel`, and opens its path through the client's own `Backend`. The open, and the close after statistics that fail, thus bring the client's open index and screen sessions up to the server (ADR 0137, ADR 0140) before the session's reply runs. Its view is `OpenView` in `…protocol.app.open`. Its methods:
    - `startOpenWindow`, with an optional path and mode;
    - `getOpenWindow`;
    - `browseOpenHistory(older, typed)`;
+   - `clearOpenHistory`, which forgets the recent paths, the view's and the client's `History` kept between starts, in any state (added later, for the GUI's Clear);
    - `setOpenOptions(directory, mode)`, each absolute, an absent one unchanged;
    - `openIndexPath(path)`.
 2. **A session that needs no index and survives its own open** (amends ADR 0148 §2). Like the runtimes window's, its session is never ended by an open, a reopen or a close of the index, its own open included: the frontend closes it. The view's state is `FORM`, `OPENING` or `OPENED`.

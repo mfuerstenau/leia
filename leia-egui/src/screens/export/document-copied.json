@@ -1,0 +1,18 @@
+{
+  "session": 5,
+  "version": 5,
+  "kind": "DOCUMENT",
+  "docId": 3,
+  "state": "DONE",
+  "file": "doc-3.json",
+  "indexedTerms": true,
+  "rebuilds": true,
+  "overwriteQuestion": false,
+  "busy": false,
+  "termsWritten": 0,
+  "documentState": "DONE",
+  "scanned": 0,
+  "total": 2391,
+  "doneText": "Copied document 3 as JSON, 36.9 KiB",
+  "copy": "{\n  \"format\": \"leia-document\",\n  \"version\": 3,\n  \"index\": \"/data/indexes/demo\",\n  \"docId\": 3,\n  \"deleted\": false,\n  \"indexedTerms\": true,\n  \"fields\": [\n    {\n      \"name\": \"id\",\n      \"number\": 0,\n      \"flags\": \"I--S----\",\n      \"indexOptions\": \"DOCS\",\n      \"stored\": [\n        {\n          \"type\": \"STRING\",\n          \"value\": \"doc-0003\",\n          \"binary\": fa"
+}

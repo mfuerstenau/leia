@@ -241,7 +241,7 @@ public final class CheckModel {
     public Optional<String> listing() {
         return switch (targets) {
             case Targets.Loading _ -> Optional.of("Listing the segments…");
-            case Targets.Failed(String error) -> Optional.of("Cannot list the segments: " + error + " (r tries again)");
+            case Targets.Failed(String error) -> Optional.of("Cannot list the segments: " + error);
             case Targets.NotLoaded _, Targets.Loaded _ -> Optional.empty();
         };
     }

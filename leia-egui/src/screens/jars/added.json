@@ -1,0 +1,26 @@
+{
+ "jars": [
+  "/home/ana/leia-jars/stempel/lucene-analysis-stempel-10.6.0.jar",
+  "/home/ana/leia-jars/phonetic/commons-codec-1.17.2.jar",
+  "/home/ana/leia-jars/phonetic/lucene-analysis-phonetic-10.6.0.jar"
+ ],
+ "alreadyLoaded": [],
+ "added": {
+  "analyzers": [
+   "org.apache.lucene.analysis.pl.PolishAnalyzer"
+  ],
+  "charFilters": [],
+  "tokenizers": [],
+  "tokenFilters": [
+   "beiderMorse",
+   "daitchMokotoffSoundex",
+   "doubleMetaphone",
+   "phonetic",
+   "stempelPolishStem"
+  ],
+  "codecs": [],
+  "postingsFormats": [],
+  "docValuesFormats": [],
+  "knnVectorsFormats": []
+ }
+}

@@ -374,6 +374,22 @@ public final class SearchSession implements ScreenSession {
         return answer();
     }
 
+    /**
+     * The frontend shows the rows of {@code list} up to row {@code row} (ADR 0153): the window is around
+     * it, and the next page of hits is fetched once the last one fetched is shown; the selection stays.
+     * The recall check's rows come whole.
+     */
+    public SearchView scroll(SearchList list, int row) {
+        switch (list) {
+            case HITS -> model.scrollHits(row).ifPresent(this::perform);
+            case SCAN -> model.scrollScan(row);
+            case RECALL -> {
+                // Whole: nothing to move.
+            }
+        }
+        return answer();
+    }
+
     /** Enter: hands the selection's document over, or searches for a recall check target's nearest. */
     public SearchView open() {
         model.open().ifPresent(this::perform);

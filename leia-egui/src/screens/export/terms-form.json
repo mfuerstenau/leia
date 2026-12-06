@@ -1,0 +1,16 @@
+{
+  "session": 1,
+  "version": 1,
+  "kind": "TERMS",
+  "field": "body",
+  "state": "FORM",
+  "file": "terms_body_20261205T174546Z.out",
+  "delimiter": "TAB",
+  "format": "LUKE",
+  "indexedTerms": false,
+  "rebuilds": false,
+  "overwriteQuestion": false,
+  "busy": false,
+  "termsWritten": 0,
+  "scanned": 0
+}

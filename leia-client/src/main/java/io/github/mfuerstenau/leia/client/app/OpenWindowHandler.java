@@ -23,6 +23,9 @@ final class OpenWindowHandler {
                         AppMethods.BROWSE_OPEN_HISTORY,
                         params -> sessions.open(params.session()).browse(params.older(), params.typed())),
                 AppHandler.of(
+                        AppMethods.CLEAR_OPEN_HISTORY,
+                        params -> sessions.open(params.session()).clearHistory()),
+                AppHandler.of(
                         AppMethods.SET_OPEN_OPTIONS,
                         params -> sessions.open(params.session())
                                 .setOptions(

@@ -1,0 +1,1562 @@
+//! The value viewer (feature DO-2 of leia's `docs/ui/features.md`): a field's stored values, doc
+//! values and vector, one at a time and whole, in a dialog over the documents. A stored value the
+//! document's fetch cut is fetched whole with `getStoredValue` once it is shown. It shows a value as
+//! text, as a hex dump of its bytes, as JSON pretty-printed, or split into items at delimiters, and
+//! marks the matches of a search hit. It is the frontend's, as leia's ADR 0142 §5 says: the TUI's
+//! `Viewer` in Rust.
+
+use std::ops::Range;
+
+use egui::{
+    Align, Color32, FontId, Frame, Key, Layout, Margin, Modifiers, ScrollArea, Stroke, Ui,
+    text::LayoutJob,
+};
+
+use crate::{
+    icons,
+    methods::GetStoredValue,
+    protocol::{
+        BytesValue, DocumentField, Float32, GetStoredValueParams, GetStoredValueResult, KnnVector,
+        StoredType, StoredValue, VectorEncoding,
+    },
+    rpc::{Call, Pending},
+    shell,
+    theme::{self, Variant, c},
+    widgets::{
+        field::TextField,
+        popover::{FormAnswer, form_row, popover_button, popover_form},
+    },
+};
+
+/// The size of a value's text that `getDocument` sends at most: its cut (leia's ADR 0117).
+const CUT: i64 = 65_536;
+/// The widest key that the delimited mode aligns the values after.
+const MAX_KEY_WIDTH: usize = 32;
+/// The viewer's size at most, and its margins in the window.
+const WIDTH: f32 = 1000.0;
+const HEIGHT: f32 = 660.0;
+/// Below this many columns, a hex row has 8 bytes, else 16.
+const WIDE_HEX: usize = 78;
+
+// --- What a value holds ------------------------------------------------------------------------
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ContentKind {
+    /// Text, whose hex dump shows its UTF-8.
+    Text,
+    /// Bytes that are not UTF-8, whose text shows them with replacement characters.
+    Bytes,
+    /// A number: its text, and the big-endian bytes of its type.
+    Number,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Content {
+    pub kind: ContentKind,
+    pub text: String,
+    pub bytes: Vec<u8>,
+}
+
+impl Content {
+    pub fn text(text: impl Into<String>) -> Self {
+        let text = text.into();
+        Self {
+            kind: ContentKind::Text,
+            bytes: text.as_bytes().to_vec(),
+            text,
+        }
+    }
+
+    pub fn bytes(bytes: Vec<u8>) -> Self {
+        match String::from_utf8(bytes) {
+            Ok(text) => Self::text(text),
+            Err(e) => {
+                let bytes = e.into_bytes();
+                Self {
+                    kind: ContentKind::Bytes,
+                    text: String::from_utf8_lossy(&bytes).into_owned(),
+                    bytes,
+                }
+            }
+        }
+    }
+
+    /// A byte string from leia: text, or hex if `binary`.
+    pub fn from_wire(value: &str, binary: bool) -> Self {
+        if binary && let Some(bytes) = parse_hex(value) {
+            return Self::bytes(bytes);
+        }
+        Self::text(value)
+    }
+
+    fn number(text: &str, bytes: Option<Vec<u8>>) -> Self {
+        Self {
+            kind: ContentKind::Number,
+            bytes: bytes.unwrap_or_else(|| text.as_bytes().to_vec()),
+            text: text.to_owned(),
+        }
+    }
+}
+
+fn parse_hex(hex: &str) -> Option<Vec<u8>> {
+    if !hex.len().is_multiple_of(2) {
+        return None;
+    }
+    (0..hex.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(hex.get(i..i + 2)?, 16).ok())
+        .collect()
+}
+
+/// One value of the field.
+#[derive(Clone, Debug)]
+pub struct Value {
+    /// The stored value's index, as `getStoredValue` counts them; none for a doc value or vector.
+    pub stored: Option<i32>,
+    /// The type: `string`, `long`, `sorted set doc value`, …
+    pub kind: String,
+    pub content: Content,
+    /// The whole value's length in bytes, while only the cut value is in.
+    pub full_length: Option<i64>,
+    pub fetching: bool,
+    /// Why the whole value couldn't be fetched.
+    pub error: Option<String>,
+    /// A search hit's matches, UTF-8 byte ranges of the whole value, in order.
+    pub matches: Vec<Range<usize>>,
+    /// How many matches the value has; more than `matches` if not all are known.
+    pub match_count: usize,
+}
+
+impl Value {
+    fn new(stored: Option<i32>, kind: String, content: Content) -> Self {
+        Self {
+            stored,
+            kind,
+            content,
+            full_length: None,
+            fetching: false,
+            error: None,
+            matches: Vec::new(),
+            match_count: 0,
+        }
+    }
+
+    /// The stored value with this index.
+    pub fn stored(index: i32, value: &StoredValue) -> Self {
+        let text = value.value.as_str();
+        let content = match value.type_ {
+            StoredType::String | StoredType::Binary => Content::from_wire(text, value.binary),
+            StoredType::Int => Content::number(
+                text,
+                text.parse::<i32>().ok().map(|n| n.to_be_bytes().into()),
+            ),
+            StoredType::Long => Content::number(
+                text,
+                text.parse::<i64>().ok().map(|n| n.to_be_bytes().into()),
+            ),
+            StoredType::Float => {
+                Content::number(text, parse_float(text).map(|n| n.to_be_bytes().into()))
+            }
+            StoredType::Double => {
+                Content::number(text, parse_double(text).map(|n| n.to_be_bytes().into()))
+            }
+        };
+        let mut shown = Self::new(Some(index), stored_type(value.type_).into(), content);
+        shown.full_length = value.full_length;
+        shown
+    }
+
+    /// A byte string of doc values of type `kind`.
+    pub fn doc_value(kind: &str, value: &BytesValue) -> Self {
+        Self::new(
+            None,
+            format!("{kind} doc value"),
+            Content::from_wire(&value.value, value.binary),
+        )
+    }
+
+    /// A number of doc values of type `kind`, shown as `text`; its bytes are the long's.
+    pub fn doc_value_number(kind: &str, number: i64, text: &str) -> Self {
+        Self::new(
+            None,
+            format!("{kind} doc value"),
+            Content::number(text, Some(number.to_be_bytes().into())),
+        )
+    }
+
+    /// A KNN vector: a component to a line, and the bytes of each component, big-endian.
+    pub fn vector(vector: &KnnVector) -> Self {
+        let (texts, bytes): (Vec<String>, Vec<u8>) = match vector.encoding {
+            VectorEncoding::Float32 => {
+                let floats: Vec<f32> = vector.floats.iter().map(float32).collect();
+                (
+                    vector.floats.iter().map(ToString::to_string).collect(),
+                    floats.iter().flat_map(|f| f.to_be_bytes()).collect(),
+                )
+            }
+            VectorEncoding::Byte => (
+                vector.bytes.iter().map(ToString::to_string).collect(),
+                vector.bytes.iter().map(|b| b.to_be_bytes()[0]).collect(),
+            ),
+        };
+        let kind = match vector.encoding {
+            VectorEncoding::Float32 => "float32 vector",
+            VectorEncoding::Byte => "byte vector",
+        };
+        Self::new(
+            None,
+            kind.into(),
+            Content::number(&texts.join("\n"), Some(bytes)),
+        )
+    }
+
+    /// The whole value's size in bytes.
+    pub fn size(&self) -> i64 {
+        self.full_length
+            .unwrap_or_else(|| i64::try_from(self.content.bytes.len()).unwrap_or(i64::MAX))
+    }
+
+    /// Whether the value is a JSON object or array, or the beginning of one if it is cut.
+    fn looks_like_json(&self) -> bool {
+        if self.content.kind != ContentKind::Text {
+            return false;
+        }
+        let start = self.content.text.trim_start();
+        (start.starts_with('{') || start.starts_with('['))
+            && (self.full_length.is_some() || json_error(&self.content.text).is_none())
+    }
+}
+
+fn parse_float(text: &str) -> Option<f32> {
+    match text {
+        "NaN" => Some(f32::NAN),
+        "Infinity" => Some(f32::INFINITY),
+        "-Infinity" => Some(f32::NEG_INFINITY),
+        _ => text.parse().ok(),
+    }
+}
+
+fn parse_double(text: &str) -> Option<f64> {
+    match text {
+        "NaN" => Some(f64::NAN),
+        "Infinity" => Some(f64::INFINITY),
+        "-Infinity" => Some(f64::NEG_INFINITY),
+        _ => text.parse().ok(),
+    }
+}
+
+fn float32(f: &Float32) -> f32 {
+    match f {
+        Float32::Float(x) => *x,
+        Float32::String(s) => parse_float(&s.to_string()).unwrap_or(f32::NAN),
+    }
+}
+
+pub fn stored_type(t: StoredType) -> &'static str {
+    match t {
+        StoredType::String => "string",
+        StoredType::Binary => "binary",
+        StoredType::Int => "int",
+        StoredType::Long => "long",
+        StoredType::Float => "float",
+        StoredType::Double => "double",
+    }
+}
+
+/// A field's stored values, doc values and vector, as the viewer shows them; `number` is a doc
+/// values' number's text in the format chosen.
+pub fn values_of(field: &DocumentField, number: impl Fn(i64) -> String) -> Vec<Value> {
+    let mut values: Vec<Value> = field
+        .stored
+        .iter()
+        .zip(0..)
+        .map(|(v, i)| Value::stored(i, v))
+        .collect();
+    if let Some(dv) = &field.doc_values {
+        let kind = crate::format::doc_values(dv.type_);
+        for n in &dv.numbers {
+            values.push(Value::doc_value_number(kind, *n, &number(*n)));
+        }
+        for v in &dv.values {
+            values.push(Value::doc_value(kind, v));
+        }
+    }
+    if let Some(vector) = &field.vector {
+        values.push(Value::vector(vector));
+    }
+    values
+}
+
+// --- How a value is shown -------------------------------------------------------------------------
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Text,
+    Hex,
+    /// Pretty-printed, as text if it isn't JSON.
+    Json,
+    /// One item per line, split at the delimiters.
+    Delimited,
+}
+
+impl Mode {
+    pub const ALL: [Mode; 4] = [Mode::Text, Mode::Hex, Mode::Json, Mode::Delimited];
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Mode::Text => "Text",
+            Mode::Hex => "Hex",
+            Mode::Json => "JSON",
+            Mode::Delimited => "Delimited",
+        }
+    }
+
+    fn word(self) -> &'static str {
+        match self {
+            Mode::Text => "text",
+            Mode::Hex => "hex",
+            Mode::Json => "JSON",
+            Mode::Delimited => "items",
+        }
+    }
+}
+
+/// The mode a value opens in: bytes that aren't UTF-8 as hex, JSON pretty-printed, else text.
+pub fn initial_mode(value: &Value) -> Mode {
+    if value.content.kind == ContentKind::Bytes {
+        Mode::Hex
+    } else if value.looks_like_json() {
+        Mode::Json
+    } else {
+        Mode::Text
+    }
+}
+
+/// The delimiters of the delimited mode, as typed: `\t`, `\n`, `\r`, `\0`, `\\`, `\xHH` and
+/// `\u{H…}` stand for characters.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Delimiters {
+    /// Between two items; never empty.
+    pub items: String,
+    /// Between an item's key and its value; empty if items have no keys.
+    pub key_value: String,
+}
+
+impl Default for Delimiters {
+    fn default() -> Self {
+        Self {
+            items: ",".into(),
+            key_value: String::new(),
+        }
+    }
+}
+
+/// The delimiters with their escapes resolved.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Split {
+    pub items: String,
+    pub key_value: Option<String>,
+}
+
+impl Delimiters {
+    /// The delimiters with their escapes resolved, or what is wrong with them.
+    pub fn split(&self) -> Result<Split, String> {
+        let items = unescape(&self.items).map_err(|e| format!("Items: {e}"))?;
+        if items.is_empty() {
+            return Err("Items: enter a delimiter.".into());
+        }
+        let key_value = unescape(&self.key_value).map_err(|e| format!("Key/value: {e}"))?;
+        Ok(Split {
+            items,
+            key_value: (!key_value.is_empty()).then_some(key_value),
+        })
+    }
+}
+
+/// `typed` with its escapes resolved, or what is wrong with it.
+pub fn unescape(typed: &str) -> Result<String, String> {
+    let mut out = String::new();
+    let mut chars = typed.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch != '\\' {
+            out.push(ch);
+            continue;
+        }
+        let Some(escape) = chars.next() else {
+            return Err("a \\ at the end needs a character after it.".into());
+        };
+        match escape {
+            't' => out.push('\t'),
+            'n' => out.push('\n'),
+            'r' => out.push('\r'),
+            '0' => out.push('\0'),
+            '\\' => out.push('\\'),
+            'x' => {
+                let hex: String = chars.by_ref().take(2).collect();
+                match u8::from_str_radix(&hex, 16) {
+                    Ok(b) if hex.len() == 2 && b <= 0x7f => out.push(char::from(b)),
+                    _ => return Err("\\x takes two hex digits from 00 to 7f.".into()),
+                }
+            }
+            'u' => {
+                let bad = || "\\u takes a character code in hex in braces, such as \\u{1f}.";
+                if chars.next() != Some('{') {
+                    return Err(bad().into());
+                }
+                let hex: String = chars.by_ref().take_while(|&c| c != '}').collect();
+                let code = u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32);
+                match code {
+                    Some(c) if !hex.is_empty() => out.push(c),
+                    _ => return Err(bad().into()),
+                }
+            }
+            other => {
+                return Err(format!("unknown escape \\{other}; \\\\ is a backslash."));
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// How a piece of a line is drawn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Style {
+    Plain,
+    Muted,
+    Key,
+    Str,
+    Number,
+    Literal,
+    Accent,
+    Match,
+}
+
+pub type Line = Vec<(Style, String)>;
+
+/// A value in a mode other than hex, before it is wrapped.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Formatted {
+    pub lines: Vec<Line>,
+    /// What the mode adds, such as the number of items.
+    pub detail: Option<String>,
+    /// Why the value isn't shown in the mode, such as JSON that doesn't parse.
+    pub notice: Option<String>,
+}
+
+impl Formatted {
+    fn text(text: &str, notice: Option<String>) -> Self {
+        Self {
+            lines: text
+                .split('\n')
+                .map(|l| vec![(Style::Plain, strip_cr(l).to_owned())])
+                .collect(),
+            detail: None,
+            notice,
+        }
+    }
+
+    /// The lines as plain text, for the clipboard.
+    pub fn plain(&self) -> String {
+        self.lines
+            .iter()
+            .map(|l| l.iter().map(|(_, s)| s.as_str()).collect::<String>())
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+}
+
+fn strip_cr(line: &str) -> &str {
+    line.strip_suffix('\r').unwrap_or(line)
+}
+
+/// `content` in `mode` (hex as text: it is drawn by rows of its bytes).
+pub fn format(content: &Content, mode: Mode, delimiters: &Delimiters) -> Formatted {
+    let text = &content.text;
+    match mode {
+        Mode::Text | Mode::Hex => Formatted::text(text, None),
+        Mode::Json => match json_error(text) {
+            Some(error) => Formatted::text(text, Some(format!("Not JSON: {error}."))),
+            None => Formatted {
+                lines: json_lines(text),
+                detail: None,
+                notice: None,
+            },
+        },
+        Mode::Delimited => match delimiters.split() {
+            Ok(split) => delimited(text, &split),
+            Err(error) => Formatted::text(text, Some(error)),
+        },
+    }
+}
+
+/// `text` with `matches`, UTF-8 byte ranges in order, marked; a match over a line break is marked
+/// on both lines, one that isn't between characters left out.
+pub fn highlighted(text: &str, matches: &[Range<usize>]) -> Formatted {
+    let mut lines = Vec::new();
+    let mut start = 0;
+    for raw in text.split('\n') {
+        let line = strip_cr(raw);
+        let end = start + line.len();
+        let mut pieces: Line = Vec::new();
+        let mut at = start;
+        for m in matches {
+            let from = m.start.max(start);
+            let to = m.end.min(end);
+            if from >= to || from < at {
+                continue;
+            }
+            let (Some(before), Some(inside)) = (text.get(at..from), text.get(from..to)) else {
+                continue;
+            };
+            if !before.is_empty() {
+                pieces.push((Style::Plain, before.to_owned()));
+            }
+            pieces.push((Style::Match, inside.to_owned()));
+            at = to;
+        }
+        if let Some(rest) = text.get(at..end)
+            && (!rest.is_empty() || pieces.is_empty())
+        {
+            pieces.push((Style::Plain, rest.to_owned()));
+        }
+        lines.push(pieces);
+        start += raw.len() + 1;
+    }
+    Formatted {
+        lines,
+        detail: None,
+        notice: None,
+    }
+}
+
+/// Why `text` isn't one JSON value, and where; none if it is one.
+pub fn json_error(text: &str) -> Option<String> {
+    serde_json::from_str::<serde::de::IgnoredAny>(text)
+        .err()
+        .map(|e| escape_control(&e.to_string()))
+}
+
+/// `text`, which must be JSON, pretty-printed as it is written: keys stay in their order, numbers
+/// and strings keep their text, and empty objects and arrays stay on one line.
+pub fn json_lines(text: &str) -> Vec<Line> {
+    const INDENT: &str = "  ";
+    let bytes = text.as_bytes();
+    let mut lines = Vec::new();
+    let mut line: Line = Vec::new();
+    // Whether each open container is an object.
+    let mut open: Vec<bool> = Vec::new();
+    let mut expect_key = false;
+    let new_line = |lines: &mut Vec<Line>, line: &mut Line, depth: usize| {
+        lines.push(std::mem::take(line));
+        line.push((Style::Plain, INDENT.repeat(depth)));
+    };
+    let mut i = 0;
+    while i < bytes.len() {
+        let ch = bytes[i];
+        if is_json_space(ch) {
+            i += 1;
+            continue;
+        }
+        match ch {
+            b'{' | b'[' => {
+                let close = if ch == b'{' { b'}' } else { b']' };
+                let next = skip_json_space(bytes, i + 1);
+                if next < bytes.len() && bytes[next] == close {
+                    line.push((
+                        Style::Plain,
+                        format!("{}{}", char::from(ch), char::from(close)),
+                    ));
+                    i = next + 1;
+                    continue;
+                }
+                line.push((Style::Plain, char::from(ch).to_string()));
+                open.push(ch == b'{');
+                expect_key = ch == b'{';
+                new_line(&mut lines, &mut line, open.len());
+                i += 1;
+            }
+            b'}' | b']' => {
+                open.pop();
+                new_line(&mut lines, &mut line, open.len());
+                line.push((Style::Plain, char::from(ch).to_string()));
+                i += 1;
+            }
+            b',' => {
+                line.push((Style::Plain, ",".into()));
+                expect_key = open.last().copied().unwrap_or(false);
+                new_line(&mut lines, &mut line, open.len());
+                i += 1;
+            }
+            b':' => {
+                line.push((Style::Plain, ": ".into()));
+                expect_key = false;
+                i += 1;
+            }
+            b'"' => {
+                let end = json_string_end(bytes, i);
+                let style = if expect_key { Style::Key } else { Style::Str };
+                line.push((style, text[i..=end].to_owned()));
+                i = end + 1;
+            }
+            _ => {
+                let end = json_literal_end(bytes, i);
+                let style = if ch == b'-' || ch.is_ascii_digit() {
+                    Style::Number
+                } else {
+                    Style::Literal
+                };
+                line.push((style, text[i..end].to_owned()));
+                i = end.max(i + 1);
+            }
+        }
+    }
+    lines.push(line);
+    lines
+}
+
+fn is_json_space(b: u8) -> bool {
+    matches!(b, b' ' | b'\t' | b'\n' | b'\r')
+}
+
+fn skip_json_space(bytes: &[u8], from: usize) -> usize {
+    let mut next = from;
+    while next < bytes.len() && is_json_space(bytes[next]) {
+        next += 1;
+    }
+    next
+}
+
+/// The index of the quote that closes the string at `start`, or of the last byte.
+fn json_string_end(bytes: &[u8], start: usize) -> usize {
+    let mut end = start + 1;
+    while end < bytes.len() && bytes[end] != b'"' {
+        end += if bytes[end] == b'\\' { 2 } else { 1 };
+    }
+    end.min(bytes.len() - 1)
+}
+
+/// The index after the number or literal at `start`.
+fn json_literal_end(bytes: &[u8], start: usize) -> usize {
+    let mut end = start;
+    while end < bytes.len() && !is_json_space(bytes[end]) && !b",:]}".contains(&bytes[end]) {
+        end += 1;
+    }
+    end
+}
+
+/// `text` split at the delimiters, an item a line: numbered, or with its key aligned if items
+/// have keys. Control characters in items are escaped, so that an item stays on its line.
+pub fn delimited(text: &str, split: &Split) -> Formatted {
+    let items: Vec<&str> = text.split(split.items.as_str()).collect();
+    let detail = Some(if items.len() == 1 {
+        "1 item".to_owned()
+    } else {
+        format!("{} items", items.len())
+    });
+    let Some(kv) = &split.key_value else {
+        let width = items.len().to_string().len();
+        let lines = items
+            .iter()
+            .zip(1..)
+            .map(|(item, n)| {
+                vec![
+                    (Style::Muted, format!("{n:>width$}  ")),
+                    (Style::Plain, escape_control(item)),
+                ]
+            })
+            .collect();
+        return Formatted {
+            lines,
+            detail,
+            notice: None,
+        };
+    };
+    let pairs: Vec<(String, Option<String>)> = items
+        .iter()
+        .map(|item| match item.split_once(kv.as_str()) {
+            Some((k, v)) => (escape_control(k), Some(escape_control(v))),
+            None => (escape_control(item), None),
+        })
+        .collect();
+    let key_width = pairs
+        .iter()
+        .filter(|(_, v)| v.is_some())
+        .map(|(k, _)| k.chars().count())
+        .filter(|w| *w <= MAX_KEY_WIDTH)
+        .max()
+        .unwrap_or(0);
+    let separator = format!(" {} ", escape_control(kv));
+    let lines = pairs
+        .into_iter()
+        .map(|(k, v)| match v {
+            None => vec![(Style::Plain, k)],
+            Some(v) => {
+                let pad = " ".repeat(key_width.saturating_sub(k.chars().count()));
+                vec![
+                    (Style::Accent, k),
+                    (Style::Plain, pad),
+                    (Style::Muted, separator.clone()),
+                    (Style::Plain, v),
+                ]
+            }
+        })
+        .collect();
+    Formatted {
+        lines,
+        detail,
+        notice: None,
+    }
+}
+
+/// Control characters as escapes, so that a text stays on its line: `\t`, `\n`, `\r`, else
+/// `\u{H}`.
+pub fn escape_control(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '\t' => out.push_str("\\t"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            c if c.is_control() => out.push_str(&format!("\\u{{{:x}}}", u32::from(c))),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// One row of the hex dump: the offset, the bytes in hex (a gap after 8), and the printable ASCII
+/// ones.
+pub fn hex_row(bytes: &[u8], row: usize, per_row: usize) -> (String, String, String) {
+    let start = row * per_row;
+    let mut hex = String::new();
+    let mut ascii = String::new();
+    for i in 0..per_row {
+        if i == 8 {
+            hex.push(' ');
+        }
+        match bytes.get(start + i) {
+            Some(&b) => {
+                hex.push_str(&format!("{b:02x} "));
+                ascii.push(if (0x20..0x7f).contains(&b) {
+                    char::from(b)
+                } else {
+                    '.'
+                });
+            }
+            None => hex.push_str("   "),
+        }
+    }
+    (format!("{start:08x}"), hex, ascii)
+}
+
+/// Lines wrapped at `columns` characters, and the rows the matches start on.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Wrapped {
+    pub rows: Vec<Line>,
+    pub match_rows: Vec<usize>,
+}
+
+pub fn wrap(lines: &[Line], columns: usize) -> Wrapped {
+    let columns = columns.max(8);
+    let mut out = Wrapped::default();
+    for line in lines {
+        let mut row: Line = Vec::new();
+        let mut used = 0;
+        for (style, piece) in line {
+            if *style == Style::Match {
+                out.match_rows.push(out.rows.len());
+            }
+            let mut rest = piece.as_str();
+            while !rest.is_empty() {
+                let room = columns - used;
+                let take = rest
+                    .char_indices()
+                    .nth(room)
+                    .map_or(rest.len(), |(at, _)| at);
+                if take > 0 {
+                    row.push((*style, rest[..take].to_owned()));
+                    used += rest[..take].chars().count();
+                    rest = &rest[take..];
+                }
+                if used >= columns && !rest.is_empty() {
+                    out.rows.push(std::mem::take(&mut row));
+                    used = 0;
+                }
+            }
+        }
+        out.rows.push(row);
+    }
+    out
+}
+
+/// A size in bytes, as leia words it: `640 B`, `64 KiB`, `1.5 MiB`.
+pub fn size(bytes: i64) -> String {
+    const KIB: f64 = 1024.0;
+    let b = bytes as f64;
+    if bytes < 1024 {
+        format!("{bytes} B")
+    } else if b < KIB * KIB {
+        trim(format!("{:.1}", b / KIB)) + " KiB"
+    } else if b < KIB * KIB * KIB {
+        trim(format!("{:.1}", b / KIB / KIB)) + " MiB"
+    } else {
+        trim(format!("{:.1}", b / KIB / KIB / KIB)) + " GiB"
+    }
+}
+
+fn trim(s: String) -> String {
+    s.strip_suffix(".0").map(str::to_owned).unwrap_or(s)
+}
+
+/// What the viewer's foot says of the shown value: why it can't be shown whole, why not in the
+/// mode, or the match it is at.
+pub fn status(value: &Value, mode: Mode, notice: Option<&str>, match_index: usize) -> String {
+    if let Some(error) = &value.error {
+        return format!("Cut; can't fetch it whole: {error}");
+    }
+    if let Some(full) = value.full_length {
+        return format!(
+            "Cut at {} of {}; fetching it whole…",
+            size(i64::try_from(value.content.bytes.len()).unwrap_or(CUT)),
+            size(full)
+        );
+    }
+    if let Some(notice) = notice {
+        return notice.to_owned();
+    }
+    if value.matches.is_empty() {
+        return String::new();
+    }
+    let marked = value.matches.len();
+    let more = if value.match_count > marked {
+        format!(" ({marked} of {} marked)", value.match_count)
+    } else {
+        String::new()
+    };
+    let hidden = if mode == Mode::Text {
+        ""
+    } else {
+        "; Text shows them"
+    };
+    format!("Match {} of {marked}{more}{hidden}", match_index + 1)
+}
+
+/// The shown value as it is shown, for the clipboard: the text, the bytes in hex, the JSON
+/// pretty-printed or the items a line; or why not.
+pub fn copy_text(value: &Value, mode: Mode, delimiters: &Delimiters) -> Result<String, String> {
+    if value.full_length.is_some() {
+        return Err("Not copied: the whole value isn't in.".into());
+    }
+    Ok(match mode {
+        Mode::Text => value.content.text.clone(),
+        Mode::Hex => value
+            .content
+            .bytes
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect(),
+        Mode::Json | Mode::Delimited => {
+            let formatted = format(&value.content, mode, delimiters);
+            if formatted.notice.is_some() {
+                value.content.text.clone()
+            } else {
+                formatted.plain()
+            }
+        }
+    })
+}
+
+// --- The viewer ------------------------------------------------------------------------------------
+
+/// What a frame of the viewer asks of the screen.
+#[derive(Default)]
+pub struct Answer {
+    pub close: bool,
+    /// The delimiters applied, for the next viewer to open with.
+    pub delimiters: Option<Delimiters>,
+}
+
+pub struct Viewer {
+    doc_id: i32,
+    field: String,
+    values: Vec<Value>,
+    current: usize,
+    mode: Mode,
+    delimiters: Delimiters,
+    /// The delimiters as typed in the form, while it is open.
+    draft: Delimiters,
+    /// What the last action did, such as copying; cleared by the next.
+    message: Option<String>,
+    match_index: usize,
+    /// Whether the next frame scrolls to the match at `match_index`.
+    to_match: bool,
+    /// A row to scroll to, once.
+    scroll_to: Option<usize>,
+    fetch: Option<(i32, Pending<GetStoredValueResult>)>,
+    /// The shown value formatted and wrapped, for its key.
+    cache: Option<(CacheKey, Wrapped, Option<String>, Option<String>)>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct CacheKey {
+    current: usize,
+    mode: Mode,
+    delimiters: Delimiters,
+    columns: usize,
+    length: usize,
+}
+
+impl Viewer {
+    /// Views `values`, which must not be empty, from the one at `index` on.
+    pub fn new(
+        doc_id: i32,
+        field: String,
+        values: Vec<Value>,
+        index: usize,
+        delimiters: Delimiters,
+    ) -> Self {
+        let current = index.min(values.len().saturating_sub(1));
+        let mode = values.get(current).map_or(Mode::Text, initial_mode);
+        Self {
+            doc_id,
+            field,
+            draft: delimiters.clone(),
+            delimiters,
+            values,
+            current,
+            mode,
+            message: None,
+            match_index: 0,
+            to_match: false,
+            scroll_to: None,
+            fetch: None,
+            cache: None,
+        }
+    }
+
+    /// Views `values` from the stored value with index `stored` on, as text with `spans`, byte
+    /// ranges, marked, scrolled to the first; `match_count` counts every match of the value.
+    pub fn with_matches(
+        mut self,
+        stored: i32,
+        spans: Vec<Range<usize>>,
+        match_count: usize,
+    ) -> Self {
+        if let Some(at) = self.values.iter().position(|v| v.stored == Some(stored)) {
+            self.current = at;
+            let value = &mut self.values[at];
+            value.matches = spans;
+            value.match_count = match_count;
+            self.mode = Mode::Text;
+            self.to_match = true;
+        }
+        self
+    }
+
+    pub fn busy(&self) -> bool {
+        self.fetch.is_some()
+    }
+
+    /// Fetches the shown value whole, if it is cut and not fetched yet.
+    pub fn fetch(&mut self, client: &impl Call) {
+        if self.fetch.is_some() {
+            return;
+        }
+        let value = &mut self.values[self.current];
+        let Some(index) = value.stored else {
+            return;
+        };
+        if value.full_length.is_none() || value.fetching || value.error.is_some() {
+            return;
+        }
+        value.fetching = true;
+        let call = client.call::<GetStoredValue>(GetStoredValueParams {
+            doc_id: self.doc_id,
+            field: self.field.clone(),
+            index,
+            offset: None,
+            length: None,
+        });
+        self.fetch = Some((index, call));
+    }
+
+    /// Takes the whole value, once it is in.
+    pub fn poll(&mut self) {
+        let Some((index, call)) = &self.fetch else {
+            return;
+        };
+        let Some(answer) = call.poll() else {
+            return;
+        };
+        let index = *index;
+        self.fetch = None;
+        let Some(value) = self.values.iter_mut().find(|v| v.stored == Some(index)) else {
+            return;
+        };
+        value.fetching = false;
+        match answer {
+            Ok(result) => {
+                let whole = Value::stored(index, &result.value);
+                value.content = whole.content;
+                value.full_length = whole.full_length;
+                self.cache = None;
+            }
+            Err(error) => value.error = Some(error.message),
+        }
+    }
+
+    fn set_mode(&mut self, mode: Mode) {
+        self.mode = mode;
+        self.scroll_to = Some(0);
+        self.message = None;
+    }
+
+    fn show(&mut self, index: usize) {
+        self.current = index;
+        self.scroll_to = Some(0);
+        self.match_index = 0;
+        self.to_match = !self.values[index].matches.is_empty();
+        self.message = None;
+    }
+
+    fn step(&mut self, forward: bool) {
+        let next = if forward {
+            self.current + 1
+        } else {
+            self.current.wrapping_sub(1)
+        };
+        if next < self.values.len() {
+            self.show(next);
+        }
+    }
+
+    fn step_match(&mut self, forward: bool) {
+        let count = self.values[self.current].matches.len();
+        if count == 0 {
+            return;
+        }
+        self.match_index = if forward {
+            (self.match_index + 1) % count
+        } else {
+            (self.match_index + count - 1) % count
+        };
+        if self.mode != Mode::Text {
+            self.set_mode(Mode::Text);
+        }
+        self.to_match = true;
+    }
+
+    fn copy(&mut self, ctx: &egui::Context) {
+        let value = &self.values[self.current];
+        self.message = Some(match copy_text(value, self.mode, &self.delimiters) {
+            Ok(text) => {
+                let said = format!(
+                    "Copied {} as {}.",
+                    size(text.len() as i64),
+                    self.mode.word()
+                );
+                ctx.copy_text(text);
+                said
+            }
+            Err(why) => why,
+        });
+    }
+
+    /// The shown value formatted in the mode and wrapped at `columns`, formatted again only when
+    /// it changed.
+    fn wrapped(&mut self, columns: usize) -> (&Wrapped, Option<&str>, Option<&str>) {
+        let value = &self.values[self.current];
+        let key = CacheKey {
+            current: self.current,
+            mode: self.mode,
+            delimiters: self.delimiters.clone(),
+            columns,
+            length: value.content.bytes.len(),
+        };
+        if self.cache.as_ref().is_none_or(|(k, ..)| *k != key) {
+            let formatted = if self.mode == Mode::Text && !value.matches.is_empty() {
+                highlighted(&value.content.text, &value.matches)
+            } else {
+                format(&value.content, self.mode, &self.delimiters)
+            };
+            let wrapped = wrap(&formatted.lines, columns);
+            self.cache = Some((key, wrapped, formatted.detail, formatted.notice));
+        }
+        let (_, wrapped, detail, notice) = self.cache.as_ref().expect("formatted above");
+        (wrapped, detail.as_deref(), notice.as_deref())
+    }
+
+    /// Draws the viewer over everything; answers whether it closes.
+    pub fn show_modal(&mut self, ctx: &egui::Context, client: &impl Call) -> Answer {
+        self.fetch(client);
+        let mut answer = Answer::default();
+        let content = ctx.content_rect();
+        let width = WIDTH.min(content.width() - 96.0);
+        let height = HEIGHT.min(content.height() - 80.0);
+        let frame = Frame::new()
+            .fill(c().card)
+            .stroke(Stroke::new(1.0, c().border))
+            .corner_radius(10)
+            .inner_margin(Margin::same(20))
+            .shadow(ctx.global_style().visuals.window_shadow);
+        let modal = egui::Modal::new(egui::Id::unique("leia-documents-viewer"))
+            .frame(frame)
+            .backdrop_color(c().backdrop)
+            .show(ctx, |ui| {
+                ui.set_width(width - 40.0);
+                ui.set_height(height - 40.0);
+                ui.spacing_mut().item_spacing.y = 14.0;
+                self.head(ui, &mut answer);
+                let foot = 32.0;
+                let body = ui.available_height() - foot - 14.0;
+                let (notice, detail) = self.body(ui, body);
+                self.foot(ui, notice.as_deref(), detail.as_deref());
+            });
+        if modal.should_close() && !egui::Popup::is_any_open(ctx) {
+            answer.close = true;
+        }
+        if !answer.close {
+            self.keys(ctx);
+        }
+        answer
+    }
+
+    fn head(&mut self, ui: &mut Ui, answer: &mut Answer) {
+        let value = &self.values[self.current];
+        let detail = format!(
+            "document {} · {} · {}{}",
+            self.doc_id,
+            value.kind,
+            size(value.size()),
+            if value.full_length.is_some() {
+                ", cut"
+            } else {
+                ""
+            }
+        );
+        theme::row(ui, 40.0, |ui| {
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 2.0;
+                theme::truncated(ui, &self.field, 16.0, c().fg, true);
+                theme::label(ui, detail, 12.0, c().muted_fg, false);
+            });
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 10.0;
+                if shell::icon_button(ui, icons::X)
+                    .on_hover_text("Close (Esc)")
+                    .clicked()
+                {
+                    answer.close = true;
+                }
+                if theme::small_button(ui, "Copy", Variant::Ghost)
+                    .on_hover_text("Copy the value as it is shown (Ctrl+C)")
+                    .clicked()
+                {
+                    self.copy(ui.ctx());
+                }
+                if self.mode == Mode::Delimited {
+                    let button = popover_button(ui, "Delimiters");
+                    let mut draft = self.draft.clone();
+                    let form = popover_form(
+                        ui,
+                        &button,
+                        "Delimited",
+                        "Where the value splits into items, and an item into its key and value. \
+                         Escapes: \\t \\n \\r \\0 \\\\ \\xHH \\u{H…}",
+                        320.0,
+                        false,
+                        |ui| {
+                            form_row(ui, "Items", |ui| {
+                                TextField::new("viewer-items", &mut draft.items)
+                                    .width(120.0)
+                                    .show(ui);
+                            });
+                            form_row(ui, "Key/value", |ui| {
+                                TextField::new("viewer-kv", &mut draft.key_value)
+                                    .hint("none")
+                                    .width(120.0)
+                                    .show(ui);
+                            });
+                        },
+                    );
+                    self.draft = draft;
+                    match form {
+                        Some(FormAnswer::Apply) => {
+                            self.delimiters = self.draft.clone();
+                            answer.delimiters = Some(self.delimiters.clone());
+                            self.scroll_to = Some(0);
+                        }
+                        Some(FormAnswer::Cancel) => self.draft = self.delimiters.clone(),
+                        None => {}
+                    }
+                }
+                // Drawn right to left: the modes in reverse, so that they read Text to Delimited.
+                let last = Mode::ALL.len() - 1;
+                let active = Mode::ALL.iter().position(|m| *m == self.mode).unwrap_or(0);
+                let titles: Vec<&str> = Mode::ALL.iter().rev().map(|m| m.title()).collect();
+                if let Some(chosen) = theme::segmented(ui, &titles, last - active) {
+                    self.set_mode(Mode::ALL[last - chosen]);
+                }
+            });
+        });
+    }
+
+    /// The value in its mode, a page of rows at a time; answers what the mode couldn't do.
+    fn body(&mut self, ui: &mut Ui, height: f32) -> (Option<String>, Option<String>) {
+        let font = FontId::monospace(13.0);
+        let row_height = ui.fonts_mut(|f| f.row_height(&font)) + 3.0;
+        let char_width = ui.fonts_mut(|f| f.glyph_width(&font, 'M')).max(1.0);
+        let mut notice = None;
+        let mut detail = None;
+        Frame::new()
+            .fill(c().bg)
+            .stroke(Stroke::new(1.0, c().border))
+            .corner_radius(8)
+            .inner_margin(Margin::symmetric(14, 12))
+            .show(ui, |ui| {
+                ui.set_height(height - 24.0);
+                ui.set_width(ui.available_width());
+                ui.spacing_mut().item_spacing.y = 0.0;
+                let columns = ((ui.available_width() - 16.0) / char_width) as usize;
+                let mut area = ScrollArea::both()
+                    .id_salt(("viewer", self.current))
+                    .auto_shrink([false, false]);
+                if let Some(row) = self.scroll_to.take() {
+                    area = area.vertical_scroll_offset(row as f32 * row_height);
+                }
+                if self.mode == Mode::Hex {
+                    let bytes = self.values[self.current].content.bytes.clone();
+                    let per_row = if columns >= WIDE_HEX { 16 } else { 8 };
+                    let rows = bytes.len().div_ceil(per_row).max(1);
+                    area.show_rows(ui, row_height, rows, |ui, range| {
+                        for row in range {
+                            let (offset, hex, ascii) = hex_row(&bytes, row, per_row);
+                            let mut job = LayoutJob::default();
+                            append(&mut job, &offset, c().faint_fg, &font);
+                            append(&mut job, "  ", c().fg, &font);
+                            append(&mut job, &hex, c().fg, &font);
+                            append(&mut job, " ", c().fg, &font);
+                            append(&mut job, &ascii, c().muted_fg, &font);
+                            paint_row(ui, job, row_height);
+                        }
+                    });
+                    return;
+                }
+                let match_index = self.match_index;
+                let to_match = self.to_match;
+                let (wrapped, found, said) = self.wrapped(columns);
+                notice = said.map(str::to_owned);
+                detail = found.map(str::to_owned);
+                let rows = wrapped.rows.clone();
+                let target = wrapped.match_rows.get(match_index).copied();
+                if to_match && let Some(row) = target {
+                    area = area.vertical_scroll_offset(row.saturating_sub(2) as f32 * row_height);
+                    self.to_match = false;
+                }
+                area.show_rows(ui, row_height, rows.len().max(1), |ui, range| {
+                    for row in range {
+                        let mut job = LayoutJob::default();
+                        for (style, piece) in rows.get(row).map_or(&[][..], Vec::as_slice) {
+                            append(&mut job, piece, color(*style), &font);
+                            if *style == Style::Match
+                                && let Some(last) = job.sections.last_mut()
+                            {
+                                last.format.background = c().amber.gamma_multiply(0.35);
+                            }
+                        }
+                        paint_row(ui, job, row_height);
+                    }
+                });
+            });
+        (notice, detail)
+    }
+
+    fn foot(&mut self, ui: &mut Ui, notice: Option<&str>, detail: Option<&str>) {
+        let value = &self.values[self.current];
+        let status = self
+            .message
+            .clone()
+            .unwrap_or_else(|| status(value, self.mode, notice, self.match_index));
+        // What the mode found, such as the items, when nothing else needs saying.
+        let status = match detail {
+            Some(detail) if status.is_empty() => detail.to_owned(),
+            _ => status,
+        };
+        let count = self.values.len();
+        theme::row(ui, 32.0, |ui| {
+            theme::truncated(ui, &status, 12.0, c().muted_fg, false);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                if count > 1 {
+                    let next = ui
+                        .add_enabled_ui(self.current + 1 < count, |ui| {
+                            shell::icon_button(ui, icons::CHEVRON_RIGHT)
+                        })
+                        .inner;
+                    theme::label(
+                        ui,
+                        format!("value {} of {count}", self.current + 1),
+                        12.0,
+                        c().muted_fg,
+                        false,
+                    );
+                    let previous = ui
+                        .add_enabled_ui(self.current > 0, |ui| {
+                            shell::icon_button(ui, icons::CHEVRON_LEFT)
+                        })
+                        .inner;
+                    if next.on_hover_text("The next value (→)").clicked() {
+                        self.step(true);
+                    }
+                    if previous.on_hover_text("The value before (←)").clicked() {
+                        self.step(false);
+                    }
+                }
+            });
+        });
+    }
+
+    /// ←/→ the values, Ctrl+C copies, M and Shift+M the matches; T, H, J and D the modes.
+    fn keys(&mut self, ctx: &egui::Context) {
+        if crate::keys::typing(ctx) || egui::Popup::is_any_open(ctx) {
+            return;
+        }
+        let pressed = |key, modifiers| ctx.input_mut(|i| i.consume_key(modifiers, key));
+        if pressed(Key::ArrowRight, Modifiers::NONE) {
+            self.step(true);
+        } else if pressed(Key::ArrowLeft, Modifiers::NONE) {
+            self.step(false);
+        } else if pressed(Key::C, Modifiers::CTRL) {
+            self.copy(ctx);
+        } else if pressed(Key::M, Modifiers::SHIFT) {
+            self.step_match(false);
+        } else if pressed(Key::M, Modifiers::NONE) {
+            self.step_match(true);
+        } else if pressed(Key::T, Modifiers::NONE) {
+            self.set_mode(Mode::Text);
+        } else if pressed(Key::H, Modifiers::NONE) {
+            self.set_mode(Mode::Hex);
+        } else if pressed(Key::J, Modifiers::NONE) {
+            self.set_mode(Mode::Json);
+        } else if pressed(Key::D, Modifiers::NONE) {
+            self.set_mode(Mode::Delimited);
+        }
+    }
+}
+
+/// A row of the value, `height` high, as wide as its text: the area scrolls sideways to it.
+fn paint_row(ui: &mut Ui, job: LayoutJob, height: f32) {
+    let galley = ui.fonts_mut(|f| f.layout_job(job));
+    let width = galley.size().x.max(ui.available_width());
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
+    let top = rect.top() + (height - galley.size().y) / 2.0;
+    ui.painter()
+        .galley(egui::pos2(rect.left(), top), galley, c().fg);
+}
+
+fn append(job: &mut LayoutJob, text: &str, color: Color32, font: &FontId) {
+    job.append(text, 0.0, egui::TextFormat::simple(font.clone(), color));
+}
+
+fn color(style: Style) -> Color32 {
+    match style {
+        Style::Plain | Style::Match => c().fg,
+        Style::Muted => c().faint_fg,
+        Style::Key | Style::Accent => c().blue,
+        Style::Str => c().green,
+        Style::Number => c().amber,
+        Style::Literal => c().red,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stored(value: &str, type_: StoredType, binary: bool) -> StoredValue {
+        StoredValue {
+            binary,
+            full_chars: None,
+            full_length: None,
+            type_,
+            value: value.into(),
+        }
+    }
+
+    fn plain(lines: &[Line]) -> Vec<String> {
+        lines
+            .iter()
+            .map(|l| l.iter().map(|(_, s)| s.as_str()).collect())
+            .collect()
+    }
+
+    #[test]
+    fn bytes_that_are_not_utf8_open_as_hex_and_json_pretty_printed() {
+        let blob = Value::stored(0, &stored("ff000180", StoredType::Binary, true));
+        assert_eq!(blob.content.kind, ContentKind::Bytes);
+        assert_eq!(blob.content.bytes, vec![0xff, 0, 1, 0x80]);
+        assert_eq!(initial_mode(&blob), Mode::Hex);
+        let utf8 = Value::stored(0, &stored("7b7d", StoredType::Binary, true));
+        assert_eq!(utf8.content.kind, ContentKind::Text);
+        assert_eq!(initial_mode(&utf8), Mode::Json);
+        let text = Value::stored(0, &stored("{not json", StoredType::String, false));
+        assert_eq!(initial_mode(&text), Mode::Text);
+        // Cut JSON can't parse, but it is JSON's beginning.
+        let mut cut = Value::stored(0, &stored("{\"a\":[1,", StoredType::String, false));
+        cut.full_length = Some(100_000);
+        assert_eq!(initial_mode(&cut), Mode::Json);
+    }
+
+    #[test]
+    fn numbers_hold_the_bytes_of_their_type() {
+        let int = Value::stored(0, &stored("302", StoredType::Int, false));
+        assert_eq!(int.content.bytes, vec![0, 0, 1, 0x2e]);
+        let double = Value::stored(0, &stored("313.97", StoredType::Double, false));
+        assert_eq!(double.content.bytes, 313.97f64.to_be_bytes());
+        let nan = Value::stored(0, &stored("NaN", StoredType::Float, false));
+        assert_eq!(nan.content.bytes.len(), 4);
+        let dv = Value::doc_value_number("numeric", 1, "1.0E-323");
+        assert_eq!(dv.content.text, "1.0E-323");
+        assert_eq!(dv.content.bytes, 1i64.to_be_bytes());
+    }
+
+    #[test]
+    fn a_vector_has_a_component_a_line() {
+        let vector = KnnVector {
+            bytes: vec![-113, 24],
+            encoding: VectorEncoding::Byte,
+            floats: Vec::new(),
+        };
+        let value = Value::vector(&vector);
+        assert_eq!(value.content.text, "-113\n24");
+        assert_eq!(value.content.bytes, vec![0x8f, 0x18]);
+        assert_eq!(value.kind, "byte vector");
+    }
+
+    #[test]
+    fn escapes_stand_for_characters_and_wrong_ones_say_why() {
+        assert_eq!(unescape("\\t;\\n\\\\").unwrap(), "\t;\n\\");
+        assert_eq!(unescape("\\x1f\\u{1e}").unwrap(), "\u{1f}\u{1e}");
+        assert!(unescape("\\").unwrap_err().contains("at the end"));
+        assert!(unescape("\\x8f").unwrap_err().contains("00 to 7f"));
+        assert!(unescape("\\u1e").unwrap_err().contains("braces"));
+        assert!(unescape("\\q").unwrap_err().contains("unknown escape \\q"));
+        let none = Delimiters {
+            items: String::new(),
+            key_value: String::new(),
+        };
+        assert_eq!(none.split().unwrap_err(), "Items: enter a delimiter.");
+    }
+
+    #[test]
+    fn json_is_pretty_printed_as_written() {
+        let lines = json_lines(r#"{"a":[1,2.50],"b":{},"c":null,"d":"x"}"#);
+        assert_eq!(
+            plain(&lines),
+            vec![
+                "{",
+                "  \"a\": [",
+                "    1,",
+                "    2.50",
+                "  ],",
+                "  \"b\": {},",
+                "  \"c\": null,",
+                "  \"d\": \"x\"",
+                "}"
+            ]
+        );
+        assert_eq!(lines[1][1], (Style::Key, "\"a\"".into()));
+        assert_eq!(lines[3][1], (Style::Number, "2.50".into()));
+        assert_eq!(lines[6][3], (Style::Literal, "null".into()));
+        assert_eq!(lines[7][3], (Style::Str, "\"x\"".into()));
+    }
+
+    #[test]
+    fn what_isnt_json_says_where() {
+        let f = format(
+            &Content::text(r#"{"trailing":"comma",}"#),
+            Mode::Json,
+            &Delimiters::default(),
+        );
+        let notice = f.notice.unwrap();
+        assert!(notice.starts_with("Not JSON: "), "{notice}");
+        assert!(notice.contains("line 1 column"), "{notice}");
+        assert_eq!(plain(&f.lines), vec![r#"{"trailing":"comma",}"#]);
+    }
+
+    #[test]
+    fn items_split_with_their_keys_aligned() {
+        let split = Delimiters {
+            items: ";".into(),
+            key_value: "=".into(),
+        }
+        .split()
+        .unwrap();
+        let f = delimited("id=doc-1;city=Köln;formula=a=b+c;flag", &split);
+        assert_eq!(f.detail.as_deref(), Some("4 items"));
+        assert_eq!(
+            plain(&f.lines),
+            vec![
+                "id      = doc-1",
+                "city    = Köln",
+                "formula = a=b+c",
+                "flag"
+            ]
+        );
+        let numbered = delimited(
+            "a\tb",
+            &Delimiters {
+                items: ",".into(),
+                key_value: String::new(),
+            }
+            .split()
+            .unwrap(),
+        );
+        assert_eq!(plain(&numbered.lines), vec!["1  a\\tb"]);
+    }
+
+    #[test]
+    fn a_hex_row_has_its_offset_bytes_and_ascii() {
+        let bytes: Vec<u8> = (0x41..0x41 + 18).collect();
+        let (offset, hex, ascii) = hex_row(&bytes, 1, 16);
+        assert_eq!(offset, "00000010");
+        assert!(hex.starts_with("51 52 "));
+        assert_eq!(ascii, "QR");
+        let (_, hex, _) = hex_row(&[0, 1], 0, 8);
+        assert_eq!(hex, "00 01                   ");
+    }
+
+    #[test]
+    fn matches_are_marked_and_wrapped_rows_know_where() {
+        let f = highlighted("the fox\nthe dog", &[0..3, 8..11]);
+        assert_eq!(
+            f.lines,
+            vec![
+                vec![(Style::Match, "the".into()), (Style::Plain, " fox".into())],
+                vec![(Style::Match, "the".into()), (Style::Plain, " dog".into())],
+            ]
+        );
+        let wrapped = wrap(&f.lines, 8);
+        assert_eq!(wrapped.match_rows, vec![0, 1]);
+        let long = wrap(&[vec![(Style::Plain, "abcdefghij".into())]], 8);
+        assert_eq!(plain(&long.rows), vec!["abcdefgh", "ij"]);
+    }
+
+    #[test]
+    fn the_status_says_what_is_cut_and_which_match() {
+        let mut value = Value::stored(0, &stored("abc", StoredType::String, false));
+        value.full_length = Some(110_303);
+        assert_eq!(
+            status(&value, Mode::Text, None, 0),
+            "Cut at 3 B of 107.7 KiB; fetching it whole…"
+        );
+        value.full_length = None;
+        value.matches = vec![0..1, 2..3];
+        value.match_count = 5;
+        assert_eq!(
+            status(&value, Mode::Json, None, 1),
+            "Match 2 of 2 (2 of 5 marked); Text shows them"
+        );
+        assert!(copy_text(&value, Mode::Hex, &Delimiters::default()).unwrap() == "616263");
+    }
+}

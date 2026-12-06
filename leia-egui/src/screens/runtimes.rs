@@ -1,0 +1,852 @@
+//! The runtimes window (features RT-1 to RT-6): the runtimes and the unused files to check, the
+//! mirror, the install with its progress and its retry question, and the outcome. All of it is the
+//! session's `RuntimesView` (leia's ADR 0148); this side keeps only the mirror chosen in the
+//! retry question.
+
+use egui::{Align, Color32, Frame, Key, Layout, Margin, Modifiers, Stroke, Ui, vec2};
+
+use crate::{
+    methods::{
+        AnswerRuntimesRetry, CancelRuntimesInstall, CheckRuntimesSection, InstallRuntimes,
+        StartRuntimesWindow, ToggleRuntimesRow, UseRuntimesMirror,
+    },
+    protocol::{
+        InstallAnswer, InstallJarState, InstallResultKind, MirrorInfo, RuntimeFolder,
+        RuntimesLineTone, RuntimesMirrorParams, RuntimesRetry, RuntimesRetryMirror,
+        RuntimesRetryParams, RuntimesRow, RuntimesRowKind, RuntimesRowParams,
+        RuntimesSectionParams, RuntimesView, RuntimesWindowState, SessionChanged, SessionParams,
+        StartRuntimesWindowParams,
+    },
+    rpc::{Call, Client},
+    session::Session,
+    theme::{self, Tone, Variant},
+    widgets::{
+        alert::{Kind, alert},
+        dialog::Dialog,
+        jobs::{self, Job},
+        table::{Column, Table, Width, Window},
+    },
+};
+
+/// The table's columns: the checkbox, the runtime, the majors it reads (folded into the runtime's
+/// second line when narrow), the state and the size.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Col {
+    Check,
+    Runtime,
+    Majors,
+    State,
+    Size,
+}
+
+/// Below this width, the majors go into the runtime's second line.
+const NARROW: f32 = 560.0;
+
+fn columns(width: f32) -> Vec<(Col, Column<'static>)> {
+    let mut columns = vec![
+        (Col::Check, Column::left("", Width::Fixed(28.0))),
+        (Col::Runtime, Column::left("Runtime", Width::Fill(0.42))),
+    ];
+    if width >= NARROW {
+        columns.push((
+            Col::Majors,
+            Column::left("Reads indexes of", Width::Fill(0.3)),
+        ));
+    }
+    columns.push((Col::State, Column::left("State", Width::Fill(0.28))));
+    columns.push((Col::Size, Column::right("Download", Width::Fixed(90.0))));
+    columns
+}
+
+#[derive(Default)]
+pub struct RuntimesScreen {
+    session: Session<RuntimesView>,
+    retry_choice: Option<(String, usize)>,
+}
+
+impl RuntimesScreen {
+    /// Starts the window's session once it is shown, and again if leia ended it.
+    pub fn ensure_started(&mut self, client: &Client) {
+        self.session.ensure_started(client, |c| {
+            c.call::<StartRuntimesWindow>(StartRuntimesWindowParams {})
+        });
+    }
+
+    /// Reads the runtimes again: a new session, the old one closed.
+    fn restart(&mut self, client: &Client) {
+        let start = client.call::<StartRuntimesWindow>(StartRuntimesWindowParams {});
+        self.session.start(client, start);
+    }
+
+    pub fn busy(&self) -> bool {
+        self.session.busy()
+            || self.session.view().is_some_and(|v| {
+                matches!(
+                    v.state,
+                    RuntimesWindowState::Planning
+                        | RuntimesWindowState::Installing
+                        | RuntimesWindowState::Loading
+                )
+            })
+    }
+
+    /// Takes the answers and notifications; answers the runtimes' states the view has.
+    pub fn poll(
+        &mut self,
+        client: &Client,
+        changes: &[SessionChanged],
+    ) -> Option<Vec<RuntimeFolder>> {
+        let before = self.session.view().map(|v| v.version);
+        self.session.update(client, changes);
+        let view = self.session.view()?;
+        (before != Some(view.version)).then(|| view.runtimes.clone())
+    }
+
+    /// The top bar's actions on this screen.
+    pub fn actions(&mut self, ui: &mut Ui, client: &Client) {
+        let Some(view) = self.session.view() else {
+            return;
+        };
+        match view.state {
+            RuntimesWindowState::Choose
+            | RuntimesWindowState::PlanFailed
+            | RuntimesWindowState::Done => {
+                let again = theme::small_button(ui, "Read again", Variant::Outline);
+                crate::keys::cap(&again, "R");
+                if again.clicked() || ui.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::R)) {
+                    self.restart(client);
+                }
+            }
+            RuntimesWindowState::Installing | RuntimesWindowState::Retry => {
+                let session = view.session;
+                if theme::small_button(ui, "Cancel install", Variant::Outline).clicked() {
+                    self.session
+                        .push(client.call::<CancelRuntimesInstall>(SessionParams { session }));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Draws the window; `known` are the runtimes' states the app read, for rows without their own.
+    pub fn ui(&mut self, ui: &mut Ui, client: &Client, known: &[RuntimeFolder]) {
+        let Some(view) = self.session.view().cloned() else {
+            theme::page_header(
+                ui,
+                "Runtimes",
+                "leia reads each Lucene version with a runtime of its own.",
+            );
+            if let Some(error) = &self.session.error {
+                alert(
+                    ui,
+                    Kind::Error,
+                    "The runtimes window didn't start",
+                    &error.message,
+                    &[],
+                );
+            } else {
+                theme::spinner(ui, 16.0);
+            }
+            return;
+        };
+        theme::page_header(ui, "Runtimes", &intro(&view.runtimes_dir));
+        theme::gap(ui, 8.0);
+        if let Some(error) = &self.session.error {
+            alert(ui, Kind::Error, "That didn't work", &error.to_string(), &[]);
+        }
+        match view.state {
+            RuntimesWindowState::Planning => {
+                self.table(ui, client, &view, known, false);
+                ui.horizontal(|ui| {
+                    theme::spinner(ui, 14.0);
+                    theme::label(
+                        ui,
+                        "Checking the jars that are there…",
+                        13.0,
+                        theme::c().muted_fg,
+                        false,
+                    );
+                });
+            }
+            RuntimesWindowState::PlanFailed => {
+                let error = view
+                    .plan_error
+                    .clone()
+                    .unwrap_or_else(|| "The plan failed.".into());
+                let again = alert(
+                    ui,
+                    Kind::Error,
+                    "leia can't plan an install",
+                    &error,
+                    &[("Try again", Variant::Outline)],
+                )
+                .is_some();
+                if again {
+                    self.restart(client);
+                }
+            }
+            RuntimesWindowState::Choose => self.choose(ui, client, &view, known),
+            RuntimesWindowState::Installing | RuntimesWindowState::Retry => {
+                self.progress(ui, &view);
+                if let Some(retry) = &view.retry {
+                    self.retry(ui, client, &view, retry);
+                }
+            }
+            RuntimesWindowState::Loading => {
+                self.progress(ui, &view);
+                ui.horizontal(|ui| {
+                    theme::spinner(ui, 14.0);
+                    theme::label(
+                        ui,
+                        "Loading the runtimes…",
+                        13.0,
+                        theme::c().muted_fg,
+                        false,
+                    );
+                });
+            }
+            RuntimesWindowState::Done => self.done(ui, client, &view),
+        }
+    }
+
+    fn choose(
+        &mut self,
+        ui: &mut Ui,
+        client: &Client,
+        view: &RuntimesView,
+        known: &[RuntimeFolder],
+    ) {
+        self.table(ui, client, view, known, true);
+        let unused: Vec<(usize, &RuntimesRow)> = view
+            .rows
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| r.kind == RuntimesRowKind::Unused)
+            .collect();
+        if !unused.is_empty() {
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 12.0;
+                theme::section_title(
+                    ui,
+                    "Unused files",
+                    "Removed with the install, unless unchecked.",
+                );
+                for (index, row) in unused {
+                    self.unused_row(ui, client, view, index, row);
+                }
+            });
+        }
+        for problem in &view.mirror_problems {
+            theme::paragraph(ui, problem, 12.0, theme::c().amber);
+        }
+        theme::rule(ui);
+        let compact = theme::compact(ui);
+        let mirror_title = |ui: &mut Ui| {
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 2.0;
+                theme::label(ui, "Download from", 13.0, theme::c().fg, true);
+                theme::label(
+                    ui,
+                    "Tried first; the others follow if it fails.",
+                    12.0,
+                    theme::c().muted_fg,
+                    false,
+                );
+            });
+        };
+        if compact {
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 8.0;
+                mirror_title(ui);
+                self.mirror_select(ui, client, view);
+            });
+        } else {
+            theme::row(ui, 40.0, |ui| {
+                mirror_title(ui);
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    self.mirror_select(ui, client, view)
+                });
+            });
+        }
+        let summary = if view.summary.is_empty() {
+            totals(view)
+        } else {
+            view.summary.join(" · ")
+        };
+        if compact {
+            theme::paragraph(ui, &summary, 13.0, theme::c().muted_fg);
+        }
+        let install_key = ui.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::Enter));
+        theme::row(ui, 40.0, |ui| {
+            if !compact {
+                theme::label(ui, summary, 13.0, theme::c().muted_fg, false);
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let label = match view.checked.runtimes {
+                    0 if view.removal.files > 0 => "Remove unused files".to_owned(),
+                    0 => "Install".to_owned(),
+                    1 => "Install 1 runtime".to_owned(),
+                    n => format!("Install {n} runtimes"),
+                };
+                let anything = view.checked.runtimes > 0 || view.removal.files > 0;
+                let install = ui
+                    .add_enabled_ui(anything, |ui| theme::button(ui, &label, Variant::Primary))
+                    .inner;
+                if anything {
+                    crate::keys::cap(&install, "↵");
+                }
+                if install.clicked() || (install_key && anything) {
+                    self.session
+                        .push(client.call::<InstallRuntimes>(SessionParams {
+                            session: view.session,
+                        }));
+                }
+            });
+        });
+        if let Some(hint) = &view.hint {
+            theme::paragraph(ui, hint, 12.0, theme::c().muted_fg);
+        }
+    }
+
+    fn table(
+        &mut self,
+        ui: &mut Ui,
+        client: &Client,
+        view: &RuntimesView,
+        known: &[RuntimeFolder],
+        editable: bool,
+    ) {
+        let kinds = columns(ui.available_width() - 24.0);
+        let wide = kinds.iter().any(|(col, _)| *col == Col::Majors);
+        let titles: Vec<Column<'static>> = kinds.iter().map(|(_, c)| *c).collect();
+        let rows: Vec<(usize, &RuntimesRow)> = view
+            .rows
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| r.kind != RuntimesRowKind::Unused)
+            .collect();
+        let states = if view.runtimes.is_empty() {
+            known
+        } else {
+            &view.runtimes
+        };
+        let mut toggled = None;
+        Table::new("runtimes", &titles)
+            .row_height(54.0)
+            .static_rows()
+            .show(ui, &Window::whole(&rows), |ui, (index, row), column, _| {
+                match kinds[column].0 {
+                    Col::Check => {
+                        let check = ui
+                            .add_enabled_ui(editable, |ui| theme::checkbox(ui, row.checked))
+                            .inner;
+                        if check.clicked() {
+                            toggled = Some(*index);
+                        }
+                    }
+                    Col::Runtime => {
+                        // Two lines, centred in the row as one.
+                        let width = ui.available_width();
+                        ui.allocate_ui_with_layout(
+                            vec2(width, 34.0),
+                            Layout::top_down(Align::Min),
+                            |ui| {
+                                ui.spacing_mut().item_spacing.y = 2.0;
+                                theme::label(ui, &row.name, 13.0, theme::c().fg, true);
+                                let second = if wide {
+                                    row.folder.clone()
+                                } else {
+                                    format!("{} · {}", row.folder, majors(&row.index_majors))
+                                };
+                                theme::label(ui, second, 12.0, theme::c().faint_fg, false);
+                            },
+                        );
+                    }
+                    Col::Majors => {
+                        theme::label(
+                            ui,
+                            majors(&row.index_majors),
+                            13.0,
+                            theme::c().muted_fg,
+                            false,
+                        );
+                    }
+                    Col::State => {
+                        let (state, tone) = state(row, states);
+                        theme::badge(ui, &state, tone).on_hover_text(
+                            row.runtime
+                                .as_ref()
+                                .and_then(|r| r.problem.clone())
+                                .unwrap_or_default(),
+                        );
+                    }
+                    Col::Size => {
+                        // The size leaves out the jars a local cache has (leia's ADR 0125).
+                        let size = if row.size == 0 {
+                            "Local copy".into()
+                        } else {
+                            bytes(row.size)
+                        };
+                        let (size, color) = match (row.kind, row.checked) {
+                            (RuntimesRowKind::Offered, true) => (size, theme::c().fg),
+                            (RuntimesRowKind::Offered, false) => (size, theme::c().faint_fg),
+                            _ => ("—".into(), theme::c().faint_fg),
+                        };
+                        theme::label(ui, size, 13.0, color, false);
+                    }
+                }
+            });
+        if let Some(index) = toggled.filter(|_| editable) {
+            self.session
+                .push(client.call::<ToggleRuntimesRow>(RuntimesRowParams {
+                    session: view.session,
+                    row: index as i32,
+                }));
+        }
+        if editable
+            && let Some(first) = view
+                .rows
+                .iter()
+                .position(|r| r.kind == RuntimesRowKind::Offered)
+        {
+            let all = view
+                .rows
+                .iter()
+                .filter(|r| r.kind == RuntimesRowKind::Offered)
+                .all(|r| r.checked);
+            ui.horizontal(|ui| {
+                let label = if all {
+                    "Uncheck all"
+                } else {
+                    "Check all to download"
+                };
+                if theme::small_button(ui, label, Variant::Ghost).clicked() {
+                    self.session
+                        .push(client.call::<CheckRuntimesSection>(RuntimesSectionParams {
+                            session: view.session,
+                            row: first as i32,
+                            checked: !all,
+                        }));
+                }
+            });
+        }
+    }
+
+    fn unused_row(
+        &mut self,
+        ui: &mut Ui,
+        client: &Client,
+        view: &RuntimesView,
+        index: usize,
+        row: &RuntimesRow,
+    ) {
+        let Some(unused) = &row.unused else { return };
+        let clicked = Frame::new()
+            .stroke(Stroke::new(1.0, theme::c().border))
+            .corner_radius(8)
+            .inner_margin(Margin::symmetric(12, 10))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 12.0;
+                    let check = theme::checkbox(ui, row.checked);
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 2.0;
+                        theme::label(ui, &unused.label, 13.0, theme::c().fg, true);
+                        theme::label(ui, &unused.reason, 12.0, theme::c().muted_fg, false);
+                    });
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        theme::label(ui, bytes(unused.size), 13.0, theme::c().muted_fg, false);
+                    });
+                    check.clicked()
+                })
+                .inner
+            })
+            .inner;
+        if clicked {
+            self.session
+                .push(client.call::<ToggleRuntimesRow>(RuntimesRowParams {
+                    session: view.session,
+                    row: index as i32,
+                }));
+        }
+    }
+
+    fn mirror_select(&mut self, ui: &mut Ui, client: &Client, view: &RuntimesView) {
+        let Some(first) = view.mirrors.first() else {
+            return;
+        };
+        let mut chosen = None;
+        let width = if theme::compact(ui) {
+            ui.available_width()
+        } else {
+            (ui.available_width() - 220.0).clamp(180.0, 320.0)
+        };
+        let names: Vec<String> = view.mirrors.iter().map(mirror_name).collect();
+        let options: Vec<&str> = names.iter().map(String::as_str).collect();
+        if let Some(i) =
+            crate::widgets::field::select(ui, "mirror", width, &mirror_name(first), &options)
+        {
+            chosen = Some(view.mirrors[i].uri.clone());
+        }
+        if let Some(uri) = chosen.filter(|uri| *uri != first.uri) {
+            self.session
+                .push(client.call::<UseRuntimesMirror>(RuntimesMirrorParams {
+                    session: view.session,
+                    uri,
+                }));
+        }
+    }
+
+    fn progress(&mut self, ui: &mut Ui, view: &RuntimesView) {
+        let Some(progress) = &view.progress else {
+            return;
+        };
+        theme::card(ui, |ui| {
+            let runtimes = progress.runtimes.len();
+            let what = if progress.cancelled {
+                "Cancelling"
+            } else {
+                "Installing"
+            };
+            let job = Job {
+                label: format!("{what} {runtimes} runtime{}", plural(runtimes)),
+                fraction: (progress.total > 0)
+                    .then(|| progress.done as f32 / progress.total as f32),
+                detail: format!("{} of {}", bytes(progress.done), bytes(progress.total)),
+                place: None,
+                failed: false,
+                link: None,
+                done: false,
+            };
+            // Its Cancel is the title bar's.
+            jobs::job_row(ui, &job, &[]);
+            theme::rule(ui);
+            for runtime in &progress.runtimes {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 10.0;
+                    theme::label(ui, &runtime.folder, 12.0, theme::c().muted_fg, true);
+                    if let Some(failure) = &runtime.failure {
+                        theme::paragraph(ui, failure, 12.0, theme::c().red);
+                    }
+                    for jar in &runtime.jars {
+                        theme::row(ui, 20.0, |ui| {
+                            theme::label(ui, &jar.name, 13.0, theme::c().fg, false);
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                let (note, color) = jar_note(jar.state, jar.bytes, jar.size);
+                                ui.allocate_ui_with_layout(
+                                    egui::vec2(72.0, 20.0),
+                                    Layout::right_to_left(Align::Center),
+                                    |ui| theme::label(ui, note, 12.0, color, false),
+                                );
+                                let fraction = if jar.size > 0 {
+                                    jar.bytes as f32 / jar.size as f32
+                                } else {
+                                    0.0
+                                };
+                                let bar = if theme::compact(ui) { 72.0 } else { 160.0 };
+                                theme::progress(ui, bar, fraction, jar_color(jar.state));
+                            });
+                        });
+                    }
+                });
+            }
+        });
+    }
+
+    fn retry(&mut self, ui: &mut Ui, client: &Client, view: &RuntimesView, retry: &RuntimesRetry) {
+        let key = format!("{}/{}", retry.folder, retry.jar);
+        let choice = match &self.retry_choice {
+            Some((k, choice)) if *k == key => *choice,
+            _ => retry.first_untried.max(0) as usize,
+        };
+        let target = retry.mirrors.get(choice).map(|m| &m.mirror);
+        let retry_label = target.map_or("Retry".to_owned(), |m| {
+            format!("Retry from {}", mirror_name(m))
+        });
+        let skip_label = format!("Skip {}", retry.folder);
+        let body = format!(
+            "{} could not be downloaded from {}: {}. Retry from another mirror, skip {}, or stop.",
+            retry.jar,
+            mirror_name(&retry.mirror),
+            retry.reason,
+            retry.folder
+        );
+        let actions = [
+            ("Stop install", Variant::Destructive),
+            (skip_label.as_str(), Variant::Outline),
+            (retry_label.as_str(), Variant::Primary),
+        ];
+        let mut chosen = None;
+        // The focus starts on Retry, once per question; the modal keeps it inside.
+        let answer = Dialog::new("retry", "Download failed", &body)
+            .width(432.0)
+            .actions(&actions, 1, 2)
+            .show(ui.ctx(), |ui| {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 8.0;
+                    for (i, option) in retry.mirrors.iter().enumerate() {
+                        if mirror_option(ui, i == choice, option) {
+                            chosen = Some(i);
+                        }
+                    }
+                });
+            });
+        if let Some(i) = chosen {
+            self.retry_choice = Some((key, i));
+        }
+        let answer = match (answer.action, answer.escaped) {
+            (Some(0), _) => Some((InstallAnswer::Abort, None)),
+            (Some(1), _) => Some((InstallAnswer::Skip, None)),
+            (Some(_), _) => Some((InstallAnswer::Retry, target.map(|m| m.uri.clone()))),
+            // Esc stops the install, as in the TUI.
+            (None, true) => Some((InstallAnswer::Abort, None)),
+            (None, false) => None,
+        };
+        if let Some((answer, mirror)) = answer {
+            self.session
+                .push(client.call::<AnswerRuntimesRetry>(RuntimesRetryParams {
+                    session: view.session,
+                    answer,
+                    mirror,
+                }));
+        }
+    }
+
+    fn done(&mut self, ui: &mut Ui, client: &Client, view: &RuntimesView) {
+        theme::card(ui, |ui| {
+            theme::label(ui, "Done", 14.0, theme::c().fg, true);
+            if let Some(outcome) = &view.outcome {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 8.0;
+                    for runtime in &outcome.runtimes {
+                        ui.horizontal(|ui| {
+                            let (label, tone) = match runtime.result {
+                                InstallResultKind::Installed => ("Installed", Tone::Success),
+                                InstallResultKind::Failed => ("Failed", Tone::Error),
+                                InstallResultKind::Cancelled => ("Cancelled", Tone::Warning),
+                            };
+                            theme::badge(ui, label, tone);
+                            theme::label(ui, &runtime.folder, 13.0, theme::c().fg, true);
+                            if let Some(message) = &runtime.message {
+                                theme::label(ui, message, 12.0, theme::c().muted_fg, false);
+                            }
+                        });
+                    }
+                    if let Some(removed) = &outcome.removed
+                        && removed.files > 0
+                    {
+                        theme::label(
+                            ui,
+                            format!(
+                                "Removed {} file{}, {}.",
+                                removed.files,
+                                plural(removed.files as usize),
+                                bytes(removed.bytes)
+                            ),
+                            13.0,
+                            theme::c().muted_fg,
+                            false,
+                        );
+                    }
+                });
+            }
+            if !view.load_lines.is_empty() {
+                theme::rule(ui);
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 4.0;
+                    for line in &view.load_lines {
+                        let color = match line.tone {
+                            RuntimesLineTone::Plain => theme::c().muted_fg,
+                            RuntimesLineTone::Success => theme::c().green,
+                            RuntimesLineTone::Warning => theme::c().amber,
+                            RuntimesLineTone::Error => theme::c().red,
+                        };
+                        theme::paragraph(ui, &line.text, 13.0, color);
+                    }
+                });
+            }
+            theme::row(ui, 36.0, |ui| {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let done = theme::button(ui, "Done", Variant::Primary);
+                    crate::keys::cap(&done, "↵");
+                    if done.clicked()
+                        || ui.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::Enter))
+                    {
+                        self.restart(client);
+                    }
+                });
+            });
+        });
+    }
+}
+
+/// A mirror to retry from, as a row with a radio; the radio is its focus stop, the row clicks too.
+fn mirror_option(ui: &mut Ui, on: bool, option: &RuntimesRetryMirror) -> bool {
+    let response = Frame::new()
+        .stroke(Stroke::new(
+            1.0,
+            if on {
+                theme::c().muted_fg
+            } else {
+                theme::c().border
+            },
+        ))
+        .corner_radius(theme::RADIUS)
+        .inner_margin(Margin::symmetric(12, 10))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 12.0;
+                let radio = theme::radio(ui, on);
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    theme::label(ui, mirror_name(&option.mirror), 13.0, theme::c().fg, true);
+                    match &option.failure {
+                        Some(failure) => theme::label(ui, failure, 12.0, theme::c().red, false),
+                        None => theme::label(
+                            ui,
+                            host(&option.mirror.uri),
+                            12.0,
+                            theme::c().muted_fg,
+                            false,
+                        ),
+                    };
+                });
+                radio.clicked()
+            })
+            .inner
+        });
+    response.inner || response.response.interact(egui::Sense::CLICK).clicked()
+}
+
+fn state(row: &RuntimesRow, known: &[RuntimeFolder]) -> (String, Tone) {
+    let runtime = row
+        .runtime
+        .as_ref()
+        .or_else(|| known.iter().find(|r| r.folder == row.folder));
+    match runtime.map(|r| r.state) {
+        Some(state) => {
+            let (label, tone) = crate::screens::about::state_badge(state);
+            (label.into(), tone)
+        }
+        None => (
+            row.state.clone().unwrap_or_else(|| "—".into()),
+            Tone::Neutral,
+        ),
+    }
+}
+
+fn jar_note(state: InstallJarState, done: i64, size: i64) -> (String, Color32) {
+    match state {
+        InstallJarState::Waiting => ("waiting".into(), theme::c().muted_fg),
+        InstallJarState::Active => (
+            format!("{}%", if size > 0 { done * 100 / size } else { 0 }),
+            theme::c().fg,
+        ),
+        InstallJarState::Downloaded | InstallJarState::Copied | InstallJarState::Kept => {
+            (bytes(size), theme::c().muted_fg)
+        }
+        InstallJarState::Failed => ("failed".into(), theme::c().red),
+        InstallJarState::Cancelled => ("cancelled".into(), theme::c().amber),
+    }
+}
+
+fn jar_color(state: InstallJarState) -> Color32 {
+    match state {
+        InstallJarState::Failed => theme::c().red,
+        InstallJarState::Downloaded | InstallJarState::Copied | InstallJarState::Kept => {
+            theme::c().green
+        }
+        _ => theme::c().primary,
+    }
+}
+
+fn majors(majors: &[i32]) -> String {
+    majors
+        .iter()
+        .map(|m| format!("{m}.x"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn totals(view: &RuntimesView) -> String {
+    let mut parts = Vec::new();
+    if view.checked.runtimes > 0 {
+        parts.push(format!(
+            "{} runtime{} · {} jar{} · {} to download",
+            view.checked.runtimes,
+            plural(view.checked.runtimes as usize),
+            view.checked.files,
+            plural(view.checked.files as usize),
+            bytes(view.checked.bytes)
+        ));
+    }
+    if view.removal.files > 0 {
+        parts.push(format!(
+            "{} file{} to remove",
+            view.removal.files,
+            plural(view.removal.files as usize)
+        ));
+    }
+    if parts.is_empty() {
+        "Nothing checked".into()
+    } else {
+        parts.join(" · ")
+    }
+}
+
+fn mirror_name(mirror: &MirrorInfo) -> String {
+    if mirror.name.is_empty() {
+        host(&mirror.uri).to_owned()
+    } else {
+        mirror.name.clone()
+    }
+}
+
+fn host(uri: &str) -> &str {
+    uri.split("://")
+        .nth(1)
+        .unwrap_or(uri)
+        .split('/')
+        .next()
+        .unwrap_or(uri)
+}
+
+pub fn bytes(n: i64) -> String {
+    match n {
+        n if n >= 1 << 20 => format!("{:.1} MB", n as f64 / (1 << 20) as f64),
+        n if n >= 1 << 10 => format!("{:.0} KB", n as f64 / (1 << 10) as f64),
+        n => format!("{n} B"),
+    }
+}
+
+fn plural(n: usize) -> &'static str {
+    if n == 1 { "" } else { "s" }
+}
+
+/// The page's line under its title: where the runtimes go, below the home folder as `~`.
+fn intro(runtimes_dir: &str) -> String {
+    format!(
+        "leia reads each Lucene version with a runtime of its own, downloaded into {}.",
+        crate::format::tilde(runtimes_dir)
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_intro_shows_the_folder_below_home_with_a_tilde() {
+        let home = crate::format::home_dir().expect("a home folder");
+        assert_eq!(
+            intro(&format!("{home}/leia/runtimes")),
+            "leia reads each Lucene version with a runtime of its own, downloaded into ~/leia/runtimes."
+        );
+        assert_eq!(
+            intro("/opt/leia/runtimes"),
+            "leia reads each Lucene version with a runtime of its own, downloaded into /opt/leia/runtimes."
+        );
+    }
+}

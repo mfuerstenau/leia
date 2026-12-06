@@ -66,6 +66,21 @@ class HistoryTest {
     }
 
     @Test
+    void clearsThePathsAndTheFile() throws IOException {
+        Path file = tmp.resolve("history");
+        History history = History.load(file);
+        history.add("/a");
+        history.add("/b");
+
+        history.clear();
+
+        assertThat(history.paths()).isEmpty();
+        assertThat(History.load(file).paths()).isEmpty();
+        history.add("/c");
+        assertThat(History.load(file).paths()).containsExactly("/c");
+    }
+
+    @Test
     void readsFromOneStateFolderAndWritesToAnother() throws IOException {
         Path old = tmp.resolve("old/history");
         Files.createDirectories(old.getParent());

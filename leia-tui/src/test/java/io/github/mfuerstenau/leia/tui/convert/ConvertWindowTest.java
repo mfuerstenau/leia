@@ -229,6 +229,8 @@ class ConvertWindowTest {
         play.targets(List.of());
 
         assertThat(play.render()).contains("No runtime that writes is loaded");
+        // The TUI adds its key, which the view's text leaves to the frontend.
+        assertThat(play.render()).contains("D on the start screen installs");
         assertThat(play.window.busy()).isFalse();
     }
 }

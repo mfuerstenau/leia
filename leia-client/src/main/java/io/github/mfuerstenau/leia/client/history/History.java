@@ -92,6 +92,14 @@ public final class History {
         }
     }
 
+    /** Forgets every path, and writes the file. A failed write is ignored, as in {@link #add}. */
+    public void clear() {
+        paths.clear();
+        if (file != null) {
+            write(file);
+        }
+    }
+
     /** Writes the whole file through a temporary one, so that a reader never sees half of it. */
     private void write(Path file) {
         Path temporary = file.resolveSibling(
@@ -101,7 +109,8 @@ public final class History {
             if (dir != null) {
                 Files.createDirectories(dir);
             }
-            Files.writeString(temporary, String.join("\n", paths) + "\n", StandardCharsets.UTF_8);
+            Files.writeString(
+                    temporary, paths.isEmpty() ? "" : String.join("\n", paths) + "\n", StandardCharsets.UTF_8);
             Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } catch (IOException _) {
             try {

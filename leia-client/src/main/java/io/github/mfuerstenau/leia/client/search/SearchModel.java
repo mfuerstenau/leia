@@ -9,6 +9,7 @@ import io.github.mfuerstenau.leia.client.query.LikeSettings;
 import io.github.mfuerstenau.leia.client.query.LikeSettings.LikeSource;
 import io.github.mfuerstenau.leia.client.query.ParserSettings;
 import io.github.mfuerstenau.leia.client.query.ScoringSettings;
+import io.github.mfuerstenau.leia.client.session.ScrollAnchor;
 import io.github.mfuerstenau.leia.client.values.ControlChars;
 import io.github.mfuerstenau.leia.protocol.analysis.Analyzer;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
@@ -471,6 +472,12 @@ public final class SearchModel {
 
     /** The selected hit; -1 for none. */
     private int selected = -1;
+
+    /** Where the frontend scrolled the hits to (ADR 0153). */
+    private final ScrollAnchor hitsAnchor = new ScrollAnchor();
+
+    /** Where the frontend scrolled the regex scan's hits to (ADR 0153). */
+    private final ScrollAnchor scanAnchor = new ScrollAnchor();
 
     /** The id of the next search, explanation or scan. */
     private long nextId = 1;
@@ -1217,11 +1224,16 @@ public final class SearchModel {
 
     /** The next page of hits, once the selection is on the last row and more may follow. */
     private Optional<Request> nextPage() {
+        return nextPageAfter(Math.max(selected, 0));
+    }
+
+    /** The next page of hits, once row {@code row} is the last one fetched and more may follow. */
+    private Optional<Request> nextPageAfter(int row) {
         if (running != null || submitted == null || submitted.hits == null) {
             return Optional.empty();
         }
         HitList list = submitted.hits;
-        if (list.error != null || !list.more || Math.max(selected, 0) + 1 < list.hits.size()) {
+        if (list.error != null || !list.more || row + 1 < list.hits.size()) {
             return Optional.empty();
         }
         int offset = list.hits.size();
@@ -1789,6 +1801,39 @@ public final class SearchModel {
         if (scan != null && !scan.hits().isEmpty()) {
             scan.select(Math.clamp(row, 0, scan.hits().size() - 1));
         }
+    }
+
+    /**
+     * The frontend shows the hits up to row {@code row}, or the nearest there is (ADR 0153): their
+     * window is around that row until the selection moves, and the next page comes once the last hit
+     * fetched is shown. The selection stays.
+     */
+    public Optional<Request> scrollHits(int row) {
+        Optional<HitList> list = hitList();
+        if (submitted == null || list.isEmpty() || list.get().hits.isEmpty()) {
+            return Optional.empty();
+        }
+        int shown = Math.clamp(row, 0, list.get().hits.size() - 1);
+        hitsAnchor.scrolled(submitted.list, selected, shown);
+        return nextPageAfter(shown);
+    }
+
+    /** The frontend shows the regex scan's hits up to row {@code row}, or the nearest there is (ADR 0153). */
+    public void scrollScan(int row) {
+        if (scan != null && !scan.hits().isEmpty()) {
+            scanAnchor.scrolled(
+                    scanId, scan.selectedRow(), Math.clamp(row, 0, scan.hits().size() - 1));
+        }
+    }
+
+    /** The row the window of the hits is around: the one scrolled to, else the selection. */
+    public int hitsCentre() {
+        return submitted == null ? selected : hitsAnchor.centre(submitted.list, selected);
+    }
+
+    /** The row the window of the regex scan's hits is around: the one scrolled to, else the selection. */
+    public int scanCentre() {
+        return scan == null ? -1 : scanAnchor.centre(scanId, scan.selectedRow());
     }
 
     /** Selects the recall check's row {@code row}, or the nearest there is. */

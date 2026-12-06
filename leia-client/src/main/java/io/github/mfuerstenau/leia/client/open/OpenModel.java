@@ -194,6 +194,12 @@ public final class OpenModel {
         browsing = next == null ? null : new Browsing(before, next);
     }
 
+    /** Forgets the recent paths, in any state: the path stays as it is, and the steps through them end. */
+    public void clearRecent() {
+        recent = List.of();
+        browsing = null;
+    }
+
     /** Whether there is a recent path to step to: one other than the path, or a step already taken. */
     public boolean canBrowse() {
         return browsing != null || recent.stream().anyMatch(each -> !each.equals(path));

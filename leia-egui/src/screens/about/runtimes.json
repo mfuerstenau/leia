@@ -1,0 +1,54 @@
+{
+ "runtimes": [
+  {
+   "folder": "lucene10",
+   "indexMajors": [
+    9,
+    10
+   ],
+   "state": "LOADED",
+   "luceneVersion": "10.6.0",
+   "path": "/opt/leia/runtimes/lucene10"
+  },
+  {
+   "folder": "lucene9",
+   "indexMajors": [
+    8
+   ],
+   "state": "LOADED",
+   "luceneVersion": "9.12.3",
+   "path": "/opt/leia/runtimes/lucene9"
+  },
+  {
+   "folder": "lucene7",
+   "indexMajors": [
+    6,
+    7
+   ],
+   "state": "LOADED",
+   "luceneVersion": "7.7.3",
+   "path": "/opt/leia/runtimes/lucene7"
+  },
+  {
+   "folder": "lucene5",
+   "indexMajors": [
+    4,
+    5
+   ],
+   "state": "LOADED",
+   "luceneVersion": "5.5.5",
+   "path": "/opt/leia/runtimes/lucene5"
+  },
+  {
+   "folder": "lucene3",
+   "indexMajors": [
+    2,
+    3
+   ],
+   "state": "LOADED",
+   "luceneVersion": "3.6.2",
+   "path": "/opt/leia/runtimes/lucene3"
+  }
+ ],
+ "servers": []
+}

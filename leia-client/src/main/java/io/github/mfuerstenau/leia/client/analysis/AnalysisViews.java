@@ -1,6 +1,7 @@
 package io.github.mfuerstenau.leia.client.analysis;
 
 import io.github.mfuerstenau.leia.client.query.AnalysisSettings;
+import io.github.mfuerstenau.leia.client.session.ScrollAnchor;
 import io.github.mfuerstenau.leia.client.session.Slice;
 import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeResult;
 import io.github.mfuerstenau.leia.protocol.analysis.CharFilterStep;
@@ -28,9 +29,10 @@ final class AnalysisViews {
 
     /**
      * The view of {@code model} as session {@code session}'s version {@code version}, with the selected
-     * step's tokens from {@code window} before the selected one to as many after it.
+     * step's tokens from {@code window} before the selected one, or the one scrolled to, to as many after it.
      *
      * @param list the id of the tokens' list
+     * @param anchor where the frontend scrolled the tokens to, which their window is around (ADR 0153)
      * @param running whether an analysis is under way
      * @param tried how the last try of an analyzer went; null before the first
      */
@@ -42,6 +44,7 @@ final class AnalysisViews {
             long version,
             int window,
             long list,
+            ScrollAnchor anchor,
             boolean running,
             @Nullable AnalysisTried tried) {
         AnalysisSettings settings = model.settings();
@@ -73,7 +76,7 @@ final class AnalysisViews {
                         ? Optional.of(
                                 shown.result().charFilters().get(filter.index()).text())
                         : Optional.empty(),
-                tokens(model, window, list),
+                tokens(model, window, list, anchor),
                 Optional.ofNullable(tried),
                 new AnalysisStopWords(
                         model.stopWordsRunning(),
@@ -109,14 +112,14 @@ final class AnalysisViews {
         return steps;
     }
 
-    private static Optional<AnalysisTokens> tokens(AnalysisModel model, int window, long list) {
+    private static Optional<AnalysisTokens> tokens(AnalysisModel model, int window, long list, ScrollAnchor anchor) {
         Optional<List<Token>> tokens = model.stageTokens();
         if (tokens.isEmpty()) {
             return Optional.empty();
         }
         List<Token> all = tokens.get();
         int selected = model.selectedTokenIndex();
-        Slice slice = Slice.around(selected, all.size(), window);
+        Slice slice = Slice.around(anchor.centre(list, selected), all.size(), window);
         return Optional.of(new AnalysisTokens(list, slice.from(), all.size(), selected, slice.of(all)));
     }
 }

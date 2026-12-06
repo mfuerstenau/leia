@@ -371,7 +371,10 @@ public final class ConvertWindow {
                 lines.add(Line.styled(planError, palette.error()));
             }
         });
-        shown.error().ifPresent(error -> lines.add(Line.styled(error, palette.error())));
+        // Without a target, the TUI's way to install the runtimes: the view's text has no keys.
+        shown.error()
+                .ifPresent(error -> lines.add(Line.styled(
+                        targets.isEmpty() ? error + ": D on the start screen installs them" : error, palette.error())));
         // The start's error is about the folder it was sent: once the line is another, it goes.
         if (input.text().equals(shown.folder())) {
             shown.startError().ifPresent(error -> lines.add(Line.styled(error, palette.error())));

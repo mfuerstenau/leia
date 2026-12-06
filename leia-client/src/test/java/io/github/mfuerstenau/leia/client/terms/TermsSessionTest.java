@@ -202,6 +202,17 @@ class TermsSessionTest {
     }
 
     @Test
+    void aScrollMovesTheWindowWithoutTheSelection() {
+        TermsSession session = loaded(2, 10);
+
+        TermsView view = session.scroll(TermsColumn.TERMS, 8);
+
+        assertThat(view.terms().orElseThrow().offset()).isEqualTo(6);
+        assertThat(view.terms().orElseThrow().selected()).isZero();
+        assertThat(view.postings().orElseThrow().term()).isEqualTo(text("t0"));
+    }
+
+    @Test
     void aStepAcrossAPageWaitsForItsPage() {
         TermsSession session = loaded(100, 3);
 

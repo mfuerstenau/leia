@@ -29,7 +29,6 @@ import dev.tamboui.widgets.table.TableState;
 import io.github.mfuerstenau.leia.client.documents.DocumentsModel;
 import io.github.mfuerstenau.leia.client.documents.DocumentsViews;
 import io.github.mfuerstenau.leia.client.documents.NumberFormat;
-import io.github.mfuerstenau.leia.client.documents.Reconstruction;
 import io.github.mfuerstenau.leia.client.values.FieldFlags;
 import io.github.mfuerstenau.leia.client.values.IndexFormat;
 import io.github.mfuerstenau.leia.client.values.PointFormat;
@@ -37,6 +36,7 @@ import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsFilter;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsJump;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsJumpKind;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsMatches;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsNormLength;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsPositions;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsRebuild;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsRebuildState;
@@ -1074,7 +1074,7 @@ public final class Documents {
                 numbers(),
                 pointFormats,
                 features,
-                shown.createdVersionMajor());
+                selected.get().normLength().orElse(null));
         // TamboUI scrolls no further than to show the last line at the bottom, so the scroll stops
         // there too: the next key after End moves.
         Block block = panel(title, focused);
@@ -1283,7 +1283,7 @@ public final class Documents {
             NumberFormat numbers,
             PointFormats pointFormats,
             Set<Feature> features,
-            int createdVersionMajor) {
+            @Nullable DocumentsNormLength normLength) {
         List<Line> lines = new ArrayList<>();
         String flags = flags(schema, field);
         lines.add(labelled(FLAGS_LABEL, flags + "  " + flagWords(flags)));
@@ -1291,7 +1291,7 @@ public final class Documents {
             lines.addAll(schemaLines(schema));
         }
         lines.add(labelled(
-                "Norm", field.norm().isPresent() ? normText(field.norm().getAsLong(), createdVersionMajor) : "-"));
+                "Norm", field.norm().isPresent() ? normText(field.norm().getAsLong(), normLength) : "-"));
         if (matchesLine != null) {
             lines.add(labelled("Matches", matchesLine));
         }
@@ -1483,20 +1483,20 @@ public final class Documents {
         String summary = rebuild.summary();
         boolean onlyPoints = points && !terms && rebuild.state() == DocumentsRebuildState.DONE;
         lines.add(labelled("Rebuilt", onlyPoints ? summary + AS + format.label() + " (t)" : summary));
-        rebuild.result().ifPresent(done -> lines.addAll(rebuiltLines(done, terms, points, format)));
+        rebuild.result().ifPresent(done -> lines.addAll(rebuiltLines(rebuild, done, terms, points, format)));
         return lines;
     }
 
     /** The terms and the points that a rebuild found. */
-    private static List<Line> rebuiltLines(ReconstructedField done, boolean terms, boolean points, PointFormat format) {
+    private static List<Line> rebuiltLines(
+            DocumentsRebuild rebuild, ReconstructedField done, boolean terms, boolean points, PointFormat format) {
         List<Line> lines = new ArrayList<>();
         if (terms) {
-            Optional<String> tokens = Reconstruction.tokenLine(done.terms());
-            if (tokens.isPresent()) {
-                lines.add(Line.from("  " + tokens.get()));
+            rebuild.tokens().ifPresent(tokens -> {
+                lines.add(Line.from("  " + tokens));
                 lines.add(Line.empty());
-            }
-            lines.addAll(termLines(done.terms(), Reconstruction.hasFreqs(done)));
+            });
+            lines.addAll(termLines(done.terms(), rebuild.freqs()));
         }
         if (points) {
             if (terms) {
@@ -1568,112 +1568,15 @@ public final class Documents {
         return String.join(" ", parts);
     }
 
-    /** The first major Lucene version whose similarities encode the field length itself. */
-    static final int LENGTH_NORMS_SINCE = DocumentsModel.LENGTH_NORMS_SINCE;
-
-    /**
-     * The norm, and the field length it stands for if Lucene's similarities wrote it in an index
-     * that Lucene {@code createdVersionMajor} created. Before 7, norms include the index-time boost.
-     */
-    static String normText(long norm, int createdVersionMajor) {
-        String boost = createdVersionMajor < LENGTH_NORMS_SINCE ? " at boost 1" : "";
-        return normLength(norm, createdVersionMajor)
-                .map(length -> length.low() == length.high()
-                        ? norm + " → length " + length.low() + boost
-                        : norm + " → length " + length.low() + "–" + length.high() + boost)
-                .orElse(Long.toString(norm));
-    }
-
-    /** The field lengths a norm stands for, from {@code low} to {@code high}. */
-    record NormLength(long low, long high) {}
-
-    /**
-     * The field lengths a norm stands for if Lucene's similarities wrote it. From Lucene 7 they all
-     * encode the number of terms with {@code SmallFloat.intToByte4}, which is exact below 40 and a
-     * range above. Before 7, the default and BM25 similarities stored {@code
-     * floatToByte315(boost / √length)}; the lengths are those at boost 1. Empty for a norm that is not
-     * a byte, which some other similarity wrote, and before 7 for one that no length gives at boost 1.
-     */
-    static Optional<NormLength> normLength(long norm, int createdVersionMajor) {
-        if (norm < Byte.MIN_VALUE || norm > Byte.MAX_VALUE) {
-            return Optional.empty();
+    /** The norm, and the field lengths it stands for, as the view says. Before 7, norms include the index-time boost. */
+    static String normText(long norm, @Nullable DocumentsNormLength length) {
+        if (length == null) {
+            return Long.toString(norm);
         }
-        int b = (int) norm & 0xff;
-        if (createdVersionMajor < LENGTH_NORMS_SINCE) {
-            return byte315Length(b);
-        }
-        long low = byte4ToInt(b);
-        long high = b < 0xff ? byte4ToInt(b + 1) - 1 : low;
-        return Optional.of(new NormLength(low, high));
-    }
-
-    /**
-     * The lengths L with {@code floatToByte315(1 / √L) == b}: those with {@code byte315ToFloat(b) ≤ 1 /
-     * √L < byte315ToFloat(b + 1)}, adjusted at the edges by encoding them. Byte 255 is length 0, whose
-     * norm is infinite.
-     */
-    private static Optional<NormLength> byte315Length(int b) {
-        if (b == 0xff) {
-            return Optional.of(new NormLength(0, 0));
-        }
-        if (b == 0) {
-            return Optional.empty();
-        }
-        double low = 1 / Math.pow(byte315ToFloat(b + 1), 2);
-        double high = 1 / Math.pow(byte315ToFloat(b), 2);
-        long from = Math.max((long) Math.floor(low), 1);
-        long to = Math.min((long) Math.ceil(high), Integer.MAX_VALUE);
-        while (from <= to && lengthNorm(from) != b) {
-            from++;
-        }
-        while (to >= from && lengthNorm(to) != b) {
-            to--;
-        }
-        return from <= to ? Optional.of(new NormLength(from, to)) : Optional.empty();
-    }
-
-    /** The norm byte that Lucene's {@code DefaultSimilarity} before 7 stored for {@code length} terms. */
-    private static int lengthNorm(long length) {
-        return floatToByte315((float) (1.0 / Math.sqrt((double) length)));
-    }
-
-    /** {@code SmallFloat.byte315ToFloat}: 3 mantissa bits, 5 exponent bits, zero exponent at 15. */
-    private static float byte315ToFloat(int b) {
-        if (b == 0) {
-            return 0f;
-        }
-        int bits = (b & 0xff) << (24 - 3);
-        bits += (63 - 15) << 24;
-        return Float.intBitsToFloat(bits);
-    }
-
-    /** {@code SmallFloat.floatToByte315}, as an unsigned byte; it rounds down. */
-    private static int floatToByte315(float f) {
-        int bits = Float.floatToRawIntBits(f);
-        int smallfloat = bits >> (24 - 3);
-        if (smallfloat <= ((63 - 15) << 3)) {
-            return bits <= 0 ? 0 : 1;
-        }
-        if (smallfloat >= ((63 - 15) << 3) + 0x100) {
-            return 0xff;
-        }
-        return smallfloat - ((63 - 15) << 3);
-    }
-
-    /**
-     * {@code SmallFloat.byte4ToInt}: values below 24 stand for themselves, the others are a 4-bit
-     * float ({@code int4ToLong}) on top of 24.
-     */
-    private static long byte4ToInt(int b) {
-        int numFreeValues = 24;
-        if (b < numFreeValues) {
-            return b;
-        }
-        long int4 = (long) b - numFreeValues;
-        long bits = int4 & 0x07;
-        long exponent = int4 >>> 3;
-        long decoded = exponent == 0 ? bits : (bits | 0x08) << (exponent - 1);
-        return numFreeValues + decoded;
+        String boost = length.atBoost() ? " at boost 1" : "";
+        return length.low() == length.high()
+                ? norm + " → length " + length.low() + boost
+                : norm + " → length " + length.low() + "–" + length.high() + boost;
     }
 
     private static void renderPrompt(Frame frame, Rect area, DocIdPrompt prompt, int maxDoc) {

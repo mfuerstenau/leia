@@ -92,7 +92,102 @@ Goal: the modules are layered and checked by the build, and the frontends talk t
     - [x] Export: `ExportSession`, `ExportView` and its five methods, started with the prompt and living until the export ends, the terms' job and the document's `ExportJob` followed by the session, the progress and outcome worded in the view, the clipboard's text in one view, the TUI's prompts of `E` on them; the TUI polls no job of its own anymore (ADR 0149)
     - [x] Open: `OpenSession`, `OpenView` and its five methods, needing no index and surviving its own open, which opens through the client's own `Backend`, reads the statistics and closes the index again if they fail, adds the history, and leaves the screens' sessions to the frontend; the `Directory` chosen last and the failed path kept by the client; the hints worded by the TUI from `errorCode`; the TUI's prompt of `o` on it (ADR 0150)
     - [x] Log: `LogSession`, `LogView` and its five methods, needing no index and outliving each, new records found on the client's timer every 100 ms, never on each record, and notified coalesced; the lines as a window that `scrollLog` moves, the level absolute and kept by the client for the next window, the copy once in a view; the buffer handed in through `AppBackend.Services`; the TUI's window of `L` on it (ADR 0151)
-- [ ] Stage 4 (a repository of its own): `leia-egui`, its serde types generated from the schema, spawning `leia --rpc`; first the overview
+- [ ] Stage 4 (in `leia-egui/` of this repository and in the zip, ADR 0152): `leia-egui`, its serde types generated from the schema, spawning `leia --rpc`; first the overview
+  - [x] A look-and-feel prototype, first in `~/Work/leia-egui`, in a flat shadcn/ui style: designs in FigCraft (`design/`), then egui with every record and method generated from the schema by `build.rs` (typify); the shell, the open window and the runtimes window wired to `leia --rpc` through their sessions, and a wire test through a real leia, an install included; then responsive (a compact width, the sidebar a rail of Lucide icons below 900 px or on Ctrl+B), the window's own title bar (drag, maximize, the window buttons, the resize edges; `--native-frame` keeps the window manager's), and keyboard hints that show while Ctrl is held, with the TUI's keys as Ctrl shortcuts; then three themes (zinc dark, zinc light, Nord; Ctrl+T, kept in a settings file), keyboard-only use (Tab in reading order, a focus ring only for keyboard focus, F6 between regions, no Tab trap), zoom (75 to 200 %) and reduced motion
+  - [x] Moved into `leia-egui/` and into the release (ADR 0152): `build.rs` reads `docs/rpc/leia.openrpc.json` in place; the executable `leia-gui` runs the `leia` script beside it and shows why leia can't start; `leiaZip -PguiDir` packs `leia-gui`, `leia-gui.exe` and their licenses (`THIRD-PARTY.md` by `cargo about`, `cargo deny`); `build-dist.sh` builds the GUI where cargo is; the release builds it on Ubuntu 22.04 and Windows and runs its wire tests
+  - Each part is two steps, in this order:
+    - its frames in FigCraft, built by `leia-egui/design/src/frames.py` into `leia-egui/design/leia-egui.figcraft` and PNGs (FigCraft: `leia-egui/tools/figcraft/README.md`);
+    - then egui, which draws its session's view and screenshots it beside the frames (`egui-*.png`).
+  - The design follows `docs/ui/features.md`: each feature with its preconditions, a disabled feature saying what it lacks (SH-2), the chains of §4 kept short. The IDs are the inventory's.
+  - [x] Foundations, before the first index screen
+    - [x] Design: bring `frames.py` up to the prototype.
+      - the window's own title bar with its buttons and the Appearance popup, and the sidebar's rail;
+      - the key caps of the Ctrl hints and the focus ring;
+      - the three palettes as tokens, with one screen framed in each.
+    - [x] Design: the shared patterns (`patterns.py`, `design/patterns-*.png`).
+      - a long list as a window around its selection (ADR 0141): table, selection, paging, seek;
+      - a split of list and details;
+      - a job's progress and cancel, and a place for running work (SH-6);
+      - an error with its hints (SH-7);
+      - empty, loading and disabled states;
+      - a dialog and a popup form.
+    - [x] egui: the same patterns as widgets in `src/widgets/`, with a test screen for screenshots (`--screen patterns`); the runtimes screen draws its table, retry question, progress and alerts with them.
+      - a virtual table over a window's rows that asks its session to move the window;
+      - the split, the job bar with cancel, the error alert with hints.
+    - [x] egui: a generic screen session in Rust, from the open and runtimes screens: start, `sessionChanged`, fetch the view, `closeSession` and the `closed` view.
+      - The sidebar's places are enabled by the open index's `features`, with the reason a place is disabled (SH-2).
+  - [x] Overview (OV-1 to OV-4: statistics, fields, term counts and top terms, stored fields)
+    - [x] Design: the statistics, the fields table and its sort, the top terms of the selected field, the stored fields scan as a job (`overview.py`, `design/overview-*.png`).
+      - the hand-offs: a field to the terms and the analysis, a top term to the search.
+    - [x] egui: `startOverview` and its operations; the TUI's keys as Ctrl shortcuts (Ctrl+A count all, Ctrl+F stored fields, Ctrl+S the sort, Esc cancel); sortable headers in the table widget; `--press` for screenshots (`design/egui-overview*.png`).
+  - [x] Terms and the index structures (TE-1 to TE-7)
+    - [x] Design: the fields, the terms with seek, the postings, and the postings through a filter (`terms.py`, `design/terms-*.png`).
+      - the BKD tree and the HNSW graphs as trees, a node's neighbours of every level in one list, the walk;
+      - the jumps out, in the frames only: a posting, a point or a node to its document, Search, Export.
+    - [x] egui: `startTermsScreen` with its windows, the trees, the point values through `formatValues` with the format chosen, Ctrl+F (seek), Ctrl+Shift+F (only the filter's), Backspace (walk back); the session's focus and the keyboard's kept in step (`design/egui-terms*.png`).
+      - the overview's hand-offs: its Terms (Point tree, HNSW graph) button on a field, and Enter on a top term (`showTermsField`);
+      - Back (`src/history.rs`): each hand-off keeps the place it left, with `markTerms` where it is the terms, and Back or Alt+← restores it (`restoreTerms`).
+      - The tables after a first try: a scroll leaves the selection and asks for its rows with `scrollTerms`, the next page at the end (ADR 0153); room for the scroll bar; a click on a cell's text selects its row; a right-click copies a text in full, or a row's cell or the row.
+  - [x] Documents (DO-1 to DO-8)
+    - [x] Design: a document's rows and their sort, a stored value whole with its decoding (the viewer), the term vector, the rebuild of a field as a job (`documents.py`, `design/documents-*.png`).
+      - the walk of `[`/`]`, the filter's steps, the segments and the pin;
+      - a document arriving from elsewhere, with what brought it.
+    - [x] leia: the view carries what the TUI worded itself, the norm's field lengths per row and the rebuild's tokens (ADR 0154); no `scrollDocuments`, the lists are whole (ADR 0153 amended).
+    - [x] egui: `startDocumentsScreen`, the viewer (text, hex, JSON, delimited, the whole value through `getStoredValue`), the terms jump the view lists, the marks (`design/egui-documents*.png`).
+      - the overview's hand-off: the documents that store a field (`filterDocuments` with the storing filter, behind `STORED_FIELDS` and `FILTER`, refused once the stored fields scan found none).
+      - the terms' hand-offs: a posting, a point or a node to its document, the posting's positions (TE-5, `showDocumentsHit`), marking the terms for Back; the walk, which steps the terms (`stepTermsPosting`) and hands the posting back; the documents' filter into the terms (`filterTerms`).
+      - the jumps to the search, the analysis, the commits and the documents like this one come with their screens.
+  - [x] Search (SE-1 to SE-13)
+    - [x] Design: the query line with its mode, the settings as popups (parser, scoring and sort, hit fields, analyzer).
+      - the hits as a window;
+      - explain and highlight of a hit;
+      - the term, doc values, like-this and nearest searches;
+      - the regex scan and the recall check as jobs;
+      - the results as a filter for the documents.
+    - [x] egui: `startSearchScreen`, the popups, the hand-off to the documents (`SearchHandOff`), the marks.
+      - the overview's hand-off: Search on a top term (`searchTerm`), and the stored fields scan's outcome (`setSearchStoredFields`).
+      - the terms' hand-off: Search the selected term (the terms view's `search`).
+  - [x] Analysis (AN-1 to AN-6)
+    - [x] Design: the text and the steps with their tokens, the analyzer form (custom analyzer, for a field), the auto stop words (`analysis.py`, `design/analysis-*.png`).
+      - a document's value analyzed;
+      - outliving the index.
+    - [x] leia: `scrollAnalysis`, the tokens' window apart from the selection (ADR 0153 amended); `analyzeAnalysisValue` takes the value's field, analyzed for when indexed, in the TUI too (ADR 0144 §10).
+    - [x] egui: `startAnalysisScreen`, started once and kept across indexes; the analyzer the search uses; the steps as chips, the analyzer's dialog, the auto stop words' (`design/egui-analysis*.png`).
+      - the overview's hand-off: Analyze for a field (`setAnalysisField`).
+      - the documents' hand-off: Go to › Analyze this value (`analyzeAnalysisValue` with its field).
+      - `build.rs` keeps an empty word set apart from none (`KEEP_EMPTY`).
+  - [x] Commits (CO-1 to CO-3)
+    - [x] Design: the commits of each index directory, a commit's details with its segments, a segment leading to its documents (`commits.py`, `design/commits-*.png`).
+      - an older commit, a segment merged away, several index directories with an unreadable commit, the states.
+    - [x] egui: `startCommitsScreen`, also without a reader; the details of the commit or the segment, whichever was chosen last; Read again (Ctrl+R) (`design/egui-commits*.png`).
+      - the hand-offs: a segment's documents, pinned (`showDocumentsSegment`), and a document's commit from the documents' Go to (`showCommitsSegment`), with the marks for Back.
+      - `--no-reader` for `--open`; Alt+← was lost to the title bar's Back button, now both go back.
+  - [x] Check (CH-1 to CH-3)
+    - [x] Design: the indexes and segments with their marks, the level and threads, the check as a job with its output and outcome joined to the targets (`check.py`, `design/check-*.png`).
+      - a check running, done and scrolled up, problems found, without a reader, a Lucene without levels, the states; the output as a pattern (`patterns-output.png`).
+    - [x] leia: the view's failed listing no longer ends with the TUI's key; the TUI adds it.
+    - [x] egui: `startCheckScreen`, started when the place is first shown; the marks, the level and threads, the check with Cancel (Esc), List again (Ctrl+R), Mark all (Ctrl+A) (`design/egui-check*.png`).
+      - `widgets/output.rs`, the output as a window that `scrollCheckOutput` moves, following its end until scrolled up; for the log window too (`--pattern output`).
+  - [x] Export and convert (XC-1 to XC-4)
+    - [x] Design: the export of the terms and of a document (the file, the overwrite question, progress, outcome), the copy to the clipboard (`export.py`, `design/export-*.png`).
+      - the convert window: target, plan and its warnings, folder and options, the copy as a job (`convert.py`, `design/convert-*.png`).
+      - a running export hidden in the title bar's jobs, and one that ended there; Export… on the overview's field and Write a copy… in its title bar.
+    - [x] leia: the convert view's error without a runtime no longer ends with the TUI's key; the TUI adds it.
+    - [x] egui: `startExportWindow` and `startConvertWindow`, each a dialog; the file's and the folder's line with `completePath` (SH-8, `widgets/path.rs`, the open window's too) (`design/egui-export*.png`, `egui-convert*.png`).
+      - the convert window from the overview (Write a copy…, Ctrl+W), Open the copy when done.
+      - the export of a field's terms from the terms (the terms view's `exportField`, Export… in the terms pane's head) and the overview's field, and of a document from the documents' title bar (Ctrl+Shift+E), Copy JSON (Ctrl+Shift+C).
+      - the jobs indicator for real (SH-6, Ctrl+Shift+J): a hidden export, its Cancel, and its link back to the dialog.
+  - [x] The rest of the shell
+    - [x] Design: the log (SH-5, `log.py`) and About (SH-1, `about.py`) with the notices and why an index opens only without a reader (`design/log-*.png`, `about-*.png`).
+      - the loaded jars and adding jars (EX-1, EX-2), a place of the tools (`jars.py`, `jars-*.png`);
+      - reopen and close (OP-4, OP-5), the title bar's index badge as a menu, and on the Open place's card (`index_menu.py`, `index-menu-*.png`, `open-opened*.png`, `open-closed.png`).
+    - [x] egui: `startLogWindow` (`log.rs`), `version` and the notices embedded (`about.rs`, F1), `getJars` and `addJars` (`jars.rs`, Ctrl+Shift+X), `reopenIndex` and `closeIndex` (`index.rs`, Ctrl+Shift+R, Ctrl+Shift+W) (`design/egui-log*.png`, `egui-about.png`, `egui-jars*.png`, `egui-index-menu-*.png`, `egui-open-*.png`).
+      - the places' Ctrl shortcuts take only their own Shift (`keys::consume_exact`): Ctrl+Shift+D on the analysis no longer went to the runtimes.
+  - [ ] Release checks
+    - [x] The `design/egui-*.png` retaken without local paths: `design/shots.sh`, every shot in a home of its own (`/home/ana`, a user namespace), the overview's path and the runtimes' folder with `~`; `egui-search-go-to.png` by hand (a popup).
+    - [x] The release workflow: a dry run by hand (`workflow_dispatch`, ADR 0123 §6) on the branch (run 47654486856, `b9e8cbb`: tests, both GUIs and the zip green, the release skipped).
+    - [ ] The tag `release/v1.0.0` once merged into `main`.
+    - [x] `leia-gui.exe` on Windows, from the dry run's zip with a portable Temurin 25 (through WSL interop): `leia.cmd --version`, `--download-runtimes` of all five, and `leia-gui.exe`'s About, Runtimes and the demo index's overview.
 
 ## MCP mode
 

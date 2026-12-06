@@ -2730,6 +2730,45 @@
       "x-leia-side": "client"
     },
     {
+      "name": "scrollTerms",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "column",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/TermsColumn"
+          }
+        },
+        {
+          "name": "row",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "TermsView",
+        "schema": {
+          "$ref": "#/components/schemas/TermsView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/TermsScrollParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
       "name": "startDocumentsScreen",
       "paramStructure": "by-name",
       "params": [
@@ -4314,6 +4353,45 @@
       "x-leia-side": "client"
     },
     {
+      "name": "scrollSearch",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "list",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/SearchList"
+          }
+        },
+        {
+          "name": "row",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "SearchView",
+        "schema": {
+          "$ref": "#/components/schemas/SearchView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SearchScrollParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
       "name": "startAnalysisScreen",
       "paramStructure": "by-name",
       "params": [
@@ -4414,6 +4492,13 @@
         {
           "name": "value",
           "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "field",
+          "required": false,
           "schema": {
             "type": "string"
           }
@@ -4601,6 +4686,46 @@
       },
       "x-leia-params": {
         "$ref": "#/components/schemas/AnalysisRowParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "scrollAnalysis",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "list",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "row",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "AnalysisView",
+        "schema": {
+          "$ref": "#/components/schemas/AnalysisView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/AnalysisScrollParams"
       },
       "x-leia-side": "client"
     },
@@ -5691,6 +5816,30 @@
       "x-leia-side": "client"
     },
     {
+      "name": "clearOpenHistory",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "OpenView",
+        "schema": {
+          "$ref": "#/components/schemas/OpenView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
       "name": "setOpenOptions",
       "paramStructure": "by-name",
       "params": [
@@ -6378,6 +6527,29 @@
         ],
         "additionalProperties": false
       },
+      "AnalysisScrollParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "list": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "row": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "session",
+          "list",
+          "row"
+        ],
+        "additionalProperties": false
+      },
       "AnalysisStep": {
         "type": "object",
         "properties": {
@@ -6539,6 +6711,9 @@
             "type": "string"
           },
           "value": {
+            "type": "string"
+          },
+          "field": {
             "type": "string"
           }
         },
@@ -8538,6 +8713,28 @@
         ],
         "additionalProperties": false
       },
+      "DocumentsNormLength": {
+        "type": "object",
+        "properties": {
+          "low": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "high": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "atBoost": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "low",
+          "high",
+          "atBoost"
+        ],
+        "additionalProperties": false
+      },
       "DocumentsPinParams": {
         "type": "object",
         "properties": {
@@ -8620,13 +8817,20 @@
           },
           "error": {
             "type": "string"
+          },
+          "tokens": {
+            "type": "string"
+          },
+          "freqs": {
+            "type": "boolean"
           }
         },
         "required": [
           "field",
           "state",
           "scanned",
-          "summary"
+          "summary",
+          "freqs"
         ],
         "additionalProperties": false
       },
@@ -8656,6 +8860,9 @@
           },
           "matched": {
             "type": "boolean"
+          },
+          "normLength": {
+            "$ref": "#/components/schemas/DocumentsNormLength"
           }
         },
         "required": [
@@ -14777,6 +14984,28 @@
         ],
         "additionalProperties": false
       },
+      "SearchScrollParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "list": {
+            "$ref": "#/components/schemas/SearchList"
+          },
+          "row": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "session",
+          "list",
+          "row"
+        ],
+        "additionalProperties": false
+      },
       "SearchSettings": {
         "type": "object",
         "properties": {
@@ -16839,6 +17068,28 @@
         ]
       },
       "TermsRowParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "column": {
+            "$ref": "#/components/schemas/TermsColumn"
+          },
+          "row": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "session",
+          "column",
+          "row"
+        ],
+        "additionalProperties": false
+      },
+      "TermsScrollParams": {
         "type": "object",
         "properties": {
           "session": {

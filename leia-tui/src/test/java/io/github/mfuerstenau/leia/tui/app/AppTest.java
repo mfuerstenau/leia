@@ -370,9 +370,10 @@ class AppTest {
         play.key(key('2'));
         assertThat(wide(app)).contains("g go to");
 
+        // For the value's field, which the index indexes.
         assertThat(play.goTo('a')).isEmpty();
         assertThat(play.server.last(Methods.ANALYZE).params())
-                .isEqualTo(new AnalyzeParams(AnalyzerSettings.standardAnalyzer(), "doc-0", Optional.empty()));
+                .isEqualTo(new AnalyzeParams(AnalyzerSettings.standardAnalyzer(), "doc-0", Optional.of("id")));
         play.answered(Methods.ANALYZE, new AnalyzeResult(List.of(), List.of()));
         String screen = render(app);
         assertThat(screen).contains("6 Analysis", "Text · doc 0 · id");
