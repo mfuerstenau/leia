@@ -36,10 +36,13 @@ The lane "Languages (i18n)" of the task list asks for English, the default and s
      - variables, `{ $x }`, whose names may hold `-`;
      - string literals with Fluent's escapes `\"`, `\\`, `\uXXXX` and `\UXXXXXX`, for the characters a text can't hold, such as `{ "{" }`, or that can't start a line, such as `{ "[" }`;
      - comments, `#`, `##` and `###`;
-     - multiline values, by Fluent's rule: the lines are joined with line breaks, blank lines at the start and the end are dropped and inner ones kept, the common indent is stripped, and trailing spaces are dropped;
+     - multiline values, by Fluent's rule: the lines are joined with line breaks, blank lines at the start and the end are dropped and inner ones kept, the common indent is stripped, and the spaces at the end of the value are dropped (those ending an inner line are kept); a placeable's indent is no text and doesn't count for the common one;
      - select expressions on a variable, with `[key]` variants and exactly one `*[default]`, nested if need be; a key is a name or an integer.
    - **Not supported:** functions (`NUMBER()`, `DATETIME()`, any call), a select on anything but a variable (a term's attribute among them), a term with arguments (`-term(case: "x")`), and number literals in placeables.
    - **A broken file is broken whole.** A file with anything outside the subset, or anything that Fluent would read as Junk, is left out whole, with the line and the reason (§8). leia doesn't recover entry by entry, as Fluent does.
+     - The line is where the entry starts in which the problem is, which is where Fluent's Junk starts too.
+     - The reasons: `SYNTAX` (Junk, and the escapes Fluent takes but the subset doesn't, `\{` and a surrogate), `FUNCTION`, `TERM_ARGUMENTS`, `TERM_ATTRIBUTE`, `SELECTOR`, `NO_DEFAULT`, `NUMBER_LITERAL`, `DUPLICATE` (an id twice in one file, or an attribute twice in one message, which Fluent allows) and `PLURAL_RULE`. A user's file can also be `UNREADABLE` (not UTF-8), and a folder `BAD_CODE`.
+     - CRLF reads as LF, and a leading byte order mark is stripped, where Fluent reads it as Junk.
    - **No bidi isolation.** leia never writes U+2068 or U+2069, so none reaches a terminal or a label.
    - **Two parsers, one behaviour.**
      - `leia-i18n` parses the subset in Java, and `leia-egui/src/i18n.rs` in Rust.
@@ -47,7 +50,8 @@ The lane "Languages (i18n)" of the task list asks for English, the default and s
      - In `leia-egui`'s tests, `fluent-syntax`, a dev-dependency pinned with `=`, parses every bundled file and finds no Junk. So the files stay valid Fluent, and translators' Fluent tools, such as Weblate, Pontoon and editors, keep working on them.
    - **Checked against Fluent's parser** (`fluent-syntax` 0.12, 2026-12-07): every construct above parses without Junk, the rules of §5 included as text values. `{ -brand.gender }` as a placeable is Junk in Fluent too (`TermAttributeAsPlaceable`), and a select without a default is Junk (`MissingDefaultVariant`).
 4. **Lookup and the translator.**
-   - A key is looked up in the chosen language, then in `en`. A key missing in `en` too returns the key id, and fails an assertion: Java's `assert`, which the tests turn on, and Rust's `debug_assert!`.
+   - A key is looked up in the chosen language, then in `en`, and so is each message or term it references. A key missing in `en` too returns the key id, and fails an assertion: Java's `assert`, which the tests turn on, and Rust's `debug_assert!`.
+   - A referenced message gets the caller's arguments, and a term none. References nest at most 10 deep: a deeper one, or a cycle, shows as `{id}`, as a missing one does (`{$x}` for a missing variable).
    - `Tr` holds the loaded bundles and the language. It is immutable and cheap to copy.
    - It is passed explicitly and never kept in a global, so that parallel tests can run in different languages.
    - Its methods:
@@ -63,7 +67,7 @@ The lane "Languages (i18n)" of the task list asks for English, the default and s
      - `language-name`, the native name the pickers show;
      - `language-group-separator`;
      - `language-decimal-separator`;
-     - `language-date-pattern`, in a subset both sides implement alike (`yyyy`, `MM`, `dd`, `HH`, `mm`, `ss`, and literal characters);
+     - `language-date-pattern`, in a subset both sides implement alike (`yyyy`, `MM`, `dd`, `HH`, `mm`, `ss`, and literal characters), always in UTC, which the user chose on 2026-12-07: a text that must say so says it itself;
      - `language-plural-zero`, `-one`, `-two`, `-few` and `-many`, each optional: the plural rule (below).
    - The two languages' values:
 
@@ -73,6 +77,9 @@ The lane "Languages (i18n)" of the task list asks for English, the default and s
      | `de` | `.` | `,` | `dd.MM.yyyy HH:mm:ss` | `one = i = 1 and v = 0` |
 
      So `en` writes `1,204,553` and `4.2 MiB`, and `de` writes `1.204.553` and `4,2 MiB`, in both frontends. This replaces `Units`' ungrouped digits and `format::num`'s spaces.
+   - A size under 1024 is its bytes, `1,023 B`; a larger one is in KiB, MiB or GiB, the largest that keeps it at 1 or more, with one decimal rounded half up in integer arithmetic (Java's `%.1f` and Rust's `{:.1}` round ties apart), so `1280` is `1.3 KiB`.
+   - The separators and the date pattern come from the chosen language, then `en`, then the built-in `,`, `.` and `yyyy-MM-dd HH:mm:ss`. The plural rule is the language's own, never `en`'s.
+   - An argument's integer is `-?[0-9]+` in 64 bits, with no plus sign and ASCII digits alone. A `NUMBER`, `SIZE` or `DATE` that isn't one shows verbatim and selects as text.
    - A number that is data stays unformatted: a document id, a doc value, a point, an ordinal, a byte offset.
    - **The plural rule** is in CLDR's syntax, restricted to integers, so that a rule copied from CLDR's chart works:
      ```
@@ -84,8 +91,8 @@ The lane "Languages (i18n)" of the task list asks for English, the default and s
      - A rule that doesn't parse breaks its file.
      - A language without rules knows `other` alone. Its integer keys, such as `[0]` and `[1]`, still match.
    - **Selection.**
-     - On a `NUMBER` or `SIZE` argument, as in Fluent: the integer key equal to the number first, then the number's category, then the default.
-     - On a `TEXT` or `KEY` argument: the key equal to its value, then the default.
+     - On a `NUMBER` or `SIZE` argument, as in Fluent: the integer key equal to the number first, then the number's category by the rule of the language the message came from (`en`'s for a message that fell back to `en`), then the default.
+     - On a `TEXT`, `KEY` or `DATE` argument: the key as written equal to its value, then the default.
    - **A number argument is one variable.** `$count` shows the number formatted, and a select on `$count` takes its raw value. So a message reads `{ $count -> [one] one document *[other] { $count } documents }`, which is plain Fluent.
    - Month and weekday names aren't needed by any text yet. If they are, they become `language-month-1` and so on in the same file.
    - `keys("Ctrl+Shift+A")` maps a key's names token by token through `key-*`. Under `de` they are Strg, Umschalt, Eingabe, Entf, Pos1, Ende, Bild↑, Bild↓, Leertaste and Rücktaste. Arrows, F-keys and letters stay as they are.

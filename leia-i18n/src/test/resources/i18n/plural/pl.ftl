@@ -1,0 +1,4 @@
+# CLDR 41, as Babel 2.10.3 carries it, in the syntax of CLDR's chart.
+language-plural-one = i = 1 and v = 0
+language-plural-few = v = 0 and i % 10 = 2..4 and i % 100 != 12..14
+language-plural-many = v = 0 and i != 1 and i % 10 = 0..1 or v = 0 and i % 10 = 5..9 or v = 0 and i % 100 = 12..14

@@ -31,6 +31,7 @@ enum class Layer(val description: String) {
 val LAYERS: Map<String, Layer> = linkedMapOf(
     ":leia-protocol" to Layer.STANDALONE,
     ":leia-catalog" to Layer.STANDALONE,
+    ":leia-i18n" to Layer.STANDALONE,
     ":leia-runtime" to Layer.STANDALONE,
     ":leia-core" to Layer.STANDALONE,
     ":leia-server" to Layer.BACKEND,

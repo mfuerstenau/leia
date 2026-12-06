@@ -17,6 +17,7 @@ mod appearance;
 mod failure;
 mod format;
 mod history;
+mod i18n;
 mod icons;
 mod keys;
 mod marks;

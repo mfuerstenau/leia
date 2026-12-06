@@ -28,23 +28,15 @@ Where the files go (settled in ADR 0155):
 Tasks:
 - [x] ADR 0155: Fluent, the mechanism above, where the files go, the user's languages and overrides, what is translated and what is not, and how views carry messages (keys) rather than finished texts. `AGENTS.md` got the architecture table's row, the layers, the tech stack and a code convention, each marked as being built. `docs/ui/features.md` got SH-9 Language. The CLI contracts wait for the CLI task, so that they never describe a flag that doesn't exist yet.
 - [x] The format, in place of a spike of `net.xyzsd.fluent:fluent-base`: 2.0 needs ICU4J (15.2 MB, more than `leia.jar`'s 10.1 MB), and 0.72 is a line left behind. leia parses a subset of Fluent itself, in Java and Rust, with the plural rule, separators and date pattern in each language's `language.ftl` (ADR 0155 §3, §5). `fluent-syntax` 0.12 parses every construct of the subset without Junk.
-- [ ] The shared fixture first, the specification of both parsers: `leia-i18n/src/test/resources/i18n/` with `.ftl` files and `i18n-cases.json` (file or key, language, args with their kinds → expected text, or → broken with the line). Cases:
-  - every construct of the subset, multiline values by Fluent's rule (blank lines at the ends dropped, inner kept, common indent stripped, trailing spaces dropped), escapes, references, nested selects;
-  - the constructs refused, each a broken file: functions, term arguments, a term's attribute as placeable or selector, a select without a default, number literals;
-  - the plural rules of `en`, `de`, `fr`, `pl`, `ru`, `ar`, `cy` and `ja`, copied from CLDR's chart, with the categories of 0 to 200 and some large numbers;
-  - selection: an integer key before the category, a text argument, a missing variable, a missing message, a missing attribute;
-  - `count`, `size`, `date` and `keys` under `en` and `de`.
-- [ ] `leia-i18n` (Java, the JDK only): the parser of the subset, the plural rule evaluator, and the resolver. Then `Lang` (the bundled codes plus those found in the user's folders, `parse`, `nativeName`), `Tr` (`t`, `t` with args, `has`, `notice`, `count`, `size`, `date`, `keys`, `withLang`), and `resolveLang(flag, env, saved)` → a language plus an optional warning. The loader reads the bundled resources and the user's folders, merges overrides message by message, and collects the broken files, each left out whole. Tests first:
-  - the fixture passes;
-  - every bundled file parses;
-  - `en` and `de` have the same keys, and the same variables per key;
-  - every key has a known prefix;
-  - `de` falls back to `en`;
-  - a missing key asserts;
-  - precedence and the unknown-code warning;
-  - a user override of one message, a user-only language, and a broken user file left out;
-  - `notice` never throws.
-- [ ] Rust side in `leia-egui` (`src/i18n.rs`, no Fluent library): the same parser, plural rules and API over the embedded files, passing the same fixture. `fluent-syntax` (pinned with `=`, a dev-dependency, checked by `cargo deny`) parses every bundled file in a test without Junk. The user's files come from leia through an AppMethod (below), so the search paths of ADR 0122 are not written twice, and the GUI's failure window, which shows when leia cannot start, still has the bundled texts.
+- [x] The shared fixture, the specification of both parsers: `leia-i18n/src/test/resources/i18n/`, with `i18n-cases.json` (75 parse, 79 format, 8 plural and 98 unit cases), the `.ftl` files beside it and its `README.md`. The plural expectations are CLDR 41's from Babel, and the multiline and escape texts are `fluent-bundle` 0.16's. Pinned besides Fluent:
+  - a broken file's line is where its entry starts, which is where Fluent's Junk starts too;
+  - an id or an attribute twice is `DUPLICATE`, and `\{` and a surrogate escape are `SYNTAX`;
+  - a byte order mark is stripped;
+  - references nest at most 10 deep;
+  - the plural category comes from the language the message came from, and the separators from the chosen language;
+  - `size` rounds half up in integer arithmetic, `date` is in UTC (the user's choice), and an integer is `-?[0-9]+`.
+- [x] `leia-i18n` (Java, the JDK only, layer standalone): `FtlParser` (ported from `fluent-syntax`'s structure, then the subset's checks), `Subset`, `PluralRules`, `Renderer`, `Format`; `Locales` (`of`, `languages`, `parse`, `nativeName`, `broken`, `userFiles`, `tr`), `Tr`, `LangChoice.resolve`, `LocaleLoader` (`bundled`, `load` over `ConfigFolder`s). The bundled `en` and `de` have `language.ftl`, `keys.ftl` and `common.ftl`; `tui`, `gui` and `client` are headers only, and `GLOSSARY.md` is a stub. 281 tests: `FixtureTest`, `BundledTest`, `TrTest`, `LangChoiceTest`, `LocaleLoaderTest`.
+- [x] Rust side in `leia-egui/src/i18n/` (`parse.rs`, `plural.rs`, `render.rs`, `format.rs`, `mod.rs`): the same parser and API (`Locales::bundled`, `with_user_files`, `Tr`, `LangChoice::resolve`), and `build.rs` embeds the bundled files (`locales.rs`). The tests read the same fixture, and `fluent-syntax =0.12.0` (a dev-dependency) checks two things: Junk is found exactly where `fluentJunk` says, on the same line, and the bundled files have none. Until the GUI task the module has `#![allow(dead_code)]`.
 - [ ] Protocol: `AppMethods` `getLanguages` (the languages with their codes, native names and sources (bundled, user, system), the user's `.ftl` sources for the GUI, the broken files with their reasons, the language in use and where it came from) and `setLanguage` (saves `language` in the config folder, or clears it). Records in `…protocol.app.i18n`, handled in `leia-client`, OpenRPC schema regenerated (`docs/rpc/leia.openrpc.json`, `RecordContractTest`).
 - [ ] Messages instead of texts in views: a record `Message(key, args, fallback)` in `leia-protocol`, used where `leia-client` builds words today (`ConvertText`, the progress and outcome words of `ExportViews` and `RuntimesViews`, `Failures`, `CommitText`, the hints, `ErrorCode` descriptions in `Errors`). The TUI and the GUI render them with `notice`. The keys live in `client.ftl`, and a test checks that every key the client emits exists in `en` and `de`. MCP keeps the English fallback.
 - [ ] CLI: `--lang <code>` (with `--version`, `--mcp` and `--rpc` it is accepted and changes nothing; `--rpc` gets its language from `setLanguage` or the saved file), `LEIA_LANG`, an unknown code warns. Pass `--lang` through the `leia` and `leia.cmd` scripts unchanged. `leia-gui --lang <code>` for one run, without saving it. Both CLI contracts in `AGENTS.md`.
