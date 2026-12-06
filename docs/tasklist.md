@@ -185,8 +185,9 @@ Goal: the modules are layered and checked by the build, and the frontends talk t
       - the places' Ctrl shortcuts take only their own Shift (`keys::consume_exact`): Ctrl+Shift+D on the analysis no longer went to the runtimes.
   - [ ] Release checks
     - [x] The `design/egui-*.png` retaken without local paths: `design/shots.sh`, every shot in a home of its own (`/home/ana`, a user namespace), the overview's path and the runtimes' folder with `~`; `egui-search-go-to.png` by hand (a popup).
-    - [ ] The release workflow: a dry run by hand (`workflow_dispatch`, ADR 0123 §6) on the branch, then the tag `release/v1.0.0` once merged into `main`.
-    - [ ] `leia-gui.exe` on a real Windows machine, from the dry run's zip with a portable Temurin 25.
+    - [x] The release workflow: a dry run by hand (`workflow_dispatch`, ADR 0123 §6) on the branch (run 47654486856, `b9e8cbb`: tests, both GUIs and the zip green, the release skipped).
+    - [ ] The tag `release/v1.0.0` once merged into `main`.
+    - [x] `leia-gui.exe` on Windows, from the dry run's zip with a portable Temurin 25 (through WSL interop): `leia.cmd --version`, `--download-runtimes` of all five, and `leia-gui.exe`'s About, Runtimes and the demo index's overview.
 
 ## MCP mode
 
