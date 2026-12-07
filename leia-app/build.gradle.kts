@@ -145,6 +145,8 @@ val leiaZip by tasks.registering(Zip::class) {
     description = "Packs leia.jar, the scripts, README.md, LICENSE and NOTICE as leia-<version>.zip."
     archiveFileName = "leia-${project.version}.zip"
     destinationDirectory = layout.buildDirectory.dir("dist")
+    // Gradle's default stamps every entry 1980-02-01, which is what unpacked files would show.
+    isPreserveFileTimestamps = true
     into("leia-${project.version}") {
         from(tasks.shadowJar)
         from("src/scripts") {
