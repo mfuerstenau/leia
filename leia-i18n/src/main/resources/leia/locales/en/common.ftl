@@ -80,3 +80,72 @@ common-commits-timestamp = { $value } ({ $time } UTC)
 common-commits-format-postings = postings
 common-commits-format-doc-values = doc values
 common-commits-format-knn-vectors = KNN vectors
+
+## The log's levels (LogLevel), as java.util.logging names them, which leia.log's lines show too
+
+common-log-level-severe = SEVERE
+common-log-level-warning = WARNING
+common-log-level-info = INFO
+common-log-level-config = CONFIG
+common-log-level-fine = FINE
+common-log-level-finer = FINER
+common-log-level-finest = FINEST
+
+## Where a mirror came from (MirrorOrigin), after its URL, with its space; leia's own list says nothing
+
+common-mirror-origin =
+    { $origin ->
+        [property] { " " }(-Dleia.download.url)
+        [option] { " " }(--download-url)
+        [saved] { " " }(chosen last)
+        [file] { " " }(mirrors file)
+        [typed] { " " }(typed)
+       *[built-in] { "" }
+    }
+
+## How a doc values number reads (DocValuesNumber): the value mid-line, .title in a list of them
+
+common-number-long = long
+    .title = Long
+common-number-double = double bits
+    .title = Double bits
+common-number-sortable-double = sortable double
+    .title = Sortable double
+common-number-float = float bits
+    .title = Float bits
+common-number-sortable-float = sortable float
+    .title = Sortable float
+
+## How a point reads (PointEncoding): the value mid-line, .title in a list of them
+
+common-point-int = int
+    .title = Int
+common-point-long = long
+    .title = Long
+common-point-float = float
+    .title = Float
+common-point-double = double
+    .title = Double
+common-point-lat-lon = lat/lon
+    .title = Lat/lon
+common-point-inet = inet
+    .title = Inet
+common-point-hex = hex
+    .title = Hex
+
+## How the install of a runtime ended (InstallResultKind): the value mid-line, .title on its own.
+## $folder is the runtime's folder, such as lucene9; $result one of the results, as a key; $reason
+## why it failed.
+
+common-install-result-installed = installed
+    .title = Installed
+common-install-result-failed = failed
+    .title = Failed
+common-install-result-cancelled = cancelled
+    .title = Cancelled
+common-install-runtime = { $folder }: { $result }
+common-install-runtime-failed = { $folder }: { common-install-result-failed }: { $reason }
+common-install-removed = Removed { $files ->
+    [one] { $files } file
+   *[other] { $files } files
+}, { $size }

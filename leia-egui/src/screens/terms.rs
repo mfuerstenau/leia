@@ -1480,16 +1480,17 @@ fn point_tree_pane(ui: &mut Ui, view: &TermsView, row: &TermsFieldRow, ctx: &Pan
                 theme::row(ui, 36.0, |ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
                     theme::label(ui, "Shown as", 12.0, c().muted_fg, false);
-                    let names: Vec<&str> = formatted
+                    let names: Vec<String> = formatted
                         .encodings
                         .iter()
-                        .map(|e| encoding_name(*e))
+                        .map(|e| format::point_title(*e))
                         .collect();
+                    let names: Vec<&str> = names.iter().map(String::as_str).collect();
                     if let Some(i) = select(
                         ui,
                         "terms-point-format",
                         120.0,
-                        encoding_name(formatted.encoding),
+                        &format::point_title(formatted.encoding),
                         &names,
                     ) {
                         encoding = Some((field.clone(), formatted.encodings[i]));
@@ -2139,18 +2140,6 @@ fn score_text(score: &crate::protocol::Float32) -> String {
 }
 
 // --- Point values, through leia's formatValues ---------------------------------------------------
-
-fn encoding_name(encoding: PointEncoding) -> &'static str {
-    match encoding {
-        PointEncoding::Int => "Int",
-        PointEncoding::Long => "Long",
-        PointEncoding::Float => "Float",
-        PointEncoding::Double => "Double",
-        PointEncoding::LatLon => "Lat/lon",
-        PointEncoding::Inet => "Inet",
-        PointEncoding::Hex => "Hex",
-    }
-}
 
 /// The points a tree's view shows: its range, its cells' bounds and the leaf's points.
 fn shown_points(tree: &TermsPointTree) -> Vec<&PointValue> {

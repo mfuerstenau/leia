@@ -27,6 +27,7 @@ use crate::{
         field::Select,
         output::{Lines, Output, Tone},
     },
+    words,
 };
 
 /// How many lines the view carries on either side of its anchor: more than a pane shows.
@@ -36,15 +37,15 @@ const MIN_PANE: f32 = 200.0;
 const DESCRIPTION: &str = "leia's log records, from the level shown on, as they come. Choosing a \
                            level also sets the one leia logs at; the next start logs at INFO again.";
 
-/// The levels, least verbose first, as the view names them and the select shows them.
+/// The levels, least verbose first, each with the key of its name, which the select shows.
 pub const LEVELS: [(LogLevel, &str); 7] = [
-    (LogLevel::Severe, "SEVERE"),
-    (LogLevel::Warning, "WARNING"),
-    (LogLevel::Info, "INFO"),
-    (LogLevel::Config, "CONFIG"),
-    (LogLevel::Fine, "FINE"),
-    (LogLevel::Finer, "FINER"),
-    (LogLevel::Finest, "FINEST"),
+    (LogLevel::Severe, "common-log-level-severe"),
+    (LogLevel::Warning, "common-log-level-warning"),
+    (LogLevel::Info, "common-log-level-info"),
+    (LogLevel::Config, "common-log-level-config"),
+    (LogLevel::Fine, "common-log-level-fine"),
+    (LogLevel::Finer, "common-log-level-finer"),
+    (LogLevel::Finest, "common-log-level-finest"),
 ];
 
 #[derive(Default)]
@@ -189,8 +190,9 @@ fn toolbar(ui: &mut Ui, view: &LogView, message: Option<&str>, asks: &mut Vec<As
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             theme::label(ui, "Level", 12.0, c().muted_fg, false);
-            let names: Vec<&str> = LEVELS.iter().map(|(_, name)| *name).collect();
-            if let Some(i) = Select::new("log-level", level_name(view.level), &names)
+            let names: Vec<String> = LEVELS.iter().map(|(_, key)| words::t(key)).collect();
+            let names: Vec<&str> = names.iter().map(String::as_str).collect();
+            if let Some(i) = Select::new("log-level", &level_name(view.level), &names)
                 .width(130.0)
                 .size(Size::Small)
                 .show(ui)
@@ -273,11 +275,12 @@ pub fn copied(records: i32, bytes: usize) -> String {
     )
 }
 
-pub fn level_name(level: LogLevel) -> &'static str {
+/// A level's name, as `common.ftl` has it: `INFO`.
+pub fn level_name(level: LogLevel) -> String {
     LEVELS
         .iter()
         .find(|(l, _)| *l == level)
-        .map_or("", |(_, name)| name)
+        .map_or_else(String::new, |(_, key)| words::t(key))
 }
 
 /// How a record's line reads: SEVERE red, WARNING amber.

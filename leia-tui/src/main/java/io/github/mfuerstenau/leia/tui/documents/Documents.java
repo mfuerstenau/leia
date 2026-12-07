@@ -1432,7 +1432,7 @@ public final class Documents {
         DocValues values = docValues.get();
         String heading = Structures.docValues(words, values.type());
         if (!values.numbers().isEmpty()) {
-            heading += AS + numbers.label() + " (n)";
+            heading += AS + Structures.number(words, numbers) + " (n)";
         }
         lines.add(labelled("Doc values", heading));
         for (String text : docValueTexts(values, numbers)) {
@@ -1502,7 +1502,7 @@ public final class Documents {
         String summary =
                 words.text(rebuild.summary()) + (rebuild.state() == DocumentsRebuildState.RUNNING ? ", Esc stops" : "");
         boolean onlyPoints = points && !terms && rebuild.state() == DocumentsRebuildState.DONE;
-        lines.add(labelled("Rebuilt", onlyPoints ? summary + AS + format.label() + " (t)" : summary));
+        lines.add(labelled("Rebuilt", onlyPoints ? summary + AS + Structures.point(words, format) + " (t)" : summary));
         rebuild.result().ifPresent(done -> lines.addAll(rebuiltLines(rebuild, done, terms, points, format)));
         return lines;
     }
@@ -1522,7 +1522,9 @@ public final class Documents {
             if (terms) {
                 lines.add(Line.empty());
                 lines.add(labelled(
-                        "Points", TextFormat.count(done.points().size(), "point") + AS + format.label() + " (t)"));
+                        "Points",
+                        TextFormat.count(done.points().size(), "point") + AS + Structures.point(words, format)
+                                + " (t)"));
             }
             for (PointValue point : done.points()) {
                 lines.add(Line.from("  " + format.format(point)));

@@ -16,6 +16,7 @@ import dev.tamboui.widgets.gauge.LineGauge;
 import dev.tamboui.widgets.paragraph.Paragraph;
 import dev.tamboui.widgets.spinner.Spinner;
 import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.InstallAnswer;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.InstallJarProgress;
@@ -37,6 +38,7 @@ import io.github.mfuerstenau.leia.protocol.app.runtimes.UnusedFile;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.UnusedKind;
 import io.github.mfuerstenau.leia.protocol.jars.RuntimeFolder;
 import io.github.mfuerstenau.leia.protocol.jars.RuntimeState;
+import io.github.mfuerstenau.leia.tui.text.Structures;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
 import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
@@ -439,12 +441,19 @@ public final class RuntimeWindow {
                 shown.outcome().map(InstallOutcome::runtimes).orElse(List.of())) {
             header.add(
                     switch (result.result()) {
-                        case INSTALLED -> Line.from(result.folder() + ": installed");
-                        case CANCELLED -> Line.from(result.folder() + ": cancelled");
+                        case INSTALLED, CANCELLED ->
+                            Line.from(words.t(
+                                    "common-install-runtime",
+                                    Arg.text("folder", result.folder()),
+                                    Arg.key("result", "common-install-result-" + Structures.name(result.result()))));
                         case FAILED ->
                             Line.from(Span.styled(
-                                    result.folder() + ": failed: "
-                                            + words.text(result.message()).orElse(""),
+                                    words.t(
+                                            "common-install-runtime-failed",
+                                            Arg.text("folder", result.folder()),
+                                            Arg.text(
+                                                    "reason",
+                                                    words.text(result.message()).orElse(""))),
                                     Palette.current().error()));
                     });
         }
@@ -452,8 +461,11 @@ public final class RuntimeWindow {
                 shown.outcome().flatMap(InstallOutcome::removed).orElse(null);
         if (removed != null) {
             if (!removed.removed().isEmpty()) {
-                header.add(Line.from("Removed " + TextFormat.count(removed.files(), "file") + ", "
-                        + TextFormat.size(removed.bytes()) + " from " + shown.runtimesDir()));
+                header.add(Line.from(words.t(
+                        "tui-runtimes-removed",
+                        Arg.number("files", removed.files()),
+                        Arg.size("size", removed.bytes()),
+                        Arg.text("dir", shown.runtimesDir()))));
             }
             removed.failures()
                     .forEach(failure -> header.add(Line.from(

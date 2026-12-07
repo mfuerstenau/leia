@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.client.query;
 
+import io.github.mfuerstenau.leia.client.i18n.InvalidInput;
 import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.values.ControlChars;
 import io.github.mfuerstenau.leia.client.values.Optionals;
@@ -670,7 +671,7 @@ public final class AnalyzerSettings {
      * A word set from its text (see {@link #wordSetInput}): words are separated by commas or white
      * space. Empty for a blank text.
      *
-     * @throws IllegalArgumentException with the message to show
+     * @throws InvalidInput with the words to show
      */
     public static Optional<WordSet> parseWordSet(String typed) {
         String text = typed.strip();
@@ -683,7 +684,7 @@ public final class AnalyzerSettings {
         if (text.startsWith("@")) {
             String path = text.substring(1).strip();
             if (path.isEmpty()) {
-                throw new IllegalArgumentException("Write the word list file's path after @.");
+                throw new InvalidInput(Messages.of("client-analyzer-input-word-file"));
             }
             return Optional.of(wordFile(path));
         }
@@ -737,7 +738,7 @@ public final class AnalyzerSettings {
      * Stem overrides from their text (see {@link #stemDictionaryInput}): pairs are separated by commas
      * or white space.
      *
-     * @throws IllegalArgumentException with the message to show
+     * @throws InvalidInput with the words to show
      */
     public static Optional<StemDictionary> parseStemDictionary(String typed) {
         String text = typed.strip();
@@ -750,7 +751,7 @@ public final class AnalyzerSettings {
         if (text.startsWith("@")) {
             String path = text.substring(1).strip();
             if (path.isEmpty()) {
-                throw new IllegalArgumentException("Write the dictionary file's path after @.");
+                throw new InvalidInput(Messages.of("client-analyzer-input-stem-file"));
             }
             return Optional.of(new StemDictionary(Optional.empty(), Optional.of(path)));
         }
@@ -758,7 +759,7 @@ public final class AnalyzerSettings {
         for (String pair : items(text)) {
             int equals = pair.indexOf('=');
             if (equals <= 0 || equals == pair.length() - 1) {
-                throw new IllegalArgumentException("Write each override as word=stem.");
+                throw new InvalidInput(Messages.of("client-analyzer-input-stem-pair"));
             }
             entries.put(pair.substring(0, equals), pair.substring(equals + 1));
         }
@@ -768,7 +769,7 @@ public final class AnalyzerSettings {
     /**
      * A whole number from {@code min} to {@code max}; empty for a blank text.
      *
-     * @throws IllegalArgumentException with the message to show
+     * @throws InvalidInput with the words to show
      */
     public static OptionalInt parseNumber(String text, int min, int max) {
         if (text.isEmpty()) {
@@ -782,20 +783,21 @@ public final class AnalyzerSettings {
         } catch (NumberFormatException _) {
             // Below.
         }
-        throw new IllegalArgumentException("Write a whole number from " + min + " to " + max + ".");
+        throw new InvalidInput(
+                Messages.of("client-analyzer-input-whole-number", Arg.number("min", min), Arg.number("max", max)));
     }
 
     /**
      * The shingle size as {@code min-max}, or one number if they are the same; empty for a blank
      * text. Returns the two sizes.
      *
-     * @throws IllegalArgumentException with the message to show
+     * @throws InvalidInput with the words to show
      */
     public static Optional<int[]> parseShingleSize(String text) {
         if (text.isEmpty()) {
             return Optional.empty();
         }
-        String error = "Write the size as min-max, such as 2-3, both at least 2.";
+        Message error = Messages.of("client-analyzer-input-shingle-size");
         int dash = -1;
         for (int i = 0; i < text.length(); i++) {
             if (text.charAt(i) == '-' || text.charAt(i) == '–') {
@@ -811,12 +813,12 @@ public final class AnalyzerSettings {
             min = parseNumber(minText, 2, Integer.MAX_VALUE);
             max = parseNumber(maxText, 2, Integer.MAX_VALUE);
         } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException(error, e);
+            throw new InvalidInput(error, e);
         }
         if (min.isPresent() && max.isPresent() && min.getAsInt() <= max.getAsInt()) {
             return Optional.of(new int[] {min.getAsInt(), max.getAsInt()});
         }
-        throw new IllegalArgumentException(error);
+        throw new InvalidInput(error);
     }
 
     /** {@code 2}, or {@code 2–3} for a range. */

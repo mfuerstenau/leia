@@ -42,6 +42,7 @@ tui-key-cancel-scan = cancel scan
 tui-key-case = case
 tui-key-check-all = check all
 tui-key-check-marked = check marked
+tui-key-choose = choose
 tui-key-close = close
 tui-key-close-the-index = close the index
 tui-key-column = column
@@ -93,6 +94,7 @@ tui-key-number-format = number format
 tui-key-open = open
 tui-key-open-an-index = open an index
 tui-key-open-doc = open doc
+tui-key-own-url = own URL
 tui-key-page = page
 tui-key-parser-options = parser options
 tui-key-pattern = pattern
@@ -105,6 +107,7 @@ tui-key-recall = recall
 tui-key-reopen = reopen
 tui-key-runtimes = runtimes
 tui-key-screen = screen
+tui-key-scroll = scroll
 tui-key-scroll-the-output = scroll the output
 tui-key-seek = seek
 tui-key-seek-field = seek field
@@ -112,6 +115,7 @@ tui-key-segment = segment
 tui-key-segments = segments
 tui-key-show-empty-fields = show empty fields
 tui-key-sort = sort
+tui-key-start-end = start/end
 tui-key-stop-filter = stop filter
 tui-key-stop-rebuild = stop rebuild
 tui-key-stop-what-runs-else-quit = stop what runs, else quit
@@ -129,6 +133,7 @@ tui-key-threads = threads
 tui-key-top-n = top N
 tui-key-unfilter = unfilter
 tui-key-unpin-segment = unpin segment
+tui-key-use = use
 tui-key-value = value
 tui-key-values = values
 tui-key-view = view
@@ -282,3 +287,34 @@ tui-search-scan-timed-out = { $count ->
 }
 tui-search-scan-timed-out-value = doc { $doc } · { $value }
 tui-search-scan-timed-out-more = and { $count } more
+
+## The log window (L). $level and $logged are a level's name, as a key; $lines how many lines the
+## records shown take, of which the window shows $from to $to.
+
+tui-log-title-level = Log: { $level } and above{ $lines ->
+    [0] , no records
+   *[other] , lines { $from }–{ $to } of { $lines }
+}{ $dropped ->
+    [0] { "" }
+    [one] { " " }({ $dropped } older record dropped)
+   *[other] { " " }({ $dropped } older records dropped)
+}{ $logging ->
+    [yes] , logging at { $logged }
+   *[no] { "" }
+}
+tui-log-reading = Reading the log…
+tui-log-empty = No records at { $level } and above yet
+tui-log-nothing-to-copy = Nothing to copy.
+tui-log-copied = Copied { $records ->
+    [one] { $records } record
+   *[other] { $records } records
+}, { $size } (OSC 52){ $large ->
+    [yes] ; terminals may drop copies this large
+   *[no] { "" }
+}.
+
+## The runtimes window (D) and its mirror picker
+
+tui-runtimes-own-url = Own URL…
+tui-runtimes-mirror-url = Mirror URL
+tui-runtimes-removed = { common-install-removed } from { $dir }

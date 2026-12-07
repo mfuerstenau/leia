@@ -55,6 +55,7 @@ import io.github.mfuerstenau.leia.protocol.terms.PostingsFilter;
 import io.github.mfuerstenau.leia.protocol.terms.TermEntry;
 import io.github.mfuerstenau.leia.tui.points.PointFormats;
 import io.github.mfuerstenau.leia.tui.prompt.LineInput;
+import io.github.mfuerstenau.leia.tui.text.Structures;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
 import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
@@ -844,7 +845,7 @@ public final class Terms {
         }
         // A note goes first, where a narrow title doesn't cut it.
         String points = TextFormat.count(tree.size(), "point");
-        String as = " · as " + format.label();
+        String as = " · as " + Structures.point(words, format);
         String note = note();
         String title = fitTitle(
                 name,

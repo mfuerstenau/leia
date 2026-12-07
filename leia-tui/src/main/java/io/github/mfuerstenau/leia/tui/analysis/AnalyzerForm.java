@@ -15,6 +15,7 @@ import dev.tamboui.text.Text;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.widgets.block.Block;
 import dev.tamboui.widgets.paragraph.Paragraph;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.query.AnalyzerSettings;
 import io.github.mfuerstenau.leia.client.query.AnalyzerSettings.Language;
 import io.github.mfuerstenau.leia.client.query.AnalyzerSettings.WordSetKind;
@@ -57,7 +58,6 @@ import org.jspecify.annotations.Nullable;
 public final class AnalyzerForm {
 
     /** The words of the app, in its language. */
-    @SuppressWarnings("UnusedVariable") // Read once its texts are the language's (ADR 0155), in this lane.
     private final Words words;
 
     /** How wide the popups are at most. */
@@ -995,7 +995,7 @@ public final class AnalyzerForm {
                     textEdit = null;
                     error = null;
                 } catch (IllegalArgumentException e) {
-                    edit.error = e.getMessage();
+                    edit.error = words.text(Messages.of(e));
                 }
             }
             default -> edit.input.handleKey(key, LineInput::wordStart);

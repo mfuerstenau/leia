@@ -597,9 +597,7 @@ public final class RuntimeInstall {
                 : Messages.of(
                         "client-install-source-mirror",
                         Arg.text("mirror", first.label()),
-                        Arg.text(
-                                "origin",
-                                first.origin().name().toLowerCase(Locale.ROOT).replace('_', '-')),
+                        Mirrors.originArg(MirrorOrigin.valueOf(first.origin().name())),
                         others);
     }
 

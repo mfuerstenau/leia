@@ -169,22 +169,12 @@ client-export-no-such-file = No such file or directory
 client-install-source-central =
     leia downloads these official Lucene jars from Maven Central ({ $central }), unchanged{ client-install-source-others }
 client-install-source-mirror =
-    leia downloads these official Lucene jars of Maven Central, unchanged, from { $mirror }{ client-install-origin }{ client-install-source-others }
+    leia downloads these official Lucene jars of Maven Central, unchanged, from { $mirror }{ common-mirror-origin }{ client-install-source-others }
 client-install-source-others =
     { $others ->
         [0] { "" }
         [one] , or, when a download fails, from { $others } other mirror
        *[other] , or, when a download fails, from { $others } other mirrors
-    }
-## Where a mirror came from, after its URL.
-client-install-origin =
-    { $origin ->
-        [property] { " " }(-Dleia.download.url)
-        [option] { " " }(--download-url)
-        [saved] { " " }(chosen last)
-        [file] { " " }(mirrors file)
-        [typed] { " " }(typed)
-       *[built-in] { "" }
     }
 ## Why a download from a mirror failed, in a few words. $size and $expected-size are bytes, as data.
 client-install-reason =
@@ -601,3 +591,11 @@ client-analysis-fields-own = { $count ->
     [one] { $count } field own
    *[other] { $count } fields own
 }
+
+## What is wrong with a value typed into the analyzer's form (AnalyzerSettings.parse*); $min and $max
+## are the bounds of a whole number
+client-analyzer-input-word-file = Write the word list file's path after @.
+client-analyzer-input-stem-file = Write the dictionary file's path after @.
+client-analyzer-input-stem-pair = Write each override as word=stem.
+client-analyzer-input-whole-number = Write a whole number from { $min } to { $max }.
+client-analyzer-input-shingle-size = Write the size as min-max, such as 2-3, both at least 2.

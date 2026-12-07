@@ -54,19 +54,6 @@ public enum PointFormat {
         };
     }
 
-    /** What the format is called, as in "as int". */
-    public String label() {
-        return switch (this) {
-            case INT -> "int";
-            case LONG -> "long";
-            case FLOAT -> "float";
-            case DOUBLE -> "double";
-            case LAT_LON -> "lat/lon";
-            case INET -> "inet";
-            case HEX -> "hex";
-        };
-    }
-
     /**
      * {@code point} decoded as this format: {@code 42}, {@code [1, 2, 3]} for several dimensions,
      * {@code 52.52, 13.405} for a latitude and longitude. A point that doesn't fit the format shows

@@ -39,12 +39,6 @@ final class MirrorPicker {
     /** The words of the app, in its language. */
     private final Words words;
 
-    /** The keys while the list shows. */
-    static final String LIST_KEYS = "↑↓ move   ⏎ choose   u own URL";
-
-    /** The keys while a URL is typed. */
-    private static final String OWN_ROW = "Own URL…";
-
     /** What a key did to the picker. */
     sealed interface Result {}
 
@@ -91,7 +85,17 @@ final class MirrorPicker {
 
     /** The keys for the legend. */
     String keys() {
-        return typing() ? "⏎ use   Esc back   " + KeyLegend.clear(words) : LIST_KEYS;
+        return typing()
+                ? KeyLegend.legend(
+                                KeyLegend.entry(words, "⏎", "tui-key-use"),
+                                KeyLegend.entry(words, "Esc", "tui-key-back"),
+                                KeyLegend.clear(words))
+                        .strip()
+                : KeyLegend.legend(
+                                KeyLegend.entry(words, "↑↓", "tui-key-move"),
+                                KeyLegend.entry(words, "⏎", "tui-key-choose"),
+                                KeyLegend.entry(words, "u", "tui-key-own-url"))
+                        .strip();
     }
 
     Result handleKey(KeyEvent key) {
@@ -102,7 +106,7 @@ final class MirrorPicker {
             return new Back();
         }
         if (key.isChar('u') || (key.code() == KeyCode.ENTER && cursor == mirrors.size())) {
-            input = new LineInput("https://");
+            input = new LineInput("https://"); // not words: a URL's start
             problem = null;
             return new Nothing();
         }
@@ -163,7 +167,7 @@ final class MirrorPicker {
         if (input == null) {
             return;
         }
-        Block inputBlock = Panels.panel(" Mirror URL ", true);
+        Block inputBlock = Panels.panel(" " + words.t("tui-runtimes-mirror-url") + " ", true);
         Rect inputArea = parts.get(1);
         Rect field = new Rect(inputArea.x(), inputArea.y(), inputArea.width(), Math.min(3, inputArea.height()));
         Rect fieldInner = inputBlock.inner(field);
@@ -181,15 +185,16 @@ final class MirrorPicker {
         boolean selected = i == cursor && input == null;
         Style highlight = selected ? Panels.highlight(true) : Style.EMPTY;
         if (i == mirrors.size()) {
-            return Line.from(
-                    Span.styled(OWN_ROW, highlight.patch(Palette.current().muted())));
+            return Line.from(Span.styled(
+                    words.t("tui-runtimes-own-url"),
+                    highlight.patch(Palette.current().muted())));
         }
         MirrorInfo mirror = mirrors.get(i);
         List<Span> spans = new ArrayList<>();
         String reason = failed.get(mirror.uri());
         spans.add(Span.styled((reason != null ? "✗ " : "  ") + mirror.name(), highlight));
         spans.add(Span.styled(
-                " · " + mirror.uri() + Mirrors.origin(mirror.origin()),
+                " · " + mirror.uri() + words.t("common-mirror-origin", Mirrors.originArg(mirror.origin())),
                 Palette.current().muted()));
         if (reason != null) {
             spans.add(Span.styled(" · " + reason, Palette.current().error()));

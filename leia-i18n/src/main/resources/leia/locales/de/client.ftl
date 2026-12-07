@@ -160,22 +160,12 @@ client-export-no-such-file = Diese Datei oder dieses Verzeichnis gibt es nicht
 client-install-source-central =
     leia lädt diese offiziellen Lucene-Jars unverändert von Maven Central ({ $central }){ client-install-source-others }
 client-install-source-mirror =
-    leia lädt diese offiziellen Lucene-Jars von Maven Central unverändert von { $mirror }{ client-install-origin }{ client-install-source-others }
+    leia lädt diese offiziellen Lucene-Jars von Maven Central unverändert von { $mirror }{ common-mirror-origin }{ client-install-source-others }
 client-install-source-others =
     { $others ->
         [0] { "" }
         [one] , oder, wenn ein Download fehlschlägt, von { $others } anderen Mirror
        *[other] , oder, wenn ein Download fehlschlägt, von { $others } anderen Mirrors
-    }
-## Woher ein Mirror kam, nach seiner URL.
-client-install-origin =
-    { $origin ->
-        [property] { " " }(-Dleia.download.url)
-        [option] { " " }(--download-url)
-        [saved] { " " }(zuletzt gewählt)
-        [file] { " " }(Datei mirrors)
-        [typed] { " " }(eingegeben)
-       *[built-in] { "" }
     }
 ## Warum ein Download von einem Mirror fehlschlug, in wenigen Worten. $size und $expected-size sind Bytes, als Daten.
 client-install-reason =
@@ -592,3 +582,10 @@ client-analysis-fields-own = { $count ->
     [one] { $count } Feld mit eigenem
    *[other] { $count } Felder mit eigenem
 }
+
+## Was an einem Wert im Formular des Analyzers falsch ist
+client-analyzer-input-word-file = Schreiben Sie den Pfad der Wortlisten-Datei nach @.
+client-analyzer-input-stem-file = Schreiben Sie den Pfad der Wörterbuch-Datei nach @.
+client-analyzer-input-stem-pair = Schreiben Sie jede Ersetzung als Wort=Stamm.
+client-analyzer-input-whole-number = Schreiben Sie eine ganze Zahl von { $min } bis { $max }.
+client-analyzer-input-shingle-size = Schreiben Sie die Größe als min-max, etwa 2-3, beide mindestens 2.

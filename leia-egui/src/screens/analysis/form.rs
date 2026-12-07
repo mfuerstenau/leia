@@ -25,6 +25,7 @@ use crate::{
     shell,
     theme::{self, Variant, c},
     widgets::field::{TextField, select},
+    words,
 };
 
 /// The dialog's size until the window is smaller.
@@ -1101,7 +1102,7 @@ pub fn parse_word_set(typed: &str) -> Result<Option<WordSet>, String> {
     if let Some(path) = text.strip_prefix('@') {
         let path = path.trim();
         if path.is_empty() {
-            return Err("Write the word list file's path after @.".into());
+            return Err(words::t("client-analyzer-input-word-file"));
         }
         return Ok(Some(WordSet {
             words: None,
@@ -1152,7 +1153,7 @@ pub fn parse_stem(typed: &str) -> Result<Option<StemDictionary>, String> {
     if let Some(path) = text.strip_prefix('@') {
         let path = path.trim();
         if path.is_empty() {
-            return Err("Write the dictionary file's path after @.".into());
+            return Err(words::t("client-analyzer-input-stem-file"));
         }
         return Ok(Some(StemDictionary {
             entries: None,
@@ -1165,7 +1166,7 @@ pub fn parse_stem(typed: &str) -> Result<Option<StemDictionary>, String> {
             Some((word, stem)) if !word.is_empty() && !stem.is_empty() => {
                 entries.insert(word.to_owned(), stem.to_owned());
             }
-            _ => return Err("Write each override as word=stem.".into()),
+            _ => return Err(words::t("client-analyzer-input-stem-pair")),
         }
     }
     Ok(Some(StemDictionary {

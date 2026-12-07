@@ -50,16 +50,6 @@ public enum NumberFormat {
         };
     }
 
-    public String label() {
-        return switch (this) {
-            case LONG -> "long";
-            case DOUBLE -> "double bits";
-            case SORTABLE_DOUBLE -> "sortable double";
-            case FLOAT -> "float bits";
-            case SORTABLE_FLOAT -> "sortable float";
-        };
-    }
-
     /** {@code number} decoded as this format. Floats print as Rust's {@code {:?}} prints them. */
     public String format(long number) {
         return DocValuesNumbers.format(docValuesNumber(), number);

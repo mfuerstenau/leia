@@ -114,16 +114,14 @@ public final class Mirrors {
         return check(url, Boolean.getBoolean(INSECURE));
     }
 
-    /** Where a mirror came from, as the window of {@code D} names it after its URL, such as {@code " (typed)"}. */
+    /** Where a mirror came from, in English after its URL, such as {@code " (typed)"}, for the console. */
     public static String origin(MirrorOrigin origin) {
-        return switch (origin) {
-            case PROPERTY -> " (-Dleia.download.url)";
-            case OPTION -> " (--download-url)";
-            case SAVED -> " (chosen last)";
-            case FILE -> " (mirrors file)";
-            case TYPED -> " (typed)";
-            case BUILT_IN -> "";
-        };
+        return Messages.english(Messages.of("common-mirror-origin", originArg(origin)));
+    }
+
+    /** The argument {@code origin} of {@code common-mirror-origin}, such as {@code built-in}. */
+    public static Arg originArg(MirrorOrigin origin) {
+        return Arg.text("origin", origin.name().toLowerCase(Locale.ROOT).replace('_', '-'));
     }
 
     /** The mirrors of {@code lines}, each from {@code origin}. */

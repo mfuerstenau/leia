@@ -36,7 +36,7 @@ fn a_records_level_gives_its_lines_tone() {
 fn the_levels_run_from_severe_to_finest_as_the_views_name_them() {
     assert_eq!(level_name(info().level), "INFO");
     assert_eq!(level_name(fine().level), "FINE");
-    let names: Vec<&str> = LEVELS.iter().map(|(_, n)| *n).collect();
+    let names: Vec<String> = LEVELS.iter().map(|(_, key)| crate::words::t(key)).collect();
     assert_eq!(
         names,
         [

@@ -72,7 +72,18 @@ Tasks:
   - the analyzer's line and its form's texts (`AnalyzerSettings.text()` and its helpers), with the query forms' `getMessage()`.
 
   The log window's level names become keys.
-- [ ] GUI: `Tr` held in the app state, all labels, menus, tooltips, dialogs, the jobs indicator, the shortcuts and Ctrl hints (`keys.rs` through `keys`) and `format.rs` numbers. A Language section in the settings switches live through `setLanguage`. Texts already shown, such as a toast, keep their language. `design/shots.sh` takes the screenshots under `de` too, to check for clipped buttons and labels. A test checks that every key literal used in `src/` exists in `en`. `words.rs` renders through the app's `Tr`, and the open window's titles come from `client-error-*`.
+
+  Progress, shared-first (the words both frontends show are written once):
+  - [x] Stage 1, the mechanics: `Words` per App, the footers, the `g` menu, About and the start screen, `N` cycles and saves the language, `TuiKeysTest`, and `ScreensOnlyTest`'s literal rule with its PENDING list.
+  - [x] Stage 2, the shared tiers:
+    - `common.ftl` families for the field structures, the places, the commits, the log levels (`LogLevel`), the mirror origin (`common-mirror-origin`, which the console's `Mirrors.origin` renders in English), the doc values' number formats (`DocValuesNumber`) and the points (`PointEncoding`), and the install's results (`InstallResultKind`, `common-install-runtime`, `common-install-removed`).
+    - A family that the GUI shows capitalized has a `.title` attribute.
+    - The analyzer's line is in the views as messages, and the analyzer form's input errors are `InvalidInput` with `client-analyzer-input-*` keys, which the GUI's own parser shows too.
+    - `LogWindow` and `MirrorPicker` are converted whole.
+    - The common verbs (Open, Close, Cancel, …) move to the GUI item, since only its buttons use them.
+  - [ ] Stage 3, the screens: the PENDING files, package by package.
+  - [ ] Stage 4, the German fit test at 80×24 and the docs.
+- [ ] GUI: `Tr` held in the app state, all labels, menus, tooltips, dialogs, the jobs indicator, the shortcuts and Ctrl hints (`keys.rs` through `keys`) and `format.rs` numbers. A Language section in the settings switches live through `setLanguage`. Texts already shown, such as a toast, keep their language. `design/shots.sh` takes the screenshots under `de` too, to check for clipped buttons and labels. A test checks that every key literal used in `src/` exists in `en`. `words.rs` renders through the app's `Tr`, and the open window's titles come from `client-error-*`. The common verbs of its buttons (Open, Close, Reopen, Cancel, Export…, Copy, Retry) go in `common.ftl`.
 - [ ] The server's remaining words as codes (ADR 0155 §7): the converter's plan errors (`ConvertPlan.errors`), and the list of the mirrors' failures as messages.
 - [ ] German texts: `de/*.ftl` and `GLOSSARY.md`, with formal address ("Sie"), buttons and menu items as infinitives, "…" for actions that open a dialog, and Lucene's own terms kept where German users know them (Index, Segment, Commit, Term, Posting, Doc Values, Norms, Stored Fields, Analyzer, Tokenizer, Hit). Every German term is a proposal until the user reviews it.
 - [ ] User languages, end to end: a test with a temporary config folder holding `fr/` (a new language) and `de/` (one overridden message), seen in `getLanguages`, chosen through `--lang fr`, the override shown in the TUI, and a broken file named. Document it in the user README (`leia-app/src/dist/README.md`): where the folders go, copying `en` as a template (a command or menu item that writes the bundled `en/*.ftl` into the user folder, to translate from), and how overrides merge.

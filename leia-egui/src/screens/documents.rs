@@ -128,16 +128,6 @@ const NUMBERS: [DocValuesNumber; 5] = [
     DocValuesNumber::SortableFloat,
 ];
 
-fn number_title(n: DocValuesNumber) -> &'static str {
-    match n {
-        DocValuesNumber::Long => "Long",
-        DocValuesNumber::Double => "Double bits",
-        DocValuesNumber::SortableDouble => "Sortable double",
-        DocValuesNumber::Float => "Float bits",
-        DocValuesNumber::SortableFloat => "Sortable float",
-    }
-}
-
 #[derive(Default)]
 pub struct DocumentsScreen {
     session: Session<DocumentsView>,
@@ -1345,9 +1335,10 @@ fn fields_footer(ui: &mut Ui, view: &DocumentsView, seek: &mut String, narrow: b
     let controls = |ui: &mut Ui, asks: &mut Vec<Ask>| {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            let shown = number_title(view.numbers);
-            let titles: Vec<&str> = NUMBERS.iter().map(|n| number_title(*n)).collect();
-            if let Some(chosen) = select(ui, "documents-numbers", 136.0, shown, &titles) {
+            let shown = format::number_title(view.numbers);
+            let titles: Vec<String> = NUMBERS.iter().map(|n| format::number_title(*n)).collect();
+            let titles: Vec<&str> = titles.iter().map(String::as_str).collect();
+            if let Some(chosen) = select(ui, "documents-numbers", 136.0, &shown, &titles) {
                 asks.push(Ask::Arrange {
                     sort: view.sort,
                     descending: view.descending,
@@ -1687,10 +1678,7 @@ fn details(
                 theme::rule(ui);
                 let mut detail = format::doc_values(dv.type_).to_owned();
                 if !dv.numbers.is_empty() {
-                    detail.push_str(&format!(
-                        ", as {}",
-                        number_title(view.numbers).to_lowercase()
-                    ));
+                    detail.push_str(&format!(", as {}", format::number(view.numbers)));
                 }
                 section(ui, "Doc values", &detail);
                 for n in &dv.numbers {

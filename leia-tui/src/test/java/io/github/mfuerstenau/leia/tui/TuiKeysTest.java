@@ -5,10 +5,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.mfuerstenau.leia.i18n.Lang;
 import io.github.mfuerstenau.leia.i18n.LocaleLoader;
 import io.github.mfuerstenau.leia.i18n.Locales;
+import io.github.mfuerstenau.leia.protocol.app.log.LogLevel;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.InstallResultKind;
+import io.github.mfuerstenau.leia.protocol.app.values.PointEncoding;
 import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
 import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
 import io.github.mfuerstenau.leia.protocol.index.VectorEncoding;
 import io.github.mfuerstenau.leia.protocol.index.VectorSimilarity;
+import io.github.mfuerstenau.leia.protocol.search.DocValuesNumber;
 import io.github.mfuerstenau.leia.tui.text.Structures;
 import java.io.IOException;
 import java.io.InputStream;
@@ -42,22 +46,29 @@ class TuiKeysTest {
     private static final Pattern REFERENCE = Pattern.compile("\\{\\s*((?:tui|common)-[a-z0-9-]+)\\s*}");
 
     /** The keys built at runtime, by their prefix. */
-    private static final Map<String, Supplier<Set<String>>> FAMILIES = Map.of(
-            "common-postings-",
-            () -> family("common-postings-", IndexOptions.values(), IndexOptions.NONE),
-            "common-doc-values-",
-            () -> family("common-doc-values-", DocValuesType.values(), DocValuesType.NONE),
-            "common-vector-encoding-",
-            () -> family("common-vector-encoding-", VectorEncoding.values(), null),
-            "common-vector-similarity-",
-            () -> family("common-vector-similarity-", VectorSimilarity.values(), null),
-            "common-place-",
-            TuiKeysTest::places,
-            "common-commits-format-",
-            () -> Set.of(
-                    "common-commits-format-postings",
-                    "common-commits-format-doc-values",
-                    "common-commits-format-knn-vectors"));
+    private static final Map<String, Supplier<Set<String>>> FAMILIES = Map.ofEntries(
+            Map.entry("common-postings-", () -> family("common-postings-", IndexOptions.values(), IndexOptions.NONE)),
+            Map.entry(
+                    "common-doc-values-",
+                    () -> family("common-doc-values-", DocValuesType.values(), DocValuesType.NONE)),
+            Map.entry(
+                    "common-vector-encoding-", () -> family("common-vector-encoding-", VectorEncoding.values(), null)),
+            Map.entry(
+                    "common-vector-similarity-",
+                    () -> family("common-vector-similarity-", VectorSimilarity.values(), null)),
+            Map.entry("common-place-", TuiKeysTest::places),
+            Map.entry(
+                    "common-commits-format-",
+                    () -> Set.of(
+                            "common-commits-format-postings",
+                            "common-commits-format-doc-values",
+                            "common-commits-format-knn-vectors")),
+            Map.entry("common-number-", () -> family("common-number-", DocValuesNumber.values(), null)),
+            Map.entry("common-point-", () -> family("common-point-", PointEncoding.values(), null)),
+            Map.entry("common-log-level-", () -> family("common-log-level-", LogLevel.values(), null)),
+            Map.entry(
+                    "common-install-result-",
+                    () -> family("common-install-result-", InstallResultKind.values(), null)));
 
     /** The places: the TUI's screens and the GUI's sidebar, each named once for both. */
     private static Set<String> places() {
@@ -128,6 +139,15 @@ class TuiKeysTest {
         german.removeAll(bundled.keys(Lang.EN));
 
         assertThat(german).as("keys of de that en lacks").isEmpty();
+    }
+
+    @Test
+    void germanHasEveryKeyOfEnglish() {
+        Set<String> english = new TreeSet<>(bundled.keys(Lang.EN));
+        english.removeIf(key -> !key.startsWith("tui-") && !key.startsWith("common-"));
+        english.removeAll(bundled.keys(new Lang("de")));
+
+        assertThat(english).as("keys of en, attributes included, that de lacks").isEmpty();
     }
 
     private static Set<String> used(String sources) {

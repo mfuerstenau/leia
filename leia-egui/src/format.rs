@@ -2,7 +2,10 @@
 //! the TUI shows too, from `common.ftl` (leia's ADR 0155), with `—` where a field has none.
 
 use crate::i18n::Arg;
-use crate::protocol::{DocValuesType, IndexField, IndexOptions, VectorEncoding, VectorSimilarity};
+use crate::protocol::{
+    DocValuesNumber, DocValuesType, IndexField, IndexOptions, InstallResultKind, PointEncoding,
+    VectorEncoding, VectorSimilarity,
+};
 use crate::words;
 
 /// What a cell shows where a field has nothing.
@@ -120,6 +123,65 @@ pub fn doc_values(kind: DocValuesType) -> String {
     words::t(key)
 }
 
+/// How a doc values number reads: its key, whose value is `sortable double` mid-line and whose
+/// `.title` is `Sortable double` in a list of them.
+fn number_key(number: DocValuesNumber) -> &'static str {
+    match number {
+        DocValuesNumber::Long => "common-number-long",
+        DocValuesNumber::Double => "common-number-double",
+        DocValuesNumber::SortableDouble => "common-number-sortable-double",
+        DocValuesNumber::Float => "common-number-float",
+        DocValuesNumber::SortableFloat => "common-number-sortable-float",
+    }
+}
+
+/// How a doc values number reads mid-line: `sortable double`.
+pub fn number(number: DocValuesNumber) -> String {
+    words::t(number_key(number))
+}
+
+/// How a doc values number reads in a list of them: `Sortable double`.
+pub fn number_title(number: DocValuesNumber) -> String {
+    words::t(match number {
+        DocValuesNumber::Long => "common-number-long.title",
+        DocValuesNumber::Double => "common-number-double.title",
+        DocValuesNumber::SortableDouble => "common-number-sortable-double.title",
+        DocValuesNumber::Float => "common-number-float.title",
+        DocValuesNumber::SortableFloat => "common-number-sortable-float.title",
+    })
+}
+
+/// How a point reads in a list of them: `Lat/lon`.
+pub fn point_title(encoding: PointEncoding) -> String {
+    words::t(match encoding {
+        PointEncoding::Int => "common-point-int.title",
+        PointEncoding::Long => "common-point-long.title",
+        PointEncoding::Float => "common-point-float.title",
+        PointEncoding::Double => "common-point-double.title",
+        PointEncoding::LatLon => "common-point-lat-lon.title",
+        PointEncoding::Inet => "common-point-inet.title",
+        PointEncoding::Hex => "common-point-hex.title",
+    })
+}
+
+/// How the install of a runtime ended, as a key: `installed` mid-line.
+pub fn install_result_key(result: InstallResultKind) -> &'static str {
+    match result {
+        InstallResultKind::Installed => "common-install-result-installed",
+        InstallResultKind::Failed => "common-install-result-failed",
+        InstallResultKind::Cancelled => "common-install-result-cancelled",
+    }
+}
+
+/// How the install of a runtime ended, on its own: `Installed`.
+pub fn install_result_title(result: InstallResultKind) -> String {
+    words::t(match result {
+        InstallResultKind::Installed => "common-install-result-installed.title",
+        InstallResultKind::Failed => "common-install-result-failed.title",
+        InstallResultKind::Cancelled => "common-install-result-cancelled.title",
+    })
+}
+
 /// A field's points: dimensions and bytes per dimension, `1d × 8 B`.
 pub fn points(field: &IndexField) -> Option<String> {
     (field.point_dimension_count > 0).then(|| {
@@ -202,6 +264,60 @@ pub fn kinds(field: &IndexField) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_format_and_result_has_its_words_and_title() {
+        use DocValuesNumber as N;
+        use PointEncoding as P;
+        for n in [
+            N::Long,
+            N::Double,
+            N::SortableDouble,
+            N::Float,
+            N::SortableFloat,
+        ] {
+            assert!(!number(n).is_empty() && !number_title(n).is_empty());
+        }
+        assert_eq!(number(N::SortableDouble), "sortable double");
+        assert_eq!(number_title(N::SortableDouble), "Sortable double");
+        for p in [
+            P::Int,
+            P::Long,
+            P::Float,
+            P::Double,
+            P::LatLon,
+            P::Inet,
+            P::Hex,
+        ] {
+            assert!(!point_title(p).is_empty());
+        }
+        assert_eq!(point_title(P::LatLon), "Lat/lon");
+        for r in [
+            InstallResultKind::Installed,
+            InstallResultKind::Failed,
+            InstallResultKind::Cancelled,
+        ] {
+            assert!(!words::t(install_result_key(r)).is_empty());
+            assert!(!install_result_title(r).is_empty());
+        }
+        assert_eq!(
+            words::t_args(
+                "common-install-runtime",
+                &[
+                    Arg::text("folder", "lucene9"),
+                    Arg::key("result", install_result_key(InstallResultKind::Installed)),
+                ],
+            ),
+            "lucene9: installed"
+        );
+        assert_eq!(
+            words::t_args(
+                "common-install-removed",
+                &[Arg::number("files", 2048), Arg::size("size", 3 << 20)],
+            ),
+            "Removed 2,048 files, 3.0 MiB"
+        );
+    }
 
     fn field() -> IndexField {
         IndexField {

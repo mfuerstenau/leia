@@ -6,6 +6,8 @@
 use egui::{Align, Color32, Frame, Key, Layout, Margin, Modifiers, Stroke, Ui, vec2};
 
 use crate::{
+    format,
+    i18n::Arg,
     methods::{
         AnswerRuntimesRetry, CancelRuntimesInstall, CheckRuntimesSection, InstallRuntimes,
         StartRuntimesWindow, ToggleRuntimesRow, UseRuntimesMirror,
@@ -622,12 +624,12 @@ impl RuntimesScreen {
                     ui.spacing_mut().item_spacing.y = 8.0;
                     for runtime in &outcome.runtimes {
                         ui.horizontal(|ui| {
-                            let (label, tone) = match runtime.result {
-                                InstallResultKind::Installed => ("Installed", Tone::Success),
-                                InstallResultKind::Failed => ("Failed", Tone::Error),
-                                InstallResultKind::Cancelled => ("Cancelled", Tone::Warning),
+                            let tone = match runtime.result {
+                                InstallResultKind::Installed => Tone::Success,
+                                InstallResultKind::Failed => Tone::Error,
+                                InstallResultKind::Cancelled => Tone::Warning,
                             };
-                            theme::badge(ui, label, tone);
+                            theme::badge(ui, &format::install_result_title(runtime.result), tone);
                             theme::label(ui, &runtime.folder, 13.0, theme::c().fg, true);
                             if let Some(message) = &runtime.message {
                                 theme::label(
@@ -645,11 +647,12 @@ impl RuntimesScreen {
                     {
                         theme::label(
                             ui,
-                            format!(
-                                "Removed {} file{}, {}.",
-                                removed.files,
-                                plural(removed.files as usize),
-                                bytes(removed.bytes)
+                            words::t_args(
+                                "common-install-removed",
+                                &[
+                                    Arg::number("files", i64::from(removed.files)),
+                                    Arg::size("size", removed.bytes),
+                                ],
                             ),
                             13.0,
                             theme::c().muted_fg,
@@ -797,12 +800,19 @@ fn outcome_summary(view: &RuntimesView) -> Option<String> {
         .runtimes
         .iter()
         .map(|runtime| match runtime.result {
-            InstallResultKind::Installed => format!("{}: installed", runtime.folder),
-            InstallResultKind::Cancelled => format!("{}: cancelled", runtime.folder),
-            InstallResultKind::Failed => format!(
-                "{}: failed: {}",
-                runtime.folder,
-                words::opt(&runtime.message).unwrap_or_default()
+            InstallResultKind::Failed => words::t_args(
+                "common-install-runtime-failed",
+                &[
+                    Arg::text("folder", runtime.folder.as_str()),
+                    Arg::text("reason", words::opt(&runtime.message).unwrap_or_default()),
+                ],
+            ),
+            result => words::t_args(
+                "common-install-runtime",
+                &[
+                    Arg::text("folder", runtime.folder.as_str()),
+                    Arg::key("result", format::install_result_key(result)),
+                ],
             ),
         })
         .collect();

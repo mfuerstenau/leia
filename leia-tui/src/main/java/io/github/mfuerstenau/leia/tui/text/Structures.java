@@ -1,5 +1,7 @@
 package io.github.mfuerstenau.leia.tui.text;
 
+import io.github.mfuerstenau.leia.client.documents.NumberFormat;
+import io.github.mfuerstenau.leia.client.values.PointFormat;
 import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
 import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
 import io.github.mfuerstenau.leia.protocol.index.VectorEncoding;
@@ -33,6 +35,16 @@ public final class Structures {
     /** A vector similarity in words, such as {@code cosine}. */
     public static String vectorSimilarity(Words words, VectorSimilarity similarity) {
         return words.t("common-vector-similarity-" + name(similarity));
+    }
+
+    /** How a doc values number reads, such as {@code sortable double}. */
+    public static String number(Words words, NumberFormat format) {
+        return words.t("common-number-" + name(format.docValuesNumber()));
+    }
+
+    /** How a point reads, such as {@code lat/lon}. */
+    public static String point(Words words, PointFormat format) {
+        return words.t("common-point-" + name(format));
     }
 
     /** The key's part of an enum's value: {@code DOCS_AND_FREQS} is {@code docs-and-freqs}. */

@@ -33,6 +33,7 @@ tui-key-cancel-scan = Zählung abbrechen
 tui-key-case = Groß/klein
 tui-key-check-all = alle prüfen
 tui-key-check-marked = markierte prüfen
+tui-key-choose = wählen
 tui-key-close = schließen
 tui-key-close-the-index = Index schließen
 tui-key-column = Spalte
@@ -84,6 +85,7 @@ tui-key-number-format = Zahlenformat
 tui-key-open = öffnen
 tui-key-open-an-index = Index öffnen
 tui-key-open-doc = Dok. öffnen
+tui-key-own-url = eigene URL
 tui-key-page = Seite
 tui-key-parser-options = Parser-Optionen
 tui-key-pattern = Muster
@@ -96,6 +98,7 @@ tui-key-recall = Recall
 tui-key-reopen = neu öffnen
 tui-key-runtimes = Runtimes
 tui-key-screen = Ansicht
+tui-key-scroll = scrollen
 tui-key-scroll-the-output = Ausgabe scrollen
 tui-key-seek = suchen
 tui-key-seek-field = Feld suchen
@@ -103,6 +106,7 @@ tui-key-segment = Segment
 tui-key-segments = Segmente
 tui-key-show-empty-fields = leere Felder zeigen
 tui-key-sort = sortieren
+tui-key-start-end = Anfang/Ende
 tui-key-stop-filter = Filter anhalten
 tui-key-stop-rebuild = Aufbau anhalten
 tui-key-stop-what-runs-else-quit = Laufendes anhalten, sonst beenden
@@ -120,6 +124,7 @@ tui-key-threads = Threads
 tui-key-top-n = Top N
 tui-key-unfilter = Filter aus
 tui-key-unpin-segment = Segment lösen
+tui-key-use = verwenden
 tui-key-value = Wert
 tui-key-values = Werte
 tui-key-view = ansehen
@@ -273,3 +278,33 @@ tui-search-scan-timed-out = { $count ->
 }
 tui-search-scan-timed-out-value = Dok. { $doc } · { $value }
 tui-search-scan-timed-out-more = und { $count } weitere
+
+## Das Log-Fenster (L)
+
+tui-log-title-level = Log: ab { $level }{ $lines ->
+    [0] , keine Einträge
+   *[other] , Zeilen { $from }–{ $to } von { $lines }
+}{ $dropped ->
+    [0] { "" }
+    [one] { " " }({ $dropped } älterer Eintrag verworfen)
+   *[other] { " " }({ $dropped } ältere Einträge verworfen)
+}{ $logging ->
+    [yes] , protokolliert ab { $logged }
+   *[no] { "" }
+}
+tui-log-reading = Log wird gelesen…
+tui-log-empty = Noch keine Einträge ab { $level }
+tui-log-nothing-to-copy = Nichts zu kopieren.
+tui-log-copied = { $records ->
+    [one] { $records } Eintrag
+   *[other] { $records } Einträge
+} kopiert, { $size } (OSC 52){ $large ->
+    [yes] ; Terminals verwerfen so große Kopien womöglich
+   *[no] { "" }
+}.
+
+## Das Runtimes-Fenster (D) und seine Mirror-Auswahl
+
+tui-runtimes-own-url = Eigene URL…
+tui-runtimes-mirror-url = Mirror-URL
+tui-runtimes-removed = { common-install-removed } aus { $dir }
