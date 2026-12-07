@@ -57,6 +57,9 @@ reopens it (Ctrl+Shift+R) or closes it (Ctrl+Shift+W).
 - **Look:** the palette button in the title bar chooses the theme (zinc dark, zinc light, Nord;
   Ctrl+T), the zoom (75 to 200 %; Ctrl +, Ctrl −, Ctrl 0) and reduced motion. The choice is kept in
   `~/.config/leia-egui/settings` (`$XDG_CONFIG_HOME/leia-egui/settings`).
+- **Language:** the same popup chooses the language, English, German or one of your own (see
+  [Languages of your own](#languages-of-your-own)), and switches at once. It is kept in leia's
+  `language` file, which `N` on the TUI's start screen saves too.
 - **Options:** `--leia <script>` runs another leia, `--theme`, `--zoom` and `--reduced-motion` set
   the look for one run, `--lang` the language (else `LEIA_LANG`, else the one saved), and
   `--native-frame` keeps the window manager's title bar.
@@ -592,33 +595,70 @@ logo          = gazelle
 ## Languages of your own
 
 leia speaks English and German. A language of your own is a folder `locales/<CODE>/` of `.ftl`
-files in a config folder, such as `~/.config/leia/locales/fr` or `%APPDATA%\leia\locales\fr` (see
-[Folders](#folders)). `<CODE>` is 2 or 3 lower-case letters. leia reads the folders on start, and
-both the terminal UI and the GUI use them.
+files in a config folder, such as `~/.config/leia/locales/es` or `%APPDATA%\leia\locales\es` (see
+[Folders](#folders)). `<CODE>` is 2 or 3 lower-case letters, the language's ISO 639 code. leia
+reads the folders on start, and both the terminal UI and the GUI use them. Spanish, for example:
 
-1. Write the template: `leia --write-language fr`. It copies leia's English files into
-   `locales/fr/` and prints where:
+1. **Dump the template.** `leia --write-language es` copies leia's English files into
+   `locales/es/` of your config folder and prints where:
 
    ```
-   Wrote 6 files to /home/you/.config/leia/locales/fr:
+   Wrote 6 files to /home/you/.config/leia/locales/es:
      common.ftl tui.ftl gui.ftl client.ftl keys.ftl language.ftl
    ```
 
-2. In `language.ftl`, set the language's own name, how it writes numbers and dates, and its
-   plural rule (CLDR's, in the syntax of its chart, for whole numbers):
+   | File | Holds |
+   |---|---|
+   | `language.ftl` | the language's name, its numbers and dates, and its plural rules |
+   | `common.ftl` | the words both the terminal UI and the GUI show: column headers, counts, labels |
+   | `tui.ftl` | the terminal UI's own words: footers, windows, prompts |
+   | `gui.ftl` | the GUI's own words: buttons, menus, tooltips |
+   | `client.ftl` | what leia says about an index: progress, outcomes, warnings, errors |
+   | `keys.ftl` | the names of the keys, such as `Ctrl` (`Strg` in German) |
+
+2. **Set the language** in `language.ftl`: its own name, how it groups digits and writes
+   decimals, its date pattern, and its plural rules. Copy the rules from CLDR's chart,
+   [Language Plural Rules](https://www.unicode.org/cldr/charts/latest/supplemental/language_plural_rules.html),
+   one line per category but `other`, which takes every number no rule takes:
 
    ```
-   language-name = Français
-   language-group-separator = { " " }
+   language-name = Español
+   language-group-separator = .
    language-decimal-separator = ,
    language-date-pattern = dd/MM/yyyy HH:mm:ss
-   language-plural-one = i = 0,1
+   language-plural-one = n = 1
+   language-plural-many = e = 0 and i != 0 and i % 1000000 = 0 and v = 0 or e != 0..5
    ```
 
-3. Translate the other files, a message at a time. What is left in English shows in English,
-   and so does a message you delete.
-4. Run `leia --lang fr`, or press `N` on the start screen until the footer names it. In the
-   GUI, choose it under Appearance, or run `leia-gui --lang fr`.
+   leia counts whole numbers only, so a rule is read for integers: `many` here takes a million,
+   two million and so on. A space as the separator is written `{ " " }`.
+
+3. **Translate** the other files a message at a time. Keep each message's id, the part before
+   `=`, and every `{ $variable }`, and translate the text around them:
+
+   ```
+   tui-key-quit = salir
+   tui-start-log-file = L muestra el registro, que también se escribe en { $file }.
+   ```
+
+   A count has a variant per plural category of the language, `*` marking the one for every
+   other number. Spanish has `many` besides English's `one` and `other`:
+
+   ```
+   common-count-docs = { $count ->
+       [one] { $count } documento
+       [many] { $count } de documentos
+      *[other] { $count } documentos
+   }
+   ```
+
+   This shows `1 documento`, `1.204.553 documentos` and `1.000.000 de documentos`. A message you
+   leave in English shows in English, and so does one you delete, so you can translate a file at
+   a time. A brace in a text is written `{ "{" }`.
+
+4. **Use it:** `leia --lang es`, or `LEIA_LANG=es`, holds for one run. `N` on the start screen
+   steps through the languages until it names Español, and saves the choice. In the GUI,
+   choose it under Appearance, or run `leia-gui --lang es`.
 
 To change a few words of English or German, don't copy the language: a file with only the
 messages you change, such as `~/.config/leia/locales/de/mine.ftl` with
