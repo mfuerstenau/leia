@@ -58,7 +58,8 @@ reopens it (Ctrl+Shift+R) or closes it (Ctrl+Shift+W).
   Ctrl+T), the zoom (75 to 200 %; Ctrl +, Ctrl −, Ctrl 0) and reduced motion. The choice is kept in
   `~/.config/leia-egui/settings` (`$XDG_CONFIG_HOME/leia-egui/settings`).
 - **Options:** `--leia <script>` runs another leia, `--theme`, `--zoom` and `--reduced-motion` set
-  the look for one run, and `--native-frame` keeps the window manager's title bar.
+  the look for one run, `--lang` the language (else `LEIA_LANG`, else the one saved), and
+  `--native-frame` keeps the window manager's title bar.
 
 ## Runtimes
 
@@ -171,6 +172,7 @@ leia [OPTIONS] [INDEX_PATH]
 | `--directory <fs\|mmap\|nio>` | the Lucene `Directory`: `fs` (default) lets Lucene choose; `Ctrl+D` in the open prompt changes it |
 | `--no-reader` | open without a reader, for an index a reader can't open: only commits and the check work; `Ctrl+N` in the open prompt |
 | `--theme <NAME>` | the colour theme: `dark` (default), `light`, `mono`, `nord`, `solarized-dark`, `solarized-light` (the last three need 24-bit colour), or your own (see [Themes of your own](#themes-of-your-own)); without it, `mono` if `NO_COLOR` is set, else the last choice of `T` |
+| `--lang <CODE>` | the language: `en` (default) or `de`, or one of your own in `locales/<CODE>/` of the config folder; `de-AT` is `de`; without it, `LEIA_LANG`, else the language saved; a code that is no language's gives English, and one whose files are all broken exits with the reason; `--mcp` and `--rpc` ignore it |
 | `--mcp` | serve `INDEX_PATH` to an MCP client instead of starting the UI (see [MCP mode](#mcp-mode)) |
 | `--mcp-root <PATH>` | with `--mcp`, a folder below which alone the agent opens indexes; repeatable |
 | `--mcp-pin` | with `--mcp` and `INDEX_PATH`, serve only that index |

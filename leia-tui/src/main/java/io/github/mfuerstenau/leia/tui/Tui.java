@@ -11,6 +11,9 @@ import io.github.mfuerstenau.leia.client.platform.DefaultJars;
 import io.github.mfuerstenau.leia.client.platform.Platform;
 import io.github.mfuerstenau.leia.client.platform.RuntimesDirs;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeService;
+import io.github.mfuerstenau.leia.i18n.Lang;
+import io.github.mfuerstenau.leia.i18n.LangChoice;
+import io.github.mfuerstenau.leia.i18n.Tr;
 import io.github.mfuerstenau.leia.protocol.Backend;
 import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
@@ -18,6 +21,7 @@ import io.github.mfuerstenau.leia.protocol.version.VersionResult;
 import io.github.mfuerstenau.leia.tui.app.Action;
 import io.github.mfuerstenau.leia.tui.app.App;
 import io.github.mfuerstenau.leia.tui.app.Session;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.theme.Theme;
 import io.github.mfuerstenau.leia.tui.theme.ThemeFile;
@@ -40,12 +44,27 @@ public final class Tui {
     private Tui() {}
 
     /**
+     * The TUI's language, as {@code Main} chose it, and its translator (ADR 0155 §9).
+     *
+     * @param choice the language and what chose it
+     * @param tr the translator into it
+     */
+    public record Language(LangChoice choice, Tr tr) {
+
+        /** English, chosen by nothing. */
+        public static Language english() {
+            return new Language(new LangChoice(Lang.EN, LangChoice.Source.DEFAULT, null), Words.english());
+        }
+    }
+
+    /**
      * What the TUI runs with.
      *
      * @param indexPath the index to open once the first frame is on the screen, if any
      * @param mode how to open it
      * @param directory the {@code Directory} the open prompt starts with
      * @param theme the theme of {@code --theme}, among {@code themes}
+     * @param language the language chosen (ADR 0155 §9)
      * @param log the log, which the log window shows (ADR 0087)
      * @param runtimes the install of the window of {@code D}; null if leia doesn't run from {@code
      *     leia.jar} (ADR 0080)
@@ -60,6 +79,7 @@ public final class Tui {
             DefaultJars defaultJars,
             Themes themes,
             @Nullable Theme theme,
+            Language language,
             Backend backend,
             LeiaLog.Opened log,
             @Nullable RuntimeService runtimes,
@@ -115,6 +135,7 @@ public final class Tui {
         App app = new App(version, platform.home())
                 .withDefaultJars(start.defaultJars())
                 .withThemes(start.themes(), themeFile)
+                .withLanguage(start.language().choice(), start.language().tr())
                 .withRuntimeFolders(start.runtimesDirs())
                 .withLogFile(platform.logFile().orElse(null));
         app.runtimesLoaded(Session.runtimes(backend));

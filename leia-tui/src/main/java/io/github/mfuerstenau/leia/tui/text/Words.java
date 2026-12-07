@@ -20,6 +20,11 @@ public final class Words {
 
     private Words() {}
 
+    /** The bundled English, the TUI's language until {@code Tui.run} hands it the one chosen. */
+    public static Tr english() {
+        return ENGLISH;
+    }
+
     /** {@code message} as text. */
     public static String text(Message message) {
         return Messages.render(ENGLISH, message);

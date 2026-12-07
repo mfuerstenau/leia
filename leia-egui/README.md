@@ -111,6 +111,7 @@ If leia can't start, or ends, the window shows its last lines on stderr and what
 | `--hints` | shows the keyboard hints all the time, for screenshots |
 | `--native-frame` | keeps the window manager's title bar and frame instead of the window's own |
 | `--theme zinc-dark\|zinc-light\|nord` | the colour theme, for this run |
+| `--lang <code>` | the language, for this run and not saved: `en`, `de` or one of the user's that leia's `getLanguages` reports; without it, `LEIA_LANG`, else the language saved, else `en`; an unknown code gives English, says so on stderr and in About |
 | `--zoom <factor>` | the zoom, 0.75 to 2, for this run |
 | `--reduced-motion` | no animations, no smooth scrolling, a still spinner |
 | `--tab <n>` | presses Tab n times at the start, for screenshots of the focus |

@@ -44,6 +44,12 @@ sealed interface Notice {
     /** Theme files of the user's that leia refused, such as ones from before a slot was added (ADR 0121). */
     record ThemesLeftOut(List<String> reasons) implements Notice {}
 
+    /**
+     * The language that {@code --lang}, {@code LEIA_LANG} or the saved one named is no language's,
+     * so English shows (ADR 0155 §9): the code, and what named it.
+     */
+    record LanguageUnknown(String code, String source) implements Notice {}
+
     /** The scan of the stored fields failed (ADR 0113). */
     record StoredFieldsFailed(String error) implements Notice {}
 
@@ -81,6 +87,10 @@ sealed interface Notice {
                                         ? " (+" + (left.reasons().size() - 1) + " more)"
                                         : ""),
                         Palette.current().warning());
+            case LanguageUnknown unknown ->
+                Line.styled(
+                        "Language " + unknown.code() + " of " + unknown.source() + " unknown: English instead",
+                        Palette.current().warning());
             case StoredFieldsFailed failed ->
                 Line.styled(
                         "Stored fields failed: " + failed.error(),
@@ -102,6 +112,7 @@ sealed interface Notice {
                 || this instanceof CannotDownload
                 || this instanceof ThemeChanged
                 || this instanceof ThemesLeftOut
+                || this instanceof LanguageUnknown
                 || this instanceof StoredFieldsFailed;
     }
 }

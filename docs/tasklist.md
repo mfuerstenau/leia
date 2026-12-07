@@ -57,7 +57,13 @@ Tasks:
   - The client's words carry no frontend's keys: the TUI adds its own, and the runtimes view says `reopen`.
   - English counts are grouped now (`2,048`). The console, MCP and `leia.log` take the English fallback.
   - Left in English, for the frontends' tasks below: the analyzer's line (`AnalysisView.analyzerText`, `SearchSettings.analyzer`, from `AnalyzerSettings.text()`), the plan's errors (`ConvertPlan.errors`), and the mirrors' failures in `client-install-all-mirrors-failed`.
-- [ ] CLI: `--lang <code>` (with `--version`, `--mcp` and `--rpc` it is accepted and changes nothing; `--rpc` gets its language from `setLanguage` or the saved file), `LEIA_LANG`, an unknown code warns. Pass `--lang` through the `leia` and `leia.cmd` scripts unchanged. `leia-gui --lang <code>` for one run, without saving it. Both CLI contracts in `AGENTS.md`.
+- [x] CLI: `--lang <code>` and `LEIA_LANG` (ADR 0155 §9).
+  - `Main` resolves the TUI's language through `LangChoice.resolve` and hands `Tui.Start` a `Tui.Language`, the choice and its `Tr`, which `App.withLanguage` keeps for the TUI's translation.
+  - An unknown code shows `Notice.LanguageUnknown` on the start screen once, and About has a Language line.
+  - `--lang` naming a language whose files are all broken exits 2 with the reason (`LangChoice.broken`, in Java and Rust).
+  - Every mode takes `--lang`; only the TUI uses it. The scripts pass it on unchanged.
+  - `leia-gui --lang` holds for one run: `src/language.rs` resolves it over `getLanguages`, and an unknown code goes to stderr and About.
+  - Both CLI contracts, the user README and the GUI's README are updated.
 - [ ] TUI: `Tr` from `Tui.run`, the texts of every screen, window, prompt, footer (`Keys`), the `g` menu, About and the start screen from `tui.ftl`. Key names go through `keys`, and numbers through `count`/`size`, replacing the grouping in `NumberFormat` where it is meant for people. A key on the start screen cycles the languages, like `T` for themes, and saves the choice. A language switch redraws the screen. German footers and popups must fit 80 columns: a Pilot test renders each screen under `de` at 80×24 and checks that nothing is cut off. `ScreensOnlyTest` gains a check that no screen holds a literal user-facing string outside `Tr` (allowlist for symbols). `Words` renders through `Tui.run`'s `Tr`. The TUI's own words move to `tui.ftl`:
   - `CommitText`;
   - the outcome lines of the runtimes window and `Mirrors.origin`;

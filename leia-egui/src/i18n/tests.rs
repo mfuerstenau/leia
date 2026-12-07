@@ -336,6 +336,32 @@ fn the_language_chosen() {
 }
 
 #[test]
+fn the_broken_files_of_an_unknown_code_say_why_it_is_no_language() {
+    let user = |code: &str, text: &str| LocaleFile {
+        code: code.to_owned(),
+        origin: Origin::User,
+        path: format!("{code}/common.ftl"),
+        text: text.to_owned(),
+    };
+    let locales = Locales::with_user_files(vec![
+        user("fr", "common-ok = { NUMBER($x) }\n"),
+        user("it", "common-ok = {\n"),
+    ]);
+    let choice = LangChoice::resolve(&locales, Some("fr-CA"), None, None);
+    assert_eq!(choice.unknown.as_deref(), Some("fr-CA"));
+    let broken: Vec<_> = choice
+        .broken(&locales)
+        .iter()
+        .map(|file| (file.code.as_str(), file.reason))
+        .collect();
+    assert_eq!(broken, [("fr", Reason::Function)]);
+    let known = LangChoice::resolve(&locales, Some("de"), None, None);
+    assert!(known.broken(&locales).is_empty());
+    let unset = LangChoice::resolve(&locales, None, None, None);
+    assert!(unset.broken(&locales).is_empty());
+}
+
+#[test]
 fn a_user_file_overrides_one_message_and_a_broken_one_is_left_out() {
     let user = |path: &str, text: &str| LocaleFile {
         code: "de".to_owned(),

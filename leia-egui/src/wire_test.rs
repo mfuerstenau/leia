@@ -110,9 +110,9 @@ fn the_open_window_answers_views_that_decode() {
 #[test]
 #[ignore = "needs LEIA, a built leia"]
 fn the_languages_bring_the_users_files_which_this_parser_reads() {
-    use crate::i18n::{Lang, LocaleFile, Locales, Origin};
+    use crate::i18n::{Lang, Locales};
     use crate::methods::{GetLanguages, SetLanguage};
-    use crate::protocol::{GetLanguagesParams, LocaleOrigin, SetLanguageParams};
+    use crate::protocol::{GetLanguagesParams, SetLanguageParams};
 
     // A home of its own, so that the developer's config folders don't count.
     let home = std::env::temp_dir().join(format!("leia-egui-languages-{}", std::process::id()));
@@ -154,26 +154,16 @@ fn the_languages_bring_the_users_files_which_this_parser_reads() {
     assert_eq!(languages.saved, None);
     assert!(languages.can_save);
 
-    let files: Vec<LocaleFile> = languages
-        .user_files
-        .into_iter()
-        .map(|f| LocaleFile {
-            code: f.code,
-            origin: match f.origin {
-                LocaleOrigin::User => Origin::User,
-                LocaleOrigin::System => Origin::System,
-                LocaleOrigin::Bundled => Origin::Bundled,
-            },
-            path: f.path,
-            text: f.text,
-        })
-        .collect();
+    let files = crate::language::locale_files(languages.user_files.clone());
     assert_eq!(files.len(), 2);
     let locales = std::sync::Arc::new(Locales::with_user_files(files));
     assert!(locales.broken().is_empty(), "{:?}", locales.broken());
     let fr = locales.tr(Lang("fr".to_owned()));
     assert_eq!(fr.keys("Ctrl+Shift"), "Ctrl-fr+Shift");
     assert_eq!(locales.native_name(&Lang("fr".to_owned())), "Français");
+    // As the GUI chooses its language: --lang, over the files leia read.
+    let language = crate::language::Language::resolve(languages, Some("fr-CA"), None);
+    assert_eq!(language.text(), "Français (fr, --lang)");
 
     let saved = client
         .call::<SetLanguage>(SetLanguageParams {

@@ -160,6 +160,7 @@ class TuiTest {
                 DefaultJars.none(),
                 Tui.themes(platform),
                 null,
+                Tui.Language.english(),
                 backend,
                 new LeiaLog.Opened(print(OutputStream.nullOutputStream()), LogBuffer.detached()),
                 null,

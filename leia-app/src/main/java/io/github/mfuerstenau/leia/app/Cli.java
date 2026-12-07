@@ -38,6 +38,9 @@ import org.jspecify.annotations.Nullable;
  * @param theme {@code --theme}, the colour theme (ADR 0095): a name that {@link Main} checks
  *     against the themes, since the user's own are known only once their folder is read (ADR 0096);
  *     null without it
+ * @param lang {@code --lang}, the language of the TUI (ADR 0155 §9): a code that {@link Main}
+ *     resolves against the languages, since the user's own are known only once their folder is
+ *     read; every mode takes it, and only the TUI uses it; null without it
  * @param mcp {@code --mcp}: serve {@code INDEX_PATH} to an MCP client on stdin and stdout instead
  *     of starting the TUI (ADR 0100); with neither {@code --download-runtimes}, {@code --runtime},
  *     {@code --theme} nor {@code --no-reader}
@@ -64,6 +67,7 @@ record Cli(
         List<String> runtimes,
         List<String> downloadUrls,
         @Nullable String theme,
+        @Nullable String lang,
         boolean mcp,
         List<Path> mcpRoots,
         boolean mcpPin,
@@ -184,6 +188,13 @@ record Cli(
                       config folder such as /etc/xdg/leia/themes. Without it, mono if NO_COLOR is set, else the theme
                       chosen last with T on the start screen, else dark [possible values: dark,
                       light, mono, nord, solarized-dark, solarized-light, or a theme of your own]
+                  --lang <CODE>
+                      The language of the terminal UI: en, English, or de, German, or a language
+                      of your own, a folder <CODE> of .ftl files in $XDG_CONFIG_HOME/leia/locales
+                      or ~/.config/leia/locales (%APPDATA%\\leia\\locales on Windows), or in a
+                      system-wide config folder such as /etc/xdg/leia/locales. de-AT is de.
+                      Without it, the language of LEIA_LANG, else the one saved, else en; a code
+                      that is no language's gives English. --mcp and --rpc take it and ignore it
                   --mcp
                       Serve INDEX_PATH to an MCP client, such as a coding agent, on stdin and
                       stdout instead of starting the terminal UI: tools that search, show
@@ -265,6 +276,7 @@ record Cli(
         private final List<String> runtimes = new ArrayList<>();
         private final List<String> downloadUrls = new ArrayList<>();
         private @Nullable String theme;
+        private @Nullable String lang;
         private boolean mcp;
         private final List<Path> mcpRoots = new ArrayList<>();
         private boolean mcpPin;
@@ -313,6 +325,7 @@ record Cli(
                 case "--runtime" -> runtimes.add(runtime(value(name, inline, "<FOLDER>")));
                 case "--download-url" -> downloadUrls.add(downloadUrl(value(name, inline, "<URL>")));
                 case "--theme" -> theme = value(name, inline, "<THEME>");
+                case "--lang" -> lang = value(name, inline, "<CODE>");
                 case "--convert" -> convert = path(name, value(name, inline, "<DIR>"));
                 case "--to" -> to = writer(value(name, inline, "<FOLDER>"));
                 case "--segments" -> segments = segments(value(name, inline, "<HOW>"));
@@ -417,6 +430,7 @@ record Cli(
                     runtimes.stream().distinct().toList(),
                     downloadUrls.stream().distinct().toList(),
                     theme,
+                    lang,
                     mcp,
                     mcpRoots,
                     mcpPin,

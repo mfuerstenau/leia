@@ -30,6 +30,9 @@ import io.github.mfuerstenau.leia.client.platform.RuntimesDirs;
 import io.github.mfuerstenau.leia.client.terms.TermHit;
 import io.github.mfuerstenau.leia.client.terms.TermsViews;
 import io.github.mfuerstenau.leia.client.values.IndexFormat;
+import io.github.mfuerstenau.leia.i18n.Lang;
+import io.github.mfuerstenau.leia.i18n.LangChoice;
+import io.github.mfuerstenau.leia.i18n.Tr;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisView;
 import io.github.mfuerstenau.leia.protocol.app.check.CheckView;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsJump;
@@ -325,6 +328,12 @@ public final class App {
     /** What the last reopen came to, on the tab line until the next key; or null. */
     private @Nullable Notice notice;
 
+    /** The language chosen and what chose it (ADR 0155 §9), English until {@link #withLanguage}. */
+    private LangChoice language = new LangChoice(Lang.EN, LangChoice.Source.DEFAULT, null);
+
+    /** The translator into {@link #language}, which the screens take their words from. */
+    private Tr tr = Words.english();
+
     /** The default folder of jars, and whether its jars were loaded (ADR 0024). */
     private DefaultJars defaultJars = DefaultJars.none();
 
@@ -392,6 +401,35 @@ public final class App {
                     themes.leftOut().stream().map(Themes.LeftOut::reason).toList());
         }
         return this;
+    }
+
+    /**
+     * The language that {@code Main} chose, with its translator (ADR 0155 §9). The start screen
+     * names a code that is no language's once, over a theme left out, since the user just named it.
+     */
+    public App withLanguage(LangChoice language, Tr tr) {
+        this.language = language;
+        this.tr = tr;
+        String unknown = language.unknown();
+        if (unknown != null) {
+            notice = new Notice.LanguageUnknown(unknown, sourceName(language.source()));
+        }
+        return this;
+    }
+
+    /** The translator into the language chosen. */
+    public Tr tr() {
+        return tr;
+    }
+
+    /** What chose the language, as the TUI names it. */
+    private static String sourceName(LangChoice.Source source) {
+        return switch (source) {
+            case FLAG -> "--lang";
+            case ENV -> "LEIA_LANG";
+            case SAVED -> "the language saved";
+            case DEFAULT -> "the default";
+        };
     }
 
     /** The jars popup shows the folder of runtimes (ADR 0044), and marks the jars that came from it. */
@@ -2802,6 +2840,7 @@ public final class App {
         lines.add(RuntimeLines.java(version));
         lines.add(Line.empty());
         lines.addAll(RuntimeLines.runtimes(runtimes, runtimeFolders));
+        lines.add(labelLine("Language", languageText()));
         if (opened != null) {
             lines.add(labelLine("Index", opened.path()));
             lines.add(labelLine(
@@ -2812,6 +2851,18 @@ public final class App {
                                     opened.oldLucene(), "Lucene " + NEWEST_LUCENE_MAJOR + " (leia-lucene10)")));
         }
         return lines;
+    }
+
+    /** The language, such as {@code Deutsch (de, --lang)}, or English and the code that named none. */
+    private String languageText() {
+        String named = tr.languageName() + " (" + tr.lang().code();
+        String unknown = language.unknown();
+        if (unknown != null) {
+            return named + "): " + unknown + " of " + sourceName(language.source()) + " is unknown";
+        }
+        return language.source() == LangChoice.Source.DEFAULT
+                ? named + ")"
+                : named + ", " + sourceName(language.source()) + ")";
     }
 
     private Optional<Action> runtimeWindowKey(KeyEvent key) {

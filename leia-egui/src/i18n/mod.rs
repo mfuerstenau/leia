@@ -433,4 +433,18 @@ impl LangChoice {
             unknown: None,
         }
     }
+
+    /// The files of the unknown code's language that were left out, which say why it is no
+    /// language (ADR 0155 §8); none for a known or an unset code, or one without files.
+    pub fn broken<'a>(&self, locales: &'a Locales) -> Vec<&'a BrokenFile> {
+        let Some(unknown) = &self.unknown else {
+            return Vec::new();
+        };
+        let code = Lang::primary(unknown);
+        locales
+            .broken()
+            .iter()
+            .filter(|file| file.code == code)
+            .collect()
+    }
 }

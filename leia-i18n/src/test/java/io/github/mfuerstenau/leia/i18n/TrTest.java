@@ -36,6 +36,15 @@ class TrTest {
     }
 
     @Test
+    void theLanguagesNameInItselfElseItsCode() {
+        Locales bundled = LocaleLoader.bundled();
+        assertThat(bundled.tr(DE).languageName()).isEqualTo("Deutsch");
+        assertThat(bundled.tr(Lang.EN).languageName()).isEqualTo("English");
+        // Not English's name: a language without one of its own shows by its code.
+        assertThat(LOCALES.tr(DE).languageName()).isEqualTo("de");
+    }
+
+    @Test
     void aKeyMissingInEnglishFailsAnAssertion() {
         Tr de = LOCALES.tr(DE);
         assertThatThrownBy(() -> de.t("nothere")).isInstanceOf(AssertionError.class);

@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.i18n;
 
+import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
@@ -43,5 +44,19 @@ public record LangChoice(Lang lang, Source source, @Nullable String unknown) {
             }
         }
         return new LangChoice(Lang.EN, Source.DEFAULT, null);
+    }
+
+    /**
+     * The files of {@link #unknown}'s language that were left out, which say why it is no language
+     * (ADR 0155 §8); none for a known or an unset code, or a code that has no files at all.
+     */
+    public List<BrokenFile> broken(Locales locales) {
+        if (unknown == null) {
+            return List.of();
+        }
+        String code = Lang.primary(unknown);
+        return locales.broken().stream()
+                .filter(file -> file.code().equals(code))
+                .toList();
     }
 }

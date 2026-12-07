@@ -11,6 +11,7 @@ use egui::{Key, Modifiers, OpenUrl, ScrollArea, Ui};
 use crate::{
     format::tilde,
     icons,
+    language::Language,
     methods::Version,
     protocol::{
         OpenIndexResult, OpenMode, RuntimeFolder, RuntimeState, ServerRuntimeInfo, VersionParams,
@@ -69,6 +70,8 @@ pub struct Facts<'a> {
     pub opened: Option<&'a OpenIndexResult>,
     /// Why the open index opened without a reader, as the failed open said.
     pub missing_runtime: Option<&'a str>,
+    /// The language chosen, and the code that named none (leia's ADR 0155 §9).
+    pub language: &'a Language,
 }
 
 impl AboutWindow {
@@ -166,6 +169,14 @@ impl AboutWindow {
                     tilde(&version.java.home)
                 ),
             );
+        }
+        pair(ui, "Language", &facts.language.text());
+        if let Some(warning) = facts.language.warning() {
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                theme::icon(ui, icons::ALERT_TRIANGLE, 14.0, c().amber);
+                theme::paragraph(ui, warning, 12.0, c().amber);
+            });
         }
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 8.0;

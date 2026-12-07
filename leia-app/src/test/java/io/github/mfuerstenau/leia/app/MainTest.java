@@ -2,7 +2,11 @@ package io.github.mfuerstenau.leia.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.mfuerstenau.leia.client.i18n.LanguageStore;
 import io.github.mfuerstenau.leia.client.platform.Platform;
+import io.github.mfuerstenau.leia.i18n.Lang;
+import io.github.mfuerstenau.leia.i18n.LangChoice;
+import io.github.mfuerstenau.leia.i18n.Locales;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
@@ -165,6 +169,47 @@ class MainTest {
 
         assertThat(err()).contains("leia: theme broken left out: ").contains("broken.theme: missing error");
         assertThat(err()).doesNotContain("possible values");
+    }
+
+    @Test
+    void saysWhyALanguageNamedByLangWasLeftOut() throws Exception {
+        Path fr = Files.createDirectories(configDir.resolve("leia/locales/fr"));
+        Files.writeString(fr.resolve("common.ftl"), "common-ok = OK\ncommon-n = { NUMBER($n) }\n");
+
+        assertThat(run("--lang", "fr-CA")).isEqualTo(2);
+
+        assertThat(err())
+                .contains("leia: language fr-CA left out: " + fr.resolve("common.ftl") + ":2: FUNCTION", Cli.USAGE);
+        assertThat(out()).isEmpty();
+    }
+
+    @Test
+    void rpcModeIgnoresTheLanguage() throws Exception {
+        Path fr = Files.createDirectories(configDir.resolve("leia/locales/fr"));
+        Files.writeString(fr.resolve("common.ftl"), "common-n = { NUMBER($n) }\n");
+
+        assertThat(runMcpUntilStdinEnds("--rpc", "--lang", "fr")).isZero();
+
+        assertThat(err()).isEmpty();
+    }
+
+    @Test
+    void theLanguageOfLangThenLeiaLangThenTheSavedOne() throws Exception {
+        Files.createDirectories(configDir.resolve("leia"));
+        Files.writeString(configDir.resolve("leia/language"), "de\n");
+        LanguageStore store = LanguageStore.of(platform);
+        Locales locales = store.locales();
+        Platform withEnv = new Platform(
+                Map.of("XDG_CONFIG_HOME", configDir.toString(), "LEIA_LANG", "en-GB")::get, null, false, null);
+
+        assertThat(Main.language(Cli.parse("--lang", "de-AT"), withEnv, locales, store))
+                .isEqualTo(new LangChoice(new Lang("de"), LangChoice.Source.FLAG, null));
+        assertThat(Main.language(Cli.parse(), withEnv, locales, store))
+                .isEqualTo(new LangChoice(Lang.EN, LangChoice.Source.ENV, null));
+        assertThat(Main.language(Cli.parse(), platform, locales, store))
+                .isEqualTo(new LangChoice(new Lang("de"), LangChoice.Source.SAVED, null));
+        assertThat(Main.language(Cli.parse("--lang", "xx"), platform, locales, store))
+                .isEqualTo(new LangChoice(Lang.EN, LangChoice.Source.FLAG, "xx"));
     }
 
     @Test

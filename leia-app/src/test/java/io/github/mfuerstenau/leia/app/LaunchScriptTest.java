@@ -192,6 +192,17 @@ class LaunchScriptTest {
 
     @ParameterizedTest
     @MethodSource("shells")
+    void theLanguageIsPassedOnUnchanged(String shell) throws IOException {
+        Path jdk = fakeJdk("jdk");
+
+        Run run = run(shell, "-j", jdk.toString(), "--lang", "de-AT", "--lang=de");
+
+        assertThat(run.out())
+                .containsExactly(java(jdk), UNSAFE, "-jar", jar.toString(), "--lang", "de-AT", "--lang=de");
+    }
+
+    @ParameterizedTest
+    @MethodSource("shells")
     void optionValuesAndArgumentsAfterDoubleDashAreNotTakenForJava(String shell) throws IOException {
         Path jdk = fakeJdk("jdk");
         env.put("JAVA_HOME", jdk.toString());

@@ -1,7 +1,9 @@
 package io.github.mfuerstenau.leia.i18n;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /** The language chosen: --lang, then LEIA_LANG, then the saved one, then English (ADR 0155 §9). */
@@ -34,6 +36,35 @@ class LangChoiceTest {
                 .isEqualTo(new LangChoice(Lang.EN, LangChoice.Source.FLAG, "fr"));
         assertThat(LangChoice.resolve(LOCALES, null, "klingon-x", "de"))
                 .isEqualTo(new LangChoice(Lang.EN, LangChoice.Source.ENV, "klingon-x"));
+    }
+
+    @Test
+    void theBrokenFilesOfAnUnknownCodeSayWhyItIsNoLanguage() {
+        Locales locales = Locales.of(List.of(
+                new LocaleFile("en", Origin.BUNDLED, "en/common.ftl", "common-ok = OK\n"),
+                new LocaleFile(
+                        "fr",
+                        Origin.USER,
+                        "/home/u/.config/leia/locales/fr/common.ftl",
+                        "common-ok = { NUMBER($x) }\n"),
+                new LocaleFile("it", Origin.USER, "/home/u/.config/leia/locales/it/common.ftl", "common-ok = {\n")));
+
+        LangChoice choice = LangChoice.resolve(locales, "fr-CA", null, null);
+
+        assertThat(choice).isEqualTo(new LangChoice(Lang.EN, LangChoice.Source.FLAG, "fr-CA"));
+        assertThat(choice.broken(locales))
+                .extracting(BrokenFile::code, BrokenFile::reason)
+                .containsExactly(tuple("fr", Reason.FUNCTION));
+    }
+
+    @Test
+    void aKnownOrAnUnsetCodeHasNoBrokenFiles() {
+        assertThat(LangChoice.resolve(LOCALES, "de", null, null).broken(LOCALES))
+                .isEmpty();
+        assertThat(LangChoice.resolve(LOCALES, null, null, null).broken(LOCALES))
+                .isEmpty();
+        assertThat(LangChoice.resolve(LOCALES, "fr", null, null).broken(LOCALES))
+                .isEmpty();
     }
 
     @Test

@@ -20,6 +20,7 @@ mod history;
 mod i18n;
 mod icons;
 mod keys;
+mod language;
 mod marks;
 mod rpc;
 mod screens;
@@ -59,10 +60,11 @@ use egui::{Frame, Key, Margin, Modifiers, Panel, Ui};
 
 use crate::{
     history::History,
-    methods::GetRuntimes,
+    language::Language,
+    methods::{GetLanguages, GetRuntimes},
     protocol::{
-        DocumentsWalk, GetRuntimesParams, GetRuntimesResult, OpenIndexResult, OpenMode,
-        RuntimeFolder, ServerRuntimeInfo,
+        DocumentsWalk, GetLanguagesParams, GetLanguagesResult, GetRuntimesParams,
+        GetRuntimesResult, OpenIndexResult, OpenMode, RuntimeFolder, ServerRuntimeInfo,
     },
     rpc::{Call, Client, Pending},
     screens::{
@@ -102,6 +104,8 @@ struct Args {
     hints: bool,
     native_frame: bool,
     theme: Option<Theme>,
+    /// `--lang`, for this run, not saved (leia's ADR 0155 §9).
+    lang: Option<String>,
     zoom: Option<f32>,
     reduced_motion: bool,
     tabs: u32,
@@ -156,6 +160,7 @@ fn args() -> anyhow::Result<Args> {
         hints: false,
         native_frame: false,
         theme: None,
+        lang: None,
         zoom: None,
         reduced_motion: false,
         tabs: 0,
@@ -208,6 +213,7 @@ fn args() -> anyhow::Result<Args> {
                         .with_context(|| format!("no theme {name}: {}", slugs.join(", ")))?,
                 );
             }
+            "--lang" => args.lang = Some(value()?),
             "--zoom" => args.zoom = Some(settings::clamp_zoom(value()?.parse()?)),
             "--reduced-motion" => args.reduced_motion = true,
             "--tab" => args.tabs = value()?.parse()?,
@@ -324,6 +330,10 @@ struct App {
     /// The servers of `--server`, as `getRuntimes` answered.
     runtime_servers: Vec<ServerRuntimeInfo>,
     runtimes_call: Option<Pending<GetRuntimesResult>>,
+    /// The language chosen, English until `getLanguages` answers (leia's ADR 0155 §9).
+    language: Language,
+    /// `getLanguages`, asked once at startup, and `--lang`, which its answer is resolved with.
+    languages_call: Option<(Pending<GetLanguagesResult>, Option<String>)>,
     open_on_start: Option<String>,
     screenshot: Option<Screenshot>,
     /// The sidebar collapsed or not, as the user chose; `None` follows the window's width.
@@ -353,6 +363,11 @@ impl App {
     fn new(client: Client, args: Args, settings: Settings) -> Self {
         let mut app = Self {
             runtimes_call: Some(client.call::<GetRuntimes>(GetRuntimesParams {})),
+            language: Language::english(),
+            languages_call: Some((
+                client.call::<GetLanguages>(GetLanguagesParams {}),
+                args.lang.clone(),
+            )),
             place: args.screen,
             open: OpenScreen::default(),
             overview: OverviewScreen::default(),
@@ -469,6 +484,21 @@ impl App {
             if let Ok(result) = answer {
                 self.runtime_states = result.runtimes;
                 self.runtime_servers = result.servers;
+            }
+        }
+        if let Some((call, _)) = &self.languages_call
+            && let Some(answer) = call.poll()
+            && let Some((_, flag)) = self.languages_call.take()
+        {
+            match answer {
+                Ok(result) => {
+                    let env = std::env::var("LEIA_LANG").ok();
+                    self.language = Language::resolve(result, flag.as_deref(), env.as_deref());
+                    if let Some(warning) = self.language.warning() {
+                        eprintln!("leia-gui: {warning}");
+                    }
+                }
+                Err(e) => eprintln!("leia-gui: the languages can't be read, so English: {e}"),
             }
         }
         if self.open.session().is_some() && self.open_on_start.take().is_some() {
@@ -694,6 +724,7 @@ impl App {
                         || (self.convert.waiting()
                             && shell::blocked(self.place, self.facts()).is_none())))
                 || self.runtimes_call.is_some()
+                || self.languages_call.is_some()
                 || (self.place == Nav::Patterns && self.patterns.busy())
                 || self.open_on_start.is_some())
     }
@@ -967,6 +998,7 @@ impl eframe::App for App {
                     servers: &self.runtime_servers,
                     opened,
                     missing_runtime: missing,
+                    language: &self.language,
                 },
             )
         };

@@ -27,6 +27,11 @@ public final class Tr {
         return lang;
     }
 
+    /** The language's name in itself, such as {@code Deutsch}, else its code (ADR 0155 §8). */
+    public String languageName() {
+        return locales.nativeName(lang);
+    }
+
     /** The translator into another language, over the same languages loaded. */
     public Tr withLang(Lang other) {
         return new Tr(locales, other);

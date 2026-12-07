@@ -18,6 +18,9 @@ import io.github.mfuerstenau.leia.client.runtimes.Mirrors;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeDownload;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeInstall;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeService;
+import io.github.mfuerstenau.leia.i18n.BrokenFile;
+import io.github.mfuerstenau.leia.i18n.LangChoice;
+import io.github.mfuerstenau.leia.i18n.Locales;
 import io.github.mfuerstenau.leia.mcp.McpServer;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.RpcException;
@@ -178,6 +181,24 @@ public final class Main {
                 }
                 theme = found.get();
             }
+            // In the TUI alone: --mcp and --rpc take --lang and ignore it (ADR 0155 §9).
+            LanguageStore languages = LanguageStore.of(platform);
+            Locales locales = languages.locales();
+            LangChoice language = language(cli, platform, locales, languages);
+            List<BrokenFile> broken = language.broken(locales);
+            if (language.source() == LangChoice.Source.FLAG && !broken.isEmpty()) {
+                BrokenFile first = broken.getFirst();
+                err.println("leia: language " + language.unknown() + " left out: " + first.path() + ":" + first.line()
+                        + ": " + first.reason());
+                err.println(Cli.USAGE);
+                err.println("For more information, try '--help'.");
+                return 2;
+            }
+            if (language.unknown() != null) {
+                // The TUI says so on its start screen; stderr would be under its screen.
+                LOG.warning(() -> "Language " + language.unknown() + " of " + language.source()
+                        + " is no language's; English instead");
+            }
             refreshOwnJars(platform);
             Optional<LeiaBackend> backend = startBackend(cli, platform, defaultJars, jars, err);
             if (backend.isEmpty()) {
@@ -185,9 +206,32 @@ public final class Main {
             }
             try (LeiaBackend running = backend.get()) {
                 return runTui(
-                        cli, platform, runtimeFolders, defaultJars, themes, theme, running, log, out, err, started);
+                        cli,
+                        platform,
+                        runtimeFolders,
+                        defaultJars,
+                        themes,
+                        theme,
+                        new Tui.Language(language, locales.tr(language.lang())),
+                        running,
+                        log,
+                        out,
+                        err,
+                        started);
             }
         }
+    }
+
+    /**
+     * The TUI's language (ADR 0155 §9): {@code --lang}, then {@code LEIA_LANG}, then the one saved,
+     * then English; an unknown code gives English and stops there.
+     */
+    static LangChoice language(Cli cli, Platform platform, Locales locales, LanguageStore store) {
+        return LangChoice.resolve(
+                locales,
+                cli.lang(),
+                platform.env().apply("LEIA_LANG"),
+                store.saved().orElse(null));
     }
 
     /**
@@ -482,6 +526,7 @@ public final class Main {
      * {@code D}, if leia runs from {@code leia.jar} (ADR 0080, ADR 0126).
      *
      * @param theme the theme of {@code --theme}, among {@code themes}, or null without it
+     * @param language the language chosen, with its translator (ADR 0155 §9)
      * @return the exit status: 1 if something unexpected ended it
      */
     // Separate options (ADR 0088)
@@ -493,6 +538,7 @@ public final class Main {
             DefaultJars defaultJars,
             Themes themes,
             @Nullable Theme theme,
+            Tui.Language language,
             LeiaBackend backend,
             LeiaLog.Opened leiaLog,
             PrintStream out,
@@ -510,6 +556,7 @@ public final class Main {
                         defaultJars,
                         themes,
                         theme,
+                        language,
                         backend,
                         leiaLog,
                         runtimes,
