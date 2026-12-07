@@ -39,7 +39,6 @@ import io.github.mfuerstenau.leia.protocol.app.runtimes.UnusedKind;
 import io.github.mfuerstenau.leia.protocol.jars.RuntimeFolder;
 import io.github.mfuerstenau.leia.protocol.jars.RuntimeState;
 import io.github.mfuerstenau.leia.tui.text.Structures;
-import io.github.mfuerstenau.leia.tui.text.TextFormat;
 import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
@@ -77,17 +76,12 @@ public final class RuntimeWindow {
         this.words = words;
     }
 
-    private static final String CLOSE_KEYS = "Esc close";
-
     /** The window is at most this wide, borders included. */
     private static final int MAX_WIDTH = 110;
 
     /** Below this width the details go below the list instead of beside it. */
     private static final int WIDE = 90;
 
-    private static final String CHOOSE_KEYS =
-            "␣ check   a all   n none   ↑↓ move   [/] details   m mirror   ⏎ download   Esc close";
-    private static final String VIEW_KEYS = "↑↓ move   [/] details   Esc close";
     private static final String[] SPINNER = Spinner.dots().frames();
 
     /** What a key asks the app for. */
@@ -287,7 +281,7 @@ public final class RuntimeWindow {
         int height = Math.max(area.height() - 2, 0);
         Rect window = Panels.centered(area, width, height);
         Panels.clear(frame, window);
-        Block block = Panels.box(" Download runtimes ");
+        Block block = Panels.box(" " + words.t("tui-runtimes-title") + " ");
         Rect inner = block.inner(window);
         frame.renderWidget(block, window);
         if (inner.width() <= 0 || inner.height() <= 0) {
@@ -296,7 +290,8 @@ public final class RuntimeWindow {
         RuntimesView shown = view;
         if (shown == null) {
             frame.renderWidget(
-                    Paragraph.from(Line.from(SPINNER[ticks % SPINNER.length] + " Reading runtimes/…")), inner);
+                    Paragraph.from(Line.from(SPINNER[ticks % SPINNER.length] + " " + words.t("tui-runtimes-reading"))),
+                    inner);
             return;
         }
         RuntimesWindowState state = shown.state();
@@ -328,7 +323,7 @@ public final class RuntimeWindow {
                 .split(inner);
         frame.renderWidget(Paragraph.from(Text.from(wrappedHeader)), rows.get(0));
         if (state == RuntimesWindowState.CHOOSE && picker != null) {
-            picker.render(frame, rows.get(2), " Mirror to download from ");
+            picker.render(frame, rows.get(2), " " + words.t("tui-runtimes-mirror-title") + " ");
         } else if (state == RuntimesWindowState.CHOOSE) {
             if (shown.downloads() || !shown.rows().isEmpty()) {
                 renderChoose(frame, rows.get(2), shown);
@@ -343,7 +338,15 @@ public final class RuntimeWindow {
                 picker.render(
                         frame,
                         parts.get(1),
-                        " Retry " + shown.retry().map(RuntimesRetry::jar).orElse("") + " from ");
+                        " "
+                                + words.t(
+                                        "tui-runtimes-retry-title",
+                                        Arg.text(
+                                                "jar",
+                                                shown.retry()
+                                                        .map(RuntimesRetry::jar)
+                                                        .orElse("")))
+                                + " ");
             }
         } else if (gaugeHeight > 0 && progress != null) {
             frame.renderWidget(gauge(progress), rows.get(1));
@@ -354,11 +357,13 @@ public final class RuntimeWindow {
 
     private List<Line> header(RuntimesView shown) {
         return switch (shown.state()) {
-            case PLANNING -> List.of(Line.from(SPINNER[ticks % SPINNER.length] + " Reading runtimes/…"));
+            case PLANNING ->
+                List.of(Line.from(SPINNER[ticks % SPINNER.length] + " " + words.t("tui-runtimes-reading")));
             case PLAN_FAILED ->
                 List.of(Line.styled(
-                        "Cannot plan the download: "
-                                + words.text(shown.planError()).orElse(""),
+                        words.t(
+                                "tui-runtimes-cannot-plan",
+                                Arg.text("error", words.text(shown.planError()).orElse(""))),
                         Palette.current().error()));
             case CHOOSE -> chooseHeader(shown);
             case RETRY -> {
@@ -367,10 +372,14 @@ public final class RuntimeWindow {
                         Line.styled(
                                 retry == null
                                         ? ""
-                                        : retry.folder() + "/" + retry.jar() + " from "
-                                                + retry.mirror().name() + " failed: " + words.text(retry.reason()),
+                                        : words.t(
+                                                "tui-runtimes-retry-failed",
+                                                Arg.text("jar", retry.folder() + "/" + retry.jar()),
+                                                Arg.text(
+                                                        "mirror", retry.mirror().name()),
+                                                Arg.text("reason", words.text(retry.reason()))),
                                 Palette.current().error()),
-                        Line.from("Choose a mirror to retry it from, and to go on with; Esc stops the download."));
+                        Line.from(words.t("tui-runtimes-retry-choose", Arg.text("key", words.keys("Esc")))));
             }
             case INSTALLING ->
                 List.of(Line.from(
@@ -382,13 +391,18 @@ public final class RuntimeWindow {
     private String installingText(RuntimesView shown) {
         RuntimesProgress progress = shown.progress().orElse(null);
         if (progress != null && progress.cancelled()) {
-            return "Cancelling…";
+            return words.t("tui-runtimes-cancelling");
         }
         if ((progress == null || progress.jarCount() == 0) && removing(shown)) {
-            return "Removing " + removalTotal(shown.removal()) + " from " + shown.runtimesDir();
+            return words.t(
+                    "tui-runtimes-removing",
+                    Arg.text("files", removalTotal(shown.removal())),
+                    Arg.text("dir", shown.runtimesDir()));
         }
-        return "Downloading " + TextFormat.count(progress == null ? 0 : progress.jarCount(), "jar") + " into "
-                + shown.runtimesDir();
+        return words.t(
+                "tui-runtimes-downloading",
+                Arg.text("jars", words.counted("tui-count-jars", progress == null ? 0 : progress.jarCount())),
+                Arg.text("dir", shown.runtimesDir()));
     }
 
     /** Whether an unused file is checked, to be removed. */
@@ -407,36 +421,41 @@ public final class RuntimeWindow {
     private List<Line> chooseHeader(RuntimesView shown) {
         if (!shown.downloads()) {
             List<Line> nothing = new ArrayList<>();
-            nothing.add(Line.from("Every runtime is loaded or complete; there is nothing to download."));
+            nothing.add(Line.from(words.t("tui-runtimes-nothing-to-download")));
             if (hasUnused(shown)) {
                 nothing.add(Line.from(Span.styled(
-                        "To remove: " + removalTotal(shown.removal()),
+                        words.t("tui-runtimes-to-remove", Arg.text("files", removalTotal(shown.removal()))),
                         Palette.current().heading())));
             }
             return nothing;
         }
         List<Line> header = new ArrayList<>();
-        header.add(Line.from(words.text(shown.source()) + ", and checks each against the SHA-256 and size that"
-                + " leia's build recorded."));
+        header.add(Line.from(words.t("tui-runtimes-source", Arg.text("source", words.text(shown.source())))));
         for (Message problem : shown.mirrorProblems()) {
             header.add(Line.styled(
-                    "Mirror left out: " + words.text(problem), Palette.current().warning()));
+                    words.t("tui-runtimes-mirror-left-out", Arg.text("problem", words.text(problem))),
+                    Palette.current().warning()));
         }
         if (!shown.refreshed().isEmpty()) {
-            header.add(Line.from("Need no download, and are installed from leia.jar with them: "
-                    + String.join(", ", shown.refreshed())));
+            header.add(Line.from(
+                    words.t("tui-runtimes-refreshed", Arg.text("runtimes", String.join(", ", shown.refreshed())))));
         }
         header.add(Line.from(Span.styled(
-                checkedTotal(shown.checked())
-                        + (hasUnused(shown) ? "; to remove: " + removalTotal(shown.removal()) : ""),
+                hasUnused(shown)
+                        ? words.t(
+                                "tui-runtimes-checked-and-to-remove",
+                                Arg.text("checked", checkedTotal(shown.checked())),
+                                Arg.text("files", removalTotal(shown.removal())))
+                        : checkedTotal(shown.checked()),
                 Palette.current().heading())));
         return header;
     }
 
     private List<Line> doneHeader(RuntimesView shown) {
         List<Line> header = new ArrayList<>();
-        header.add(Line.from(
-                Span.styled("Done: " + shown.runtimesDir(), Palette.current().heading())));
+        header.add(Line.from(Span.styled(
+                words.t("tui-runtimes-done", Arg.text("dir", shown.runtimesDir())),
+                Palette.current().heading())));
         for (InstallRuntimeResult result :
                 shown.outcome().map(InstallOutcome::runtimes).orElse(List.of())) {
             header.add(
@@ -472,11 +491,11 @@ public final class RuntimeWindow {
                             Span.styled(words.text(failure), Palette.current().error()))));
         }
         if (shown.state() == RuntimesWindowState.LOADING) {
-            header.add(Line.from(SPINNER[ticks % SPINNER.length] + " Loading the new runtimes…"));
+            header.add(Line.from(SPINNER[ticks % SPINNER.length] + " " + words.t("tui-runtimes-loading")));
         } else {
             shown.loadLines().forEach(line -> header.add(loadLine(line)));
             if (shown.reopen()) {
-                header.add(Line.from("Open the index again (o) to read it with the new runtime."));
+                header.add(Line.from(words.t("tui-runtimes-reopen", Arg.text("key", words.keys("o")))));
             }
         }
         return header;
@@ -484,10 +503,15 @@ public final class RuntimeWindow {
 
     private List<Line> footer(RuntimesView shown, int width) {
         return switch (shown.state()) {
-            case PLANNING, PLAN_FAILED -> KeyLegend.lines(words, CLOSE_KEYS, width);
+            case PLANNING, PLAN_FAILED -> KeyLegend.lines(words, close(), width);
             case CHOOSE -> {
                 if (picker != null) {
-                    yield KeyLegend.lines(words, picker.keys() + (picker.typing() ? "" : "   Esc back"), width);
+                    yield KeyLegend.lines(
+                            words,
+                            picker.typing()
+                                    ? picker.keys()
+                                    : KeyLegend.joined(picker.keys(), KeyLegend.entry(words, "Esc", "tui-key-back")),
+                            width);
                 }
                 List<Line> footer = new ArrayList<>();
                 if (!hintHidden) {
@@ -499,43 +523,76 @@ public final class RuntimeWindow {
                 footer.addAll(KeyLegend.lines(words, chooseKeys(shown), width));
                 yield footer;
             }
-            case INSTALLING -> KeyLegend.lines(words, "Esc cancel", width);
+            case INSTALLING -> KeyLegend.lines(words, KeyLegend.entry(words, "Esc", "tui-key-cancel"), width);
             case RETRY ->
                 picker == null
                         ? List.of()
-                        : KeyLegend.lines(words, picker.keys() + (picker.typing() ? "" : "   Esc stop"), width);
-            case LOADING, DONE -> KeyLegend.lines(words, "⏎/Esc close", width);
+                        : KeyLegend.lines(
+                                words,
+                                picker.typing()
+                                        ? picker.keys()
+                                        : KeyLegend.joined(
+                                                picker.keys(), KeyLegend.entry(words, "Esc", "tui-key-stop")),
+                                width);
+            case LOADING, DONE -> KeyLegend.lines(words, KeyLegend.entry(words, "⏎/Esc", "tui-key-close"), width);
         };
     }
 
     /** The keys of the list: what Enter does depends on whether there is a download and files to remove. */
-    private static String chooseKeys(RuntimesView shown) {
+    private String chooseKeys(RuntimesView shown) {
         boolean download = shown.downloads();
-        if (!hasUnused(shown)) {
-            return download ? CHOOSE_KEYS : hasPresent(shown) ? VIEW_KEYS : CLOSE_KEYS;
+        boolean unused = hasUnused(shown);
+        if (!unused && !download) {
+            return hasPresent(shown)
+                    ? KeyLegend.joined(
+                            KeyLegend.entry(words, "↑↓", "tui-key-move"),
+                            KeyLegend.entry(words, "[/]", "tui-key-details"),
+                            close())
+                    : close();
         }
-        return "␣ check   a all   n none   ↑↓ move   [/] details" + (download ? "   m mirror" : "")
-                + (download ? "   ⏎ download/remove" : "   ⏎ remove") + "   Esc close";
+        List<String> entries = new ArrayList<>(List.of(
+                KeyLegend.entry(words, "␣", "tui-key-check"),
+                KeyLegend.entry(words, "a", "tui-key-all"),
+                KeyLegend.entry(words, "n", "tui-key-none"),
+                KeyLegend.entry(words, "↑↓", "tui-key-move"),
+                KeyLegend.entry(words, "[/]", "tui-key-details")));
+        if (download) {
+            entries.add(KeyLegend.entry(words, "m", "tui-key-mirror"));
+        }
+        entries.add(KeyLegend.entry(
+                words, "⏎", !unused ? "tui-key-download" : download ? "tui-key-download-remove" : "tui-key-remove"));
+        entries.add(close());
+        return KeyLegend.joined(entries.toArray(String[]::new));
+    }
+
+    private String close() {
+        return KeyLegend.entry(words, "Esc", "tui-key-close");
     }
 
     /** The files and bytes of the checked unused files, such as {@code 2 files, 5 B}. */
-    private static String removalTotal(RuntimesTotal total) {
-        return TextFormat.count(total.files(), "file") + ", " + TextFormat.size(total.bytes());
+    private String removalTotal(RuntimesTotal total) {
+        return words.counted("tui-count-files", total.files()) + ", " + words.size(total.bytes());
     }
 
     /** The jars and bytes of the checked runtimes. */
-    private static String checkedTotal(RuntimesTotal total) {
-        return "Checked: " + TextFormat.count(total.runtimes(), "runtime") + ", "
-                + TextFormat.count(total.files(), "jar") + ", " + TextFormat.size(total.bytes());
+    private String checkedTotal(RuntimesTotal total) {
+        return words.t(
+                "tui-runtimes-checked",
+                Arg.text("runtimes", words.counted("tui-count-runtimes", total.runtimes())),
+                Arg.text("jars", words.counted("tui-count-jars", total.files())),
+                Arg.size("size", total.bytes()));
     }
 
     /** The keys that help on after {@code hint}, which the client words without them. */
-    private static String helpOn(Message hint) {
+    private String helpOn(Message hint) {
+        Arg esc = Arg.text("esc", words.keys("Esc"));
+        Arg space = Arg.text("space", words.keys("Space"));
         return switch (hint.key()) {
-            case "client-runtimes-nothing-to-download" -> "; Esc closes";
-            case "client-runtimes-nothing-checked" -> ": Space checks a runtime; Esc closes";
-            case "client-runtimes-nothing-checked-to-remove" -> ": Space checks a row; Esc closes";
-            case "client-runtimes-nothing-to-download-or-remove" -> "; Space checks a row; Esc closes";
+            case "client-runtimes-nothing-to-download" -> words.t("tui-runtimes-help-close", esc);
+            case "client-runtimes-nothing-checked" -> words.t("tui-runtimes-help-check-runtime", esc, space);
+            case "client-runtimes-nothing-checked-to-remove" -> words.t("tui-runtimes-help-check-row", esc, space);
+            case "client-runtimes-nothing-to-download-or-remove" ->
+                words.t("tui-runtimes-help-check-row-more", esc, space);
             default -> "";
         };
     }
@@ -558,24 +615,25 @@ public final class RuntimeWindow {
             texts.add(
                     switch (row.kind()) {
                         case OFFERED ->
-                            check + row.name() + " · indexes of " + majors(row.indexMajors()) + " · "
-                                    + TextFormat.count(row.jars(), "jar") + ", " + TextFormat.size(row.size());
+                            check + row.name() + " · " + indexesOf(row.indexMajors()) + " · "
+                                    + words.counted("tui-count-jars", row.jars()) + ", " + words.size(row.size());
                         case PRESENT ->
-                            check + row.name() + " · indexes of " + majors(row.indexMajors()) + " · "
+                            check + row.name() + " · " + indexesOf(row.indexMajors()) + " · "
                                     + words.text(row.state()).orElse("");
                         case UNUSED ->
                             check + row.name() + " · "
                                     + (row.unused().map(UnusedFile::kind).orElse(UnusedKind.JAR) == UnusedKind.FOLDER
-                                            ? TextFormat.count(row.jars(), "file") + ", "
+                                            ? words.counted("tui-count-files", row.jars()) + ", "
                                             : "")
-                                    + TextFormat.size(row.size());
+                                    + words.size(row.size());
                     });
         }
         return texts;
     }
 
     private void renderChoose(Frame frame, Rect area, RuntimesView shown) {
-        Block listBlock = Panels.panel(hasUnused(shown) ? " Runtimes and unused files " : " Runtimes ", true);
+        Block listBlock = Panels.panel(
+                " " + words.t(hasUnused(shown) ? "tui-runtimes-list-and-unused" : "common-place-runtimes") + " ", true);
         List<String> texts = rowTexts(shown);
         int listWidth = texts.stream().mapToInt(CharWidth::of).max().orElse(0) + 2;
         List<Rect> parts = area.width() >= WIDE
@@ -615,7 +673,8 @@ public final class RuntimeWindow {
             detailsBlock = Panels.panel(" " + unused.label() + " ", false);
             details = unusedDetails(unused);
         } else {
-            detailsBlock = Panels.panel(" " + current.name() + " · runtimes/" + current.folder() + " ", false);
+            detailsBlock = Panels.panel(
+                    " " + current.name() + " · runtimes/" + current.folder() + " ", false); // not words: a path
             details = current.kind() == RuntimesRowKind.OFFERED ? details(current) : presentDetails(current);
         }
         List<Line> wrapped =
@@ -636,23 +695,23 @@ public final class RuntimeWindow {
     private List<Line> unusedDetails(UnusedFile each) {
         List<Line> lines = new ArrayList<>();
         lines.add(Line.from(each.path()));
-        lines.add(Line.from(TextFormat.count(each.files(), "file") + ", " + TextFormat.size(each.size())));
+        lines.add(Line.from(words.counted("tui-count-files", each.files()) + ", " + words.size(each.size())));
         lines.add(Line.from(words.text(each.reason()) + "."));
         if (!each.proposed()) {
             lines.add(Line.styled(
-                    "Unchecked: probably a newer leia's runtime, which it would need again.",
-                    Palette.current().warning()));
+                    words.t("tui-runtimes-unused-newer"), Palette.current().warning()));
         }
         if (each.kind() == UnusedKind.FOLDER) {
             lines.add(Line.empty());
-            lines.add(Line.from(Span.styled("Files:", Palette.current().heading())));
+            lines.add(Line.from(Span.styled(
+                    words.t("tui-runtimes-unused-files"), Palette.current().heading())));
             each.names().forEach(name -> lines.add(Line.from("  " + name)));
         }
         return lines;
     }
 
     /** What an offered runtime downloads from where, what it keeps, and what comes from leia.jar. */
-    private static List<Line> details(RuntimesRow runtime) {
+    private List<Line> details(RuntimesRow runtime) {
         List<Line> lines = new ArrayList<>();
         List<RuntimeJar> copies = runtime.downloads().stream()
                 .filter(jar -> jar.localFile().isPresent())
@@ -660,33 +719,36 @@ public final class RuntimeWindow {
         // First, so that they are in sight: these jars cost no download (ADR 0125).
         if (!copies.isEmpty()) {
             lines.add(Line.from(Span.styled(
-                    "Copied from local caches, not downloaded:",
-                    Palette.current().heading())));
+                    words.t("tui-runtimes-copied-heading"), Palette.current().heading())));
             for (RuntimeJar jar : copies) {
-                lines.add(Line.from("• " + jar.name() + ", " + TextFormat.size(jar.size()) + ", from "
-                        + jar.localCache().orElse("")));
+                lines.add(Line.from("• "
+                        + words.t(
+                                "tui-runtimes-jar-from",
+                                Arg.text("jar", jar.name()),
+                                Arg.size("size", jar.size()),
+                                Arg.text("cache", jar.localCache().orElse("")))));
                 lines.add(Line.styled(
                         jar.localFile().orElse(""), Palette.current().muted()));
             }
             lines.add(Line.empty());
         }
         lines.add(Line.from(Span.styled(
-                "To download into runtimes/" + runtime.folder() + ":",
+                words.t("tui-runtimes-download-heading", Arg.text("folder", runtime.folder())),
                 Palette.current().heading())));
         for (RuntimeJar jar : runtime.downloads()) {
             if (jar.localFile().isPresent()) {
                 continue;
             }
             // Unindented: a URL or a SHA-256 wraps on a narrow screen, and loses its indent then.
-            lines.add(Line.from("• " + jar.name() + ", " + TextFormat.size(jar.size())));
+            lines.add(Line.from("• " + jar.name() + ", " + words.size(jar.size())));
             lines.add(Line.from(jar.url()));
             lines.add(Line.from(
-                    Span.styled("SHA-256 " + jar.sha256(), Palette.current().muted())));
+                    Span.styled("SHA-256 " + jar.sha256(), Palette.current().muted()))); // not words: the hash's name
         }
         if (!runtime.kept().isEmpty()) {
             lines.add(Line.empty());
-            lines.add(Line.from(
-                    Span.styled("Already there and matching:", Palette.current().heading())));
+            lines.add(Line.from(Span.styled(
+                    words.t("tui-runtimes-kept-heading"), Palette.current().heading())));
             runtime.kept().forEach(jar -> lines.add(Line.from("  " + jar)));
         }
         ownJars(runtime, lines);
@@ -697,73 +759,89 @@ public final class RuntimeWindow {
      * What a present runtime's folder holds: its state, each Lucene jar with where it comes from, and
      * what comes from leia.jar.
      */
-    private static List<Line> presentDetails(RuntimesRow runtime) {
+    private List<Line> presentDetails(RuntimesRow runtime) {
         String folder = runtime.folder();
         RuntimeFolder state = runtime.runtime().orElse(null);
         List<Line> lines = new ArrayList<>();
         if (state != null && state.state() == RuntimeState.LOADED) {
-            lines.add(Line.from("Loaded"
-                    + state.luceneVersion().map(v -> " (Lucene " + v + ")").orElse("")
-                    + state.path().map(path -> " from " + path).orElse("")
-                    + ". Its jars are open, so the download leaves runtimes/" + folder + " alone."));
+            lines.add(Line.from(words.t(
+                    "tui-runtimes-present-loaded",
+                    Arg.text(
+                            "version",
+                            state.luceneVersion()
+                                    .map(v -> " " + words.t("tui-runtimes-present-lucene", Arg.text("version", v)))
+                                    .orElse("")),
+                    Arg.text(
+                            "from",
+                            state.path()
+                                    .map(path -> " " + words.t("tui-runtimes-present-from", Arg.text("path", path)))
+                                    .orElse("")),
+                    Arg.text("folder", folder))));
         } else if (state != null && state.state() == RuntimeState.REFUSED) {
             lines.add(Line.styled(
-                    "Refused: " + state.problem().orElse("") + ".",
+                    words.t(
+                            "tui-runtimes-present-refused",
+                            Arg.text("problem", state.problem().orElse(""))),
                     Palette.current().error()));
         } else {
-            lines.add(Line.from("Complete; restart leia to load it."));
+            lines.add(Line.from(words.t("tui-runtimes-present-restart")));
         }
         lines.add(Line.empty());
         lines.add(Line.from(Span.styled(
-                "Lucene jars in runtimes/" + folder + ":", Palette.current().heading())));
+                words.t("tui-runtimes-present-jars", Arg.text("folder", folder)),
+                Palette.current().heading())));
         for (RuntimeJar jar : runtime.listed()) {
             // Unindented, as in the details of an offered runtime.
-            lines.add(Line.from("• " + jar.name() + ", " + TextFormat.size(jar.size())));
+            lines.add(Line.from("• " + jar.name() + ", " + words.size(jar.size())));
             if (jar.mismatched()) {
                 lines.add(Line.styled(
-                        "Not there, or doesn't match the list; the loader checks only that it is there",
+                        words.t("tui-runtimes-present-mismatched"),
                         Palette.current().warning()));
             }
             lines.add(Line.from(jar.url()));
             lines.add(Line.from(
-                    Span.styled("SHA-256 " + jar.sha256(), Palette.current().muted())));
+                    Span.styled("SHA-256 " + jar.sha256(), Palette.current().muted()))); // not words: the hash's name
         }
         ownJars(runtime, lines);
         return lines;
     }
 
     /** Adds what of {@code runtime} comes from leia.jar to {@code lines}. */
-    private static void ownJars(RuntimesRow runtime, List<Line> lines) {
+    private void ownJars(RuntimesRow runtime, List<Line> lines) {
         lines.add(Line.empty());
-        lines.add(Line.from(Span.styled("From leia.jar:", Palette.current().heading())));
+        lines.add(Line.from(Span.styled(
+                words.t("tui-runtimes-own-jars-heading"), Palette.current().heading())));
         runtime.ownJars().forEach(jar -> lines.add(Line.from("  " + jar)));
     }
 
-    /** Such as {@code 8}, {@code 6 and 7}. */
-    private static String majors(List<Integer> majors) {
+    /** Such as {@code indexes of 8}, {@code indexes of 6 and 7}. */
+    private String indexesOf(List<Integer> majors) {
         List<String> names = majors.stream().map(String::valueOf).toList();
-        if (names.isEmpty()) {
-            return "";
-        }
-        return names.size() == 1
-                ? names.getFirst()
-                : String.join(", ", names.subList(0, names.size() - 1)) + " and " + names.getLast();
+        String text = names.isEmpty()
+                ? ""
+                : names.size() == 1
+                        ? names.getFirst()
+                        : words.t(
+                                "tui-runtimes-and",
+                                Arg.text("first", String.join(", ", names.subList(0, names.size() - 1))),
+                                Arg.text("last", names.getLast()));
+        return words.t("tui-runtimes-indexes-of", Arg.text("majors", text));
     }
 
-    private static LineGauge gauge(RuntimesProgress progress) {
+    private LineGauge gauge(RuntimesProgress progress) {
         long total = progress.total();
         long done = progress.done();
         double ratio = total == 0 ? 1 : Math.min((double) done / total, 1);
         return LineGauge.builder()
                 .ratio(ratio)
-                .label(TextFormat.size(done) + " of " + TextFormat.size(total) + " ")
+                .label(words.t("tui-runtimes-gauge", Arg.size("done", done), Arg.size("total", total)) + " ")
                 .lineSet(LineGauge.THICK)
                 .filledStyle(Palette.current().success())
                 .build();
     }
 
     private void renderProgress(Frame frame, Rect area, RuntimesProgress progress) {
-        Block block = Panels.panel(" Jars ", true);
+        Block block = Panels.panel(" " + words.t("common-place-jars") + " ", true);
         Rect inner = block.inner(area);
         List<Line> lines = Panels.wrap(lines(progress, SPINNER[ticks % SPINNER.length]), Math.max(inner.width(), 1));
         // The active jar stays in sight.
@@ -801,7 +879,7 @@ public final class RuntimeWindow {
         List<Line> lines = new ArrayList<>();
         for (InstallRuntimeProgress runtime : progress.runtimes()) {
             lines.add(Line.from(Span.styled(
-                    name(runtime.folder()) + " · runtimes/" + runtime.folder(),
+                    name(runtime.folder()) + " · runtimes/" + runtime.folder(), // not words: a path
                     Palette.current().heading())));
             runtime.failure()
                     .ifPresent(failure -> lines.add(Line.from(Span.styled(
@@ -826,8 +904,8 @@ public final class RuntimeWindow {
                 .orElse(folder);
     }
 
-    private static Line line(InstallJarProgress jar, String spinner) {
-        String size = TextFormat.size(jar.size());
+    private Line line(InstallJarProgress jar, String spinner) {
+        String size = words.size(jar.size());
         Optional<String> source = jar.source();
         return switch (jar.state()) {
             case WAITING ->
@@ -836,23 +914,38 @@ public final class RuntimeWindow {
             case ACTIVE ->
                 Line.from(
                         Span.styled("  " + spinner + " ", Palette.current().accent()),
-                        Span.raw(jar.name() + ", " + TextFormat.size(jar.bytes()) + " / " + size));
+                        Span.raw(jar.name() + ", " + words.size(jar.bytes()) + " / " + size));
             case DOWNLOADED ->
                 Line.from(
                         Span.styled("  ✓ ", Palette.current().success()),
-                        Span.raw(jar.name() + ", " + size + " downloaded"
-                                + source.map(s -> " from " + s).orElse("")));
+                        Span.raw(jar.name() + ", "
+                                + words.t(
+                                        source.isPresent()
+                                                ? "tui-runtimes-jar-downloaded-from"
+                                                : "tui-runtimes-jar-downloaded",
+                                        Arg.text("size", size),
+                                        Arg.text("source", source.orElse("")))));
             case COPIED ->
                 Line.from(
                         Span.styled("  ✓ ", Palette.current().success()),
-                        Span.raw(jar.name() + ", " + size + " copied from " + source.orElse("")));
-            case KEPT -> Line.from(Span.raw("  = " + jar.name() + ", " + size + " kept"));
+                        Span.raw(jar.name() + ", "
+                                + words.t(
+                                        "tui-runtimes-jar-copied",
+                                        Arg.text("size", size),
+                                        Arg.text("source", source.orElse("")))));
+            case KEPT ->
+                Line.from(Span.raw(
+                        "  = " + jar.name() + ", " + words.t("tui-runtimes-jar-kept", Arg.text("size", size))));
             case FAILED ->
                 Line.from(Span.styled(
                         "  ✗ " + jar.name() + ", " + size, Palette.current().error()));
             case CANCELLED ->
                 Line.from(Span.styled(
-                        "  – " + jar.name() + ", " + TextFormat.size(jar.bytes()) + " / " + size + " cancelled",
+                        "  – " + jar.name() + ", "
+                                + words.t(
+                                        "tui-runtimes-jar-cancelled",
+                                        Arg.text("done", words.size(jar.bytes())),
+                                        Arg.text("size", size)),
                         Palette.current().muted()));
         };
     }

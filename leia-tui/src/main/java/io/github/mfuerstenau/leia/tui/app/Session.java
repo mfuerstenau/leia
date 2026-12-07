@@ -1259,7 +1259,7 @@ public final class Session {
             if (error != null) {
                 RpcException rpc = rpcException(error, runner);
                 if (rpc != null) {
-                    String message = words.text(Errors.message(withJarHint(rpc)));
+                    String message = words.text(Errors.message(withJarHint(words, rpc)));
                     reply(runner, app -> {
                         app.reopenFailed(message);
                         return Optional.empty();
@@ -1385,8 +1385,8 @@ public final class Session {
     }
 
     /** {@code error} with what the user can do about it, as {@link ErrorHints} words it. */
-    static RpcException withJarHint(RpcException error) {
-        String hint = ErrorHints.of(error.code());
+    static RpcException withJarHint(Words words, RpcException error) {
+        String hint = ErrorHints.of(words, error.code());
         return Errors.withHint(error, hint == null ? null : "; " + hint);
     }
 }

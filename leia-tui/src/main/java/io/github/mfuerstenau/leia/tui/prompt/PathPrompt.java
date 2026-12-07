@@ -13,6 +13,7 @@ import dev.tamboui.widgets.block.Block;
 import dev.tamboui.widgets.block.Title;
 import dev.tamboui.widgets.paragraph.Paragraph;
 import io.github.mfuerstenau.leia.client.platform.PathCompletion;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.app.open.OpenView;
 import io.github.mfuerstenau.leia.protocol.app.open.OpenWindowState;
 import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
@@ -150,10 +151,12 @@ public final class PathPrompt {
         }
         StringBuilder error = new StringBuilder(words.text(shown.error().get()));
         shown.errorCode()
-                .map(ErrorHints::sentence)
+                .map(code -> ErrorHints.sentence(words, code))
                 .ifPresent(hint -> error.append('\n').append(hint));
         if (shown.offerNoReader()) {
-            error.append("\n^N and Enter open it without a reader.");
+            error.append('\n')
+                    .append(words.t(
+                            "tui-open-without-reader", Arg.text("key", "^N"), Arg.text("enter", words.keys("Enter"))));
         }
         return Optional.of(error.toString());
     }
@@ -260,15 +263,15 @@ public final class PathPrompt {
         int height = Math.min(fixed + listRows, area.height());
         Rect popup = Panels.centered(area, width, height);
         Panels.clear(frame, popup);
-        Block.Builder box = Panels.box().title(" Open index ");
+        Block.Builder box = Panels.box().title(" " + words.t("tui-open-title") + " ");
         if (shown != null) {
             Span reader = shown.mode() == OpenMode.READER
-                    ? Span.raw("on")
-                    : Span.styled("off", Palette.current().warning());
+                    ? Span.raw(words.t("tui-open-on"))
+                    : Span.styled(words.t("tui-open-off"), Palette.current().warning());
             Line bottom = Line.from(
-                    Span.raw(" ^N reader: "),
+                    Span.raw(" ^N " + words.t("tui-open-reader") + " "),
                     reader,
-                    Span.raw("   ^D directory: " + directoryLabel(shown.directory()) + " "));
+                    Span.raw("   ^D " + words.t("tui-open-directory") + " " + directoryLabel(shown.directory()) + " "));
             box = box.titleBottom(Title.from(bottom).right());
         }
         Block block = box.build();
@@ -293,21 +296,31 @@ public final class PathPrompt {
         }
         String hint;
         if (busy) {
-            hint = shown == null && !opening ? "" : "Opening…";
+            hint = shown == null && !opening ? "" : words.t("tui-open-opening");
         } else if (list != null) {
-            hint = "Enter choose   ↑↓ move   Esc close";
+            hint = KeyLegend.joined(
+                    KeyLegend.entry(words, "Enter", "tui-key-choose"),
+                    KeyLegend.entry(words, "↑↓", "tui-key-move"),
+                    KeyLegend.entry(words, "Esc", "tui-key-close"));
             if (list.scrolls(area.height() - fixed)) {
                 hint += "   " + list.position();
             }
         } else if (shown != null && canBrowse(shown)) {
             hint = KeyLegend.withClear(
                     words,
-                    "Enter open   Tab complete   ↑↓ recent   Esc cancel",
+                    KeyLegend.joined(
+                            KeyLegend.entry(words, "Enter", "tui-key-open"),
+                            KeyLegend.entry(words, "Tab", "tui-key-complete"),
+                            KeyLegend.entry(words, "↑↓", "tui-key-recent"),
+                            KeyLegend.entry(words, "Esc", "tui-key-cancel")),
                     parts.get(3).width());
         } else {
             hint = KeyLegend.withClear(
                     words,
-                    "Enter open   Tab complete   Esc cancel",
+                    KeyLegend.joined(
+                            KeyLegend.entry(words, "Enter", "tui-key-open"),
+                            KeyLegend.entry(words, "Tab", "tui-key-complete"),
+                            KeyLegend.entry(words, "Esc", "tui-key-cancel")),
                     parts.get(3).width());
         }
         frame.renderWidget(
@@ -324,10 +337,10 @@ public final class PathPrompt {
     }
 
     /** How the prompt names a {@code Directory}. */
-    private static String directoryLabel(DirectoryImpl directory) {
+    private String directoryLabel(DirectoryImpl directory) {
         return switch (directory) {
-            case FS -> "FS (auto)";
-            case MMAP -> "MMap";
+            case FS -> words.t("tui-open-directory-fs");
+            case MMAP -> "MMap"; // not words: the Directory's name
             case NIO -> "NIO";
         };
     }

@@ -3,11 +3,13 @@ package io.github.mfuerstenau.leia.tui.about;
 import dev.tamboui.style.Style;
 import dev.tamboui.text.Line;
 import io.github.mfuerstenau.leia.client.platform.RuntimesDirs;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.jars.GetRuntimesResult;
 import io.github.mfuerstenau.leia.protocol.jars.RuntimeFolder;
 import io.github.mfuerstenau.leia.protocol.jars.RuntimeState;
 import io.github.mfuerstenau.leia.protocol.jars.ServerRuntimeInfo;
 import io.github.mfuerstenau.leia.protocol.version.VersionResult;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import java.util.ArrayList;
 import java.util.List;
@@ -19,16 +21,19 @@ public final class RuntimeLines {
     private RuntimeLines() {}
 
     /** The Java leia runs on. */
-    public static Line java(VersionResult version) {
-        return Line.from("Java " + version.java().version() + " ("
-                + version.java().vendor() + ") in " + version.java().home());
+    public static Line java(Words words, VersionResult version) {
+        return Line.from(words.t(
+                "tui-about-java",
+                Arg.text("version", version.java().version()),
+                Arg.text("vendor", version.java().vendor()),
+                Arg.text("home", version.java().home())));
     }
 
     /**
      * The loaded runtimes, the missing ones with where to put them, the incomplete and refused ones
      * with why (ADR 0072, ADR 0073), and an empty line after them; none until they are known.
      */
-    public static List<Line> runtimes(@Nullable GetRuntimesResult runtimes, RuntimesDirs runtimeFolders) {
+    public static List<Line> runtimes(Words words, @Nullable GetRuntimesResult runtimes, RuntimesDirs runtimeFolders) {
         if (runtimes == null) {
             return List.of();
         }
@@ -39,60 +44,81 @@ public final class RuntimeLines {
                 .filter(runtime -> runtime.state() == RuntimeState.MISSING)
                 .toList();
         List<Line> lines = new ArrayList<>();
-        lines.add(Line.from("Runtimes: "
-                + (loaded.isEmpty()
-                        ? "none"
-                        : "Lucene "
-                                + String.join(
-                                        ", ",
-                                        loaded.stream()
-                                                .map(runtime -> runtime.luceneVersion()
-                                                                .orElseThrow() + " (" + majors(runtime) + ")")
-                                                .toList()))));
+        lines.add(Line.from(
+                loaded.isEmpty()
+                        ? words.t("tui-about-runtimes-none")
+                        : words.t(
+                                "tui-about-runtimes",
+                                Arg.text(
+                                        "runtimes",
+                                        String.join(
+                                                ", ",
+                                                loaded.stream()
+                                                        .map(runtime -> runtime.luceneVersion()
+                                                                        .orElseThrow() + " (" + majors(runtime) + ")")
+                                                        .toList())))));
         // Where each was found, when it was in more than one place it could have been (ADR 0122).
         for (RuntimeFolder runtime : loaded) {
-            runtime.path().ifPresent(path -> lines.add(Line.from("  " + runtime.folder() + " from " + path)));
+            runtime.path()
+                    .ifPresent(path -> lines.add(Line.from("  "
+                            + words.t(
+                                    "tui-about-runtime-from",
+                                    Arg.text("folder", runtime.folder()),
+                                    Arg.text("path", path)))));
         }
         for (ServerRuntimeInfo server : runtimes.servers()) {
-            lines.add(Line.from(
-                    "Server: " + server.label().map(label -> label + ", ").orElse("") + "Lucene "
-                            + server.luceneVersion() + " (" + majors(server.indexMajors()) + "), in " + server.home()));
+            lines.add(Line.from(words.t(
+                    server.label().isPresent() ? "tui-about-server-labelled" : "tui-about-server",
+                    Arg.text("label", server.label().orElse("")),
+                    Arg.text("version", server.luceneVersion()),
+                    Arg.text("majors", majors(server.indexMajors())),
+                    Arg.text("home", server.home()))));
         }
         Style warning = Palette.current().warning();
+        String download = words.keys("D");
         if (!missing.isEmpty()) {
             String where = runtimeFolders
                     .dir()
-                    .map(dir -> "press D to download them into " + dir)
-                    .orElse("(not run from leia.jar)");
+                    .map(dir -> words.t(
+                            "tui-about-runtimes-download", Arg.text("key", download), Arg.text("dir", dir.toString())))
+                    .orElse(words.t("tui-about-runtimes-no-folder"));
             lines.add(Line.styled(
-                    "Missing "
-                            + String.join(
-                                    ", ",
-                                    missing.stream()
-                                            .map(runtime -> runtime.folder() + " (Lucene " + majors(runtime) + ")")
-                                            .toList())
-                            + ": " + where,
+                    words.t(
+                            "tui-about-runtimes-missing",
+                            Arg.text(
+                                    "runtimes",
+                                    String.join(
+                                            ", ",
+                                            missing.stream()
+                                                    .map(runtime -> words.t(
+                                                            "tui-about-runtime-missing",
+                                                            Arg.text("folder", runtime.folder()),
+                                                            Arg.text("majors", majors(runtime))))
+                                                    .toList())),
+                            Arg.text("where", where)),
                     warning));
         }
         for (RuntimeFolder runtime : runtimes.runtimes()) {
             String problem = runtime.problem().orElse("");
+            Arg folder = Arg.text("folder", runtime.folder());
             switch (runtime.state()) {
                 case INCOMPLETE ->
                     lines.add(Line.styled(
-                            "Incomplete runtimes/" + runtime.folder() + ": " + problem
-                                    + " is missing; press D to download it",
+                            words.t(
+                                    "tui-about-runtime-incomplete",
+                                    folder,
+                                    Arg.text("problem", problem),
+                                    Arg.text("key", download)),
                             warning));
                 case REFUSED ->
-                    lines.add(Line.styled("Refused runtimes/" + runtime.folder() + ": " + problem, warning));
-                case RESTART ->
                     lines.add(Line.styled(
-                            "runtimes/" + runtime.folder() + " is installed; restart leia to load it", warning));
+                            words.t("tui-about-runtime-refused", folder, Arg.text("problem", problem)), warning));
+                case RESTART -> lines.add(Line.styled(words.t("tui-about-runtime-restart", folder), warning));
                 case LOADED, MISSING -> {}
             }
         }
         if (loaded.isEmpty()) {
-            lines.add(Line.styled(
-                    "Without runtimes, indexes open only without a reader, and the analysis tab is off.", warning));
+            lines.add(Line.styled(words.t("tui-about-runtimes-without"), warning));
         }
         lines.add(Line.empty());
         return lines;

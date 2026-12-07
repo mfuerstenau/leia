@@ -35,6 +35,11 @@ public final class KeyLegend {
         return " " + String.join(GAP, entries);
     }
 
+    /** A one-line hint: {@code entries} joined by three spaces. */
+    public static String joined(String... entries) {
+        return String.join(GAP, entries);
+    }
+
     private KeyLegend() {}
 
     /**

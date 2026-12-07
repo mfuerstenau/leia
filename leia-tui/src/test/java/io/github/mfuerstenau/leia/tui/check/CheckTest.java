@@ -265,7 +265,7 @@ class CheckTest {
         play.render(60, 20);
 
         play.press(key(KeyCode.HOME));
-        assertThat(play.render(60, 20)).contains("line 0", "lines 1–15 of 1000");
+        assertThat(play.render(60, 20)).contains("line 0", "lines 1–15 of 1,000");
         assertThat(play.screen.view().offset()).isZero();
         play.press(key('G'));
         assertThat(play.render(60, 20)).contains("line 999");

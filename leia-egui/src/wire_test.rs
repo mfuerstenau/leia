@@ -126,9 +126,14 @@ fn the_languages_bring_the_users_files_which_this_parser_reads() {
     std::fs::write(french.join("keys.ftl"), "key-ctrl = Ctrl-fr\n").unwrap();
     let config = home.join("config");
     let none = home.join("none");
+    // HOME alone isn't enough: leia's JVM takes ~ from user.home, which comes from the passwd
+    // entry, so that ~/.config/leia would still be the developer's. (A Linux temp path has no
+    // blanks, at which LEIA_OPTS is split.)
+    let user_home = format!("-Duser.home={}", home.display());
     let client = Client::spawn_with(
         &leia(),
         &[
+            ("LEIA_OPTS", user_home.as_str()),
             ("HOME", home.to_str().unwrap()),
             ("XDG_CONFIG_HOME", config.to_str().unwrap()),
             ("XDG_CONFIG_DIRS", none.to_str().unwrap()),

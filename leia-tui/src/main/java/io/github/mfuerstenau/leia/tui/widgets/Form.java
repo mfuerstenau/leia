@@ -6,6 +6,7 @@ import dev.tamboui.terminal.Frame;
 import dev.tamboui.text.Line;
 import dev.tamboui.text.Text;
 import dev.tamboui.widgets.paragraph.Paragraph;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import java.util.List;
 
@@ -30,6 +31,15 @@ public final class Form {
 
         /** The popup closes without a change. */
         record Cancel<T>() implements Event<T> {}
+    }
+
+    /** The keys of a form's line while it is typed: take, back, the editing keys and the one that clears. */
+    public static String textKeys(Words words) {
+        return KeyLegend.legend(
+                KeyLegend.entry(words, "⏎", "tui-key-take"),
+                KeyLegend.entry(words, "Esc", "tui-key-back"),
+                KeyLegend.entry(words, "←→ Ctrl+A/E/K/W", "tui-key-edit"),
+                KeyLegend.clear(words));
     }
 
     /**

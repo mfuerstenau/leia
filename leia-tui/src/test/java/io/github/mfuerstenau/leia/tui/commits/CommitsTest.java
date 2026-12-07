@@ -421,13 +421,13 @@ class CommitsTest {
 
     @Test
     void withoutAReaderACommitIsNotSaidToBeOpenedOrNot() {
-        assertThat(Commits.commitLines(details(4, true), false, 80))
+        assertThat(Commits.commitLines(Words.english(), details(4, true), false, 80))
                 .extracting(Line::rawContent)
                 .noneMatch(line -> line.contains("opened commit"));
-        assertThat(Commits.commitLines(details(3, false), false, 80))
+        assertThat(Commits.commitLines(Words.english(), details(3, false), false, 80))
                 .extracting(Line::rawContent)
                 .noneMatch(line -> line.contains("opened commit"));
-        assertThat(Commits.commitLines(details(3, false), true, 80))
+        assertThat(Commits.commitLines(Words.english(), details(3, false), true, 80))
                 .extracting(Line::rawContent)
                 .contains("Not the opened commit: its documents are not shown on the other screens.");
     }
@@ -476,21 +476,21 @@ class CommitsTest {
     void theFilesKeepTheirSizeOnTheirRow() {
         GetCommitResult details = longNames();
         // Wide enough for every column.
-        assertThat(rows(Commits.commitLines(details, true, 80)))
+        assertThat(rows(Commits.commitLines(Words.english(), details, true, 80)))
                 .containsExactly(
                         "_0.cfe" + " ".repeat(29) + "    842 B  _0",
                         "_2_Lucene99HnswVectorsFormat_0.vemf  1.2 KiB  _2",
                         "_2.si" + " ".repeat(30) + "    400 B  _2",
                         "segments_4" + " ".repeat(25) + "    300 B");
         // Too narrow for the segments, which the names start with anyway.
-        assertThat(rows(Commits.commitLines(details, true, 45)))
+        assertThat(rows(Commits.commitLines(Words.english(), details, true, 45)))
                 .containsExactly(
                         "_0.cfe" + " ".repeat(29) + "    842 B",
                         "_2_Lucene99HnswVectorsFormat_0.vemf  1.2 KiB",
                         "_2.si" + " ".repeat(30) + "    400 B",
                         "segments_4" + " ".repeat(25) + "    300 B");
         // Too narrow for the long name, which wraps in its column.
-        List<String> narrow = rows(Commits.commitLines(details, true, 38));
+        List<String> narrow = rows(Commits.commitLines(Words.english(), details, true, 38));
         assertThat(narrow)
                 .containsExactly(
                         "_0.cfe" + " ".repeat(23) + "    842 B",

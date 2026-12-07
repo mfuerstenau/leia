@@ -9,17 +9,20 @@ import static io.github.mfuerstenau.leia.client.query.AnalyzerSettings.simpleNam
 import dev.tamboui.layout.Rect;
 import dev.tamboui.style.Style;
 import dev.tamboui.terminal.Frame;
+import dev.tamboui.text.CharWidth;
 import dev.tamboui.text.Line;
 import dev.tamboui.text.Span;
 import dev.tamboui.text.Text;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.widgets.block.Block;
 import dev.tamboui.widgets.paragraph.Paragraph;
+import io.github.mfuerstenau.leia.client.i18n.InvalidInput;
 import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.query.AnalyzerSettings;
 import io.github.mfuerstenau.leia.client.query.AnalyzerSettings.Language;
 import io.github.mfuerstenau.leia.client.query.AnalyzerSettings.WordSetKind;
 import io.github.mfuerstenau.leia.client.values.Optionals;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.analysis.AnalysisComponent;
 import io.github.mfuerstenau.leia.protocol.analysis.AvailableAnalyzer;
 import io.github.mfuerstenau.leia.protocol.analysis.AvailableComponent;
@@ -72,18 +75,28 @@ public final class AnalyzerForm {
     /** How wide the labels of the rows are. */
     private static final int LABEL = 16;
 
+    /** The ways of keeping unigrams beside shingles, by name; not words, but the cycle's values. */
+    private static final String ALWAYS = "always"; // not words
+
+    private static final String NEVER = "never"; // not words
+
+    private static final String WITHOUT = "without"; // not words
+
+    private static final String OTHER = "other"; // not words
+
     /** Lucene's defaults for shingles. */
     static final Shingles DEFAULT_SHINGLES = new Shingles(2, 2, " ", true, false, "_");
 
     /** A part of the custom chain. */
     enum Section {
-        CHAR_FILTERS("Char filters", "char filter"),
-        TOKENIZER("Tokenizer", "tokenizer"),
-        TOKEN_FILTERS("Token filters", "token filter");
+        CHAR_FILTERS("tui-analyzer-char-filters", "tui-analyzer-char-filter"),
+        TOKENIZER("tui-analyzer-tokenizer-heading", "tui-analyzer-tokenizer"),
+        TOKEN_FILTERS("tui-analyzer-token-filters", "tui-analyzer-token-filter");
 
+        /** The key of the section's heading. */
         final String heading;
 
-        /** What one component of the section is called. */
+        /** The key of what one component of the section is called. */
         final String noun;
 
         Section(String heading, String noun) {
@@ -405,7 +418,7 @@ public final class AnalyzerForm {
             case JAPANESE -> draft.preset().equals(AnalyzerSettings.JAPANESE_ANALYZER);
             case KOREAN -> draft.preset().equals(AnalyzerSettings.KOREAN_ANALYZER);
             case JAPANESE_COMPLETION -> draft.preset().equals(AnalyzerSettings.JAPANESE_COMPLETION_ANALYZER);
-            case COLLATION -> simpleName(draft.preset()).contains("Collation");
+            case COLLATION -> simpleName(draft.preset()).contains("Collation"); // not words: a class name
             case MAX_TOKEN_LENGTH, STEM_OVERRIDE -> true;
         };
     }
@@ -628,13 +641,13 @@ public final class AnalyzerForm {
                             String unigrams = cycled(
                                     unigramsKey(s.outputUnigrams(), s.outputUnigramsIfNoShingles()),
                                     forward,
-                                    List.of("always", "never", "without"));
+                                    List.of(ALWAYS, NEVER, WITHOUT));
                             draft.setShingles(new Shingles(
                                     s.minShingleSize(),
                                     s.maxShingleSize(),
                                     s.tokenSeparator(),
-                                    unigrams.equals("always"),
-                                    unigrams.equals("without"),
+                                    unigrams.equals(ALWAYS),
+                                    unigrams.equals(WITHOUT),
                                     s.fillerToken()));
                             error = null;
                         }
@@ -661,9 +674,9 @@ public final class AnalyzerForm {
     /** The three ways of keeping unigrams, by name; any other pair counts as {@code always}. */
     private static String unigramsKey(boolean outputUnigrams, boolean ifNoShingles) {
         if (outputUnigrams) {
-            return ifNoShingles ? "other" : "always";
+            return ifNoShingles ? OTHER : ALWAYS;
         }
-        return ifNoShingles ? "without" : "never";
+        return ifNoShingles ? WITHOUT : NEVER;
     }
 
     /** Adds a filter after the selected one, or at the end of the selected section. */
@@ -1077,7 +1090,7 @@ public final class AnalyzerForm {
         if (!text.isEmpty()) {
             int equals = text.indexOf('=');
             if (equals < 0 || text.substring(0, equals).isBlank()) {
-                throw new IllegalArgumentException("Write the parameter as name=value.");
+                throw new InvalidInput(Messages.of("tui-analyzer-param-format"));
             }
             key = text.substring(0, equals).strip();
             value = text.substring(equals + 1).strip();
@@ -1104,16 +1117,35 @@ public final class AnalyzerForm {
     /** The keys for the footer. */
     public String keys() {
         if (picker != null) {
-            return " type to filter   ↑↓ select   ⏎ take   Esc back   " + KeyLegend.clear(words);
+            return KeyLegend.legend(
+                    words.t("tui-prompt-type-to-filter"),
+                    KeyLegend.entry(words, "↑↓", "tui-key-select"),
+                    KeyLegend.entry(words, "⏎", "tui-key-take"),
+                    KeyLegend.entry(words, "Esc", "tui-key-back"),
+                    KeyLegend.clear(words));
         }
         if (textEdit != null) {
-            return " ⏎ take   Esc back   ←→ Ctrl+A/E/K/W edit   " + KeyLegend.clear(words);
+            return Form.textKeys(words);
         }
+        String change = KeyLegend.entry(words, "␣", "tui-key-change");
+        String kinds = KeyLegend.entry(words, "←→", "tui-key-standard-preset-custom");
+        String apply = KeyLegend.entry(words, "⏎", "tui-key-apply");
+        String cancel = KeyLegend.entry(words, "Esc", "tui-key-cancel");
         return switch (draft.kind()) {
             case CUSTOM ->
-                " ␣ change   a add filter   p add parameter   d delete   K/J move   ⏎ apply   Esc cancel   ↑↓";
-            case PRESET -> " ␣ change   d default   ←→ standard/preset/custom   ⏎ apply   Esc cancel   ↑↓";
-            case STANDARD -> " ␣ change   ←→ standard/preset/custom   d off   ⏎ apply   Esc cancel   ↑↓";
+                KeyLegend.legend(
+                        change,
+                        KeyLegend.entry(words, "a", "tui-key-add-filter"),
+                        KeyLegend.entry(words, "p", "tui-key-add-parameter"),
+                        KeyLegend.entry(words, "d", "tui-key-delete"),
+                        KeyLegend.entry(words, "K/J", "tui-key-move"),
+                        apply,
+                        cancel,
+                        "↑↓");
+            case PRESET ->
+                KeyLegend.legend(change, KeyLegend.entry(words, "d", "tui-key-default"), kinds, apply, cancel, "↑↓");
+            case STANDARD ->
+                KeyLegend.legend(change, kinds, KeyLegend.entry(words, "d", "tui-key-off"), apply, cancel, "↑↓");
         };
     }
 
@@ -1126,9 +1158,9 @@ public final class AnalyzerForm {
         for (int i = 0; i < rows.size(); i++) {
             Row row = rows.get(i);
             String heading = switch (row) {
-                case Row.Component c -> c.section().heading;
-                case Row.Add add -> add.section().heading;
-                case Row.ShinglesRow _ -> "Wrappers";
+                case Row.Component c -> words.t(c.section().heading);
+                case Row.Add add -> words.t(add.section().heading);
+                case Row.ShinglesRow _ -> words.t("tui-analyzer-wrappers");
                 default -> null;
             };
             if (heading != null && !heading.equals(lastHeading)) {
@@ -1146,28 +1178,21 @@ public final class AnalyzerForm {
                 switch (draft.kind()) {
                     case STANDARD ->
                         List.of(
-                                "Lucene's StandardAnalyzer: the standard tokenizer, then lowercase.",
-                                "Space switches to a preset analyzer, such as EnglishAnalyzer, or to a custom analyzer of "
-                                        + "your own chain.");
-                    case PRESET ->
-                        List.of(
-                                "One of Lucene's analyzers, by class name, with its default settings.",
-                                "Stop words and stem exclusions, for an analyzer that takes them: words separated by "
-                                        + "spaces or commas, - for no words, or @ and a word list file (UTF-8, one word "
-                                        + "per line, # for comments).");
+                                words.t("tui-analyzer-note-standard"),
+                                words.t("tui-analyzer-note-standard-switch", Arg.text("key", words.keys("Space"))));
+                    case PRESET -> List.of(words.t("tui-analyzer-note-preset"), words.t("tui-analyzer-note-word-sets"));
                     case CUSTOM -> List.<String>of();
                 });
         if (rows.contains(new Row.StemOverride())) {
-            notes.add("Stem overrides: word=stem pairs, - for none, or @ and a file of word<TAB>stem lines.");
+            notes.add(words.t("tui-analyzer-note-stem-overrides"));
         }
         if (rows.contains(new Row.CollationLocale())) {
-            notes.add("Locale: a BCP 47 language tag; ICU's collators also read its -u- keywords, such as "
-                    + "de-u-co-phonebk. Quaternary strength is ICU's only, full decomposition the JDK's only.");
+            notes.add(words.t("tui-analyzer-note-locale"));
         }
         if (rows.stream().anyMatch(row -> row instanceof Row.StopTags)) {
-            notes.add("Stop tags like stop words. A user dictionary is a file in Kuromoji's or Nori's own format.");
+            notes.add(words.t("tui-analyzer-note-stop-tags"));
         } else if (rows.stream().anyMatch(row -> row instanceof Row.UserDictionary)) {
-            notes.add("A user dictionary is a file in Kuromoji's own format.");
+            notes.add(words.t("tui-analyzer-note-user-dictionary"));
         }
         int width = Math.max(Math.min(area.width(), WIDTH) - 2, 1);
         if (!notes.isEmpty()) {
@@ -1185,7 +1210,7 @@ public final class AnalyzerForm {
             }
             selectedLine = lines.size() - 1;
         }
-        Form.renderPopup(frame, area, " Analyzer ", lines, selectedLine, WIDTH);
+        Form.renderPopup(frame, area, " " + words.t("tui-analyzer-title") + " ", lines, selectedLine, WIDTH);
         if (picker != null) {
             renderPicker(frame, area, picker);
         } else if (textEdit != null) {
@@ -1193,9 +1218,19 @@ public final class AnalyzerForm {
         }
     }
 
+    /** The kind of analyzer in the language. */
+    private String kindLabel(AnalyzerSettings.Kind kind) {
+        return words.t(
+                switch (kind) {
+                    case STANDARD -> "tui-analyzer-kind-standard";
+                    case PRESET -> "tui-analyzer-kind-preset";
+                    case CUSTOM -> "tui-analyzer-kind-custom";
+                });
+    }
+
     /** A row's label, padded, then its value, or the default dimmed. */
     private static Line valueLine(String label, @Nullable String value, String fallback) {
-        String padded = Form.padded(label, Math.max(LABEL, label.length()));
+        String padded = Form.padded(label, Math.max(LABEL, CharWidth.of(label)));
         return value != null
                 ? Line.from(padded + value)
                 : Line.from(Span.raw(padded), Span.styled(fallback, Form.muted()));
@@ -1203,13 +1238,19 @@ public final class AnalyzerForm {
 
     private Line rowLine(Row row) {
         return switch (row) {
-            case Row.KindRow _ -> Line.from("Analyzer        " + draft.kind().label());
-            case Row.Preset _ ->
-                Line.from(
-                        Span.raw("Class           " + TextFormat.escapeControl(simpleName(draft.preset())) + "  "),
+            case Row.KindRow _ -> valueLine(words.t("tui-analyzer-analyzer"), kindLabel(draft.kind()), "");
+            case Row.Preset _ -> {
+                String label = words.t("tui-analyzer-class");
+                yield Line.from(
+                        Span.raw(Form.padded(label, Math.max(LABEL, CharWidth.of(label)))
+                                + TextFormat.escapeControl(simpleName(draft.preset()))
+                                + "  "),
                         Span.styled(TextFormat.escapeControl(packageOf(draft.preset())), Form.muted()));
+            }
             case Row.WordSet(WordSetKind kind) -> {
-                String label = Form.padded(kind.label(), LABEL);
+                String name = words.t(
+                        kind == WordSetKind.STOPWORDS ? "tui-analyzer-stop-words" : "tui-analyzer-stem-exclusions");
+                String label = Form.padded(name, Math.max(LABEL, CharWidth.of(name)));
                 if (draft.wordSet(kind).isPresent()) {
                     yield Line.from(label
                             + words.text(AnalyzerSettings.wordSetWords(
@@ -1218,125 +1259,142 @@ public final class AnalyzerForm {
                 String text;
                 Style style = Form.muted();
                 if (kind == WordSetKind.STOPWORDS && support(kind).orElse(null) == WordSetSupport.REQUIRED) {
-                    text = "none: this analyzer needs some";
+                    text = words.t("tui-analyzer-none-needed");
                     style = Palette.current().error();
                 } else if (kind == WordSetKind.STOPWORDS) {
-                    text = "default: the analyzer's own";
+                    text = words.t("tui-analyzer-default-own");
                 } else {
-                    text = "none";
+                    text = words.t("tui-analyzer-none");
                 }
                 yield Line.from(Span.raw(label), Span.styled(text, style));
             }
             case Row.MaxTokenLength _ ->
                 valueLine(
-                        "Token length",
+                        words.t("tui-analyzer-token-length"),
                         draft.maxTokenLength() != null ? Integer.toString(draft.maxTokenLength()) : null,
-                        "default: the analyzer's own");
+                        words.t("tui-analyzer-default-own"));
             case Row.StemOverride _ ->
                 valueLine(
-                        "Stem overrides",
+                        words.t("tui-analyzer-stem-overrides"),
                         draft.stemOverride() == null
                                 ? null
                                 : words.text(AnalyzerSettings.stemDictionaryWords(draft.stemOverride())),
-                        "default: the analyzer's own");
+                        words.t("tui-analyzer-default-own"));
             case Row.UserDictionary(Language language) ->
                 valueLine(
-                        "User dictionary",
+                        words.t("tui-analyzer-user-dictionary"),
                         draft.userDictionary(language)
                                 .map(TextFormat::escapeControl)
                                 .orElse(null),
-                        "none");
+                        words.t("tui-analyzer-none"));
             case Row.JapaneseModeRow _ ->
                 valueLine(
-                        "Mode",
+                        words.t("tui-analyzer-mode"),
                         draft.japanese()
                                 .mode()
                                 .map(mode -> words.text(AnalyzerSettings.japaneseModeWords(mode)))
                                 .orElse(null),
-                        "default: search");
+                        words.t("tui-analyzer-default-search"));
             case Row.DecompoundMode _ ->
                 valueLine(
-                        "Decompound",
+                        words.t("tui-analyzer-decompound"),
                         draft.korean()
                                 .decompoundMode()
                                 .map(mode -> words.text(AnalyzerSettings.decompoundModeWords(mode)))
                                 .orElse(null),
-                        "default: discard");
+                        words.t("tui-analyzer-default-discard"));
             case Row.StopTags(Language language) ->
                 valueLine(
-                        "Stop tags",
+                        words.t("tui-analyzer-stop-tags"),
                         draft.stopTags(language)
                                 .map(set -> words.text(AnalyzerSettings.wordSetWords(set)))
                                 .orElse(null),
-                        "default: the analyzer's own");
+                        words.t("tui-analyzer-default-own"));
             case Row.UnknownWords _ ->
                 valueLine(
-                        "Unknown words",
+                        words.t("tui-analyzer-unknown-words"),
                         draft.korean()
                                 .outputUnknownUnigrams()
                                 .map(split -> words.text(AnalyzerSettings.unknownWordsWords(split)))
                                 .orElse(null),
-                        "default: kept whole");
+                        words.t("tui-analyzer-default-kept-whole"));
             case Row.CollationLocale _ ->
                 valueLine(
-                        "Locale",
+                        words.t("tui-analyzer-locale"),
                         draft.collation().locale().isEmpty()
                                 ? null
                                 : TextFormat.escapeControl(draft.collation().locale()),
-                        "root");
+                        words.t("tui-analyzer-root"));
             case Row.Strength _ ->
                 valueLine(
-                        "Strength",
+                        words.t("tui-analyzer-strength"),
                         draft.collation()
                                 .strength()
                                 .map(strength -> words.text(AnalyzerSettings.strengthWords(strength)))
                                 .orElse(null),
-                        "default: the collator's own");
+                        words.t("tui-analyzer-default-collator"));
             case Row.Decomposition _ ->
                 valueLine(
-                        "Decomposition",
+                        words.t("tui-analyzer-decomposition"),
                         draft.collation()
                                 .decomposition()
                                 .map(decomposition -> words.text(AnalyzerSettings.decompositionWords(decomposition)))
                                 .orElse(null),
-                        "default: the collator's own");
+                        words.t("tui-analyzer-default-collator"));
             case Row.CompletionMode _ ->
                 valueLine(
-                        "Mode",
+                        words.t("tui-analyzer-mode"),
                         draft.japaneseCompletion()
                                 .mode()
                                 .map(mode -> words.text(AnalyzerSettings.completionModeWords(mode)))
                                 .orElse(null),
-                        "default: index");
-            case Row.ShinglesRow _ -> valueLine("Shingles", draft.shingles() != null ? "on" : null, "off");
+                        words.t("tui-analyzer-default-index"));
+            case Row.ShinglesRow _ ->
+                valueLine(
+                        words.t("tui-analyzer-shingles"),
+                        draft.shingles() != null ? words.t("tui-open-on") : null,
+                        words.t("tui-open-off"));
             case Row.Shingle(ShingleField field) -> {
                 if (draft.shingles() == null) {
                     yield Line.empty();
                 }
                 Shingles s = draft.shingles();
                 yield switch (field) {
-                    case SIZE -> valueLine("  size", shingleSizeText(s), "");
-                    case SEPARATOR -> valueLine("  separator", quoted(s.tokenSeparator()), "");
-                    case UNIGRAMS -> valueLine("  unigrams", words.text(AnalyzerSettings.unigramsWords(s)), "");
-                    case FILLER -> valueLine("  filler", quoted(s.fillerToken()), "");
+                    case SIZE -> valueLine("  " + words.t("tui-analyzer-shingle-size"), shingleSizeText(s), "");
+                    case SEPARATOR ->
+                        valueLine("  " + words.t("tui-analyzer-shingle-separator"), quoted(s.tokenSeparator()), "");
+                    case UNIGRAMS ->
+                        valueLine(
+                                "  " + words.t("tui-analyzer-shingle-unigrams"),
+                                words.text(AnalyzerSettings.unigramsWords(s)),
+                                "");
+                    case FILLER ->
+                        valueLine("  " + words.t("tui-analyzer-shingle-filler"), quoted(s.fillerToken()), "");
                 };
             }
-            case Row.TokenLimit _ -> valueLine("Token limit", draft.limitTokenCount() != null ? "on" : null, "off");
+            case Row.TokenLimit _ ->
+                valueLine(
+                        words.t("tui-analyzer-token-limit"),
+                        draft.limitTokenCount() != null ? words.t("tui-open-on") : null,
+                        words.t("tui-open-off"));
             case Row.Limit(LimitField field) -> {
                 if (draft.limitTokenCount() == null) {
                     yield Line.empty();
                 }
                 LimitTokenCount limit = draft.limitTokenCount();
                 yield field == LimitField.MAX_TOKENS
-                        ? valueLine("  max tokens", Integer.toString(limit.maxTokenCount()), "")
-                        : valueLine("  consume all", limit.consumeAllTokens() ? "yes" : "no", "");
+                        ? valueLine(
+                                "  " + words.t("tui-analyzer-max-tokens"), Integer.toString(limit.maxTokenCount()), "")
+                        : valueLine(
+                                "  " + words.t("tui-analyzer-consume-all"),
+                                words.t(limit.consumeAllTokens() ? "common-yes" : "common-no"),
+                                "");
             }
             case Row.ConfigDir _ ->
-                draft.configDir() != null
-                        ? Line.from("Config dir      " + TextFormat.escapeControl(draft.configDir()))
-                        : Line.from(
-                                Span.raw("Config dir      "),
-                                Span.styled("none: resources from the classpath", Form.muted()));
+                valueLine(
+                        words.t("tui-analyzer-config-dir"),
+                        draft.configDir() != null ? TextFormat.escapeControl(draft.configDir()) : null,
+                        words.t("tui-analyzer-config-dir-none"));
             case Row.Component(Section section, int index) ->
                 Line.from("  "
                         + component(section, index)
@@ -1356,7 +1414,7 @@ public final class AnalyzerForm {
                 }
                 yield Line.from("      " + key + " = " + value);
             }
-            case Row.Add(Section section) -> Line.styled("  + " + section.noun, Form.muted());
+            case Row.Add(Section section) -> Line.styled("  + " + words.t(section.noun), Form.muted());
         };
     }
 
@@ -1364,15 +1422,19 @@ public final class AnalyzerForm {
         List<Choice> matches = matches(open);
         int shown = Math.min(open.selected, Math.max(matches.size() - 1, 0));
         List<Line> lines = new ArrayList<>();
-        lines.add(Line.from("Filter: " + open.filter.text()));
+        lines.add(Line.from(words.t("tui-analyzer-filter") + " " + open.filter.text()));
         lines.add(Line.empty());
-        String typed = open.pick.preset() ? "class name" : "name";
+        String typed = words.t(open.pick.preset() ? "tui-analyzer-typed-class-name" : "tui-analyzer-typed-name");
         if (noAnalysis) {
-            lines.add(Line.from(Analysis.NO_ANALYSIS + "."));
+            lines.add(Line.from(words.t("tui-analysis-no-runtime") + "."));
         } else if (components == null) {
-            lines.add(Line.styled("The components are not loaded; Enter takes the typed " + typed + ".", Form.muted()));
+            lines.add(Line.styled(
+                    words.t("tui-analyzer-not-loaded", Arg.text("key", words.keys("Enter")), Arg.text("typed", typed)),
+                    Form.muted()));
         } else if (matches.isEmpty()) {
-            lines.add(Line.styled("No match; Enter takes the typed " + typed + ".", Form.muted()));
+            lines.add(Line.styled(
+                    words.t("tui-analyzer-no-match", Arg.text("key", words.keys("Enter")), Arg.text("typed", typed)),
+                    Form.muted()));
         }
         for (int i = 0; i < matches.size(); i++) {
             Choice choice = matches.get(i);
@@ -1384,32 +1446,36 @@ public final class AnalyzerForm {
                     Span.styled(TextFormat.escapeControl(detail), Form.muted()));
             lines.add(i == shown ? line.patchStyle(Palette.current().selection()) : line);
         }
-        String title = open.pick.preset()
-                ? " Pick a preset analyzer "
-                : " Pick a " + Objects.requireNonNull(open.pick.section()).noun + " ";
+        String title = " "
+                + (open.pick.preset()
+                        ? words.t("tui-analyzer-pick-preset")
+                        : words.t(
+                                "tui-analyzer-pick",
+                                Arg.text("what", words.t(Objects.requireNonNull(open.pick.section()).noun))))
+                + " ";
         Form.renderPopup(frame, area, title, lines, shown + 2, WIDTH - 8);
     }
 
     /** A one-line input in a popup of its own, with the cursor. */
-    private static void renderText(Frame frame, Rect area, TextEdit edit) {
-        String title = switch (edit.target) {
-            case TextTarget.ConfigDir _ -> " Config directory (blank for none) ";
+    private void renderText(Frame frame, Rect area, TextEdit edit) {
+        String key = switch (edit.target) {
+            case TextTarget.ConfigDir _ -> "tui-analyzer-prompt-config-dir";
             case TextTarget.WordSet(WordSetKind kind) ->
                 kind == WordSetKind.STOPWORDS
-                        ? " Stop words: words, - for none, or @file (blank for the default) "
-                        : " Stem exclusions: words, or @file (blank for none) ";
-            case TextTarget.Param _ -> " Parameter: name=value (blank removes it) ";
-            case TextTarget.MaxTokenLength _ -> " Token length: 1 to 1048576 (blank for the default) ";
-            case TextTarget.StemOverride _ ->
-                " Stem overrides: word=stem …, - for none, or @file (blank for the default) ";
-            case TextTarget.UserDictionary _ -> " User dictionary file (blank for none) ";
-            case TextTarget.StopTags _ -> " Stop tags: tags, - for none, or @file (blank for the default) ";
-            case TextTarget.CollationLocale _ -> " Locale: a language tag, such as de or de-AT (blank for root) ";
-            case TextTarget.ShingleSize _ -> " Shingle size: min-max, such as 2-3 (blank for 2) ";
-            case TextTarget.ShingleSeparator _ -> " Token separator, as typed ";
-            case TextTarget.ShingleFiller _ -> " Filler token, as typed ";
-            case TextTarget.MaxTokenCount _ -> " Max tokens (blank for 10000) ";
+                        ? "tui-analyzer-prompt-stop-words"
+                        : "tui-analyzer-prompt-stem-exclusions";
+            case TextTarget.Param _ -> "tui-analyzer-prompt-param";
+            case TextTarget.MaxTokenLength _ -> "tui-analyzer-prompt-token-length";
+            case TextTarget.StemOverride _ -> "tui-analyzer-prompt-stem-overrides";
+            case TextTarget.UserDictionary _ -> "tui-analyzer-prompt-user-dictionary";
+            case TextTarget.StopTags _ -> "tui-analyzer-prompt-stop-tags";
+            case TextTarget.CollationLocale _ -> "tui-analyzer-prompt-locale";
+            case TextTarget.ShingleSize _ -> "tui-analyzer-prompt-shingle-size";
+            case TextTarget.ShingleSeparator _ -> "tui-analyzer-prompt-separator";
+            case TextTarget.ShingleFiller _ -> "tui-analyzer-prompt-filler";
+            case TextTarget.MaxTokenCount _ -> "tui-analyzer-prompt-max-tokens";
         };
+        String title = " " + words.t(key) + " ";
         int width = Math.min(area.width(), WIDTH - 4);
         int height = Math.min(edit.error != null ? 4 : 3, area.height());
         Rect popup =

@@ -53,6 +53,7 @@ import io.github.mfuerstenau.leia.protocol.search.TermQuery;
 import io.github.mfuerstenau.leia.protocol.search.ValueHighlight;
 import io.github.mfuerstenau.leia.tui.TestScreens;
 import io.github.mfuerstenau.leia.tui.points.PointFormats;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.GoMenu;
 import io.github.mfuerstenau.leia.tui.widgets.Jump;
@@ -192,9 +193,10 @@ class DocumentsTest {
 
     @Test
     void spellsOutTheFlags() {
-        assertThat(Documents.flagWords("IN-SV---")).isEqualTo("indexed, norm, stored, term vector");
-        assertThat(Documents.flagWords("--P--DTK")).isEqualTo("payloads, doc values, points, KNN vector");
-        assertThat(Documents.flagWords("--------")).isEqualTo("none");
+        assertThat(Documents.flagWords(Words.english(), "IN-SV---")).isEqualTo("indexed, norm, stored, term vector");
+        assertThat(Documents.flagWords(Words.english(), "--P--DTK"))
+                .isEqualTo("payloads, doc values, points, KNN vector");
+        assertThat(Documents.flagWords(Words.english(), "--------")).isEqualTo("none");
     }
 
     @Test
@@ -651,9 +653,9 @@ class DocumentsTest {
 
     @Test
     void decodesNormsToFieldLengths() {
-        assertThat(Documents.normText(88, new DocumentsNormLength(1048, 1175, false)))
+        assertThat(Documents.normText(Words.english(), 88, new DocumentsNormLength(1048, 1175, false)))
                 .isEqualTo("88 → length 1048–1175");
-        assertThat(Documents.normText(1000, null)).isEqualTo("1000");
+        assertThat(Documents.normText(Words.english(), 1000, null)).isEqualTo("1000");
 
         DocumentsPlay documents = documents();
         documents.loaded(document(0));
@@ -663,9 +665,10 @@ class DocumentsTest {
 
     @Test
     void decodesNormsBeforeLucene7AsBoostOverTheRootOfTheLength() {
-        assertThat(Documents.normText(118, new DocumentsNormLength(6, 7, true)))
+        assertThat(Documents.normText(Words.english(), 118, new DocumentsNormLength(6, 7, true)))
                 .isEqualTo("118 → length 6–7 at boost 1");
-        assertThat(Documents.normText(124, new DocumentsNormLength(1, 1, true))).isEqualTo("124 → length 1 at boost 1");
+        assertThat(Documents.normText(Words.english(), 124, new DocumentsNormLength(1, 1, true)))
+                .isEqualTo("124 → length 1 at boost 1");
 
         DocumentsPlay documents = documents().withIndexes(List.of(new DocumentsModel.IndexStart(0, "lucene4", 4)));
         documents.loaded(document(0));

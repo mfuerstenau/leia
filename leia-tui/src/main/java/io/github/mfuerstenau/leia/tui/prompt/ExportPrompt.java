@@ -13,6 +13,7 @@ import dev.tamboui.widgets.block.Block;
 import dev.tamboui.widgets.block.Title;
 import dev.tamboui.widgets.paragraph.Paragraph;
 import io.github.mfuerstenau.leia.client.platform.PathCompletion;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportKind;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportView;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportWindowState;
@@ -132,7 +133,7 @@ public final class ExportPrompt {
         }
         String error = words.text(shown.error().get());
         return shown.overwriteQuestion() && shown.state() == ExportWindowState.FORM
-                ? error + ". ⏎ again overwrites it."
+                ? words.t("tui-export-overwrite", Arg.text("error", error), Arg.text("key", "⏎"))
                 : error;
     }
 
@@ -189,12 +190,13 @@ public final class ExportPrompt {
     }
 
     /** A delimiter of the terms in words. */
-    static String delimiterName(TermDelimiter delimiter) {
-        return switch (delimiter) {
-            case TAB -> "tab";
-            case COMMA -> "comma";
-            case SPACE -> "space";
-        };
+    private String delimiterName(TermDelimiter delimiter) {
+        return words.t(
+                switch (delimiter) {
+                    case TAB -> "tui-export-delimiter-tab";
+                    case COMMA -> "tui-export-delimiter-comma";
+                    case SPACE -> "tui-export-delimiter-space";
+                });
     }
 
     /** Draws the popup, centered in {@code area}. */
@@ -209,22 +211,52 @@ public final class ExportPrompt {
         int height = Math.min(1 + errorLines.size() + 1 + 2, area.height());
         Rect popup = Panels.centered(area, width, height);
         Panels.clear(frame, popup);
-        String title = " Export ";
+        String title = " " + words.t("tui-export-title") + " ";
         String choice = " ";
-        String keys = "Esc cancel";
+        String cancel = KeyLegend.entry(words, "Esc", "tui-key-cancel");
+        String export = KeyLegend.entry(words, "Enter", "tui-key-export");
+        String keys = cancel;
         if (shown != null && shown.kind() == ExportKind.TERMS) {
-            title = " Export the terms of " + shown.field().orElse("") + " ";
-            choice = " Tab delimiter: " + delimiterName(shown.delimiter().orElse(TermDelimiter.TAB))
-                    + " · Ctrl+F format: "
-                    + (shown.format().orElse(TermExportFormat.LUKE) == TermExportFormat.FULL ? "full" : "Luke") + " ";
-            keys = "Enter export   Tab delimiter   Ctrl+F format   Esc cancel";
+            title = " "
+                    + words.t(
+                            "tui-export-title-terms",
+                            Arg.text("field", shown.field().orElse(""))) + " ";
+            String format = shown.format().orElse(TermExportFormat.LUKE) == TermExportFormat.FULL
+                    ? words.t("tui-export-format-full")
+                    : words.t("tui-export-format-luke");
+            choice = " "
+                    + words.t(
+                            "tui-export-terms-choice",
+                            Arg.text("delimiter-key", words.keys("Tab")),
+                            Arg.text(
+                                    "delimiter", delimiterName(shown.delimiter().orElse(TermDelimiter.TAB))),
+                            Arg.text("format-key", words.keys("Ctrl+F")),
+                            Arg.text("format", format))
+                    + " ";
+            keys = KeyLegend.joined(
+                    export,
+                    KeyLegend.entry(words, "Tab", "tui-key-delimiter"),
+                    KeyLegend.entry(words, "Ctrl+F", "tui-key-format"),
+                    cancel);
         } else if (shown != null) {
-            title = " Export document " + shown.docId().orElse(0) + " as JSON ";
-            String indexedTerms = shown.indexedTerms() ? "on" : "off";
-            choice = shown.rebuilds() ? " Tab terms and points: " + indexedTerms + " " : " Terms and points: off ";
+            title = " "
+                    + words.t(
+                            "tui-export-title-document",
+                            Arg.text("doc", String.valueOf(shown.docId().orElse(0))))
+                    + " ";
+            String indexedTerms = shown.indexedTerms() ? words.t("tui-open-on") : words.t("tui-open-off");
+            choice = shown.rebuilds()
+                    ? " "
+                            + words.t(
+                                    "tui-export-terms-and-points",
+                                    Arg.text("key", words.keys("Tab")),
+                                    Arg.text("state", indexedTerms))
+                            + " "
+                    : " " + words.t("tui-export-terms-and-points-off") + " ";
+            String copy = KeyLegend.entry(words, "Ctrl+Y", "tui-key-copy");
             keys = shown.rebuilds()
-                    ? "Enter export   Ctrl+Y copy   Tab terms and points   Esc cancel"
-                    : "Enter export   Ctrl+Y copy   Esc cancel";
+                    ? KeyLegend.joined(export, copy, KeyLegend.entry(words, "Tab", "tui-key-terms-and-points"), cancel)
+                    : KeyLegend.joined(export, copy, cancel);
         }
         Block block = Panels.box()
                 .title(title)
@@ -246,7 +278,7 @@ public final class ExportPrompt {
             frame.renderWidget(Paragraph.from(Text.from(errorLines)), parts.get(1));
         }
         String hint = busy()
-                ? "Exporting…"
+                ? words.t("tui-export-exporting")
                 : KeyLegend.withClear(words, keys, parts.get(2).width());
         frame.renderWidget(
                 Paragraph.from(Line.from(Span.styled(hint, Palette.current().muted()))), parts.get(2));

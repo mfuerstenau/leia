@@ -159,10 +159,14 @@ class ScreensOnlyTest {
     private static final Set<String> KEY_NAMES = Set.of(
             "Ctrl", "Shift", "Alt", "Enter", "Esc", "Tab", "Space", "Del", "Home", "End", "PgUp", "PgDn", "Backspace");
 
-    /** A key's name, a combination of them, or several, such as {@code PgUp/PgDn} or {@code Home/End g g/G}. */
+    /**
+     * A key's name, a combination of them, or several, such as {@code PgUp/PgDn}, {@code Home/End g
+     * g/G} or {@code ←→ Space}: each token a letter, a key's name or symbols without a word.
+     */
     private static boolean keyNames(String literal) {
         for (String token : literal.split("[+/ ]")) {
             if (token.codePointCount(0, token.length()) > 1
+                    && WORD.matcher(token).find()
                     && !KEY_NAMES.contains(token)
                     && !token.matches("F\\d{1,2}")) {
                 return false;
@@ -184,32 +188,6 @@ class ScreensOnlyTest {
             "theme/Palette.java", "the slots' names",
             "Osc52.java", "the terminal's escape code",
             "Tui.java", "the console's lines before and after the TUI, which stay English (ADR 0155 §10)");
-
-    /** The files whose texts are not yet the language's (ADR 0155, the TUI's translation), until each is. */
-    private static final Set<String> PENDING = Set.of(
-            "about/AboutWindow.java",
-            "about/RuntimeLines.java",
-            "analysis/Analysis.java",
-            "analysis/AnalyzerForm.java",
-            "analysis/AutoStopWordsForm.java",
-            "check/Check.java",
-            "commits/Commits.java",
-            "convert/ConvertWindow.java",
-            "documents/Documents.java",
-            "documents/Viewer.java",
-            "jars/JarsPopup.java",
-            "overview/Overview.java",
-            "prompt/ErrorHints.java",
-            "prompt/ExportPrompt.java",
-            "prompt/PathPrompt.java",
-            "runtimes/RuntimeWindow.java",
-            "search/FieldsForm.java",
-            "search/KnnRecallPanel.java",
-            "search/LikeForm.java",
-            "search/OptionsForm.java",
-            "search/ScoringForm.java",
-            "search/Search.java",
-            "terms/Terms.java");
 
     @Test
     void theTuiSpellsNoWordsOfItsOwn() throws IOException {
@@ -257,13 +235,8 @@ class ScreensOnlyTest {
             }
         }
 
-        Map<String, List<String>> words = new TreeMap<>(found);
-        words.keySet().removeAll(PENDING);
-        assertThat(words)
+        assertThat(found)
                 .as("words of the TUI's own outside tui.ftl (ADR 0155)")
                 .isEmpty();
-        assertThat(found.keySet())
-                .as("files still pending that have no words left")
-                .containsAll(PENDING);
     }
 }

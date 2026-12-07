@@ -12,6 +12,7 @@ import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.widgets.block.Block;
 import dev.tamboui.widgets.block.Title;
 import dev.tamboui.widgets.paragraph.Paragraph;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.version.VersionResult;
 import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Icon;
@@ -34,7 +35,6 @@ import org.jspecify.annotations.Nullable;
 public final class AboutWindow {
 
     /** The words of the app, in its language. */
-    @SuppressWarnings("UnusedVariable") // Read once its texts are the language's (ADR 0155), in this lane.
     private final Words words;
 
     /** Columns between the logo and the text next to it. */
@@ -42,10 +42,6 @@ public final class AboutWindow {
 
     /** The fewest columns left for the text next to the logo. */
     private static final int MIN_TEXT_WIDTH = 30;
-
-    private static final String KEYS_TAB_KEYS = "↑↓ scroll   g/G start/end   Tab about   Esc close";
-
-    private static final String ABOUT_TAB_KEYS = "↑↓ scroll   g/G start/end   y copy link   Tab keys   Esc close";
 
     /** Columns of the group names in the key list, the widest and a gap. */
     private static final int GROUP_WIDTH = 7;
@@ -139,7 +135,7 @@ public final class AboutWindow {
                     case 'G' -> scrollTo(Integer.MAX_VALUE);
                     case 'y' -> {
                         if (tab == Tab.ABOUT) {
-                            message = "Copied " + About.URL + " (OSC 52).";
+                            message = words.t("tui-about-copied", Arg.text("url", About.URL));
                             return new Copy(About.URL);
                         }
                     }
@@ -158,7 +154,8 @@ public final class AboutWindow {
     /** leia's name, version and build, its author and its project. */
     List<Line> header() {
         List<Line> lines = new ArrayList<>(Logo.aboutLines(words, version));
-        About.author(notice).ifPresent(author -> lines.add(Line.from("by " + author)));
+        About.author(notice)
+                .ifPresent(author -> lines.add(Line.from(words.t("tui-about-by", Arg.text("author", author)))));
         lines.add(Line.from(About.URL));
         return lines;
     }
@@ -166,8 +163,9 @@ public final class AboutWindow {
     /** The licence and the NOTICE. */
     List<Line> licence() {
         List<Line> lines = new ArrayList<>();
-        lines.add(Line.from(Span.styled("Licence", Palette.current().heading())));
-        lines.add(Line.from("leia is licensed under the Apache License, Version 2.0: " + About.LICENSE_URL));
+        lines.add(Line.from(
+                Span.styled(words.t("tui-about-licence"), Palette.current().heading())));
+        lines.add(Line.from(words.t("tui-about-licensed", Arg.text("url", About.LICENSE_URL))));
         lines.add(Line.empty());
         notice.lines().map(Line::from).forEach(lines::add);
         return lines;
@@ -244,11 +242,23 @@ public final class AboutWindow {
         return lines;
     }
 
+    /** The footer's keys of the shown tab. */
+    private String footerKeys() {
+        List<String> entries = new ArrayList<>(List.of(
+                KeyLegend.entry(words, "↑↓", "tui-key-scroll"), KeyLegend.entry(words, "g/G", "tui-key-start-end")));
+        if (tab == Tab.ABOUT) {
+            entries.add(KeyLegend.entry(words, "y", "tui-key-copy-link"));
+        }
+        entries.add(KeyLegend.entry(words, "Tab", tab == Tab.KEYS ? "tui-key-about" : "tui-key-keys"));
+        entries.add(KeyLegend.entry(words, "Esc", "tui-key-close"));
+        return KeyLegend.joined(entries.toArray(String[]::new));
+    }
+
     /** The tabs, the shown one reversed, and what it shows. */
     private Line titleLine(String shown) {
         List<Span> spans = new ArrayList<>();
         for (Tab each : Tab.values()) {
-            String name = each == Tab.KEYS ? " Keys " : " About ";
+            String name = " " + words.t(each == Tab.KEYS ? "tui-about-tab-keys" : "tui-about-tab-about") + " ";
             spans.add(each == tab ? Span.styled(name, Palette.current().selection()) : Span.raw(name));
         }
         spans.add(Span.raw("· " + shown));
@@ -269,7 +279,7 @@ public final class AboutWindow {
         Optional.ofNullable(message)
                 .ifPresent(text -> footer.add(
                         Line.from(Span.styled(" " + text, Palette.current().muted()))));
-        footer.addAll(KeyLegend.lines(words, tab == Tab.KEYS ? KEYS_TAB_KEYS : ABOUT_TAB_KEYS, inner.width()));
+        footer.addAll(KeyLegend.lines(words, footerKeys(), inner.width()));
         int footerHeight = Math.min(footer.size(), Math.max(inner.height() / 3, 1));
         List<Rect> parts = Layout.vertical()
                 .constraints(Constraint.fill(), Constraint.length(footerHeight))
@@ -281,9 +291,15 @@ public final class AboutWindow {
         rows = Math.max(list.height(), 1);
         scroll = Math.min(scroll, Math.max(total - rows, 0));
         List<Line> shown = all.subList(scroll, Math.min(scroll + rows, total));
-        String name = tab == Tab.KEYS ? screen : "leia " + version.version();
-        String where =
-                total <= rows ? " " : ", lines " + (scroll + 1) + "–" + (scroll + shown.size()) + " of " + total + " ";
+        String name = tab == Tab.KEYS ? screen : "leia " + version.version(); // not words: leia's name
+        String where = total <= rows
+                ? " "
+                : words.t(
+                                "tui-about-lines",
+                                Arg.number("from", scroll + 1),
+                                Arg.number("to", scroll + shown.size()),
+                                Arg.number("total", total))
+                        + " ";
         frame.renderWidget(
                 Panels.box().title(Title.from(titleLine(name + where))).build(), window);
         frame.renderWidget(Paragraph.from(Text.from(shown)), list);

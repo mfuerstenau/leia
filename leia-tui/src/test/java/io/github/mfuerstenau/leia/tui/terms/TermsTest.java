@@ -699,7 +699,8 @@ class TermsTest {
 
     @Test
     void aLongWalkLeavesOutItsStart() {
-        assertThat(Terms.walkTitle(List.of("1", "2", "3"), 30)).isEqualTo(" ord 1 › 2 › 3 ");
-        assertThat(Terms.walkTitle(List.of("100", "200", "300", "400"), 19)).isEqualTo(" ord … › 300 › 400 ");
+        assertThat(Terms.walkTitle(Words.english(), List.of("1", "2", "3"), 30)).isEqualTo(" ord 1 › 2 › 3 ");
+        assertThat(Terms.walkTitle(Words.english(), List.of("100", "200", "300", "400"), 19))
+                .isEqualTo(" ord … › 300 › 400 ");
     }
 }

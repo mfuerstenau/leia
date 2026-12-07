@@ -77,6 +77,14 @@ public final class Words {
         return tr.count(number);
     }
 
+    /**
+     * A count with its noun, the text of {@code key} with {@code count} as {@code $count}, such as
+     * {@code tui-count-docs}: {@code 1 doc}, {@code 1,204 docs}.
+     */
+    public String counted(String key, long count) {
+        return tr.t(key, Arg.number("count", count));
+    }
+
     /** A size in bytes for people, such as {@code 4.2 MiB}. */
     public String size(long bytes) {
         return tr.size(bytes);

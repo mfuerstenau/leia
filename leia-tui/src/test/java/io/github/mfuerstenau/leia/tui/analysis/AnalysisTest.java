@@ -280,7 +280,7 @@ class AnalysisTest {
                 .isEqualTo(new StartAutoStopWordsParams(List.of(), OptionalInt.empty(), OptionalDouble.of(0.4)));
         play.stopWordsStarted(7);
         play.stopWordsPolled(new GetAutoStopWordsResult(5000, Optional.empty()));
-        assertThat(play.render(100)).contains("5000 terms scanned");
+        assertThat(play.render(100)).contains("5,000 terms scanned");
 
         var found = new AutoStopWords(
                 3, List.of(new FieldStopWords("body", List.of("a", "the")), new FieldStopWords("title", List.of())));

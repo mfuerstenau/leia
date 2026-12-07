@@ -7,6 +7,7 @@ import static io.github.mfuerstenau.leia.tui.widgets.Panels.right;
 import dev.tamboui.layout.Constraint;
 import dev.tamboui.layout.Rect;
 import dev.tamboui.terminal.Frame;
+import dev.tamboui.text.CharWidth;
 import dev.tamboui.text.Line;
 import dev.tamboui.widgets.table.Cell;
 import dev.tamboui.widgets.table.Row;
@@ -34,6 +35,9 @@ import java.util.Optional;
  */
 public final class KnnRecallPanel {
 
+    /** The id of the list's scroll. */
+    private static final String LIST = "recall"; // not words: an id
+
     private KnnRecallPanel() {}
 
     /** Draws the rows of {@code recall}, where {@code scrolls} keeps them. */
@@ -46,9 +50,9 @@ public final class KnnRecallPanel {
             if (error != null) {
                 line = Line.styled(error, Palette.current().error());
             } else if (result != null) {
-                line = Line.from("The approximate search found every one of the exact nearest documents.");
+                line = Line.from(words.t("tui-search-recall-none-missed"));
             } else {
-                line = Line.styled("Comparing the approximate search with the exact one…", Form.muted());
+                line = Line.styled(words.t("tui-search-recall-comparing"), Form.muted());
             }
             frame.renderWidget(Panels.wrapped(List.of(line), panel(title, focused), area), area);
             return;
@@ -57,11 +61,17 @@ public final class KnnRecallPanel {
         Row header;
         List<Constraint> widths;
         if (sampled(recall)) {
+            String doc = words.t("tui-search-recall-column-doc");
+            String recalled = words.t("tui-search-recall-column-recall");
             int docWidth = Math.max(
-                    3,
+                    CharWidth.of(doc),
                     Selection.numberWidth(Objects.requireNonNull(result).worst().stream()
                             .mapToLong(t -> t.docId().orElse(0))));
-            header = Row.from(right("Doc", docWidth), right("Recall", 6), Cell.from("Missed"));
+            int recallWidth = Math.max(6, CharWidth.of(recalled));
+            header = Row.from(
+                    right(doc, docWidth),
+                    right(recalled, recallWidth),
+                    Cell.from(words.t("tui-search-recall-column-missed")));
             for (KnnRecallTarget target : result.worst()) {
                 rows.add(Row.from(
                         right(
@@ -69,15 +79,22 @@ public final class KnnRecallPanel {
                                         ? Integer.toString(target.docId().getAsInt())
                                         : "-",
                                 docWidth),
-                        right(String.format(Locale.ROOT, "%.2f", target.recall()), 6),
+                        right(String.format(Locale.ROOT, "%.2f", target.recall()), recallWidth),
                         Cell.from(missedText(words, target.missed()))));
             }
-            widths = List.of(Constraint.length(docWidth), Constraint.length(6), Constraint.fill());
+            widths = List.of(Constraint.length(docWidth), Constraint.length(recallWidth), Constraint.fill());
         } else {
             List<KnnRecallMiss> missed = missed(recall);
-            int rankWidth = Math.max(4, Selection.numberWidth(missed.stream().mapToLong(KnnRecallMiss::rank)) + 1);
-            int docWidth = Math.max(3, Selection.numberWidth(missed.stream().mapToLong(KnnRecallMiss::docId)));
-            header = Row.from(right("Rank", rankWidth), right("Doc", docWidth), Cell.from("Exact score"));
+            String rank = words.t("tui-search-recall-column-rank");
+            String doc = words.t("tui-search-recall-column-doc");
+            int rankWidth = Math.max(
+                    CharWidth.of(rank), Selection.numberWidth(missed.stream().mapToLong(KnnRecallMiss::rank)) + 1);
+            int docWidth = Math.max(
+                    CharWidth.of(doc), Selection.numberWidth(missed.stream().mapToLong(KnnRecallMiss::docId)));
+            header = Row.from(
+                    right(rank, rankWidth),
+                    right(doc, docWidth),
+                    Cell.from(words.t("tui-search-recall-column-exact-score")));
             for (KnnRecallMiss miss : missed) {
                 rows.add(Row.from(
                         right("#" + miss.rank(), rankWidth),
@@ -96,7 +113,7 @@ public final class KnnRecallPanel {
                 .highlightSpacing(Table.HighlightSpacing.NEVER)
                 .block(panel(title, focused))
                 .build();
-        scrolls.render(frame, area, widget, "recall", 0, Math.min(recall.selected(), rows.size() - 1));
+        scrolls.render(frame, area, widget, LIST, 0, Math.min(recall.selected(), rows.size() - 1));
     }
 
     /** Whether {@code recall} checks a sample of documents rather than the line's target. */
@@ -145,21 +162,34 @@ public final class KnnRecallPanel {
     static String title(Words words, SearchRecall recall) {
         KnnRecallResult result = recall.result().orElse(null);
         int k = recall.params().query().k().orElse(0);
-        String what = " Recall · k " + k;
+        String what = " " + words.t("tui-search-recall-title", Arg.text("k", Integer.toString(k))) + " · ";
         if (recall.running()) {
-            return sampled(recall)
-                    ? what + " · checking… " + recall.checked() + " of "
-                            + recall.params().sample().getAsInt() + " targets "
-                    : what + " · checking… ";
+            return what
+                    + (sampled(recall)
+                            ? words.t(
+                                    "tui-search-recall-checking-sampled",
+                                    Arg.number("checked", recall.checked()),
+                                    Arg.number(
+                                            "targets", recall.params().sample().getAsInt()))
+                            : words.t("tui-search-recall-checking"))
+                    + " ";
         }
         if (result == null) {
-            return what + " · stopped ";
+            return what + words.t("tui-search-recall-stopped") + " ";
         }
         if (sampled(recall)) {
-            return what + " · " + TextFormat.count(result.targets(), "target") + " · mean "
-                    + String.format(Locale.ROOT, "%.3f", result.meanRecall()) + " · worst first ";
+            return what
+                    + words.t(
+                            "tui-search-recall-sampled",
+                            Arg.text("targets", words.counted("tui-count-targets", result.targets())),
+                            Arg.text("mean", String.format(Locale.ROOT, "%.3f", result.meanRecall())))
+                    + " ";
         }
-        return what + " · " + String.format(Locale.ROOT, "%.2f", result.minRecall()) + " · missed by approximate ";
+        return what
+                + words.t(
+                        "tui-search-recall-single",
+                        Arg.text("lowest", String.format(Locale.ROOT, "%.2f", result.minRecall())))
+                + " ";
     }
 
     /** The outcome over all targets, and what the check compares. */
@@ -170,43 +200,89 @@ public final class KnnRecallPanel {
         if (result != null) {
             String mean = String.format(Locale.ROOT, "%.3f", result.meanRecall());
             if (sampled(recall)) {
-                lines.add(Line.from("Recall     " + mean + " mean, "
-                        + String.format(Locale.ROOT, "%.2f", result.minRecall()) + " lowest"));
-                lines.add(Line.from("Perfect    " + result.perfectTargets() + " of "
-                        + TextFormat.count(result.targets(), "target")));
+                lines.add(labelled(
+                        words.t("tui-search-recall-label"),
+                        words.t(
+                                "tui-search-recall-mean-lowest",
+                                Arg.text("mean", mean),
+                                Arg.text("lowest", String.format(Locale.ROOT, "%.2f", result.minRecall())))));
+                lines.add(labelled(
+                        words.t("tui-search-recall-perfect-label"),
+                        words.t(
+                                "tui-search-recall-perfect",
+                                Arg.number("perfect", result.perfectTargets()),
+                                Arg.text("targets", words.counted("tui-count-targets", result.targets())))));
             } else {
-                lines.add(Line.from("Recall     " + mean + " · "
-                        + TextFormat.count(missed(recall).size(), "exact nearest document")
-                        + " missed"));
+                lines.add(labelled(
+                        words.t("tui-search-recall-label"),
+                        words.t(
+                                "tui-search-recall-missed-count",
+                                Arg.text("mean", mean),
+                                Arg.text(
+                                        "missed",
+                                        words.counted(
+                                                "tui-count-exact-nearest-docs",
+                                                missed(recall).size())))));
             }
             if (result.maxScoreDrift().isPresent()) {
-                lines.add(Line.from("Drift      "
-                        + String.format(
-                                Locale.ROOT, "%.3g", result.meanScoreDrift().orElse(0)) + " mean, "
-                        + String.format(
-                                Locale.ROOT, "%.3g", result.maxScoreDrift().getAsDouble())
-                        + " most: approximate against exact score of the documents both found"));
+                lines.add(labelled(
+                        words.t("tui-search-recall-drift-label"),
+                        words.t(
+                                "tui-search-recall-drift",
+                                Arg.text(
+                                        "mean",
+                                        String.format(
+                                                Locale.ROOT,
+                                                "%.3g",
+                                                result.meanScoreDrift().orElse(0))),
+                                Arg.text(
+                                        "most",
+                                        String.format(
+                                                Locale.ROOT,
+                                                "%.3g",
+                                                result.maxScoreDrift().getAsDouble())))));
             }
             lines.add(Line.empty());
+            String enter = words.keys("⏎");
             selectedTarget(recall)
                     .ifPresent(target -> lines.add(Line.styled(
-                            "⏎ searches the nearest to doc " + target.docId().orElse(0), Form.muted())));
-            selectedMiss(recall).ifPresent(miss -> lines.add(Line.styled("⏎ opens doc " + miss.docId(), Form.muted())));
+                            words.t(
+                                    "tui-search-recall-search-nearest",
+                                    Arg.text("key", enter),
+                                    Arg.text(
+                                            "doc", String.valueOf(target.docId().orElse(0)))),
+                            Form.muted())));
+            selectedMiss(recall)
+                    .ifPresent(miss -> lines.add(Line.styled(
+                            words.t(
+                                    "tui-search-recall-open-doc",
+                                    Arg.text("key", enter),
+                                    Arg.text("doc", String.valueOf(miss.docId()))),
+                            Form.muted())));
         }
         lines.add(Line.from(
                 sampled(recall)
-                        ? "Each of " + TextFormat.count(recall.params().sample().getAsInt(), "sampled document")
-                                + " is a target, left out of its own rankings; the approximate top k is"
-                                + " compared with the exact top k."
-                        : "The approximate top k of the line's target is compared with the exact top k."));
+                        ? words.t(
+                                "tui-search-recall-sampled-about",
+                                Arg.text(
+                                        "sampled",
+                                        words.counted(
+                                                "tui-count-sampled-docs",
+                                                recall.params().sample().getAsInt())))
+                        : words.t("tui-search-recall-single-about")));
         recall.params()
                 .query()
                 .filter()
-                .ifPresent(
-                        filter -> lines.add(Line.from("Filter     " + TextFormat.escapeControl(filter.expression()))));
+                .ifPresent(filter -> lines.add(labelled(
+                        words.t("tui-search-recall-filter-label"), TextFormat.escapeControl(filter.expression()))));
         if (error != null) {
             lines.add(Line.styled(error, Palette.current().error()));
         }
         return lines;
+    }
+
+    /** A label padded to 10 columns, as the details' other lines have it, and its value. */
+    private static Line labelled(String label, String value) {
+        return Line.from(String.format(Locale.ROOT, "%-10s ", label) + value);
     }
 }

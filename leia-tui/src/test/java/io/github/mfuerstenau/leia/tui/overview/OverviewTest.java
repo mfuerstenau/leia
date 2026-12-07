@@ -374,8 +374,8 @@ class OverviewTest {
         assertThat(row(screen, "body")).contains("1234");
         assertThat(screen)
                 .contains(
-                        "Fields (2, 1234 terms)",
-                        "body: 1234 terms, top 3",
+                        "Fields (2, 1,234 terms)",
+                        "body: 1,234 terms, top 3",
                         "#  Docs  Freq  Term",
                         "1     7     8  red",
                         "2     2     3  0xff0041",
@@ -435,7 +435,7 @@ class OverviewTest {
         long scan = start(model.requestScans(List.of("body")));
         model.scanStarted(scan, scan);
         model.scanProgress(scan, new GetFieldTermScanResult(2048, Optional.empty()));
-        assertThat(render(overview, 140, 30)).contains("Scanning… 2048 terms so far.");
+        assertThat(render(overview, 140, 30)).contains("Scanning… 2,048 terms so far.");
 
         model.scanFailed(scan, Messages.verbatim("Cannot read"));
         assertThat(render(overview, 140, 30)).contains("The scan failed: Cannot read");

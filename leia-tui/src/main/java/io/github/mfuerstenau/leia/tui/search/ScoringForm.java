@@ -15,6 +15,7 @@ import io.github.mfuerstenau.leia.protocol.search.SortType;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
 import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.widgets.Form;
+import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -24,7 +25,6 @@ import org.jspecify.annotations.Nullable;
 public final class ScoringForm {
 
     /** The words of the app, in its language. */
-    @SuppressWarnings("UnusedVariable") // Read once its texts are the language's (ADR 0155), in this lane.
     private final Words words;
 
     /** The largest {@code k1}, in hundredths, that the popup takes. */
@@ -227,10 +227,13 @@ public final class ScoringForm {
     }
 
     /** The keys for the footer while the popup is open. */
-    // Matches the keys() of the other forms (ADR 0088)
-    @SuppressWarnings("java:S3400")
-    public static String keys() {
-        return " ⏎ apply   Esc cancel   ↑↓ select   ←→ Space change   0-9 number";
+    public String keys() {
+        return KeyLegend.legend(
+                KeyLegend.entry(words, "⏎", "tui-key-apply"),
+                KeyLegend.entry(words, "Esc", "tui-key-cancel"),
+                KeyLegend.entry(words, "↑↓", "tui-key-select"),
+                KeyLegend.entry(words, "←→ Space", "tui-key-change"),
+                KeyLegend.entry(words, "0-9", "tui-key-number"));
     }
 
     public void render(Frame frame, Rect area) {
@@ -250,24 +253,25 @@ public final class ScoringForm {
         }
         if (draft.fields().isEmpty()) {
             lines.add(Line.empty());
-            lines.add(Line.styled("No field has doc values: score or document id only", Form.muted()));
+            lines.add(Line.styled(words.t("tui-search-scoring-no-doc-values"), Form.muted()));
         } else if (sortsByNumbers()) {
             lines.add(Line.empty());
-            lines.add(Line.styled("Number types, guessed: the index doesn't say", Form.muted()));
+            lines.add(Line.styled(words.t("tui-search-scoring-number-types"), Form.muted()));
         }
-        Form.renderPopup(frame, area, " Similarity and sort ", lines, selectedLine, 52);
+        Form.renderPopup(frame, area, " " + words.t("tui-search-scoring-title") + " ", lines, selectedLine, 52);
     }
 
-    private static String label(Row row) {
+    private String label(Row row) {
         return switch (row) {
-            case Row.SimilarityRow _ -> "Similarity";
+            case Row.SimilarityRow _ -> words.t("tui-search-scoring-similarity");
             case Row.K1 _ -> "  k1";
             case Row.B _ -> "  b";
-            case Row.TargetRow(int level) -> level == 0 ? "Sort by" : "Then by";
-            case Row.Type _ -> "  read as";
-            case Row.Selector _ -> "  value";
-            case Row.Missing _ -> "  missing";
-            case Row.Order _ -> "  order";
+            case Row.TargetRow(int level) ->
+                words.t(level == 0 ? "tui-search-scoring-sort-by" : "tui-search-scoring-then-by");
+            case Row.Type _ -> "  " + words.t("tui-search-scoring-read-as");
+            case Row.Selector _ -> "  " + words.t("tui-search-scoring-value");
+            case Row.Missing _ -> "  " + words.t("tui-search-scoring-missing");
+            case Row.Order _ -> "  " + words.t("tui-search-scoring-order");
         };
     }
 
@@ -276,8 +280,8 @@ public final class ScoringForm {
             case Row.SimilarityRow _ ->
                 switch (draft.kind()) {
                     case BM25 -> "BM25";
-                    case CLASSIC -> "classic TF-IDF";
-                    case BOOLEAN -> "boolean";
+                    case CLASSIC -> words.t("tui-search-scoring-classic");
+                    case BOOLEAN -> words.t("tui-search-scoring-boolean");
                 };
             case Row.K1 _ -> ScoringSettings.hundredths(draft.k1());
             case Row.B _ -> ScoringSettings.hundredths(draft.b());
@@ -298,9 +302,9 @@ public final class ScoringForm {
     private String targetValue(int level) {
         SortLevel sort = draft.levels()[level];
         return switch (sort == null ? null : sort.target()) {
-            case null -> level == 0 ? "best score (default)" : "nothing";
-            case Target.Score _ -> "score";
-            case Target.Doc _ -> "document id";
+            case null -> words.t(level == 0 ? "tui-search-scoring-best-score" : "tui-search-scoring-nothing");
+            case Target.Score _ -> words.t("tui-search-scoring-score");
+            case Target.Doc _ -> words.t("tui-search-scoring-doc-id");
             case Target.Field field ->
                 TextFormat.escapeControl(draft.fields().get(field.index()).name());
         };
@@ -309,18 +313,19 @@ public final class ScoringForm {
     private String missingValue(int level) {
         SortMissing missing = draft.levels()[level] == null ? SortMissing.DEFAULT : draft.levels()[level].missing();
         return switch (missing) {
-            case FIRST -> "first";
-            case LAST -> "last";
-            case DEFAULT -> "Lucene's default";
+            case FIRST -> words.t("tui-search-scoring-missing-first");
+            case LAST -> words.t("tui-search-scoring-missing-last");
+            case DEFAULT -> words.t("tui-search-scoring-missing-default");
         };
     }
 
     private String orderValue(int level) {
         SortLevel sort = draft.levels()[level];
         if (sort != null && sort.target() instanceof Target.Score) {
-            return sort.reverse() ? "worst first" : "best first";
+            return words.t(sort.reverse() ? "tui-search-scoring-worst-first" : "tui-search-scoring-best-first");
         }
-        return sort != null && sort.reverse() ? "descending" : "ascending";
+        return words.t(
+                sort != null && sort.reverse() ? "tui-search-scoring-descending" : "tui-search-scoring-ascending");
     }
 
     /** Whether a level sorts by a field of numbers, whose type the index doesn't say. */

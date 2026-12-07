@@ -24,6 +24,7 @@ import dev.tamboui.widgets.table.TableState;
 import io.github.mfuerstenau.leia.client.overview.FieldTerm;
 import io.github.mfuerstenau.leia.client.overview.OverviewViews;
 import io.github.mfuerstenau.leia.client.values.IndexFormat;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewRow;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewSort;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewStoredFields;
@@ -100,23 +101,24 @@ public final class Overview {
      */
     static final int SKIPPED_MIN_WIDTH = 30;
 
+    /** A column: the key of its title, or the title itself where it is a symbol. */
     private record Column(String title, boolean rightAligned) {}
 
     private static final List<Column> COLUMNS = List.of(
             new Column("#", true),
-            new Column("Name", false),
-            new Column("Postings", false),
-            new Column("Flags", false),
-            new Column("Doc values", false),
-            new Column("Points", false),
-            new Column("Vector", false),
-            new Column("Terms", true),
+            new Column("tui-overview-column-name", false),
+            new Column("tui-overview-column-postings", false),
+            new Column("tui-overview-column-flags", false),
+            new Column("tui-overview-column-doc-values", false),
+            new Column("tui-overview-column-points", false),
+            new Column("tui-overview-column-vector", false),
+            new Column("tui-overview-column-terms", true),
             new Column("%", true),
-            new Column("Docs", true),
-            new Column("Σ doc freq", true),
-            new Column("Σ term freq", true),
+            new Column("tui-overview-column-docs", true),
+            new Column("tui-overview-column-sum-doc-freq", true),
+            new Column("tui-overview-column-sum-term-freq", true),
             // Live documents with a stored value in the field, once the stored fields are scanned (ADR 0113).
-            new Column("Stored", true));
+            new Column("tui-overview-column-stored", true));
 
     private static final int NUMBER_COLUMN = 0;
     private static final int NAME_COLUMN = 1;
@@ -222,7 +224,7 @@ public final class Overview {
             // Room for the sort marker, so that the columns don't move when the sort changes.
             int finalColumn = column;
             boolean sortable = List.of(OverviewSort.values()).stream().anyMatch(key -> column(key) == finalColumn);
-            int width = CharWidth.of(COLUMNS.get(column).title()) + (sortable ? SORT_MARKER_WIDTH : 0);
+            int width = CharWidth.of(title(COLUMNS.get(column))) + (sortable ? SORT_MARKER_WIDTH : 0);
             for (String[] row : fieldRows) {
                 width = Math.max(width, CharWidth.of(row[column]));
             }
@@ -235,7 +237,7 @@ public final class Overview {
         return switch (view.storedFields().map(OverviewStoredFields::state).orElse(null)) {
             case null -> "?";
             case RUNNING -> "…";
-            case FAILED -> "failed";
+            case FAILED -> words.t("tui-overview-failed");
             case DONE ->
                 row.storedDocs().isPresent() ? Integer.toString(row.storedDocs().getAsInt()) : "-";
         };
@@ -332,7 +334,7 @@ public final class Overview {
         // Inside the block's left and right border.
         int innerWidth = Math.max(area.width() - 2, 0);
         formatRows();
-        List<Line> summary = summaryLines(view.stats(), view.skipped(), innerWidth);
+        List<Line> summary = summaryLines(words, view.stats(), view.skipped(), innerWidth);
         int rows = summary.size();
         List<Rect> parts = Layout.vertical()
                 // The lines plus the block's top and bottom border.
@@ -340,7 +342,7 @@ public final class Overview {
                 .split(area);
         Rect top = parts.get(0);
         Rect bottom = parts.get(1);
-        Block block = panel(" Index ", false);
+        Block block = panel(" " + words.t("tui-opened-title") + " ", false);
         Rect inner = block.inner(top);
         frame.renderWidget(block, top);
         frame.renderWidget(Paragraph.from(Text.from(summary)), inner);
@@ -363,10 +365,10 @@ public final class Overview {
         for (int i = 0; i < shown; i++) {
             Column column = COLUMNS.get(i);
             if (i == column(view.sort())) {
-                Line title = Panels.sortedTitle(column.title(), view.descending());
+                Line title = Panels.sortedTitle(title(column), view.descending());
                 header.add(column.rightAligned() ? right(title, columnWidths[i]) : Cell.from(title));
             } else {
-                header.add(cell(column, column.title(), columnWidths[i]));
+                header.add(cell(column, title(column), columnWidths[i]));
             }
         }
         List<Row> rows = fieldRows.stream()
@@ -408,22 +410,32 @@ public final class Overview {
     private String fieldsTitle() {
         int count = view.stats().fields().size();
         String counts = view.totalTerms().isPresent()
-                ? count + ", " + view.totalTerms().getAsLong() + " terms"
-                : Integer.toString(count);
+                ? words.count(count) + ", "
+                        + words.counted("tui-count-terms", view.totalTerms().getAsLong())
+                : words.count(count);
         String scanned = view.storedFields()
                 .map(stored -> switch (stored.state()) {
                     case RUNNING ->
-                        ", stored fields " + stored.docsScanned().orElse(0) + "/"
-                                + view.stats().maxDoc() + " docs…";
+                        ", "
+                                + words.t(
+                                        "tui-overview-stored-scanning",
+                                        Arg.number(
+                                                "scanned", stored.docsScanned().orElse(0)),
+                                        Arg.number("docs", view.stats().maxDoc()));
                     case DONE ->
                         ", "
-                                + stored.fields()
-                                        .map(found -> found.fields().size())
-                                        .orElse(0) + " stored";
-                    case FAILED -> ", stored fields failed";
+                                + words.t(
+                                        "tui-overview-stored-done",
+                                        Arg.number(
+                                                "count",
+                                                stored.fields()
+                                                        .map(found ->
+                                                                found.fields().size())
+                                                        .orElse(0)));
+                    case FAILED -> ", " + words.t("tui-overview-stored-failed");
                 })
                 .orElse("");
-        return " Fields (" + counts + scanned + ") ";
+        return " " + words.t("tui-overview-fields", Arg.text("counts", counts + scanned)) + " ";
     }
 
     private void renderTerms(Frame frame, Rect area) {
@@ -431,20 +443,30 @@ public final class Overview {
         Optional<OverviewRow> row = OverviewViews.selectedRow(view);
         int topN = view.topN();
         if (row.isEmpty()) {
-            frame.renderWidget(panel(" Terms ", focused), area);
+            frame.renderWidget(panel(" " + words.t("common-place-terms") + " ", focused), area);
             return;
         }
         IndexField field = OverviewViews.field(view, row.get());
         String name = field.name();
         boolean hasPostings = IndexFormat.hasPostings(field);
-        String title = " Terms: " + name + " ";
+        String title = " " + words.t("tui-overview-terms-of", Arg.text("field", name)) + " ";
         OverviewRow selected = row.get();
         if (selected.scan() == TermScanState.DONE) {
             List<TopTerm> topTerms =
                     view.topTerms().map(OverviewTopTerms::terms).orElse(List.of());
-            title = " " + name + ": " + selected.uniqueTerms().orElse(0) + " terms, top " + topTerms.size() + " ";
+            title = " "
+                    + words.t(
+                            "tui-overview-top-terms",
+                            Arg.text("field", name),
+                            Arg.text(
+                                    "terms",
+                                    words.counted(
+                                            "tui-count-terms",
+                                            selected.uniqueTerms().orElse(0))),
+                            Arg.number("top", topTerms.size()))
+                    + " ";
             if (selected.needsScan()) {
-                title += "(⏎ top " + topN + ") ";
+                title += words.t("tui-overview-top-again", Arg.text("key", "⏎"), Arg.number("top", topN)) + " ";
             }
             if (!topTerms.isEmpty()) {
                 Table table = topTermsTable(topTerms)
@@ -457,28 +479,37 @@ public final class Overview {
             }
         }
         List<Line> message = switch (selected.scan()) {
-            case DONE -> List.of(Line.from("The field has no terms."));
+            case DONE -> List.of(Line.from(words.t("tui-overview-no-terms")));
             case RUNNING ->
                 List.of(
-                        Line.from("Scanning… " + selected.termsScanned().orElse(0) + " terms so far."),
-                        Line.from("Esc cancels."));
-            case QUEUED -> List.of(Line.from("Queued after the running scan."), Line.from("Esc cancels."));
+                        Line.from(words.t(
+                                "tui-overview-scanning",
+                                Arg.number("count", selected.termsScanned().orElse(0)))),
+                        Line.from(words.t("tui-overview-esc-cancels", Arg.text("key", words.keys("Esc")))));
+            case QUEUED ->
+                List.of(
+                        Line.from(words.t("tui-overview-queued")),
+                        Line.from(words.t("tui-overview-esc-cancels", Arg.text("key", words.keys("Esc")))));
             case FAILED ->
                 List.of(
-                        Line.from("The scan failed: "
-                                + words.text(selected.error()).orElse("")),
-                        Line.from("Enter tries again."));
+                        Line.from(words.t(
+                                "tui-overview-scan-failed",
+                                Arg.text("error", words.text(selected.error()).orElse("")))),
+                        Line.from(words.t("tui-overview-enter-again", Arg.text("key", words.keys("Enter")))));
             case NOT_SCANNED ->
                 hasPostings
                         ? List.of(
-                                Line.from("Enter counts the terms and finds the top " + topN + "."),
-                                Line.from("a does so for every field."))
-                        : List.of(Line.from("No postings: the field is not indexed."));
+                                Line.from(words.t(
+                                        "tui-overview-enter-counts",
+                                        Arg.text("key", words.keys("Enter")),
+                                        Arg.number("top", topN))),
+                                Line.from(words.t("tui-overview-a-counts-all", Arg.text("key", words.keys("a")))))
+                        : List.of(Line.from(words.t("tui-overview-no-postings")));
         };
         frame.renderWidget(Panels.wrapped(message, panel(title, focused), area), area);
     }
 
-    private static Table.Builder topTermsTable(List<TopTerm> topTerms) {
+    private Table.Builder topTermsTable(List<TopTerm> topTerms) {
         List<String[]> rows = new ArrayList<>();
         for (int rank = 0; rank < topTerms.size(); rank++) {
             TopTerm term = topTerms.get(rank);
@@ -489,10 +520,15 @@ public final class Overview {
                 TextFormat.bytesText(term.term(), term.binary())
             });
         }
-        String[] titles = {"#", "Docs", "Freq", "Term"};
+        String[] titles = {
+            "#",
+            words.t("tui-overview-top-column-docs"),
+            words.t("tui-overview-top-column-freq"),
+            words.t("tui-overview-top-column-term")
+        };
         int[] widths = new int[3];
         for (int column = 0; column < 3; column++) {
-            widths[column] = titles[column].length();
+            widths[column] = CharWidth.of(titles[column]);
             for (String[] row : rows) {
                 widths[column] = Math.max(widths[column], row[column].length());
             }
@@ -523,34 +559,47 @@ public final class Overview {
     }
 
     /** The lines of the index panel, {@code width} columns wide inside its border. */
-    static List<Line> summaryLines(GetIndexStatsResult stats, List<SkippedIndex> skipped, int width) {
+    static List<Line> summaryLines(Words words, GetIndexStatsResult stats, List<SkippedIndex> skipped, int width) {
         int deleted = stats.maxDoc() - stats.numDocs();
-        String merged = stats.segmentCount() == 1 ? " (fully merged)" : "";
-        String documents = stats.numDocs() + " live, " + deleted + " deleted, " + stats.maxDoc() + " max";
+        String segments = words.t(
+                "tui-overview-segments",
+                Arg.number("count", stats.segmentCount()),
+                Arg.text("merged", stats.segmentCount() == 1 ? "yes" : "no")); // not words: variants
+        String documents = words.t(
+                "tui-overview-documents",
+                Arg.number("live", stats.numDocs()),
+                Arg.number("deleted", deleted),
+                Arg.number("max", stats.maxDoc()));
         List<Line> lines = new ArrayList<>();
-        lines.add(labelLine("Path", stats.path()));
-        lines.add(labelLine("Directory", stats.directoryImpl()));
+        lines.add(labelLine(words.t("tui-opened-path"), stats.path()));
+        lines.add(labelLine(words.t("tui-opened-directory"), stats.directoryImpl()));
         List<IndexCommitStats> indexes = stats.indexes();
         if (indexes.size() == 1 && skipped.isEmpty()) {
             IndexCommitStats index = indexes.getFirst();
             lines.add(labelLine(
-                    "Commit",
-                    index.segmentsFile() + " (generation " + index.generation() + ", version " + index.version()
-                            + ")"));
-            lines.add(labelLine("Segments", stats.segmentCount() + merged));
-            lines.add(labelLine("Documents", documents));
-            lines.add(labelLine("Lucene", lucene(index)));
-            lines.add(labelLine("User data", userData(index.userData())));
+                    words.t("tui-overview-commit"),
+                    words.t(
+                            "tui-overview-commit-file",
+                            Arg.text("file", index.segmentsFile()),
+                            Arg.text("generation", Long.toString(index.generation())),
+                            Arg.text("version", Long.toString(index.version())))));
+            lines.add(labelLine(words.t("tui-overview-segments-label"), segments));
+            lines.add(labelLine(words.t("tui-overview-documents-label"), documents));
+            lines.add(labelLine(words.t("tui-overview-lucene"), lucene(words, index)));
+            lines.add(labelLine(words.t("tui-overview-user-data"), userData(index.userData())));
         } else {
             String count = skipped.isEmpty()
-                    ? Integer.toString(indexes.size())
-                    : indexes.size() + " (" + skipped.size() + " skipped)";
-            lines.add(labelLine("Indexes", count));
-            lines.add(labelLine("Segments", stats.segmentCount() + merged));
-            lines.add(labelLine("Documents", documents));
+                    ? words.count(indexes.size())
+                    : words.t(
+                            "tui-overview-indexes-skipped",
+                            Arg.number("count", indexes.size()),
+                            Arg.number("skipped", skipped.size()));
+            lines.add(labelLine(words.t("tui-opened-indexes"), count));
+            lines.add(labelLine(words.t("tui-overview-segments-label"), segments));
+            lines.add(labelLine(words.t("tui-overview-documents-label"), documents));
         }
         if (indexes.size() > 1 || !skipped.isEmpty()) {
-            lines.addAll(indexLines(stats, skipped, width));
+            lines.addAll(indexLines(words, stats, skipped, width));
         }
         return lines;
     }
@@ -559,7 +608,8 @@ public final class Overview {
      * One line per index directory, below the opened path, then each skipped one with why, wrapped to
      * {@code panelWidth}.
      */
-    private static List<Line> indexLines(GetIndexStatsResult stats, List<SkippedIndex> skipped, int panelWidth) {
+    private static List<Line> indexLines(
+            Words words, GetIndexStatsResult stats, List<SkippedIndex> skipped, int panelWidth) {
         List<String> names = new ArrayList<>();
         stats.indexes().forEach(index -> names.add(IndexFormat.relative(stats.path(), index.path())));
         skipped.forEach(index -> names.add(IndexFormat.relative(stats.path(), index.path())));
@@ -571,15 +621,21 @@ public final class Overview {
         List<IndexCommitStats> indexes = stats.indexes();
         for (int i = 0; i < Math.min(indexes.size(), SUMMARY_INDEXES); i++) {
             IndexCommitStats index = indexes.get(i);
-            lines.add(Line.from("  " + pad(names.get(i), width) + "  " + index.segmentsFile() + "  " + index.numDocs()
-                    + " live, " + index.maxDoc() + " max  " + lucene(index)));
+            lines.add(Line.from("  " + pad(names.get(i), width) + "  " + index.segmentsFile() + "  "
+                    + words.t(
+                            "tui-overview-index-docs",
+                            Arg.number("live", index.numDocs()),
+                            Arg.number("max", index.maxDoc()))
+                    + "  " + lucene(words, index)));
         }
         if (indexes.size() > SUMMARY_INDEXES) {
-            lines.add(Line.from("  … and " + (indexes.size() - SUMMARY_INDEXES) + " more"));
+            lines.add(Line.from(
+                    "  " + words.t("tui-overview-more", Arg.number("count", indexes.size() - SUMMARY_INDEXES))));
         }
         Style error = Palette.current().error();
         for (int i = 0; i < Math.min(skipped.size(), SUMMARY_INDEXES); i++) {
-            String prefix = "  " + pad(names.get(indexes.size() + i), width) + "  skipped: ";
+            String prefix =
+                    "  " + pad(names.get(indexes.size() + i), width) + "  " + words.t("tui-overview-skipped") + " ";
             int prefixWidth = CharWidth.of(prefix);
             int indent = panelWidth - prefixWidth >= SKIPPED_MIN_WIDTH ? prefixWidth : 4;
             List<String> message = TextFormat.wrapHanging(
@@ -593,7 +649,9 @@ public final class Overview {
             }
         }
         if (skipped.size() > SUMMARY_INDEXES) {
-            lines.add(Line.styled("  … and " + (skipped.size() - SUMMARY_INDEXES) + " more skipped", error));
+            lines.add(Line.styled(
+                    "  " + words.t("tui-overview-more-skipped", Arg.number("count", skipped.size() - SUMMARY_INDEXES)),
+                    error));
         }
         return lines;
     }
@@ -603,11 +661,13 @@ public final class Overview {
         return text + " ".repeat(Math.max(width - text.codePointCount(0, text.length()), 0));
     }
 
-    private static String lucene(IndexCommitStats index) {
-        String lucene =
-                "created by " + index.createdVersionMajor() + ", commit written by " + index.commitLuceneVersion();
+    private static String lucene(Words words, IndexCommitStats index) {
+        String lucene = words.t(
+                "tui-overview-lucene-versions",
+                Arg.text("created", Integer.toString(index.createdVersionMajor())),
+                Arg.text("commit", index.commitLuceneVersion()));
         return index.minSegmentLuceneVersion()
-                .map(oldest -> lucene + ", oldest segment by " + oldest)
+                .map(oldest -> lucene + ", " + words.t("tui-overview-lucene-oldest", Arg.text("oldest", oldest)))
                 .orElse(lucene);
     }
 
@@ -630,6 +690,11 @@ public final class Overview {
         int[] counted = widths.clone();
         counted[NAME_COLUMN] = Math.min(counted[NAME_COLUMN], NAME_MIN_WIDTH);
         return Panels.shownColumns(counted, COLUMN_SPACING, available, NAME_COLUMN + 1);
+    }
+
+    /** The title of {@code column} in the language. */
+    private String title(Column column) {
+        return column.title().startsWith("tui-") ? words.t(column.title()) : column.title();
     }
 
     private static Cell cell(Column column, String text, int width) {
@@ -655,10 +720,10 @@ public final class Overview {
         } else {
             terms = switch (row.scan()) {
                 case NOT_SCANNED -> "?";
-                case QUEUED -> "queued";
+                case QUEUED -> words.t("tui-overview-queued-cell");
                 case RUNNING -> row.termsScanned().orElse(0) + "…";
                 case DONE -> Long.toString(row.uniqueTerms().orElse(0));
-                case FAILED -> "failed";
+                case FAILED -> words.t("tui-overview-failed");
             };
             // The share of all terms, as Luke shows it.
             if (totalTerms == null) {

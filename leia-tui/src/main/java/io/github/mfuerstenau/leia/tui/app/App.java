@@ -2852,9 +2852,9 @@ public final class App {
     /** The lines of the about window about the Java, the runtimes and the open index. */
     private List<Line> aboutEnvironment() {
         List<Line> lines = new ArrayList<>();
-        lines.add(RuntimeLines.java(version));
+        lines.add(RuntimeLines.java(words, version));
         lines.add(Line.empty());
-        lines.addAll(RuntimeLines.runtimes(runtimes, runtimeFolders));
+        lines.addAll(RuntimeLines.runtimes(words, runtimes, runtimeFolders));
         lines.add(labelLine(words.t("tui-about-language"), languageText()));
         if (opened != null) {
             lines.add(labelLine(words.t("tui-about-index"), opened.path()));
@@ -3864,9 +3864,9 @@ public final class App {
     private void renderAbout(Frame frame, Rect body) {
         List<Line> lines = new ArrayList<>(Logo.aboutLines(words, version));
         lines.add(Line.empty());
-        lines.add(RuntimeLines.java(version));
+        lines.add(RuntimeLines.java(words, version));
         lines.add(Line.empty());
-        lines.addAll(RuntimeLines.runtimes(runtimes, runtimeFolders));
+        lines.addAll(RuntimeLines.runtimes(words, runtimes, runtimeFolders));
         lines.add(Line.from(words.t("tui-start-hint")));
         lines.add(Line.from(
                 logFile == null

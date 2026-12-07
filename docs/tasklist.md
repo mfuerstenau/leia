@@ -81,7 +81,13 @@ Tasks:
     - The analyzer's line is in the views as messages, and the analyzer form's input errors are `InvalidInput` with `client-analyzer-input-*` keys, which the GUI's own parser shows too.
     - `LogWindow` and `MirrorPicker` are converted whole.
     - The common verbs (Open, Close, Cancel, …) move to the GUI item, since only its buttons use them.
-  - [ ] Stage 3, the screens: the PENDING files, package by package.
+  - [x] Stage 3, the screens:
+    - Every screen, window, popup and form takes its words from `tui.ftl` (or `common.ftl`), and `ScreensOnlyTest`'s PENDING list is gone.
+    - Counts for people go through `Words.counted` and the `tui-count-*` plurals, sizes through `Words.size`. Table cells and data, such as doc ids, norms and decimals, stay as they are.
+    - The forms' editing legend is `Form.textKeys`.
+    - Key names in texts are `{ $key }` variables.
+    - Lucene's names (stored types, token attributes, query syntax examples) stay English, marked `// not words`.
+    - Follow-ups for stage 4: German column headers widen their columns, so check them at 80×24. The recall check's decimals and Jackson's JSON errors stay in `Locale.ROOT` and English.
   - [ ] Stage 4, the German fit test at 80×24 and the docs.
 - [ ] GUI: `Tr` held in the app state, all labels, menus, tooltips, dialogs, the jobs indicator, the shortcuts and Ctrl hints (`keys.rs` through `keys`) and `format.rs` numbers. A Language section in the settings switches live through `setLanguage`. Texts already shown, such as a toast, keep their language. `design/shots.sh` takes the screenshots under `de` too, to check for clipped buttons and labels. A test checks that every key literal used in `src/` exists in `en`. `words.rs` renders through the app's `Tr`, and the open window's titles come from `client-error-*`. The common verbs of its buttons (Open, Close, Reopen, Cancel, Export…, Copy, Retry) go in `common.ftl`.
 - [ ] The server's remaining words as codes (ADR 0155 §7): the converter's plan errors (`ConvertPlan.errors`), and the list of the mirrors' failures as messages.

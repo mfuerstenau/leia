@@ -73,7 +73,7 @@ class AutoStopWordsFormTest {
         assertThat(form.handleKey(key(KeyCode.ENTER))).isEqualTo(new AutoStopWordsForm.Event.None());
         assertThat(form.handleKey(key(KeyCode.ESCAPE))).isEqualTo(new AutoStopWordsForm.Event.Stop());
         form.show(new AnalysisStopWords(true, 5000, Optional.empty(), Optional.empty()));
-        assertThat(render(form)).contains("5000 terms scanned");
+        assertThat(render(form)).contains("5,000 terms scanned");
         var found = new AutoStopWords(2, List.of(new FieldStopWords("body", List.of("a", "the"))));
         form.show(new AnalysisStopWords(false, 10, Optional.of(found), Optional.empty()));
         assertThat(render(form)).contains("2 words", "more than 2 documents");
@@ -100,7 +100,8 @@ class AutoStopWordsFormTest {
 
     @Test
     void anIndexThatCantSaysWhyAndStartsNothing() {
-        var form = new AutoStopWordsForm(Words.english(), List.of(), NONE, "needs an index opened with a reader");
+        var form = new AutoStopWordsForm(
+                Words.english(), List.of(), NONE, "Auto stop words: needs an index opened with a reader");
 
         assertThat(form.handleKey(key(KeyCode.ENTER))).isEqualTo(new AutoStopWordsForm.Event.None());
         assertThat(render(form)).contains("Auto stop words: needs an index opened with a reader");
