@@ -210,15 +210,39 @@ impl Nav {
     }
 }
 
-/// A feature flag as words, for the badges of an opened index.
-pub fn feature_name(feature: Feature) -> String {
-    let name = serde_json::to_value(feature)
-        .ok()
-        .and_then(|v| v.as_str().map(str::to_owned))
-        .unwrap_or_default();
-    let mut words = name.to_lowercase().replace('_', " ");
-    if let Some(first) = words.get_mut(0..1) {
-        first.make_ascii_uppercase();
-    }
-    words.replace("Knn", "KNN")
+/// A feature flag as words, for the badges of an opened index and for what an index lacks.
+pub fn feature_name(tr: &crate::i18n::Tr, feature: Feature) -> String {
+    tr.t(match feature {
+        Feature::IndexStats => "gui-feature-index-stats",
+        Feature::TopTerms => "common-feature-top-terms",
+        Feature::Documents => "gui-feature-documents",
+        Feature::StoredValues => "gui-feature-stored-values",
+        Feature::TermVectors => "gui-feature-term-vectors",
+        Feature::Positions => "gui-feature-positions",
+        Feature::Reconstruct => "gui-feature-reconstruct",
+        Feature::Filter => "common-feature-filter",
+        Feature::Terms => "common-column-terms",
+        Feature::Postings => "common-column-postings",
+        Feature::Points => "common-column-points",
+        Feature::DocValues => "common-column-doc-values",
+        Feature::KnnVectors => "gui-feature-knn-vectors",
+        Feature::KnnGraph => "gui-feature-knn-graph",
+        Feature::Commits => "gui-feature-commits",
+        Feature::ClassicSearch => "gui-feature-classic-search",
+        Feature::TermSearch => "gui-feature-term-search",
+        Feature::Scoring => "gui-feature-scoring",
+        Feature::DocValuesSearch => "gui-feature-doc-values-search",
+        Feature::StandardSearch => "gui-feature-standard-search",
+        Feature::MoreLikeThis => "common-feature-more-like-this",
+        Feature::Explain => "common-feature-explain",
+        Feature::Highlight => "common-feature-highlight",
+        Feature::StoredScan => "gui-feature-stored-scan",
+        Feature::StoredFields => "common-feature-stored-fields",
+        Feature::CheckIndex => "gui-feature-check-index",
+        Feature::CheckLevels => "gui-feature-check-levels",
+        Feature::CheckThreads => "gui-feature-check-threads",
+        Feature::ExportTerms => "gui-feature-export-terms",
+        Feature::Reopen => "common-feature-reopen",
+        Feature::AutoStopWords => "common-stop-words-title",
+    })
 }

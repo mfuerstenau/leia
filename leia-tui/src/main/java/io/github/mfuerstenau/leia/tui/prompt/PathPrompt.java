@@ -267,7 +267,7 @@ public final class PathPrompt {
         int height = Math.min(fixed + listRows, area.height());
         Rect popup = Panels.centered(area, width, height);
         Panels.clear(frame, popup);
-        Block.Builder box = Panels.box().title(" " + words.t("tui-open-title") + " ");
+        Block.Builder box = Panels.box().title(" " + words.t("common-open-title") + " ");
         if (shown != null) {
             Span reader = shown.mode() == OpenMode.READER
                     ? Span.raw(words.t("tui-open-on"))
@@ -316,7 +316,7 @@ public final class PathPrompt {
      */
     private String hint(@Nullable OpenView shown, int width, boolean scrolls) {
         if (busy()) {
-            return shown == null && !opening ? "" : words.t("tui-open-opening");
+            return shown == null && !opening ? "" : words.t("common-opening");
         }
         if (list != null) {
             String keys = KeyLegend.joined(

@@ -33,44 +33,56 @@ fn opened(mode: &str) -> OpenIndexResult {
 #[test]
 fn the_build_is_its_commit_and_the_minute_it_was_made() {
     assert_eq!(
-        build_line(&version()),
+        build_line(&crate::words::english(), &version()),
         "A read-only Lucene index inspector · build fa97d049, 2026-12-05 18:24"
     );
 }
 
 #[test]
 fn a_loaded_runtime_says_where_it_came_from_and_what_it_reads() {
+    let tr = &crate::words::english();
     let runtimes = runtimes();
     assert_eq!(runtimes.len(), 5);
     assert_eq!(reads(&runtimes[0].index_majors), "9.x, 10.x");
-    assert_eq!(state_badge(runtimes[0].state), ("Loaded", Tone::Success));
     assert_eq!(
-        where_from(&runtimes[0]),
+        state_badge(tr, runtimes[0].state),
+        ("Loaded".to_owned(), Tone::Success)
+    );
+    assert_eq!(
+        where_from(tr, &runtimes[0]),
         ("/opt/leia/runtimes/lucene10".to_owned(), Tone::Neutral)
     );
 }
 
 #[test]
 fn a_runtime_not_loaded_says_why() {
+    let tr = &crate::words::english();
     assert_eq!(
-        where_from(&runtime("MISSING", None)).0,
+        where_from(tr, &runtime("MISSING", None)).0,
         "Not installed: Runtimes downloads it."
     );
     assert_eq!(
-        where_from(&runtime(
-            "INCOMPLETE",
-            Some("lucene-backward-codecs-5.5.5.jar")
-        )),
+        where_from(
+            tr,
+            &runtime("INCOMPLETE", Some("lucene-backward-codecs-5.5.5.jar"))
+        ),
         (
             "lucene-backward-codecs-5.5.5.jar is missing.".to_owned(),
             Tone::Warning
         )
     );
     assert_eq!(
-        where_from(&runtime("REFUSED", Some("leia-lucene5.jar is outdated"))).0,
+        where_from(
+            tr,
+            &runtime("REFUSED", Some("leia-lucene5.jar is outdated"))
+        )
+        .0,
         "leia-lucene5.jar is outdated"
     );
-    assert_eq!(state_badge(RuntimeState::Restart), ("Restart", Tone::Info));
+    assert_eq!(
+        state_badge(tr, RuntimeState::Restart),
+        ("Restart".to_owned(), Tone::Info)
+    );
 }
 
 #[test]
@@ -80,14 +92,17 @@ fn an_index_without_a_reader_says_why_as_its_open_failed() {
                    isn't installed: /data/indexes/products-2019";
     let index = opened("DIRECTORY_ONLY");
     assert_eq!(
-        no_reader(&index, Some(missing)),
+        no_reader(tr, &index, Some(missing)).as_deref(),
         Some(
             "It was written by Lucene 8.11, which the runtime lucene9 reads, and lucene9 isn't \
              installed"
         )
     );
-    assert_eq!(no_reader(&index, None), Some("It was opened without one."));
-    assert_eq!(no_reader(&opened("READER"), Some(missing)), None);
+    assert_eq!(
+        no_reader(tr, &index, None).as_deref(),
+        Some("It was opened without one.")
+    );
+    assert_eq!(no_reader(tr, &opened("READER"), Some(missing)), None);
     assert_eq!(
         read_by(tr, &opened("READER")),
         "Lucene 10.6.0, with a reader: 487 documents"

@@ -13,6 +13,7 @@ use egui::{
 };
 
 use crate::{
+    i18n::{Arg, Lang, Tr},
     icons,
     methods::GetStoredValue,
     protocol::{
@@ -167,25 +168,25 @@ impl Value {
     }
 
     /// A byte string of doc values of type `kind`.
-    pub fn doc_value(kind: &str, value: &BytesValue) -> Self {
+    pub fn doc_value(tr: &Tr, kind: &str, value: &BytesValue) -> Self {
         Self::new(
             None,
-            format!("{kind} doc value"),
+            doc_value_kind(tr, kind),
             Content::from_wire(&value.value, value.binary),
         )
     }
 
     /// A number of doc values of type `kind`, shown as `text`; its bytes are the long's.
-    pub fn doc_value_number(kind: &str, number: i64, text: &str) -> Self {
+    pub fn doc_value_number(tr: &Tr, kind: &str, number: i64, text: &str) -> Self {
         Self::new(
             None,
-            format!("{kind} doc value"),
+            doc_value_kind(tr, kind),
             Content::number(text, Some(number.to_be_bytes().into())),
         )
     }
 
     /// A KNN vector: a component to a line, and the bytes of each component, big-endian.
-    pub fn vector(vector: &KnnVector) -> Self {
+    pub fn vector(tr: &Tr, vector: &KnnVector) -> Self {
         let (texts, bytes): (Vec<String>, Vec<u8>) = match vector.encoding {
             VectorEncoding::Float32 => {
                 let floats: Vec<f32> = vector.floats.iter().map(float32).collect();
@@ -199,15 +200,11 @@ impl Value {
                 vector.bytes.iter().map(|b| b.to_be_bytes()[0]).collect(),
             ),
         };
-        let kind = match vector.encoding {
-            VectorEncoding::Float32 => "float32 vector",
-            VectorEncoding::Byte => "byte vector",
-        };
-        Self::new(
-            None,
-            kind.into(),
-            Content::number(&texts.join("\n"), Some(bytes)),
-        )
+        let kind = tr.t(match vector.encoding {
+            VectorEncoding::Float32 => "gui-viewer-float32-vector",
+            VectorEncoding::Byte => "gui-viewer-byte-vector",
+        });
+        Self::new(None, kind, Content::number(&texts.join("\n"), Some(bytes)))
     }
 
     /// The whole value's size in bytes.
@@ -252,14 +249,19 @@ fn float32(f: &Float32) -> f32 {
     }
 }
 
+fn doc_value_kind(tr: &Tr, kind: &str) -> String {
+    tr.t_args("gui-viewer-doc-value", &[Arg::text("kind", kind)])
+}
+
+/// Lucene's names of the stored types.
 pub fn stored_type(t: StoredType) -> &'static str {
     match t {
-        StoredType::String => "string",
-        StoredType::Binary => "binary",
-        StoredType::Int => "int",
-        StoredType::Long => "long",
-        StoredType::Float => "float",
-        StoredType::Double => "double",
+        StoredType::String => "string", // not words: Lucene's name
+        StoredType::Binary => "binary", // not words: Lucene's name
+        StoredType::Int => "int",       // not words: Lucene's name
+        StoredType::Long => "long",     // not words: Lucene's name
+        StoredType::Float => "float",   // not words: Lucene's name
+        StoredType::Double => "double", // not words: Lucene's name
     }
 }
 
@@ -279,14 +281,14 @@ pub fn values_of(
     if let Some(dv) = &field.doc_values {
         let kind = crate::format::doc_values(tr, dv.type_);
         for n in &dv.numbers {
-            values.push(Value::doc_value_number(&kind, *n, &number(*n)));
+            values.push(Value::doc_value_number(tr, &kind, *n, &number(*n)));
         }
         for v in &dv.values {
-            values.push(Value::doc_value(&kind, v));
+            values.push(Value::doc_value(tr, &kind, v));
         }
     }
     if let Some(vector) = &field.vector {
-        values.push(Value::vector(vector));
+        values.push(Value::vector(tr, vector));
     }
     values
 }
@@ -306,21 +308,22 @@ pub enum Mode {
 impl Mode {
     pub const ALL: [Mode; 4] = [Mode::Text, Mode::Hex, Mode::Json, Mode::Delimited];
 
-    pub fn title(self) -> &'static str {
+    pub fn title(self, tr: &Tr) -> String {
         match self {
-            Mode::Text => "Text",
-            Mode::Hex => "Hex",
-            Mode::Json => "JSON",
-            Mode::Delimited => "Delimited",
+            Mode::Text => tr.t("gui-viewer-text"),
+            Mode::Hex => tr.t("gui-viewer-hex"),
+            Mode::Json => "JSON".into(), // not words: the format's name
+            Mode::Delimited => tr.t("common-viewer-delimited"),
         }
     }
 
-    fn word(self) -> &'static str {
+    /// The mode mid-sentence, as what was copied.
+    fn word(self, tr: &Tr) -> String {
         match self {
-            Mode::Text => "text",
-            Mode::Hex => "hex",
-            Mode::Json => "JSON",
-            Mode::Delimited => "items",
+            Mode::Text => tr.t("gui-viewer-copied-text"),
+            Mode::Hex => tr.t("gui-viewer-copied-hex"),
+            Mode::Json => "JSON".into(), // not words: the format's name
+            Mode::Delimited => tr.t("gui-viewer-copied-items"),
         }
     }
 }
@@ -364,12 +367,14 @@ pub struct Split {
 
 impl Delimiters {
     /// The delimiters with their escapes resolved, or what is wrong with them.
-    pub fn split(&self) -> Result<Split, String> {
-        let items = unescape(&self.items).map_err(|e| format!("Items: {e}"))?;
+    pub fn split(&self, tr: &Tr) -> Result<Split, String> {
+        let wrong = |key: &str, why: String| tr.t_args(key, &[Arg::text("why", why)]);
+        let items = unescape(tr, &self.items).map_err(|e| wrong("gui-viewer-items-wrong", e))?;
         if items.is_empty() {
-            return Err("Items: enter a delimiter.".into());
+            return Err(tr.t("common-viewer-items-empty"));
         }
-        let key_value = unescape(&self.key_value).map_err(|e| format!("Key/value: {e}"))?;
+        let key_value =
+            unescape(tr, &self.key_value).map_err(|e| wrong("gui-viewer-key-value-wrong", e))?;
         Ok(Split {
             items,
             key_value: (!key_value.is_empty()).then_some(key_value),
@@ -378,7 +383,7 @@ impl Delimiters {
 }
 
 /// `typed` with its escapes resolved, or what is wrong with it.
-pub fn unescape(typed: &str) -> Result<String, String> {
+pub fn unescape(tr: &Tr, typed: &str) -> Result<String, String> {
     let mut out = String::new();
     let mut chars = typed.chars().peekable();
     while let Some(ch) = chars.next() {
@@ -387,7 +392,7 @@ pub fn unescape(typed: &str) -> Result<String, String> {
             continue;
         }
         let Some(escape) = chars.next() else {
-            return Err("a \\ at the end needs a character after it.".into());
+            return Err(tr.t("gui-viewer-escape-end"));
         };
         match escape {
             't' => out.push('\t'),
@@ -399,23 +404,26 @@ pub fn unescape(typed: &str) -> Result<String, String> {
                 let hex: String = chars.by_ref().take(2).collect();
                 match u8::from_str_radix(&hex, 16) {
                     Ok(b) if hex.len() == 2 && b <= 0x7f => out.push(char::from(b)),
-                    _ => return Err("\\x takes two hex digits from 00 to 7f.".into()),
+                    _ => return Err(tr.t("gui-viewer-escape-hex")),
                 }
             }
             'u' => {
-                let bad = || "\\u takes a character code in hex in braces, such as \\u{1f}.";
+                let bad = || tr.t("gui-viewer-escape-unicode");
                 if chars.next() != Some('{') {
-                    return Err(bad().into());
+                    return Err(bad());
                 }
                 let hex: String = chars.by_ref().take_while(|&c| c != '}').collect();
                 let code = u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32);
                 match code {
                     Some(c) if !hex.is_empty() => out.push(c),
-                    _ => return Err(bad().into()),
+                    _ => return Err(bad()),
                 }
             }
             other => {
-                return Err(format!("unknown escape \\{other}; \\\\ is a backslash."));
+                return Err(tr.t_args(
+                    "gui-viewer-escape-unknown",
+                    &[Arg::text("char", other.to_string())],
+                ));
             }
         }
     }
@@ -474,20 +482,23 @@ fn strip_cr(line: &str) -> &str {
 }
 
 /// `content` in `mode` (hex as text: it is drawn by rows of its bytes).
-pub fn format(content: &Content, mode: Mode, delimiters: &Delimiters) -> Formatted {
+pub fn format(tr: &Tr, content: &Content, mode: Mode, delimiters: &Delimiters) -> Formatted {
     let text = &content.text;
     match mode {
         Mode::Text | Mode::Hex => Formatted::text(text, None),
         Mode::Json => match json_error(text) {
-            Some(error) => Formatted::text(text, Some(format!("Not JSON: {error}."))),
+            Some(error) => Formatted::text(
+                text,
+                Some(tr.t_args("common-viewer-not-json", &[Arg::text("error", error)])),
+            ),
             None => Formatted {
                 lines: json_lines(text),
                 detail: None,
                 notice: None,
             },
         },
-        Mode::Delimited => match delimiters.split() {
-            Ok(split) => delimited(text, &split),
+        Mode::Delimited => match delimiters.split(tr) {
+            Ok(split) => delimited(tr, text, &split),
             Err(error) => Formatted::text(text, Some(error)),
         },
     }
@@ -650,13 +661,13 @@ fn json_literal_end(bytes: &[u8], start: usize) -> usize {
 
 /// `text` split at the delimiters, an item a line: numbered, or with its key aligned if items
 /// have keys. Control characters in items are escaped, so that an item stays on its line.
-pub fn delimited(text: &str, split: &Split) -> Formatted {
+pub fn delimited(tr: &Tr, text: &str, split: &Split) -> Formatted {
     let items: Vec<&str> = text.split(split.items.as_str()).collect();
-    let detail = Some(if items.len() == 1 {
-        "1 item".to_owned()
-    } else {
-        format!("{} items", items.len())
-    });
+    let detail = Some(crate::format::counted(
+        tr,
+        "common-count-items",
+        items.len(),
+    ));
     let Some(kv) = &split.key_value else {
         let width = items.len().to_string().len();
         let lines = items
@@ -793,36 +804,28 @@ pub fn wrap(lines: &[Line], columns: usize) -> Wrapped {
     out
 }
 
-/// A size in bytes, as leia words it: `640 B`, `64 KiB`, `1.5 MiB`.
-pub fn size(bytes: i64) -> String {
-    const KIB: f64 = 1024.0;
-    let b = bytes as f64;
-    if bytes < 1024 {
-        format!("{bytes} B")
-    } else if b < KIB * KIB {
-        trim(format!("{:.1}", b / KIB)) + " KiB"
-    } else if b < KIB * KIB * KIB {
-        trim(format!("{:.1}", b / KIB / KIB)) + " MiB"
-    } else {
-        trim(format!("{:.1}", b / KIB / KIB / KIB)) + " GiB"
-    }
-}
-
-fn trim(s: String) -> String {
-    s.strip_suffix(".0").map(str::to_owned).unwrap_or(s)
-}
-
 /// What the viewer's foot says of the shown value: why it can't be shown whole, why not in the
 /// mode, or the match it is at.
-pub fn status(value: &Value, mode: Mode, notice: Option<&str>, match_index: usize) -> String {
+pub fn status(
+    tr: &Tr,
+    value: &Value,
+    mode: Mode,
+    notice: Option<&str>,
+    match_index: usize,
+) -> String {
     if let Some(error) = &value.error {
-        return format!("Cut; can't fetch it whole: {error}");
+        return tr.t_args("gui-viewer-cut-failed", &[Arg::text("error", error)]);
     }
     if let Some(full) = value.full_length {
-        return format!(
-            "Cut at {} of {}; fetching it whole…",
-            size(i64::try_from(value.content.bytes.len()).unwrap_or(CUT)),
-            size(full)
+        return tr.t_args(
+            "gui-viewer-cut-fetching",
+            &[
+                Arg::size(
+                    "at",
+                    i64::try_from(value.content.bytes.len()).unwrap_or(CUT),
+                ),
+                Arg::size("size", full),
+            ],
         );
     }
     if let Some(notice) = notice {
@@ -832,24 +835,40 @@ pub fn status(value: &Value, mode: Mode, notice: Option<&str>, match_index: usiz
         return String::new();
     }
     let marked = value.matches.len();
-    let more = if value.match_count > marked {
-        format!(" ({marked} of {} marked)", value.match_count)
-    } else {
-        String::new()
-    };
-    let hidden = if mode == Mode::Text {
-        ""
-    } else {
-        "; Text shows them"
-    };
-    format!("Match {} of {marked}{more}{hidden}", match_index + 1)
+    let mut text = tr.t_args(
+        "gui-viewer-match",
+        &[
+            Arg::number("index", (match_index + 1) as i64),
+            Arg::number("count", marked as i64),
+        ],
+    );
+    if value.match_count > marked {
+        text.push(' ');
+        text.push_str(&tr.t_args(
+            "common-viewer-marked",
+            &[
+                Arg::number("marked", marked as i64),
+                Arg::number("count", value.match_count as i64),
+            ],
+        ));
+    }
+    if mode != Mode::Text {
+        text.push_str("; ");
+        text.push_str(&tr.t("gui-viewer-text-shows"));
+    }
+    text
 }
 
 /// The shown value as it is shown, for the clipboard: the text, the bytes in hex, the JSON
 /// pretty-printed or the items a line; or why not.
-pub fn copy_text(value: &Value, mode: Mode, delimiters: &Delimiters) -> Result<String, String> {
+pub fn copy_text(
+    tr: &Tr,
+    value: &Value,
+    mode: Mode,
+    delimiters: &Delimiters,
+) -> Result<String, String> {
     if value.full_length.is_some() {
-        return Err("Not copied: the whole value isn't in.".into());
+        return Err(tr.t("gui-viewer-not-copied"));
     }
     Ok(match mode {
         Mode::Text => value.content.text.clone(),
@@ -860,7 +879,7 @@ pub fn copy_text(value: &Value, mode: Mode, delimiters: &Delimiters) -> Result<S
             .map(|b| format!("{b:02x}"))
             .collect(),
         Mode::Json | Mode::Delimited => {
-            let formatted = format(&value.content, mode, delimiters);
+            let formatted = format(tr, &value.content, mode, delimiters);
             if formatted.notice.is_some() {
                 value.content.text.clone()
             } else {
@@ -903,6 +922,8 @@ pub struct Viewer {
 
 #[derive(Clone, Debug, PartialEq)]
 struct CacheKey {
+    /// The language of the notices cached.
+    lang: Lang,
     current: usize,
     mode: Mode,
     delimiters: Delimiters,
@@ -1051,13 +1072,16 @@ impl Viewer {
     }
 
     fn copy(&mut self, ctx: &egui::Context) {
+        let tr = &crate::words::tr(ctx);
         let value = &self.values[self.current];
-        self.message = Some(match copy_text(value, self.mode, &self.delimiters) {
+        self.message = Some(match copy_text(tr, value, self.mode, &self.delimiters) {
             Ok(text) => {
-                let said = format!(
-                    "Copied {} as {}.",
-                    size(text.len() as i64),
-                    self.mode.word()
+                let said = tr.t_args(
+                    "gui-viewer-copied",
+                    &[
+                        Arg::size("size", text.len() as i64),
+                        Arg::text("as", self.mode.word(tr)),
+                    ],
                 );
                 ctx.copy_text(text);
                 said
@@ -1068,9 +1092,10 @@ impl Viewer {
 
     /// The shown value formatted in the mode and wrapped at `columns`, formatted again only when
     /// it changed.
-    fn wrapped(&mut self, columns: usize) -> (&Wrapped, Option<&str>, Option<&str>) {
+    fn wrapped(&mut self, tr: &Tr, columns: usize) -> (&Wrapped, Option<&str>, Option<&str>) {
         let value = &self.values[self.current];
         let key = CacheKey {
+            lang: tr.lang().clone(),
             current: self.current,
             mode: self.mode,
             delimiters: self.delimiters.clone(),
@@ -1081,7 +1106,7 @@ impl Viewer {
             let formatted = if self.mode == Mode::Text && !value.matches.is_empty() {
                 highlighted(&value.content.text, &value.matches)
             } else {
-                format(&value.content, self.mode, &self.delimiters)
+                format(tr, &value.content, self.mode, &self.delimiters)
             };
             let wrapped = wrap(&formatted.lines, columns);
             self.cache = Some((key, wrapped, formatted.detail, formatted.notice));
@@ -1126,18 +1151,20 @@ impl Viewer {
     }
 
     fn head(&mut self, ui: &mut Ui, answer: &mut Answer) {
+        let tr = &crate::words::tr(ui.ctx());
         let value = &self.values[self.current];
-        let detail = format!(
-            "document {} · {} · {}{}",
-            self.doc_id,
-            value.kind,
-            size(value.size()),
-            if value.full_length.is_some() {
-                ", cut"
-            } else {
-                ""
-            }
+        let mut detail = tr.t_args(
+            "gui-viewer-detail",
+            &[
+                Arg::text("doc", self.doc_id.to_string()),
+                Arg::text("kind", &value.kind),
+                Arg::size("size", value.size()),
+            ],
         );
+        if value.full_length.is_some() {
+            detail.push_str(", ");
+            detail.push_str(&tr.t("gui-viewer-cut"));
+        }
         theme::row(ui, 40.0, |ui| {
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
@@ -1147,37 +1174,39 @@ impl Viewer {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 10.0;
                 if shell::icon_button(ui, icons::X)
-                    .on_hover_text("Close (Esc)")
+                    .on_hover_text(tr.t_args("gui-dialog-close", &[Arg::key("key", "Esc")]))
                     .clicked()
                 {
                     answer.close = true;
                 }
-                if theme::small_button(ui, "Copy", Variant::Ghost)
-                    .on_hover_text("Copy the value as it is shown (Ctrl+C)")
+                if theme::small_button(ui, &tr.t("gui-action-copy"), Variant::Ghost)
+                    .on_hover_text(tr.t_args("gui-viewer-copy-tip", &[Arg::key("key", "Ctrl+C")]))
                     .clicked()
                 {
                     self.copy(ui.ctx());
                 }
                 if self.mode == Mode::Delimited {
-                    let button = popover_button(ui, "Delimiters");
+                    let button = popover_button(ui, &tr.t("gui-viewer-delimiters"));
                     let mut draft = self.draft.clone();
                     let form = popover_form(
                         ui,
                         &button,
-                        "Delimited",
-                        "Where the value splits into items, and an item into its key and value. \
-                         Escapes: \\t \\n \\r \\0 \\\\ \\xHH \\u{H…}",
+                        &tr.t("common-viewer-delimited"),
+                        &tr.t_args(
+                            "gui-viewer-delimiters-body",
+                            &[Arg::text("escapes", r"\t \n \r \0 \\ \xHH \u{H…}")],
+                        ),
                         320.0,
                         false,
                         |ui| {
-                            form_row(ui, "Items", |ui| {
+                            form_row(ui, &tr.t("common-viewer-items"), |ui| {
                                 TextField::new("viewer-items", &mut draft.items)
                                     .width(120.0)
                                     .show(ui);
                             });
-                            form_row(ui, "Key/value", |ui| {
+                            form_row(ui, &tr.t("common-viewer-key-value"), |ui| {
                                 TextField::new("viewer-kv", &mut draft.key_value)
-                                    .hint("none")
+                                    .hint(&tr.t("common-flag-none"))
                                     .width(120.0)
                                     .show(ui);
                             });
@@ -1197,7 +1226,8 @@ impl Viewer {
                 // Drawn right to left: the modes in reverse, so that they read Text to Delimited.
                 let last = Mode::ALL.len() - 1;
                 let active = Mode::ALL.iter().position(|m| *m == self.mode).unwrap_or(0);
-                let titles: Vec<&str> = Mode::ALL.iter().rev().map(|m| m.title()).collect();
+                let titles: Vec<String> = Mode::ALL.iter().rev().map(|m| m.title(tr)).collect();
+                let titles: Vec<&str> = titles.iter().map(String::as_str).collect();
                 if let Some(chosen) = theme::segmented(ui, &titles, last - active) {
                     self.set_mode(Mode::ALL[last - chosen]);
                 }
@@ -1248,7 +1278,8 @@ impl Viewer {
                 }
                 let match_index = self.match_index;
                 let to_match = self.to_match;
-                let (wrapped, found, said) = self.wrapped(columns);
+                let tr = &crate::words::tr(ui.ctx());
+                let (wrapped, found, said) = self.wrapped(tr, columns);
                 notice = said.map(str::to_owned);
                 detail = found.map(str::to_owned);
                 let rows = wrapped.rows.clone();
@@ -1276,11 +1307,12 @@ impl Viewer {
     }
 
     fn foot(&mut self, ui: &mut Ui, notice: Option<&str>, detail: Option<&str>) {
+        let tr = &crate::words::tr(ui.ctx());
         let value = &self.values[self.current];
         let status = self
             .message
             .clone()
-            .unwrap_or_else(|| status(value, self.mode, notice, self.match_index));
+            .unwrap_or_else(|| status(tr, value, self.mode, notice, self.match_index));
         // What the mode found, such as the items, when nothing else needs saying.
         let status = match detail {
             Some(detail) if status.is_empty() => detail.to_owned(),
@@ -1299,7 +1331,13 @@ impl Viewer {
                         .inner;
                     theme::label(
                         ui,
-                        format!("value {} of {count}", self.current + 1),
+                        tr.t_args(
+                            "gui-viewer-value-of",
+                            &[
+                                Arg::number("index", (self.current + 1) as i64),
+                                Arg::number("count", count as i64),
+                            ],
+                        ),
                         12.0,
                         c().muted_fg,
                         false,
@@ -1309,10 +1347,16 @@ impl Viewer {
                             shell::icon_button(ui, icons::CHEVRON_LEFT)
                         })
                         .inner;
-                    if next.on_hover_text("The next value (→)").clicked() {
+                    if next
+                        .on_hover_text(tr.t_args("gui-viewer-next", &[Arg::key("key", "→")]))
+                        .clicked()
+                    {
                         self.step(true);
                     }
-                    if previous.on_hover_text("The value before (←)").clicked() {
+                    if previous
+                        .on_hover_text(tr.t_args("gui-viewer-previous", &[Arg::key("key", "←")]))
+                        .clicked()
+                    {
                         self.step(false);
                     }
                 }
@@ -1419,7 +1463,8 @@ mod tests {
         assert_eq!(double.content.bytes, 313.97f64.to_be_bytes());
         let nan = Value::stored(0, &stored("NaN", StoredType::Float, false));
         assert_eq!(nan.content.bytes.len(), 4);
-        let dv = Value::doc_value_number("numeric", 1, "1.0E-323");
+        let tr = &crate::words::english();
+        let dv = Value::doc_value_number(tr, "numeric", 1, "1.0E-323");
         assert_eq!(dv.content.text, "1.0E-323");
         assert_eq!(dv.content.bytes, 1i64.to_be_bytes());
     }
@@ -1431,7 +1476,7 @@ mod tests {
             encoding: VectorEncoding::Byte,
             floats: Vec::new(),
         };
-        let value = Value::vector(&vector);
+        let value = Value::vector(&crate::words::english(), &vector);
         assert_eq!(value.content.text, "-113\n24");
         assert_eq!(value.content.bytes, vec![0x8f, 0x18]);
         assert_eq!(value.kind, "byte vector");
@@ -1439,17 +1484,22 @@ mod tests {
 
     #[test]
     fn escapes_stand_for_characters_and_wrong_ones_say_why() {
-        assert_eq!(unescape("\\t;\\n\\\\").unwrap(), "\t;\n\\");
-        assert_eq!(unescape("\\x1f\\u{1e}").unwrap(), "\u{1f}\u{1e}");
-        assert!(unescape("\\").unwrap_err().contains("at the end"));
-        assert!(unescape("\\x8f").unwrap_err().contains("00 to 7f"));
-        assert!(unescape("\\u1e").unwrap_err().contains("braces"));
-        assert!(unescape("\\q").unwrap_err().contains("unknown escape \\q"));
+        let tr = &crate::words::english();
+        assert_eq!(unescape(tr, "\\t;\\n\\\\").unwrap(), "\t;\n\\");
+        assert_eq!(unescape(tr, "\\x1f\\u{1e}").unwrap(), "\u{1f}\u{1e}");
+        assert!(unescape(tr, "\\").unwrap_err().contains("at the end"));
+        assert!(unescape(tr, "\\x8f").unwrap_err().contains("00 to 7f"));
+        assert!(unescape(tr, "\\u1e").unwrap_err().contains("braces"));
+        assert!(
+            unescape(tr, "\\q")
+                .unwrap_err()
+                .contains("unknown escape \\q")
+        );
         let none = Delimiters {
             items: String::new(),
             key_value: String::new(),
         };
-        assert_eq!(none.split().unwrap_err(), "Items: enter a delimiter.");
+        assert_eq!(none.split(tr).unwrap_err(), "Items: enter a delimiter.");
     }
 
     #[test]
@@ -1477,7 +1527,9 @@ mod tests {
 
     #[test]
     fn what_isnt_json_says_where() {
+        let tr = &crate::words::english();
         let f = format(
+            tr,
             &Content::text(r#"{"trailing":"comma",}"#),
             Mode::Json,
             &Delimiters::default(),
@@ -1494,9 +1546,13 @@ mod tests {
             items: ";".into(),
             key_value: "=".into(),
         }
-        .split()
+        .split(&crate::words::english())
         .unwrap();
-        let f = delimited("id=doc-1;city=Köln;formula=a=b+c;flag", &split);
+        let f = delimited(
+            &crate::words::english(),
+            "id=doc-1;city=Köln;formula=a=b+c;flag",
+            &split,
+        );
         assert_eq!(f.detail.as_deref(), Some("4 items"));
         assert_eq!(
             plain(&f.lines),
@@ -1508,12 +1564,13 @@ mod tests {
             ]
         );
         let numbered = delimited(
+            &crate::words::english(),
             "a\tb",
             &Delimiters {
                 items: ",".into(),
                 key_value: String::new(),
             }
-            .split()
+            .split(&crate::words::english())
             .unwrap(),
         );
         assert_eq!(plain(&numbered.lines), vec!["1  a\\tb"]);
@@ -1548,19 +1605,20 @@ mod tests {
 
     #[test]
     fn the_status_says_what_is_cut_and_which_match() {
+        let tr = &crate::words::english();
         let mut value = Value::stored(0, &stored("abc", StoredType::String, false));
         value.full_length = Some(110_303);
         assert_eq!(
-            status(&value, Mode::Text, None, 0),
+            status(tr, &value, Mode::Text, None, 0),
             "Cut at 3 B of 107.7 KiB; fetching it whole…"
         );
         value.full_length = None;
         value.matches = vec![0..1, 2..3];
         value.match_count = 5;
         assert_eq!(
-            status(&value, Mode::Json, None, 1),
+            status(tr, &value, Mode::Json, None, 1),
             "Match 2 of 2 (2 of 5 marked); Text shows them"
         );
-        assert!(copy_text(&value, Mode::Hex, &Delimiters::default()).unwrap() == "616263");
+        assert!(copy_text(tr, &value, Mode::Hex, &Delimiters::default()).unwrap() == "616263");
     }
 }

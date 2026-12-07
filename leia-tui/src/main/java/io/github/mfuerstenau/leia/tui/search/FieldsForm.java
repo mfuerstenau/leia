@@ -92,6 +92,6 @@ public final class FieldsForm {
                     shown.get(i).booleanValue() ? "[x]" : "[ ]",
                     i == selected));
         }
-        Form.renderPopup(frame, area, " " + words.t("tui-search-fields-title") + " ", lines, selected, 40);
+        Form.renderPopup(frame, area, " " + words.t("common-search-fields-per-hit") + " ", lines, selected, 40);
     }
 }

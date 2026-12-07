@@ -12,6 +12,7 @@ use egui::{Align, Id, Key, Layout, Modifiers, Ui, vec2};
 
 use crate::{
     format::{self, NONE, num},
+    i18n::Arg,
     icons,
     methods::{
         FilterTerms, FocusTerms, MarkTerms, OpenTermsRow, RestoreTerms, ScrollTerms, SeekTerms,
@@ -42,7 +43,7 @@ use crate::{
     words,
 };
 
-use super::{documents, search};
+use super::{Nav, documents, search};
 
 /// The rows the session sends on each side of a selection (ADR 0141): a few screens' worth.
 const WINDOW: i32 = 100;
@@ -295,12 +296,12 @@ impl TermsScreen {
     ) -> Option<documents::Show> {
         let tr = &crate::words::tr(ui.ctx());
         let Some(view) = self.session.view().cloned() else {
-            theme::page_header(ui, "Terms", "The terms, points and graphs of the fields.");
+            theme::page_header(ui, &Nav::Terms.title(tr), &tr.t("gui-terms-description"));
             if let Some(error) = &self.session.error {
                 alert(
                     ui,
                     Kind::Error,
-                    "The terms didn't start",
+                    &tr.t("gui-terms-not-started"),
                     &error.message,
                     &[],
                 );
@@ -312,15 +313,21 @@ impl TermsScreen {
         self.follow_seek(&view);
         theme::page_header(
             ui,
-            "Terms",
+            &Nav::Terms.title(tr),
             &format!(
                 "{} · {}",
                 crate::shell::file_name(&opened.path),
-                fields_caption(view.rows.len())
+                fields_caption(tr, view.rows.len())
             ),
         );
         if let Some(error) = &self.session.error {
-            alert(ui, Kind::Error, "That didn't work", &error.to_string(), &[]);
+            alert(
+                ui,
+                Kind::Error,
+                &tr.t("gui-error-didnt-work"),
+                &error.to_string(),
+                &[],
+            );
         }
         if let Some(note) = words::opt(tr, &view.note) {
             theme::row(ui, 18.0, |ui| {
@@ -334,8 +341,8 @@ impl TermsScreen {
             states::empty_state(
                 ui,
                 icons::INBOX,
-                "No field has postings, points or vectors",
-                "This index stores values only: its documents and commits show what it holds.",
+                &tr.t("gui-terms-no-fields-title"),
+                &tr.t("gui-terms-no-fields-body"),
                 &[],
             );
             return None;
@@ -370,7 +377,7 @@ impl TermsScreen {
             }
             let (middle, details) = split::split(
                 ui,
-                "terms",
+                "terms", // not words: the split's id
                 (ui.available_width() - 49.0) / 2.0,
                 260.0,
                 |ui| middle(ui, &view, &ctx, &mut seek),
@@ -397,7 +404,7 @@ impl TermsScreen {
                     ui.set_width(ui.available_width());
                     let (middle, details) = split::split(
                         ui,
-                        "terms",
+                        "terms", // not words: the split's id
                         (ui.available_width() - 49.0) * 0.48,
                         260.0,
                         |ui| middle(ui, &view, &ctx, &mut seek),
@@ -546,15 +553,19 @@ fn open_document_or_search(
     postings: bool,
     search: bool,
 ) -> (Option<documents::Show>, Option<search::Show>) {
+    let tr = &crate::words::tr(ui.ctx());
     let mut searched = None;
     let show = theme::row(ui, 32.0, |ui| {
         ui.spacing_mut().item_spacing.x = 10.0;
         if search && let Some(term) = &view.search {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let button =
-                    theme::small_button(ui, "Search", Variant::Ghost).on_hover_text(format!(
-                        "The documents with “{}” in {}, on the search",
-                        term.term.value, term.field
+                let button = theme::small_button(ui, &Nav::Search.title(tr), Variant::Ghost)
+                    .on_hover_text(tr.t_args(
+                        "gui-terms-search-tip",
+                        &[
+                            Arg::text("term", &term.term.value),
+                            Arg::text("field", &term.field),
+                        ],
                     ));
                 if button.clicked() {
                     searched = Some(search::Show::Term {
@@ -587,14 +598,20 @@ fn open_document_row(ui: &mut Ui, view: &TermsView, postings: bool) -> Option<do
         };
         let button = theme::small_button(
             ui,
-            &format!("Open document {}", num(tr, doc_id)),
+            &tr.t_args(
+                "gui-terms-open-document",
+                &[Arg::number("doc", i64::from(doc_id))],
+            ),
             Variant::Outline,
         )
-        .on_hover_text("On the documents (Enter)");
+        .on_hover_text(tr.t_args("gui-terms-open-document-tip", &[Arg::key("key", "Enter")]));
         if let documents::Show::Hit(hit) = &show {
             theme::truncated(
                 ui,
-                format!("with the positions of “{}”", hit.term.value),
+                tr.t_args(
+                    "gui-terms-with-positions",
+                    &[Arg::text("term", &hit.term.value)],
+                ),
                 12.0,
                 c().muted_fg,
                 false,
@@ -630,11 +647,8 @@ fn show_params(session: i64, show: Show) -> TermsShowParams {
     }
 }
 
-fn fields_caption(fields: usize) -> String {
-    match fields {
-        1 => "1 field with postings, points or vectors".into(),
-        n => format!("{n} fields with postings, points or vectors"),
-    }
+fn fields_caption(tr: &crate::i18n::Tr, fields: usize) -> String {
+    format::counted(tr, "gui-terms-fields-with", fields)
 }
 
 /// The row a hand-off of `field` shows: its terms, else its points, else its graphs; none if
@@ -652,12 +666,12 @@ pub fn kind_of(field: &IndexField, features: &[Feature]) -> Option<TermsRowKind>
 }
 
 /// What a hand-off of a kind is called on its button.
-pub fn kind_title(kind: TermsRowKind) -> &'static str {
-    match kind {
-        TermsRowKind::Terms => "Terms",
-        TermsRowKind::Points => "Point tree",
-        TermsRowKind::Graph => "HNSW graph",
-    }
+pub fn kind_title(tr: &crate::i18n::Tr, kind: TermsRowKind) -> String {
+    tr.t(match kind {
+        TermsRowKind::Terms => "common-place-terms",
+        TermsRowKind::Points => "gui-terms-point-tree",
+        TermsRowKind::Graph => "common-hnsw-graph",
+    })
 }
 
 /// Keeps the session's focus and egui's in step: a table that takes the keyboard's focus tells
@@ -822,11 +836,6 @@ fn holds(tr: &crate::i18n::Tr, row: &TermsFieldRow) -> String {
 
 // --- The fields ---------------------------------------------------------------------------------
 
-const FIELD_COLUMNS: [Column<'static>; 2] = [
-    Column::left("Field", Width::Fill(1.0)),
-    Column::right("", Width::Fixed(70.0)),
-];
-
 /// The fields with their head and the filter line above them, in the bands of the panes beside.
 fn fields_column(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>, filter: &mut String) -> Pane {
     let tr = &crate::words::tr(ui.ctx());
@@ -834,19 +843,25 @@ fn fields_column(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>, filter: &mut 
     let sub = if filter.trim().is_empty() {
         crate::format::counted(tr, "common-count-fields", view.rows.len())
     } else {
-        format!(
-            "{} of {}",
-            num(tr, shown.len()),
-            crate::format::counted(tr, "common-count-fields", view.rows.len())
+        tr.t_args(
+            "gui-terms-of",
+            &[
+                Arg::number("shown", shown.len() as i64),
+                Arg::text(
+                    "count",
+                    crate::format::counted(tr, "common-count-fields", view.rows.len()),
+                ),
+            ],
         )
     };
     let ((), mut pane, ()) = pane(
         ui,
         ctx,
         |ui| {
-            pane_head(ui, "Fields", &sub);
+            pane_head(ui, &tr.t("common-column-fields"), &sub);
+            let example = tr.t("gui-terms-filter-fields");
             let field = TextField::new("terms-field-filter", filter)
-                .hint("Filter fields…")
+                .hint(&example)
                 .lead(icons::LIST_FILTER)
                 .show(ui);
             if field.has_focus()
@@ -864,8 +879,8 @@ fn fields_column(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>, filter: &mut 
                 states::empty_state(
                     ui,
                     icons::LIST_FILTER,
-                    "No field matches",
-                    "No field's name has what the filter says.",
+                    &tr.t("gui-terms-no-match-title"),
+                    &tr.t("gui-terms-no-match-body"),
                     &[],
                 );
                 return Pane::default();
@@ -903,7 +918,12 @@ fn fields_table(ui: &mut Ui, view: &TermsView, shown: &[usize], height: f32) -> 
         selected,
         ..Window::whole(&rows)
     };
-    Table::new("terms-fields", &FIELD_COLUMNS)
+    let field_title = tr.t("common-column-field");
+    let columns = [
+        Column::left(&field_title, Width::Fill(1.0)),
+        Column::right("", Width::Fixed(70.0)),
+    ];
+    Table::new("terms-fields", &columns)
         .height(Height::Fixed(height))
         .show_copyable(
             ui,
@@ -940,7 +960,7 @@ fn field_select(ui: &mut Ui, view: &TermsView) -> Option<usize> {
         .map_or("", String::as_str);
     theme::row(ui, 36.0, |ui| {
         ui.spacing_mut().item_spacing.x = 10.0;
-        theme::label(ui, "Field", 13.0, c().muted_fg, false);
+        theme::label(ui, tr.t("common-column-field"), 13.0, c().muted_fg, false);
         let chosen = select(ui, "terms-field", 260.0, shown, &options);
         if let Some(row) = selected_row(view) {
             theme::badge(ui, &holds(tr, row), Tone::Neutral);
@@ -953,12 +973,13 @@ fn field_select(ui: &mut Ui, view: &TermsView) -> Option<usize> {
 
 fn middle(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>, seek: &mut String) -> Pane {
     ui.spacing_mut().item_spacing.y = 10.0;
+    let tr = &crate::words::tr(ui.ctx());
     let Some(row) = selected_row(view) else {
         states::empty_state(
             ui,
             icons::LIST,
-            "No field selected",
-            "Select a field to see its terms, points or graphs.",
+            &tr.t("gui-overview-no-field-title"),
+            &tr.t("gui-terms-no-field-body"),
             &[],
         );
         return Pane::default();
@@ -1043,12 +1064,6 @@ fn before_list(
 
 // --- Terms and postings (TE-1 to TE-4) ------------------------------------------------------------
 
-const TERM_COLUMNS: [Column<'static>; 3] = [
-    Column::left("Term", Width::Fill(1.0)),
-    Column::right("Docs", Width::Fixed(64.0)),
-    Column::right("Freq", Width::Fixed(68.0)),
-];
-
 /// The bands of every pane, the fields' included, so that their tables have one top and one
 /// bottom: the head's, a pane's title and the line below it, then a control line (the seek line,
 /// the filter's, the point format, the walk); the foot's, the button that opens the selection's
@@ -1094,7 +1109,8 @@ fn terms_pane(
     let tr = &crate::words::tr(ui.ctx());
     let mut sub = format::postings(tr, row.field.index_options);
     if let Some(terms) = &row.field.terms {
-        sub.push_str(&format!(" · {} documents", num(tr, terms.doc_count)));
+        sub.push_str(" · ");
+        sub.push_str(&format::counted(tr, "gui-count-documents", terms.doc_count));
     }
     let (export, mut pane, ()) = pane(
         ui,
@@ -1102,7 +1118,11 @@ fn terms_pane(
         |ui| {
             let export = match &view.export_field {
                 Some(field) => pane_head_with(ui, &row.field.name, &sub, |ui| {
-                    crate::screens::export::opener(ui, "Export…", ctx.export_blocked)
+                    crate::screens::export::opener(
+                        ui,
+                        &tr.t("gui-action-export-dialog"),
+                        ctx.export_blocked,
+                    )
                 })
                 .then(|| field.clone()),
                 None => {
@@ -1128,8 +1148,9 @@ fn terms_pane(
 
 /// The seek line: Ctrl+F goes to it, Esc back to the terms.
 fn seek_line(ui: &mut Ui, seek: &mut String) {
+    let example = crate::words::tr(ui.ctx()).t("gui-terms-seek");
     let field = TextField::new("terms-seek", seek)
-        .hint("Seek a term…")
+        .hint(&example)
         .lead(icons::SEARCH)
         .show(ui);
     crate::keys::cap(&field, "F");
@@ -1149,17 +1170,27 @@ fn listed(terms: &TermsTermList) -> bool {
 /// The terms, `height` high, or what stands in their place.
 fn terms_list(ui: &mut Ui, view: &TermsView, height: f32) -> Pane {
     let tr = &crate::words::tr(ui.ctx());
+    let titles = [
+        tr.t("common-column-term"),
+        tr.t("common-column-docs"),
+        tr.t("common-column-freq"),
+    ];
+    let columns = [
+        Column::left(&titles[0], Width::Fill(1.0)),
+        Column::right(&titles[1], Width::Fixed(64.0)),
+        Column::right(&titles[2], Width::Fixed(68.0)),
+    ];
     let Some(terms) = &view.terms else {
         return before_list(
             ui,
             view,
             "terms-middle",
-            &TERM_COLUMNS,
+            &columns,
             height,
             (
                 icons::LIST,
-                "No terms",
-                "Its terms come once it is selected.",
+                &tr.t("gui-overview-no-terms"),
+                &tr.t("gui-terms-come-once-selected"),
             ),
         );
     };
@@ -1167,7 +1198,7 @@ fn terms_list(ui: &mut Ui, view: &TermsView, height: f32) -> Pane {
         alert(
             ui,
             Kind::Error,
-            "Reading the terms failed",
+            &tr.t("gui-terms-read-failed"),
             &words::text(tr, error),
             &[],
         );
@@ -1175,18 +1206,21 @@ fn terms_list(ui: &mut Ui, view: &TermsView, height: f32) -> Pane {
     }
     if !listed(terms) {
         let body = match &terms.from {
-            Some(from) => format!(
-                "No term of {} sorts at or after “{}”.",
-                terms.field, from.value
+            Some(from) => tr.t_args(
+                "gui-terms-none-from",
+                &[
+                    Arg::text("field", &terms.field),
+                    Arg::text("term", &from.value),
+                ],
             ),
-            None => format!("No live document has a term in {}.", terms.field),
+            None => tr.t_args("gui-overview-no-live", &[Arg::text("field", &terms.field)]),
         };
         ui.add_space(24.0);
-        states::empty_state(ui, icons::INBOX, "No terms", &body, &[]);
+        states::empty_state(ui, icons::INBOX, &tr.t("gui-overview-no-terms"), &body, &[]);
         return Pane::default();
     }
     let window = terms_window(terms);
-    Table::new("terms-middle", &TERM_COLUMNS)
+    Table::new("terms-middle", &columns)
         .height(Height::Fixed(height))
         .show_copyable(
             ui,
@@ -1242,39 +1276,35 @@ fn freq_text(tr: &crate::i18n::Tr, freq: i64) -> String {
 
 fn terms_caption(tr: &crate::i18n::Tr, terms: &TermsTermList) -> String {
     let count = if terms.more {
-        format!("{} loaded, more below", num(tr, terms.size))
-    } else if terms.size == 1 {
-        "1 term".into()
+        tr.t_args(
+            "gui-terms-loaded-more",
+            &[Arg::number("count", i64::from(terms.size))],
+        )
     } else {
-        format!("{} terms", num(tr, terms.size))
+        format::counted(tr, "common-count-terms", terms.size)
     };
     match &terms.from {
-        Some(from) if !from.binary => format!("{count} from “{}” on", from.value),
-        Some(_) => format!("{count} from the term sought on"),
+        Some(from) if !from.binary => tr.t_args(
+            "gui-terms-from",
+            &[Arg::text("count", &count), Arg::text("term", &from.value)],
+        ),
+        Some(_) => tr.t_args("gui-terms-from-sought", &[Arg::text("count", &count)]),
         None => count,
     }
 }
 
-const POSTING_COLUMNS: [Column<'static>; 3] = [
-    Column::left("Document", Width::Fill(1.0)),
-    Column::right("Freq", Width::Fixed(60.0)),
-    Column::right("", Width::Fixed(84.0)),
-];
-const FILTERED_COLUMNS: [Column<'static>; 4] = [
-    Column::left("", Width::Fixed(26.0)),
-    Column::left("Document", Width::Fill(1.0)),
-    Column::right("Freq", Width::Fixed(60.0)),
-    Column::right("", Width::Fixed(84.0)),
-];
-
 fn postings_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
     let tr = &crate::words::tr(ui.ctx());
     let filtered = view.filter.is_some();
-    let columns: &[Column<'_>] = if filtered {
-        &FILTERED_COLUMNS
-    } else {
-        &POSTING_COLUMNS
-    };
+    let (document_title, freq_title) = (tr.t("common-column-document"), tr.t("common-column-freq"));
+    let all_columns = [
+        Column::left("", Width::Fixed(26.0)),
+        Column::left(&document_title, Width::Fill(1.0)),
+        Column::right(&freq_title, Width::Fixed(60.0)),
+        Column::right("", Width::Fixed(84.0)),
+    ];
+    // Without a filter, no column for its mark.
+    let columns: &[Column<'_>] = &all_columns[usize::from(!filtered)..];
     let postings = view.postings.as_ref();
     let listed = postings.is_some_and(|p| p.error.is_none());
     let (only, table, (document, search)) = pane(
@@ -1282,7 +1312,11 @@ fn postings_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
         ctx,
         |ui| {
             let Some(postings) = postings else {
-                pane_head(ui, "Postings", "The documents of the selected term.");
+                pane_head(
+                    ui,
+                    &tr.t("common-column-postings"),
+                    &tr.t("gui-terms-postings-body"),
+                );
                 return None;
             };
             pane_head(ui, &postings.term.value, &postings_sub(tr, postings));
@@ -1291,14 +1325,15 @@ fn postings_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
             theme::row(ui, 26.0, |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 theme::icon(ui, icons::LIST_FILTER, 13.0, c().fg);
-                theme::label(ui, "The documents' filter", 12.0, c().fg, true);
+                theme::label(ui, tr.t("gui-terms-documents-filter"), 12.0, c().fg, true);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let switch = theme::switch(ui, view.only_filtered)
-                        .on_hover_text("Only the postings the filter matches (Ctrl+Shift+F)");
+                    let switch = theme::switch(ui, view.only_filtered).on_hover_text(
+                        tr.t_args("gui-terms-only-tip", &[Arg::key("key", "Ctrl+Shift+F")]),
+                    );
                     if switch.clicked() {
                         only = Some((filter, !view.only_filtered));
                     }
-                    theme::label(ui, "Only these", 12.0, c().muted_fg, false);
+                    theme::label(ui, tr.t("gui-terms-only"), 12.0, c().muted_fg, false);
                 });
             });
             only
@@ -1313,8 +1348,8 @@ fn postings_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
                     height,
                     (
                         icons::FILE_TEXT,
-                        "No term selected",
-                        "Select a term to see its documents.",
+                        &tr.t("gui-terms-no-term"),
+                        &tr.t("gui-terms-no-term-body"),
                     ),
                 );
             };
@@ -1322,7 +1357,7 @@ fn postings_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
                 alert(
                     ui,
                     Kind::Error,
-                    "Reading the postings failed",
+                    &tr.t("gui-terms-postings-failed"),
                     &words::text(tr, error),
                     &[],
                 );
@@ -1393,7 +1428,7 @@ fn postings_table(
                     }
                     _ => {
                         if posting.deleted {
-                            theme::badge(ui, "deleted", Tone::Warning);
+                            theme::badge(ui, &tr.t("common-deleted"), Tone::Warning);
                         }
                     }
                 }
@@ -1402,15 +1437,15 @@ fn postings_table(
                 let mut cells = vec![
                     posting.doc_id.to_string(),
                     posting.freq.map_or_else(String::new, |f| f.to_string()),
-                    deleted_text(posting.deleted),
+                    deleted_text(tr, posting.deleted),
                 ];
                 if filtered {
                     let mark = if posting.in_filter == Some(true) {
-                        "in the filter"
+                        tr.t("gui-terms-in-filter")
                     } else {
-                        ""
+                        String::new()
                     };
-                    cells.insert(0, mark.into());
+                    cells.insert(0, mark);
                 }
                 cells
             },
@@ -1418,10 +1453,7 @@ fn postings_table(
 }
 
 fn postings_sub(tr: &crate::i18n::Tr, postings: &TermsPostingList) -> String {
-    let docs = match postings.doc_freq {
-        1 => "1 document".to_owned(),
-        n => format!("{} documents", num(tr, n)),
-    };
+    let docs = format::counted(tr, "gui-count-documents", postings.doc_freq);
     format!("{} · {docs}", postings.field)
 }
 
@@ -1429,45 +1461,58 @@ fn postings_caption(tr: &crate::i18n::Tr, postings: &TermsPostingList, stepping:
     let at = usize::try_from(postings.selected - postings.offset)
         .ok()
         .and_then(|i| postings.postings.get(i))
-        .map(|p| format!("Document {} · ", num(tr, p.doc_id)))
+        .map(|p| {
+            tr.t_args(
+                "gui-terms-document-at",
+                &[Arg::number("doc", i64::from(p.doc_id))],
+            )
+        })
+        .map(|document| format!("{document} · "))
         .unwrap_or_default();
-    let loaded = if postings.more || stepping {
-        format!(
-            "{} of {} loaded, more below",
-            num(tr, postings.size),
-            num(tr, postings.doc_freq)
-        )
+    let key = if postings.more || stepping {
+        "gui-terms-of-loaded-more"
     } else {
-        format!(
-            "{} of {}",
-            num(tr, postings.size),
-            num(tr, postings.doc_freq)
-        )
+        "gui-terms-of"
     };
+    let loaded = tr.t_args(
+        key,
+        &[
+            Arg::number("shown", i64::from(postings.size)),
+            Arg::number("count", i64::from(postings.doc_freq)),
+        ],
+    );
     format!("{at}{loaded}")
 }
 
 // --- The BKD tree (TE-6) ------------------------------------------------------------------------------
 
-const TREE_COLUMNS: [Column<'static>; 2] = [
-    Column::left("Cell", Width::Fill(1.0)),
-    Column::right("Points", Width::Fixed(64.0)),
-];
-
 fn point_tree_pane(ui: &mut Ui, view: &TermsView, row: &TermsFieldRow, ctx: &PaneCtx<'_>) -> Pane {
     let tr = &crate::words::tr(ui.ctx());
     let field = &row.field.name;
     let tree = view.point_tree.as_ref();
+    let (cell_title, points_title) = (tr.t("gui-terms-column-cell"), tr.t("common-column-points"));
+    let columns = [
+        Column::left(&cell_title, Width::Fill(1.0)),
+        Column::right(&points_title, Width::Fixed(64.0)),
+    ];
     let sub = tree
         .and_then(|t| t.tree.as_ref())
         .map(|t| {
-            format!(
-                "{}d × {} B · {} points in {} documents · {} segments",
-                t.dimensions,
-                t.bytes_per_dimension,
-                num(tr, t.size),
-                num(tr, t.doc_count),
-                t.segments.len()
+            tr.t_args(
+                "gui-terms-tree-sub",
+                &[
+                    Arg::text("dimensions", t.dimensions.to_string()),
+                    Arg::text("bytes", t.bytes_per_dimension.to_string()),
+                    Arg::text("points", format::counted(tr, "common-count-points", t.size)),
+                    Arg::text(
+                        "docs",
+                        format::counted(tr, "gui-count-documents-in", t.doc_count),
+                    ),
+                    Arg::text(
+                        "segments",
+                        format::counted(tr, "common-count-segments", t.segments.len()),
+                    ),
+                ],
             )
         })
         .unwrap_or_else(|| holds(tr, row));
@@ -1484,7 +1529,7 @@ fn point_tree_pane(ui: &mut Ui, view: &TermsView, row: &TermsFieldRow, ctx: &Pan
             {
                 theme::row(ui, 36.0, |ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
-                    theme::label(ui, "Shown as", 12.0, c().muted_fg, false);
+                    theme::label(ui, tr.t("gui-terms-shown-as"), 12.0, c().muted_fg, false);
                     let names: Vec<String> = formatted
                         .encodings
                         .iter()
@@ -1510,12 +1555,12 @@ fn point_tree_pane(ui: &mut Ui, view: &TermsView, row: &TermsFieldRow, ctx: &Pan
                     ui,
                     view,
                     "terms-middle",
-                    &TREE_COLUMNS,
+                    &columns,
                     height,
                     (
                         icons::LIST_TREE,
-                        "No point tree",
-                        "Its cells come once it is selected.",
+                        &tr.t("gui-terms-no-tree"),
+                        &tr.t("gui-terms-cells-come"),
                     ),
                 );
             };
@@ -1523,17 +1568,20 @@ fn point_tree_pane(ui: &mut Ui, view: &TermsView, row: &TermsFieldRow, ctx: &Pan
                 alert(
                     ui,
                     Kind::Error,
-                    "Reading the point tree failed",
+                    &tr.t("gui-terms-tree-failed"),
                     &words::text(tr, error),
                     &[],
                 );
                 return Pane::default();
             }
-            tree_table(ui, tree, field, ctx, height).into()
+            tree_table(ui, tree, field, &columns, ctx, height).into()
         },
         |ui| {
             if listed {
-                caption(ui, "Enter opens a cell, or a leaf's points");
+                caption(
+                    ui,
+                    tr.t_args("gui-terms-tree-hint", &[Arg::key("key", "Enter")]),
+                );
             }
         },
     );
@@ -1545,12 +1593,13 @@ fn tree_table(
     ui: &mut Ui,
     tree: &TermsPointTree,
     field: &str,
+    columns: &[Column<'_>],
     ctx: &PaneCtx<'_>,
     height: f32,
 ) -> TableResponse {
     let tr = &crate::words::tr(ui.ctx());
     let window = tree_window(tree);
-    Table::new("terms-middle", &TREE_COLUMNS)
+    Table::new("terms-middle", columns)
         .height(Height::Fixed(height))
         .show_copyable(
             ui,
@@ -1571,7 +1620,7 @@ fn tree_table(
                 } else if cell.loading {
                     theme::spinner(ui, 12.0);
                 } else if let Some(error) = &cell.error {
-                    theme::label(ui, "failed", 12.0, c().red, false)
+                    theme::label(ui, tr.t("common-failed"), 12.0, c().red, false)
                         .on_hover_text(words::text(tr, error));
                 } else {
                     theme::label(ui, num(tr, cell.size), 13.0, c().muted_fg, false);
@@ -1620,19 +1669,24 @@ fn leaf_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
         return Pane::default();
     };
     let field = &tree.field;
+    let document_title = tr.t("common-column-document");
     let columns = [
-        Column::left("Document", Width::Fill(1.0)),
+        Column::left(&document_title, Width::Fill(1.0)),
         Column::right(field, Width::Fixed(130.0)),
         Column::right("", Width::Fixed(84.0)),
     ];
     let Some(leaf) = &tree.leaf else {
-        pane_head(ui, "Points", "The points of a leaf cell.");
+        pane_head(
+            ui,
+            &tr.t("common-column-points"),
+            &tr.t("gui-terms-leaf-body"),
+        );
         ui.add_space(24.0);
         states::empty_state(
             ui,
             icons::CIRCLE_DOT,
-            "No leaf open",
-            "Enter on a leaf cell shows its points, with their documents.",
+            &tr.t("gui-terms-no-leaf"),
+            &tr.t_args("gui-terms-no-leaf-body", &[Arg::key("key", "Enter")]),
             &[],
         );
         return Pane::default();
@@ -1642,7 +1696,12 @@ fn leaf_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
         .as_ref()
         .and_then(|t| t.segments.iter().find(|s| s.segment == leaf.segment))
         .and_then(|s| s.name.clone())
-        .unwrap_or_else(|| format!("segment {}", leaf.segment));
+        .unwrap_or_else(|| {
+            tr.t_args(
+                "gui-terms-segment",
+                &[Arg::text("segment", leaf.segment.to_string())],
+            )
+        });
     let path: Vec<String> = leaf.path.iter().map(i32::to_string).collect();
     let ((), table, document) = pane(
         ui,
@@ -1650,11 +1709,16 @@ fn leaf_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
         |ui| {
             pane_head(
                 ui,
-                &format!("Leaf of {segment}"),
-                &format!(
-                    "{} points · cell {}",
-                    num(tr, leaf.cell_size),
-                    path.join(" › ")
+                &tr.t_args("gui-terms-leaf-of", &[Arg::text("segment", &segment)]),
+                &tr.t_args(
+                    "gui-terms-leaf-sub",
+                    &[
+                        Arg::text(
+                            "points",
+                            format::counted(tr, "common-count-points", leaf.cell_size),
+                        ),
+                        Arg::text("cell", path.join(" › ")),
+                    ],
                 ),
             );
         },
@@ -1688,7 +1752,7 @@ fn leaf_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
                         }
                         _ => {
                             if point.deleted {
-                                theme::badge(ui, "deleted", Tone::Warning);
+                                theme::badge(ui, &tr.t("common-deleted"), Tone::Warning);
                             }
                         }
                     },
@@ -1696,19 +1760,22 @@ fn leaf_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
                         vec![
                             point.doc_id.to_string(),
                             ctx.points.text(field, &point.value),
-                            deleted_text(point.deleted),
+                            deleted_text(tr, point.deleted),
                         ]
                     },
                 )
         },
         |ui| {
-            let mut text = format!(
-                "{} of {} points",
-                num(tr, leaf.size),
-                num(tr, leaf.cell_size)
+            let mut text = tr.t_args(
+                "gui-terms-points-of",
+                &[
+                    Arg::number("shown", i64::from(leaf.size)),
+                    Arg::number("count", leaf.cell_size),
+                ],
             );
             if leaf.points_cut {
-                text.push_str(" · cut short");
+                text.push_str(" · ");
+                text.push_str(&tr.t("gui-terms-cut-short"));
             }
             let document = open_document(ui, view, false);
             caption(ui, text);
@@ -1723,22 +1790,24 @@ fn leaf_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
 
 // --- The HNSW graphs (TE-7) ------------------------------------------------------------------------
 
-const GRAPH_COLUMNS: [Column<'static>; 2] = [
-    Column::left("Graph", Width::Fill(1.0)),
-    Column::right("", Width::Fixed(90.0)),
-];
-
 fn graph_pane(ui: &mut Ui, view: &TermsView, row: &TermsFieldRow, ctx: &PaneCtx<'_>) -> Pane {
     let tr = &crate::words::tr(ui.ctx());
     let graph = view.graph.as_ref();
+    let graph_title = tr.t("gui-terms-column-graph");
+    let columns = [
+        Column::left(&graph_title, Width::Fill(1.0)),
+        Column::right("", Width::Fixed(90.0)),
+    ];
     let sub = graph
         .and_then(|g| g.graph.as_ref())
         .map(|g| {
-            format!(
-                "{} dimensions · {} · {}",
-                g.dimension,
-                encoding_word(g.encoding),
-                similarity_word(g.similarity)
+            tr.t_args(
+                "gui-terms-graph-sub",
+                &[
+                    Arg::number("dimensions", i64::from(g.dimension)),
+                    Arg::text("encoding", encoding_word(g.encoding)),
+                    Arg::key("similarity", similarity_key(g.similarity)),
+                ],
             )
         })
         .unwrap_or_else(|| holds(tr, row));
@@ -1753,8 +1822,8 @@ fn graph_pane(ui: &mut Ui, view: &TermsView, row: &TermsFieldRow, ctx: &PaneCtx<
                 states::reason_card(
                     ui,
                     icons::BAN,
-                    "No graphs",
-                    "This index's runtime doesn't read HNSW graphs.",
+                    &tr.t("gui-terms-no-graphs"),
+                    &tr.t("gui-terms-no-graphs-runtime"),
                     &[],
                 );
                 return Pane::default();
@@ -1764,12 +1833,12 @@ fn graph_pane(ui: &mut Ui, view: &TermsView, row: &TermsFieldRow, ctx: &PaneCtx<
                     ui,
                     view,
                     "terms-middle",
-                    &GRAPH_COLUMNS,
+                    &columns,
                     height,
                     (
                         icons::WAYPOINTS,
-                        "No graphs",
-                        "Its graphs come once it is selected.",
+                        &tr.t("gui-terms-no-graphs"),
+                        &tr.t("gui-terms-graphs-come"),
                     ),
                 );
             };
@@ -1777,17 +1846,20 @@ fn graph_pane(ui: &mut Ui, view: &TermsView, row: &TermsFieldRow, ctx: &PaneCtx<
                 alert(
                     ui,
                     Kind::Error,
-                    "Reading the graphs failed",
+                    &tr.t("gui-terms-graphs-failed"),
                     &words::text(tr, error),
                     &[],
                 );
                 return Pane::default();
             }
-            graph_table(ui, graph, height).into()
+            graph_table(ui, graph, &columns, height).into()
         },
         |ui| {
             if listed {
-                caption(ui, "Enter expands a segment or level, or shows a node");
+                caption(
+                    ui,
+                    tr.t_args("gui-terms-graph-hint", &[Arg::key("key", "Enter")]),
+                );
             }
         },
     );
@@ -1795,10 +1867,15 @@ fn graph_pane(ui: &mut Ui, view: &TermsView, row: &TermsFieldRow, ctx: &PaneCtx<
 }
 
 /// The graphs as a tree: the segments, their entries and levels, and the levels' nodes.
-fn graph_table(ui: &mut Ui, graph: &TermsKnnGraph, height: f32) -> TableResponse {
+fn graph_table(
+    ui: &mut Ui,
+    graph: &TermsKnnGraph,
+    columns: &[Column<'_>],
+    height: f32,
+) -> TableResponse {
     let tr = &crate::words::tr(ui.ctx());
     let window = graph_window(graph);
-    Table::new("terms-middle", &GRAPH_COLUMNS)
+    Table::new("terms-middle", columns)
         .height(Height::Fixed(height))
         .show_copyable(
             ui,
@@ -1817,7 +1894,7 @@ fn graph_table(ui: &mut Ui, graph: &TermsKnnGraph, height: f32) -> TableResponse
                 } else if item.loading {
                     theme::spinner(ui, 12.0);
                 } else if let Some(error) = &item.error {
-                    theme::label(ui, "failed", 12.0, c().red, false)
+                    theme::label(ui, tr.t("common-failed"), 12.0, c().red, false)
                         .on_hover_text(words::text(tr, error));
                 } else {
                     theme::label(ui, right, 12.0, c().muted_fg, false);
@@ -1853,7 +1930,15 @@ fn graph_row(
     } else {
         icons::CHEVRON_RIGHT
     };
-    let node = |n: &crate::protocol::KnnGraphNode| format!("{} → doc {}", n.ord, num(tr, n.doc_id));
+    let node = |n: &crate::protocol::KnnGraphNode| {
+        tr.t_args(
+            "gui-terms-node-doc",
+            &[
+                Arg::text("ord", n.ord.to_string()),
+                Arg::number("doc", i64::from(n.doc_id)),
+            ],
+        )
+    };
     match row.kind {
         KnnGraphRowKind::Segment => {
             let name = row
@@ -1861,7 +1946,12 @@ fn graph_row(
                 .as_ref()
                 .and_then(|i| i.name.clone())
                 .or_else(|| segment_name(graph, row.segment))
-                .unwrap_or_else(|| format!("segment {}", row.segment));
+                .unwrap_or_else(|| {
+                    tr.t_args(
+                        "gui-terms-segment",
+                        &[Arg::text("segment", row.segment.to_string())],
+                    )
+                });
             let vectors = row
                 .info
                 .as_ref()
@@ -1875,65 +1965,78 @@ fn graph_row(
             (0, glyph, name, true, vectors)
         }
         KnnGraphRowKind::Entry => {
-            let label = row
-                .node
-                .as_ref()
-                .map_or_else(|| "entry".into(), |n| format!("entry {}", node(n)));
+            let label = row.node.as_ref().map_or_else(
+                || tr.t("common-terms-entry"),
+                |n| tr.t_args("gui-terms-entry-node", &[Arg::text("node", node(n))]),
+            );
             let top = row
                 .node
                 .as_ref()
-                .map(|n| format!("top L{}", n.top_level))
+                .map(|n| top_text(tr, n.top_level))
                 .unwrap_or_default();
             (1, icons::CIRCLE_DOT, label, false, top)
         }
         KnnGraphRowKind::Level => {
             let level = row.level.unwrap_or(0);
-            let nodes = match row.total {
-                1 => "1 node".into(),
-                n => format!("{} nodes", num(tr, n)),
-            };
-            (1, chevron, format!("Level {level}"), false, nodes)
+            let nodes = format::counted(tr, "common-count-nodes", row.total);
+            let label = tr.t_args("gui-terms-level", &[Arg::text("level", level.to_string())]);
+            (1, chevron, label, false, nodes)
         }
         KnnGraphRowKind::Node => {
             let label = row.node.as_ref().map(node).unwrap_or_default();
             let top = row
                 .node
                 .as_ref()
-                .map(|n| format!("top L{}", n.top_level))
+                .map(|n| top_text(tr, n.top_level))
                 .unwrap_or_default();
             (2, icons::CIRCLE_DOT, label, false, top)
         }
         KnnGraphRowKind::More => (
             2,
             icons::ELLIPSIS,
-            format!("{} more", num(tr, row.total - row.fetched)),
+            tr.t_args(
+                "gui-terms-more",
+                &[Arg::number("count", i64::from(row.total - row.fetched))],
+            ),
             false,
-            format!("{} of {}", num(tr, row.fetched), num(tr, row.total)),
+            tr.t_args(
+                "gui-terms-of",
+                &[
+                    Arg::number("shown", i64::from(row.fetched)),
+                    Arg::number("count", i64::from(row.total)),
+                ],
+            ),
         ),
     }
 }
 
+fn top_text(tr: &crate::i18n::Tr, level: i32) -> String {
+    tr.t_args(
+        "common-terms-top-level",
+        &[Arg::text("level", level.to_string())],
+    )
+}
+
+/// Lucene's names of the encodings.
 fn encoding_word(encoding: VectorEncoding) -> &'static str {
     match encoding {
-        VectorEncoding::Float32 => "float32",
-        VectorEncoding::Byte => "byte",
+        VectorEncoding::Float32 => "float32", // not words: Lucene's name
+        VectorEncoding::Byte => "byte",       // not words: Lucene's name
     }
 }
 
-fn similarity_word(similarity: VectorSimilarity) -> &'static str {
+/// The key of a similarity's name, which the TUI shows too.
+fn similarity_key(similarity: VectorSimilarity) -> &'static str {
     match similarity {
-        VectorSimilarity::Euclidean => "euclidean",
-        VectorSimilarity::DotProduct => "dot product",
-        VectorSimilarity::Cosine => "cosine",
-        VectorSimilarity::MaximumInnerProduct => "maximum inner product",
+        VectorSimilarity::Euclidean => "common-vector-similarity-euclidean",
+        VectorSimilarity::DotProduct => "common-vector-similarity-dot-product",
+        VectorSimilarity::Cosine => "common-vector-similarity-cosine",
+        VectorSimilarity::MaximumInnerProduct => "common-vector-similarity-maximum-inner-product",
     }
 }
 
 fn vectors_text(tr: &crate::i18n::Tr, vectors: i32) -> String {
-    match vectors {
-        1 => "1 vector".into(),
-        n => format!("{} vectors", num(tr, n)),
-    }
+    format::counted(tr, "common-count-vectors", vectors)
 }
 
 fn segment_name(graph: &TermsKnnGraph, segment: i32) -> Option<String> {
@@ -1946,15 +2049,6 @@ fn segment_name(graph: &TermsKnnGraph, segment: i32) -> Option<String> {
         .name
         .clone()
 }
-
-const NEIGHBOUR_COLUMNS: [Column<'static>; 6] = [
-    Column::left("Lvl", Width::Fixed(36.0)),
-    Column::left("Ord", Width::Fixed(52.0)),
-    Column::left("Document", Width::Fill(1.0)),
-    Column::right("Top", Width::Fixed(40.0)),
-    Column::right("Score", Width::Fixed(64.0)),
-    Column::right("", Width::Fixed(80.0)),
-];
 
 /// A neighbour, with the level it is a neighbour on.
 struct Neighbour<'a> {
@@ -1982,44 +2076,76 @@ fn node_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
         return Pane::default();
     };
     if let Some(error) = &graph.node_error {
-        pane_head(ui, "Neighbours", "A node's neighbours, level by level.");
+        pane_head(
+            ui,
+            &tr.t("common-terms-neighbours"),
+            &tr.t("gui-terms-neighbours-body"),
+        );
         alert(
             ui,
             Kind::Error,
-            "Reading the node failed",
+            &tr.t("gui-terms-node-failed"),
             &words::text(tr, error),
             &[],
         );
         return Pane::default();
     }
     let Some(shown) = &graph.shown else {
-        pane_head(ui, "Neighbours", "A node's neighbours, level by level.");
+        pane_head(
+            ui,
+            &tr.t("common-terms-neighbours"),
+            &tr.t("gui-terms-neighbours-body"),
+        );
         ui.add_space(24.0);
         states::empty_state(
             ui,
             icons::WAYPOINTS,
-            "No node shown",
-            "Enter on a node, or on a segment's entry, shows its neighbours with their scores.",
+            &tr.t("gui-terms-no-node"),
+            &tr.t_args("gui-terms-no-node-body", &[Arg::key("key", "Enter")]),
             &[],
         );
         return Pane::default();
     };
-    let segment =
-        segment_name(graph, shown.segment).unwrap_or_else(|| format!("segment {}", shown.segment));
+    let segment = segment_name(graph, shown.segment).unwrap_or_else(|| {
+        tr.t_args(
+            "gui-terms-segment",
+            &[Arg::text("segment", shown.segment.to_string())],
+        )
+    });
     let levels = match shown.levels.len() {
-        1 => format!("on level {} only", shown.levels[0].level),
-        n => format!("on {n} levels"),
+        1 => tr.t_args(
+            "gui-terms-on-level",
+            &[Arg::text("level", shown.levels[0].level.to_string())],
+        ),
+        n => tr.t_args("gui-terms-on-levels", &[Arg::number("count", n as i64)]),
     };
     let deleted = if shown.node.deleted {
-        " · deleted"
+        format!(" · {}", tr.t("common-deleted"))
     } else {
-        ""
+        String::new()
     };
-    let title = format!(
-        "Node {} · document {}",
-        shown.node.ord,
-        num(tr, shown.node.doc_id)
+    let title = tr.t_args(
+        "gui-terms-node-title",
+        &[
+            Arg::text("ord", shown.node.ord.to_string()),
+            Arg::number("doc", i64::from(shown.node.doc_id)),
+        ],
     );
+    let titles = [
+        tr.t("common-column-level"),
+        tr.t("common-column-ord"),
+        tr.t("common-column-document"),
+        tr.t("common-column-top"),
+        tr.t("common-column-score"),
+    ];
+    let columns = [
+        Column::left(&titles[0], Width::Fixed(36.0)),
+        Column::left(&titles[1], Width::Fixed(52.0)),
+        Column::left(&titles[2], Width::Fill(1.0)),
+        Column::right(&titles[3], Width::Fixed(40.0)),
+        Column::right(&titles[4], Width::Fixed(64.0)),
+        Column::right("", Width::Fixed(80.0)),
+    ];
     let rows = neighbours(shown);
     let (walk_back, table, document) = pane(
         ui,
@@ -2030,12 +2156,14 @@ fn node_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 let back = ui
                     .add_enabled_ui(graph.walk.len() > 1, |ui| {
-                        theme::small_button(ui, "Back", Variant::Ghost)
+                        theme::small_button(ui, &tr.t("gui-action-back"), Variant::Ghost)
                     })
                     .inner
-                    .on_hover_text("The node before on the walk (Backspace)")
-                    .on_disabled_hover_text("The walk's first node");
-                theme::label(ui, "Walk", 12.0, c().muted_fg, false);
+                    .on_hover_text(
+                        tr.t_args("gui-terms-walk-back", &[Arg::key("key", "Backspace")]),
+                    )
+                    .on_disabled_hover_text(tr.t("gui-terms-walk-first"));
+                theme::label(ui, tr.t("gui-terms-walk"), 12.0, c().muted_fg, false);
                 let walk = walk_shown(&graph.walk);
                 for (i, ord) in walk.iter().enumerate() {
                     if i > 0 {
@@ -2054,11 +2182,14 @@ fn node_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
                 selected: usize::try_from(graph.neighbour).ok(),
                 ..Window::whole(&rows)
             };
-            neighbours_table(ui, &window, height)
+            neighbours_table(ui, &window, &columns, height)
         },
         |ui| {
             let document = open_document(ui, view, false);
-            caption(ui, "Enter walks on to the selected neighbour");
+            caption(
+                ui,
+                tr.t_args("gui-terms-walk-hint", &[Arg::key("key", "Enter")]),
+            );
             document
         },
     );
@@ -2070,9 +2201,14 @@ fn node_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
 }
 
 /// A node's neighbours, level by level, with their scores.
-fn neighbours_table(ui: &mut Ui, window: &Window<'_, Neighbour<'_>>, height: f32) -> TableResponse {
+fn neighbours_table(
+    ui: &mut Ui,
+    window: &Window<'_, Neighbour<'_>>,
+    columns: &[Column<'_>],
+    height: f32,
+) -> TableResponse {
     let tr = &crate::words::tr(ui.ctx());
-    Table::new("terms-details", &NEIGHBOUR_COLUMNS)
+    Table::new("terms-details", columns)
         .height(Height::Fixed(height))
         .show_copyable(
             ui,
@@ -2110,7 +2246,7 @@ fn neighbours_table(ui: &mut Ui, window: &Window<'_, Neighbour<'_>>, height: f32
                     }
                     _ => {
                         if node.deleted {
-                            theme::badge(ui, "deleted", Tone::Warning);
+                            theme::badge(ui, &tr.t("common-deleted"), Tone::Warning);
                         }
                     }
                 }
@@ -2123,7 +2259,7 @@ fn neighbours_table(ui: &mut Ui, window: &Window<'_, Neighbour<'_>>, height: f32
                     node.doc_id.to_string(),
                     format!("L{}", node.top_level),
                     score_text(&n.neighbour.score),
-                    deleted_text(node.deleted),
+                    deleted_text(tr, node.deleted),
                 ]
             },
         )
@@ -2144,9 +2280,9 @@ fn walk_shown(walk: &[i32]) -> Vec<String> {
 }
 
 /// A copied row's word for a deleted document.
-fn deleted_text(deleted: bool) -> String {
+fn deleted_text(tr: &crate::i18n::Tr, deleted: bool) -> String {
     if deleted {
-        "deleted".into()
+        tr.t("common-deleted")
     } else {
         String::new()
     }
@@ -2298,7 +2434,10 @@ mod tests {
         assert_eq!(kind_of(&stored, &all), None);
         // A runtime without graphs has nothing to show of a vector field.
         assert_eq!(kind_of(&embedding, &[Feature::Terms]), None);
-        assert_eq!(kind_title(TermsRowKind::Points), "Point tree");
+        assert_eq!(
+            kind_title(&crate::words::english(), TermsRowKind::Points),
+            "Point tree"
+        );
     }
 
     #[test]
@@ -2355,7 +2494,7 @@ mod tests {
         assert_eq!(holds(tr, &body), "offsets");
         assert_eq!(holds(tr, &price), "1d × 8 B");
         assert_eq!(
-            fields_caption(22),
+            fields_caption(&crate::words::english(), 22),
             "22 fields with postings, points or vectors"
         );
         let v = view(vec![body, price], Some(1));

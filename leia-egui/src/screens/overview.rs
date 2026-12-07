@@ -11,6 +11,7 @@ use egui::{Align, Frame, Id, Key, Layout, Margin, Modifiers, Stroke, Ui, vec2};
 
 use crate::{
     format::{self, NONE, num},
+    i18n::{Arg, Tr},
     icons, keys,
     methods::{
         CancelOverview, ScanOverviewFields, ScanOverviewStoredFields, SelectOverviewField,
@@ -24,7 +25,7 @@ use crate::{
     },
     rpc::{Call, Client},
     screens::{
-        HandOff, analysis, documents, search,
+        HandOff, Nav, analysis, documents, search,
         terms::{self, Show},
     },
     session::Session,
@@ -149,6 +150,7 @@ impl OverviewScreen {
         let Some(view) = self.live().cloned() else {
             return;
         };
+        let tr = &crate::words::tr(ui.ctx());
         let compact = theme::compact(ui);
         let top_terms = features.contains(&Feature::TopTerms);
         let stored = features.contains(&Feature::StoredFields);
@@ -158,16 +160,20 @@ impl OverviewScreen {
             .add_enabled_ui(top_terms && !to_scan.is_empty(), |ui| {
                 theme::small_button(
                     ui,
-                    if compact { "Count" } else { "Count all" },
+                    &tr.t(if compact {
+                        "gui-overview-count"
+                    } else {
+                        "gui-overview-count-all"
+                    }),
                     Variant::Outline,
                 )
             })
             .inner;
-        let count = if top_terms {
-            count.on_disabled_hover_text("Every field with postings is counted.")
+        let count = count.on_disabled_hover_text(tr.t(if top_terms {
+            "gui-overview-all-counted"
         } else {
-            count.on_disabled_hover_text("This index's runtime doesn't count terms.")
-        };
+            "gui-overview-no-count"
+        }));
         keys::cap(&count, "A");
         if top_terms
             && (count.clicked() || ui.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::A)))
@@ -180,16 +186,20 @@ impl OverviewScreen {
             .add_enabled_ui(stored && !scanning_stored, |ui| {
                 theme::small_button(
                     ui,
-                    if compact { "Stored" } else { "Stored fields" },
+                    &tr.t(if compact {
+                        "common-column-stored"
+                    } else {
+                        "common-feature-stored-fields"
+                    }),
                     Variant::Outline,
                 )
             })
             .inner;
-        let scan = if stored {
-            scan.on_disabled_hover_text("The stored fields are being scanned.")
+        let scan = scan.on_disabled_hover_text(tr.t(if stored {
+            "gui-overview-scanning-stored-now"
         } else {
-            scan.on_disabled_hover_text("This index's runtime doesn't scan stored fields.")
-        };
+            "gui-overview-no-stored-scan"
+        }));
         keys::cap(&scan, "F");
         if stored
             && !scanning_stored
@@ -200,16 +210,16 @@ impl OverviewScreen {
 
         if !compact {
             ui.add_enabled_ui(top_terms, |ui| {
-                theme::label(ui, "Top", 12.0, c().muted_fg, false);
+                theme::label(ui, tr.t("gui-overview-top"), 12.0, c().muted_fg, false);
                 if theme::small_button(ui, "−", Variant::Outline)
-                    .on_hover_text("Fewer top terms")
+                    .on_hover_text(tr.t("gui-overview-fewer"))
                     .clicked()
                 {
                     self.set_top_n(client, step_top_n(view.top_n, false));
                 }
                 theme::label(ui, view.top_n.to_string(), 13.0, c().fg, true);
                 if theme::small_button(ui, "+", Variant::Outline)
-                    .on_hover_text("More top terms")
+                    .on_hover_text(tr.t("gui-overview-more"))
                     .clicked()
                 {
                     self.set_top_n(client, step_top_n(view.top_n, true));
@@ -218,7 +228,7 @@ impl OverviewScreen {
         }
 
         if view.busy {
-            let cancel = theme::small_button(ui, "Cancel", Variant::Ghost);
+            let cancel = theme::small_button(ui, &tr.t("gui-action-cancel"), Variant::Ghost);
             if cancel.clicked() || ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
                 self.cancel(client);
             }
@@ -240,13 +250,18 @@ impl OverviewScreen {
         opened: &OpenIndexResult,
         export_blocked: Option<&str>,
     ) -> Option<HandOff> {
+        let tr = &crate::words::tr(ui.ctx());
         let Some(view) = self.session.view().cloned() else {
-            theme::page_header(ui, "Overview", &crate::format::tilde(&opened.path));
+            theme::page_header(
+                ui,
+                &Nav::Overview.title(tr),
+                &crate::format::tilde(&opened.path),
+            );
             if let Some(error) = &self.session.error {
                 alert(
                     ui,
                     Kind::Error,
-                    "The overview didn't start",
+                    &tr.t("gui-overview-not-started"),
                     &error.message,
                     &[],
                 );
@@ -257,7 +272,13 @@ impl OverviewScreen {
         };
         header(ui, &view, opened);
         if let Some(error) = &self.session.error {
-            alert(ui, Kind::Error, "That didn't work", &error.to_string(), &[]);
+            alert(
+                ui,
+                Kind::Error,
+                &tr.t("gui-error-didnt-work"),
+                &error.to_string(),
+                &[],
+            );
         }
         statistics(ui, &view);
         if view.stats.indexes.len() > 1 || !view.skipped.is_empty() {
@@ -274,7 +295,7 @@ impl OverviewScreen {
         } else {
             split::split(
                 ui,
-                "overview",
+                "overview", // not words: the split's id
                 (ui.available_width() - 49.0 - 320.0).max(NARROW),
                 300.0,
                 |ui| fields_table(ui, &view, false),
@@ -351,9 +372,12 @@ impl OverviewScreen {
             let max = i64::from(view.stats.max_doc);
             rows.push((
                 Job {
-                    label: "Scanning the stored fields".into(),
+                    label: tr.t("gui-overview-scanning-stored"),
                     fraction: (max > 0).then(|| scanned as f32 / max as f32),
-                    detail: format!("{} of {} documents", num(tr, scanned), num(tr, max)),
+                    detail: tr.t_args(
+                        "gui-overview-docs-of",
+                        &[Arg::number("done", scanned), Arg::number("count", max)],
+                    ),
                     place: None,
                     link: None,
                     failed: false,
@@ -367,9 +391,10 @@ impl OverviewScreen {
             && alert(
                 ui,
                 Kind::Error,
-                "Scanning the stored fields failed",
-                &words::opt(tr, &stored.error).unwrap_or_else(|| "The scan failed.".into()),
-                &[("Scan again", Variant::Outline)],
+                &tr.t("gui-overview-scan-failed"),
+                &words::opt(tr, &stored.error)
+                    .unwrap_or_else(|| tr.t("gui-overview-scan-failed-body")),
+                &[(&tr.t("gui-overview-scan-again"), Variant::Outline)],
             )
             .is_some()
         {
@@ -391,8 +416,9 @@ impl OverviewScreen {
                     if i > 0 {
                         theme::rule(ui);
                     }
+                    let cancel_label = tr.t("gui-action-cancel");
                     let buttons: &[Action<'_>] = if *cancels {
-                        &[("Cancel", Variant::Ghost)]
+                        &[(&cancel_label, Variant::Ghost)]
                     } else {
                         &[]
                     };
@@ -455,37 +481,52 @@ impl Col {
 /// Below this width, the table leaves out the doc values, the points and vectors, and the share.
 const NARROW: f32 = 594.0;
 
+/// The titles of the fields' columns, in the language.
+fn titles(tr: &Tr) -> [String; 6] {
+    [
+        tr.t("common-column-name"),
+        tr.t("common-column-postings"),
+        tr.t("common-column-doc-values"),
+        tr.t("gui-overview-points-vector"),
+        tr.t("common-column-terms"),
+        tr.t("common-column-stored"),
+    ]
+}
+
 /// The columns of a table `width` wide.
-fn columns(width: f32) -> Vec<(Col, Column<'static>)> {
+fn columns<'a>(width: f32, titles: &'a [String; 6]) -> Vec<(Col, Column<'a>)> {
     let wide = width >= NARROW;
     let mut columns = vec![
         (
             Col::Number,
             Column::left("#", Width::Fixed(36.0)).sortable(),
         ),
-        (Col::Name, Column::left("Name", Width::Fill(1.0)).sortable()),
-        (Col::Postings, Column::left("Postings", Width::Fixed(70.0))),
+        (
+            Col::Name,
+            Column::left(&titles[0], Width::Fill(1.0)).sortable(),
+        ),
+        (Col::Postings, Column::left(&titles[1], Width::Fixed(70.0))),
     ];
     if wide {
         columns.push((
             Col::DocValues,
-            Column::left("Doc values", Width::Fixed(102.0)),
+            Column::left(&titles[2], Width::Fixed(102.0)),
         ));
         columns.push((
             Col::PointsVector,
-            Column::left("Points, vector", Width::Fixed(92.0)),
+            Column::left(&titles[3], Width::Fixed(92.0)),
         ));
     }
     columns.push((
         Col::Terms,
-        Column::right("Terms", Width::Fixed(62.0)).sortable(),
+        Column::right(&titles[4], Width::Fixed(62.0)).sortable(),
     ));
     if wide {
         columns.push((Col::Share, Column::right("%", Width::Fixed(48.0))));
     }
     columns.push((
         Col::Stored,
-        Column::right("Stored", Width::Fixed(58.0)).sortable(),
+        Column::right(&titles[5], Width::Fixed(58.0)).sortable(),
     ));
     columns
 }
@@ -615,18 +656,20 @@ fn term_job(tr: &crate::i18n::Tr, view: &OverviewView) -> Option<Job> {
         .rows
         .iter()
         .find(|r| r.scan == TermScanState::Running)?;
-    let name = field(view, running).map_or("a field", |f| f.name.as_str());
+    let name =
+        field(view, running).map_or_else(|| tr.t("gui-overview-a-field"), |f| f.name.clone());
     let queued = view
         .rows
         .iter()
         .filter(|r| r.scan == TermScanState::Queued)
         .count();
-    let mut detail = format!("{} terms", num(tr, running.terms_scanned.unwrap_or(0)));
+    let mut detail = format::counted(tr, "common-count-terms", running.terms_scanned.unwrap_or(0));
     if queued > 0 {
-        detail.push_str(&format!(" · {queued} queued"));
+        detail.push_str(" · ");
+        detail.push_str(&format::counted(tr, "gui-overview-queued-count", queued));
     }
     Some(Job {
-        label: format!("Counting the terms of {name}"),
+        label: tr.t_args("gui-overview-counting-of", &[Arg::text("field", name)]),
         fraction: None,
         detail,
         place: None,
@@ -643,10 +686,10 @@ fn terms_cell(tr: &crate::i18n::Tr, row: &OverviewRow, postings: bool) -> String
     }
     match row.scan {
         TermScanState::NotScanned => "?".into(),
-        TermScanState::Queued => "queued".into(),
+        TermScanState::Queued => tr.t("common-queued"),
         TermScanState::Running => format!("{}…", num(tr, row.terms_scanned.unwrap_or(0))),
         TermScanState::Done => num(tr, row.unique_terms.unwrap_or(0)),
-        TermScanState::Failed => "failed".into(),
+        TermScanState::Failed => tr.t("common-failed"),
     }
 }
 
@@ -664,7 +707,7 @@ fn stored_cell(tr: &crate::i18n::Tr, view: &OverviewView, row: &OverviewRow) -> 
     match stored_state(view) {
         None => "?".into(),
         Some(StoredFieldsScanState::Running) => "…".into(),
-        Some(StoredFieldsScanState::Failed) => "failed".into(),
+        Some(StoredFieldsScanState::Failed) => tr.t("common-failed"),
         Some(StoredFieldsScanState::Done) => {
             row.stored_docs.map_or_else(|| NONE.into(), |n| num(tr, n))
         }
@@ -715,25 +758,30 @@ fn panel(view: &OverviewView) -> Panel<'_> {
 
 /// The path (below the home folder as `~`), the `Directory` and the Lucene that reads it.
 fn subtitle(
+    tr: &Tr,
     stats: &crate::protocol::GetIndexStatsResult,
     runtime: &str,
     server: Option<&str>,
 ) -> String {
-    let mut sub = format!(
-        "{} · {} · read by Lucene {runtime}",
-        crate::format::tilde(&stats.path),
-        stats.directory_impl
-    );
-    if let Some(server) = server.filter(|s| !s.is_empty()) {
-        sub.push_str(&format!(" of {server}"));
+    let mut args = vec![
+        Arg::text("path", crate::format::tilde(&stats.path)),
+        Arg::text("directory", &stats.directory_impl),
+        Arg::text("runtime", runtime),
+    ];
+    match server.filter(|s| !s.is_empty()) {
+        Some(server) => {
+            args.push(Arg::text("server", server));
+            tr.t_args("gui-overview-subtitle-server", &args)
+        }
+        None => tr.t_args("gui-overview-subtitle", &args),
     }
-    sub
 }
 
 fn header(ui: &mut Ui, view: &OverviewView, opened: &OpenIndexResult) {
     let stats = &view.stats;
-    let sub = subtitle(stats, &opened.lucene_runtime, opened.server.as_deref());
-    theme::page_header(ui, "Overview", &sub);
+    let tr = &crate::words::tr(ui.ctx());
+    let sub = subtitle(tr, stats, &opened.lucene_runtime, opened.server.as_deref());
+    theme::page_header(ui, &Nav::Overview.title(tr), &sub);
     if let [index] = stats.indexes.as_slice()
         && !index.user_data.is_empty()
     {
@@ -755,42 +803,67 @@ fn statistics(ui: &mut Ui, view: &OverviewView) {
     let stats = &view.stats;
     let single = (stats.indexes.len() == 1).then(|| &stats.indexes[0]);
     let deleted = stats.max_doc - stats.num_docs;
+    let deleted = i64::from(deleted);
     let documents = (
-        "Documents",
+        tr.t("common-place-documents"),
         num(tr, stats.num_docs),
         match single {
-            Some(_) => format!(
-                "{} deleted · {} in all",
-                num(tr, deleted),
-                num(tr, stats.max_doc)
+            Some(_) => tr.t_args(
+                "gui-overview-deleted-of",
+                &[
+                    Arg::number("deleted", deleted),
+                    Arg::number("count", i64::from(stats.max_doc)),
+                ],
             ),
-            None => format!(
-                "{} deleted · {} indexes",
-                num(tr, deleted),
-                stats.indexes.len()
+            None => tr.t_args(
+                "gui-overview-deleted-indexes",
+                &[
+                    Arg::number("deleted", deleted),
+                    Arg::text(
+                        "indexes",
+                        format::counted(tr, "common-count-indexes", stats.indexes.len()),
+                    ),
+                ],
             ),
         },
     );
     let segments = (
-        "Segments",
+        tr.t("common-column-segments"),
         num(tr, stats.segment_count),
         match single {
-            Some(i) if stats.segment_count == 1 => format!("fully merged · {}", i.segments_file),
-            Some(i) => format!("{} · generation {}", i.segments_file, i.generation),
-            None => format!("in {} commits", stats.indexes.len()),
+            Some(i) if stats.segment_count == 1 => tr.t_args(
+                "gui-overview-merged",
+                &[Arg::text("file", &i.segments_file)],
+            ),
+            Some(i) => tr.t_args(
+                "gui-overview-generation",
+                &[
+                    Arg::text("file", &i.segments_file),
+                    Arg::text("generation", i.generation.to_string()),
+                ],
+            ),
+            None => format::counted(tr, "gui-overview-in-commits", stats.indexes.len()),
         },
     );
+    let lucene_title = tr.t("common-column-lucene");
     let lucene = match stats.indexes.first() {
         Some(first) => {
-            let mut sub = format!("created by {}", first.created_version_major);
+            let mut sub = tr.t_args(
+                "gui-overview-created-by",
+                &[Arg::text("major", first.created_version_major.to_string())],
+            );
             if let Some(oldest) = &first.min_segment_lucene_version
                 && single.is_some()
             {
-                sub.push_str(&format!(" · oldest segment {oldest}"));
+                sub.push_str(" · ");
+                sub.push_str(&tr.t_args(
+                    "gui-overview-oldest-segment",
+                    &[Arg::text("version", oldest)],
+                ));
             }
-            ("Lucene", first.commit_lucene_version.clone(), sub)
+            (lucene_title, first.commit_lucene_version.clone(), sub)
         }
-        None => ("Lucene", NONE.into(), String::new()),
+        None => (lucene_title, NONE.into(), String::new()),
     };
     let with_postings = stats
         .fields
@@ -799,11 +872,15 @@ fn statistics(ui: &mut Ui, view: &OverviewView) {
         .count();
     let terms = match view.total_terms {
         Some(total) => (
-            "Terms",
+            tr.t("common-column-terms"),
             num(tr, total),
-            format!("in {with_postings} fields with postings"),
+            format::counted(tr, "gui-overview-fields-with-postings", with_postings),
         ),
-        None => ("Terms", "?".into(), "Count all to know".into()),
+        None => (
+            tr.t("common-column-terms"),
+            "?".into(),
+            tr.t("gui-overview-count-to-know"),
+        ),
     };
     let cards = [documents, segments, lucene, terms];
     let per_row = if ui.available_width() < STACKED { 2 } else { 4 };
@@ -866,20 +943,23 @@ fn indexes(ui: &mut Ui, view: &OverviewView) {
                         cell(
                             ui,
                             140.0,
-                            &format!("{} documents", num(tr, index.num_docs)),
+                            &format::counted(tr, "gui-count-documents", index.num_docs),
                             12.0,
                             c().muted_fg,
                         );
                         cell(
                             ui,
                             100.0,
-                            &format!("{} segments", num(tr, index.segment_count)),
+                            &format::counted(tr, "common-count-segments", index.segment_count),
                             12.0,
                             c().muted_fg,
                         );
                         theme::label(
                             ui,
-                            format!("Lucene {}", index.commit_lucene_version),
+                            tr.t_args(
+                                "gui-lucene",
+                                &[Arg::text("version", &index.commit_lucene_version)],
+                            ),
                             12.0,
                             c().muted_fg,
                             false,
@@ -897,7 +977,7 @@ fn indexes(ui: &mut Ui, view: &OverviewView) {
         alert(
             ui,
             Kind::Neutral,
-            &format!("{path} was skipped"),
+            &tr.t_args("gui-overview-skipped", &[Arg::text("path", path)]),
             &skipped.message,
             &[],
         );
@@ -937,8 +1017,9 @@ fn fields_table(
 ) -> (crate::widgets::table::TableResponse, Vec<Col>) {
     let tr = &crate::words::tr(ui.ctx());
     ui.spacing_mut().item_spacing.y = 10.0;
-    let columns = columns(ui.available_width());
-    let titles: Vec<Column<'static>> = columns.iter().map(|(_, c)| *c).collect();
+    let names = titles(&crate::words::tr(ui.ctx()));
+    let columns = columns(ui.available_width(), &names);
+    let titles: Vec<Column<'_>> = columns.iter().map(|(_, c)| *c).collect();
     let window = Window {
         list: view.session,
         selected: view.selected_row.and_then(|r| usize::try_from(r).ok()),
@@ -960,9 +1041,10 @@ fn fields_table(
                     let fg = c().fg;
                     let muted = c().muted_fg;
                     let faint = c().faint_fg;
+                    // Cut short with "…": a language's words may be wider than the column.
                     let small = |ui: &mut Ui, s: &str| {
                         let color = if s == NONE { faint } else { muted };
-                        theme::label(ui, s, 12.0, color, false);
+                        theme::truncated(ui, s, 12.0, color, false);
                     };
                     match columns[column].0 {
                         Col::Number => {
@@ -1045,9 +1127,10 @@ fn fields_table(
 
 /// The fields' caption: how many, their terms once counted, and where the stored fields came from.
 fn fields_caption(tr: &crate::i18n::Tr, view: &OverviewView) -> String {
-    let mut caption = format!("{} fields", view.rows.len());
+    let mut caption = format::counted(tr, "common-count-fields", view.rows.len());
     if let Some(total) = view.total_terms {
-        caption.push_str(&format!(" · {} terms", num(tr, total)));
+        caption.push_str(" · ");
+        caption.push_str(&format::counted(tr, "common-count-terms", total));
     }
     if let Some(stored) = view
         .stored_fields
@@ -1055,9 +1138,13 @@ fn fields_caption(tr: &crate::i18n::Tr, view: &OverviewView) -> String {
         .filter(|s| s.state == StoredFieldsScanState::Done)
         .and_then(|s| s.fields.as_ref())
     {
-        caption.push_str(&format!(
-            " · stored fields of {} segments, {} from the cache",
-            stored.segments, stored.cached_segments
+        caption.push_str(" · ");
+        caption.push_str(&tr.t_args(
+            "gui-overview-stored-of",
+            &[
+                Arg::number("segments", i64::from(stored.segments)),
+                Arg::number("cached", i64::from(stored.cached_segments)),
+            ],
         ));
     }
     caption
@@ -1079,8 +1166,8 @@ fn details(
         states::empty_state(
             ui,
             icons::LIST,
-            "No field selected",
-            "Select a field to see it in full and its top terms.",
+            &tr.t("gui-overview-no-field-title"),
+            &tr.t("gui-overview-no-field-body"),
             &[],
         );
         return Details::None;
@@ -1098,8 +1185,9 @@ fn details(
         });
     }
     theme::rule(ui);
+    let count_label = tr.t("gui-overview-count-terms");
     let count_button: &[Action<'_>] = if top_terms {
-        &[("Count terms", Variant::Primary)]
+        &[(&count_label, Variant::Primary)]
     } else {
         &[]
     };
@@ -1110,8 +1198,11 @@ fn details(
             states::empty_state(
                 ui,
                 icons::BAN,
-                "No terms",
-                &format!("{} has no postings, so it has no terms.", field.name),
+                &tr.t("gui-overview-no-terms"),
+                &tr.t_args(
+                    "gui-overview-no-postings",
+                    &[Arg::text("field", &field.name)],
+                ),
                 &[],
             );
             Details::None
@@ -1121,22 +1212,31 @@ fn details(
                 alert(
                     ui,
                     Kind::Error,
-                    "Counting failed",
+                    &tr.t("gui-overview-count-failed"),
                     &words::text(tr, error),
-                    &[("Count again", Variant::Outline)],
+                    &[(&tr.t("gui-overview-count-again"), Variant::Outline)],
                 )
             } else {
                 let body = if top_terms {
-                    format!(
-                        "Counting the terms of {} reads its postings and keeps the {} most \
-                         frequent. Enter on the field counts it too.",
-                        field.name, view.top_n
+                    tr.t_args(
+                        "gui-overview-count-body",
+                        &[
+                            Arg::text("field", &field.name),
+                            Arg::number("n", i64::from(view.top_n)),
+                            Arg::key("key", "Enter"),
+                        ],
                     )
                 } else {
-                    "This index's runtime doesn't count terms.".to_owned()
+                    tr.t("gui-overview-no-count")
                 };
                 ui.add_space(12.0);
-                states::empty_state(ui, icons::LIST, "Not counted yet", &body, count_button)
+                states::empty_state(
+                    ui,
+                    icons::LIST,
+                    &tr.t("gui-overview-not-counted"),
+                    &body,
+                    count_button,
+                )
             };
             if clicked.is_some() && top_terms {
                 Details::Count(field.name.clone())
@@ -1149,8 +1249,11 @@ fn details(
             states::empty_state(
                 ui,
                 icons::LIST,
-                "Queued",
-                &format!("{} is counted once the fields before it are.", field.name),
+                &tr.t("gui-overview-queued"),
+                &tr.t_args(
+                    "gui-overview-queued-body",
+                    &[Arg::text("field", &field.name)],
+                ),
                 &[],
             );
             Details::None
@@ -1160,10 +1263,10 @@ fn details(
             states::empty_state(
                 ui,
                 icons::LOADER,
-                "Counting",
-                &format!(
-                    "{} terms so far. The fields queued behind it are counted one at a time.",
-                    num(tr, scanned)
+                &tr.t("gui-overview-counting"),
+                &tr.t_args(
+                    "gui-overview-counting-body",
+                    &[Arg::number("count", scanned)],
                 ),
                 &[],
             );
@@ -1231,27 +1334,37 @@ fn exports_terms(field: &IndexField, features: &[Feature]) -> bool {
 
 /// The field's terms to a file (XC-1 from OV-2); disabled while another export runs.
 fn export_button(ui: &mut Ui, field: &str, blocked: Option<&str>) -> bool {
+    let tr = &crate::words::tr(ui.ctx());
     let button = ui
         .add_enabled_ui(blocked.is_none(), |ui| {
-            theme::small_button(ui, "Export…", Variant::Ghost)
+            theme::small_button(ui, &tr.t("gui-action-export-dialog"), Variant::Ghost)
         })
         .inner
-        .on_hover_text(format!("The terms of {field} to a file"));
+        .on_hover_text(tr.t_args("gui-overview-export-tip", &[Arg::text("field", field)]));
+    // `blocked` is the key of its words, as `ExportWindow::blocked` answers.
     let button = match blocked {
-        Some(why) => button.on_disabled_hover_text(why),
+        Some(why) => {
+            button.on_disabled_hover_text(tr.t_args(why, &[Arg::key("key", "Ctrl+Shift+J")]))
+        }
         None => button,
     };
     button.clicked()
 }
 
 fn analyze_button(ui: &mut Ui, field: &IndexField) -> bool {
+    let tr = &crate::words::tr(ui.ctx());
     let indexed = field.index_options != IndexOptions::None;
+    let name = [Arg::text("field", &field.name)];
     ui.add_enabled_ui(indexed, |ui| {
-        theme::small_button(ui, &format!("Analyze for {}", field.name), Variant::Ghost)
+        theme::small_button(
+            ui,
+            &tr.t_args("gui-overview-analyze-for", &name),
+            Variant::Ghost,
+        )
     })
     .inner
-    .on_hover_text("A text analyzed with this field's analyzer, on the analysis")
-    .on_disabled_hover_text(format!("{} isn't indexed: it has no analyzer.", field.name))
+    .on_hover_text(tr.t("gui-overview-analyze-tip"))
+    .on_disabled_hover_text(tr.t_args("gui-overview-not-indexed", &name))
     .clicked()
 }
 
@@ -1267,25 +1380,24 @@ fn storing_button(
     let supported =
         features.contains(&Feature::StoredFields) && features.contains(&Feature::Filter);
     let none = stored_state(view) == Some(StoredFieldsScanState::Done) && row.stored_docs.is_none();
+    let tr = &crate::words::tr(ui.ctx());
+    let name = [Arg::text("field", &field.name)];
     let button = ui
         .add_enabled_ui(supported && !none, |ui| {
             theme::small_button(
                 ui,
-                &format!("Documents storing {}", field.name),
+                &tr.t_args("gui-overview-storing", &name),
                 Variant::Ghost,
             )
         })
         .inner;
     let why = if supported {
-        format!(
-            "The stored fields scan found {} in no document.",
-            field.name
-        )
+        tr.t_args("gui-overview-stored-in-none", &name)
     } else {
-        "This index's runtime can't filter the documents by a stored field.".to_owned()
+        tr.t("gui-overview-no-stored-filter")
     };
     button
-        .on_hover_text("The documents with a value stored in it, on the documents")
+        .on_hover_text(tr.t("gui-overview-storing-tip"))
         .on_disabled_hover_text(why)
         .clicked()
 }
@@ -1308,11 +1420,11 @@ fn field_head(
         let clicked = theme::row(ui, 28.0, |ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let clicked = kind.filter(|kind| {
-                    theme::small_button(ui, terms::kind_title(*kind), Variant::Outline)
-                        .on_hover_text(format!(
-                            "{} of {} on the terms",
-                            terms::kind_title(*kind),
-                            field.name
+                    let title = terms::kind_title(tr, *kind);
+                    theme::small_button(ui, &title, Variant::Outline)
+                        .on_hover_text(tr.t_args(
+                            "gui-overview-on-terms",
+                            &[Arg::text("kind", &title), Arg::text("field", &field.name)],
                         ))
                         .clicked()
                 });
@@ -1331,24 +1443,32 @@ fn field_head(
         if let Some(terms) = &field.terms {
             prop(
                 ui,
-                "Documents",
+                &tr.t("common-place-documents"),
                 &format!(
                     "{} · {} %",
                     num(tr, terms.doc_count),
                     format::percent(i64::from(terms.doc_count), max_doc, 1)
                 ),
             );
-            prop(ui, "Σ doc freq", &num(tr, terms.sum_doc_freq));
+            prop(
+                ui,
+                &tr.t("common-sum-doc-freq"),
+                &num(tr, terms.sum_doc_freq),
+            );
             if terms.sum_total_term_freq >= 0 {
-                prop(ui, "Σ term freq", &num(tr, terms.sum_total_term_freq));
+                prop(
+                    ui,
+                    &tr.t("common-sum-term-freq"),
+                    &num(tr, terms.sum_total_term_freq),
+                );
             }
         }
         if stored_state(view) == Some(StoredFieldsScanState::Done) {
             let stored = row.stored_docs.map_or_else(
-                || "no document".into(),
-                |n| format!("{} documents", num(tr, n)),
+                || tr.t("gui-overview-no-document"),
+                |n| format::counted(tr, "gui-count-documents", n),
             );
-            prop(ui, "Stored in", &stored);
+            prop(ui, &tr.t("gui-overview-stored-in"), &stored);
         }
         clicked
     })
@@ -1362,13 +1482,6 @@ fn prop(ui: &mut Ui, label: &str, value: &str) {
         theme::label(ui, value, 12.0, c().fg, false);
     });
 }
-
-const TOP_COLUMNS: [Column<'static>; 4] = [
-    Column::left("#", Width::Fixed(32.0)),
-    Column::left("Term", Width::Fill(1.0)),
-    Column::right("Docs", Width::Fixed(64.0)),
-    Column::right("Freq", Width::Fixed(64.0)),
-];
 
 fn top_terms_list(
     ui: &mut Ui,
@@ -1386,10 +1499,12 @@ fn top_terms_list(
     theme::row(ui, 28.0, |ui| {
         theme::label(
             ui,
-            format!(
-                "Top {} of {} terms",
-                num(tr, top.terms.len()),
-                num(tr, top.unique_terms)
+            tr.t_args(
+                "gui-overview-top-of",
+                &[
+                    Arg::number("shown", top.terms.len() as i64),
+                    Arg::number("count", top.unique_terms),
+                ],
             ),
             13.0,
             c().fg,
@@ -1398,15 +1513,27 @@ fn top_terms_list(
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             if more
-                && theme::small_button(ui, &format!("Count top {}", view.top_n), Variant::Outline)
-                    .clicked()
+                && theme::small_button(
+                    ui,
+                    &tr.t_args(
+                        "gui-overview-count-top",
+                        &[Arg::number("n", i64::from(view.top_n))],
+                    ),
+                    Variant::Outline,
+                )
+                .clicked()
             {
                 out = Details::Count(field.name.clone());
             }
             if to_search && let Some(term) = selected {
-                let search = theme::small_button(ui, "Search", Variant::Outline).on_hover_text(
-                    format!("The documents with “{}” in {}", term.term, field.name),
-                );
+                let search = theme::small_button(ui, &Nav::Search.title(tr), Variant::Outline)
+                    .on_hover_text(tr.t_args(
+                        "gui-overview-search-tip",
+                        &[
+                            Arg::text("term", &term.term),
+                            Arg::text("field", &field.name),
+                        ],
+                    ));
                 if search.clicked() {
                     out = Details::Search(search::Show::Term {
                         field: field.name.clone(),
@@ -1423,8 +1550,8 @@ fn top_terms_list(
         states::empty_state(
             ui,
             icons::INBOX,
-            "No terms",
-            &format!("No live document has a term in {}.", field.name),
+            &tr.t("gui-overview-no-terms"),
+            &tr.t_args("gui-overview-no-live", &[Arg::text("field", &field.name)]),
             &[],
         );
         return out;
@@ -1439,7 +1566,18 @@ fn top_terms_list(
         Some(_) => (ui.max_rect().bottom() - ui.cursor().top()).max(HEADER + 1.0 + 3.0 * ROW),
         None => MIN_TOP_TERMS,
     };
-    let answer = Table::new("overview-top-terms", &TOP_COLUMNS)
+    let titles = [
+        tr.t("common-column-term"),
+        tr.t("common-column-docs"),
+        tr.t("common-column-freq"),
+    ];
+    let columns = [
+        Column::left("#", Width::Fixed(32.0)),
+        Column::left(&titles[0], Width::Fill(1.0)),
+        Column::right(&titles[1], Width::Fixed(64.0)),
+        Column::right(&titles[2], Width::Fixed(64.0)),
+    ];
+    let answer = Table::new("overview-top-terms", &columns)
         .height(Height::Fixed(height))
         .show_copyable(
             ui,
@@ -1586,20 +1724,21 @@ mod tests {
 
     #[test]
     fn the_subtitle_shows_the_path_below_home_with_a_tilde() {
+        let tr = &crate::words::english();
         let home = crate::format::home_dir().expect("a home folder");
         let mut stats = view(vec![], None).stats;
         stats.path = format!("{home}/indexes/demo");
         assert_eq!(
-            subtitle(&stats, "10.6.0", None),
+            subtitle(tr, &stats, "10.6.0", None),
             "~/indexes/demo · MMapDirectory · read by Lucene 10.6.0"
         );
         assert_eq!(
-            subtitle(&stats, "9.10.0", Some("OpenSearch 2.13.0")),
+            subtitle(tr, &stats, "9.10.0", Some("OpenSearch 2.13.0")),
             "~/indexes/demo · MMapDirectory · read by Lucene 9.10.0 of OpenSearch 2.13.0"
         );
         stats.path = "/srv/indexes/demo".into();
         assert_eq!(
-            subtitle(&stats, "10.6.0", Some("")),
+            subtitle(tr, &stats, "10.6.0", Some("")),
             "/srv/indexes/demo · MMapDirectory · read by Lucene 10.6.0"
         );
     }
@@ -1620,7 +1759,8 @@ mod tests {
     #[test]
     fn the_headers_map_to_the_sorts_in_either_width() {
         for width in [NARROW, NARROW - 1.0] {
-            let columns = columns(width);
+            let names = titles(&crate::words::english());
+            let columns = columns(width, &names);
             for sort in [
                 OverviewSort::Number,
                 OverviewSort::Name,

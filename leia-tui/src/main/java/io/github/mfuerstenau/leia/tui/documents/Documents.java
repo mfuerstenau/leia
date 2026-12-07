@@ -656,19 +656,17 @@ public final class Documents {
     /** What {@code key} is called if the index lacks a feature it needs (ADR 0044); empty otherwise. */
     private Optional<String> unsupported(KeyEvent key) {
         if (key.code() == KeyCode.ENTER) {
-            return supports(Feature.TERM_VECTORS)
-                    ? Optional.empty()
-                    : Optional.of(words.t("tui-documents-term-vector"));
+            return supports(Feature.TERM_VECTORS) ? Optional.empty() : Optional.of(words.t("common-term-vector"));
         }
         if (key.code() != KeyCode.CHAR) {
             return Optional.empty();
         }
         return switch (key.codePoint()) {
-            case 'v' -> supports(Feature.STORED_VALUES) ? Optional.empty() : Optional.of(words.t("tui-feature-view"));
+            case 'v' -> supports(Feature.STORED_VALUES) ? Optional.empty() : Optional.of(words.t("common-view"));
             case 'E' -> supports(Feature.STORED_VALUES) ? Optional.empty() : Optional.of(words.t("tui-feature-export"));
-            case 'I' -> supports(Feature.RECONSTRUCT) ? Optional.empty() : Optional.of(words.t("tui-feature-rebuild"));
-            case 't' -> supports(Feature.POINTS) ? Optional.empty() : Optional.of(words.t("tui-feature-points"));
-            case 'b' -> supports(Feature.FILTER) ? Optional.empty() : Optional.of(words.t("tui-feature-filter"));
+            case 'I' -> supports(Feature.RECONSTRUCT) ? Optional.empty() : Optional.of(words.t("common-rebuild"));
+            case 't' -> supports(Feature.POINTS) ? Optional.empty() : Optional.of(words.t("common-column-points"));
+            case 'b' -> supports(Feature.FILTER) ? Optional.empty() : Optional.of(words.t("common-feature-filter"));
             default -> Optional.empty();
         };
     }
@@ -820,7 +818,7 @@ public final class Documents {
         } catch (NumberFormatException _) {
             // Said below.
         }
-        prompt.error = words.t("tui-documents-enter-number", Arg.text("last", Integer.toString(maxDoc - 1)));
+        prompt.error = words.t("common-documents-enter-number", Arg.text("last", Integer.toString(maxDoc - 1)));
         return OptionalInt.empty();
     }
 
@@ -869,7 +867,7 @@ public final class Documents {
     /** The title of the document's panel, with what the filter says: in red if it failed. */
     private Line title() {
         List<Span> spans = new ArrayList<>();
-        spans.add(Span.raw(" " + words.t("tui-documents-document") + " "));
+        spans.add(Span.raw(" " + words.t("common-column-document") + " "));
         if (view == null) {
             return Line.from(spans);
         }
@@ -912,16 +910,16 @@ public final class Documents {
         }
         List<Span> spans = new ArrayList<>();
         spans.add(Span.styled("#" + docId, Palette.current().heading()));
-        spans.add(Span.raw(" " + words.t("tui-documents-of-range", Arg.text("last", Integer.toString(maxDoc - 1)))));
+        spans.add(Span.raw(" " + words.t("common-documents-of-range", Arg.text("last", Integer.toString(maxDoc - 1)))));
         shown.index()
                 .ifPresent(index -> spans.add(Span.raw("   "
                         + words.t(
-                                "tui-documents-in-index",
+                                "common-documents-in-index",
                                 Arg.text("index", TextFormat.firstChars(TextFormat.escapeControl(index), 60))))));
         if (shown.segment().isPresent()) {
             DocumentsSegment segment = shown.segments().get(shown.segment().getAsInt());
             spans.add(Span.raw("   " + segment.name() + " #" + (docId - segment.docBase()) + " "
-                    + words.t("tui-documents-of-range", Arg.text("last", Integer.toString(segment.maxDoc() - 1)))));
+                    + words.t("common-documents-of-range", Arg.text("last", Integer.toString(segment.maxDoc() - 1)))));
         }
         if (shown.error().isPresent()) {
             spans.add(Span.raw("   "
@@ -931,7 +929,7 @@ public final class Documents {
         } else if (shown.deleted()) {
             spans.add(Span.raw("   "));
             spans.add(Span.styled(
-                    words.t("tui-documents-deleted"),
+                    words.t("common-deleted"),
                     Palette.current().heading().patch(Palette.current().error())));
         }
         shown.hit()
@@ -960,7 +958,7 @@ public final class Documents {
         boolean focused = focus == Focus.FIELDS;
         DocumentsView shown = view;
         if (shown == null || !shown.loaded()) {
-            frame.renderWidget(panel(" " + words.t("tui-documents-fields") + " ", focused), area);
+            frame.renderWidget(panel(" " + words.t("common-column-fields") + " ", focused), area);
             return;
         }
         NumberFormat format = numbers();
@@ -977,10 +975,10 @@ public final class Documents {
         }
         String[] titles = {
             "#",
-            words.t("tui-documents-column-field"),
-            words.t("tui-documents-flags"),
-            words.t("tui-documents-norm"),
-            words.t("tui-documents-column-value")
+            words.t("common-column-field"),
+            words.t("common-column-flags"),
+            words.t("common-column-norm"),
+            words.t("common-column-value")
         };
         int[] widths = columnWidths(titles, cells);
         int sorted = shown.sort() == DocumentsSort.NUMBER ? 0 : 1;
@@ -1064,7 +1062,7 @@ public final class Documents {
                                 Arg.text("key", "e")))
                 + matchesTitle(shown);
         LineInput open = seek;
-        String fields = " " + words.t("tui-documents-fields") + " (";
+        String fields = " " + words.t("common-column-fields") + " (";
         if (open == null) {
             return fields + count + ", " + words.t("tui-documents-seeks", Arg.text("key", "/")) + ") ";
         }
@@ -1158,7 +1156,8 @@ public final class Documents {
                             Arg.text(
                                     "values",
                                     words.counted(
-                                            "tui-count-values", found.values().size())),
+                                            "common-count-values",
+                                            found.values().size())),
                             Arg.text("source", Search.offsetSourceText(words, found.offsetSource())),
                             Arg.text("key", "v"))
                     + (found.truncated()
@@ -1203,14 +1202,14 @@ public final class Documents {
 
     /** The keys of what each letter of {@link #FLAGS} stands for. */
     private static final List<String> FLAG_WORDS = List.of(
-            "tui-documents-flag-indexed",
-            "tui-documents-flag-norm",
-            "tui-documents-flag-payloads",
-            "tui-documents-flag-stored",
-            "tui-documents-flag-term-vector",
-            "tui-documents-flag-doc-values",
-            "tui-documents-flag-points",
-            "tui-documents-flag-knn-vector");
+            "common-flag-indexed",
+            "common-flag-norm",
+            "common-flag-payloads",
+            "common-flag-stored",
+            "common-flag-term-vector",
+            "common-flag-doc-values",
+            "common-flag-points",
+            "common-flag-knn-vector");
 
     /** The flags that {@link #flags} set, in words: {@code IN-S----} is {@code indexed, norm, stored}. */
     static String flagWords(Words words, String flags) {
@@ -1220,7 +1219,7 @@ public final class Documents {
                 set.add(words.t(FLAG_WORDS.get(i)));
             }
         }
-        return set.isEmpty() ? words.t("tui-documents-flag-none") : String.join(", ", set);
+        return set.isEmpty() ? words.t("common-flag-none") : String.join(", ", set);
     }
 
     /** One line for the value column: the first stored value, or else the doc values, or else the vector. */
@@ -1337,15 +1336,15 @@ public final class Documents {
             @Nullable DocumentsNormLength normLength) {
         List<Line> lines = new ArrayList<>();
         String flags = flags(schema, field);
-        lines.add(labelled(words.t("tui-documents-flags"), flags + "  " + flagWords(words, flags)));
+        lines.add(labelled(words.t("common-column-flags"), flags + "  " + flagWords(words, flags)));
         if (schema != null) {
             lines.addAll(schemaLines(schema));
         }
         lines.add(labelled(
-                words.t("tui-documents-norm"),
+                words.t("common-column-norm"),
                 field.norm().isPresent() ? normText(words, field.norm().getAsLong(), normLength) : "-"));
         if (matchesLine != null) {
-            lines.add(labelled(words.t("tui-documents-matches"), matchesLine));
+            lines.add(labelled(words.t("common-column-matches"), matchesLine));
         }
         if (hit != null) {
             lines.add(Line.empty());
@@ -1381,7 +1380,7 @@ public final class Documents {
         if (index.hasPayloads()) {
             indexed.add(words.t("common-field-payloads"));
         }
-        lines.add(labelled(words.t("tui-documents-indexed"), String.join(", ", indexed)));
+        lines.add(labelled(words.t("common-column-indexed"), String.join(", ", indexed)));
         List<String> other = new ArrayList<>();
         if (index.hasNorms()) {
             other.add(words.t("common-field-norms"));
@@ -1412,19 +1411,19 @@ public final class Documents {
                                             .orElse(""))));
         }
         if (!other.isEmpty()) {
-            lines.add(labelled(words.t("tui-documents-field-has"), String.join(", ", other)));
+            lines.add(labelled(words.t("common-documents-field-has"), String.join(", ", other)));
         }
         return lines;
     }
 
     private List<Line> storedLines(DocumentField field, @Nullable FieldMatches matches) {
         if (field.stored().isEmpty()) {
-            return List.of(labelled(words.t("tui-documents-stored"), "-"));
+            return List.of(labelled(words.t("common-column-stored"), "-"));
         }
         List<Line> lines = new ArrayList<>();
         lines.add(labelled(
-                words.t("tui-documents-stored"),
-                words.counted("tui-count-values", field.stored().size())));
+                words.t("common-column-stored"),
+                words.counted("common-count-values", field.stored().size())));
         for (int v = 0; v < field.stored().size(); v++) {
             lines.addAll(storedValueLines(field.stored().get(v), v, matches));
         }
@@ -1476,16 +1475,15 @@ public final class Documents {
     private List<Line> docValuesLines(DocumentField field, NumberFormat numbers) {
         Optional<DocValues> docValues = field.docValues();
         if (docValues.isEmpty()) {
-            return List.of(labelled(words.t("tui-documents-doc-values"), "-"));
+            return List.of(labelled(words.t("common-column-doc-values"), "-"));
         }
         List<Line> lines = new ArrayList<>();
         DocValues values = docValues.get();
         String heading = Structures.docValues(words, values.type());
         if (!values.numbers().isEmpty()) {
-            heading +=
-                    ", " + words.t("tui-documents-as", Arg.text("format", Structures.number(words, numbers))) + " (n)";
+            heading += ", " + words.t("common-as", Arg.text("format", Structures.number(words, numbers))) + " (n)";
         }
-        lines.add(labelled(words.t("tui-documents-doc-values"), heading));
+        lines.add(labelled(words.t("common-column-doc-values"), heading));
         for (String text : docValueTexts(values, numbers)) {
             lines.add(Line.from("  " + text));
         }
@@ -1501,12 +1499,12 @@ public final class Documents {
         lines.add(Line.empty());
         Optional<KnnVector> knnVector = field.vector();
         if (knnVector.isEmpty()) {
-            lines.add(labelled(words.t("tui-documents-vector"), "-"));
+            lines.add(labelled(words.t("common-column-vector"), "-"));
             return lines;
         }
         KnnVector vector = knnVector.get();
         lines.add(labelled(
-                words.t("tui-documents-vector"),
+                words.t("common-column-vector"),
                 vector.dimension() + "d " + Structures.vectorEncoding(words, vector.encoding()) + ", "
                         + words.t(
                                 "tui-documents-vector-length",
@@ -1520,10 +1518,10 @@ public final class Documents {
     private List<Line> termVectorLines(
             DocumentField field, @Nullable DocumentsTermVector termVector, Set<Feature> features) {
         if (!field.hasTermVector()) {
-            return List.of(labelled(words.t("tui-documents-term-vector"), "-"));
+            return List.of(labelled(words.t("common-term-vector"), "-"));
         }
         List<Line> lines = new ArrayList<>();
-        String label = words.t("tui-documents-term-vector");
+        String label = words.t("common-term-vector");
         if (termVector == null) {
             lines.add(labelled(
                     label,
@@ -1538,7 +1536,8 @@ public final class Documents {
                             Arg.text("error", words.text(termVector.error().get())))));
         } else {
             lines.add(labelled(
-                    label, words.counted("tui-count-terms", termVector.terms().size())));
+                    label,
+                    words.counted("common-count-terms", termVector.terms().size())));
             lines.addAll(termLines(termVector.terms(), true));
         }
         return lines;
@@ -1558,7 +1557,7 @@ public final class Documents {
                 what = terms ? "both" : "points"; // not words: variants
             }
             return List.of(labelled(
-                    words.t("tui-documents-rebuilt"),
+                    words.t("common-rebuilt"),
                     words.t("tui-documents-rebuild-hint", Arg.text("key", "I"), Arg.text("what", what))));
         }
         List<Line> lines = new ArrayList<>();
@@ -1569,10 +1568,10 @@ public final class Documents {
                         : "");
         boolean onlyPoints = points && !terms && rebuild.state() == DocumentsRebuildState.DONE;
         lines.add(labelled(
-                words.t("tui-documents-rebuilt"),
+                words.t("common-rebuilt"),
                 onlyPoints
                         ? summary + ", "
-                                + words.t("tui-documents-as", Arg.text("format", Structures.point(words, format)))
+                                + words.t("common-as", Arg.text("format", Structures.point(words, format)))
                                 + " (t)"
                         : summary));
         rebuild.result().ifPresent(done -> lines.addAll(rebuiltLines(rebuild, done, terms, points, format)));
@@ -1594,9 +1593,9 @@ public final class Documents {
             if (terms) {
                 lines.add(Line.empty());
                 lines.add(labelled(
-                        words.t("tui-documents-points"),
-                        words.counted("tui-count-points", done.points().size()) + ", "
-                                + words.t("tui-documents-as", Arg.text("format", Structures.point(words, format)))
+                        words.t("common-column-points"),
+                        words.counted("common-count-points", done.points().size()) + ", "
+                                + words.t("common-as", Arg.text("format", Structures.point(words, format)))
                                 + " (t)"));
             }
             for (PointValue point : done.points()) {
@@ -1627,7 +1626,7 @@ public final class Documents {
     /** The term of the hit, how often it occurs, and where. */
     private List<Line> hitLines(TermsHit hit, @Nullable DocumentsPositions positions) {
         List<Span> heading = new ArrayList<>();
-        heading.add(label(words.t("tui-documents-term")));
+        heading.add(label(words.t("common-column-term")));
         heading.add(Span.raw(TextFormat.bytesText(hit.term().value(), hit.term().binary())));
         if (hit.freq().isPresent()) {
             heading.add(

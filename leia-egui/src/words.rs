@@ -40,6 +40,17 @@ pub fn tr(ctx: &Context) -> Tr {
         .unwrap_or_else(english)
 }
 
+/// The headline of an expected failure's code, such as `The index is corrupt`: the client's
+/// `client-error-*`, which the title of a failure says in the language chosen.
+pub fn headline(tr: &Tr, code: &impl serde::Serialize) -> Option<String> {
+    let name = serde_json::to_value(code).ok()?;
+    let key = format!(
+        "client-error-{}", // not words: the client's key family, Errors.headlineKey in Java
+        name.as_str()?.to_lowercase().replace('_', "-")
+    );
+    tr.has(&key).then(|| tr.t(&key))
+}
+
 /// `message` as text.
 pub fn text(tr: &Tr, message: &Message) -> String {
     let args: Vec<Arg> = message.args.iter().map(arg).collect();

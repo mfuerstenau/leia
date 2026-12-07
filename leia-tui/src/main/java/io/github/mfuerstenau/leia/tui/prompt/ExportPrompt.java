@@ -193,9 +193,9 @@ public final class ExportPrompt {
     private String delimiterName(TermDelimiter delimiter) {
         return words.t(
                 switch (delimiter) {
-                    case TAB -> "tui-export-delimiter-tab";
-                    case COMMA -> "tui-export-delimiter-comma";
-                    case SPACE -> "tui-export-delimiter-space";
+                    case TAB -> "common-export-delimiter-tab";
+                    case COMMA -> "common-export-delimiter-comma";
+                    case SPACE -> "common-export-delimiter-space";
                 });
     }
 
@@ -207,7 +207,7 @@ public final class ExportPrompt {
         String error = error();
         boolean question = shown != null && shown.overwriteQuestion() && error != null;
         List<Line> errorLines = error == null ? List.of() : errorLines(error, question, innerWidth);
-        String title = " " + words.t("tui-export-title") + " ";
+        String title = " " + words.t("common-export-title") + " ";
         String choice = " ";
         String cancel = KeyLegend.entry(words, "Esc", "tui-key-cancel");
         String export = KeyLegend.entry(words, "Enter", "tui-key-export");
@@ -215,11 +215,11 @@ public final class ExportPrompt {
         if (shown != null && shown.kind() == ExportKind.TERMS) {
             title = " "
                     + words.t(
-                            "tui-export-title-terms",
+                            "common-export-title-terms",
                             Arg.text("field", shown.field().orElse(""))) + " ";
             String format = shown.format().orElse(TermExportFormat.LUKE) == TermExportFormat.FULL
-                    ? words.t("tui-export-format-full")
-                    : words.t("tui-export-format-luke");
+                    ? words.t("common-export-format-full")
+                    : words.t("common-export-format-luke");
             choice = " "
                     + words.t(
                             "tui-export-terms-choice",
@@ -237,7 +237,7 @@ public final class ExportPrompt {
         } else if (shown != null) {
             title = " "
                     + words.t(
-                            "tui-export-title-document",
+                            "common-export-title-document",
                             Arg.text("doc", String.valueOf(shown.docId().orElse(0))))
                     + " ";
             String indexedTerms = shown.indexedTerms() ? words.t("tui-open-on") : words.t("tui-open-off");

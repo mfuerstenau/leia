@@ -304,7 +304,7 @@ public final class ConvertWindow {
     private void renderInput(Frame frame, Rect row, boolean editable) {
         int columns = Math.max(row.width() - LABEL_WIDTH, 1);
         LineInput.Visible visible = input.visible(columns);
-        frame.renderWidget(Paragraph.from(Panels.labelLine(words.t("tui-convert-into"), visible.text())), row);
+        frame.renderWidget(Paragraph.from(Panels.labelLine(words.t("common-convert-into"), visible.text())), row);
         if (editable && row.width() > LABEL_WIDTH) {
             frame.setCursorPosition(row.x() + LABEL_WIDTH + visible.cursorColumn(), row.y());
         }
@@ -316,11 +316,11 @@ public final class ConvertWindow {
         Palette palette = Palette.current();
         ConvertView shown = view;
         if (shown == null) {
-            lines.add(Line.styled(words.t("tui-convert-looking"), palette.muted()));
+            lines.add(Line.styled(words.t("common-convert-looking"), palette.muted()));
             return lines;
         }
         switch (shown.state()) {
-            case LOADING -> lines.add(Line.styled(words.t("tui-convert-looking"), palette.muted()));
+            case LOADING -> lines.add(Line.styled(words.t("common-convert-looking"), palette.muted()));
             case FORM, STARTING -> form(shown, lines, palette, width);
             case RUNNING -> {
                 lines.add(Line.from(words.text(shown.progressText()).orElse("")));
@@ -344,8 +344,8 @@ public final class ConvertWindow {
                                 : close));
             }
             case FAILED -> {
-                lines.add(
-                        Line.styled(words.text(shown.error()).orElse(words.t("tui-convert-failed")), palette.error()));
+                lines.add(Line.styled(
+                        words.text(shown.error()).orElse(words.t("common-convert-failed")), palette.error()));
                 lines.add(Line.empty());
                 lines.add(hint(KeyLegend.joined(
                         KeyLegend.entry(words, "Enter", "tui-key-back"),
@@ -359,7 +359,7 @@ public final class ConvertWindow {
         List<ConvertTarget> targets = shown.targets();
         String runtime = shown.target()
                 .map(target -> words.t(
-                                "tui-convert-target",
+                                "common-convert-target",
                                 Arg.text("version", target.luceneVersion()),
                                 Arg.text("runtime", target.runtime()))
                         + (targets.size() > 1
@@ -370,21 +370,21 @@ public final class ConvertWindow {
                                                 Arg.number("count", targets.size()))
                                 : ""))
                 .orElse("–");
-        lines.add(Panels.labelLine(words.t("tui-convert-lucene"), runtime));
+        lines.add(Panels.labelLine(words.t("common-column-lucene"), runtime));
         lines.add(Panels.labelLine(
-                words.t("tui-convert-segments"),
+                words.t("common-column-segments"),
                 words.t(
                                 shown.segments() == ConvertSegments.KEEP
                                         ? "tui-convert-segments-keep"
                                         : "tui-convert-segments-one")
                         + "   " + words.keys("Ctrl+S")));
         lines.add(Panels.labelLine(
-                words.t("tui-convert-norms"),
+                words.t("common-convert-norms"),
                 words.text(shown.normsText()) + (shown.normsChoosable() ? "   " + words.keys("Ctrl+N") : "")));
         lines.add(Line.empty());
         Optional<ConvertPlan> plan = shown.plan();
         if (plan.isEmpty() && shown.target().isPresent() && shown.error().isEmpty()) {
-            lines.add(Line.styled(words.t("tui-convert-planning"), palette.muted()));
+            lines.add(Line.styled(words.t("common-convert-planning"), palette.muted()));
         }
         words.text(shown.planSummary()).ifPresent(summary -> lines.add(Line.from(summary)));
         for (Message change : shown.changes()) {
@@ -415,7 +415,7 @@ public final class ConvertWindow {
         lines.add(Line.empty());
         String keys;
         if (shown.state() == ConvertWindowState.STARTING) {
-            keys = words.t("tui-convert-starting");
+            keys = words.t("common-starting");
         } else if (list != null) {
             keys = KeyLegend.joined(
                     KeyLegend.entry(words, "Enter", "tui-key-choose"),

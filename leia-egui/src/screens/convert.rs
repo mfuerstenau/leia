@@ -12,6 +12,7 @@ use egui::{Key, Modifiers, Ui};
 
 use crate::widgets::picker::Pick;
 use crate::{
+    i18n::{Arg, Tr},
     icons, keys,
     methods::{
         BackConvertWindow, ChooseConvertTarget, SetConvertOptions, StartConvertWindow,
@@ -35,14 +36,16 @@ use crate::{
     words,
 };
 
+/// The choices of the segments, each with the key of its words.
 const SEGMENTS: [(ConvertSegments, &str); 2] = [
-    (ConvertSegments::Keep, "One for each, in order"),
-    (ConvertSegments::One, "Merged into one"),
+    (ConvertSegments::Keep, "gui-convert-segments-keep"),
+    (ConvertSegments::One, "gui-convert-segments-one"),
 ];
 
+/// The choices of the norms, each with the key of its words.
 const NORMS: [(ConvertNorms, &str); 2] = [
-    (ConvertNorms::Copy, "Copied"),
-    (ConvertNorms::Recompute, "Computed anew"),
+    (ConvertNorms::Copy, "gui-convert-norms-copy"),
+    (ConvertNorms::Recompute, "gui-convert-norms-recompute"),
 ];
 
 /// What the page asks of the others.
@@ -215,16 +218,14 @@ impl Converter {
         let view = self.session.view().cloned();
         let closed = self.session.closed();
         let error = self.session.error.as_ref().map(ToString::to_string);
-        let index = view
-            .as_ref()
-            .map_or("the open index", |v| crate::shell::file_name(&v.index));
+        let index = view.as_ref().map_or_else(
+            || tr.t("gui-convert-index-fallback"),
+            |v| crate::shell::file_name(&v.index).to_owned(),
+        );
         theme::page_header(
             ui,
             &Nav::Convert.title(tr),
-            &format!(
-                "A copy of {index} in a newer Lucene, into a new, empty folder, written by the \
-                 runtime chosen. The index itself is only read."
-            ),
+            &tr.t_args("gui-convert-intro", &[Arg::text("index", index)]),
         );
         let mut asks = Vec::new();
         let mut out = None;
@@ -234,12 +235,19 @@ impl Converter {
                 match &view {
                     None => {
                         if let Some(error) = &error {
-                            alert(ui, Kind::Error, "The Converter didn't start", error, &[]);
-                            if footer(ui, &[("Try again", Variant::Outline)]).is_some() {
+                            alert(
+                                ui,
+                                Kind::Error,
+                                &tr.t("gui-convert-not-started"),
+                                error,
+                                &[],
+                            );
+                            let again = tr.t("gui-action-try-again");
+                            if footer(ui, &[(&again, Variant::Outline)]).is_some() {
                                 asks.push(Ask::Again);
                             }
                         } else {
-                            loading(ui);
+                            loading(ui, tr);
                         }
                     }
                     Some(view) => {
@@ -270,30 +278,29 @@ impl Converter {
     ) -> Option<Out> {
         let tr = &crate::words::tr(ui.ctx());
         if closed && !matches!(view.state, ConvertWindowState::Done) {
-            outcome(
-                ui,
-                icons::INFO,
-                c().muted_fg,
-                "The index was closed, which ended this copy.",
-            );
-            if footer(ui, &[("Start again", Variant::Primary)]).is_some() {
+            outcome(ui, icons::INFO, c().muted_fg, &tr.t("gui-convert-closed"));
+            if footer(ui, &[(&tr.t("gui-action-start-again"), Variant::Primary)]).is_some() {
                 asks.push(Ask::Again);
             }
             return None;
         }
         match view.state {
-            ConvertWindowState::Loading => loading(ui),
+            ConvertWindowState::Loading => loading(ui, tr),
             ConvertWindowState::Form if view.targets.is_empty() => {
                 let message = words::opt(tr, &view.error)
-                    .unwrap_or_else(|| "No runtime can write a copy of this index".into());
+                    .unwrap_or_else(|| tr.t("gui-convert-no-writer-message"));
+                let runtimes = Nav::Runtimes.title(tr);
                 let clicked = alert(
                     ui,
                     Kind::Error,
-                    "No runtime can write a copy",
-                    &format!("{message}. Install the runtimes you need, then start again."),
-                    &[("Runtimes", Variant::Outline)],
+                    &tr.t("gui-convert-no-writer-title"),
+                    &tr.t_args(
+                        "gui-convert-no-writer-help",
+                        &[Arg::text("message", message)],
+                    ),
+                    &[(&runtimes, Variant::Outline)],
                 );
-                if footer(ui, &[("Start again", Variant::Outline)]).is_some() {
+                if footer(ui, &[(&tr.t("gui-action-start-again"), Variant::Outline)]).is_some() {
                     asks.push(Ask::Again);
                 }
                 if clicked.is_some() {
@@ -306,30 +313,30 @@ impl Converter {
                 job_row(ui, &job(tr, view), &[]);
                 theme::paragraph(
                     ui,
-                    "Stop (Esc) stops the copy, and nothing of it is left. It goes on while \
-                     other places are shown; closing the index stops it too.",
+                    tr.t_args("gui-convert-running-hint", &[Arg::key("key", "Esc")]),
                     12.0,
                     c().muted_fg,
                 );
-                if footer(ui, &[("Stop", Variant::Outline)]).is_some() {
+                if footer(ui, &[(&tr.t("gui-action-stop"), Variant::Outline)]).is_some() {
                     asks.push(Ask::Stop);
                 }
             }
             ConvertWindowState::Done => {
                 let line = words::opt(tr, &view.written_text)
-                    .unwrap_or_else(|| "The copy is written.".into());
+                    .unwrap_or_else(|| tr.t("gui-convert-written"));
                 outcome(ui, icons::CHECK, c().green, &line);
                 for warning in &view.warnings {
                     note(ui, icons::INFO, c().muted_fg, &words::text(tr, warning));
                 }
                 let path = view.result.as_ref().map(|r| r.path.clone());
+                let (another, open) = (
+                    tr.t("gui-convert-write-another"),
+                    tr.t("gui-convert-open-copy"),
+                );
                 let actions: &[(&str, Variant)] = if path.is_some() {
-                    &[
-                        ("Write another", Variant::Ghost),
-                        ("Open the copy", Variant::Primary),
-                    ]
+                    &[(&another, Variant::Ghost), (&open, Variant::Primary)]
                 } else {
-                    &[("Write another", Variant::Primary)]
+                    &[(&another, Variant::Primary)]
                 };
                 match footer(ui, actions) {
                     Some(1) => return path.map(Out::OpenCopy),
@@ -339,16 +346,17 @@ impl Converter {
             }
             ConvertWindowState::Stopped => {
                 let line = words::opt(tr, &view.stopped_text)
-                    .unwrap_or_else(|| "Stopped: nothing of the copy is left.".into());
+                    .unwrap_or_else(|| tr.t("gui-convert-stopped"));
                 outcome(ui, icons::INFO, c().muted_fg, &line);
-                if footer(ui, &[("Start again", Variant::Primary)]).is_some() {
+                if footer(ui, &[(&tr.t("gui-action-start-again"), Variant::Primary)]).is_some() {
                     asks.push(Ask::Again);
                 }
             }
             ConvertWindowState::Failed => {
-                let line = words::opt(tr, &view.error).unwrap_or_else(|| "The copy failed.".into());
+                let line =
+                    words::opt(tr, &view.error).unwrap_or_else(|| tr.t("common-convert-failed"));
                 outcome(ui, icons::CIRCLE_X, c().red, &line);
-                if footer(ui, &[("Back", Variant::Outline)]).is_some() {
+                if footer(ui, &[(&tr.t("gui-action-back"), Variant::Outline)]).is_some() {
                     asks.push(Ask::Back);
                 }
             }
@@ -365,17 +373,19 @@ impl Converter {
         asks: &mut Vec<Ask>,
     ) {
         let tr = &crate::words::tr(ui.ctx());
-        options(ui, view, asks);
+        options(ui, tr, view, asks);
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 6.0;
-            theme::label(ui, "Into", 12.0, c().muted_fg, false);
+            theme::label(ui, tr.t("common-convert-into"), 12.0, c().muted_fg, false);
             let refused = start_error(tr, view, &self.folder.text);
+            let (example, pick_title) =
+                (tr.t("gui-convert-folder-example"), tr.t("gui-convert-pick"));
             let look = PathLook {
-                hint: "A new or empty folder",
+                hint: &example,
                 lead: Some(icons::FOLDER_OPEN),
                 error: refused.is_some(),
                 arrows: false,
-                pick: Some((Pick::Folder, "The copy's folder")),
+                pick: Some((Pick::Folder, &pick_title)),
             };
             let asked = self.folder.show(ui, client, look);
             if asked.submitted && can_write(view, &self.folder.text) {
@@ -387,14 +397,14 @@ impl Converter {
             } else if self.folder.candidates().is_empty() {
                 theme::label(
                     ui,
-                    "A new or empty folder, outside every index folder; Tab completes it.",
+                    tr.t_args("gui-convert-folder-hint", &[Arg::key("key", "Tab")]),
                     12.0,
                     c().muted_fg,
                     false,
                 );
             }
         });
-        plan(ui, view);
+        plan(ui, tr, view);
         if let Some(error) = error {
             field_error(ui, error);
         }
@@ -404,7 +414,7 @@ impl Converter {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 let go = ui
                     .add_enabled_ui(writes, |ui| {
-                        theme::small_button(ui, "Write copy", Variant::Primary)
+                        theme::small_button(ui, &tr.t("gui-convert-write"), Variant::Primary)
                     })
                     .inner;
                 keys::cap(&go, "⏎");
@@ -420,8 +430,14 @@ impl Converter {
 }
 
 /// "Lucene 10.6.0 (lucene10)".
-fn target_label(target: &ConvertTarget) -> String {
-    format!("Lucene {} ({})", target.lucene_version, target.runtime)
+fn target_label(tr: &Tr, target: &ConvertTarget) -> String {
+    tr.t_args(
+        "common-convert-target",
+        &[
+            Arg::text("version", &target.lucene_version),
+            Arg::text("runtime", &target.runtime),
+        ],
+    )
 }
 
 /// Write copy: in the form, startable, with a folder typed.
@@ -454,14 +470,19 @@ fn fraction(progress: &GetConvertResult) -> Option<f32> {
         .then(|| (progress.segment as f32 / progress.segments as f32).clamp(0.0, 1.0))
 }
 
-fn job(tr: &crate::i18n::Tr, view: &ConvertView) -> Job {
-    let target = view.target.as_ref().map_or_else(String::new, |t| {
-        format!(" with Lucene {}", t.lucene_version)
-    });
+fn job(tr: &Tr, view: &ConvertView) -> Job {
+    let label = match &view.target {
+        Some(t) => tr.t_args(
+            "gui-convert-job-with",
+            &[Arg::text("version", &t.lucene_version)],
+        ),
+        None => tr.t("gui-convert-job"),
+    };
     Job {
-        label: format!("Writing the copy{target}"),
+        label,
         fraction: view.progress.as_ref().and_then(fraction),
-        detail: words::opt(tr, &view.progress_text).unwrap_or_else(|| "Starting the copy…".into()),
+        detail: words::opt(tr, &view.progress_text)
+            .unwrap_or_else(|| tr.t("gui-convert-job-starting")),
         place: Some(Nav::Convert),
         link: None,
         failed: false,
@@ -469,13 +490,13 @@ fn job(tr: &crate::i18n::Tr, view: &ConvertView) -> Job {
     }
 }
 
-fn loading(ui: &mut Ui) {
+fn loading(ui: &mut Ui, tr: &Tr) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
         theme::spinner(ui, 14.0);
         theme::label(
             ui,
-            "Looking for the runtimes that can write a copy…",
+            tr.t("common-convert-looking"),
             13.0,
             c().muted_fg,
             false,
@@ -484,50 +505,58 @@ fn loading(ui: &mut Ui) {
 }
 
 /// The target, the segments and the norms, each a choice of the view's.
-fn options(ui: &mut Ui, view: &ConvertView, asks: &mut Vec<Ask>) {
+fn options(ui: &mut Ui, tr: &Tr, view: &ConvertView, asks: &mut Vec<Ask>) {
     let compact = theme::compact(ui);
     let target = view
         .target
         .as_ref()
-        .map_or_else(|| "–".into(), target_label);
-    let labels: Vec<String> = view.targets.iter().map(target_label).collect();
+        .map_or_else(|| "–".into(), |t| target_label(tr, t));
+    let labels: Vec<String> = view.targets.iter().map(|t| target_label(tr, t)).collect();
     let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
+    let segment_names = SEGMENTS.map(|(_, key)| tr.t(key));
+    let norm_names = NORMS.map(|(_, key)| tr.t(key));
     let segments = SEGMENTS
         .iter()
-        .find(|(s, _)| *s == view.segments)
-        .map_or("", |(_, n)| n);
+        .position(|(s, _)| *s == view.segments)
+        .map_or("", |i| segment_names[i].as_str());
     let norms = NORMS
         .iter()
-        .find(|(n, _)| *n == view.norms)
-        .map_or("", |(_, n)| n);
+        .position(|(n, _)| *n == view.norms)
+        .map_or("", |i| norm_names[i].as_str());
     let mut choose = |ui: &mut Ui, which: usize| {
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 6.0;
             match which {
                 0 => {
-                    theme::label(ui, "Lucene", 12.0, c().muted_fg, false);
+                    theme::label(ui, tr.t("common-column-lucene"), 12.0, c().muted_fg, false);
                     if let Some(i) = select(ui, "convert-target", 250.0, &target, &labels) {
                         asks.push(Ask::Choose(view.targets[i].runtime.clone()));
                     }
                 }
                 1 => {
-                    theme::label(ui, "Segments", 12.0, c().muted_fg, false);
-                    let names = SEGMENTS.map(|(_, n)| n);
+                    theme::label(
+                        ui,
+                        tr.t("common-column-segments"),
+                        12.0,
+                        c().muted_fg,
+                        false,
+                    );
+                    let names = segment_names.each_ref().map(String::as_str);
                     if let Some(i) = select(ui, "convert-segments", 200.0, segments, &names) {
                         asks.push(Ask::Options(SEGMENTS[i].0, view.norms));
                     }
                 }
                 _ => {
-                    theme::label(ui, "Norms", 12.0, c().muted_fg, false);
+                    theme::label(ui, tr.t("common-convert-norms"), 12.0, c().muted_fg, false);
                     ui.add_enabled_ui(view.norms_choosable, |ui| {
-                        let names = NORMS.map(|(_, n)| n);
+                        let names = norm_names.each_ref().map(String::as_str);
                         let chosen = select(ui, "convert-norms", 160.0, norms, &names);
                         if let Some(i) = chosen {
                             asks.push(Ask::Options(view.segments, NORMS[i].0));
                         }
                     })
                     .response
-                    .on_disabled_hover_text("The target leaves no choice: they are copied.");
+                    .on_disabled_hover_text(tr.t("gui-convert-norms-fixed"));
                 }
             }
         });
@@ -556,8 +585,7 @@ fn options(ui: &mut Ui, view: &ConvertView, asks: &mut Vec<Ask>) {
 }
 
 /// The plan: what is written, the schema's changes, what isn't carried over, and what stops it.
-fn plan(ui: &mut Ui, view: &ConvertView) {
-    let tr = &crate::words::tr(ui.ctx());
+fn plan(ui: &mut Ui, tr: &Tr, view: &ConvertView) {
     egui::Frame::new()
         .fill(c().bg)
         .stroke(egui::Stroke::new(1.0, c().border))
@@ -566,15 +594,27 @@ fn plan(ui: &mut Ui, view: &ConvertView) {
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 8.0;
-            theme::label(ui, "Plan", 13.0, c().fg, true);
+            theme::label(ui, tr.t("gui-convert-plan"), 13.0, c().fg, true);
             let Some(plan) = &view.plan else {
                 if let Some(error) = words::opt(tr, &view.error) {
-                    alert(ui, Kind::Error, "The plan failed", &error, &[]);
+                    alert(
+                        ui,
+                        Kind::Error,
+                        &tr.t("gui-convert-plan-failed"),
+                        &error,
+                        &[],
+                    );
                 } else {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 8.0;
                         theme::spinner(ui, 14.0);
-                        theme::label(ui, "Planning the copy…", 13.0, c().muted_fg, false);
+                        theme::label(
+                            ui,
+                            tr.t("common-convert-planning"),
+                            13.0,
+                            c().muted_fg,
+                            false,
+                        );
                     });
                 }
                 return;
@@ -597,13 +637,13 @@ fn plan(ui: &mut Ui, view: &ConvertView) {
                 alert(
                     ui,
                     Kind::Error,
-                    "The copy can't be written",
+                    &tr.t("gui-convert-plan-errors"),
                     &plan.errors.join("; "),
                     &[],
                 );
             }
             if let Some(error) = words::opt(tr, &view.error) {
-                alert(ui, Kind::Error, "That didn't work", &error, &[]);
+                alert(ui, Kind::Error, &tr.t("gui-error-didnt-work"), &error, &[]);
             }
         });
 }
@@ -629,17 +669,22 @@ fn outcome(ui: &mut Ui, glyph: &str, color: egui::Color32, line: &str) {
 /// Where the copy goes, and with what, while it is written.
 fn summary(ui: &mut Ui, view: &ConvertView) {
     let tr = &crate::words::tr(ui.ctx());
-    let options = format!(
-        "{} · norms {}",
-        match view.segments {
-            ConvertSegments::Keep => "segments kept",
-            ConvertSegments::One => "one segment",
-        },
-        words::text(tr, &view.norms_text)
+    let options = tr.t_args(
+        "gui-convert-summary",
+        &[
+            Arg::text(
+                "segments",
+                tr.t(match view.segments {
+                    ConvertSegments::Keep => "gui-convert-summary-keep",
+                    ConvertSegments::One => "gui-convert-summary-one",
+                }),
+            ),
+            Arg::text("norms", words::text(tr, &view.norms_text)),
+        ],
     );
     theme::row(ui, 20.0, |ui| {
         ui.spacing_mut().item_spacing.x = 10.0;
-        theme::label(ui, "Into", 12.0, c().muted_fg, false);
+        theme::label(ui, tr.t("common-convert-into"), 12.0, c().muted_fg, false);
         theme::truncated(ui, &view.folder, 13.0, c().fg, false);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             theme::label(ui, options, 12.0, c().muted_fg, false);

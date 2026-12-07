@@ -124,7 +124,9 @@ lines. A flag beats the file and isn't saved. Without a choice of its own, reduc
 GNOME's `enable-animations`, where `gsettings` is there.
 
 `design/shots.sh` takes every `design/egui-*.png` with these flags, or only those whose names start
-with the words given (`design/shots.sh check terms-points`; `--list` names them). Each shot runs in
+with the words given (`design/shots.sh check terms-points`; `--list` names them). `--lang de`
+takes them in a language, to look for clipped texts, into a new temporary folder or the one of
+`--out <dir>`, leaving `design/` as it is. Each shot runs in
 a home of its own, `/home/ana`, in a user namespace: leia as the zip installs it (`~/leia`), the
 indexes it opens (`~/indexes`), a history of recent paths and empty settings, so that no path of
 the machine shows. It needs a built `leiaFolder`, the demo and test indexes, Lucene's analysis

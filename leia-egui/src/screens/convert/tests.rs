@@ -197,8 +197,13 @@ fn the_job_says_with_what_and_how_far() {
 
 #[test]
 fn a_target_is_named_by_its_lucene_and_its_folder() {
+    let tr = &crate::words::english();
     let lucene5 = view("lucene5");
-    let labels: Vec<String> = lucene5.targets.iter().map(target_label).collect();
+    let labels: Vec<String> = lucene5
+        .targets
+        .iter()
+        .map(|t| target_label(tr, t))
+        .collect();
     assert_eq!(
         labels,
         [

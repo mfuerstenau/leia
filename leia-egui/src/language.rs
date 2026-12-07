@@ -120,10 +120,10 @@ impl Language {
         let code = Arg::text("code", &lang.0);
         match self.source(tr) {
             Some(source) if self.choice.unknown.is_none() => tr.t_args(
-                "gui-language-chosen-by",
+                "common-language-chosen-by",
                 &[name, code, Arg::text("source", source)],
             ),
-            _ => tr.t_args("gui-language-chosen", &[name, code]),
+            _ => tr.t_args("common-language-chosen", &[name, code]),
         }
     }
 
@@ -139,7 +139,7 @@ impl Language {
                 "gui-language-unknown-left-out",
                 &[args[0].clone(), args[1].clone(), Arg::text("file", first)],
             ),
-            None => tr.t_args("gui-language-unknown", &args),
+            None => tr.t_args("common-language-unknown", &args),
         })
     }
 
@@ -236,7 +236,7 @@ mod tests {
     fn the_flag_or_the_environment_chooses_a_bundled_language_before_leia_answers() {
         let flag = Language::early(Some("de-AT"), Some("en"));
         assert_eq!(flag.choice.lang, Lang("de".into()));
-        assert_eq!(flag.tr.t("gui-appearance-language"), "Sprache");
+        assert_eq!(flag.tr.t("common-language"), "Sprache");
         assert!(!flag.can_save, "nothing is saved before leia answers");
         // A user's language isn't known until leia hands its files over: English, no warning.
         let user = Language::early(None, Some("fr"));

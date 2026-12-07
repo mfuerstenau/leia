@@ -184,7 +184,7 @@ fn args() -> anyhow::Result<Args> {
                     .find(|p| slug(p) == name)
                     .with_context(|| {
                         let all: Vec<_> = places.map(slug).collect();
-                        format!("no screen {name}: {}", all.join(", "))
+                        format!("no screen {name}: {}", all.join(", ")) // not words: the command line's error, English
                     })?;
             }
             "--pattern" => {
@@ -235,10 +235,10 @@ fn main() -> anyhow::Result<()> {
     let args = args()?;
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("leia")
+            .with_title("leia") // not words: the product's name
             // leia's own icon, which the dialogs it parents, such as the file picker, show too.
             .with_icon(std::sync::Arc::new(app_icon::app_icon()))
-            .with_app_id("leia")
+            .with_app_id("leia") // not words: the app's id
             .with_inner_size(args.size)
             .with_min_inner_size([560.0, 420.0])
             // The window's own title bar, unless --native-frame keeps the window manager's.
@@ -246,7 +246,7 @@ fn main() -> anyhow::Result<()> {
         ..Default::default()
     };
     eframe::run_native(
-        "leia",
+        "leia", // not words: the product's name
         options,
         Box::new(move |cc| {
             // A flag beats the saved settings, without being saved itself.
@@ -265,6 +265,11 @@ fn main() -> anyhow::Result<()> {
                 Ok(client) => Ok(Box::new(App::new(client, args, settings))),
                 Err(e) => Ok(Box::new(failure::FailedApp {
                     failure: failure::Failure::not_started(&args.leia, &e),
+                    tr: Language::early(
+                        args.lang.as_deref(),
+                        std::env::var("LEIA_LANG").ok().as_deref(),
+                    )
+                    .tr,
                     frameless: !args.native_frame,
                 })),
             }
@@ -276,7 +281,7 @@ fn main() -> anyhow::Result<()> {
 /// leia's script: the one beside leia-gui, as the release has it, else the one a build of leia in
 /// this repository has.
 fn default_leia() -> PathBuf {
-    let script = if cfg!(windows) { "leia.cmd" } else { "leia" };
+    let script = if cfg!(windows) { "leia.cmd" } else { "leia" }; // not words: the script's name
     let beside = std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(|dir| dir.join(script)));
@@ -823,7 +828,7 @@ impl App {
                 let current = self.opened.clone();
                 let nav = self.open.ui(ui, &self.client, current.as_ref());
                 match (self.open.take_index_ask(), &self.opened) {
-                    (Some(true), Some(opened)) => self.index_menu.reopen(&self.client, opened),
+                    (Some(true), Some(opened)) => self.index_menu.reopen(tr, &self.client, opened),
                     (Some(false), Some(_)) => self.index_menu.close(&self.client),
                     _ => {}
                 }
@@ -911,7 +916,7 @@ impl App {
         let buttons: Vec<states::Action<'_>> = blocked
             .actions
             .iter()
-            .map(|(label, variant, _)| (*label, *variant))
+            .map(|(label, variant, _)| (label.as_str(), *variant))
             .collect();
         let clicked =
             states::empty_state(ui, blocked.glyph, &blocked.title, &blocked.body, &buttons)?;
@@ -1070,7 +1075,7 @@ impl eframe::App for App {
         }
 
         keys::region(&ctx, keys::Region::Sidebar);
-        Panel::left("sidebar")
+        Panel::left("sidebar") // not words: a panel's id
             .exact_size(sidebar)
             .resizable(false)
             .frame(Frame::new().fill(theme::c().bg))
@@ -1087,7 +1092,7 @@ impl eframe::App for App {
         let mut export_document = None;
         let mut jobs_action = jobs::JobsAction::default();
         let mut about_opened = false;
-        Panel::top("titlebar")
+        Panel::top("titlebar") // not words: a panel's id
             .exact_size(window::BAR)
             .resizable(false)
             .frame(Frame::new().fill(theme::c().bg))
@@ -1141,7 +1146,13 @@ impl eframe::App for App {
                                     );
                                 }
                             } else if !compact {
-                                theme::label(ui, "No index open", 12.0, theme::c().faint_fg, false);
+                                theme::label(
+                                    ui,
+                                    tr.t("gui-shell-no-index"),
+                                    12.0,
+                                    theme::c().faint_fg,
+                                    false,
+                                );
                             }
                         }
                     }

@@ -165,7 +165,7 @@ public final class AboutWindow {
         List<Line> lines = new ArrayList<>();
         lines.add(Line.from(
                 Span.styled(words.t("tui-about-licence"), Palette.current().heading())));
-        lines.add(Line.from(words.t("tui-about-licensed", Arg.text("url", About.LICENSE_URL))));
+        lines.add(Line.from(words.t("common-about-licensed", Arg.text("url", About.LICENSE_URL))));
         lines.add(Line.empty());
         notice.lines().map(Line::from).forEach(lines::add);
         return lines;
@@ -261,7 +261,7 @@ public final class AboutWindow {
     private Line titleLine(String shown) {
         List<Span> spans = new ArrayList<>();
         for (Tab each : Tab.values()) {
-            String name = " " + words.t(each == Tab.KEYS ? "tui-about-tab-keys" : "tui-about-tab-about") + " ";
+            String name = " " + words.t(each == Tab.KEYS ? "tui-about-tab-keys" : "common-about-tab") + " ";
             spans.add(each == tab ? Span.styled(name, Palette.current().selection()) : Span.raw(name));
         }
         spans.add(Span.raw("· " + shown));

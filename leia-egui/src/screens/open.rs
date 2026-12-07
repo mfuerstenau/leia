@@ -4,6 +4,7 @@
 
 use egui::{Align, Frame, Id, Key, Layout, Margin, Modifiers, Ui};
 
+use crate::i18n::Arg;
 use crate::widgets::picker::Pick;
 use crate::{
     methods::{
@@ -41,7 +42,7 @@ pub struct OpenScreen {
     reported: Option<(i64, i64)>,
     /// The last open that failed for want of a runtime: its path and leia's message.
     missing_runtime: Option<(String, String)>,
-    /// The index closed last, until another opens (OP-5).
+    /// The index closed last, until another opens (OP-5): its path, empty if it had none.
     closed: Option<String>,
     /// Reopen (true) or Close (false), asked on the Opened card, for the app's index menu.
     index_ask: Option<bool>,
@@ -134,7 +135,7 @@ impl OpenScreen {
 
     /// The index was closed: a new window with its path, to open it again, saying it closed.
     pub fn closed(&mut self, client: &Client, path: Option<String>) {
-        self.closed = Some(path.clone().unwrap_or_else(|| "The index".to_owned()));
+        self.closed = Some(path.clone().unwrap_or_default());
         self.start(client, path, None);
     }
 
@@ -180,22 +181,21 @@ impl OpenScreen {
         current: Option<&OpenIndexResult>,
     ) -> Option<Nav> {
         let mut nav = None;
-        theme::page_header(
-            ui,
-            "Open an index",
-            "Read-only: leia never writes to an index.",
-        );
+        let tr = &crate::words::tr(ui.ctx());
+        theme::page_header(ui, &tr.t("gui-open-title"), &tr.t("gui-open-subtitle"));
         theme::gap(ui, 8.0);
         if let Some(closed) = &self.closed {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 10.0;
-                theme::badge(ui, "Closed", Tone::Neutral);
+                theme::badge(ui, &tr.t("gui-open-closed-badge"), Tone::Neutral);
+                let path = if closed.is_empty() {
+                    tr.t("gui-open-the-index")
+                } else {
+                    crate::format::tilde(closed)
+                };
                 theme::label(
                     ui,
-                    format!(
-                        "{}: its screens and jobs ended.",
-                        crate::format::tilde(closed)
-                    ),
+                    tr.t_args("gui-open-closed", &[Arg::text("path", path)]),
                     13.0,
                     theme::c().muted_fg,
                     false,
@@ -207,7 +207,7 @@ impl OpenScreen {
                 alert(
                     ui,
                     Kind::Error,
-                    "The open window didn't start",
+                    &tr.t("gui-open-not-started"),
                     &error.message,
                     &[],
                 );
@@ -236,7 +236,7 @@ impl OpenScreen {
         theme::card(ui, |ui| {
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 8.0;
-                theme::label(ui, "Path", 13.0, theme::c().fg, true);
+                theme::label(ui, tr.t("common-path"), 13.0, theme::c().fg, true);
                 self.path_line(ui, client, &view);
                 self.path.candidate_list(ui);
                 if let Some(error) = &view.error {
@@ -270,24 +270,24 @@ impl OpenScreen {
                 });
             }
             theme::rule(ui);
-            const HINT: &str = "A folder with an index, or with indexes below it.";
+            let hint = tr.t("gui-open-hint");
             let compact = theme::compact(ui);
             if compact {
-                theme::paragraph(ui, HINT, 12.0, theme::c().faint_fg);
+                theme::paragraph(ui, &hint, 12.0, theme::c().faint_fg);
             }
             theme::row(ui, 36.0, |ui| {
                 if !compact {
-                    theme::label(ui, HINT, 12.0, theme::c().faint_fg, false);
+                    theme::label(ui, &hint, 12.0, theme::c().faint_fg, false);
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let opening = view.state == OpenWindowState::Opening;
                     if opening {
                         ui.add_enabled_ui(false, |ui| {
-                            theme::button(ui, "Opening…", Variant::Primary)
+                            theme::button(ui, &tr.t("common-opening"), Variant::Primary)
                         });
                         theme::spinner(ui, 14.0);
                     } else {
-                        let open = theme::button(ui, "Open index", Variant::Primary);
+                        let open = theme::button(ui, &tr.t("common-open-title"), Variant::Primary);
                         crate::keys::cap(&open, "↵");
                         if open.clicked() {
                             self.open(client);
@@ -300,7 +300,8 @@ impl OpenScreen {
     }
 
     fn directory_option(&mut self, ui: &mut Ui, client: &Client, view: &OpenView) {
-        theme::label(ui, "Directory", 13.0, theme::c().fg, true);
+        let tr = &crate::words::tr(ui.ctx());
+        theme::label(ui, tr.t("common-directory"), 13.0, theme::c().fg, true);
         let active = DIRECTORIES
             .iter()
             .position(|d| *d == view.directory)
@@ -310,7 +311,7 @@ impl OpenScreen {
         }
         theme::label(
             ui,
-            "How Lucene reads the files.",
+            tr.t("gui-open-directory-hint"),
             12.0,
             theme::c().muted_fg,
             false,
@@ -318,30 +319,34 @@ impl OpenScreen {
     }
 
     fn reader_option(&mut self, ui: &mut Ui, client: &Client, view: &OpenView) {
-        theme::label(ui, "Read documents", 13.0, theme::c().fg, true);
+        let tr = &crate::words::tr(ui.ctx());
+        theme::label(ui, tr.t("gui-open-reader"), 13.0, theme::c().fg, true);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
             let switch = theme::switch(ui, view.mode == OpenMode::Reader);
             crate::keys::cap(&switch, "N");
-            let caption = theme::label(ui, "Open a reader", 13.0, theme::c().muted_fg, false);
+            let caption = theme::label(
+                ui,
+                tr.t("gui-open-reader-switch"),
+                13.0,
+                theme::c().muted_fg,
+                false,
+            );
             // The caption clicks too, but isn't a focus stop of its own.
             if switch.clicked() || caption.interact(egui::Sense::CLICK).clicked() {
                 self.call_options(client, None, Some(flip(view.mode)));
             }
         });
-        theme::paragraph(
-            ui,
-            "Without one, only the commits and the check work.",
-            12.0,
-            theme::c().muted_fg,
-        );
+        theme::paragraph(ui, tr.t("gui-open-reader-hint"), 12.0, theme::c().muted_fg);
     }
 
     fn path_line(&mut self, ui: &mut Ui, client: &Client, view: &OpenView) {
+        let tr = &crate::words::tr(ui.ctx());
+        let (example, picker) = (tr.t("gui-open-path-example"), tr.t("gui-open-title"));
         let look = PathLook {
-            hint: "~/indexes/…",
+            hint: &example,
             arrows: true,
-            pick: Some((Pick::Folder, "Open an index")),
+            pick: Some((Pick::Folder, &picker)),
             ..PathLook::default()
         };
         let asked = self.path.show(ui, client, look);
@@ -359,15 +364,16 @@ impl OpenScreen {
     }
 
     fn recent(&mut self, ui: &mut Ui, client: &Client, view: &OpenView) {
+        let tr = &crate::words::tr(ui.ctx());
         // The label with Clear at its right, which forgets them here and between starts (OP-1).
         let clear = theme::row(ui, Size::Compact.height(), |ui| {
-            theme::label(ui, "Recent", 12.0, theme::c().faint_fg, true);
+            theme::label(ui, tr.t("gui-open-recent"), 12.0, theme::c().faint_fg, true);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                Button::new("Clear")
+                Button::new(&tr.t("gui-action-clear"))
                     .variant(Variant::Ghost)
                     .size(Size::Compact)
                     .show(ui)
-                    .on_hover_text("Forget the recent paths")
+                    .on_hover_text(tr.t("gui-open-recent-clear-tip"))
                     .clicked()
             })
             .inner
@@ -408,7 +414,7 @@ impl OpenScreen {
                     egui::Sense::click(),
                 )
                 .on_hover_cursor(egui::CursorIcon::PointingHand)
-                .on_hover_text("Click to choose, double-click to open");
+                .on_hover_text(tr.t("gui-open-recent-tip"));
             theme::focus_ring(ui, &response, theme::RADIUS);
             if response.clicked() {
                 self.path.set(path.clone());
@@ -430,15 +436,18 @@ impl OpenScreen {
         let tr = &crate::words::tr(ui.ctx());
         let mut nav = None;
         let title = match view.error_code {
-            Some(ErrorCode::MissingRuntime) => "No runtime reads this index",
-            Some(ErrorCode::IndexNotFound) => "There is nothing at this path",
-            Some(ErrorCode::NotAnIndex) => "This is not an index",
-            Some(ErrorCode::UnsupportedIndexFormat) => "leia can't read this index's format",
-            Some(ErrorCode::CorruptIndex) => "The index is corrupt",
-            Some(ErrorCode::MissingCodec) => "A codec of this index isn't loaded",
-            Some(ErrorCode::IndexNotReadable) => "The index can't be read",
-            _ => "The index didn't open",
-        };
+            Some(
+                code @ (ErrorCode::MissingRuntime
+                | ErrorCode::IndexNotFound
+                | ErrorCode::NotAnIndex
+                | ErrorCode::UnsupportedIndexFormat
+                | ErrorCode::CorruptIndex
+                | ErrorCode::MissingCodec
+                | ErrorCode::IndexNotReadable),
+            ) => words::headline(tr, &code),
+            _ => None,
+        }
+        .unwrap_or_else(|| tr.t("gui-open-failed-title"));
         // The title says the error code, which the failure's words end with in brackets.
         let error = if view.error_code.is_some() {
             words::failure_body(tr, error)
@@ -446,18 +455,33 @@ impl OpenScreen {
             words::text(tr, error)
         };
         let missing = view.error_code == Some(ErrorCode::MissingRuntime);
-        const NO_READER: Action<'static> = ("Open without a reader", Variant::Outline);
-        const INSTALL: Action<'static> = ("Install runtimes", Variant::Ghost);
-        let actions: Vec<Action<'_>> = [(view.offer_no_reader, NO_READER), (missing, INSTALL)]
-            .into_iter()
-            .filter_map(|(offered, action)| offered.then_some(action))
+        // What helps, with its label: opening without a reader, or installing the runtime.
+        let offered = [
+            (
+                view.offer_no_reader,
+                true,
+                tr.t("gui-open-without-reader"),
+                Variant::Outline,
+            ),
+            (
+                missing,
+                false,
+                tr.t("gui-action-install-runtimes"),
+                Variant::Ghost,
+            ),
+        ];
+        let helps: Vec<(bool, &str, Variant)> = offered
+            .iter()
+            .filter(|(offered, ..)| *offered)
+            .map(|(_, no_reader, label, variant)| (*no_reader, label.as_str(), *variant))
             .collect();
-        match alert(ui, Kind::Error, title, &error, &actions).map(|i| actions[i].0) {
-            Some(label) if label == NO_READER.0 => {
+        let actions: Vec<Action<'_>> = helps.iter().map(|(_, l, v)| (*l, *v)).collect();
+        match alert(ui, Kind::Error, &title, &error, &actions).map(|i| helps[i].0) {
+            Some(true) => {
                 self.call_options(client, None, Some(OpenMode::DirectoryOnly));
                 self.open(client);
             }
-            Some(_) => nav = Some(Nav::Runtimes),
+            Some(false) => nav = Some(Nav::Runtimes),
             None => {}
         }
         nav
@@ -471,11 +495,12 @@ impl OpenScreen {
         current: Option<&OpenIndexResult>,
     ) {
         let Some(opened) = &view.opened else { return };
+        let tr = &crate::words::tr(ui.ctx());
         // After a reopen, the index as it is now.
         let opened = current.filter(|c| c.path == opened.path).unwrap_or(opened);
         theme::card(ui, |ui| {
             ui.horizontal(|ui| {
-                theme::badge(ui, "Opened", Tone::Success);
+                theme::badge(ui, &tr.t("gui-open-opened-badge"), Tone::Success);
                 theme::truncated(
                     ui,
                     crate::format::tilde(&opened.path),
@@ -484,24 +509,36 @@ impl OpenScreen {
                     true,
                 );
             });
-            let mode = match opened.mode {
-                OpenMode::Reader => "with a reader",
-                OpenMode::DirectoryOnly => "without a reader: only its commits and the check",
+            let mode = tr.t(match opened.mode {
+                OpenMode::Reader => "gui-open-mode-reader",
+                OpenMode::DirectoryOnly => "gui-open-mode-no-reader",
+            });
+            let runtime = opened.server.clone().unwrap_or_else(|| {
+                tr.t_args(
+                    "gui-lucene",
+                    &[Arg::text("version", &opened.lucene_runtime)],
+                )
+            });
+            let indexes = crate::format::counted(tr, "common-count-indexes", opened.indexes.len());
+            let counts = match opened.num_docs {
+                Some(n) => tr.t_args(
+                    "gui-open-counts-docs",
+                    &[
+                        Arg::text("indexes", indexes),
+                        Arg::text("docs", crate::format::counted(tr, "gui-count-documents", n)),
+                    ],
+                ),
+                None => indexes,
             };
-            let runtime = opened
-                .server
-                .clone()
-                .unwrap_or_else(|| format!("Lucene {}", opened.lucene_runtime));
-            let docs = opened
-                .num_docs
-                .map(|n| format!(" · {n} documents"))
-                .unwrap_or_default();
-            let indexes = opened.indexes.len();
             theme::paragraph(
                 ui,
-                format!(
-                    "Read by {runtime}, {mode}. {indexes} index{}{docs}.",
-                    if indexes == 1 { "" } else { "es" }
+                tr.t_args(
+                    "gui-open-read-by",
+                    &[
+                        Arg::text("by", runtime),
+                        Arg::text("mode", mode),
+                        Arg::text("counts", counts),
+                    ],
                 ),
                 13.0,
                 theme::c().muted_fg,
@@ -509,20 +546,32 @@ impl OpenScreen {
             for skipped in &opened.skipped {
                 theme::paragraph(
                     ui,
-                    format!("Skipped {}: {}", skipped.path, skipped.message),
+                    tr.t_args(
+                        "gui-open-skipped",
+                        &[
+                            Arg::text("path", &skipped.path),
+                            Arg::text("message", &skipped.message),
+                        ],
+                    ),
                     12.0,
                     theme::c().amber,
                 );
             }
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 8.0;
-                theme::label(ui, "What works on it", 12.0, theme::c().faint_fg, true);
+                theme::label(
+                    ui,
+                    tr.t("gui-open-works-on-it"),
+                    12.0,
+                    theme::c().faint_fg,
+                    true,
+                );
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
                     let mut features: Vec<String> = opened
                         .features
                         .iter()
-                        .map(|f| crate::screens::feature_name(*f))
+                        .map(|f| crate::screens::feature_name(tr, *f))
                         .collect();
                     features.sort();
                     for feature in features {
@@ -533,28 +582,28 @@ impl OpenScreen {
             theme::rule(ui);
             theme::row(ui, 36.0, |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
-                let why = crate::screens::index::why_not(opened);
+                let why = crate::screens::index::why_not(tr, opened);
                 let reopen = ui
                     .add_enabled_ui(why.is_none(), |ui| {
-                        theme::small_button(ui, "Reopen", Variant::Outline)
+                        theme::small_button(ui, &tr.t("common-feature-reopen"), Variant::Outline)
                     })
                     .inner;
                 let reopen = match why {
                     Some(why) => reopen.on_disabled_hover_text(why),
-                    None => reopen.on_hover_text("Open the latest commit, if it changed"),
+                    None => reopen.on_hover_text(tr.t("gui-open-reopen-tip")),
                 };
                 crate::keys::cap(&reopen, "⇧R");
                 if reopen.clicked() {
                     self.index_ask = Some(true);
                 }
-                let close = theme::small_button(ui, "Close", Variant::Outline)
-                    .on_hover_text("Close the index and stop its jobs");
+                let close = theme::small_button(ui, &tr.t("gui-action-close"), Variant::Outline)
+                    .on_hover_text(tr.t("gui-open-close-tip"));
                 crate::keys::cap(&close, "⇧W");
                 if close.clicked() {
                     self.index_ask = Some(false);
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if theme::button(ui, "Open another index", Variant::Outline).clicked() {
+                    if theme::button(ui, &tr.t("gui-open-another"), Variant::Outline).clicked() {
                         self.start(client, None, None);
                     }
                 });

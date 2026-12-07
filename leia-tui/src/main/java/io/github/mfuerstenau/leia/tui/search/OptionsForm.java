@@ -340,11 +340,11 @@ public final class OptionsForm {
             String value;
             switch (row) {
                 case LEADING_WILDCARD -> {
-                    label = words.t("tui-search-options-leading-wildcard");
+                    label = words.t("common-search-leading-wildcard");
                     value = onOff(draft.allowLeadingWildcard());
                 }
                 case PHRASE_SLOP -> {
-                    label = words.t("tui-search-options-phrase-slop");
+                    label = words.t("common-search-phrase-slop");
                     value = Integer.toString(draft.phraseSlop());
                 }
                 case FUZZY_MAX_EDITS -> {
@@ -356,11 +356,11 @@ public final class OptionsForm {
                     value = Integer.toString(draft.fuzzyPrefixLength());
                 }
                 case POSITION_INCREMENTS -> {
-                    label = words.t("tui-search-options-position-increments");
+                    label = words.t("common-search-position-increments");
                     value = onOff(draft.enablePositionIncrements());
                 }
                 case SPLIT_ON_WHITESPACE -> {
-                    label = words.t("tui-search-options-split-on-whitespace");
+                    label = words.t("common-search-split-whitespace");
                     value = onOff(draft.splitOnWhitespace());
                 }
                 case AUTO_PHRASES -> {
@@ -374,7 +374,7 @@ public final class OptionsForm {
                             : draft.dateResolution().name();
                 }
                 case LOCALE -> {
-                    label = words.t("tui-search-options-locale");
+                    label = words.t("common-analyzer-locale");
                     value = textValue(draft.locale());
                 }
                 case TIME_ZONE -> {

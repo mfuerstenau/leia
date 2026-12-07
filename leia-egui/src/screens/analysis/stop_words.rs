@@ -6,7 +6,7 @@
 use egui::{Align, Key, Layout, Modifiers, Ui};
 
 use crate::{
-    format::num,
+    i18n::Arg,
     icons,
     protocol::{AnalysisView, AutoStopWords},
     shell,
@@ -74,7 +74,7 @@ impl StopWordsForm {
     }
 
     /// The search to start, as chosen; or why the threshold can't be read.
-    pub fn start(&self) -> Result<Start, String> {
+    pub fn start(&self, tr: &crate::i18n::Tr) -> Result<Start, String> {
         let value = self.value.trim();
         let fields = self.chosen.clone();
         if self.percent {
@@ -84,7 +84,7 @@ impl StopWordsForm {
                     max_doc_freq: None,
                     max_fraction: Some(p / 100.0),
                 }),
-                _ => Err("Write a percentage from 0 to 100.".into()),
+                _ => Err(tr.t("gui-stop-words-percentage")),
             }
         } else {
             match value.parse::<i32>() {
@@ -93,7 +93,7 @@ impl StopWordsForm {
                     max_doc_freq: Some(n),
                     max_fraction: None,
                 }),
-                _ => Err("Write a number of documents, 0 or more.".into()),
+                _ => Err(tr.t("gui-stop-words-number")),
             }
         }
     }
@@ -120,7 +120,10 @@ impl StopWordsForm {
                 if let Some(why) = &view.stop_words_unsupported {
                     theme::paragraph(
                         ui,
-                        format!("Auto stop words: {}", words::text(tr, why)),
+                        tr.t_args(
+                            "gui-analysis-auto-unsupported",
+                            &[Arg::text("why", words::text(tr, why))],
+                        ),
                         13.0,
                         c().muted_fg,
                     );
@@ -137,15 +140,18 @@ impl StopWordsForm {
                 theme::rule(ui);
                 if running {
                     let job = Job {
-                        label: "Finding the stop words".into(),
+                        label: tr.t("gui-stop-words-finding"),
                         fraction: None,
-                        detail: format!("{} terms scanned", num(tr, stop_words.scanned)),
+                        detail: tr.t_args(
+                            "gui-stop-words-scanned",
+                            &[Arg::number("count", stop_words.scanned)],
+                        ),
                         place: None,
                         failed: false,
                         link: None,
                         done: false,
                     };
-                    if job_row(ui, &job, &[("Stop", Variant::Ghost)]).is_some() {
+                    if job_row(ui, &job, &[(&tr.t("gui-action-stop"), Variant::Ghost)]).is_some() {
                         answer.stop = true;
                     }
                 } else if let Some(message) = &stop_words.message {
@@ -159,20 +165,28 @@ impl StopWordsForm {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         ui.spacing_mut().item_spacing.x = 8.0;
                         if running {
-                            if theme::small_button(ui, "Stop", Variant::Outline).clicked() {
+                            if theme::small_button(ui, &tr.t("gui-action-stop"), Variant::Outline)
+                                .clicked()
+                            {
                                 answer.stop = true;
                             }
                         } else {
                             let find = ui
                                 .add_enabled_ui(view.stop_words_unsupported.is_none(), |ui| {
-                                    theme::small_button(ui, "Find", Variant::Primary)
+                                    theme::small_button(
+                                        ui,
+                                        &tr.t("gui-stop-words-find"),
+                                        Variant::Primary,
+                                    )
                                 })
                                 .inner;
                             if find.clicked() {
-                                self.find(&mut answer);
+                                self.find(tr, &mut answer);
                             }
                         }
-                        if theme::small_button(ui, "Close", Variant::Ghost).clicked() {
+                        if theme::small_button(ui, &tr.t("gui-action-close"), Variant::Ghost)
+                            .clicked()
+                        {
                             answer.closed = true;
                         }
                     });
@@ -182,7 +196,7 @@ impl StopWordsForm {
             && view.stop_words_unsupported.is_none()
             && ctx.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::Enter))
         {
-            self.find(&mut answer);
+            self.find(tr, &mut answer);
         }
         if modal.should_close() {
             // Esc stops a search that runs, else closes.
@@ -195,8 +209,8 @@ impl StopWordsForm {
         answer
     }
 
-    fn find(&mut self, answer: &mut Answer) {
-        match self.start() {
+    fn find(&mut self, tr: &crate::i18n::Tr, answer: &mut Answer) {
+        match self.start(tr) {
             Ok(start) => {
                 self.error = None;
                 answer.start = Some(start);
@@ -206,22 +220,17 @@ impl StopWordsForm {
     }
 
     fn head(&self, ui: &mut Ui, answer: &mut Answer) {
+        let tr = &crate::words::tr(ui.ctx());
         theme::row(ui, 44.0, |ui| {
             ui.vertical(|ui| {
                 ui.set_width(ui.available_width() - 40.0);
                 ui.spacing_mut().item_spacing.y = 2.0;
-                theme::label(ui, "Auto stop words", 16.0, c().fg, true);
-                theme::paragraph(
-                    ui,
-                    "Terms in more documents than the threshold, as Lucene's \
-                     QueryAutoStopWordAnalyzer finds them; the analysis leaves them out.",
-                    12.0,
-                    c().muted_fg,
-                );
+                theme::label(ui, tr.t("common-stop-words-title"), 16.0, c().fg, true);
+                theme::paragraph(ui, tr.t("gui-stop-words-body"), 12.0, c().muted_fg);
             });
             ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                 if shell::icon_button(ui, icons::X)
-                    .on_hover_text("Close (Esc)")
+                    .on_hover_text(tr.t_args("gui-dialog-close", &[Arg::key("key", "Esc")]))
                     .clicked()
                 {
                     answer.closed = true;
@@ -231,15 +240,19 @@ impl StopWordsForm {
     }
 
     fn threshold(&mut self, ui: &mut Ui) {
+        let tr = &crate::words::tr(ui.ctx());
         theme::row(ui, 34.0, |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            theme::label(ui, "More than", 13.0, c().fg, false);
+            theme::label(ui, tr.t("gui-stop-words-more-than"), 13.0, c().fg, false);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 // Drawn right to left: the choices in reverse.
                 let active = usize::from(self.percent);
-                if let Some(i) = theme::segmented(ui, &["documents", "% of the documents"], active)
-                {
+                let choices = [
+                    tr.t("gui-stop-words-documents"),
+                    tr.t("common-stop-words-percent"),
+                ];
+                if let Some(i) = theme::segmented(ui, &[&choices[0], &choices[1]], active) {
                     self.percent = i == 1;
                 }
                 TextField::new("analysis-stop-threshold", &mut self.value)
@@ -250,20 +263,27 @@ impl StopWordsForm {
     }
 
     fn fields(&mut self, ui: &mut Ui, fields: &[String]) {
+        let tr = &crate::words::tr(ui.ctx());
         theme::row(ui, 28.0, |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            theme::label(ui, "Fields", 13.0, c().fg, false);
+            theme::label(ui, tr.t("common-column-fields"), 13.0, c().fg, false);
             let note = if self.chosen.is_empty() {
-                "none chosen: every indexed field".to_owned()
+                tr.t("gui-stop-words-none-chosen")
             } else {
-                format!("{} of {}", self.chosen.len(), fields.len())
+                tr.t_args(
+                    "gui-terms-of",
+                    &[
+                        Arg::number("shown", self.chosen.len() as i64),
+                        Arg::number("count", fields.len() as i64),
+                    ],
+                )
             };
             theme::label(ui, note, 12.0, c().muted_fg, false);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if theme::small_button(ui, "None", Variant::Ghost).clicked() {
+                if theme::small_button(ui, &tr.t("gui-stop-words-none"), Variant::Ghost).clicked() {
                     self.chosen.clear();
                 }
-                if theme::small_button(ui, "All", Variant::Ghost).clicked() {
+                if theme::small_button(ui, &tr.t("gui-stop-words-all"), Variant::Ghost).clicked() {
                     self.chosen = fields.to_vec();
                 }
             });
@@ -312,22 +332,30 @@ fn found_words(ui: &mut Ui, found: &AutoStopWords) -> bool {
     let words: usize = with.iter().map(|f| f.words.len()).sum();
     let clear = theme::row(ui, 28.0, |ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
-        theme::label(ui, "Found", 13.0, c().fg, true);
+        theme::label(ui, tr.t("gui-stop-words-found"), 13.0, c().fg, true);
         theme::label(
             ui,
-            format!(
-                "{} in {} · more than {} documents",
-                crate::format::counted(tr, "common-count-words", words),
-                crate::format::counted(tr, "common-count-fields", with.len()),
-                num(tr, i64::from(found.max_doc_freq))
+            tr.t_args(
+                "gui-stop-words-found-summary",
+                &[
+                    Arg::text(
+                        "words",
+                        crate::format::counted(tr, "common-count-words", words),
+                    ),
+                    Arg::text(
+                        "fields",
+                        crate::format::counted(tr, "gui-count-fields-in", with.len()),
+                    ),
+                    Arg::number("max", i64::from(found.max_doc_freq)),
+                ],
             ),
             12.0,
             c().muted_fg,
             false,
         );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            theme::small_button(ui, "Clear", Variant::Ghost)
-                .on_hover_text("Analyze without them")
+            theme::small_button(ui, &tr.t("gui-action-clear"), Variant::Ghost)
+                .on_hover_text(tr.t("gui-stop-words-clear-tip"))
                 .clicked()
         })
         .inner

@@ -115,7 +115,7 @@ pub fn button(
             ui.add_space(8.0);
             theme::rule(ui);
             ui.add_space(8.0);
-            heading(ui, &tr.t("gui-appearance-language"));
+            heading(ui, &tr.t("common-language"));
             let shown = &language.choice.lang;
             for (lang, name) in language.languages() {
                 if choice(ui, &name, *shown == lang) && *shown != lang {

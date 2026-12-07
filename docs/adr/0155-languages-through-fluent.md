@@ -214,7 +214,9 @@ The lane "Languages (i18n)" of the task list asks for English, the default and s
   - A line that a language may still make wider, such as the search screen's hint or a line of the index panel, ends in `…` (`Panels.ellipsized`) and is never cut in a word.
   - A German text that no layout can give room is shortened, and listed in the session summary for the German review. A text the user's own language makes too wide ends in `…` or wraps, as above.
   - What the test doesn't see is vertical: a long help text that the panel's height clips is clipped in English too.
-  The GUI's screenshots are taken under `de` too.
+  The GUI's screenshots are taken under `de` too (`design/shots.sh --lang de`), and looked at, since no test sees a clipped label. Its rules are the TUI's:
+  - a fixed table column is at least as wide as its header (`widgets/table.rs`, `fitted`), and buttons size from their labels;
+  - a cell that a language may make wider ends in `…`.
 - No dependency is added to `leia.jar` and `NOTICE` doesn't change. `leia-egui` gains `fluent-syntax` for its tests only.
 - leia maintains two small parsers of the subset, one per language, which the shared fixture keeps in step.
 - A translation of a new language must bring its plural rule, from CLDR's chart.

@@ -74,8 +74,8 @@ public final class StoredScanPanel {
                 5,
                 32);
         int matchesWidth = Selection.numberWidth(scan.hits().stream().mapToLong(StoredScanHit::matchCount));
-        String fieldHeading = words.t("tui-search-scan-column-field");
-        String matchesHeading = words.t("tui-search-scan-column-matches");
+        String fieldHeading = words.t("common-column-field");
+        String matchesHeading = words.t("common-column-matches");
         List<Row> rows = new ArrayList<>();
         for (int i = 0; i < scan.hits().size(); i++) {
             StoredScanHit hit = scan.hits().get(i);
@@ -95,10 +95,10 @@ public final class StoredScanPanel {
                 .rows(rows)
                 .header(Row.from(
                                 Cell.from("#"),
-                                Cell.from(words.t("tui-search-scan-column-doc")),
+                                Cell.from(words.t("common-column-doc")),
                                 Cell.from(fieldHeading),
                                 Cell.from(matchesHeading),
-                                Cell.from(words.t("tui-search-scan-column-value")))
+                                Cell.from(words.t("common-column-value")))
                         .style(Palette.current().heading()))
                 .widths(
                         Constraint.length(Math.max(rankWidth, 1)),
@@ -165,9 +165,9 @@ public final class StoredScanPanel {
             parts.add(words.t("tui-search-scan-hit-doc", Arg.text("doc", Integer.toString(hit.docId()))));
             parts.add(fieldText(hit));
             parts.add(words.size(hit.length()));
-            parts.add(words.t("tui-search-scan-hit-matches", Arg.number("count", hit.matchCount())));
+            parts.add(words.t("common-count-matches", Arg.number("count", hit.matchCount())));
             if (hit.deleted()) {
-                parts.add(words.t("tui-search-scan-hit-deleted"));
+                parts.add(words.t("common-deleted"));
             }
             lines.add(Line.from(String.join(" · ", parts)));
             lines.add(Line.styled(
@@ -182,7 +182,7 @@ public final class StoredScanPanel {
         scan.params()
                 .fields()
                 .ifPresent(fields -> lines.add(Panels.labelLine(
-                        words.t("tui-search-scan-fields"),
+                        words.t("common-column-fields"),
                         fields.stream().map(TextFormat::escapeControl).collect(Collectors.joining(" · ")))));
         if (scan.params().includeDeleted()) {
             lines.add(Panels.labelLine(words.t("tui-search-scan-deleted"), words.t("tui-search-scan-deleted-too")));

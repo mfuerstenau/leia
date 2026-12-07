@@ -63,11 +63,11 @@ fn an_add_says_how_many_jars_it_loaded_and_what_they_added_by_kind() {
         lines,
         [
             (
-                "Analyzers",
+                "Analyzers".to_owned(),
                 "org.apache.lucene.analysis.pl.PolishAnalyzer".to_owned()
             ),
             (
-                "Token filters",
+                "Token filters".to_owned(),
                 "beiderMorse, daitchMokotoffSoundex, doubleMetaphone, phonetic, stempelPolishStem"
                     .to_owned()
             ),
@@ -83,7 +83,7 @@ fn a_jar_loaded_before_loads_nothing_and_says_which() {
     assert_eq!(
         lines,
         [(
-            "Loaded before",
+            "Loaded before".to_owned(),
             "lucene-analysis-stempel-10.6.0.jar".to_owned()
         )]
     );
@@ -101,14 +101,15 @@ fn a_jar_without_components_of_its_own_says_so() {
 
 #[test]
 fn the_note_on_lucene_10s_runtime_shows_until_it_loads() {
-    assert!(chain_note(&[runtime(RuntimeState::Missing)]).is_some());
-    assert!(chain_note(&[runtime(RuntimeState::Incomplete)]).is_some());
+    let tr = &crate::words::english();
+    assert!(chain_note(tr, &[runtime(RuntimeState::Missing)]).is_some());
+    assert!(chain_note(tr, &[runtime(RuntimeState::Incomplete)]).is_some());
     assert_eq!(
-        chain_note(&[runtime(RuntimeState::Restart)]).map(|n| n.0),
-        Some("lucene10 waits for a restart")
+        chain_note(tr, &[runtime(RuntimeState::Restart)]).map(|n| n.0),
+        Some("lucene10 waits for a restart".to_owned())
     );
-    assert!(chain_note(&[runtime(RuntimeState::Loaded)]).is_none());
-    assert!(chain_note(&[]).is_none());
+    assert!(chain_note(tr, &[runtime(RuntimeState::Loaded)]).is_none());
+    assert!(chain_note(tr, &[]).is_none());
 }
 
 #[test]

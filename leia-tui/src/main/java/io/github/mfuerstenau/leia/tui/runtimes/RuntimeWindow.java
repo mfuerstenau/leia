@@ -578,7 +578,7 @@ public final class RuntimeWindow {
     private String checkedTotal(RuntimesTotal total) {
         return words.t(
                 "tui-runtimes-checked",
-                Arg.text("runtimes", words.counted("tui-count-runtimes", total.runtimes())),
+                Arg.text("runtimes", words.counted("common-count-runtimes", total.runtimes())),
                 Arg.text("jars", words.counted("common-count-jars", total.files())),
                 Arg.size("size", total.bytes()));
     }
@@ -834,7 +834,7 @@ public final class RuntimeWindow {
         double ratio = total == 0 ? 1 : Math.min((double) done / total, 1);
         return LineGauge.builder()
                 .ratio(ratio)
-                .label(words.t("tui-runtimes-gauge", Arg.size("done", done), Arg.size("total", total)) + " ")
+                .label(words.t("common-bytes-of", Arg.size("done", done), Arg.size("total", total)) + " ")
                 .lineSet(LineGauge.THICK)
                 .filledStyle(Palette.current().success())
                 .build();

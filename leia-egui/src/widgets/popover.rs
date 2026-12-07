@@ -37,6 +37,7 @@ pub fn popover_form(
     rows: impl FnOnce(&mut Ui),
 ) -> Option<FormAnswer> {
     let ctx = ui.ctx().clone();
+    let tr = crate::words::tr(&ctx);
     let popup_id = egui::Popup::default_response_id(button);
     if open {
         egui::Popup::open_id(&ctx, popup_id);
@@ -74,10 +75,13 @@ pub fn popover_form(
             theme::row(ui, 32.0, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
-                    if theme::small_button(ui, "Apply", Variant::Primary).clicked() {
+                    if theme::small_button(ui, &tr.t("gui-action-apply"), Variant::Primary)
+                        .clicked()
+                    {
                         answer = Some(FormAnswer::Apply);
                     }
-                    if theme::small_button(ui, "Cancel", Variant::Ghost).clicked() {
+                    if theme::small_button(ui, &tr.t("gui-action-cancel"), Variant::Ghost).clicked()
+                    {
                         answer = Some(FormAnswer::Cancel);
                     }
                 });

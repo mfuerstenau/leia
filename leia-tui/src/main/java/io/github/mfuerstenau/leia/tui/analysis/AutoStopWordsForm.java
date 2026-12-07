@@ -233,7 +233,7 @@ public final class AutoStopWordsForm {
         List<Line> lines = new ArrayList<>();
         lines.add(Form.row(
                 words.t("tui-stop-words-threshold"),
-                words.t(percent ? "tui-stop-words-percent" : "tui-stop-words-doc-freq"),
+                words.t(percent ? "common-stop-words-percent" : "tui-stop-words-doc-freq"),
                 selected == Row.KIND.ordinal()));
         lines.add(Form.row(
                 words.t(percent ? "tui-stop-words-more-than-percent" : "tui-stop-words-more-than-docs"),
@@ -242,7 +242,7 @@ public final class AutoStopWordsForm {
         lines.add(Line.empty());
         boolean none = !chosen.contains(true);
         lines.add(Line.styled(
-                words.t(none ? "tui-stop-words-fields-none" : "tui-stop-words-fields"),
+                words.t(none ? "tui-stop-words-fields-none" : "common-column-fields"),
                 Palette.current().heading()));
         int selectedLine = selected < 2 ? selected : 0;
         for (int i = 0; i < fields.size(); i++) {
@@ -268,7 +268,7 @@ public final class AutoStopWordsForm {
                 lines.add(Line.styled(line, Palette.current().error()));
             }
         }
-        Form.renderPopup(frame, area, " " + words.t("tui-stop-words-title") + " ", lines, selectedLine, WIDTH);
+        Form.renderPopup(frame, area, " " + words.t("common-stop-words-title") + " ", lines, selectedLine, WIDTH);
     }
 
     /** Whether field {@code i} is chosen, and how many stop words were found in it. */

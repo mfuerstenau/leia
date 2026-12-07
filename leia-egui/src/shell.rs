@@ -4,9 +4,10 @@
 
 use egui::{Align, Color32, CornerRadius, Frame, Layout, Margin, Rect, Sense, Stroke, Ui, vec2};
 
+use crate::i18n::{Arg, Tr};
 use crate::widgets::button::{Button, IconButton, Size};
 use crate::{
-    icons, keys,
+    format, icons, keys,
     protocol::{Feature, OpenIndexResult, OpenMode, RuntimeFolder, RuntimeState},
     screens::{Nav, Needs, feature_name},
     theme::{self, Tone, Variant},
@@ -48,7 +49,7 @@ pub struct Blocked {
     pub body: String,
     /// The tooltip: the reason in a line.
     pub tip: String,
-    pub actions: Vec<(&'static str, Variant, Help)>,
+    pub actions: Vec<(String, Variant, Help)>,
 }
 
 /// Draws the sidebar, expanded or as a rail; answers the place clicked.
@@ -81,17 +82,20 @@ pub fn sidebar(
         .show(ui, |ui| {
             ui.set_height(ui.available_height());
             ui.spacing_mut().item_spacing.y = if collapsed { 12.0 } else { 24.0 };
-            for (title, places) in [("INDEX", &Nav::INDEX[..]), ("TOOLS", &Nav::TOOLS[..])] {
+            for (title, places) in [
+                (tr.t("gui-shell-section-index"), &Nav::INDEX[..]),
+                (tr.t("gui-shell-section-tools"), &Nav::TOOLS[..]),
+            ] {
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = if collapsed { 4.0 } else { 2.0 };
                     if collapsed {
-                        if title == "TOOLS" {
+                        if places[0] == Nav::TOOLS[0] {
                             theme::rule(ui);
                             ui.add_space(8.0);
                         }
                     } else {
                         ui.label(
-                            theme::text(title, 11.0, theme::c().faint_fg, true)
+                            theme::text(&title, 11.0, theme::c().faint_fg, true)
                                 .extra_letter_spacing(0.6),
                         );
                         ui.add_space(4.0);
@@ -118,16 +122,28 @@ pub fn sidebar(
     clicked
 }
 
-fn runtimes_line(runtimes: &[RuntimeFolder]) -> (String, Tone) {
+fn runtimes_line(tr: &Tr, runtimes: &[RuntimeFolder]) -> (String, Tone) {
     let loaded = runtimes
         .iter()
         .filter(|r| r.state == RuntimeState::Loaded)
         .count();
     match (loaded, runtimes.len()) {
-        (_, 0) => ("Reading the runtimes…".to_owned(), Tone::Neutral),
-        (l, n) if l == n => (format!("{n} runtimes loaded"), Tone::Success),
-        (0, _) => ("No runtime loaded".to_owned(), Tone::Error),
-        (l, n) => (format!("{l} of {n} runtimes loaded"), Tone::Warning),
+        (_, 0) => (tr.t("gui-shell-runtimes-reading"), Tone::Neutral),
+        (l, n) if l == n => (
+            format::counted(tr, "gui-shell-runtimes-loaded", n),
+            Tone::Success,
+        ),
+        (0, _) => (tr.t("gui-shell-runtimes-none"), Tone::Error),
+        (l, n) => (
+            tr.t_args(
+                "gui-shell-runtimes-some",
+                &[
+                    Arg::number("loaded", l as i64),
+                    Arg::number("count", n as i64),
+                ],
+            ),
+            Tone::Warning,
+        ),
     }
 }
 
@@ -138,7 +154,8 @@ fn footer(
     opened: Option<&OpenIndexResult>,
     runtimes: &[RuntimeFolder],
 ) -> bool {
-    let (line, tone) = runtimes_line(runtimes);
+    let tr = &crate::words::tr(ui.ctx());
+    let (line, tone) = runtimes_line(tr, runtimes);
     if collapsed {
         let width = ui.available_width();
         let (rect, response) = ui.allocate_exact_size(vec2(width, 28.0), Sense::click());
@@ -150,7 +167,7 @@ fn footer(
         }
         let status = match opened {
             Some(opened) => format!("{}\n{line}", file_name(&opened.path)),
-            None => format!("No index open\n{line}"),
+            None => format!("{}\n{line}", tr.t("gui-shell-no-index")),
         };
         return response
             .on_hover_text(status)
@@ -168,7 +185,9 @@ fn footer(
             Sense::click(),
         );
         theme::focus_ring(ui, &badge, theme::RADIUS);
-        clicked = badge.on_hover_text("Open the runtimes").clicked();
+        clicked = badge
+            .on_hover_text(tr.t("gui-shell-runtimes-open"))
+            .clicked();
     });
     ui.horizontal(|ui| {
         ui.add_space(10.0);
@@ -179,23 +198,35 @@ fn footer(
                 None => {
                     theme::label(
                         ui,
-                        "to browse and search it.",
+                        tr.t("gui-shell-no-index-hint"),
                         12.0,
                         theme::c().faint_fg,
                         false,
                     );
-                    theme::label(ui, "Open an index", 12.0, theme::c().faint_fg, false);
-                    theme::label(ui, "No index open", 12.0, theme::c().muted_fg, true);
+                    theme::label(
+                        ui,
+                        tr.t("gui-shell-no-index-open"),
+                        12.0,
+                        theme::c().faint_fg,
+                        false,
+                    );
+                    theme::label(
+                        ui,
+                        tr.t("gui-shell-no-index"),
+                        12.0,
+                        theme::c().muted_fg,
+                        true,
+                    );
                 }
                 Some(opened) => {
-                    let mode = if opened.mode == OpenMode::Reader {
-                        "with a reader"
+                    let key = if opened.mode == OpenMode::Reader {
+                        "gui-shell-reader"
                     } else {
-                        "without a reader"
+                        "gui-shell-no-reader"
                     };
                     theme::label(
                         ui,
-                        format!("Lucene {}, {mode}", opened.lucene_runtime),
+                        tr.t_args(key, &[Arg::text("version", &opened.lucene_runtime)]),
                         12.0,
                         theme::c().muted_fg,
                         false,
@@ -230,23 +261,27 @@ fn brand(ui: &mut Ui, collapsed: bool) {
         theme::c().primary_fg,
     );
     if !collapsed {
-        theme::label(ui, "leia", 14.0, theme::c().fg, true);
+        theme::label(ui, "leia", 14.0, theme::c().fg, true); // not words: the product's name
     }
 }
 
 /// Why a place can't be used, if it can't. A blocked place can still be entered: it shows why.
-pub fn blocked(tr: &crate::i18n::Tr, place: Nav, facts: Facts<'_>) -> Option<Blocked> {
+pub fn blocked(tr: &Tr, place: Nav, facts: Facts<'_>) -> Option<Blocked> {
     match place.needs() {
         Needs::Nothing => None,
-        Needs::Runtime => no_runtime(facts.runtimes),
+        Needs::Runtime => no_runtime(tr, facts.runtimes),
         Needs::Index(features) => {
             let Some(opened) = facts.opened else {
                 return Some(Blocked {
                     glyph: icons::FOLDER_OPEN,
-                    title: "No index open".into(),
-                    body: "Open one to see its terms, documents and search.".into(),
-                    tip: "Needs an open index".into(),
-                    actions: vec![("Open an index", Variant::Primary, Help::Open)],
+                    title: tr.t("gui-blocked-no-index-title"),
+                    body: tr.t("gui-blocked-no-index-body"),
+                    tip: tr.t("gui-blocked-no-index-tip"),
+                    actions: vec![(
+                        tr.t("gui-blocked-no-index-action"),
+                        Variant::Primary,
+                        Help::Open,
+                    )],
                 });
             };
             if features.is_empty() || features.iter().any(|f| opened.features.contains(f)) {
@@ -262,70 +297,97 @@ pub fn blocked(tr: &crate::i18n::Tr, place: Nav, facts: Facts<'_>) -> Option<Blo
 
 /// The analysis takes its components from a loaded runtime (S1); before leia said which are
 /// loaded, nothing blocks it.
-fn no_runtime(runtimes: &[RuntimeFolder]) -> Option<Blocked> {
+fn no_runtime(tr: &Tr, runtimes: &[RuntimeFolder]) -> Option<Blocked> {
     let none = !runtimes.is_empty() && runtimes.iter().all(|r| r.state != RuntimeState::Loaded);
     none.then(|| Blocked {
         glyph: icons::PACKAGE,
-        title: "No runtime loaded".into(),
-        body: "The analysis takes its components from a loaded runtime, and none is loaded.".into(),
-        tip: "Needs a loaded runtime".into(),
-        actions: vec![("Install runtimes", Variant::Primary, Help::Runtimes)],
+        title: tr.t("gui-blocked-no-runtime-title"),
+        body: tr.t("gui-blocked-no-runtime-body"),
+        tip: tr.t("gui-blocked-no-runtime-tip"),
+        actions: vec![(
+            tr.t("gui-action-install-runtimes"),
+            Variant::Primary,
+            Help::Runtimes,
+        )],
     })
 }
 
-fn needs_reader(
-    tr: &crate::i18n::Tr,
-    place: Nav,
-    opened: &OpenIndexResult,
-    missing: Option<&str>,
-) -> Blocked {
+fn needs_reader(tr: &Tr, place: Nav, opened: &OpenIndexResult, missing: Option<&str>) -> Blocked {
     let name = file_name(&opened.path);
-    let verb = if place.plural() { "need" } else { "needs" };
-    let title = format!("{} {verb} a reader", place.title(tr));
-    let works = "It opened without a reader: its commits and the check work.";
+    let key = if place.plural() {
+        "gui-blocked-needs-reader-many"
+    } else {
+        "gui-blocked-needs-reader-one"
+    };
+    let title = tr.t_args(key, &[Arg::text("place", place.title(tr))]);
+    let name_arg = || Arg::text("name", name);
     match missing {
         Some(message) => Blocked {
             glyph: icons::LOCK,
             title,
-            body: format!("{}. {works}", without_dir(message, &opened.path)),
-            tip: format!(
-                "Needs a reader: {} isn't loaded, so {name} opened without one",
-                runtime_named(message).unwrap_or("its runtime")
+            body: tr.t_args(
+                "gui-blocked-needs-reader-missing-body",
+                &[Arg::text("reason", without_dir(message, &opened.path))],
+            ),
+            tip: tr.t_args(
+                "gui-blocked-needs-reader-missing-tip",
+                &[
+                    Arg::text(
+                        "runtime",
+                        runtime_named(message).map_or_else(
+                            || tr.t("gui-blocked-needs-reader-missing-its-runtime"),
+                            str::to_owned,
+                        ),
+                    ),
+                    name_arg(),
+                ],
             ),
             actions: vec![
-                ("Install runtimes", Variant::Primary, Help::Runtimes),
-                ("Open with a reader", Variant::Outline, Help::OpenWithReader),
+                (
+                    tr.t("gui-action-install-runtimes"),
+                    Variant::Primary,
+                    Help::Runtimes,
+                ),
+                (
+                    tr.t("gui-blocked-open-with-reader"),
+                    Variant::Outline,
+                    Help::OpenWithReader,
+                ),
             ],
         },
         None => Blocked {
             glyph: icons::LOCK,
             title,
-            body: format!("{name} opened without one: its commits and the check work."),
-            tip: format!("Needs a reader: {name} opened without one"),
-            actions: vec![("Open with a reader", Variant::Primary, Help::OpenWithReader)],
+            body: tr.t_args("gui-blocked-needs-reader-chosen-body", &[name_arg()]),
+            tip: tr.t_args("gui-blocked-needs-reader-chosen-tip", &[name_arg()]),
+            actions: vec![(
+                tr.t("gui-blocked-open-with-reader"),
+                Variant::Primary,
+                Help::OpenWithReader,
+            )],
         },
     }
 }
 
-fn lacks(
-    tr: &crate::i18n::Tr,
-    place: Nav,
-    opened: &OpenIndexResult,
-    features: &[Feature],
-) -> Blocked {
+fn lacks(tr: &Tr, place: Nav, opened: &OpenIndexResult, features: &[Feature]) -> Blocked {
     let what = match features {
-        [feature] => feature_name(*feature).to_lowercase(),
-        _ => place.title(tr).to_lowercase(),
+        [feature] => feature_name(tr, *feature),
+        _ => place.title(tr),
     };
-    let lucene = format!("Lucene {}", opened.lucene_runtime);
+    let lucene = tr.t_args(
+        "gui-lucene",
+        &[Arg::text("version", &opened.lucene_runtime)],
+    );
+    let args = [
+        Arg::text("lucene", &lucene),
+        Arg::text("name", file_name(&opened.path)),
+        Arg::text("what", &what),
+    ];
     Blocked {
         glyph: icons::BAN,
-        title: format!("Not with {lucene}"),
-        body: format!(
-            "{} is read by the runtime of {lucene}, which has no {what}.",
-            file_name(&opened.path)
-        ),
-        tip: format!("{lucene} has no {what}"),
+        title: tr.t_args("gui-blocked-lacks-title", &args),
+        body: tr.t_args("gui-blocked-lacks-body", &args),
+        tip: tr.t_args("gui-blocked-lacks-tip", &args),
         actions: Vec::new(),
     }
 }
@@ -482,22 +544,25 @@ pub fn titlebar(
         } else {
             icons::PANEL_LEFT_CLOSE
         };
-        let toggle = icon_button(ui, glyph).on_hover_text(if collapsed {
-            "Expand the sidebar"
+        let toggle = icon_button(ui, glyph).on_hover_text(tr.t(if collapsed {
+            "gui-shell-sidebar-expand"
         } else {
-            "Collapse the sidebar"
-        });
+            "gui-shell-sidebar-collapse"
+        }));
         keys::cap(&toggle, "B");
         bar.toggle_sidebar = toggle.clicked();
         ui.add_space(4.0);
         if let Some(back) = back {
             bar.back = back_button(ui, &back.title(tr))
-                .on_hover_text(format!("Back to {} (Alt+←)", back.title(tr)))
+                .on_hover_text(tr.t_args(
+                    "gui-shell-back",
+                    &[Arg::text("place", back.title(tr)), Arg::key("key", "Alt+←")],
+                ))
                 .clicked();
             ui.add_space(4.0);
         }
         if !theme::compact(ui) {
-            theme::label(ui, "leia", 13.0, theme::c().muted_fg, false);
+            theme::label(ui, "leia", 13.0, theme::c().muted_fg, false); // not words: the product's name
             theme::label(ui, "/", 13.0, theme::c().faint_fg, false);
         }
         theme::label(ui, place.title(tr), 13.0, theme::c().fg, true);
@@ -623,10 +688,10 @@ mod tests {
         }
         let documents = blocked(tr, Nav::Documents, facts(Some(&opened))).unwrap();
         assert_eq!(documents.title, "Not with Lucene 9.12.3");
-        assert_eq!(documents.tip, "Lucene 9.12.3 has no documents");
+        assert_eq!(documents.tip, "Not in Lucene 9.12.3: Documents");
         assert!(documents.actions.is_empty());
         let search = blocked(tr, Nav::Search, facts(Some(&opened))).unwrap();
-        assert_eq!(search.tip, "Lucene 9.12.3 has no search");
+        assert_eq!(search.tip, "Not in Lucene 9.12.3: Search");
     }
 
     #[test]

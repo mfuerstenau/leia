@@ -184,7 +184,10 @@ fn the_words_are_the_tuis() {
         user_data(&details.commit.user_data),
         "docs=500, source=demo product catalogue, writer=leia DemoIndexWriter"
     );
-    assert_eq!(segments_detail(&details.segments), "3 · documents 0–499");
+    assert_eq!(
+        segments_detail(tr, &details.segments),
+        "3 · documents 0–499"
+    );
     assert_eq!(documents_span(tr, 200, 200), "Documents 200–399");
     assert_eq!(documents_span(tr, 7, 1), "Document 7");
     assert_eq!(documents_span(tr, 0, 0), "No documents");

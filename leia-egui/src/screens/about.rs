@@ -10,6 +10,7 @@ use egui::{Key, Modifiers, OpenUrl, ScrollArea, Ui};
 
 use crate::{
     format::tilde,
+    i18n::{Arg, Tr},
     icons,
     language::Language,
     methods::Version,
@@ -28,22 +29,13 @@ use crate::{
 };
 
 pub const URL: &str = "https://github.com/mfuerstenau/leia";
-const LICENCE: &str = "leia is licensed under the Apache License, Version 2.0: \
-                       https://www.apache.org/licenses/LICENSE-2.0";
+const LICENCE_URL: &str = "https://www.apache.org/licenses/LICENSE-2.0";
 /// leia's NOTICE: the libraries in leia.jar and the code adapted from Lucene.
-const NOTICE: &str = include_str!("../../../NOTICE");
+const NOTICE: &str = include_str!("../../../NOTICE"); // not words: a path
 /// The crates and fonts of leia-gui, with their licences' texts.
-const THIRD_PARTY: &str = include_str!("../../THIRD-PARTY.md");
+const THIRD_PARTY: &str = include_str!("../../THIRD-PARTY.md"); // not words: a path
 const WIDTH: f32 = 640.0;
 const NOTICE_LINE: f32 = 18.0;
-
-const COLUMNS: [Column<'static>; 5] = [
-    Column::left("Runtime", Width::Fixed(96.0)),
-    Column::left("Lucene", Width::Fixed(70.0)),
-    Column::left("Reads", Width::Fixed(76.0)),
-    Column::left("State", Width::Fixed(108.0)),
-    Column::left("From, or why not", Width::Fill(1.0)),
-];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tab {
@@ -105,8 +97,9 @@ impl AboutWindow {
     /// The title bar's ⓘ; F1 opens the dialog too. Answers whether it opened, so that the app
     /// asks for the runtimes' states again.
     pub fn button(&mut self, ui: &mut Ui) -> bool {
+        let tr = crate::words::tr(ui.ctx());
         let clicked = shell::icon_button(ui, icons::INFO)
-            .on_hover_text("About leia (F1)")
+            .on_hover_text(tr.t_args("gui-about-button", &[Arg::key("key", "F1")]))
             .clicked();
         let pressed = ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::F1));
         if (clicked || pressed) && !self.open {
@@ -123,8 +116,10 @@ impl AboutWindow {
         }
         let mut nav = None;
         let mut close = false;
-        let closed = dialog::window(ctx, "about", WIDTH, "About leia", "", |ui| {
-            if let Some(i) = theme::segmented(ui, &["About", "Notices"], self.tab as usize) {
+        let tr = &crate::words::tr(ctx);
+        let tabs = [tr.t("common-about-tab"), tr.t("gui-about-tab-notices")];
+        let closed = dialog::window(ctx, "about", WIDTH, &tr.t("gui-about-title"), "", |ui| {
+            if let Some(i) = theme::segmented(ui, &[&tabs[0], &tabs[1]], self.tab as usize) {
                 self.tab = if i == 0 { Tab::About } else { Tab::Notices };
             }
             let room = (ctx.content_rect().height() - 260.0).max(240.0);
@@ -139,10 +134,11 @@ impl AboutWindow {
                             self.about(ui, facts, &mut nav);
                         });
                 }
-                Tab::Notices => notices(ui, room),
+                Tab::Notices => notices(ui, tr, room),
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                close = theme::small_button(ui, "Close", Variant::Outline).clicked();
+                close =
+                    theme::small_button(ui, &tr.t("gui-action-close"), Variant::Outline).clicked();
             });
         });
         if closed
@@ -162,7 +158,7 @@ impl AboutWindow {
         if let Some(version) = &self.answered {
             pair(
                 ui,
-                "Java",
+                &tr.t("gui-about-java"),
                 &format!(
                     "{} · {} · {}",
                     version.java.version,
@@ -171,7 +167,7 @@ impl AboutWindow {
                 ),
             );
         }
-        pair(ui, "Language", &facts.language.text(tr));
+        pair(ui, &tr.t("common-language"), &facts.language.text(tr));
         if let Some(warning) = facts.language.warning(tr) {
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
@@ -181,33 +177,38 @@ impl AboutWindow {
         }
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 8.0;
-            theme::label(ui, "Runtimes", 13.0, c().fg, true);
-            runtimes_table(ui, facts.runtimes);
+            theme::label(ui, tr.t("gui-about-runtimes"), 13.0, c().fg, true);
+            runtimes_table(ui, tr, facts.runtimes);
             for server in facts.servers {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
                     theme::icon(ui, icons::DATABASE, 14.0, c().muted_fg);
-                    theme::paragraph(ui, server_line(server), 12.0, c().fg);
+                    theme::paragraph(ui, server_line(tr, server), 12.0, c().fg);
                 });
             }
         });
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 8.0;
-            theme::label(ui, "Open index", 13.0, c().fg, true);
+            theme::label(ui, tr.t("gui-about-open-index"), 13.0, c().fg, true);
             let Some(opened) = facts.opened else {
-                theme::label(ui, "No index open.", 13.0, c().muted_fg, false);
+                theme::label(ui, tr.t("gui-about-no-index"), 13.0, c().muted_fg, false);
                 return;
             };
-            pair(ui, "Path", &tilde(&opened.path));
-            pair(ui, "Read by", &read_by(tr, opened));
-            if let Some(why) = no_reader(opened, facts.missing_runtime) {
+            pair(ui, &tr.t("common-path"), &tilde(&opened.path));
+            pair(ui, &tr.t("gui-about-read-by"), &read_by(tr, opened));
+            if let Some(why) = no_reader(tr, opened, facts.missing_runtime) {
                 ui.horizontal_top(|ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
                     theme::icon(ui, icons::LOCK, 14.0, c().amber);
                     theme::paragraph(ui, why, 12.0, c().amber);
                 });
                 if facts.missing_runtime.is_some()
-                    && theme::small_button(ui, "Install runtimes", Variant::Outline).clicked()
+                    && theme::small_button(
+                        ui,
+                        &tr.t("gui-action-install-runtimes"),
+                        Variant::Outline,
+                    )
+                    .clicked()
                 {
                     *nav = Some(Nav::Runtimes);
                 }
@@ -217,6 +218,7 @@ impl AboutWindow {
 
     /// leia's mark, name and version, its build, and the project's link.
     fn header(&mut self, ui: &mut Ui) {
+        let tr = &crate::words::tr(ui.ctx());
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 12.0;
             let (rect, _) = ui.allocate_exact_size(egui::vec2(40.0, 40.0), egui::Sense::hover());
@@ -233,12 +235,15 @@ impl AboutWindow {
                 ui.spacing_mut().item_spacing.y = 2.0;
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
-                    theme::label(ui, "leia", 18.0, c().fg, true);
+                    theme::label(ui, "leia", 18.0, c().fg, true); // not words: the product's name
                     if let Some(version) = &self.answered {
                         theme::label(ui, &version.version, 14.0, c().muted_fg, false);
                     }
                 });
-                let build = self.answered.as_ref().map_or_else(String::new, build_line);
+                let build = self
+                    .answered
+                    .as_ref()
+                    .map_or_else(String::new, |v| build_line(tr, v));
                 theme::label(ui, build, 12.0, c().muted_fg, false);
             });
         });
@@ -248,13 +253,17 @@ impl AboutWindow {
             let link = theme::label(ui, URL, 12.0, c().blue, false)
                 .interact(egui::Sense::click())
                 .on_hover_cursor(egui::CursorIcon::PointingHand)
-                .on_hover_text("Open in the browser");
+                .on_hover_text(tr.t("gui-about-open-link"));
             if link.clicked() {
                 ui.ctx().open_url(OpenUrl::new_tab(URL));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let label = if self.copied { "Copied" } else { "Copy link" };
-                if theme::small_button(ui, label, Variant::Ghost).clicked() {
+                let label = tr.t(if self.copied {
+                    "gui-about-copied"
+                } else {
+                    "gui-about-copy-link"
+                });
+                if theme::small_button(ui, &label, Variant::Ghost).clicked() {
                     ui.ctx().copy_text(URL.to_owned());
                     self.copied = true;
                 }
@@ -275,12 +284,26 @@ fn pair(ui: &mut Ui, label: &str, value: &str) {
     });
 }
 
-fn runtimes_table(ui: &mut Ui, runtimes: &[RuntimeFolder]) {
+fn runtimes_table(ui: &mut Ui, tr: &Tr, runtimes: &[RuntimeFolder]) {
     if runtimes.is_empty() {
         theme::spinner(ui, 14.0);
         return;
     }
-    Table::new("about-runtimes", &COLUMNS)
+    let titles = [
+        tr.t("gui-about-runtimes-runtime"),
+        tr.t("common-column-lucene"),
+        tr.t("gui-about-runtimes-reads"),
+        tr.t("gui-about-runtimes-state"),
+        tr.t("gui-about-runtimes-from"),
+    ];
+    let columns = [
+        Column::left(&titles[0], Width::Fixed(96.0)),
+        Column::left(&titles[1], Width::Fixed(70.0)),
+        Column::left(&titles[2], Width::Fixed(76.0)),
+        Column::left(&titles[3], Width::Fixed(108.0)),
+        Column::left(&titles[4], Width::Fill(1.0)),
+    ];
+    Table::new("about-runtimes", &columns)
         .height(Height::Auto)
         .static_rows()
         .show_copyable(
@@ -298,11 +321,11 @@ fn runtimes_table(ui: &mut Ui, runtimes: &[RuntimeFolder]) {
                     theme::label(ui, reads(&runtime.index_majors), 12.0, c().muted_fg, false);
                 }
                 3 => {
-                    let (label, tone) = state_badge(runtime.state);
-                    theme::badge(ui, label, tone);
+                    let (label, tone) = state_badge(tr, runtime.state);
+                    theme::badge(ui, &label, tone);
                 }
                 _ => {
-                    let (text, tone) = where_from(runtime);
+                    let (text, tone) = where_from(tr, runtime);
                     let color = match tone {
                         Tone::Error => c().red,
                         Tone::Warning => c().amber,
@@ -316,16 +339,21 @@ fn runtimes_table(ui: &mut Ui, runtimes: &[RuntimeFolder]) {
                     runtime.folder.clone(),
                     runtime.lucene_version.clone().unwrap_or_default(),
                     reads(&runtime.index_majors),
-                    state_badge(runtime.state).0.to_owned(),
-                    where_from(runtime).0,
+                    state_badge(tr, runtime.state).0,
+                    where_from(tr, runtime).0,
                 ]
             },
         );
 }
 
 /// The licence, leia's NOTICE and leia-gui's crates, each line in Hack, scrolling.
-fn notices(ui: &mut Ui, room: f32) {
-    theme::paragraph(ui, LICENCE, 13.0, c().muted_fg);
+fn notices(ui: &mut Ui, tr: &Tr, room: f32) {
+    theme::paragraph(
+        ui,
+        tr.t_args("common-about-licensed", &[Arg::text("url", LICENCE_URL)]),
+        13.0,
+        c().muted_fg,
+    );
     let lines: Vec<&str> = notice_lines().collect();
     egui::Frame::new()
         .fill(c().bg)
@@ -361,15 +389,18 @@ pub fn notice_lines() -> impl Iterator<Item = &'static str> {
 }
 
 /// The build: its commit and when it was made, as the day and the minute.
-pub fn build_line(version: &VersionResult) -> String {
+pub fn build_line(tr: &Tr, version: &VersionResult) -> String {
     let when = version
         .commit_time
         .split_once('T')
         .map(|(day, time)| format!("{day} {}", time.get(..5).unwrap_or(time)))
         .unwrap_or_else(|| version.commit_time.clone());
-    format!(
-        "A read-only Lucene index inspector · build {}, {when}",
-        version.commit
+    tr.t_args(
+        "gui-about-tagline",
+        &[
+            Arg::text("commit", &version.commit),
+            Arg::text("when", when),
+        ],
     )
 }
 
@@ -383,88 +414,97 @@ pub fn reads(majors: &[i32]) -> String {
 }
 
 /// A runtime's state as a badge.
-pub fn state_badge(state: RuntimeState) -> (&'static str, Tone) {
-    match state {
-        RuntimeState::Loaded => ("Loaded", Tone::Success),
-        RuntimeState::Missing => ("Missing", Tone::Error),
-        RuntimeState::Incomplete => ("Incomplete", Tone::Warning),
-        RuntimeState::Refused => ("Refused", Tone::Error),
-        RuntimeState::Restart => ("Restart", Tone::Info),
-    }
+pub fn state_badge(tr: &Tr, state: RuntimeState) -> (String, Tone) {
+    let (key, tone) = match state {
+        RuntimeState::Loaded => ("gui-runtime-state-loaded", Tone::Success),
+        RuntimeState::Missing => ("gui-runtime-state-missing", Tone::Error),
+        RuntimeState::Incomplete => ("gui-runtime-state-incomplete", Tone::Warning),
+        RuntimeState::Refused => ("gui-runtime-state-refused", Tone::Error),
+        RuntimeState::Restart => ("gui-runtime-state-restart", Tone::Info),
+    };
+    (tr.t(key), tone)
 }
 
 /// Where a loaded runtime came from, or why it isn't loaded, with the tone to say it in.
-pub fn where_from(runtime: &RuntimeFolder) -> (String, Tone) {
+pub fn where_from(tr: &Tr, runtime: &RuntimeFolder) -> (String, Tone) {
     let problem = runtime.problem.as_deref();
     match runtime.state {
         RuntimeState::Loaded => (
             runtime
                 .path
                 .as_deref()
-                .map_or_else(|| "the jars".to_owned(), tilde),
+                .map_or_else(|| tr.t("gui-runtime-from-jars"), tilde),
             Tone::Neutral,
         ),
-        RuntimeState::Missing => (
-            "Not installed: Runtimes downloads it.".to_owned(),
-            Tone::Error,
-        ),
+        RuntimeState::Missing => (tr.t("gui-runtime-from-missing"), Tone::Error),
         RuntimeState::Incomplete => (
             problem.map_or_else(
-                || "A jar is missing: Runtimes downloads it.".to_owned(),
-                |jar| format!("{jar} is missing."),
+                || tr.t("gui-runtime-from-incomplete"),
+                |jar| tr.t_args("gui-runtime-from-incomplete-jar", &[Arg::text("jar", jar)]),
             ),
             Tone::Warning,
         ),
         RuntimeState::Refused => (
-            problem.unwrap_or("leia refuses it.").to_owned(),
+            problem.map_or_else(|| tr.t("gui-runtime-from-refused"), str::to_owned),
             Tone::Error,
         ),
-        RuntimeState::Restart => (
-            "Installed after jars were loaded: it loads when leia starts again.".to_owned(),
-            Tone::Info,
-        ),
+        RuntimeState::Restart => (tr.t("gui-runtime-from-restart"), Tone::Info),
     }
 }
 
-fn server_line(server: &ServerRuntimeInfo) -> String {
-    let name = server.label.as_deref().unwrap_or("A server");
-    format!(
-        "{name} at {}: Lucene {}, reads {} first",
-        tilde(&server.home),
-        server.lucene_version,
-        reads(&server.index_majors)
+fn server_line(tr: &Tr, server: &ServerRuntimeInfo) -> String {
+    let name = server
+        .label
+        .clone()
+        .unwrap_or_else(|| tr.t("gui-about-server-default"));
+    tr.t_args(
+        "gui-about-server",
+        &[
+            Arg::text("name", name),
+            Arg::text("home", tilde(&server.home)),
+            Arg::text("version", &server.lucene_version),
+            Arg::text("majors", reads(&server.index_majors)),
+        ],
     )
 }
 
 /// What reads the open index.
-pub fn read_by(tr: &crate::i18n::Tr, opened: &OpenIndexResult) -> String {
+pub fn read_by(tr: &Tr, opened: &OpenIndexResult) -> String {
     match opened.mode {
-        OpenMode::DirectoryOnly => {
-            "nothing: opened without a reader, so only its commits and the check work".to_owned()
-        }
+        OpenMode::DirectoryOnly => tr.t("gui-about-read-by-nothing"),
         OpenMode::Reader => {
-            let by = opened
-                .server
-                .clone()
-                .unwrap_or_else(|| format!("Lucene {}", opened.lucene_runtime));
-            let docs = opened
-                .num_docs
-                .map(|n| format!(": {} documents", crate::format::num(tr, n)))
-                .unwrap_or_default();
-            format!("{by}, with a reader{docs}")
+            let by = Arg::text(
+                "by",
+                opened.server.clone().unwrap_or_else(|| {
+                    tr.t_args(
+                        "gui-lucene",
+                        &[Arg::text("version", &opened.lucene_runtime)],
+                    )
+                }),
+            );
+            match opened.num_docs {
+                Some(n) => tr.t_args(
+                    "gui-about-read-by-reader-docs",
+                    &[
+                        by,
+                        Arg::text("docs", crate::format::counted(tr, "gui-count-documents", n)),
+                    ],
+                ),
+                None => tr.t_args("gui-about-read-by-reader", &[by]),
+            }
         }
     }
 }
 
 /// Why the open index has no reader, where it has none: the failed open's reason, or that it was
 /// opened without one.
-pub fn no_reader<'a>(opened: &'a OpenIndexResult, missing: Option<&'a str>) -> Option<&'a str> {
+pub fn no_reader(tr: &Tr, opened: &OpenIndexResult, missing: Option<&str>) -> Option<String> {
     if opened.mode != OpenMode::DirectoryOnly {
         return None;
     }
     Some(match missing {
-        Some(message) => shell::without_dir(message, &opened.path),
-        None => "It was opened without one.",
+        Some(message) => shell::without_dir(message, &opened.path).to_owned(),
+        None => tr.t("gui-about-opened-without-reader"),
     })
 }
 

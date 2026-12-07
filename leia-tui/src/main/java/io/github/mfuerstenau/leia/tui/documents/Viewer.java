@@ -145,16 +145,16 @@ public final class Viewer {
             try {
                 items = unescape(this.items);
             } catch (EscapeError e) {
-                throw e.of("tui-viewer-items");
+                throw e.of("common-viewer-items");
             }
             if (items.isEmpty()) {
-                throw new InvalidInput(Messages.of("tui-viewer-items-empty"));
+                throw new InvalidInput(Messages.of("common-viewer-items-empty"));
             }
             String keyValue;
             try {
                 keyValue = unescape(this.keyValue);
             } catch (EscapeError e) {
-                throw e.of("tui-viewer-key-value");
+                throw e.of("common-viewer-key-value");
             }
             return new Split(items, keyValue.isEmpty() ? null : keyValue);
         }
@@ -1067,7 +1067,7 @@ public final class Viewer {
         String more = value.matchCount > marked
                 ? " "
                         + words.t(
-                                "tui-viewer-marked",
+                                "common-viewer-marked",
                                 Arg.number("marked", marked),
                                 Arg.number("count", value.matchCount))
                 : "";
@@ -1107,10 +1107,10 @@ public final class Viewer {
         frame.renderWidget(
                 Paragraph.builder()
                         .text(Text.from(
-                                formLine(words.t("tui-viewer-items"), form.items, !form.onKeyValue),
-                                formLine(words.t("tui-viewer-key-value"), form.keyValue, form.onKeyValue),
+                                formLine(words.t("common-viewer-items"), form.items, !form.onKeyValue),
+                                formLine(words.t("common-viewer-key-value"), form.keyValue, form.onKeyValue),
                                 Line.from(Span.styled(message, muted()))))
-                        .block(Panels.box(" " + words.t("tui-viewer-delimited") + " "))
+                        .block(Panels.box(" " + words.t("common-viewer-delimited") + " "))
                         .build(),
                 popup);
     }
@@ -1131,7 +1131,7 @@ public final class Viewer {
             case JSON -> {
                 Optional<String> error = jsonError(text);
                 yield error.isPresent()
-                        ? Formatted.text(text, words.t("tui-viewer-not-json", Arg.text("error", error.get())))
+                        ? Formatted.text(text, words.t("common-viewer-not-json", Arg.text("error", error.get())))
                         : new Formatted(jsonLines(text), null, null);
             }
             case DELIMITED -> {
@@ -1285,7 +1285,7 @@ public final class Viewer {
      */
     static Formatted delimited(Words words, String text, Split split) {
         List<String> items = splitAll(text, split.items());
-        String detail = words.counted("tui-count-items", items.size());
+        String detail = words.counted("common-count-items", items.size());
         List<List<Segment>> lines = new ArrayList<>();
         String keyValue = split.keyValue();
         if (keyValue == null) {

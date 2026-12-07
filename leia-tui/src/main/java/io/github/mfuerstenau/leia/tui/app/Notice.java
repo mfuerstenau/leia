@@ -65,13 +65,13 @@ sealed interface Notice {
     /** The notice in the language of {@code words}. */
     default Line line(Words words) {
         return switch (this) {
-            case Reopening _ -> Line.from(words.t("tui-notice-reopening"));
+            case Reopening _ -> Line.from(words.t("common-reopening"));
             case Unchanged unchanged ->
                 Line.from(words.t("tui-notice-unchanged", Arg.text("file", unchanged.segmentsFile())));
             case Reopened reopened -> Line.from(words.t("tui-notice-reopened", Arg.text("text", reopened.text())));
             case Failed failed ->
                 Line.styled(
-                        words.t("tui-notice-reopen-failed", Arg.text("error", failed.error())),
+                        words.t("common-reopen-failed", Arg.text("error", failed.error())),
                         Palette.current().error());
             case NotSupported notSupported ->
                 Line.styled(
@@ -103,7 +103,7 @@ sealed interface Notice {
             case LanguageUnknown unknown ->
                 Line.styled(
                         words.t(
-                                "tui-notice-language-unknown",
+                                "common-language-unknown",
                                 Arg.text("code", unknown.code()),
                                 Arg.text("source", Languages.source(words, unknown.source()))),
                         Palette.current().warning());

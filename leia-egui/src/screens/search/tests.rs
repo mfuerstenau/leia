@@ -104,15 +104,21 @@ fn each_mode_has_its_settings() {
 #[test]
 fn each_mode_chooses_its_kind_of_field() {
     let mut view = start();
-    assert_eq!(mode_fields(&view).2.as_deref(), Some("title"));
+    assert_eq!(
+        mode_fields(&crate::words::english(), &view).2.as_deref(),
+        Some("title")
+    );
     view.mode = SearchMode::DocValues;
-    let (_, fields, field) = mode_fields(&view);
+    let (_, fields, field) = mode_fields(&crate::words::english(), &view);
     assert_eq!(field.as_deref(), Some("category"));
     assert!(fields.contains(&"price".to_owned()));
     view.mode = SearchMode::Knn;
-    assert_eq!(mode_fields(&view).2.as_deref(), Some("embedding"));
+    assert_eq!(
+        mode_fields(&crate::words::english(), &view).2.as_deref(),
+        Some("embedding")
+    );
     view.mode = SearchMode::Regex;
-    assert_eq!(mode_fields(&view).2, None);
+    assert_eq!(mode_fields(&crate::words::english(), &view).2, None);
 }
 
 #[test]

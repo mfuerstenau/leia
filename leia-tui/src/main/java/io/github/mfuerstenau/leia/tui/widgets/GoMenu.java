@@ -85,7 +85,7 @@ public final class GoMenu {
     /** Draws the menu at the bottom left of {@code area}, the screen above the footer. */
     public void render(Frame frame, Rect area) {
         List<Line> lines = lines();
-        String title = " " + words.t("tui-go-title") + " ";
+        String title = " " + words.t("common-go-to") + " ";
         int width = CharWidth.of(title);
         for (Line line : lines) {
             width = Math.max(width, line.width());

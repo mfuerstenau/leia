@@ -366,10 +366,10 @@ public final class Search {
             case 's', 'S' ->
                 regex || view == null || view.scores()
                         ? Optional.empty()
-                        : Optional.of(words.t("tui-feature-similarity-and-sort"));
-            case 'x' -> regex ? Optional.empty() : need("tui-feature-explain", Feature.EXPLAIN);
-            case 'H' -> regex ? Optional.empty() : need("tui-feature-highlight", Feature.HIGHLIGHT);
-            case 'v' -> regex ? Optional.empty() : need("tui-feature-view", Feature.HIGHLIGHT);
+                        : Optional.of(words.t("common-search-scoring"));
+            case 'x' -> regex ? Optional.empty() : need("common-feature-explain", Feature.EXPLAIN);
+            case 'H' -> regex ? Optional.empty() : need("common-feature-highlight", Feature.HIGHLIGHT);
+            case 'v' -> regex ? Optional.empty() : need("common-view", Feature.HIGHLIGHT);
             default -> Optional.empty();
         };
     }
@@ -1230,7 +1230,7 @@ public final class Search {
         List<Span> spans = new ArrayList<>();
         spans.add(Span.raw(" "
                 + words.t(
-                        "tui-search-took",
+                        "common-search-total-in",
                         Arg.text("total", words.text(list.total())),
                         Arg.number("ms", list.tookMillis()))
                 + " "));
@@ -1247,7 +1247,7 @@ public final class Search {
         if (searching != null) {
             state += "· " + searching + " ";
         } else if (highlighting.isPresent() && highlighting.get().error().isEmpty()) {
-            state += "· " + words.t("tui-search-finding-matches") + " ";
+            state += "· " + words.t("common-finding-matches") + " ";
         } else if (list.error().isPresent()) {
             state += "· " + words.t("tui-search-cannot-read-more") + " ";
         } else if (list.capped()) {
@@ -1291,18 +1291,18 @@ public final class Search {
         if (list.offset() + list.hits().size() == list.size()) {
             tailRow(words, list.more(), words.text(list.error()).orElse(null)).ifPresent(rows::add);
         }
-        String score = words.t("tui-search-column-score");
+        String score = words.t("common-column-score");
         List<Cell> header = new ArrayList<>(List.of(
                 Cell.from("#"),
-                Cell.from(words.t("tui-search-column-doc")),
+                Cell.from(words.t("common-column-doc")),
                 Cell.from(" ".repeat(Math.max(9 - CharWidth.of(score), 0)) + score)));
         List<Constraint> widths = new ArrayList<>(
                 List.of(Constraint.length(rankWidth), Constraint.length(docWidth), Constraint.length(9)));
         if (sorted) {
-            header.add(Cell.from(words.t("tui-search-column-sorted-by")));
+            header.add(Cell.from(words.t("common-column-sorted-by")));
             widths.add(Constraint.length(Math.max(sortWidth, 9)));
         }
-        header.add(Cell.from(words.t("tui-search-column-fields")));
+        header.add(Cell.from(words.t("common-column-fields")));
         widths.add(Constraint.fill());
         Table widget = Table.builder()
                 .rows(rows)
@@ -1381,13 +1381,13 @@ public final class Search {
             } else if (explanation.isPresent()) {
                 explanationLines(explanation.get(), 0, lines);
             } else {
-                lines.add(Line.styled(words.t("tui-search-explaining"), Form.muted()));
+                lines.add(Line.styled(words.t("common-search-explaining"), Form.muted()));
             }
         } else if (shown.mode() == SearchMode.REGEX) {
-            title = " " + words.t("tui-search-scan") + " ";
+            title = " " + words.t("common-search-scan") + " ";
             lines = scanLines(shown);
         } else if (shown.mode() == SearchMode.KNN && shown.recall().isPresent()) {
-            title = " " + words.t("tui-search-recall") + " ";
+            title = " " + words.t("common-column-recall") + " ";
             lines = KnnRecallPanel.detailLines(words, shown.recall().get());
         } else {
             title = queryPanelTitle();
@@ -1417,7 +1417,7 @@ public final class Search {
     }
 
     private String queryPanelTitle() {
-        return " " + words.t("tui-search-query") + " ";
+        return " " + words.t("common-search-query") + " ";
     }
 
     private String hitsPanelTitle() {
@@ -1500,8 +1500,8 @@ public final class Search {
         }
         SearchHitList list = found.get();
         List<Line> lines = highlightLines(shown);
-        lines.add(labelled(words.t("tui-search-parsed"), TextFormat.escapeControl(list.query())));
-        lines.add(labelled(words.t("tui-search-rewritten"), TextFormat.escapeControl(list.rewrittenQuery())));
+        lines.add(labelled(words.t("common-search-parsed"), TextFormat.escapeControl(list.query())));
+        lines.add(labelled(words.t("common-search-rewritten"), TextFormat.escapeControl(list.rewrittenQuery())));
         lines.addAll(parserLines(shown));
         lines.add(Line.empty());
         if (shown.submitted().orElseThrow().moreLikeThis()) {
@@ -1585,11 +1585,12 @@ public final class Search {
         SearchMode mode = shown.mode();
         SearchSettings settings = shown.settings();
         words.text(settings.similarityText())
-                .ifPresent(text -> lines.add(labelled(words.t("tui-search-similarity"), text)));
-        words.text(settings.hitFieldsText()).ifPresent(text -> lines.add(labelled(words.t("tui-search-fields"), text)));
+                .ifPresent(text -> lines.add(labelled(words.t("common-search-similarity"), text)));
+        words.text(settings.hitFieldsText())
+                .ifPresent(text -> lines.add(labelled(words.t("common-column-fields"), text)));
         if (mode != SearchMode.TERM && mode != SearchMode.DOC_VALUES) {
             if (!settings.analyzer().isEmpty()) {
-                lines.add(labelled(words.t("tui-search-analyzer"), words.join(settings.analyzer(), " · ")));
+                lines.add(labelled(words.t("common-analyzer"), words.join(settings.analyzer(), " · ")));
             }
         }
         switch (mode) {
@@ -1597,16 +1598,16 @@ public final class Search {
                 return lines;
             }
             case LIKE, LIKE_TEXT -> {
-                lines.add(labelled(words.t("tui-search-like"), words.join(settings.likeLimits(), " · ")));
+                lines.add(labelled(words.t("common-search-like"), words.join(settings.likeLimits(), " · ")));
                 return lines;
             }
             default -> {}
         }
         if (!settings.parserChanged().isEmpty()) {
-            lines.add(labelled(words.t("tui-search-options"), words.join(settings.parserChanged(), " · ")));
+            lines.add(labelled(words.t("common-search-options"), words.join(settings.parserChanged(), " · ")));
         }
         if (mode == SearchMode.STANDARD) {
-            lines.add(labelled(words.t("tui-search-points"), words.join(settings.points(), " · ")));
+            lines.add(labelled(words.t("common-column-points"), words.join(settings.points(), " · ")));
         }
         return lines;
     }
@@ -1636,7 +1637,7 @@ public final class Search {
                     Span.styled(
                             " · "
                                     + words.t(
-                                            "tui-search-offsets-from",
+                                            "common-search-offsets-from",
                                             Arg.text("source", offsetSourceText(words, highlight.offsetSource()))),
                             Form.muted())));
             for (HighlightPassage passage : highlight.passages()) {
@@ -1713,7 +1714,7 @@ public final class Search {
                         .orElse(0),
                 CharWidth.of(words.t("tui-search-like-column-field")));
         List<Line> lines = new ArrayList<>();
-        String label = Form.padded(words.t("tui-search-like-terms-label"), LABEL_WIDTH);
+        String label = Form.padded(words.t("common-column-terms"), LABEL_WIDTH);
         String header = "%s%9s  %" + tfWidth + "s  %" + dfWidth + "s  %s  %s";
         String row = " ".repeat(CharWidth.of(label)) + "%9s  %" + tfWidth + "d  %" + dfWidth + "d  %s  %s";
         lines.add(Line.styled(
@@ -1780,11 +1781,11 @@ public final class Search {
     public static String offsetSourceText(Words words, OffsetSource source) {
         return words.t(
                 switch (source) {
-                    case POSTINGS -> "tui-search-offsets-postings";
-                    case TERM_VECTORS -> "tui-search-offsets-term-vector";
-                    case POSTINGS_WITH_TERM_VECTORS -> "tui-search-offsets-postings-and-term-vector";
-                    case ANALYSIS -> "tui-search-offsets-analysis";
-                    case NONE -> "tui-search-offsets-none";
+                    case POSTINGS -> "common-offsets-postings";
+                    case TERM_VECTORS -> "common-offsets-term-vector";
+                    case POSTINGS_WITH_TERM_VECTORS -> "common-offsets-postings-and-term-vector";
+                    case ANALYSIS -> "common-offsets-analysis";
+                    case NONE -> "common-offsets-none";
                 });
     }
 

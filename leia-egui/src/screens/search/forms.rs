@@ -6,6 +6,7 @@
 use egui::{DragValue, Ui};
 
 use crate::{
+    i18n::{Arg, Tr},
     protocol::{
         DateResolution, DocValuesType, FieldDateResolution, PointType, SearchLike, SearchMode,
         SearchParser, SearchScoring, SearchSimilarityKind, SearchSortLevel, SearchSortTarget,
@@ -162,16 +163,16 @@ const RESOLUTIONS: [DateResolution; 7] = [
     DateResolution::Millisecond,
 ];
 
-fn resolution_title(r: DateResolution) -> &'static str {
-    match r {
-        DateResolution::Year => "Year",
-        DateResolution::Month => "Month",
-        DateResolution::Day => "Day",
-        DateResolution::Hour => "Hour",
-        DateResolution::Minute => "Minute",
-        DateResolution::Second => "Second",
-        DateResolution::Millisecond => "Millisecond",
-    }
+fn resolution_title(tr: &Tr, r: DateResolution) -> String {
+    tr.t(match r {
+        DateResolution::Year => "gui-search-form-year",
+        DateResolution::Month => "gui-search-form-month",
+        DateResolution::Day => "gui-search-form-day",
+        DateResolution::Hour => "gui-search-form-hour",
+        DateResolution::Minute => "gui-search-form-minute",
+        DateResolution::Second => "gui-search-form-second",
+        DateResolution::Millisecond => "gui-search-form-millisecond",
+    })
 }
 
 fn parser_rows(
@@ -182,47 +183,51 @@ fn parser_rows(
     time_zone: &mut String,
 ) {
     ui.spacing_mut().item_spacing.y = 6.0;
+    let tr = &crate::words::tr(ui.ctx());
     let o = &mut parser.options;
-    form_row(ui, "Phrase slop", |ui| {
+    form_row(ui, &tr.t("common-search-phrase-slop"), |ui| {
         number(ui, &mut o.phrase_slop, MAX_SLOP)
     });
-    form_row(ui, "Fuzzy edits", |ui| {
+    form_row(ui, &tr.t("gui-search-form-fuzzy-edits"), |ui| {
         let active = usize::try_from(parser.fuzzy_max_edits.clamp(0, 2)).unwrap_or(2);
         if let Some(i) = theme::segmented(ui, &["0", "1", "2"], active) {
             parser.fuzzy_max_edits = i32::try_from(i).unwrap_or(2);
         }
     });
     let o = &mut parser.options;
-    form_row(ui, "Fuzzy prefix", |ui| {
+    form_row(ui, &tr.t("gui-search-form-fuzzy-prefix"), |ui| {
         number(ui, &mut o.fuzzy_prefix_length, MAX_SLOP);
     });
-    form_row(ui, "Leading wildcard", |ui| {
+    form_row(ui, &tr.t("common-search-leading-wildcard"), |ui| {
         switch(ui, &mut o.allow_leading_wildcard);
     });
-    form_row(ui, "Position increments", |ui| {
+    form_row(ui, &tr.t("common-search-position-increments"), |ui| {
         switch(ui, &mut o.enable_position_increments);
     });
-    form_row(ui, "Split on whitespace", |ui| {
+    form_row(ui, &tr.t("common-search-split-whitespace"), |ui| {
         switch(ui, &mut parser.split_on_whitespace);
     });
     if view.mode == SearchMode::Classic {
-        form_row(ui, "Phrases from terms", |ui| {
+        form_row(ui, &tr.t("gui-search-form-phrases"), |ui| {
             switch(ui, &mut parser.auto_generate_phrase_queries);
         });
     }
     theme::rule(ui);
     let o = &mut parser.options;
-    form_row(ui, "Date resolution", |ui| {
-        let mut titles = vec!["None"];
-        titles.extend(RESOLUTIONS.iter().map(|r| resolution_title(*r)));
-        let value = o.date_resolution.map_or("None", resolution_title);
-        if let Some(i) = select(ui, "parser-resolution", 150.0, value, &titles) {
+    form_row(ui, &tr.t("gui-search-form-date-resolution"), |ui| {
+        let mut names = vec![tr.t("gui-stop-words-none")];
+        names.extend(RESOLUTIONS.iter().map(|r| resolution_title(tr, *r)));
+        let titles: Vec<&str> = names.iter().map(String::as_str).collect();
+        let value = o
+            .date_resolution
+            .map_or_else(|| tr.t("gui-stop-words-none"), |r| resolution_title(tr, r));
+        if let Some(i) = select(ui, "parser-resolution", 150.0, &value, &titles) {
             o.date_resolution = i.checked_sub(1).map(|i| RESOLUTIONS[i]);
         }
     });
-    form_row(ui, "Locale, time zone", |ui| {
+    form_row(ui, &tr.t("gui-search-form-locale-zone"), |ui| {
         TextField::new("parser-locale", locale)
-            .hint("en-US")
+            .hint("en-US") // not words: a language tag
             .width(90.0)
             .show(ui);
         TextField::new("parser-zone", time_zone)
@@ -233,17 +238,17 @@ fn parser_rows(
     let mut remove = None;
     for (i, own) in o.field_date_resolutions.iter_mut().enumerate() {
         form_row(ui, &own.field, |ui| {
-            let titles: Vec<&str> = RESOLUTIONS.iter().map(|r| resolution_title(*r)).collect();
-            if let Some(r) = select(
-                ui,
-                ("parser-field-resolution", i),
-                120.0,
-                resolution_title(own.resolution),
-                &titles,
-            ) {
+            let names: Vec<String> = RESOLUTIONS
+                .iter()
+                .map(|r| resolution_title(tr, *r))
+                .collect();
+            let titles: Vec<&str> = names.iter().map(String::as_str).collect();
+            let shown = resolution_title(tr, own.resolution);
+            let id = ("parser-field-resolution", i); // not words: an id
+            if let Some(r) = select(ui, id, 120.0, &shown, &titles) {
                 own.resolution = RESOLUTIONS[r];
             }
-            if theme::small_button(ui, "Remove", Variant::Ghost).clicked() {
+            if theme::small_button(ui, &tr.t("gui-search-form-remove"), Variant::Ghost).clicked() {
                 remove = Some(i);
             }
         });
@@ -259,8 +264,9 @@ fn parser_rows(
         .map(String::as_str)
         .collect();
     if !free.is_empty() {
-        form_row(ui, "A field's own", |ui| {
-            if let Some(i) = select(ui, "parser-add-field", 150.0, "Add a field", &free) {
+        form_row(ui, &tr.t("gui-search-form-fields-own"), |ui| {
+            let add = tr.t("gui-search-form-add-field");
+            if let Some(i) = select(ui, "parser-add-field", 150.0, &add, &free) {
                 o.field_date_resolutions.push(FieldDateResolution {
                     field: free[i].to_owned(),
                     resolution: o.date_resolution.unwrap_or(DateResolution::Day),
@@ -270,20 +276,28 @@ fn parser_rows(
     }
     if view.mode == SearchMode::Standard && !parser.points.is_empty() {
         theme::rule(ui);
-        note(ui, "The point fields, read as the type of their values:");
+        note(ui, &tr.t("gui-search-form-point-fields"));
         for (i, point) in parser.points.iter_mut().enumerate() {
             let types = point_types(point.bytes);
-            form_row(
-                ui,
-                &format!("{} · {} bytes", point.field, point.bytes),
-                |ui| {
-                    let titles: Vec<&str> = types.iter().map(|t| point_title(*t)).collect();
-                    let value = point.type_.map_or("Guessed", point_title);
-                    if let Some(t) = select(ui, ("parser-point", i), 120.0, value, &titles) {
-                        point.type_ = Some(types[t]);
-                    }
-                },
+            let label = tr.t_args(
+                "gui-search-form-point-bytes",
+                &[
+                    Arg::text("field", &point.field),
+                    Arg::text("bytes", point.bytes.to_string()),
+                ],
             );
+            form_row(ui, &label, |ui| {
+                let titles: Vec<&str> = types.iter().map(|t| point_title(*t)).collect();
+                let guessed = tr.t("gui-search-form-guessed");
+                let value = match point.type_ {
+                    Some(t) => point_title(t),
+                    None => guessed.as_str(),
+                };
+                let id = ("parser-point", i); // not words: an id
+                if let Some(t) = select(ui, id, 120.0, value, &titles) {
+                    point.type_ = Some(types[t]);
+                }
+            });
         }
     }
 }
@@ -302,12 +316,13 @@ fn point_types(bytes: i32) -> Vec<PointType> {
     }
 }
 
+/// Java's names of the point types.
 fn point_title(t: PointType) -> &'static str {
     match t {
-        PointType::Int => "Int",
-        PointType::Long => "Long",
-        PointType::Float => "Float",
-        PointType::Double => "Double",
+        PointType::Int => "Int",       // not words: Java's type
+        PointType::Long => "Long",     // not words: Java's type
+        PointType::Float => "Float",   // not words: Java's type
+        PointType::Double => "Double", // not words: Java's type
     }
 }
 
@@ -315,7 +330,8 @@ fn point_title(t: PointType) -> &'static str {
 
 fn like_rows(ui: &mut Ui, view: &SearchView, like: &mut SearchLike, stop_words: &mut String) {
     ui.spacing_mut().item_spacing.y = 6.0;
-    theme::label(ui, "Fields to take terms from", 13.0, c().fg, false);
+    let tr = &crate::words::tr(ui.ctx());
+    theme::label(ui, tr.t("common-search-like-fields"), 13.0, c().fg, false);
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = egui::vec2(12.0, 6.0);
         for field in &view.settings.like_fields {
@@ -337,27 +353,29 @@ fn like_rows(ui: &mut Ui, view: &SearchView, like: &mut SearchLike, stop_words: 
         }
     });
     theme::rule(ui);
-    form_row(ui, "Min term freq", |ui| {
+    form_row(ui, &tr.t("common-search-min-term-freq"), |ui| {
         number(ui, &mut like.min_term_freq, i32::MAX)
     });
-    form_row(ui, "Min doc freq", |ui| {
+    form_row(ui, &tr.t("common-search-min-doc-freq"), |ui| {
         number(ui, &mut like.min_doc_freq, i32::MAX)
     });
-    form_row(ui, "Max doc freq (0: none)", |ui| {
+    form_row(ui, &tr.t("gui-search-form-max-doc-freq"), |ui| {
         number(ui, &mut like.max_doc_freq, i32::MAX);
     });
-    form_row(ui, "Max query terms", |ui| {
+    form_row(ui, &tr.t("common-search-max-query-terms"), |ui| {
         number(ui, &mut like.max_query_terms, i32::MAX);
     });
-    form_row(ui, "Word length (0: any)", |ui| {
+    form_row(ui, &tr.t("gui-search-form-word-length"), |ui| {
         number(ui, &mut like.min_word_len, i32::MAX);
-        theme::label(ui, "to", 12.0, c().muted_fg, false);
+        theme::label(ui, tr.t("gui-analyzer-to"), 12.0, c().muted_fg, false);
         number(ui, &mut like.max_word_len, i32::MAX);
     });
-    form_row(ui, "Boost by score", |ui| switch(ui, &mut like.boost));
-    form_row(ui, "Stop words", |ui| {
+    form_row(ui, &tr.t("common-search-boost"), |ui| {
+        switch(ui, &mut like.boost)
+    });
+    form_row(ui, &tr.t("common-analyzer-stop-words"), |ui| {
         TextField::new("like-stop-words", stop_words)
-            .hint("the a of")
+            .hint("the a of") // not words: an example of English stop words
             .width(200.0)
             .show(ui);
     });
@@ -383,39 +401,40 @@ const NUMERIC_TYPES: [SortType; 4] = [
 ];
 const MISSING: [SortMissing; 3] = [SortMissing::Default, SortMissing::First, SortMissing::Last];
 
-fn target_title(t: SearchSortTarget) -> &'static str {
-    match t {
-        SearchSortTarget::Score => "Score",
-        SearchSortTarget::Doc => "Document",
-        SearchSortTarget::Field => "Field",
-    }
+fn target_title(tr: &Tr, t: SearchSortTarget) -> String {
+    tr.t(match t {
+        SearchSortTarget::Score => "common-column-score",
+        SearchSortTarget::Doc => "common-column-document",
+        SearchSortTarget::Field => "common-column-field",
+    })
 }
 
+/// Java's names of the sort's types.
 fn type_title(t: SortType) -> &'static str {
     match t {
-        SortType::Int => "Int",
-        SortType::Long => "Long",
-        SortType::Float => "Float",
-        SortType::Double => "Double",
-        SortType::String => "String",
+        SortType::Int => "Int",       // not words: Java's type
+        SortType::Long => "Long",     // not words: Java's type
+        SortType::Float => "Float",   // not words: Java's type
+        SortType::Double => "Double", // not words: Java's type
+        SortType::String => "String", // not words: Java's type
     }
 }
 
-fn selector_title(s: SortSelector) -> &'static str {
-    match s {
-        SortSelector::Min => "Min",
-        SortSelector::Max => "Max",
-        SortSelector::MiddleMin => "Middle min",
-        SortSelector::MiddleMax => "Middle max",
-    }
+fn selector_title(tr: &Tr, s: SortSelector) -> String {
+    tr.t(match s {
+        SortSelector::Min => "gui-search-form-min",
+        SortSelector::Max => "gui-search-form-max",
+        SortSelector::MiddleMin => "gui-search-form-middle-min",
+        SortSelector::MiddleMax => "gui-search-form-middle-max",
+    })
 }
 
-fn missing_title(m: SortMissing) -> &'static str {
-    match m {
-        SortMissing::Default => "Lucene's",
-        SortMissing::First => "First",
-        SortMissing::Last => "Last",
-    }
+fn missing_title(tr: &Tr, m: SortMissing) -> String {
+    tr.t(match m {
+        SortMissing::Default => "gui-search-form-missing-default",
+        SortMissing::First => "gui-search-form-first",
+        SortMissing::Last => "gui-search-form-last",
+    })
 }
 
 fn numeric(kind: DocValuesType) -> bool {
@@ -448,12 +467,14 @@ fn scoring_rows(
     b: &mut f64,
 ) {
     ui.spacing_mut().item_spacing.y = 6.0;
-    form_row(ui, "Similarity", |ui| {
+    let tr = &crate::words::tr(ui.ctx());
+    form_row(ui, &tr.t("common-search-similarity"), |ui| {
         let active = SIMILARITIES
             .iter()
             .position(|s| *s == scoring.similarity)
             .unwrap_or(0);
-        if let Some(i) = theme::segmented(ui, &["BM25", "Classic", "Boolean"], active) {
+        let names = ["BM25", "Classic", "Boolean"]; // not words: Lucene's similarities
+        if let Some(i) = theme::segmented(ui, &names, active) {
             scoring.similarity = SIMILARITIES[i];
         }
     });
@@ -474,7 +495,7 @@ fn scoring_rows(
         });
     }
     theme::rule(ui);
-    theme::label(ui, "Sort", 13.0, c().fg, true);
+    theme::label(ui, tr.t("gui-search-sort"), 13.0, c().fg, true);
     let mut remove = None;
     for (i, level) in scoring.levels.iter_mut().enumerate() {
         egui::Frame::new()
@@ -487,13 +508,18 @@ fn scoring_rows(
                 theme::row(ui, 24.0, |ui| {
                     theme::label(
                         ui,
-                        if i == 0 { "Sort by" } else { "Then by" },
+                        tr.t(if i == 0 {
+                            "common-search-sort-by"
+                        } else {
+                            "common-search-then-by"
+                        }),
                         12.0,
                         c().muted_fg,
                         true,
                     );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if theme::small_button(ui, "Remove", Variant::Ghost).clicked() {
+                        let remove_label = tr.t("gui-search-form-remove");
+                        if theme::small_button(ui, &remove_label, Variant::Ghost).clicked() {
                             remove = Some(i);
                         }
                     });
@@ -505,7 +531,7 @@ fn scoring_rows(
         scoring.levels.remove(i);
     }
     if scoring.levels.len() < MAX_LEVELS {
-        let add = theme::small_button(ui, "Add a level", Variant::Outline);
+        let add = theme::small_button(ui, &tr.t("gui-search-form-add-level"), Variant::Outline);
         if add.clicked() {
             let level = match view.settings.sortable.first() {
                 Some(s) if !scoring.levels.is_empty() || view.scores => level_for(view, &s.field),
@@ -521,23 +547,18 @@ fn scoring_rows(
             scoring.levels.push(level);
         }
     }
-    note(
-        ui,
-        "Two levels at most; without one, the hits come by score. A field sorts by its doc values.",
-    );
+    note(ui, &tr.t("gui-search-form-sort-note"));
 }
 
 fn level_rows(ui: &mut Ui, view: &SearchView, level: &mut SearchSortLevel, i: usize) {
+    let tr = &crate::words::tr(ui.ctx());
     theme::row(ui, 34.0, |ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
-        let titles: Vec<&str> = TARGETS.iter().map(|t| target_title(*t)).collect();
-        if let Some(t) = select(
-            ui,
-            ("sort-target", i),
-            110.0,
-            target_title(level.target),
-            &titles,
-        ) {
+        let names: Vec<String> = TARGETS.iter().map(|t| target_title(tr, *t)).collect();
+        let titles: Vec<&str> = names.iter().map(String::as_str).collect();
+        let shown = target_title(tr, level.target);
+        let id = ("sort-target", i); // not words: an id
+        if let Some(t) = select(ui, id, 110.0, &shown, &titles) {
             level.target = TARGETS[t];
             if level.target == SearchSortTarget::Field && level.field.is_none() {
                 if let Some(first) = view.settings.sortable.first() {
@@ -555,7 +576,8 @@ fn level_rows(ui: &mut Ui, view: &SearchView, level: &mut SearchSortLevel, i: us
                 .map(|s| s.field.as_str())
                 .collect();
             let value = level.field.clone().unwrap_or_default();
-            if let Some(f) = select(ui, ("sort-field", i), 140.0, &value, &names) {
+            let id = ("sort-field", i); // not words: an id
+            if let Some(f) = select(ui, id, 140.0, &value, &names) {
                 let reverse = level.reverse;
                 *level = level_for(view, names[f]);
                 level.reverse = reverse;
@@ -564,7 +586,13 @@ fn level_rows(ui: &mut Ui, view: &SearchView, level: &mut SearchSortLevel, i: us
         if theme::switch(ui, level.reverse).clicked() {
             level.reverse = !level.reverse;
         }
-        theme::label(ui, "Reversed", 12.0, c().muted_fg, false);
+        theme::label(
+            ui,
+            tr.t("gui-search-form-reversed"),
+            12.0,
+            c().muted_fg,
+            false,
+        );
     });
     if level.target != SearchSortTarget::Field {
         return;
@@ -579,47 +607,48 @@ fn level_rows(ui: &mut Ui, view: &SearchView, level: &mut SearchSortLevel, i: us
     };
     theme::row(ui, 34.0, |ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
-        theme::label(ui, "Read as", 12.0, c().muted_fg, false);
+        theme::label(
+            ui,
+            tr.t("gui-search-form-read-as"),
+            12.0,
+            c().muted_fg,
+            false,
+        );
         if numeric(sortable.doc_values) {
             let titles: Vec<&str> = NUMERIC_TYPES.iter().map(|t| type_title(*t)).collect();
-            if let Some(t) = select(
-                ui,
-                ("sort-type", i),
-                96.0,
-                type_title(level.sort_type),
-                &titles,
-            ) {
+            let id = ("sort-type", i); // not words: an id
+            if let Some(t) = select(ui, id, 96.0, type_title(level.sort_type), &titles) {
                 level.sort_type = NUMERIC_TYPES[t];
             }
         } else {
-            theme::label(ui, "String", 12.0, c().fg, false);
+            theme::label(ui, type_title(SortType::String), 12.0, c().fg, false);
         }
         if sortable.selectors.len() > 1 {
-            theme::label(ui, "Value", 12.0, c().muted_fg, false);
-            let titles: Vec<&str> = sortable
+            theme::label(ui, tr.t("common-column-value"), 12.0, c().muted_fg, false);
+            let names: Vec<String> = sortable
                 .selectors
                 .iter()
-                .map(|s| selector_title(*s))
+                .map(|s| selector_title(tr, *s))
                 .collect();
-            if let Some(s) = select(
-                ui,
-                ("sort-selector", i),
-                110.0,
-                selector_title(level.selector),
-                &titles,
-            ) {
+            let titles: Vec<&str> = names.iter().map(String::as_str).collect();
+            let shown = selector_title(tr, level.selector);
+            let id = ("sort-selector", i); // not words: an id
+            if let Some(s) = select(ui, id, 110.0, &shown, &titles) {
                 level.selector = sortable.selectors[s];
             }
         }
-        theme::label(ui, "Missing", 12.0, c().muted_fg, false);
-        let titles: Vec<&str> = MISSING.iter().map(|m| missing_title(*m)).collect();
-        if let Some(m) = select(
+        theme::label(
             ui,
-            ("sort-missing", i),
-            100.0,
-            missing_title(level.missing),
-            &titles,
-        ) {
+            tr.t("gui-search-column-missing"),
+            12.0,
+            c().muted_fg,
+            false,
+        );
+        let names: Vec<String> = MISSING.iter().map(|m| missing_title(tr, *m)).collect();
+        let titles: Vec<&str> = names.iter().map(String::as_str).collect();
+        let shown = missing_title(tr, level.missing);
+        let id = ("sort-missing", i); // not words: an id
+        if let Some(m) = select(ui, id, 100.0, &shown, &titles) {
             level.missing = MISSING[m];
         }
     });
@@ -628,18 +657,25 @@ fn level_rows(ui: &mut Ui, view: &SearchView, level: &mut SearchSortLevel, i: us
 // --- The stored fields per hit (SE-4) ---------------------------------------------------------------
 
 fn fields_rows(ui: &mut Ui, all: &[String], shown: &mut Vec<String>) {
+    let tr = &crate::words::tr(ui.ctx());
     theme::row(ui, 28.0, |ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
-        if theme::small_button(ui, "All", Variant::Ghost).clicked() {
+        if theme::small_button(ui, &tr.t("gui-stop-words-all"), Variant::Ghost).clicked() {
             *shown = all.to_vec();
         }
-        if theme::small_button(ui, "None", Variant::Ghost).clicked() {
+        if theme::small_button(ui, &tr.t("gui-stop-words-none"), Variant::Ghost).clicked() {
             shown.clear();
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             theme::label(
                 ui,
-                format!("{} of {}", shown.len(), all.len()),
+                tr.t_args(
+                    "gui-terms-of",
+                    &[
+                        Arg::number("shown", shown.len() as i64),
+                        Arg::number("count", all.len() as i64),
+                    ],
+                ),
                 12.0,
                 c().faint_fg,
                 false,

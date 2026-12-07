@@ -1,10 +1,30 @@
 # Glossary
 
 The terms each language uses for leia's words, so that every text says the same thing the same way
-(ADR 0155 §1). The task "German texts" of the i18n lane fills it; every German term is a proposal until
-reviewed.
+(ADR 0155 §1). German takes the formal "Sie", buttons and menu items as infinitives, and "…" for an
+action that opens a dialog. Every German term is a proposal until reviewed; those marked reviewed come
+from the TUI's review of 2026-12-07.
 
 | English | Deutsch | Note |
 |---|---|---|
 | terms | Terms | Lucene's domain word, kept in English also in the plural: never "Terme" (German for baths). A single "term" is "Term". Confirmed 2026-12-07. |
 | live (documents) | live | "487 live, 13 gelöscht, 500 max.": never "lebend". Confirmed 2026-12-07. |
+| query | Query | not "Abfrage". Reviewed. |
+| index, segment, commit, posting, analyzer, tokenizer, norms, points, doc values, term vector, reader, runtime, jar | Index (pl. Indexe), Segment, Commit, Posting, Analyzer, Tokenizer, Norms, Points, Doc Values, Term Vector, Reader, Runtime, Jar | Lucene's and leia's own words, kept where German users know them. |
+| field, document, hit, match | Feld, Dokument, Treffer, Treffer | |
+| stored (a value, a field) | gespeichert; "Stored Fields" for Lucene's structure | |
+| deleted, soft-deleted | gelöscht, soft-gelöscht | Reviewed. |
+| user data (of a commit) | User Data | Reviewed. |
+| term frequency, document frequency | Termfrequenz, Dokumentfrequenz | Reviewed. |
+| reconstruct, rebuild (a field from the index) | rekonstruieren | Reviewed. |
+| approximate (search) | approximativ | Reviewed. |
+| missed (by the approximate search) | verfehlt | Reviewed. |
+| stem exclusions, stem overrides | Stem-Ausnahmen, Stem-Overrides | Reviewed. |
+| auto stop words | automatische Stoppwörter | Reviewed. |
+| items (of a delimited value) | Elemente | Reviewed. |
+| cancel, stop (a job) | abbrechen | "beenden" only for the program itself. Reviewed. |
+| reopen | neu öffnen | Reviewed. |
+| export | exportieren (verb), Export (noun) | |
+| copy (the converter's) | Kopie | |
+| job | Job | |
+| mirror | Mirror | |

@@ -698,7 +698,7 @@ public final class App {
                                 .reader()
                                 .map(ReaderInfo::segmentsFile)
                                 .orElse("")
-                        : words.t("tui-marker-indexes", Arg.number("count", indexes.size())));
+                        : words.t("common-count-indexes", Arg.number("count", indexes.size())));
         busy = false;
     }
 
@@ -1792,7 +1792,10 @@ public final class App {
         jump(Screen.ANALYSIS);
         analysisCalls.dropHeld();
         return analysisCall(analysis.analyzeValue(
-                words.t("tui-analysis-doc-value", Arg.text("doc", Integer.toString(docId)), Arg.text("field", field)),
+                words.t(
+                        "common-analysis-doc-value",
+                        Arg.text("doc", Integer.toString(docId)),
+                        Arg.text("field", field)),
                 text,
                 field));
     }
@@ -2392,7 +2395,7 @@ public final class App {
     /** Starts the scan of the stored fields, unless it runs (ADR 0113). */
     private Optional<Action> requestStoredFields() {
         if (!Objects.requireNonNull(opened).supports(Feature.STORED_FIELDS)) {
-            notice = new Notice.NotSupported(words.t("tui-feature-stored-fields"), reason());
+            notice = new Notice.NotSupported(words.t("common-feature-stored-fields"), reason());
             return Optional.empty();
         }
         Overview shown = Objects.requireNonNull(overview);
@@ -2430,7 +2433,7 @@ public final class App {
     /** Scans {@code fields}, one at a time, the others queued; nothing if none needs a scan. */
     private Optional<Action> requestScans(List<String> fields) {
         if (!Objects.requireNonNull(opened).supports(Feature.TOP_TERMS)) {
-            notice = new Notice.NotSupported(words.t("tui-feature-top-terms"), reason());
+            notice = new Notice.NotSupported(words.t("common-feature-top-terms"), reason());
             return Optional.empty();
         }
         if (fields.isEmpty()) {
@@ -2855,9 +2858,9 @@ public final class App {
         lines.add(RuntimeLines.java(words, version));
         lines.add(Line.empty());
         lines.addAll(RuntimeLines.runtimes(words, runtimes, runtimeFolders));
-        lines.add(labelLine(words.t("tui-about-language"), languageText()));
+        lines.add(labelLine(words.t("common-language"), languageText()));
         if (opened != null) {
-            lines.add(labelLine(words.t("tui-about-index"), opened.path()));
+            lines.add(labelLine(words.t("common-column-index"), opened.path()));
             lines.add(labelLine(
                     words.t("tui-about-read-with"),
                     opened.noReader()
@@ -2885,9 +2888,9 @@ public final class App {
                     Arg.text("source", Languages.source(words, language.source())));
         }
         return language.source() == LangChoice.Source.DEFAULT
-                ? words.t("tui-about-language-default", name, code)
+                ? words.t("common-language-chosen", name, code)
                 : words.t(
-                        "tui-about-language-chosen",
+                        "common-language-chosen-by",
                         name,
                         code,
                         Arg.text("source", Languages.source(words, language.source())));
@@ -3397,7 +3400,7 @@ public final class App {
 
     private Optional<Action> reopenKey() {
         if (hasIndex() && !Objects.requireNonNull(opened).supports(Feature.REOPEN)) {
-            notice = new Notice.NotSupported(words.t("tui-feature-reopen"), reason());
+            notice = new Notice.NotSupported(words.t("common-feature-reopen"), reason());
         } else if (overview != null) {
             notice = new Notice.Reopening();
             busy = true;
@@ -3895,10 +3898,10 @@ public final class App {
      */
     private void renderWithoutReader(Frame frame, Rect body) {
         List<Line> lines = new ArrayList<>();
-        lines.add(labelLine(
-                words.t("tui-opened-path"), Objects.requireNonNull(opened).path()));
-        lines.add(labelLine(words.t("tui-opened-directory"), directoryName(opened.directory())));
-        lines.add(labelLine(words.t("tui-opened-reader"), words.t("tui-opened-no-reader")));
+        lines.add(
+                labelLine(words.t("common-path"), Objects.requireNonNull(opened).path()));
+        lines.add(labelLine(words.t("common-directory"), directoryName(opened.directory())));
+        lines.add(labelLine(words.t("common-reader"), words.t("tui-opened-no-reader")));
         if (opened.indexes().size() > 1) {
             lines.add(labelLine(
                     words.t("tui-opened-indexes"), words.count(opened.indexes().size())));
@@ -3906,7 +3909,7 @@ public final class App {
                 lines.add(Line.from("  " + IndexFormat.relative(opened.path(), index)));
             }
         }
-        frame.renderWidget(wrapped(lines, " " + words.t("tui-opened-title") + " ", body), body);
+        frame.renderWidget(wrapped(lines, " " + words.t("common-column-index") + " ", body), body);
     }
 
     /** What the tab line says about the running export, once its prompt is closed. */
@@ -4032,7 +4035,7 @@ public final class App {
         } else if (oldLucene != null) {
             text = oldLuceneText(oldLucene);
         } else if (count > 1) {
-            text = words.t("tui-marker-indexes", Arg.number("count", count));
+            text = words.t("common-count-indexes", Arg.number("count", count));
         } else {
             return null;
         }

@@ -530,7 +530,7 @@ public final class Analysis {
                         words.t("tui-analysis-cannot-list", Arg.text("error", words.text(error))),
                         Palette.current().error())));
         if (shown.components().state() == AnalysisComponentsState.NO_ANALYSIS) {
-            lines.add(Line.from(words.t("tui-analysis-no-runtime")));
+            lines.add(Line.from(words.t("common-analysis-no-runtime")));
         }
         return lines;
     }
@@ -647,7 +647,7 @@ public final class Analysis {
             if (step.kind() == AnalysisStepKind.CHAR_FILTER) {
                 rows.add(Row.from(Cell.from(Line.from(
                         Span.raw(name),
-                        Span.styled(String.format("%6s", words.t("tui-analysis-step-text")), Form.muted())))));
+                        Span.styled(String.format("%6s", words.t("common-analysis-step-text")), Form.muted())))));
             } else {
                 String count = step.tokens() + (step.truncated() ? "+" : "");
                 rows.add(Row.from(Cell.from(name + String.format("%6s", count))));
@@ -678,7 +678,7 @@ public final class Analysis {
             frame.renderWidget(
                     Panels.wrapped(
                             TextFormat.escapeControl(shown.charFilterText().orElse("")),
-                            panel(" " + words.t("tui-analysis-text-after", Arg.text("step", name)) + " ", focused),
+                            panel(" " + words.t("common-analysis-text-after", Arg.text("step", name)) + " ", focused),
                             area),
                     area);
             return;
@@ -711,13 +711,13 @@ public final class Analysis {
             rows.add(each.positionIncrement() == 0 ? row.style(Palette.current().secondary()) : row);
         }
         tokenTable.select(tokens.selected() - tokens.offset());
-        String offsetsTitle = words.t("tui-analysis-column-offsets");
-        String typeTitle = words.t("tui-analysis-column-type");
+        String offsetsTitle = words.t("common-column-offsets");
+        String typeTitle = words.t("common-column-type");
         Table table = Table.builder()
                 .rows(rows)
                 .header(Row.from(
-                                Cell.from(words.t("tui-analysis-column-pos")),
-                                Cell.from(words.t("tui-analysis-column-term")),
+                                Cell.from(words.t("common-column-position")),
+                                Cell.from(words.t("common-column-term")),
                                 Cell.from(offsetsTitle),
                                 Cell.from(typeTitle))
                         .style(Palette.current().heading()))

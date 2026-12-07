@@ -7,7 +7,7 @@ use egui::{Align, Color32, Frame, Key, Layout, Margin, Modifiers, Stroke, Ui, ve
 
 use crate::{
     format,
-    i18n::Arg,
+    i18n::{Arg, Tr},
     methods::{
         AnswerRuntimesRetry, CancelRuntimesInstall, CheckRuntimesSection, InstallRuntimes,
         StartRuntimesWindow, ToggleRuntimesRow, UseRuntimesMirror,
@@ -20,6 +20,7 @@ use crate::{
         StartRuntimesWindowParams,
     },
     rpc::{Call, Client},
+    screens::Nav,
     session::Session,
     theme::{self, Tone, Variant},
     widgets::{
@@ -45,19 +46,27 @@ enum Col {
 /// Below this width, the majors go into the runtime's second line.
 const NARROW: f32 = 560.0;
 
-fn columns(width: f32) -> Vec<(Col, Column<'static>)> {
+/// The titles of the table's columns, in the language: the runtime, the majors, the state and the
+/// size.
+fn titles(tr: &Tr) -> [String; 4] {
+    [
+        tr.t("gui-runtimes-col-runtime"),
+        tr.t("gui-runtimes-col-majors"),
+        tr.t("gui-runtimes-col-state"),
+        tr.t("gui-runtimes-col-download"),
+    ]
+}
+
+fn columns<'a>(width: f32, titles: &'a [String; 4]) -> Vec<(Col, Column<'a>)> {
     let mut columns = vec![
         (Col::Check, Column::left("", Width::Fixed(28.0))),
-        (Col::Runtime, Column::left("Runtime", Width::Fill(0.42))),
+        (Col::Runtime, Column::left(&titles[0], Width::Fill(0.42))),
     ];
     if width >= NARROW {
-        columns.push((
-            Col::Majors,
-            Column::left("Reads indexes of", Width::Fill(0.3)),
-        ));
+        columns.push((Col::Majors, Column::left(&titles[1], Width::Fill(0.3))));
     }
-    columns.push((Col::State, Column::left("State", Width::Fill(0.28))));
-    columns.push((Col::Size, Column::right("Download", Width::Fixed(90.0))));
+    columns.push((Col::State, Column::left(&titles[2], Width::Fill(0.28))));
+    columns.push((Col::Size, Column::right(&titles[3], Width::Fixed(90.0))));
     columns
 }
 
@@ -110,11 +119,13 @@ impl RuntimesScreen {
         let Some(view) = self.session.view() else {
             return;
         };
+        let tr = &crate::words::tr(ui.ctx());
         match view.state {
             RuntimesWindowState::Choose
             | RuntimesWindowState::PlanFailed
             | RuntimesWindowState::Done => {
-                let again = theme::small_button(ui, "Read again", Variant::Outline);
+                let again =
+                    theme::small_button(ui, &tr.t("gui-action-read-again"), Variant::Outline);
                 crate::keys::cap(&again, "R");
                 if again.clicked() || ui.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::R)) {
                     self.restart(client);
@@ -122,7 +133,9 @@ impl RuntimesScreen {
             }
             RuntimesWindowState::Installing | RuntimesWindowState::Retry => {
                 let session = view.session;
-                if theme::small_button(ui, "Cancel install", Variant::Outline).clicked() {
+                if theme::small_button(ui, &tr.t("gui-runtimes-cancel-install"), Variant::Outline)
+                    .clicked()
+                {
                     self.session
                         .push(client.call::<CancelRuntimesInstall>(SessionParams { session }));
                 }
@@ -135,16 +148,12 @@ impl RuntimesScreen {
     pub fn ui(&mut self, ui: &mut Ui, client: &Client, known: &[RuntimeFolder]) {
         let tr = &crate::words::tr(ui.ctx());
         let Some(view) = self.session.view().cloned() else {
-            theme::page_header(
-                ui,
-                "Runtimes",
-                "leia reads each Lucene version with a runtime of its own.",
-            );
+            theme::page_header(ui, &Nav::Runtimes.title(tr), &tr.t("gui-runtimes-intro"));
             if let Some(error) = &self.session.error {
                 alert(
                     ui,
                     Kind::Error,
-                    "The runtimes window didn't start",
+                    &tr.t("gui-runtimes-not-started"),
                     &error.message,
                     &[],
                 );
@@ -153,10 +162,16 @@ impl RuntimesScreen {
             }
             return;
         };
-        theme::page_header(ui, "Runtimes", &intro(&view.runtimes_dir));
+        theme::page_header(ui, &Nav::Runtimes.title(tr), &intro(tr, &view.runtimes_dir));
         theme::gap(ui, 8.0);
         if let Some(error) = &self.session.error {
-            alert(ui, Kind::Error, "That didn't work", &error.to_string(), &[]);
+            alert(
+                ui,
+                Kind::Error,
+                &tr.t("gui-error-didnt-work"),
+                &error.to_string(),
+                &[],
+            );
         }
         match view.state {
             RuntimesWindowState::Planning => {
@@ -165,7 +180,7 @@ impl RuntimesScreen {
                     theme::spinner(ui, 14.0);
                     theme::label(
                         ui,
-                        "Checking the jars that are there…",
+                        tr.t("gui-runtimes-checking"),
                         13.0,
                         theme::c().muted_fg,
                         false,
@@ -173,14 +188,15 @@ impl RuntimesScreen {
                 });
             }
             RuntimesWindowState::PlanFailed => {
-                let error =
-                    words::opt(tr, &view.plan_error).unwrap_or_else(|| "The plan failed.".into());
+                let error = words::opt(tr, &view.plan_error)
+                    .unwrap_or_else(|| tr.t("gui-runtimes-plan-failed"));
+                let try_again = tr.t("gui-action-try-again");
                 let again = alert(
                     ui,
                     Kind::Error,
-                    "leia can't plan an install",
+                    &tr.t("gui-runtimes-plan-failed-title"),
                     &error,
-                    &[("Try again", Variant::Outline)],
+                    &[(&try_again, Variant::Outline)],
                 )
                 .is_some();
                 if again {
@@ -200,7 +216,7 @@ impl RuntimesScreen {
                     theme::spinner(ui, 14.0);
                     theme::label(
                         ui,
-                        "Loading the runtimes…",
+                        tr.t("gui-runtimes-loading"),
                         13.0,
                         theme::c().muted_fg,
                         false,
@@ -231,8 +247,8 @@ impl RuntimesScreen {
                 ui.spacing_mut().item_spacing.y = 12.0;
                 theme::section_title(
                     ui,
-                    "Unused files",
-                    "Removed with the install, unless unchecked.",
+                    &tr.t("gui-runtimes-unused"),
+                    &tr.t("gui-runtimes-unused-hint"),
                 );
                 for (index, row) in unused {
                     self.unused_row(ui, client, view, index, row);
@@ -247,10 +263,10 @@ impl RuntimesScreen {
         let mirror_title = |ui: &mut Ui| {
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
-                theme::label(ui, "Download from", 13.0, theme::c().fg, true);
+                theme::label(ui, tr.t("gui-runtimes-mirror"), 13.0, theme::c().fg, true);
                 theme::label(
                     ui,
-                    "Tried first; the others follow if it fails.",
+                    tr.t("gui-runtimes-mirror-hint"),
                     12.0,
                     theme::c().muted_fg,
                     false,
@@ -271,7 +287,7 @@ impl RuntimesScreen {
                 });
             });
         }
-        let summary = outcome_summary(tr, view).unwrap_or_else(|| totals(view));
+        let summary = outcome_summary(tr, view).unwrap_or_else(|| totals(tr, view));
         if compact {
             theme::paragraph(ui, &summary, 13.0, theme::c().muted_fg);
         }
@@ -282,10 +298,9 @@ impl RuntimesScreen {
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let label = match view.checked.runtimes {
-                    0 if view.removal.files > 0 => "Remove unused files".to_owned(),
-                    0 => "Install".to_owned(),
-                    1 => "Install 1 runtime".to_owned(),
-                    n => format!("Install {n} runtimes"),
+                    0 if view.removal.files > 0 => tr.t("gui-runtimes-remove-unused"),
+                    0 => tr.t("gui-runtimes-install"),
+                    n => format::counted(tr, "gui-runtimes-install-count", n),
                 };
                 let anything = view.checked.runtimes > 0 || view.removal.files > 0;
                 let install = ui
@@ -316,9 +331,10 @@ impl RuntimesScreen {
         editable: bool,
     ) {
         let tr = &crate::words::tr(ui.ctx());
-        let kinds = columns(ui.available_width() - 24.0);
+        let names = titles(tr);
+        let kinds = columns(ui.available_width() - 24.0, &names);
         let wide = kinds.iter().any(|(col, _)| *col == Col::Majors);
-        let titles: Vec<Column<'static>> = kinds.iter().map(|(_, c)| *c).collect();
+        let titles: Vec<Column<'_>> = kinds.iter().map(|(_, c)| *c).collect();
         let rows: Vec<(usize, &RuntimesRow)> = view
             .rows
             .iter()
@@ -383,9 +399,9 @@ impl RuntimesScreen {
                     Col::Size => {
                         // The size leaves out the jars a local cache has (leia's ADR 0125).
                         let size = if row.size == 0 {
-                            "Local copy".into()
+                            tr.t("gui-runtimes-local-copy")
                         } else {
-                            bytes(row.size)
+                            tr.size(row.size)
                         };
                         let (size, color) = match (row.kind, row.checked) {
                             (RuntimesRowKind::Offered, true) => (size, theme::c().fg),
@@ -415,12 +431,12 @@ impl RuntimesScreen {
                 .filter(|r| r.kind == RuntimesRowKind::Offered)
                 .all(|r| r.checked);
             ui.horizontal(|ui| {
-                let label = if all {
-                    "Uncheck all"
+                let label = tr.t(if all {
+                    "gui-runtimes-uncheck-all"
                 } else {
-                    "Check all to download"
-                };
-                if theme::small_button(ui, label, Variant::Ghost).clicked() {
+                    "gui-runtimes-check-all"
+                });
+                if theme::small_button(ui, &label, Variant::Ghost).clicked() {
                     self.session
                         .push(client.call::<CheckRuntimesSection>(RuntimesSectionParams {
                             session: view.session,
@@ -463,7 +479,7 @@ impl RuntimesScreen {
                         );
                     });
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        theme::label(ui, bytes(unused.size), 13.0, theme::c().muted_fg, false);
+                        theme::label(ui, tr.size(unused.size), 13.0, theme::c().muted_fg, false);
                     });
                     check.clicked()
                 })
@@ -513,15 +529,21 @@ impl RuntimesScreen {
         theme::card(ui, |ui| {
             let runtimes = progress.runtimes.len();
             let what = if progress.cancelled {
-                "Cancelling"
+                "gui-runtimes-cancelling"
             } else {
-                "Installing"
+                "gui-runtimes-installing"
             };
             let job = Job {
-                label: format!("{what} {runtimes} runtime{}", plural(runtimes)),
+                label: format::counted(tr, what, runtimes),
                 fraction: (progress.total > 0)
                     .then(|| progress.done as f32 / progress.total as f32),
-                detail: format!("{} of {}", bytes(progress.done), bytes(progress.total)),
+                detail: tr.t_args(
+                    "common-bytes-of",
+                    &[
+                        Arg::size("done", progress.done),
+                        Arg::size("total", progress.total),
+                    ],
+                ),
                 place: None,
                 failed: false,
                 link: None,
@@ -541,7 +563,7 @@ impl RuntimesScreen {
                         theme::row(ui, 20.0, |ui| {
                             theme::label(ui, &jar.name, 13.0, theme::c().fg, false);
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                let (note, color) = jar_note(jar.state, jar.bytes, jar.size);
+                                let (note, color) = jar_note(tr, jar.state, jar.bytes, jar.size);
                                 ui.allocate_ui_with_layout(
                                     egui::vec2(72.0, 20.0),
                                     Layout::right_to_left(Align::Center),
@@ -570,25 +592,34 @@ impl RuntimesScreen {
             _ => retry.first_untried.max(0) as usize,
         };
         let target = retry.mirrors.get(choice).map(|m| &m.mirror);
-        let retry_label = target.map_or("Retry".to_owned(), |m| {
-            format!("Retry from {}", mirror_name(m))
-        });
-        let skip_label = format!("Skip {}", retry.folder);
-        let body = format!(
-            "{} could not be downloaded from {}: {}. Retry from another mirror, skip {}, or stop.",
-            retry.jar,
-            mirror_name(&retry.mirror),
-            words::text(tr, &retry.reason),
-            retry.folder
+        let retry_label = target.map_or_else(
+            || tr.t("gui-runtimes-retry"),
+            |m| {
+                tr.t_args(
+                    "gui-runtimes-retry-from",
+                    &[Arg::text("mirror", mirror_name(m))],
+                )
+            },
         );
+        let skip_label = tr.t_args("gui-runtimes-skip", &[Arg::text("folder", &retry.folder)]);
+        let body = tr.t_args(
+            "gui-runtimes-retry-body",
+            &[
+                Arg::text("jar", &retry.jar),
+                Arg::text("mirror", mirror_name(&retry.mirror)),
+                Arg::text("reason", words::text(tr, &retry.reason)),
+                Arg::text("folder", &retry.folder),
+            ],
+        );
+        let stop_label = tr.t("gui-runtimes-stop-install");
         let actions = [
-            ("Stop install", Variant::Destructive),
+            (stop_label.as_str(), Variant::Destructive),
             (skip_label.as_str(), Variant::Outline),
             (retry_label.as_str(), Variant::Primary),
         ];
         let mut chosen = None;
         // The focus starts on Retry, once per question; the modal keeps it inside.
-        let answer = Dialog::new("retry", "Download failed", &body)
+        let answer = Dialog::new("retry", &tr.t("gui-runtimes-retry-title"), &body)
             .width(432.0)
             .actions(&actions, 1, 2)
             .show(ui.ctx(), |ui| {
@@ -625,7 +656,7 @@ impl RuntimesScreen {
     fn done(&mut self, ui: &mut Ui, client: &Client, view: &RuntimesView) {
         let tr = &crate::words::tr(ui.ctx());
         theme::card(ui, |ui| {
-            theme::label(ui, "Done", 14.0, theme::c().fg, true);
+            theme::label(ui, tr.t("gui-action-done"), 14.0, theme::c().fg, true);
             if let Some(outcome) = &view.outcome {
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 8.0;
@@ -688,7 +719,7 @@ impl RuntimesScreen {
                     if view.reopen {
                         theme::paragraph(
                             ui,
-                            "Reopen the index to read it with the new runtime.",
+                            tr.t("gui-runtimes-reopen"),
                             13.0,
                             theme::c().muted_fg,
                         );
@@ -697,7 +728,7 @@ impl RuntimesScreen {
             }
             theme::row(ui, 36.0, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let done = theme::button(ui, "Done", Variant::Primary);
+                    let done = theme::button(ui, &tr.t("gui-action-done"), Variant::Primary);
                     crate::keys::cap(&done, "↵");
                     if done.clicked()
                         || ui.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::Enter))
@@ -759,8 +790,8 @@ fn state(tr: &crate::i18n::Tr, row: &RuntimesRow, known: &[RuntimeFolder]) -> (S
         .or_else(|| known.iter().find(|r| r.folder == row.folder));
     match runtime.map(|r| r.state) {
         Some(state) => {
-            let (label, tone) = crate::screens::about::state_badge(state);
-            (label.into(), tone)
+            let (label, tone) = crate::screens::about::state_badge(tr, state);
+            (label, tone)
         }
         None => (
             words::opt(tr, &row.state).unwrap_or_else(|| "—".into()),
@@ -769,18 +800,18 @@ fn state(tr: &crate::i18n::Tr, row: &RuntimesRow, known: &[RuntimeFolder]) -> (S
     }
 }
 
-fn jar_note(state: InstallJarState, done: i64, size: i64) -> (String, Color32) {
+fn jar_note(tr: &Tr, state: InstallJarState, done: i64, size: i64) -> (String, Color32) {
     match state {
-        InstallJarState::Waiting => ("waiting".into(), theme::c().muted_fg),
+        InstallJarState::Waiting => (tr.t("gui-runtimes-jar-waiting"), theme::c().muted_fg),
         InstallJarState::Active => (
             format!("{}%", if size > 0 { done * 100 / size } else { 0 }),
             theme::c().fg,
         ),
         InstallJarState::Downloaded | InstallJarState::Copied | InstallJarState::Kept => {
-            (bytes(size), theme::c().muted_fg)
+            (tr.size(size), theme::c().muted_fg)
         }
-        InstallJarState::Failed => ("failed".into(), theme::c().red),
-        InstallJarState::Cancelled => ("cancelled".into(), theme::c().amber),
+        InstallJarState::Failed => (tr.t("common-failed"), theme::c().red),
+        InstallJarState::Cancelled => (tr.t("gui-runtimes-jar-cancelled"), theme::c().amber),
     }
 }
 
@@ -834,27 +865,35 @@ fn outcome_summary(tr: &crate::i18n::Tr, view: &RuntimesView) -> Option<String> 
     Some(parts.join(" · "))
 }
 
-fn totals(view: &RuntimesView) -> String {
+fn totals(tr: &Tr, view: &RuntimesView) -> String {
     let mut parts = Vec::new();
     if view.checked.runtimes > 0 {
-        parts.push(format!(
-            "{} runtime{} · {} jar{} · {} to download",
-            view.checked.runtimes,
-            plural(view.checked.runtimes as usize),
-            view.checked.files,
-            plural(view.checked.files as usize),
-            bytes(view.checked.bytes)
+        parts.push(tr.t_args(
+            "gui-runtimes-totals-download",
+            &[
+                Arg::text(
+                    "runtimes",
+                    format::counted(tr, "common-count-runtimes", view.checked.runtimes),
+                ),
+                Arg::text(
+                    "jars",
+                    format::counted(tr, "common-count-jars", view.checked.files),
+                ),
+                Arg::size("size", view.checked.bytes),
+            ],
         ));
     }
     if view.removal.files > 0 {
-        parts.push(format!(
-            "{} file{} to remove",
-            view.removal.files,
-            plural(view.removal.files as usize)
+        parts.push(tr.t_args(
+            "gui-runtimes-totals-remove",
+            &[Arg::text(
+                "files",
+                format::counted(tr, "common-count-files", view.removal.files),
+            )],
         ));
     }
     if parts.is_empty() {
-        "Nothing checked".into()
+        tr.t("gui-runtimes-totals-nothing")
     } else {
         parts.join(" · ")
     }
@@ -877,23 +916,11 @@ fn host(uri: &str) -> &str {
         .unwrap_or(uri)
 }
 
-pub fn bytes(n: i64) -> String {
-    match n {
-        n if n >= 1 << 20 => format!("{:.1} MB", n as f64 / (1 << 20) as f64),
-        n if n >= 1 << 10 => format!("{:.0} KB", n as f64 / (1 << 10) as f64),
-        n => format!("{n} B"),
-    }
-}
-
-fn plural(n: usize) -> &'static str {
-    if n == 1 { "" } else { "s" }
-}
-
 /// The page's line under its title: where the runtimes go, below the home folder as `~`.
-fn intro(runtimes_dir: &str) -> String {
-    format!(
-        "leia reads each Lucene version with a runtime of its own, downloaded into {}.",
-        crate::format::tilde(runtimes_dir)
+fn intro(tr: &Tr, runtimes_dir: &str) -> String {
+    tr.t_args(
+        "gui-runtimes-intro-dir",
+        &[Arg::text("dir", crate::format::tilde(runtimes_dir))],
     )
 }
 
@@ -904,12 +931,13 @@ mod tests {
     #[test]
     fn the_intro_shows_the_folder_below_home_with_a_tilde() {
         let home = crate::format::home_dir().expect("a home folder");
+        let tr = &crate::words::english();
         assert_eq!(
-            intro(&format!("{home}/leia/runtimes")),
+            intro(tr, &format!("{home}/leia/runtimes")),
             "leia reads each Lucene version with a runtime of its own, downloaded into ~/leia/runtimes."
         );
         assert_eq!(
-            intro("/opt/leia/runtimes"),
+            intro(tr, "/opt/leia/runtimes"),
             "leia reads each Lucene version with a runtime of its own, downloaded into /opt/leia/runtimes."
         );
     }

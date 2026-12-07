@@ -50,7 +50,7 @@ public final class KnnRecallPanel {
             if (error != null) {
                 line = Line.styled(error, Palette.current().error());
             } else if (result != null) {
-                line = Line.from(words.t("tui-search-recall-none-missed"));
+                line = Line.from(words.t("common-search-nothing-missed"));
             } else {
                 line = Line.styled(words.t("tui-search-recall-comparing"), Form.muted());
             }
@@ -61,17 +61,15 @@ public final class KnnRecallPanel {
         Row header;
         List<Constraint> widths;
         if (sampled(recall)) {
-            String doc = words.t("tui-search-recall-column-doc");
-            String recalled = words.t("tui-search-recall-column-recall");
+            String doc = words.t("common-column-doc");
+            String recalled = words.t("common-column-recall");
             int docWidth = Math.max(
                     CharWidth.of(doc),
                     Selection.numberWidth(Objects.requireNonNull(result).worst().stream()
                             .mapToLong(t -> t.docId().orElse(0))));
             int recallWidth = Math.max(6, CharWidth.of(recalled));
             header = Row.from(
-                    right(doc, docWidth),
-                    right(recalled, recallWidth),
-                    Cell.from(words.t("tui-search-recall-column-missed")));
+                    right(doc, docWidth), right(recalled, recallWidth), Cell.from(words.t("common-column-missed")));
             for (KnnRecallTarget target : result.worst()) {
                 rows.add(Row.from(
                         right(
@@ -85,16 +83,14 @@ public final class KnnRecallPanel {
             widths = List.of(Constraint.length(docWidth), Constraint.length(recallWidth), Constraint.fill());
         } else {
             List<KnnRecallMiss> missed = missed(recall);
-            String rank = words.t("tui-search-recall-column-rank");
-            String doc = words.t("tui-search-recall-column-doc");
+            String rank = words.t("common-column-rank");
+            String doc = words.t("common-column-doc");
             int rankWidth = Math.max(
                     CharWidth.of(rank), Selection.numberWidth(missed.stream().mapToLong(KnnRecallMiss::rank)) + 1);
             int docWidth = Math.max(
                     CharWidth.of(doc), Selection.numberWidth(missed.stream().mapToLong(KnnRecallMiss::docId)));
             header = Row.from(
-                    right(rank, rankWidth),
-                    right(doc, docWidth),
-                    Cell.from(words.t("tui-search-recall-column-exact-score")));
+                    right(rank, rankWidth), right(doc, docWidth), Cell.from(words.t("common-column-exact-score")));
             for (KnnRecallMiss miss : missed) {
                 rows.add(Row.from(
                         right("#" + miss.rank(), rankWidth),
@@ -152,7 +148,7 @@ public final class KnnRecallPanel {
         }
         List<String> parts = missed.stream()
                 .map(miss -> words.t(
-                        "tui-search-recall-missed",
+                        "common-search-missed-doc",
                         Arg.text("rank", String.valueOf(miss.rank())),
                         Arg.text("doc", String.valueOf(miss.docId()))))
                 .toList();
@@ -171,11 +167,11 @@ public final class KnnRecallPanel {
                                     Arg.number("checked", recall.checked()),
                                     Arg.number(
                                             "targets", recall.params().sample().getAsInt()))
-                            : words.t("tui-search-recall-checking"))
+                            : words.t("common-search-checking"))
                     + " ";
         }
         if (result == null) {
-            return what + words.t("tui-search-recall-stopped") + " ";
+            return what + words.t("common-search-stopped") + " ";
         }
         if (sampled(recall)) {
             return what
@@ -201,20 +197,20 @@ public final class KnnRecallPanel {
             String mean = String.format(Locale.ROOT, "%.3f", result.meanRecall());
             if (sampled(recall)) {
                 lines.add(labelled(
-                        words.t("tui-search-recall-label"),
+                        words.t("common-column-recall"),
                         words.t(
-                                "tui-search-recall-mean-lowest",
+                                "common-search-recall-mean",
                                 Arg.text("mean", mean),
                                 Arg.text("lowest", String.format(Locale.ROOT, "%.2f", result.minRecall())))));
                 lines.add(labelled(
-                        words.t("tui-search-recall-perfect-label"),
+                        words.t("common-search-perfect"),
                         words.t(
                                 "tui-search-recall-perfect",
                                 Arg.number("perfect", result.perfectTargets()),
                                 Arg.text("targets", words.counted("tui-count-targets", result.targets())))));
             } else {
                 lines.add(labelled(
-                        words.t("tui-search-recall-label"),
+                        words.t("common-column-recall"),
                         words.t(
                                 "tui-search-recall-missed-count",
                                 Arg.text("mean", mean),
@@ -273,8 +269,8 @@ public final class KnnRecallPanel {
         recall.params()
                 .query()
                 .filter()
-                .ifPresent(filter -> lines.add(labelled(
-                        words.t("tui-search-recall-filter-label"), TextFormat.escapeControl(filter.expression()))));
+                .ifPresent(filter -> lines.add(
+                        labelled(words.t("common-feature-filter"), TextFormat.escapeControl(filter.expression()))));
         if (error != null) {
             lines.add(Line.styled(error, Palette.current().error()));
         }

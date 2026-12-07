@@ -230,7 +230,7 @@ public final class Check {
     private Optional<Input> nextLevel(CheckView shown) {
         List<CheckLevel> levels = shown.levels();
         if (levels.isEmpty()) {
-            return Optional.of(new Input.Unsupported(words.t("tui-feature-check-level")));
+            return Optional.of(new Input.Unsupported(words.t("common-check-level")));
         }
         if (running()) {
             return consumed();
@@ -248,7 +248,7 @@ public final class Check {
     private Optional<Input> nextThreads(CheckView shown) {
         List<Integer> choices = shown.threadChoices();
         if (choices.isEmpty()) {
-            return Optional.of(new Input.Unsupported(words.t("tui-feature-check-threads")));
+            return Optional.of(new Input.Unsupported(words.t("common-check-threads")));
         }
         if (running()) {
             return consumed();
@@ -422,7 +422,7 @@ public final class Check {
         if (shown == null) {
             frame.renderWidget(
                     Paragraph.builder()
-                            .text(Text.from(Line.from(words.t("tui-check-listing"))))
+                            .text(Text.from(Line.from(words.t("common-check-listing"))))
                             .block(panel(" " + words.t("common-place-check") + " ", true))
                             .build(),
                     area);
@@ -579,7 +579,8 @@ public final class Check {
                 .orElseGet(() -> index.segmentsFile()
                         .map(file -> "  " + file + ", "
                                 + words.counted(
-                                        "common-count-segments", index.segments().size()))
+                                        "common-count-segments",
+                                        index.segments().size()))
                         .orElse(""))));
         return Line.from(spans);
     }

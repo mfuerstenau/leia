@@ -14,6 +14,7 @@ use egui::{CornerRadius, Key, Modifiers, Sense, Stroke, Ui, pos2, vec2};
 use crate::widgets::{button::Size, field::Select};
 use crate::{
     format::{num, size},
+    i18n::Arg,
     icons, keys,
     methods::{
         CancelCheck, ListCheckTargetsAgain, RunCheck, ScrollCheckOutput, SetCheckLevel,
@@ -25,6 +26,7 @@ use crate::{
         SessionChanged, SessionParams, StartCheckScreenParams,
     },
     rpc::{Call, Client},
+    screens::Nav,
     session::Session,
     shell,
     theme::{self, Variant, c},
@@ -44,27 +46,6 @@ const WINDOW: i32 = 200;
 const TARGETS_SHARE: f32 = 0.4;
 /// The output's least height.
 const MIN_OUTPUT: f32 = 160.0;
-/// What the screen is, before and beside the view's words.
-const DESCRIPTION: &str =
-    "Lucene's CheckIndex reports what is broken; it writes nothing, and works without a reader.";
-
-const COLUMNS: [Column<'static>; 7] = [
-    Column::left("", Width::Fixed(28.0)),
-    Column::left("", Width::Fixed(22.0)),
-    Column::left("Index or segment", Width::Fixed(220.0)),
-    Column::right("Docs", Width::Fixed(72.0)),
-    Column::right("Size", Width::Fixed(92.0)),
-    Column::left("", Width::Fixed(24.0)),
-    Column::left("", Width::Fill(1.0)),
-];
-/// Below the compact width: no detail column.
-const COMPACT_COLUMNS: [Column<'static>; 5] = [
-    Column::left("", Width::Fixed(28.0)),
-    Column::left("", Width::Fixed(22.0)),
-    Column::left("Index or segment", Width::Fill(1.0)),
-    Column::right("Docs", Width::Fixed(64.0)),
-    Column::right("Size", Width::Fixed(92.0)),
-];
 
 /// A row of the targets: an index, or one of its segments.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -176,8 +157,9 @@ impl CheckScreen {
         if self.live().is_none() {
             return;
         }
-        let again = theme::small_button(ui, "List again", Variant::Outline)
-            .on_hover_text("List the indexes and the segments of their latest commits again");
+        let tr = &crate::words::tr(ui.ctx());
+        let again = theme::small_button(ui, &tr.t("gui-action-list-again"), Variant::Outline)
+            .on_hover_text(tr.t("gui-check-list-again-tip"));
         keys::cap(&again, "R");
         if again.clicked() || ui.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::R)) {
             self.act(client, Ask::ListAgain);
@@ -188,12 +170,12 @@ impl CheckScreen {
     pub fn ui(&mut self, ui: &mut Ui, client: &Client) {
         let tr = &crate::words::tr(ui.ctx());
         let Some(view) = self.session.view().cloned() else {
-            theme::page_header(ui, "Check", DESCRIPTION);
+            theme::page_header(ui, &Nav::Check.title(tr), &tr.t("gui-check-description"));
             if let Some(error) = &self.session.error {
                 alert(
                     ui,
                     Kind::Error,
-                    "The check didn't start",
+                    &tr.t("gui-check-not-started"),
                     &error.message,
                     &[],
                 );
@@ -204,10 +186,16 @@ impl CheckScreen {
         };
         let mut asks = Vec::new();
         let running = view.check == CheckState::Running;
-        theme::page_header(ui, "Check", DESCRIPTION);
+        theme::page_header(ui, &Nav::Check.title(tr), &tr.t("gui-check-description"));
         toolbar(ui, &view, &mut asks);
         if let Some(error) = &self.session.error {
-            alert(ui, Kind::Error, "That didn't work", &error.to_string(), &[]);
+            alert(
+                ui,
+                Kind::Error,
+                &tr.t("gui-error-didnt-work"),
+                &error.to_string(),
+                &[],
+            );
         }
         if status(ui, &view) {
             asks.push(Ask::Cancel);
@@ -222,7 +210,7 @@ impl CheckScreen {
                     ui.spacing_mut().item_spacing.x = 8.0;
                     theme::spinner(ui, 14.0);
                     let text = words::opt(tr, &view.listing_text)
-                        .unwrap_or_else(|| "Listing the segments…".to_owned());
+                        .unwrap_or_else(|| tr.t("common-check-listing"));
                     theme::label(ui, text, 13.0, c().muted_fg, false);
                 });
             }
@@ -231,9 +219,9 @@ impl CheckScreen {
                 if alert(
                     ui,
                     Kind::Error,
-                    "The segments can't be listed",
+                    &tr.t("gui-check-list-failed"),
                     &text,
-                    &[("List again", Variant::Outline)],
+                    &[(&tr.t("gui-action-list-again"), Variant::Outline)],
                 )
                 .is_some()
                 {
@@ -288,10 +276,14 @@ impl CheckScreen {
             lines: &lines,
         };
         let height = theme::room_below(ui, MIN_OUTPUT + 28.0) - 28.0;
-        let pane = Output::new("check-output", "Output").height(height).empty(
-            "No check yet",
-            "Its report shows here as it comes, and follows its end until you scroll up.",
+        let (output_title, empty_title, empty_body) = (
+            tr.t("gui-check-output"),
+            tr.t("gui-check-empty-title"),
+            tr.t("gui-check-empty-body"),
         );
+        let pane = Output::new("check-output", &output_title)
+            .height(height)
+            .empty(&empty_title, &empty_body);
         if self.focus_output {
             ui.memory_mut(|m| m.request_focus(pane.id()));
             self.focus_output = false;
@@ -369,7 +361,7 @@ fn toolbar(ui: &mut Ui, view: &CheckView, asks: &mut Vec<Ask>) {
             );
         let has_levels = !levels.is_empty();
         let level = ui.add_enabled_ui(has_levels && !running, |ui| {
-            theme::label(ui, "Level", 12.0, c().muted_fg, false);
+            theme::label(ui, tr.t("common-check-level"), 12.0, c().muted_fg, false);
             let options: Vec<&str> = levels.iter().map(String::as_str).collect();
             Select::new("check-level", &current, &options)
                 .width(150.0)
@@ -379,7 +371,7 @@ fn toolbar(ui: &mut Ui, view: &CheckView, asks: &mut Vec<Ask>) {
         if !has_levels {
             level
                 .response
-                .on_disabled_hover_text("This Lucene's CheckIndex has no levels");
+                .on_disabled_hover_text(tr.t("gui-check-no-levels"));
         }
         if let Some(i) = level.inner {
             asks.push(Ask::Level(view.levels[i].level));
@@ -393,7 +385,7 @@ fn toolbar(ui: &mut Ui, view: &CheckView, asks: &mut Vec<Ask>) {
             "–".to_owned()
         };
         let chosen = ui.add_enabled_ui(has_threads && !running, |ui| {
-            theme::label(ui, "Threads", 12.0, c().muted_fg, false);
+            theme::label(ui, tr.t("common-check-threads"), 12.0, c().muted_fg, false);
             let options: Vec<&str> = threads.iter().map(String::as_str).collect();
             Select::new("check-threads", &current, &options)
                 .width(80.0)
@@ -403,7 +395,7 @@ fn toolbar(ui: &mut Ui, view: &CheckView, asks: &mut Vec<Ask>) {
         if !has_threads {
             chosen
                 .response
-                .on_disabled_hover_text("This Lucene's CheckIndex runs on one thread");
+                .on_disabled_hover_text(tr.t("gui-check-one-thread"));
         }
         if let Some(i) = chosen.inner {
             asks.push(Ask::Threads(view.thread_choices[i]));
@@ -416,11 +408,11 @@ fn toolbar(ui: &mut Ui, view: &CheckView, asks: &mut Vec<Ask>) {
             .add_enabled_ui(has_rows && !running, |ui| {
                 theme::small_button(
                     ui,
-                    if all_marked(view) {
-                        "Clear marks"
+                    &tr.t(if all_marked(view) {
+                        "gui-check-clear-marks"
                     } else {
-                        "Mark all"
-                    },
+                        "gui-check-mark-all"
+                    }),
                     Variant::Ghost,
                 )
             })
@@ -433,21 +425,24 @@ fn toolbar(ui: &mut Ui, view: &CheckView, asks: &mut Vec<Ask>) {
             asks.push(Ask::ToggleAll);
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let label = if view.marked {
-                "Check marked"
+            let label = tr.t(if view.marked {
+                "gui-check-marked"
             } else {
-                "Check all"
-            };
+                "gui-check-all"
+            });
             let go = ui
                 .add_enabled_ui(has_rows && !running, |ui| {
-                    theme::small_button(ui, label, Variant::Primary)
+                    theme::small_button(ui, &label, Variant::Primary)
                 })
                 .inner
-                .on_hover_text(if view.marked {
-                    "Check the marked indexes and segments (Enter)"
-                } else {
-                    "Check every index (Enter); Space marks a row to check it alone"
-                });
+                .on_hover_text(tr.t_args(
+                    if view.marked {
+                        "gui-check-marked-tip"
+                    } else {
+                        "gui-check-all-tip"
+                    },
+                    &[Arg::key("enter", "Enter"), Arg::key("space", "Space")],
+                ));
             keys::cap(&go, "⏎");
             if go.clicked() {
                 asks.push(Ask::Run);
@@ -472,7 +467,7 @@ fn status(ui: &mut Ui, view: &CheckView) -> bool {
                 failed: false,
                 done: false,
             };
-            job_row(ui, &job, &[("Cancel", Variant::Ghost)]).is_some()
+            job_row(ui, &job, &[(&tr.t("gui-action-cancel"), Variant::Ghost)]).is_some()
         }
         CheckState::Done if view.tone == CheckTone::Bad => {
             let found = problems(tr, view);
@@ -498,9 +493,12 @@ fn status(ui: &mut Ui, view: &CheckView) -> bool {
 fn run_detail(tr: &crate::i18n::Tr, view: &CheckView) -> String {
     let mut parts = Vec::new();
     if let Some(l) = view.levels.iter().find(|l| l.level == view.level) {
-        parts.push(format!(
-            "level {}",
-            level_text(l.level, &words::text(tr, &l.name))
+        parts.push(tr.t_args(
+            "gui-check-level-of",
+            &[Arg::text(
+                "level",
+                level_text(l.level, &words::text(tr, &l.name)),
+            )],
         ));
     }
     if !view.thread_choices.is_empty() {
@@ -628,7 +626,29 @@ fn targets(
         ..Window::whole(&items)
     };
     let compact = theme::compact(ui);
-    let columns: &[Column<'_>] = if compact { &COMPACT_COLUMNS } else { &COLUMNS };
+    let (target_title, docs_title, size_title) = (
+        tr.t("gui-check-col-target"),
+        tr.t("common-column-docs"),
+        tr.t("common-column-size"),
+    );
+    let full = [
+        Column::left("", Width::Fixed(28.0)),
+        Column::left("", Width::Fixed(22.0)),
+        Column::left(&target_title, Width::Fixed(220.0)),
+        Column::right(&docs_title, Width::Fixed(72.0)),
+        Column::right(&size_title, Width::Fixed(92.0)),
+        Column::left("", Width::Fixed(24.0)),
+        Column::left("", Width::Fill(1.0)),
+    ];
+    // Below the compact width: no detail column.
+    let narrow = [
+        Column::left("", Width::Fixed(28.0)),
+        Column::left("", Width::Fixed(22.0)),
+        Column::left(&target_title, Width::Fill(1.0)),
+        Column::right(&docs_title, Width::Fixed(64.0)),
+        Column::right(&size_title, Width::Fixed(92.0)),
+    ];
+    let columns: &[Column<'_>] = if compact { &narrow } else { &full };
     let table = Table::new("check-targets", columns).height(height);
     let id = table.id();
     let mut toggle = None;
@@ -751,7 +771,7 @@ fn detail(tr: &crate::i18n::Tr, target: &Target<'_>) -> (String, bool) {
                     )
                 });
             if index.target.skipped {
-                text.push_str(" · skipped when opened");
+                text = tr.t_args("gui-check-skipped", &[Arg::text("text", &text)]);
             }
             (text, false)
         }
@@ -778,6 +798,7 @@ fn outcome(ui: &mut Ui, clean: Option<bool>) {
 
 /// The box of a row: all, some or none of it marked; a click answers, the caller decides.
 fn mark_box(ui: &mut Ui, mark: CheckMark, enabled: bool) -> egui::Response {
+    let tr = crate::words::tr(ui.ctx());
     ui.add_enabled_ui(enabled, |ui| {
         if mark != CheckMark::Some {
             return theme::checkbox(ui, mark == CheckMark::All);
@@ -801,11 +822,11 @@ fn mark_box(ui: &mut Ui, mark: CheckMark, enabled: bool) -> egui::Response {
         response.on_hover_cursor(egui::CursorIcon::PointingHand)
     })
     .inner
-    .on_hover_text(match mark {
-        CheckMark::None => "Mark to check it alone",
-        CheckMark::Some => "Some of its segments are marked",
-        CheckMark::All => "Marked",
-    })
+    .on_hover_text(tr.t(match mark {
+        CheckMark::None => "gui-check-mark-none",
+        CheckMark::Some => "gui-check-mark-some",
+        CheckMark::All => "gui-check-mark-all-marked",
+    }))
 }
 
 #[cfg(test)]

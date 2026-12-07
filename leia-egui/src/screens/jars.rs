@@ -13,7 +13,8 @@ use egui::{Key, Modifiers, Ui};
 
 use crate::widgets::picker::Pick;
 use crate::{
-    format::{expand_tilde, num, tilde},
+    format::{expand_tilde, tilde},
+    i18n::{Arg, Tr},
     icons, keys,
     methods::{AddJars, GetJars},
     protocol::{
@@ -33,24 +34,12 @@ use crate::{
 
 /// What the jars' button picks: a jar; a folder of them is typed or completed.
 const JAR: Pick = Pick::File {
-    name: "Jars",
+    name: "gui-jars-filter",
     extensions: &["jar"],
 };
 
-const DESCRIPTION: &str = "Jars with analysis components, codecs or formats of their own, loaded as \
-                           --jar loads them at startup. They stay loaded until leia ends.";
 /// The runtime whose jars lead the chain.
-const CHAIN: &str = "lucene10";
-
-const COLUMNS: [Column<'static>; 3] = [
-    Column::left("#", Width::Fixed(44.0)),
-    Column::left("Jar", Width::Fixed(360.0)),
-    Column::left("Folder", Width::Fill(1.0)),
-];
-const COMPACT_COLUMNS: [Column<'static>; 2] = [
-    Column::left("Jar", Width::Fill(1.2)),
-    Column::left("Folder", Width::Fill(1.0)),
-];
+const CHAIN: &str = "lucene10"; // not words: a runtime's folder
 
 pub struct JarsScreen {
     path: PathField,
@@ -154,18 +143,21 @@ impl JarsScreen {
     /// Draws the place; answers a place to go to.
     pub fn ui(&mut self, ui: &mut Ui, client: &Client, runtimes: &[RuntimeFolder]) -> Option<Nav> {
         let mut nav = None;
-        theme::page_header(ui, "Jars", DESCRIPTION);
-        if let Some((title, body)) = chain_note(runtimes)
-            && alert(
+        let tr = &crate::words::tr(ui.ctx());
+        theme::page_header(ui, &Nav::Jars.title(tr), &tr.t("gui-jars-description"));
+        if let Some((title, body)) = chain_note(tr, runtimes) {
+            let runtimes_title = Nav::Runtimes.title(tr);
+            if alert(
                 ui,
                 Kind::Neutral,
-                title,
-                body,
-                &[("Runtimes", Variant::Outline)],
+                &title,
+                &body,
+                &[(&runtimes_title, Variant::Outline)],
             )
             .is_some()
-        {
-            nav = Some(Nav::Runtimes);
+            {
+                nav = Some(Nav::Runtimes);
+            }
         }
         self.form(ui, client);
         let chain = runtimes
@@ -184,9 +176,9 @@ impl JarsScreen {
                 if alert(
                     ui,
                     Kind::Error,
-                    "The jars can't be listed",
+                    &tr.t("gui-jars-list-failed"),
                     &error.to_string(),
-                    &[("List again", Variant::Outline)],
+                    &[(&tr.t("gui-action-list-again"), Variant::Outline)],
                 )
                 .is_some()
                 {
@@ -201,6 +193,7 @@ impl JarsScreen {
 
     /// The line with Add beside it, and how the last add went.
     fn form(&mut self, ui: &mut Ui, client: &Client) {
+        let tr = &crate::words::tr(ui.ctx());
         if ui.memory(|m| m.focused()).is_none() {
             self.path.focus();
         }
@@ -214,10 +207,16 @@ impl JarsScreen {
         let mut go = false;
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 8.0;
-            theme::label(ui, "Add jars", 13.0, c().fg, true);
+            theme::label(ui, tr.t("gui-jars-add"), 13.0, c().fg, true);
+            let (adding_label, example, pick_title) = (
+                tr.t("gui-jars-adding"),
+                tr.t("gui-jars-path-example"),
+                tr.t("gui-jars-pick-title"),
+            );
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 12.0;
-                let button_width = crate::widgets::button::Button::new("Adding…").width(ui) + 12.0;
+                let button_width =
+                    crate::widgets::button::Button::new(&adding_label).width(ui) + 12.0;
                 let asked = ui
                     .allocate_ui(
                         egui::vec2(ui.available_width() - button_width, 40.0),
@@ -226,21 +225,25 @@ impl JarsScreen {
                                 ui,
                                 client,
                                 PathLook {
-                                    hint: "~/leia-jars/…",
+                                    hint: &example,
                                     lead: Some(icons::PUZZLE),
                                     error: failed.is_some(),
                                     arrows: false,
-                                    pick: Some((JAR, "Add a jar")),
+                                    pick: Some((JAR, &pick_title)),
                                 },
                             )
                         },
                     )
                     .inner;
                 go |= asked.submitted;
-                let label = if adding { "Adding…" } else { "Add" };
+                let label = if adding {
+                    adding_label.clone()
+                } else {
+                    tr.t("gui-jars-add-button")
+                };
                 let add = ui
                     .add_enabled_ui(!adding && !self.path.text.trim().is_empty(), |ui| {
-                        theme::button(ui, label, Variant::Primary)
+                        theme::button(ui, &label, Variant::Primary)
                     })
                     .inner;
                 keys::cap(&add, "⏎");
@@ -258,7 +261,7 @@ impl JarsScreen {
                     None => {
                         theme::label(
                             ui,
-                            "A jar, or a folder of jars; Tab completes it.",
+                            tr.t_args("gui-jars-hint", &[Arg::key("key", "Tab")]),
                             12.0,
                             c().muted_fg,
                             false,
@@ -290,13 +293,18 @@ impl JarsScreen {
                     icons::CHEVRON_RIGHT
                 };
                 let chevron = theme::icon(ui, glyph, 14.0, c().muted_fg);
-                let title = theme::label(ui, "Lucene 10's runtime", 14.0, c().fg, true);
+                let title = theme::label(ui, tr.t("gui-jars-chain-title"), 14.0, c().fg, true);
                 theme::label(
                     ui,
-                    format!(
-                        "{} from {}, first in the chain",
-                        crate::format::counted(tr, "common-count-jars", jars.len()),
-                        tilde(folder)
+                    tr.t_args(
+                        "gui-jars-chain-summary",
+                        &[
+                            Arg::text(
+                                "jars",
+                                crate::format::counted(tr, "common-count-jars", jars.len()),
+                            ),
+                            Arg::text("folder", tilde(folder)),
+                        ],
                     ),
                     12.0,
                     c().muted_fg,
@@ -346,13 +354,16 @@ fn added_list(ui: &mut Ui, jars: &[Jar]) {
     let tr = &crate::words::tr(ui.ctx());
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 10.0;
-        theme::label(ui, "Added", 14.0, c().fg, true);
+        theme::label(ui, tr.t("gui-jars-added"), 14.0, c().fg, true);
         if !jars.is_empty() {
             theme::label(
                 ui,
-                format!(
-                    "{}, in the order loaded",
-                    crate::format::counted(tr, "common-count-jars", jars.len())
+                tr.t_args(
+                    "gui-jars-added-summary",
+                    &[Arg::text(
+                        "jars",
+                        crate::format::counted(tr, "common-count-jars", jars.len()),
+                    )],
                 ),
                 12.0,
                 c().muted_fg,
@@ -365,9 +376,8 @@ fn added_list(ui: &mut Ui, jars: &[Jar]) {
             empty_state(
                 ui,
                 icons::PUZZLE,
-                "No jars added",
-                "Jars added here, with --jar or from the jars folder of leia's config show here, \
-                 after those of Lucene 10's runtime.",
+                &tr.t("gui-jars-none-title"),
+                &tr.t("gui-jars-none-body"),
                 &[],
             );
         });
@@ -378,7 +388,18 @@ fn added_list(ui: &mut Ui, jars: &[Jar]) {
 
 fn jar_table(ui: &mut Ui, id: &str, jars: &[Jar], height: Height) {
     let compact = theme::compact(ui);
-    let columns: &[Column<'_>] = if compact { &COMPACT_COLUMNS } else { &COLUMNS };
+    let tr = &crate::words::tr(ui.ctx());
+    let (jar, folder) = (tr.t("gui-jars-col-jar"), tr.t("gui-jars-col-folder"));
+    let full = [
+        Column::left("#", Width::Fixed(44.0)),
+        Column::left(&jar, Width::Fixed(360.0)),
+        Column::left(&folder, Width::Fill(1.0)),
+    ];
+    let narrow = [
+        Column::left(&jar, Width::Fill(1.2)),
+        Column::left(&folder, Width::Fill(1.0)),
+    ];
+    let columns: &[Column<'_>] = if compact { &narrow } else { &full };
     Table::new(id, columns)
         .height(height)
         .static_rows()
@@ -430,7 +451,7 @@ fn outcome_card(ui: &mut Ui, result: &AddJarsResult) {
                     ui.horizontal_top(|ui| {
                         ui.spacing_mut().item_spacing.x = 8.0;
                         ui.allocate_ui(egui::vec2(110.0, 16.0), |ui| {
-                            theme::label(ui, *kind, 12.0, c().muted_fg, false);
+                            theme::label(ui, kind, 12.0, c().muted_fg, false);
                         });
                         theme::paragraph(ui, names, 12.0, c().fg);
                     });
@@ -441,14 +462,11 @@ fn outcome_card(ui: &mut Ui, result: &AddJarsResult) {
 }
 
 /// The outcome's title, and its lines: what the jars added by kind, and those loaded before.
-pub fn outcome(
-    tr: &crate::i18n::Tr,
-    result: &AddJarsResult,
-) -> (String, Vec<(&'static str, String)>) {
-    let mut lines: Vec<(&'static str, String)> = components(&result.added)
+pub fn outcome(tr: &Tr, result: &AddJarsResult) -> (String, Vec<(String, String)>) {
+    let mut lines: Vec<(String, String)> = components(&result.added)
         .into_iter()
         .filter(|(_, names)| !names.is_empty())
-        .map(|(kind, names)| (kind, names.join(", ")))
+        .map(|(kind, names)| (tr.t(kind), names.join(", ")))
         .collect();
     let before: Vec<String> = result
         .already_loaded
@@ -460,48 +478,47 @@ pub fn outcome(
         })
         .collect();
     let title = if result.jars.is_empty() {
-        "Nothing was loaded".to_owned()
+        tr.t("gui-jars-nothing-loaded")
     } else {
-        let n = result.jars.len();
-        format!("Loaded {} jar{}", num(tr, n), if n == 1 { "" } else { "s" })
+        crate::format::counted(tr, "gui-jars-loaded", result.jars.len())
     };
     if !before.is_empty() {
-        lines.push(("Loaded before", before.join(", ")));
+        lines.push((tr.t("gui-jars-loaded-before"), before.join(", ")));
     }
     if !result.jars.is_empty() && lines.is_empty() {
-        lines.push((
-            "Added",
-            "no analysis component, codec or format of its own".to_owned(),
-        ));
+        lines.push((tr.t("gui-jars-added"), tr.t("gui-jars-nothing-own")));
     }
     (title, lines)
 }
 
 fn components(added: &JarComponents) -> [(&'static str, &[String]); 8] {
     [
-        ("Analyzers", &added.analyzers),
-        ("Char filters", &added.char_filters),
-        ("Tokenizers", &added.tokenizers),
-        ("Token filters", &added.token_filters),
-        ("Codecs", &added.codecs),
-        ("Postings formats", &added.postings_formats),
-        ("Doc values formats", &added.doc_values_formats),
-        ("Vectors formats", &added.knn_vectors_formats),
+        ("gui-jars-kind-analyzers", &added.analyzers),
+        ("common-analyzer-char-filters", &added.char_filters),
+        ("gui-jars-kind-tokenizers", &added.tokenizers),
+        ("common-analyzer-token-filters", &added.token_filters),
+        ("gui-jars-kind-codecs", &added.codecs),
+        ("gui-jars-kind-postings-formats", &added.postings_formats),
+        (
+            "gui-jars-kind-doc-values-formats",
+            &added.doc_values_formats,
+        ),
+        ("gui-jars-kind-vectors-formats", &added.knn_vectors_formats),
     ]
 }
 
 /// What the place says while Lucene 10's runtime can't load in place: before it is installed,
 /// jars loaded would keep it from loading until a restart; once they did, it waits for one.
-pub fn chain_note(runtimes: &[RuntimeFolder]) -> Option<(&'static str, &'static str)> {
+pub fn chain_note(tr: &Tr, runtimes: &[RuntimeFolder]) -> Option<(String, String)> {
+    let folder = [Arg::text("folder", CHAIN)];
     match runtimes.iter().find(|r| r.folder == CHAIN)?.state {
         RuntimeState::Missing | RuntimeState::Incomplete => Some((
-            "Install lucene10 first",
-            "Once jars are loaded, a runtime of Lucene 10 installed after them loads only when \
-             leia starts again.",
+            tr.t_args("gui-jars-chain-missing-title", &folder),
+            tr.t("gui-jars-chain-missing-body"),
         )),
         RuntimeState::Restart => Some((
-            "lucene10 waits for a restart",
-            "It was installed after jars were loaded: it loads when leia starts again.",
+            tr.t_args("gui-jars-chain-restart-title", &folder),
+            tr.t("gui-jars-chain-restart-body"),
         )),
         RuntimeState::Loaded | RuntimeState::Refused => None,
     }

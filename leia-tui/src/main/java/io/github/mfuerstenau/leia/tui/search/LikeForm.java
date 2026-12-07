@@ -278,7 +278,7 @@ public final class LikeForm {
             }
             if (i == Row.FIELD.ordinal()) {
                 lines.add(Line.empty());
-                lines.add(Line.styled(words.t("tui-search-like-fields"), Form.muted()));
+                lines.add(Line.styled(words.t("common-search-like-fields"), Form.muted()));
             }
             if (i == shown) {
                 selectedLine = lines.size();
@@ -293,7 +293,7 @@ public final class LikeForm {
             lines.add(Line.styled(words.t("tui-search-like-terms"), Form.muted()));
             lines.add(Line.styled(words.t("tui-search-like-terms-more"), Form.muted()));
         }
-        Form.renderPopup(frame, area, " " + words.t("tui-search-like-title") + " ", lines, selectedLine, WIDTH);
+        Form.renderPopup(frame, area, " " + words.t("common-feature-more-like-this") + " ", lines, selectedLine, WIDTH);
         if (editing != null) {
             renderStopWords(frame, area, editing);
         }
@@ -301,14 +301,14 @@ public final class LikeForm {
 
     private String label(Row row, int i) {
         return switch (row) {
-            case MIN_TERM_FREQ -> words.t("tui-search-like-min-term-freq");
-            case MIN_DOC_FREQ -> words.t("tui-search-like-min-doc-freq");
+            case MIN_TERM_FREQ -> words.t("common-search-min-term-freq");
+            case MIN_DOC_FREQ -> words.t("common-search-min-doc-freq");
             case MAX_DOC_FREQ -> words.t("tui-search-like-max-doc-freq");
-            case MAX_QUERY_TERMS -> words.t("tui-search-like-max-query-terms");
-            case BOOST -> words.t("tui-search-like-boost");
+            case MAX_QUERY_TERMS -> words.t("common-search-max-query-terms");
+            case BOOST -> words.t("common-search-boost");
             case MIN_WORD_LEN -> words.t("tui-search-like-min-word-length");
             case MAX_WORD_LEN -> words.t("tui-search-like-max-word-length");
-            case STOP_WORDS -> words.t("tui-search-like-stop-words");
+            case STOP_WORDS -> words.t("common-analyzer-stop-words");
             default -> "  " + TextFormat.escapeControl(draft.names().get(i - Row.FIELD.ordinal()));
         };
     }
@@ -335,7 +335,7 @@ public final class LikeForm {
     /** The stop words, as many as fit, or how many there are; {@code none} without any. */
     private String stopWords(List<String> stopWords) {
         if (stopWords.isEmpty()) {
-            return words.t("tui-search-like-stop-words-none");
+            return words.t("common-none");
         }
         return stopWords.size() <= SHOWN_STOP_WORDS
                 ? stopWords.stream().map(TextFormat::escapeControl).collect(Collectors.joining(" "))

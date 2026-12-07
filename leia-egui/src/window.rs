@@ -35,17 +35,18 @@ pub fn drag_area(ui: &Ui, rect: Rect, id: &str) -> Response {
 /// The three window buttons, left to right: minimize, maximize or restore, close.
 pub fn buttons(ui: &mut Ui) {
     let ctx = ui.ctx().clone();
+    let tr = crate::words::tr(&ctx);
     if button(ui, icons::MINUS, false)
-        .on_hover_text("Minimize")
+        .on_hover_text(tr.t("gui-window-minimize"))
         .clicked()
     {
         ctx.send_viewport_cmd(ViewportCommand::Minimized(true));
     }
     let max = maximized(&ctx);
     let (glyph, tip) = if max {
-        (icons::COPY, "Restore")
+        (icons::COPY, tr.t("gui-window-restore"))
     } else {
-        (icons::SQUARE, "Maximize")
+        (icons::SQUARE, tr.t("gui-window-maximize"))
     };
     if button(ui, glyph, false).on_hover_text(tip).clicked() {
         ctx.send_viewport_cmd(ViewportCommand::Maximized(!max));

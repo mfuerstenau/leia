@@ -3,55 +3,20 @@
 //!
 //! - every key that `src/` names, `gui-…`, `common-…`, `client-…` or `key-…`, is in English and
 //!   in German, and every `gui-…` key of English is used;
-//! - no literal of `src/` spells words of the GUI's own, but for the files still `PENDING` and a
-//!   line marked `// not words`, with its reason.
+//! - no literal of `src/` spells words of the GUI's own, but for a line marked `// not words`,
+//!   with its reason.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use crate::i18n::Lang;
 
-/// The files whose words still wait for `gui.ftl` (the GUI item of the i18n lane), until it is
-/// gone.
-const PENDING: &[&str] = &[
-    "failure.rs",
-    "rpc.rs",
-    "screens/about.rs",
-    "screens/analysis.rs",
-    "screens/analysis/form.rs",
-    "screens/analysis/stop_words.rs",
-    "screens/check.rs",
-    "screens/commits.rs",
-    "screens/convert.rs",
-    "screens/documents.rs",
-    "screens/documents/viewer.rs",
-    "screens/export.rs",
-    "screens/index.rs",
-    "screens/jars.rs",
-    "screens/log.rs",
-    "screens/mod.rs",
-    "screens/open.rs",
-    "screens/overview.rs",
-    "screens/runtimes.rs",
-    "screens/search.rs",
-    "screens/search/forms.rs",
-    "screens/terms.rs",
-    "shell.rs",
-    "widgets/dialog.rs",
-    "widgets/jobs.rs",
-    "widgets/output.rs",
-    "widgets/path.rs",
-    "widgets/picker.rs",
-    "widgets/popover.rs",
-    "widgets/split.rs",
-    "widgets/table.rs",
-    "window.rs",
-];
-
 /// Files that spell no words for people: the parser, the tests, the widgets' test screen of
-/// made-up data, which stays English (its header says so).
+/// made-up data, which stays English (its header says so), and the transport, whose diagnostics
+/// (`leia exited`) are English as leia's own stderr and the OS's messages are.
 fn exempt(path: &str) -> bool {
     path.starts_with("i18n/")
+        || path == "rpc.rs"
         || path.ends_with("tests.rs")
         || path.ends_with("_test.rs")
         || path == "screens/patterns.rs"
@@ -135,7 +100,7 @@ fn every_gui_key_of_english_is_used() {
 fn the_gui_spells_no_words_of_its_own() {
     let mut found = Vec::new();
     for (file, text) in sources() {
-        if exempt(&file) || PENDING.contains(&file.as_str()) {
+        if exempt(&file) {
             continue;
         }
         let lines = code_lines(&text);
@@ -194,7 +159,11 @@ fn the_rule_tells_words_from_keys_ids_and_data() {
     assert!(skipped(
         r#"    ui.label("Lucene"); // not words: Lucene's name"#
     ));
-    assert_eq!(code_lines("a\n#[cfg(test)]\nmod tests {}\n").len(), 1);
+    assert_eq!(code_lines("a\n#[cfg(test)]\nmod tests {\n}\n").len(), 1);
+    assert_eq!(
+        code_lines("#[cfg(test)]\nmod wire_test;\nfn main() {}\n").len(),
+        3
+    );
     assert_eq!(code_lines("#[cfg(test)]\nfn english() {}\n").len(), 2);
 }
 
@@ -270,11 +239,14 @@ fn collect(dir: &Path, files: &mut Vec<PathBuf>) {
     }
 }
 
-/// The lines before a file's module of tests, numbered from 1.
+/// The lines before a file's module of tests, numbered from 1. A `#[cfg(test)] mod name;` only
+/// declares a file of tests, and the code goes on after it.
 fn code_lines(text: &str) -> Vec<(usize, &str)> {
     let lines: Vec<&str> = text.lines().collect();
     let tests = lines.windows(2).position(|pair| {
-        pair[0].trim() == "#[cfg(test)]" && pair[1].trim_start().starts_with("mod ")
+        pair[0].trim() == "#[cfg(test)]"
+            && pair[1].trim_start().starts_with("mod ")
+            && pair[1].trim_end().ends_with('{')
     });
     lines
         .into_iter()
@@ -338,7 +310,7 @@ fn words(literal: &str) -> bool {
 
 /// Calls whose first argument names something rather than says it: an argument, an id, a field of
 /// JSON.
-const NAMING: [&str; 13] = [
+const NAMING: [&str; 18] = [
     "Arg::text(",
     "Arg::number(",
     "Arg::size(",
@@ -352,6 +324,11 @@ const NAMING: [&str; 13] = [
     "id_salt(",
     "id_salt((",
     "push_id(",
+    "dialog::window(ctx,",
+    "Dialog::new(",
+    "select(ui,",
+    "Table::new(",
+    "PathField::new(",
 ];
 
 /// A key, an id, data or a key combination, or an argument's or a field's name or a match's

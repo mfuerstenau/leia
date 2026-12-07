@@ -427,7 +427,8 @@ public final class JarsPopup {
         }
         String summary = words.t(
                 "tui-jars-added",
-                Arg.text("jars", words.counted("common-count-jars", result.jars().size())),
+                Arg.text(
+                        "jars", words.counted("common-count-jars", result.jars().size())),
                 Arg.number("already", already));
         JarComponents components = result.added();
         List<String> presets = components.analyzers().stream()

@@ -57,9 +57,13 @@ fn the_start_names_the_field_or_the_document_and_the_line_takes_the_views_file()
 
 #[test]
 fn the_title_says_what_is_exported() {
-    assert_eq!(heading(&view("terms-form")).0, "Export the terms of body");
+    let tr = &crate::words::english();
     assert_eq!(
-        heading(&view("document-form")).0,
+        heading(tr, &view("terms-form")).0,
+        "Export the terms of body"
+    );
+    assert_eq!(
+        heading(tr, &view("document-form")).0,
         "Export document 0 as JSON"
     );
 }

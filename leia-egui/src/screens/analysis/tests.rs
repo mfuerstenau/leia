@@ -279,9 +279,15 @@ fn word_sets_and_stems_read_and_write_as_leia_has_them() {
     assert_eq!(stem_text(Some(&empty)), "-");
     assert!(parse_stem(tr, "=x").is_err());
 
-    assert_eq!(parse_number("", 1, 9, "n"), Ok(None));
-    assert_eq!(parse_number("4", 1, 9, "n"), Ok(Some(4)));
-    assert!(parse_number("0", 1, 9, "n").is_err());
+    assert_eq!(
+        parse_number(&crate::words::english(), "", 1, 9, "n"),
+        Ok(None)
+    );
+    assert_eq!(
+        parse_number(&crate::words::english(), "4", 1, 9, "n"),
+        Ok(Some(4))
+    );
+    assert!(parse_number(&crate::words::english(), "0", 1, 9, "n").is_err());
 }
 
 fn none_set() -> WordSet {
@@ -311,14 +317,14 @@ fn the_dialog_closes_only_on_a_newer_try_without_an_error() {
 fn the_stop_words_threshold_is_a_fraction_or_a_count() {
     let view = analyzed();
     let mut form = StopWordsForm::new(&view);
-    let start = form.start().unwrap();
+    let start = form.start(&crate::words::english()).unwrap();
     assert_eq!((start.max_fraction, start.max_doc_freq), (Some(0.4), None));
     assert!(start.fields.is_empty(), "every indexed field");
     form.set_for_test(false, "146");
-    let start = form.start().unwrap();
+    let start = form.start(&crate::words::english()).unwrap();
     assert_eq!((start.max_fraction, start.max_doc_freq), (None, Some(146)));
     form.set_for_test(true, "120");
-    assert!(form.start().is_err());
+    assert!(form.start(&crate::words::english()).is_err());
 }
 
 #[test]

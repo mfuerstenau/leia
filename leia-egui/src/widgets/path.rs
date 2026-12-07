@@ -10,6 +10,7 @@
 
 use egui::{Align, Id, Key, Layout, Modifiers, Response, TextEdit, Ui};
 
+use crate::i18n::Arg;
 use crate::{
     format, icons,
     methods::CompletePath,
@@ -236,7 +237,8 @@ impl PathField {
         });
         let shown = row.inner;
         if self.picker.failed() {
-            theme::label(ui, NO_DIALOG, 12.0, c().muted_fg, false);
+            let tr = crate::words::tr(ui.ctx());
+            theme::label(ui, tr.t(NO_DIALOG), 12.0, c().muted_fg, false);
         }
         let response: Response = shown.inner;
         if std::mem::take(&mut self.focus) {
@@ -262,6 +264,7 @@ impl PathField {
 
     /// The button that opens the system's dialog, from the line's path.
     fn pick_button(&mut self, ui: &mut Ui, pick: Pick, title: &str) {
+        let tr = &crate::words::tr(ui.ctx());
         let available = picker::available();
         let open = self.picker.open();
         let button = ui
@@ -272,12 +275,12 @@ impl PathField {
                     .show(ui)
             })
             .inner
-            .on_hover_text(format!("{title}, in the system's dialog"))
-            .on_disabled_hover_text(if available {
-                "The dialog is open"
+            .on_hover_text(tr.t_args("gui-path-system-dialog", &[Arg::text("title", title)]))
+            .on_disabled_hover_text(tr.t(if available {
+                "gui-path-dialog-open"
             } else {
                 NO_DIALOG
-            });
+            }));
         if button.clicked() {
             self.picker.start(ui.ctx(), pick, title, &self.text);
         }
@@ -289,15 +292,16 @@ impl PathField {
         if self.candidates.is_empty() {
             return false;
         }
+        let tr = &crate::words::tr(ui.ctx());
         let mut chosen = None;
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
             for (i, candidate) in self.candidates.iter().take(SHOWN).enumerate() {
-                let hover = if candidate.directory {
-                    "A folder"
+                let hover = tr.t(if candidate.directory {
+                    "gui-path-folder"
                 } else {
-                    "A file"
-                };
+                    "gui-path-file"
+                });
                 if theme::small_button(ui, &candidate.text, Variant::Outline)
                     .on_hover_text(hover)
                     .clicked()

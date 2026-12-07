@@ -121,9 +121,17 @@ pub fn jobs_indicator(ui: &mut Ui, jobs: &[Job], open: bool) -> JobsAction {
     let popup_id = egui::Popup::default_response_id(&response);
     let shown = egui::Popup::is_id_open(ui.ctx(), popup_id);
     keys::cap(&response, "⇧J");
-    let words = if ended { "ended" } else { "running" };
+    let tr = &crate::words::tr(ui.ctx());
     let response = response
-        .on_hover_text(format!("{} {words}", plural(jobs.len())))
+        .on_hover_text(crate::format::counted(
+            tr,
+            if ended {
+                "gui-jobs-ended"
+            } else {
+                "gui-jobs-running"
+            },
+            jobs.len(),
+        ))
         .on_hover_cursor(egui::CursorIcon::PointingHand);
     if open || ui.input_mut(|i| i.consume_key(Modifiers::CTRL | Modifiers::SHIFT, Key::J)) {
         if open {
@@ -153,11 +161,21 @@ pub fn jobs_indicator(ui: &mut Ui, jobs: &[Job], open: bool) -> JobsAction {
             ui.spacing_mut().item_spacing.y = 4.0;
             theme::row(ui, 20.0, |ui| {
                 ui.add_space(6.0);
-                let heading = if ended { "ENDED" } else { "RUNNING" };
-                ui.label(theme::text(heading, 11.0, c().faint_fg, true).extra_letter_spacing(0.6));
+                let heading = tr.t(if ended {
+                    "gui-jobs-heading-ended"
+                } else {
+                    "gui-jobs-heading-running"
+                });
+                ui.label(theme::text(&heading, 11.0, c().faint_fg, true).extra_letter_spacing(0.6));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.add_space(6.0);
-                    theme::label(ui, plural(jobs.len()), 12.0, c().faint_fg, false);
+                    theme::label(
+                        ui,
+                        crate::format::counted(tr, "gui-count-jobs", jobs.len()),
+                        12.0,
+                        c().faint_fg,
+                        false,
+                    );
                 });
             });
             for (i, job) in jobs.iter().enumerate() {
@@ -207,11 +225,11 @@ fn popover_item(ui: &mut Ui, index: usize, job: &Job) -> Item {
                         item.go = place_link(ui, index, link);
                     }
                 });
-                let close = if job.done || job.failed {
-                    "Dismiss"
+                let close = tr.t(if job.done || job.failed {
+                    "gui-action-dismiss"
                 } else {
-                    "Cancel"
-                };
+                    "gui-action-cancel"
+                });
                 item.cancel = shell::icon_button(ui, icons::X)
                     .on_hover_text(close)
                     .clicked();
@@ -245,12 +263,4 @@ fn place_link(ui: &mut Ui, index: usize, title: &str) -> bool {
     response
         .on_hover_cursor(egui::CursorIcon::PointingHand)
         .clicked()
-}
-
-fn plural(n: usize) -> String {
-    if n == 1 {
-        "1 job".into()
-    } else {
-        format!("{n} jobs")
-    }
 }

@@ -11,7 +11,7 @@
 use egui::{Key, Modifiers, Ui};
 
 use crate::{
-    format::{num, size},
+    i18n::Arg,
     keys,
     methods::{CopyLog, ScrollLog, SetLogLevel, StartLogWindow},
     protocol::{
@@ -19,6 +19,7 @@ use crate::{
         StartLogWindowParams,
     },
     rpc::{Call, Client},
+    screens::Nav,
     session::Session,
     theme::{self, Variant, c},
     widgets::{
@@ -33,8 +34,6 @@ use crate::{
 const WINDOW: i32 = 200;
 /// The pane's least height.
 const MIN_PANE: f32 = 200.0;
-const DESCRIPTION: &str = "leia's log records, from the level shown on, as they come. Choosing a \
-                           level also sets the one leia logs at; the next start logs at INFO again.";
 
 /// The levels, least verbose first, each with the key of its name, which the select shows.
 pub const LEVELS: [(LogLevel, &str); 7] = [
@@ -133,10 +132,16 @@ impl LogScreen {
         if let Some(text) = self.take_copy(tr) {
             ui.ctx().copy_text(text);
         }
-        theme::page_header(ui, "Log", DESCRIPTION);
+        theme::page_header(ui, &Nav::Log.title(tr), &tr.t("gui-log-description"));
         let Some(view) = self.session.view().cloned() else {
             if let Some(error) = &self.session.error {
-                alert(ui, Kind::Error, "The log didn't start", &error.message, &[]);
+                alert(
+                    ui,
+                    Kind::Error,
+                    &tr.t("gui-log-not-started"),
+                    &error.message,
+                    &[],
+                );
             } else {
                 theme::spinner(ui, 16.0);
             }
@@ -145,7 +150,13 @@ impl LogScreen {
         let mut asks = Vec::new();
         toolbar(ui, &view, self.message.as_deref(), &mut asks);
         if let Some(error) = &self.session.error {
-            alert(ui, Kind::Error, "That didn't work", &error.to_string(), &[]);
+            alert(
+                ui,
+                Kind::Error,
+                &tr.t("gui-error-didnt-work"),
+                &error.to_string(),
+                &[],
+            );
         }
         let lines: Vec<(&str, Tone)> = view
             .lines
@@ -161,10 +172,14 @@ impl LogScreen {
             lines: &lines,
         };
         let height = theme::room_below(ui, MIN_PANE + 28.0) - 28.0;
-        let pane = Output::new("log-records", "Records").height(height).empty(
-            "No record at this level",
-            "Records show here as leia writes them. A more verbose level shows more.",
+        let (records_title, empty_title, empty_body) = (
+            tr.t("gui-log-records"),
+            tr.t("gui-log-empty-title"),
+            tr.t("gui-log-empty-body"),
         );
+        let pane = Output::new("log-records", &records_title)
+            .height(height)
+            .empty(&empty_title, &empty_body);
         if ui.memory(|m| m.focused()).is_none() {
             ui.memory_mut(|m| m.request_focus(pane.id()));
         }
@@ -190,7 +205,7 @@ fn toolbar(ui: &mut Ui, view: &LogView, message: Option<&str>, asks: &mut Vec<As
         // Centred in the row's height, the label on the select's middle.
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            theme::label(ui, "Level", 12.0, c().muted_fg, false);
+            theme::label(ui, tr.t("common-check-level"), 12.0, c().muted_fg, false);
             let names: Vec<String> = LEVELS.iter().map(|(_, key)| tr.t(key)).collect();
             let names: Vec<&str> = names.iter().map(String::as_str).collect();
             if let Some(i) = Select::new("log-level", &level_name(tr, view.level), &names)
@@ -208,7 +223,10 @@ fn toolbar(ui: &mut Ui, view: &LogView, message: Option<&str>, asks: &mut Vec<As
         if view.logged != view.level {
             theme::label(
                 ui,
-                format!("leia logs at {}", level_name(tr, view.logged)),
+                tr.t_args(
+                    "gui-log-logs-at",
+                    &[Arg::text("level", level_name(tr, view.logged))],
+                ),
                 12.0,
                 c().muted_fg,
                 false,
@@ -225,10 +243,10 @@ fn toolbar(ui: &mut Ui, view: &LogView, message: Option<&str>, asks: &mut Vec<As
             let any = view.line_count > 0;
             let copy = ui
                 .add_enabled_ui(any, |ui| {
-                    theme::small_button(ui, "Copy all", Variant::Outline)
+                    theme::small_button(ui, &tr.t("gui-log-copy-all"), Variant::Outline)
                 })
                 .inner
-                .on_hover_text("The records shown, as leia.log has them");
+                .on_hover_text(tr.t("gui-log-copy-tip"));
             keys::cap(&copy, "⇧C");
             if any
                 && (copy.clicked()
@@ -242,37 +260,34 @@ fn toolbar(ui: &mut Ui, view: &LogView, message: Option<&str>, asks: &mut Vec<As
 
 /// The oldest records the buffer let go of, if it did; the pane's header counts the lines.
 pub fn dropped_line(tr: &crate::i18n::Tr, view: &LogView) -> Option<String> {
-    (view.dropped > 0).then(|| {
-        format!(
-            "the oldest {} record{} dropped",
-            num(tr, view.dropped),
-            if view.dropped == 1 { "" } else { "s" }
-        )
-    })
+    (view.dropped > 0).then(|| tr.t_args("gui-log-dropped", &[Arg::number("count", view.dropped)]))
 }
 
 /// What a copy of the selection put on the clipboard: the lines the view carries, which are fewer
 /// than those selected where the selection reaches past them.
 pub fn selection_copied(tr: &crate::i18n::Tr, lines: usize, selected: usize) -> String {
-    let plural = |n: usize| if n == 1 { "line" } else { "lines" };
+    let n = |n: usize| i64::try_from(n).unwrap_or(i64::MAX);
     if lines < selected {
-        format!(
-            "Copied {} of {} {}; Copy all copies every record",
-            num(tr, lines),
-            num(tr, selected),
-            plural(selected)
+        tr.t_args(
+            "gui-log-copied-of",
+            &[
+                Arg::number("lines", n(lines)),
+                Arg::number("selected", n(selected)),
+            ],
         )
     } else {
-        format!("Copied {} {}", num(tr, lines), plural(lines))
+        tr.t_args("gui-log-copied-lines", &[Arg::number("count", n(lines))])
     }
 }
 
 /// What a copy put on the clipboard.
 pub fn copied(tr: &crate::i18n::Tr, records: i32, bytes: usize) -> String {
-    format!(
-        "Copied {records} record{}, {}",
-        if records == 1 { "" } else { "s" },
-        size(tr, i64::try_from(bytes).unwrap_or(i64::MAX))
+    tr.t_args(
+        "gui-log-copied-records",
+        &[
+            Arg::number("records", i64::from(records)),
+            Arg::size("size", i64::try_from(bytes).unwrap_or(i64::MAX)),
+        ],
     )
 }
 

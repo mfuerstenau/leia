@@ -6,14 +6,26 @@ use std::path::{Path, PathBuf};
 use egui::{Frame, Margin, Panel, Ui};
 
 use crate::{
+    i18n::{Arg, Tr},
     rpc::Ended,
     shell, theme,
     theme::{Tone, Variant},
     window,
 };
 
+/// What went wrong.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// The script couldn't be run at all.
+    NotStarted,
+    /// leia ran and ended, with this status.
+    Ended(String),
+}
+
 pub struct Failure {
-    pub title: String,
+    pub kind: Kind,
+    /// leia's own words (its script's stderr), or the error that kept it from starting; English,
+    /// as leia's stderr and the OS's messages are.
     pub lines: Vec<String>,
     pub leia: PathBuf,
 }
@@ -22,7 +34,7 @@ impl Failure {
     /// The script couldn't be run at all, such as when it isn't there.
     pub fn not_started(leia: &Path, error: &anyhow::Error) -> Self {
         Failure {
-            title: "leia didn't start".into(),
+            kind: Kind::NotStarted,
             lines: vec![format!("{error:#}")],
             leia: leia.to_owned(),
         }
@@ -30,11 +42,9 @@ impl Failure {
 
     /// leia ran and ended, such as when its script found no Java 25.
     pub fn ended(leia: &Path, ended: &Ended) -> Self {
-        let mut lines = ended.stderr.clone();
-        lines.push(format!("leia ended: {}", ended.status));
         Failure {
-            title: "leia ended".into(),
-            lines,
+            kind: Kind::Ended(ended.status.clone()),
+            lines: ended.stderr.clone(),
             leia: leia.to_owned(),
         }
     }
@@ -42,6 +52,7 @@ impl Failure {
 
 /// Draws the whole window: a title bar to move and close it, and the failure.
 pub fn ui(ui: &mut Ui, frameless: bool, failure: &Failure) {
+    let tr = &crate::words::tr(ui.ctx());
     Panel::top("failure-titlebar")
         .exact_size(window::BAR)
         .resizable(false)
@@ -52,7 +63,7 @@ pub fn ui(ui: &mut Ui, frameless: bool, failure: &Failure) {
             }
             ui.horizontal_centered(|ui| {
                 ui.add_space(16.0);
-                theme::label(ui, "leia", 13.0, theme::c().fg, true);
+                theme::label(ui, "leia", 13.0, theme::c().fg, true); // not words: the product's name
                 if frameless {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.spacing_mut().item_spacing.x = 0.0;
@@ -65,20 +76,23 @@ pub fn ui(ui: &mut Ui, frameless: bool, failure: &Failure) {
             });
         });
     egui::CentralPanel::default()
-        .frame(Frame::new().fill(theme::c().bg).inner_margin(Margin::same(40)))
+        .frame(
+            Frame::new()
+                .fill(theme::c().bg)
+                .inner_margin(Margin::same(40)),
+        )
         .show(ui, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
                 ui.set_max_width(640.0);
                 ui.spacing_mut().item_spacing.y = 20.0;
-                theme::page_header(
-                    ui,
-                    &failure.title,
-                    "leia-gui shows indexes through leia, which it starts with `leia --rpc`. \
-                     Without it, it can't go on.",
-                );
+                let title = match failure.kind {
+                    Kind::NotStarted => tr.t("gui-failure-not-started"),
+                    Kind::Ended(_) => tr.t("gui-failure-ended"),
+                };
+                theme::page_header(ui, &title, &tr.t("gui-failure-intro"));
                 theme::card(ui, |ui| {
                     ui.horizontal(|ui| {
-                        theme::badge(ui, "Script", Tone::Neutral);
+                        theme::badge(ui, &tr.t("gui-failure-script"), Tone::Neutral);
                         ui.add(
                             egui::Label::new(theme::text(
                                 failure.leia.display().to_string(),
@@ -96,12 +110,17 @@ pub fn ui(ui: &mut Ui, frameless: bool, failure: &Failure) {
                         .show(ui, |ui| {
                             ui.set_width(ui.available_width());
                             ui.spacing_mut().item_spacing.y = 2.0;
-                            for line in &failure.lines {
+                            let status = match &failure.kind {
+                                Kind::Ended(status) => Some(tr.t_args(
+                                    "gui-failure-ended-status",
+                                    &[Arg::text("status", status)],
+                                )),
+                                Kind::NotStarted => None,
+                            };
+                            for line in failure.lines.iter().chain(&status) {
                                 ui.add(
                                     egui::Label::new(
-                                        egui::RichText::new(line)
-                                            .monospace()
-                                            .color(theme::c().fg),
+                                        egui::RichText::new(line).monospace().color(theme::c().fg),
                                     )
                                     .wrap(),
                                 );
@@ -109,19 +128,20 @@ pub fn ui(ui: &mut Ui, frameless: bool, failure: &Failure) {
                         });
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 6.0;
-                        theme::label(ui, "What helps", 13.0, theme::c().fg, true);
+                        theme::label(ui, tr.t("gui-failure-helps"), 13.0, theme::c().fg, true);
                         for hint in [
-                            "leia needs Java 25: set JAVA_HOME to it, or put its java on PATH.",
-                            "leia-gui runs the leia script beside it; --leia <script> names another.",
-                            "leia writes what went wrong to leia.log, in its state folder \
-                             (~/.local/state/leia, or %LOCALAPPDATA%\\leia).",
+                            tr.t("gui-failure-help-java"),
+                            tr.t("gui-failure-help-script"),
+                            tr.t("gui-failure-help-log"),
                         ] {
                             theme::paragraph(ui, format!("· {hint}"), 13.0, theme::c().muted_fg);
                         }
                     });
                     theme::row(ui, 36.0, |ui| {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if theme::button(ui, "Quit", Variant::Primary).clicked() {
+                            if theme::button(ui, &tr.t("gui-failure-quit"), Variant::Primary)
+                                .clicked()
+                            {
                                 ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                             }
                         });
@@ -134,11 +154,15 @@ pub fn ui(ui: &mut Ui, frameless: bool, failure: &Failure) {
 /// The app when leia couldn't be started at all.
 pub struct FailedApp {
     pub failure: Failure,
+    /// The language chosen by `--lang` or `LEIA_LANG` among the bundled ones: leia, which knows
+    /// the user's own, isn't running.
+    pub tr: Tr,
     pub frameless: bool,
 }
 
 impl eframe::App for FailedApp {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        crate::words::install(ui.ctx(), &self.tr);
         self::ui(ui, self.frameless, &self.failure);
         if self.frameless {
             window::outline(ui.ctx());

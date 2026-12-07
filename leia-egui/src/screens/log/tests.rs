@@ -120,7 +120,7 @@ fn a_selection_copied_says_whether_it_had_every_line() {
         selection_copied(tr, 401, 1200),
         format!(
             "Copied 401 of {} lines; Copy all copies every record",
-            num(tr, 1200)
+            crate::format::num(tr, 1200)
         )
     );
 }

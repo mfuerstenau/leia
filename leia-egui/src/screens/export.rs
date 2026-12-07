@@ -12,6 +12,7 @@ use egui::{Key, Modifiers, Ui};
 
 use crate::widgets::picker::Pick;
 use crate::{
+    i18n::{Arg, Tr},
     icons, keys,
     methods::{CopyExport, SetExportOptions, StartExportWindow, WriteExport},
     protocol::{
@@ -43,15 +44,17 @@ pub enum Export {
     Document(i32),
 }
 
+/// The delimiters, each with the key of its name, which the select shows.
 const DELIMITERS: [(TermDelimiter, &str); 3] = [
-    (TermDelimiter::Tab, "Tab"),
-    (TermDelimiter::Comma, "Comma"),
-    (TermDelimiter::Space, "Space"),
+    (TermDelimiter::Tab, "common-export-delimiter-tab.title"),
+    (TermDelimiter::Comma, "common-export-delimiter-comma.title"),
+    (TermDelimiter::Space, "common-export-delimiter-space.title"),
 ];
 
+/// The formats, each with the key of its name.
 const FORMATS: [(TermExportFormat, &str); 2] = [
-    (TermExportFormat::Luke, "Luke"),
-    (TermExportFormat::Full, "Full"),
+    (TermExportFormat::Luke, "common-export-format-luke.title"),
+    (TermExportFormat::Full, "common-export-format-full.title"),
 ];
 
 /// What the dialog asks of the session in a frame.
@@ -119,11 +122,9 @@ impl ExportWindow {
         self.shown = true;
     }
 
-    /// Why a new export can't start: one runs.
+    /// Why a new export can't start: one runs. The key of the words, which [`opener`] shows.
     pub fn blocked(&self) -> Option<&'static str> {
-        self.running().then_some(
-            "An export is running: its dialog is in the title bar's jobs (Ctrl+Shift+J).",
-        )
+        self.running().then_some("gui-export-running")
     }
 
     /// Whether an export runs, its dialog shown or not.
@@ -259,15 +260,16 @@ impl ExportWindow {
         let view = self.session.view().cloned();
         let closed = self.session.closed();
         let error = self.session.error.as_ref().map(ToString::to_string);
-        let (title, body) = view
-            .as_ref()
-            .map_or_else(|| ("Export".to_owned(), String::new()), heading);
+        let (title, body) = view.as_ref().map_or_else(
+            || (tr.t("common-export-title"), String::new()),
+            |view| heading(tr, view),
+        );
         let mut asks = Vec::new();
         let x = dialog::window(ctx, "export", WIDTH, &title, &body, |ui| match &view {
             None => {
                 if let Some(error) = &error {
-                    alert(ui, Kind::Error, "The export didn't start", error, &[]);
-                    if footer(ui, &[("Close", Variant::Primary)]) == Some(0) {
+                    alert(ui, Kind::Error, &tr.t("gui-export-not-started"), error, &[]);
+                    if footer(ui, &[(&tr.t("gui-action-close"), Variant::Primary)]) == Some(0) {
                         asks.push(Ask::Close);
                     }
                 } else {
@@ -306,16 +308,9 @@ impl ExportWindow {
             }
             Phase::Running => {
                 job_row(ui, &job(tr, view, closed), &[]);
-                theme::paragraph(
-                    ui,
-                    "Hide leaves it running in the title bar's jobs; Cancel stops it.",
-                    12.0,
-                    c().muted_fg,
-                );
-                match footer(
-                    ui,
-                    &[("Hide", Variant::Ghost), ("Cancel", Variant::Outline)],
-                ) {
+                theme::paragraph(ui, tr.t("gui-export-running-hint"), 12.0, c().muted_fg);
+                let (hide, cancel) = (tr.t("gui-action-hide"), tr.t("gui-action-cancel"));
+                match footer(ui, &[(&hide, Variant::Ghost), (&cancel, Variant::Outline)]) {
                     Some(0) => asks.push(Ask::Hide),
                     Some(_) => asks.push(Ask::Close),
                     None => {}
@@ -323,7 +318,7 @@ impl ExportWindow {
             }
             Phase::Ended { ok, line } => {
                 outcome(ui, ok, &line);
-                if footer(ui, &[("Close", Variant::Primary)]).is_some() {
+                if footer(ui, &[(&tr.t("gui-action-close"), Variant::Primary)]).is_some() {
                     asks.push(Ask::Close);
                 }
             }
@@ -335,14 +330,15 @@ impl ExportWindow {
         let starting = view.state == ExportWindowState::Starting;
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 8.0;
-            theme::label(ui, "File", 13.0, c().fg, true);
+            theme::label(ui, tr.t("common-column-file"), 13.0, c().fg, true);
             let shown_error = line_error(tr, view, &self.file.text);
+            let (example, pick_title) = (tr.t("gui-export-file-example"), tr.t("gui-export-pick"));
             let look = PathLook {
-                hint: "A file on this machine",
+                hint: &example,
                 lead: Some(icons::FILE_DOWN),
                 error: shown_error.as_ref().is_some_and(|(_, question)| !*question),
                 arrows: false,
-                pick: Some((Pick::Save, "Export to")),
+                pick: Some((Pick::Save, &pick_title)),
             };
             let asked = self.file.show(ui, client, look);
             if asked.submitted && !starting && !self.file.text.trim().is_empty() {
@@ -354,8 +350,8 @@ impl ExportWindow {
                     alert(
                         ui,
                         Kind::Neutral,
-                        "Overwrite it?",
-                        &format!("{error}. Overwrite replaces it."),
+                        &tr.t("gui-export-overwrite-title"),
+                        &tr.t_args("gui-export-overwrite-body", &[Arg::text("error", &error)]),
                         &[],
                     );
                 }
@@ -363,7 +359,7 @@ impl ExportWindow {
                 None if self.file.candidates().is_empty() => {
                     theme::label(
                         ui,
-                        "A path on this machine; Tab completes it. Never in an index's folder.",
+                        tr.t_args("gui-export-file-hint", &[Arg::key("key", "Tab")]),
                         12.0,
                         c().muted_fg,
                         false,
@@ -373,8 +369,8 @@ impl ExportWindow {
             }
         });
         match view.kind {
-            ExportKind::Terms => terms_options(ui, view, asks),
-            ExportKind::Document => document_options(ui, view, asks),
+            ExportKind::Terms => terms_options(ui, tr, view, asks),
+            ExportKind::Document => document_options(ui, tr, view, asks),
         }
         let document = view.kind == ExportKind::Document;
         let blank = self.file.text.trim().is_empty();
@@ -384,7 +380,7 @@ impl ExportWindow {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 let go = ui
                     .add_enabled_ui(!starting && !blank, |ui| {
-                        theme::small_button(ui, primary, Variant::Primary)
+                        theme::small_button(ui, &primary, Variant::Primary)
                     })
                     .inner;
                 keys::cap(&go, "⏎");
@@ -394,10 +390,13 @@ impl ExportWindow {
                 if document {
                     let copy = ui
                         .add_enabled_ui(!starting, |ui| {
-                            theme::small_button(ui, "Copy JSON", Variant::Outline)
+                            theme::small_button(ui, &tr.t("gui-export-copy-json"), Variant::Outline)
                         })
                         .inner
-                        .on_hover_text("The same JSON, to the clipboard (Ctrl+Shift+C)");
+                        .on_hover_text(tr.t_args(
+                            "gui-export-copy-json-tip",
+                            &[Arg::key("key", "Ctrl+Shift+C")],
+                        ));
                     keys::cap(&copy, "⇧C");
                     if copy.clicked()
                         || (!starting
@@ -408,7 +407,7 @@ impl ExportWindow {
                         asks.push(Ask::Copy);
                     }
                 }
-                if theme::small_button(ui, "Cancel", Variant::Ghost).clicked() {
+                if theme::small_button(ui, &tr.t("gui-action-cancel"), Variant::Ghost).clicked() {
                     asks.push(Ask::Close);
                 }
                 if starting {
@@ -422,14 +421,20 @@ impl ExportWindow {
 /// A screen's Export…, Ctrl+Shift+E: disabled with `why_not`, such as another export running.
 /// Answers whether it was asked for.
 pub fn opener(ui: &mut Ui, label: &str, why_not: Option<&str>) -> bool {
+    let tr = &crate::words::tr(ui.ctx());
+    // `why_not` is the key of its words, as `ExportWindow::blocked` answers.
+    let why_not = why_not.map(|key| tr.t_args(key, &[Arg::key("key", "Ctrl+Shift+J")]));
     let button = ui
         .add_enabled_ui(why_not.is_none(), |ui| {
             theme::small_button(ui, label, Variant::Outline)
         })
         .inner;
-    let button = match why_not {
+    let button = match &why_not {
         Some(why) => button.on_disabled_hover_text(why),
-        None => button.on_hover_text("To a file, with Tab completing its path (Ctrl+Shift+E)"),
+        None => button.on_hover_text(tr.t_args(
+            "gui-export-open-tip",
+            &[Arg::key("tab", "Tab"), Arg::key("key", "Ctrl+Shift+E")],
+        )),
     };
     keys::cap(&button, "⇧E");
     why_not.is_none()
@@ -438,24 +443,29 @@ pub fn opener(ui: &mut Ui, label: &str, why_not: Option<&str>) -> bool {
 }
 
 /// The dialog's title and what it does.
-fn heading(view: &ExportView) -> (String, String) {
+fn heading(tr: &Tr, view: &ExportView) -> (String, String) {
     match view.kind {
         ExportKind::Terms => (
-            format!(
-                "Export the terms of {}",
-                view.field.as_deref().unwrap_or("?")
+            tr.t_args(
+                "common-export-title-terms",
+                &[Arg::text("field", view.field.as_deref().unwrap_or("?"))],
             ),
-            "Each term of the field on a line of its own, from the first on.".to_owned(),
+            tr.t("gui-export-terms-body"),
         ),
         ExportKind::Document => (
-            format!(
-                "Export document {} as JSON",
-                view.doc_id
-                    .map_or_else(|| "?".to_owned(), |d| d.to_string())
+            tr.t_args(
+                "common-export-title-document",
+                &[Arg::text("doc", doc_text(view))],
             ),
-            "Every stored value whole and its term vectors, with the field's structure.".to_owned(),
+            tr.t("gui-export-document-body"),
         ),
     }
+}
+
+/// The document's number, or `?` while the view has none: data, not a count.
+fn doc_text(view: &ExportView) -> String {
+    view.doc_id
+        .map_or_else(|| "?".to_owned(), |d| d.to_string())
 }
 
 /// Where the dialog is: the form, the export running, or its end.
@@ -472,16 +482,16 @@ fn phase(tr: &crate::i18n::Tr, view: &ExportView, closed: bool) -> Phase {
         ExportWindowState::Running if !closed => Phase::Running,
         ExportWindowState::Done => Phase::Ended {
             ok: true,
-            line: words::opt(tr, &view.done_text).unwrap_or_else(|| "Exported.".into()),
+            line: words::opt(tr, &view.done_text).unwrap_or_else(|| tr.t("gui-export-done")),
         },
         ExportWindowState::Failed => Phase::Ended {
             ok: false,
-            line: words::opt(tr, &view.error).unwrap_or_else(|| "The export failed.".into()),
+            line: words::opt(tr, &view.error).unwrap_or_else(|| tr.t("gui-export-failed")),
         },
         // leia ended the session for another index, or none.
         _ => Phase::Ended {
             ok: false,
-            line: "The index was closed, which ended the export.".into(),
+            line: tr.t("gui-export-closed"),
         },
     }
 }
@@ -495,12 +505,14 @@ fn line_error(tr: &crate::i18n::Tr, view: &ExportView, line: &str) -> Option<(St
 }
 
 /// Export, or Overwrite once leia asked and the line is still the file.
-fn primary_label(tr: &crate::i18n::Tr, view: &ExportView, line: &str) -> &'static str {
-    if line_error(tr, view, line).is_some_and(|(_, question)| question) {
-        "Overwrite"
-    } else {
-        "Export"
-    }
+fn primary_label(tr: &Tr, view: &ExportView, line: &str) -> String {
+    tr.t(
+        if line_error(tr, view, line).is_some_and(|(_, question)| question) {
+            "gui-export-overwrite"
+        } else {
+            "gui-action-export"
+        },
+    )
 }
 
 /// Esc and ✕: a running export runs on out of sight; anything else closes.
@@ -514,20 +526,19 @@ fn close_or_hide(tr: &crate::i18n::Tr, view: Option<&ExportView>, closed: bool) 
 /// The export as a job: in its dialog, or in the title bar's jobs.
 fn job(tr: &crate::i18n::Tr, view: &ExportView, closed: bool) -> Job {
     let label = match view.kind {
-        ExportKind::Terms => format!(
-            "Exporting the terms of {}",
-            view.field.as_deref().unwrap_or("?")
+        ExportKind::Terms => tr.t_args(
+            "gui-export-job-terms",
+            &[Arg::text("field", view.field.as_deref().unwrap_or("?"))],
         ),
-        ExportKind::Document => format!(
-            "Exporting document {}",
-            view.doc_id
-                .map_or_else(|| "?".to_owned(), |d| d.to_string())
+        ExportKind::Document => tr.t_args(
+            "gui-export-job-document",
+            &[Arg::text("doc", doc_text(view))],
         ),
     };
     let (detail, failed, done) = match phase(tr, view, closed) {
         Phase::Ended { ok, line } => (line, !ok, ok),
         _ => (
-            words::opt(tr, &view.progress_text).unwrap_or_else(|| "Starting…".into()),
+            words::opt(tr, &view.progress_text).unwrap_or_else(|| tr.t("common-starting")),
             false,
             false,
         ),
@@ -537,7 +548,7 @@ fn job(tr: &crate::i18n::Tr, view: &ExportView, closed: bool) -> Job {
         fraction: fraction(view),
         detail,
         place: None,
-        link: Some("Show the export".into()),
+        link: Some(tr.t("gui-export-show")),
         failed,
         done,
     }
@@ -550,7 +561,7 @@ fn fraction(view: &ExportView) -> Option<f32> {
         .then(|| (view.scanned as f32 / total as f32).min(1.0))
 }
 
-fn terms_options(ui: &mut Ui, view: &ExportView, asks: &mut Vec<Ask>) {
+fn terms_options(ui: &mut Ui, tr: &Tr, view: &ExportView, asks: &mut Vec<Ask>) {
     let delimiter = view.delimiter.unwrap_or(TermDelimiter::Tab);
     let format = view.format.unwrap_or(TermExportFormat::Luke);
     let starting = view.state == ExportWindowState::Starting;
@@ -559,33 +570,29 @@ fn terms_options(ui: &mut Ui, view: &ExportView, asks: &mut Vec<Ask>) {
             ui.spacing_mut().item_spacing.y = 8.0;
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 10.0;
-                theme::label(ui, "Delimiter", 13.0, c().muted_fg, false);
-                let names: Vec<&str> = DELIMITERS.iter().map(|(_, n)| *n).collect();
+                theme::label(ui, tr.t("gui-export-delimiter"), 13.0, c().muted_fg, false);
+                let names: Vec<String> = DELIMITERS.iter().map(|(_, key)| tr.t(key)).collect();
+                let names: Vec<&str> = names.iter().map(String::as_str).collect();
                 let current = DELIMITERS
                     .iter()
-                    .find(|(d, _)| *d == delimiter)
-                    .map_or("Tab", |(_, n)| n);
+                    .position(|(d, _)| *d == delimiter)
+                    .map_or(names[0], |i| names[i]);
                 if let Some(i) = select(ui, "export-delimiter", 120.0, current, &names) {
                     asks.push(terms_ask(DELIMITERS[i].0, format));
                 }
                 ui.add_space(14.0);
-                theme::label(ui, "Format", 13.0, c().muted_fg, false);
-                let names: Vec<&str> = FORMATS.iter().map(|(_, n)| *n).collect();
+                theme::label(ui, tr.t("gui-export-format"), 13.0, c().muted_fg, false);
+                let names: Vec<String> = FORMATS.iter().map(|(_, key)| tr.t(key)).collect();
+                let names: Vec<&str> = names.iter().map(String::as_str).collect();
                 let current = FORMATS
                     .iter()
-                    .find(|(f, _)| *f == format)
-                    .map_or("Luke", |(_, n)| n);
+                    .position(|(f, _)| *f == format)
+                    .map_or(names[0], |i| names[i]);
                 if let Some(i) = select(ui, "export-format", 120.0, current, &names) {
                     asks.push(terms_ask(delimiter, FORMATS[i].0));
                 }
             });
-            theme::paragraph(
-                ui,
-                "Luke: the term and its document frequency. Full: the total term frequency too, and \
-                 whether the term is text or hex.",
-                12.0,
-                c().muted_fg,
-            );
+            theme::paragraph(ui, tr.t("gui-export-format-hint"), 12.0, c().muted_fg);
         });
     });
 }
@@ -598,13 +605,13 @@ fn terms_ask(delimiter: TermDelimiter, format: TermExportFormat) -> Ask {
     }
 }
 
-fn document_options(ui: &mut Ui, view: &ExportView, asks: &mut Vec<Ask>) {
+fn document_options(ui: &mut Ui, tr: &Tr, view: &ExportView, asks: &mut Vec<Ask>) {
     let starting = view.state == ExportWindowState::Starting;
-    let why = if view.rebuilds {
-        "Rebuilt from the postings and the points, which takes longer on a large index."
+    let why = tr.t(if view.rebuilds {
+        "gui-export-rebuilds"
     } else {
-        "The runtime of this index can't rebuild them."
-    };
+        "gui-export-no-rebuild"
+    });
     ui.add_enabled_ui(view.rebuilds && !starting, |ui| {
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = 12.0;
@@ -612,8 +619,8 @@ fn document_options(ui: &mut Ui, view: &ExportView, asks: &mut Vec<Ask>) {
             let text = ui
                 .vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 2.0;
-                    theme::label(ui, "Indexed terms and points", 13.0, c().fg, false);
-                    theme::paragraph(ui, why, 12.0, c().muted_fg);
+                    theme::label(ui, tr.t("gui-export-indexed"), 13.0, c().fg, false);
+                    theme::paragraph(ui, &why, 12.0, c().muted_fg);
                 })
                 .response;
             if switch.clicked() || text.interact(egui::Sense::CLICK).clicked() {

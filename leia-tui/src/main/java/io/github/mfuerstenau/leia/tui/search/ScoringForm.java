@@ -258,16 +258,15 @@ public final class ScoringForm {
             lines.add(Line.empty());
             lines.add(Line.styled(words.t("tui-search-scoring-number-types"), Form.muted()));
         }
-        Form.renderPopup(frame, area, " " + words.t("tui-search-scoring-title") + " ", lines, selectedLine, 52);
+        Form.renderPopup(frame, area, " " + words.t("common-search-scoring") + " ", lines, selectedLine, 52);
     }
 
     private String label(Row row) {
         return switch (row) {
-            case Row.SimilarityRow _ -> words.t("tui-search-scoring-similarity");
+            case Row.SimilarityRow _ -> words.t("common-search-similarity");
             case Row.K1 _ -> "  k1";
             case Row.B _ -> "  b";
-            case Row.TargetRow(int level) ->
-                words.t(level == 0 ? "tui-search-scoring-sort-by" : "tui-search-scoring-then-by");
+            case Row.TargetRow(int level) -> words.t(level == 0 ? "common-search-sort-by" : "common-search-then-by");
             case Row.Type _ -> "  " + words.t("tui-search-scoring-read-as");
             case Row.Selector _ -> "  " + words.t("tui-search-scoring-value");
             case Row.Missing _ -> "  " + words.t("tui-search-scoring-missing");
