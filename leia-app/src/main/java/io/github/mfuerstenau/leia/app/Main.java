@@ -5,6 +5,7 @@ import io.github.mfuerstenau.leia.client.app.AppBackend;
 import io.github.mfuerstenau.leia.client.convert.ConsoleConvert;
 import io.github.mfuerstenau.leia.client.history.History;
 import io.github.mfuerstenau.leia.client.i18n.LanguageStore;
+import io.github.mfuerstenau.leia.client.i18n.LanguageTemplate;
 import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.log.LeiaLog;
 import io.github.mfuerstenau.leia.client.platform.DefaultJars;
@@ -114,6 +115,10 @@ public final class Main {
         if (cli.downloadRuntimes()) {
             return downloadRuntimes(platform, cli, out, err);
         }
+        String template = cli.writeLanguage();
+        if (template != null) {
+            return writeLanguage(platform, template, out, err);
+        }
         for (Path jar : cli.jars()) {
             if (!Files.exists(jar)) {
                 err.println("leia: --jar " + jar + ": no such jar or directory");
@@ -212,7 +217,7 @@ public final class Main {
                         defaultJars,
                         themes,
                         theme,
-                        new Tui.Language(language, locales.tr(language.lang()), locales.languages()),
+                        Tui.Language.of(languages, locales, language),
                         running,
                         log,
                         out,
@@ -220,6 +225,56 @@ public final class Main {
                         started);
             }
         }
+    }
+
+    /**
+     * {@code --write-language}: the template of a language of the user's own, English's files in
+     * {@code locales/<code>/} of the config folder (ADR 0155 §8). Exit 2 for a code that takes none
+     * or a folder that has files, 1 if nothing can be written.
+     */
+    private static int writeLanguage(Platform platform, String code, PrintStream out, PrintStream err) {
+        String prefix = "leia: --write-language " + code + ": ";
+        return switch (LanguageTemplate.write(platform.configWriteDir().orElse(null), code)) {
+            case LanguageTemplate.Outcome.Written written -> {
+                out.println("Wrote " + written.files().size() + " files to " + written.folder() + ":");
+                out.println("  "
+                        + String.join(
+                                " ",
+                                written.files().stream()
+                                        .map(file -> String.valueOf(file.getFileName()))
+                                        .toList()));
+                out.println("Translate them, and set language-name and the plural rule in language.ftl;");
+                out.println("then start leia with --lang " + code + ", or press N on its start screen.");
+                yield 0;
+            }
+            case LanguageTemplate.Outcome.Refused refused ->
+                switch (refused.problem()) {
+                    case BAD_CODE -> {
+                        err.println(prefix + "not a language code: 2 or 3 lower-case letters, such as fr");
+                        err.println(Cli.USAGE);
+                        err.println("For more information, try '--help'.");
+                        yield 2;
+                    }
+                    case BUNDLED -> {
+                        err.println(prefix + code + " is one of leia's own languages; to change some of its"
+                                + " words, put a file with only the messages you change into locales/" + code
+                                + " of the config folder");
+                        yield 2;
+                    }
+                    case NOT_EMPTY -> {
+                        err.println(prefix + refused.detail() + " holds .ftl files; leia leaves them as they are");
+                        yield 2;
+                    }
+                    case NO_FOLDER -> {
+                        err.println(prefix + "no config folder can be written");
+                        yield 1;
+                    }
+                    case FAILED -> {
+                        err.println(prefix + refused.detail());
+                        yield 1;
+                    }
+                };
+        };
     }
 
     /**

@@ -255,6 +255,10 @@ tui-notice-themes-left-out = Theme left out: { $reason }{ $more ->
     [0] { "" }
    *[other] { " " }(+{ $more } more)
 }
+tui-notice-languages-left-out = Language file left out: { $file }, { $problem }{ $more ->
+    [0] { "" }
+   *[other] { " " }(+{ $more } more)
+}
 tui-notice-language = Language: { $language }
 tui-notice-stored-fields-failed = Stored fields failed: { $error }
 tui-notice-not-stored = No document stores { $field }

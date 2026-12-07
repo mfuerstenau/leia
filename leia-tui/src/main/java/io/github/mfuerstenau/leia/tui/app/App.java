@@ -31,6 +31,7 @@ import io.github.mfuerstenau.leia.client.terms.TermHit;
 import io.github.mfuerstenau.leia.client.terms.TermsViews;
 import io.github.mfuerstenau.leia.client.values.IndexFormat;
 import io.github.mfuerstenau.leia.i18n.Arg;
+import io.github.mfuerstenau.leia.i18n.BrokenFile;
 import io.github.mfuerstenau.leia.i18n.Lang;
 import io.github.mfuerstenau.leia.i18n.LangChoice;
 import io.github.mfuerstenau.leia.i18n.Tr;
@@ -413,17 +414,25 @@ public final class App {
         return this;
     }
 
-    /**
-     * The language that {@code Main} chose, with its translator (ADR 0155 §9). The start screen
-     * names a code that is no language's once, over a theme left out, since the user just named it.
-     */
+    /** The language that {@code Main} chose, with its translator, and no file left out. */
     public App withLanguage(LangChoice language, Tr tr, List<Lang> languages) {
+        return withLanguage(language, tr, languages, List.of());
+    }
+
+    /**
+     * The language that {@code Main} chose, with its translator (ADR 0155 §9), and the language files
+     * left out (§8). The start screen names a code that is no language's once, since the user just
+     * named it; else the files left out, over a theme left out.
+     */
+    public App withLanguage(LangChoice language, Tr tr, List<Lang> languages, List<BrokenFile> leftOut) {
         this.language = language;
         this.languages = List.copyOf(languages);
         words.use(tr);
         String unknown = language.unknown();
         if (unknown != null) {
             notice = new Notice.LanguageUnknown(unknown, language.source());
+        } else if (!leftOut.isEmpty()) {
+            notice = new Notice.LanguagesLeftOut(leftOut);
         }
         return this;
     }

@@ -35,7 +35,17 @@ class CliTest {
                         java.util.List.of(),
                         false,
                         false,
+                        null,
                         null));
+    }
+
+    @Test
+    void parsesTheLanguageToWriteATemplateOf() throws Exception {
+        assertThat(Cli.parse("--write-language", "fr").writeLanguage()).isEqualTo("fr");
+        // Main checks the code, and --lang is taken and ignored as in every mode.
+        assertThat(Cli.parse("--write-language=FR", "--lang", "de").writeLanguage())
+                .isEqualTo("FR");
+        assertThat(Cli.parse().writeLanguage()).isNull();
     }
 
     @Test
@@ -259,6 +269,11 @@ class CliTest {
             --mcp-pin /a                | --mcp-root and --mcp-pin go only with --mcp
             --mcp --mcp-root            | --mcp-root needs a value <PATH>
             --lang                      | --lang needs a value <CODE>
+            --write-language            | --write-language needs a value <CODE>
+            --write-language fr /a      | --write-language takes no INDEX_PATH and no other option but --lang
+            --write-language fr --theme nord | --write-language takes no INDEX_PATH
+            --write-language fr --rpc   | --write-language takes no INDEX_PATH
+            --write-language fr --jar x | --write-language takes no INDEX_PATH
             --mcp --mcp-pin=yes /a      | --mcp-pin takes no value
             --mcp --mcp-pin             | --mcp-pin needs the INDEX_PATH to serve
             --mcp --mcp-pin --mcp-root /data /a | --mcp-pin takes no --mcp-root
@@ -286,6 +301,7 @@ class CliTest {
                         "-Dleia.download.insecure=true",
                         "--theme <THEME>",
                         "--lang <CODE>",
+                        "--write-language <CODE>",
                         "LEIA_LANG",
                         "--mcp",
                         "--mcp-root <PATH>",

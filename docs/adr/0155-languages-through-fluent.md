@@ -156,9 +156,17 @@ The lane "Languages (i18n)" of the task list asks for English, the default and s
    - The chain of a language is the user's files, then the system's, then the bundled ones. A message missing in all three falls back to `en`, built the same way.
    - A file without `language-name` shows the language by its code.
    - **A broken file** is left out, as a broken theme is (ADR 0096):
-     - it is logged as a WARNING;
-     - it is named once, on the start screen or in the GUI's About;
+     - it is logged as a WARNING, once per file, though `LanguageStore` reads the folders anew on each call;
+     - it is named once on the TUI's start screen (`Notice.LanguagesLeftOut`: the first file as `<code>/<file>:<line>`, why, and how many more), after a code that is no language's, and before a theme left out;
+     - the GUI's About lists every file left out, whatever language is chosen;
+     - why is a word of `common-locale-problem-*`, one per reason of the subset, which both frontends show;
      - `--lang` naming a language that has only broken files exits 2 with the reason.
+   - **The template.** `leia --write-language <code>` writes the bundled `en/*.ftl` into `locales/<code>/` of the first user config folder that can be written, with `language-name` set to the code, then exits. A translator starts from it. It refuses, with exit 2:
+     - a code that isn't 2 or 3 lower-case letters;
+     - a bundled code, since an override holds only the messages it changes, so that leia's later fixes to the others still show;
+     - a folder that already holds `.ftl` files.
+
+     No config folder to write into, or a failed write, exits 1, and what was written is removed.
    - **In the GUI.** The GUI doesn't read the folders. It takes the user's files from leia through `getLanguages`, so the search paths of ADR 0122 are written once. A file that leia accepts but the GUI's parser refuses, which the fixture of §3 should rule out, is logged on its stderr and left out. The GUI's failure window, which shows when leia can't start, has the bundled texts.
 9. **Choosing a language.**
    - In order:

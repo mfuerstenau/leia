@@ -246,6 +246,10 @@ tui-notice-themes-left-out = Thema ausgelassen: { $reason }{ $more ->
     [0] { "" }
    *[other] { " " }(+{ $more } weitere)
 }
+tui-notice-languages-left-out = Sprachdatei ausgelassen: { $file }, { $problem }{ $more ->
+    [0] { "" }
+   *[other] { " " }(+{ $more } weitere)
+}
 tui-notice-language = Sprache: { $language }
 tui-notice-stored-fields-failed = StoredFields fehlgeschlagen: { $error }
 tui-notice-not-stored = Kein Dokument hat { $field } als StoredField

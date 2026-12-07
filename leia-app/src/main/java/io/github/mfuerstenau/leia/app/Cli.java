@@ -53,6 +53,9 @@ import org.jspecify.annotations.Nullable;
  *     and none of the options but {@code --jar}, {@code --server} and {@code --no-default-jars}
  * @param convert {@code --convert} with {@code --to}, {@code --segments} and {@code --norms}: write a
  *     copy of {@code INDEX_PATH} with a newer runtime and exit (ADR 0134); null without it
+ * @param writeLanguage {@code --write-language}: write the template of a language of the user's own,
+ *     English's files, into the config folder and exit (ADR 0155 §8); a code that {@link Main} checks;
+ *     no other option but {@code --lang}; null without it
  */
 record Cli(
         boolean help,
@@ -72,7 +75,8 @@ record Cli(
         List<Path> mcpRoots,
         boolean mcpPin,
         boolean rpc,
-        @Nullable Convert convert) {
+        @Nullable Convert convert,
+        @Nullable String writeLanguage) {
 
     /**
      * {@code --convert <DIR> --to <FOLDER>}: a copy of {@code INDEX_PATH} in {@code target}, written
@@ -195,6 +199,12 @@ record Cli(
                       system-wide config folder such as /etc/xdg/leia/locales. de-AT is de.
                       Without it, the language of LEIA_LANG, else the one saved, else en; a code
                       that is no language's gives English. --mcp and --rpc take it and ignore it
+                  --write-language <CODE>
+                      Write the template of a language of your own, then exit: leia's English
+                      files, into locales/<CODE> of the config folder ($XDG_CONFIG_HOME/leia,
+                      ~/.config/leia; %APPDATA%\\leia), to translate. CODE is 2 or 3 lower-case
+                      letters, neither en nor de, whose messages a file of yours overrides one by
+                      one. Takes no other option
                   --mcp
                       Serve INDEX_PATH to an MCP client, such as a coding agent, on stdin and
                       stdout instead of starting the terminal UI: tools that search, show
@@ -285,6 +295,7 @@ record Cli(
         private @Nullable String to;
         private @Nullable ConvertSegments segments;
         private @Nullable ConvertNorms norms;
+        private @Nullable String writeLanguage;
 
         Parser(String[] args) {
             this.args = args;
@@ -326,6 +337,7 @@ record Cli(
                 case "--download-url" -> downloadUrls.add(downloadUrl(value(name, inline, "<URL>")));
                 case "--theme" -> theme = value(name, inline, "<THEME>");
                 case "--lang" -> lang = value(name, inline, "<CODE>");
+                case "--write-language" -> writeLanguage = value(name, inline, "<CODE>");
                 case "--convert" -> convert = path(name, value(name, inline, "<DIR>"));
                 case "--to" -> to = writer(value(name, inline, "<FOLDER>"));
                 case "--segments" -> segments = segments(value(name, inline, "<HOW>"));
@@ -347,6 +359,29 @@ record Cli(
         }
 
         Cli cli() throws UsageException {
+            if (writeLanguage != null
+                    && (indexPath != null
+                            || !jars.isEmpty()
+                            || !servers.isEmpty()
+                            || noDefaultJars
+                            || directoryGiven
+                            || noReader
+                            || downloadRuntimes
+                            || !runtimes.isEmpty()
+                            || !downloadUrls.isEmpty()
+                            || theme != null
+                            || mcp
+                            || !mcpRoots.isEmpty()
+                            || mcpPin
+                            || rpc
+                            || convert != null
+                            || to != null
+                            || segments != null
+                            || norms != null)) {
+                throw new UsageException(
+                        "--write-language takes no INDEX_PATH and no other option but --lang: it writes a template"
+                                + " and exits");
+            }
             if (rpc
                     && (indexPath != null
                             || mcp
@@ -435,7 +470,8 @@ record Cli(
                     mcpRoots,
                     mcpPin,
                     rpc,
-                    convert == null || to == null ? null : new Convert(convert, to, segments, norms));
+                    convert == null || to == null ? null : new Convert(convert, to, segments, norms),
+                    writeLanguage);
         }
 
         private static boolean flag(String name, @Nullable String inline) throws UsageException {

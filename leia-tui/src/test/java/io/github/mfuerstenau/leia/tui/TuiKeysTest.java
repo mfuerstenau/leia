@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.mfuerstenau.leia.i18n.Lang;
 import io.github.mfuerstenau.leia.i18n.LocaleLoader;
 import io.github.mfuerstenau.leia.i18n.Locales;
+import io.github.mfuerstenau.leia.i18n.Reason;
 import io.github.mfuerstenau.leia.protocol.app.log.LogLevel;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.InstallResultKind;
 import io.github.mfuerstenau.leia.protocol.app.values.PointEncoding;
@@ -66,6 +67,7 @@ class TuiKeysTest {
             Map.entry("common-number-", () -> family("common-number-", DocValuesNumber.values(), null)),
             Map.entry("common-point-", () -> family("common-point-", PointEncoding.values(), null)),
             Map.entry("common-log-level-", () -> family("common-log-level-", LogLevel.values(), null)),
+            Map.entry("common-locale-problem-", () -> family("common-locale-problem-", Reason.values(), null)),
             Map.entry(
                     "common-install-result-",
                     () -> family("common-install-result-", InstallResultKind.values(), null)));

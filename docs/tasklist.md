@@ -124,7 +124,11 @@ Tasks:
 - [x] German texts: `de/*.ftl` and `GLOSSARY.md`, with formal address ("Sie"), buttons and menu items as infinitives, "…" for actions that open a dialog, and Lucene's own terms kept where German users know them (Index, Segment, Commit, Term, Posting, Doc Values, Norms, Stored Fields, Analyzer, Tokenizer, Hit). Every German term is a proposal until the user reviews it.
   - [x] `de/tui.ftl` reviewed (2026-12-07), the five keys shortened for 80×24 included.
   - [x] `de/gui.ftl` and `GLOSSARY.md` reviewed (2026-12-07), drafted with the GUI item and aligned with the reviewed TUI terms.
-- [ ] User languages, end to end: a test with a temporary config folder holding `fr/` (a new language) and `de/` (one overridden message), seen in `getLanguages`, chosen through `--lang fr`, the override shown in the TUI, and a broken file named. Document it in the user README (`leia-app/src/dist/README.md`): where the folders go, copying `en` as a template (a command or menu item that writes the bundled `en/*.ftl` into the user folder, to translate from), and how overrides merge.
+- [x] User languages, end to end (ADR 0155 §8):
+  - `leia --write-language <code>` writes English's files as a template (`LanguageTemplate`);
+  - each file left out is logged once (`LanguageStore`), named once on the TUI's start screen (`Notice.LanguagesLeftOut`) and listed in the GUI's About, with why as `common-locale-problem-*`;
+  - `MainTest.aUsersLanguageFromItsTemplateToTheTui` goes from the template through `--lang fr`, a German override and a file left out to `getLanguages`, and `AppLanguageTest` shows them on the start screen;
+  - the user README has "Languages of your own".
 - [ ] Docs: `docs/ui/features.md` (the language switch on both frontends), the README's options, `AGENTS.md`'s commands and contracts, and the session summary.
 
 ## SonarQube quality gate

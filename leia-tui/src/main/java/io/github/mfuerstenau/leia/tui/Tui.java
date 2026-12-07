@@ -11,9 +11,11 @@ import io.github.mfuerstenau.leia.client.platform.DefaultJars;
 import io.github.mfuerstenau.leia.client.platform.Platform;
 import io.github.mfuerstenau.leia.client.platform.RuntimesDirs;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeService;
+import io.github.mfuerstenau.leia.i18n.BrokenFile;
 import io.github.mfuerstenau.leia.i18n.Lang;
 import io.github.mfuerstenau.leia.i18n.LangChoice;
 import io.github.mfuerstenau.leia.i18n.LocaleLoader;
+import io.github.mfuerstenau.leia.i18n.Locales;
 import io.github.mfuerstenau.leia.i18n.Tr;
 import io.github.mfuerstenau.leia.protocol.Backend;
 import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
@@ -51,19 +53,30 @@ public final class Tui {
      * @param choice the language and what chose it
      * @param tr the translator into it
      * @param languages the languages that {@code N} on the start screen cycles, the user's among them
+     * @param leftOut the language files left out, which the start screen names once (ADR 0155 §8)
+     * @param store where the languages come from and {@code N} saves the one chosen
      */
-    public record Language(LangChoice choice, Tr tr, List<Lang> languages) {
+    public record Language(
+            LangChoice choice, Tr tr, List<Lang> languages, List<BrokenFile> leftOut, LanguageStore store) {
 
         public Language {
             languages = List.copyOf(languages);
+            leftOut = List.copyOf(leftOut);
         }
 
-        /** English, chosen by nothing, among the bundled languages. */
+        /** The language chosen among {@code locales}, the languages that {@code store} read. */
+        public static Language of(LanguageStore store, Locales locales, LangChoice choice) {
+            return new Language(choice, locales.tr(choice.lang()), locales.languages(), locales.broken(), store);
+        }
+
+        /** English, chosen by nothing, among the bundled languages, with nowhere to save another. */
         public static Language english() {
             return new Language(
                     new LangChoice(Lang.EN, LangChoice.Source.DEFAULT, null),
                     Words.englishTr(),
-                    LocaleLoader.bundled().languages());
+                    LocaleLoader.bundled().languages(),
+                    List.of(),
+                    LanguageStore.none());
         }
     }
 
@@ -148,7 +161,8 @@ public final class Tui {
                 .withLanguage(
                         start.language().choice(),
                         start.language().tr(),
-                        start.language().languages())
+                        start.language().languages(),
+                        start.language().leftOut())
                 .withRuntimeFolders(start.runtimesDirs())
                 .withLogFile(platform.logFile().orElse(null));
         app.runtimesLoaded(Session.runtimes(backend));
@@ -161,7 +175,7 @@ public final class Tui {
                 backend,
                 new AppBackend.Services(history, start.runtimes(), start.directory())
                         .withLog(start.log().buffer())
-                        .withLanguages(LanguageStore.of(platform)))) {
+                        .withLanguages(start.language().store()))) {
             return run(start, out, err, exitAfterFirstFrame, terminal, app, client, log);
         }
     }

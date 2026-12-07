@@ -168,7 +168,12 @@ impl AboutWindow {
             );
         }
         pair(ui, &tr.t("common-language"), &facts.language.text(tr));
-        if let Some(warning) = facts.language.warning(tr) {
+        let warnings = facts
+            .language
+            .warning(tr)
+            .into_iter()
+            .chain(facts.language.left_out_lines(tr));
+        for warning in warnings {
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 theme::icon(ui, icons::ALERT_TRIANGLE, 14.0, c().amber);

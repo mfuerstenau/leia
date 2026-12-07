@@ -107,6 +107,26 @@ class LocaleLoaderTest {
         assertThat(locales.origins(new Lang("fr"))).isEmpty();
     }
 
+    @Test
+    void theBundledTextsOfALanguageAreItsFilesByArea() {
+        java.util.Map<String, String> texts = LocaleLoader.bundledTexts("en");
+        assertThat(texts.keySet()).containsExactly("common", "tui", "gui", "client", "keys", "language");
+        assertThat(texts.get("language")).contains("language-name = English");
+        List<LocaleFile> files = texts.entrySet().stream()
+                .map(e -> new LocaleFile("fr", Origin.USER, e.getKey() + ".ftl", e.getValue()))
+                .toList();
+        Locales locales = Locales.of(files);
+        assertThat(locales.broken()).isEmpty();
+        assertThat(locales.tr(FR).keys("Ctrl")).isEqualTo("Ctrl");
+        assertThat(LocaleLoader.bundledCodes()).containsExactly("en", "de");
+    }
+
+    @Test
+    void onlyABundledLanguageHasBundledTexts() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> LocaleLoader.bundledTexts("fr"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
     private Path write(String path, String text) throws IOException {
         Path file = tmp.resolve(path);
         Files.createDirectories(file.getParent());

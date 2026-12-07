@@ -115,15 +115,7 @@ pub enum Reason {
     NumberLiteral,
     Duplicate,
     PluralRule,
-    #[allow(
-        dead_code,
-        reason = "leia-i18n's loader reads the folders; the GUI gets their files"
-    )]
     Unreadable,
-    #[allow(
-        dead_code,
-        reason = "leia-i18n's loader reads the folders; the GUI gets their files"
-    )]
     BadCode,
 }
 

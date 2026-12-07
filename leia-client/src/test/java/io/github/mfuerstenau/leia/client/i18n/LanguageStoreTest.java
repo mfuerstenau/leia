@@ -9,7 +9,12 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -82,6 +87,39 @@ class LanguageStoreTest {
         write("user/locales/fr/language.ftl", "language-name = Français\n");
 
         assertThat(store.locales().languages()).containsExactly(new Lang("de"), Lang.EN, new Lang("fr"));
+    }
+
+    @Test
+    void aBrokenFileIsLoggedOnceThoughTheFoldersAreReadAnew() throws IOException {
+        write("user/locales/fr/bad.ftl", "x = { NUMBER($n) }\n");
+        List<LogRecord> records = new ArrayList<>();
+        Handler handler = new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                records.add(record);
+            }
+
+            @Override
+            public void flush() {}
+
+            @Override
+            public void close() {}
+        };
+        Logger logger = Logger.getLogger(LanguageStore.class.getName());
+        logger.addHandler(handler);
+        try {
+            LanguageStore store = store();
+            store.locales();
+            store.locales();
+        } finally {
+            logger.removeHandler(handler);
+        }
+
+        assertThat(records).singleElement().satisfies(record -> {
+            assertThat(record.getLevel()).isEqualTo(Level.WARNING);
+            assertThat(record.getMessage())
+                    .isEqualTo("Language file left out: " + tmp.resolve("user/locales/fr/bad.ftl") + ":1: FUNCTION");
+        });
     }
 
     @Test

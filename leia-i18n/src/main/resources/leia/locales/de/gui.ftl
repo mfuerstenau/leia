@@ -200,6 +200,7 @@ gui-about-title = Über leia
 gui-about-tab-notices = Hinweise
 gui-about-tagline = Schreibgeschützter Lucene-Index-Inspektor · Build { $commit }, { $when }
 gui-about-open-link = Im Browser öffnen
+gui-about-language-left-out = Ausgelassen: { $file }, { $problem }
 gui-about-copy-link = Link kopieren
 gui-about-copied = Kopiert
 gui-about-java = Java

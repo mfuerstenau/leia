@@ -2,6 +2,7 @@ package io.github.mfuerstenau.leia.tui.app;
 
 import dev.tamboui.text.Line;
 import io.github.mfuerstenau.leia.i18n.Arg;
+import io.github.mfuerstenau.leia.i18n.BrokenFile;
 import io.github.mfuerstenau.leia.i18n.LangChoice;
 import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
@@ -52,6 +53,14 @@ sealed interface Notice {
      * so English shows (ADR 0155 §9): the code, and what named it.
      */
     record LanguageUnknown(String code, LangChoice.Source source) implements Notice {}
+
+    /** Language files of the user's or the system's that leia left out whole (ADR 0155 §8). */
+    record LanguagesLeftOut(List<BrokenFile> files) implements Notice {
+
+        public LanguagesLeftOut {
+            files = List.copyOf(files);
+        }
+    }
 
     /** {@code N} on the start screen switched to the language of the words now held (ADR 0155 §9). */
     record LanguageChanged() implements Notice {}
@@ -107,6 +116,16 @@ sealed interface Notice {
                                 Arg.text("code", unknown.code()),
                                 Arg.text("source", Languages.source(words, unknown.source()))),
                         Palette.current().warning());
+            case LanguagesLeftOut left -> {
+                BrokenFile first = left.files().getFirst();
+                yield Line.styled(
+                        words.t(
+                                "tui-notice-languages-left-out",
+                                Arg.text("file", Languages.fileName(first)),
+                                Arg.text("problem", Languages.problem(words, first.reason())),
+                                Arg.number("more", left.files().size() - 1L)),
+                        Palette.current().warning());
+            }
             case StoredFieldsFailed failed ->
                 Line.styled(
                         words.t("tui-notice-stored-fields-failed", Arg.text("error", failed.error())),
@@ -132,6 +151,7 @@ sealed interface Notice {
                 || this instanceof ThemeChanged
                 || this instanceof ThemesLeftOut
                 || this instanceof LanguageUnknown
+                || this instanceof LanguagesLeftOut
                 || this instanceof LanguageChanged
                 || this instanceof StoredFieldsFailed;
     }

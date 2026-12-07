@@ -3,10 +3,13 @@ package io.github.mfuerstenau.leia.tui.app;
 import static io.github.mfuerstenau.leia.tui.TestScreens.key;
 
 import dev.tamboui.tui.event.KeyCode;
+import io.github.mfuerstenau.leia.i18n.BrokenFile;
 import io.github.mfuerstenau.leia.i18n.Lang;
 import io.github.mfuerstenau.leia.i18n.LangChoice;
 import io.github.mfuerstenau.leia.i18n.LocaleLoader;
 import io.github.mfuerstenau.leia.i18n.Locales;
+import io.github.mfuerstenau.leia.i18n.Origin;
+import io.github.mfuerstenau.leia.i18n.Reason;
 import io.github.mfuerstenau.leia.protocol.document.StoredField;
 import io.github.mfuerstenau.leia.protocol.document.StoredFields;
 import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
@@ -157,6 +160,31 @@ class GermanFitTest {
         press('L');
         fits("log window");
         press(KeyCode.ESCAPE);
+        scenes.assertFit();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "de"})
+    void theNoticesOfTheLanguagesFit(String code) {
+        Lang lang = new Lang(code);
+        scenes = new FitScenes(lang, DATA);
+        List<BrokenFile> leftOut = List.of(
+                new BrokenFile("/home/u/.config/leia/locales/fr/tui.ftl", "fr", Origin.USER, 1204, Reason.NO_DEFAULT),
+                new BrokenFile("/etc/xdg/leia/locales/German", "German", Origin.SYSTEM, 0, Reason.BAD_CODE));
+        app = new App(VERSION, null)
+                .withLanguage(
+                        new LangChoice(lang, LangChoice.Source.FLAG, null),
+                        LOCALES.tr(lang),
+                        LOCALES.languages(),
+                        leftOut);
+        fits("start with language files left out");
+        app = new App(VERSION, null)
+                .withLanguage(
+                        new LangChoice(lang, LangChoice.Source.SAVED, "pt"),
+                        LOCALES.tr(lang),
+                        LOCALES.languages(),
+                        leftOut);
+        fits("start with an unknown language");
         scenes.assertFit();
     }
 

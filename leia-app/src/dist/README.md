@@ -173,6 +173,7 @@ leia [OPTIONS] [INDEX_PATH]
 | `--no-reader` | open without a reader, for an index a reader can't open: only commits and the check work; `Ctrl+N` in the open prompt |
 | `--theme <NAME>` | the colour theme: `dark` (default), `light`, `mono`, `nord`, `solarized-dark`, `solarized-light` (the last three need 24-bit colour), or your own (see [Themes of your own](#themes-of-your-own)); without it, `mono` if `NO_COLOR` is set, else the last choice of `T` |
 | `--lang <CODE>` | the language: `en` (default) or `de`, or one of your own in `locales/<CODE>/` of the config folder; `de-AT` is `de`; without it, `LEIA_LANG`, else the language saved; a code that is no language's gives English, and one whose files are all broken exits with the reason; `--mcp` and `--rpc` ignore it |
+| `--write-language <CODE>` | write a template of a language of your own, leia's English files, into `locales/<CODE>/` of the config folder, then exit; see [Languages of your own](#languages-of-your-own) |
 | `--mcp` | serve `INDEX_PATH` to an MCP client instead of starting the UI (see [MCP mode](#mcp-mode)) |
 | `--mcp-root <PATH>` | with `--mcp`, a folder below which alone the agent opens indexes; repeatable |
 | `--mcp-pin` | with `--mcp` and `INDEX_PATH`, serve only that index |
@@ -481,7 +482,7 @@ None has to exist; leia creates nothing until it writes.
 
 | | What's in it | Linux and other Unix: yours | Linux: system-wide | Windows: yours | Windows: system-wide |
 |---|---|---|---|---|---|
-| **config** | `theme`, `themes/`, `jars/`, `mirrors`, `mirror` | `$XDG_CONFIG_HOME/leia`, then `~/.config/leia` | each entry of `$XDG_CONFIG_DIRS` plus `/leia` (default `/etc/xdg/leia`) | `%APPDATA%\leia` | `%PROGRAMDATA%\leia` |
+| **config** | `theme`, `themes/`, `language`, `locales/`, `jars/`, `mirrors`, `mirror` | `$XDG_CONFIG_HOME/leia`, then `~/.config/leia` | each entry of `$XDG_CONFIG_DIRS` plus `/leia` (default `/etc/xdg/leia`) | `%APPDATA%\leia` | `%PROGRAMDATA%\leia` |
 | **data** | `runtimes/` | `$XDG_DATA_HOME/leia`, then `~/.local/share/leia` | each entry of `$XDG_DATA_DIRS` plus `/leia` (default `/usr/local/share/leia`, `/usr/share/leia`) | `%LOCALAPPDATA%\leia` | `%PROGRAMDATA%\leia` |
 | **state** | `leia.log`, `history` | `$XDG_STATE_HOME/leia`, then `~/.local/state/leia` | none | `%LOCALAPPDATA%\leia` | none |
 | **cache** | `stored-fields/` | `$XDG_CACHE_HOME/leia`, then `~/.cache/leia` | none | `%LOCALAPPDATA%\leia\cache` | none |
@@ -501,6 +502,7 @@ None has to exist; leia creates nothing until it writes.
 - `mirrors` and `mirror` (see [Runtimes](#runtimes)): read from system-wide folders too, so an
   administrator can name the company's mirror.
 - `themes/` merge: leia's, then the system-wide, then yours.
+- `locales/` merge message by message: yours, then the system-wide, then leia's, then English.
 - `jars/` comes from your folders only, never a system-wide one.
 - `runtimes/`: one beside `leia.jar` comes first. System-wide jars are checked by SHA-256 and
   size and never rewritten.
@@ -586,6 +588,56 @@ logo          = gazelle
 - `logo = gazelle-sepia` in a theme then draws it.
 - A row of characters may be shorter than its cells; the rest are spaces.
 - An icon leia can't read leaves out the theme that names it; the log says why.
+
+## Languages of your own
+
+leia speaks English and German. A language of your own is a folder `locales/<CODE>/` of `.ftl`
+files in a config folder, such as `~/.config/leia/locales/fr` or `%APPDATA%\leia\locales\fr` (see
+[Folders](#folders)). `<CODE>` is 2 or 3 lower-case letters. leia reads the folders on start, and
+both the terminal UI and the GUI use them.
+
+1. Write the template: `leia --write-language fr`. It copies leia's English files into
+   `locales/fr/` and prints where:
+
+   ```
+   Wrote 6 files to /home/you/.config/leia/locales/fr:
+     common.ftl tui.ftl gui.ftl client.ftl keys.ftl language.ftl
+   ```
+
+2. In `language.ftl`, set the language's own name, how it writes numbers and dates, and its
+   plural rule (CLDR's, in the syntax of its chart, for whole numbers):
+
+   ```
+   language-name = Français
+   language-group-separator = { " " }
+   language-decimal-separator = ,
+   language-date-pattern = dd/MM/yyyy HH:mm:ss
+   language-plural-one = i = 0,1
+   ```
+
+3. Translate the other files, a message at a time. What is left in English shows in English,
+   and so does a message you delete.
+4. Run `leia --lang fr`, or press `N` on the start screen until the footer names it. In the
+   GUI, choose it under Appearance, or run `leia-gui --lang fr`.
+
+To change a few words of English or German, don't copy the language: a file with only the
+messages you change, such as `~/.config/leia/locales/de/mine.ftl` with
+
+```
+tui-key-quit = schließen
+```
+
+overrides those messages, and every other message stays leia's, its fixes included. The files
+are leia's subset of [Fluent](https://projectfluent.org/): messages, attributes, terms, `{ $var }`
+and selects on a variable. A message is taken from your files, then the system-wide ones,
+then leia's own, then English.
+
+- A file leia can't read, or one with something outside the subset, such as a function call,
+  is left out whole. The start screen names it once (the first, and how many more), the GUI's
+  About lists them all, and `leia.log` says which line and why.
+- `--lang` naming a language whose files are all left out exits with the first one's reason.
+- leia's own files are in `leia.jar` under `leia/locales/`, with `GLOSSARY.md`, the terms the
+  German uses.
 
 ## License and disclaimer
 

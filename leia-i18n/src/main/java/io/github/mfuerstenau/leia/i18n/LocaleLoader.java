@@ -10,8 +10,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 /**
@@ -48,6 +51,28 @@ public final class LocaleLoader {
         }
         files.addAll(bundledFiles());
         return Locales.of(files, broken);
+    }
+
+    /** The codes of the bundled languages, which a user's folder overrides but never replaces. */
+    public static List<String> bundledCodes() {
+        return BUNDLED;
+    }
+
+    /**
+     * A bundled language's files by area, in the order of {@link #AREAS}: the texts that a template of
+     * a new language starts from (ADR 0155 §8).
+     *
+     * @throws IllegalArgumentException if {@code code} is no bundled language's
+     */
+    public static Map<String, String> bundledTexts(String code) {
+        if (!BUNDLED.contains(code)) {
+            throw new IllegalArgumentException("No bundled language: " + code);
+        }
+        Map<String, String> texts = new LinkedHashMap<>();
+        for (String area : AREAS) {
+            texts.put(area, resource("leia/locales/" + code + "/" + area + ".ftl"));
+        }
+        return Collections.unmodifiableMap(texts);
     }
 
     private static List<LocaleFile> bundledFiles() {

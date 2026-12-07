@@ -1,6 +1,7 @@
 package io.github.mfuerstenau.leia.client.i18n;
 
 import io.github.mfuerstenau.leia.client.platform.Platform;
+import io.github.mfuerstenau.leia.i18n.BrokenFile;
 import io.github.mfuerstenau.leia.i18n.ConfigFolder;
 import io.github.mfuerstenau.leia.i18n.Lang;
 import io.github.mfuerstenau.leia.i18n.LocaleLoader;
@@ -13,6 +14,8 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.jspecify.annotations.Nullable;
@@ -21,7 +24,7 @@ import org.jspecify.annotations.Nullable;
  * The languages of the config folders' {@code locales/}, beside the bundled ones (ADR 0155 §8), and
  * the language saved last, {@code language} in a config folder (§9), kept as {@code theme} is (ADR
  * 0095, ADR 0122): read from the first config folder that has one, the system's included, and
- * written to the user's.
+ * written to the user's. A file left out is logged once (ADR 0155 §8).
  */
 public final class LanguageStore {
 
@@ -30,6 +33,9 @@ public final class LanguageStore {
     private final List<ConfigFolder> folders;
     private final List<Path> readFiles;
     private final @Nullable Path writeFile;
+
+    /** The files left out that are logged, each once, though the folders are read on each call. */
+    private final Set<BrokenFile> logged = ConcurrentHashMap.newKeySet();
 
     /**
      * @param folders the config folders whose {@code locales/} are read, the user's first
@@ -60,7 +66,13 @@ public final class LanguageStore {
      * shows without a restart.
      */
     public Locales locales() {
-        return LocaleLoader.load(folders);
+        Locales locales = LocaleLoader.load(folders);
+        for (BrokenFile file : locales.broken()) {
+            if (logged.add(file)) {
+                LOG.warning(() -> "Language file left out: " + file.path() + ":" + file.line() + ": " + file.reason());
+            }
+        }
+        return locales;
     }
 
     /**
