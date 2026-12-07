@@ -6,3 +6,5 @@ reviewed.
 
 | English | Deutsch | Note |
 |---|---|---|
+| terms | Terms | Lucene's domain word, kept in English also in the plural: never "Terme" (German for baths). A single "term" is "Term". Confirmed 2026-12-07. |
+| live (documents) | live | "487 live, 13 gelöscht, 500 max.": never "lebend". Confirmed 2026-12-07. |

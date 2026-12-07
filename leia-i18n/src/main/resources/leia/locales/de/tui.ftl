@@ -26,7 +26,7 @@ tui-key-again = erneut
 tui-key-all = alle
 tui-key-all-no-fields = alle/keine Felder
 tui-key-all-postings = alle Postings
-tui-key-all-terms = alle Terme
+tui-key-all-terms = alle Terms
 tui-key-analysis = Analyse
 tui-key-analyze = analysieren
 tui-key-analyzer = Analyzer
@@ -85,7 +85,7 @@ tui-key-hex = hex
 tui-key-hide-empty-fields = leere Felder ausblenden
 tui-key-highlight = hervorheben
 tui-key-hits = Treffer
-tui-key-indexed-terms = indizierte Terme
+tui-key-indexed-terms = indizierte Terms
 tui-key-jars = Jars
 tui-key-json = JSON
 tui-key-k = k
@@ -157,8 +157,8 @@ tui-key-target = Ziel
 tui-key-term = Term
 tui-key-term-docs = Dok. des Terms
 tui-key-term-vector = Term-Vektor
-tui-key-terms = Terme
-tui-key-terms-and-points = Terme und Points
+tui-key-terms = Terms
+tui-key-terms-and-points = Terms und Points
 tui-key-terms-docs = Dok. des Terms
 tui-key-text = Text
 tui-key-theme = Thema
@@ -195,7 +195,7 @@ tui-keys-of-viewer = Werte-Betrachter
 
 tui-feature-stored-fields = Gespeicherte Felder
 tui-feature-docs-storing-field = Dok. mit gespeichertem Feld
-tui-feature-top-terms = Häufigste Terme
+tui-feature-top-terms = Häufigste Terms
 tui-feature-term-docs = Dok. des Terms
 tui-feature-search-term = Term suchen
 tui-feature-reopen = Neu öffnen
@@ -373,7 +373,7 @@ tui-hint-missing-runtime = schließen Sie den Index ({ $close }) und drücken Si
 ## Der Export-Dialog (E)
 
 tui-export-title = Exportieren
-tui-export-title-terms = Terme von { $field } exportieren
+tui-export-title-terms = Terms von { $field } exportieren
 tui-export-title-document = Dokument { $doc } als JSON exportieren
 tui-export-overwrite = { $error }. Erneut { $key } überschreibt die Datei.
 tui-export-delimiter-tab = Tab
@@ -382,8 +382,8 @@ tui-export-delimiter-space = Leerzeichen
 tui-export-format-full = vollständig
 tui-export-format-luke = Luke
 tui-export-terms-choice = { $delimiter-key } Trennzeichen: { $delimiter } · { $format-key } Format: { $format }
-tui-export-terms-and-points = { $key } Terme und Points: { $state }
-tui-export-terms-and-points-off = Terme und Points: aus
+tui-export-terms-and-points = { $key } Terms und Points: { $state }
+tui-export-terms-and-points-off = Terms und Points: aus
 tui-export-exporting = Wird exportiert…
 
 ## Das Fenster „Über“ (?), und Java und die Runtimes, die auch der Startbildschirm zeigt
@@ -594,7 +594,7 @@ tui-search-like-title = More Like This
 tui-search-like-min-term-freq = Min. Termfrequenz
 tui-search-like-min-doc-freq = Min. Dokumentfrequenz
 tui-search-like-max-doc-freq = Max. Dokumentfrequenz
-tui-search-like-max-query-terms = Max. Terme der Query
+tui-search-like-max-query-terms = Max. Terms der Query
 tui-search-like-boost = Nach Score boosten
 tui-search-like-words-left-out = Ausgelassene Wörter, nach der Analyse
 tui-search-like-min-word-length = Min. Wortlänge
@@ -602,11 +602,11 @@ tui-search-like-max-word-length = Max. Wortlänge
 tui-search-like-stop-words = Stoppwörter
 tui-search-like-stop-words-none = keine
 tui-search-like-no-limit = keine Grenze
-tui-search-like-fields = Felder, aus denen Terme kommen
+tui-search-like-fields = Felder, aus denen Terms kommen
 tui-search-like-no-field = Wählen Sie mindestens ein Feld
-tui-search-like-terms = Terme: der Term Vector eines Dokuments oder sein
+tui-search-like-terms = Terms: der Term Vector eines Dokuments oder sein
 tui-search-like-terms-more = analysierter gespeicherter Text, oder der Text, analysiert
-tui-search-like-stop-words-prompt = Stoppwörter, als analysierte Terme: a the with
+tui-search-like-stop-words-prompt = Stoppwörter, als analysierte Terms: a the with
 
 ## Die Recall-Prüfung des KNN-Modus. $key ist der Name einer Taste; $mean, $lowest und $most sind
 ## Dezimalzahlen.
@@ -698,7 +698,7 @@ tui-count-runtimes = { $count ->
 
 tui-count-terms = { $count ->
     [one] { $count } Term
-   *[other] { $count } Terme
+   *[other] { $count } Terms
 }
 
 ## Die Übersicht (1)
@@ -709,7 +709,7 @@ tui-overview-column-flags = Flags
 tui-overview-column-doc-values = Doc Values
 tui-overview-column-points = Points
 tui-overview-column-vector = Vektor
-tui-overview-column-terms = Terme
+tui-overview-column-terms = Terms
 tui-overview-column-docs = Dok.
 tui-overview-column-sum-doc-freq = Σ Dok.-Freq.
 tui-overview-column-sum-term-freq = Σ Term-Freq.
@@ -720,19 +720,19 @@ tui-overview-fields = Felder ({ $counts })
 tui-overview-stored-scanning = Stored Fields { $scanned }/{ $docs } Dok.…
 tui-overview-stored-done = { $count } gespeichert
 tui-overview-stored-failed = Stored Fields fehlgeschlagen
-tui-overview-terms-of = Terme: { $field }
+tui-overview-terms-of = Terms: { $field }
 tui-overview-top-terms = { $field }: { $terms }, die häufigsten { $top }
 tui-overview-top-again = ({ $key } häufigste { $top })
 tui-overview-top-column-docs = Dok.
 tui-overview-top-column-freq = Freq.
 tui-overview-top-column-term = Term
-tui-overview-no-terms = Das Feld hat keine Terme.
-tui-overview-scanning = Wird durchsucht… bisher { $count } Terme.
+tui-overview-no-terms = Das Feld hat keine Terms.
+tui-overview-scanning = Wird durchsucht… bisher { $count } Terms.
 tui-overview-queued = Wartet auf den laufenden Scan.
 tui-overview-esc-cancels = { $key } bricht ab.
 tui-overview-scan-failed = Der Scan ist fehlgeschlagen: { $error }
 tui-overview-enter-again = { $key } versucht es erneut.
-tui-overview-enter-counts = { $key } zählt die Terme und findet die häufigsten { $top }.
+tui-overview-enter-counts = { $key } zählt die Terms und findet die häufigsten { $top }.
 tui-overview-a-counts-all = { $key } tut das für jedes Feld.
 tui-overview-no-postings = Keine Postings: das Feld ist nicht indiziert.
 tui-overview-commit = Commit
@@ -743,13 +743,13 @@ tui-overview-segments = { $count }{ $merged ->
    *[no] { "" }
 }
 tui-overview-documents-label = Dokumente
-tui-overview-documents = { $live } lebend, { $deleted } gelöscht, { $max } max.
+tui-overview-documents = { $live } live, { $deleted } gelöscht, { $max } max.
 tui-overview-lucene = Lucene
 tui-overview-lucene-versions = erstellt von { $created }, Commit von { $commit }
 tui-overview-lucene-oldest = ältestes Segment von { $oldest }
 tui-overview-user-data = User Data
 tui-overview-indexes-skipped = { $count } ({ $skipped } übersprungen)
-tui-overview-index-docs = { $live } lebend, { $max } max.
+tui-overview-index-docs = { $live } live, { $max } max.
 tui-overview-more = … und { $count } weitere
 tui-overview-skipped = übersprungen:
 tui-overview-more-skipped = … und { $count } weitere übersprungen
@@ -961,7 +961,7 @@ tui-stop-words-fields = Felder
 tui-stop-words-fields-none = Felder: keine gewählt, also jedes indizierte Feld
 tui-stop-words-no-fields = Keine indizierten Felder: öffnen Sie einen Index mit Reader.
 tui-stop-words-no-words = keine Wörter
-tui-stop-words-finding = Stoppwörter werden gesucht: { $count } Terme durchsucht
+tui-stop-words-finding = Stoppwörter werden gesucht: { $count } Terms durchsucht
 tui-stop-words-found = Gefunden: mehr als { $count } Dokumente
 tui-stop-words-about = Ein Term in mehr Dokumenten als diesen ist ein Stoppwort seines Felds.
 
@@ -982,7 +982,7 @@ tui-count-levels = { $count ->
    *[other] { $count } Ebenen
 }
 
-## Der Terme-Bildschirm (2). $key ist der Name einer Taste.
+## Der Terms-Bildschirm (2). $key ist der Name einer Taste.
 
 tui-feature-hnsw-graph = HNSW-Graph
 tui-feature-open-doc = Dok. öffnen
@@ -992,18 +992,18 @@ tui-feature-filter = Filter
 tui-terms-go-search = { $field } nach dem Term durchsuchen
 tui-terms-go-posting-document = Dokument des Postings
 tui-terms-go-node-document = Dokument des Knotens
-tui-terms-only-search = { $key } sucht nur Terme
+tui-terms-only-search = { $key } sucht nur Terms
 tui-terms-only-seek = { $key } springt nur in Termen
-tui-terms-only-export = { $key } exportiert nur Terme
+tui-terms-only-export = { $key } exportiert nur Terms
 tui-terms-fields = Felder
 tui-terms-no-fields = Kein Feld hat Postings, Points oder Vektoren.
 tui-terms-field-points = pt { $dimensions }×{ $bytes }
 tui-terms-field-graph = hnsw { $dimension }d
 tui-terms-from = { $field } ab { $from }
 tui-terms-seeks = ({ $key } springt)
-tui-terms-cannot-read = Die Terme können nicht gelesen werden: { $error }
+tui-terms-cannot-read = Die Terms können nicht gelesen werden: { $error }
 tui-terms-none-from = Kein Term ab dort.
-tui-terms-none = Das Feld hat keine Terme.
+tui-terms-none = Das Feld hat keine Terms.
 tui-terms-column-term = Term
 tui-terms-column-docs = Dok.
 tui-terms-column-freq = Freq.
@@ -1123,9 +1123,9 @@ tui-documents-not-read = nicht gelesen
 tui-documents-cannot-read-it = nicht lesbar: { $error }
 tui-documents-rebuilt = Rekonstruiert
 tui-documents-rebuild-hint = { $key } rekonstruiert { $what ->
-    [both] die Terme und Points
+    [both] die Terms und Points
     [points] die Points
-   *[terms] die Terme
+   *[terms] die Terms
 }, mit denen es indiziert wurde
 tui-documents-esc-stops = { $key } bricht ab
 tui-documents-points = Points
@@ -1172,7 +1172,7 @@ tui-search-offsets-postings = den Postings
 tui-search-offsets-term-vector = dem Term Vector
 tui-search-offsets-postings-and-term-vector = den Postings und dem Term Vector
 tui-search-offsets-analysis = der Analyse
-tui-search-offsets-none = nirgends: keine Terme
+tui-search-offsets-none = nirgends: keine Terms
 
 ## Der Such-Bildschirm (5). $key und die anderen Variablen, die nach dem heißen, was ihre Taste tut, sind
 ## Namen von Tasten.
@@ -1245,22 +1245,22 @@ tui-search-about-doc-values = Doc Values: ein Wert, mehrere Werte, ein Bereich o
 tui-search-about-doc-values-more = Ein Präfix ist für Bytes und steht allein; * passt auf jeden Wert, "kit*" ist ein Wert. Zahlen werden gelesen, wie { $number } sagt, wie { $format } auf dem Dokumente-Bildschirm sie zeigt; { $hex } liest Bytes als Hex. Ein Dokument passt, wenn einer seiner Werte passt. Jeder Wert des Felds wird gelesen, und ein BINARY-Feld wird durchsucht: { $esc } bricht ab.
 tui-search-about-knn = KNN: die Dokumente, deren Vektoren einem Ziel am nächsten sind, zum Beispiel:
 tui-search-about-knn-more = Eine Dokument-ID nimmt den Vektor dieses Dokuments; ein Vektor in Klammern hat die Dimension des Felds, Floats oder Bytes von -128 bis 127. { $k } setzt, wie viele die Graph-Suche findet; { $exact } bewertet stattdessen jedes Dokument mit Vektor, exakt, beste zuerst. { $filter } filtert in Classic-Syntax; { $parser } und { $operator } setzen seine Parser-Optionen und seinen Operator. { $recall } prüft, wie viele der exakt k nächsten die Graph-Suche findet: für das Ziel der Zeile, oder mit leerer Zeile für { $sample } über die Segmente verteilte Dokumente.
-tui-search-about-like = More Like This: die Zeile ist eine Dokument-ID. Seine Terme kommen aus dem Term Vector jedes Felds, oder sonst aus seinem gespeicherten Text, analysiert mit dem Analyzer des Analyse-Bildschirms (6). { $key } wählt die Felder und die Grenzen.
-tui-search-about-like-text = More Like This: die Zeile ist ein Text. Jedes gewählte Feld analysiert ihn mit dem Analyzer des Analyse-Bildschirms (6), und die besten Terme aller Felder bilden die Query. { $key } wählt die Felder und die Grenzen.
+tui-search-about-like = More Like This: die Zeile ist eine Dokument-ID. Seine Terms kommen aus dem Term Vector jedes Felds, oder sonst aus seinem gespeicherten Text, analysiert mit dem Analyzer des Analyse-Bildschirms (6). { $key } wählt die Felder und die Grenzen.
+tui-search-about-like-text = More Like This: die Zeile ist ein Text. Jedes gewählte Feld analysiert ihn mit dem Analyzer des Analyse-Bildschirms (6), und die besten Terms aller Felder bilden die Query. { $key } wählt die Felder und die Grenzen.
 tui-search-parsed = Geparst
 tui-search-rewritten = Umgeschrieben
 tui-search-like-no-terms-doc = Kein Term des Dokuments hat die Grenzen ({ $key }) passiert, oder seine Felder haben weder Term Vector noch gespeicherten Text.
 tui-search-like-no-terms-text = Kein Term des Texts hat die Grenzen ({ $key }) passiert, oder keiner ist in den gewählten Feldern.
 tui-search-like-source = { $mark } markiert Dokument { $doc }, die Quelle.
 tui-search-explain-hint = { $key } erklärt den gewählten Treffer.
-tui-search-like-terms-label = Terme
+tui-search-like-terms-label = Terms
 tui-search-like-column-score = Score
 tui-search-like-column-field = Feld
 tui-search-like-column-term = Term
-tui-search-highlights-any-field = Terme jedes Felds hervorheben
+tui-search-highlights-any-field = Terms jedes Felds hervorheben
 tui-search-highlights-off = keine Hervorhebung
-tui-search-highlights-text-field = Terme des Felds
-tui-search-highlights-text-any-field = Terme jedes Felds
+tui-search-highlights-text-field = Terms des Felds
+tui-search-highlights-text-any-field = Terms jedes Felds
 tui-search-highlights-text-off = aus
 tui-search-similarity = Similarity
 tui-search-fields = Felder

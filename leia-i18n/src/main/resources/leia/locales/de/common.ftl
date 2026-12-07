@@ -44,7 +44,7 @@ common-field-stored-only = nur gespeichert
 
 common-place-open = Öffnen
 common-place-overview = Übersicht
-common-place-terms = Terme
+common-place-terms = Terms
 common-place-documents = Dokumente
 common-place-search = Suche
 common-place-commits = Commits

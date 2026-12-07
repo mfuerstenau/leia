@@ -95,13 +95,13 @@ client-convert-warning-deleted-dropped =
        *[other] { $count } gelöschte Dokumente entfallen, daher erhalten die Dokumente danach neue Nummern
     }
 client-convert-warning-norms-recomputed = Norms werden aus der Länge jedes Felds neu berechnet, wie Lucene { $lucene } es tut; Boosts zur Indexzeit in den alten Norms gehen verloren
-client-convert-warning-trie-numerics = Numerische Felder von Lucene vor 6 sind Trie-codierte Terme und bleiben Terme, keine Points
+client-convert-warning-trie-numerics = Numerische Felder von Lucene vor 6 sind Trie-codierte Terms und bleiben Terms, keine Points
 client-convert-warning-per-field-formats = Formate pro Feld, etwa die von Completion-Feldern, werden zu den Standards von Lucene { $lucene }
 client-convert-warning-unsorted-segment = { $segment } ist nicht nach der Indexsortierung sortiert und wird beim Schreiben sortiert
 client-convert-warning-hnsw-rebuilt = { $field }: Der HNSW-Graph wird neu aufgebaut, mit den Standardparametern von Lucene { $lucene } und ohne Quantisierung
 ## Eine Phase der Kopie eines Segments.
 client-convert-phase-norms = Norms
-client-convert-phase-postings = Terme und Postings
+client-convert-phase-postings = Terms und Postings
 client-convert-phase-doc-values = Doc Values
 client-convert-phase-points = Points
 client-convert-phase-vectors = Vektoren
@@ -125,21 +125,21 @@ client-convert-written =
        *[other] { $segments } Segmente
     } mit Lucene { $lucene } nach { $path } geschrieben
 
-## Der Export der Terme eines Felds oder eines Dokuments (ADR 0149). $doc ist die Nummer eines Dokuments.
+## Der Export der Terms eines Felds oder eines Dokuments (ADR 0149). $doc ist die Nummer eines Dokuments.
 client-export-reopened = Der Index wurde neu geöffnet, was den Export angehalten hat.
 client-export-failed = Der Export ist fehlgeschlagen
 client-export-terms-running =
     Exportiere { $field }: { $terms ->
         [one] { $terms } Term
-       *[other] { $terms } Terme
+       *[other] { $terms } Terms
     }
 client-export-terms-done =
     { $terms ->
         [one] { $terms } Term
-       *[other] { $terms } Terme
+       *[other] { $terms } Terms
     } nach { $path } exportiert
-client-export-document-rebuilding = Exportiere Dokument { $doc }: { $scanned } Terme und Points
-client-export-document-rebuilding-of = Exportiere Dokument { $doc }: { $scanned }/{ $total } Terme und Points
+client-export-document-rebuilding = Exportiere Dokument { $doc }: { $scanned } Terms und Points
+client-export-document-rebuilding-of = Exportiere Dokument { $doc }: { $scanned }/{ $total } Terms und Points
 client-export-document-writing = Exportiere Dokument { $doc }: schreibe…
 client-export-document-copied = Dokument { $doc } als JSON kopiert, { $size }
 client-export-document-exported = Dokument { $doc } nach { $path } exportiert
@@ -325,14 +325,14 @@ client-documents-no-next-segment = kein nächstes Segment
 client-documents-no-previous-segment = kein vorheriges Segment
 client-documents-no-hnsw = HNSW-Graph nicht unterstützt
 client-documents-no-vector = kein Vektor in { $field }
-client-documents-no-terms = { $field } hat keine Terme
+client-documents-no-terms = { $field } hat keine Terms
 ## Ein Sprung vom Bildschirm der Dokumente, wie das Menü der Sprünge ihn nennt (ADR 0120).
 client-documents-jump-search = die Doc Values von { $field } suchen
 client-documents-jump-analyze = { $field } analysieren
 client-documents-jump-commit = Commit von Segment { $segment }
 client-documents-jump-similar = Dokumente wie dieses
 client-documents-jump-nearest = am nächsten am Vektor von { $field }
-client-documents-jump-terms = Terme von { $field }
+client-documents-jump-terms = Terms von { $field }
 client-documents-jump-points = Points von { $field }
 client-documents-jump-graph = Graphknoten von { $field }
 ## Eine Funktion, die der Runtime des Index fehlt, mit ihrem Namen (ADR 0044).
@@ -340,7 +340,7 @@ client-feature-search-value = Wert suchen
 client-feature-commits = Commits
 client-feature-similar = Ähnliche
 client-feature-nearest = Nächste
-client-feature-terms = Terme
+client-feature-terms = Terms
 ## Der Filter der Dokumente (ADR 0032): $label ist das, wonach er filtert.
 client-filter-title =
     Filter { $label }{ $deleted ->
@@ -382,8 +382,8 @@ client-rebuild-running-of = stelle wieder her… { $scanned } von { $total } { c
 client-rebuild-unit =
     { $unit ->
         [points] Points
-        [both] Terme und Points
-       *[terms] Terme
+        [both] Terms und Points
+       *[terms] Terms
     }
 client-rebuild-done =
     { $what ->
@@ -394,7 +394,7 @@ client-rebuild-done =
 client-rebuild-terms =
     { $terms ->
         [one] { $terms } Term
-       *[other] { $terms } Terme
+       *[other] { $terms } Terms
     }, aus { $source ->
         [term-vector] dem Term Vector
        *[postings] den Postings
@@ -472,7 +472,7 @@ client-like-doc-freq-range = Doc-Freq { $min } bis { $max }
 client-like-terms =
     { $terms ->
         [one] { $terms } Term
-       *[other] { $terms } Terme
+       *[other] { $terms } Terms
     }
 client-like-boost = Boost
 client-like-words = Wörter { $min } bis { $max }
@@ -529,7 +529,7 @@ client-stop-words-unsupported = Automatische Stoppwörter: { client-analysis-uns
 client-stop-words-index-changed = Angehalten: der Index hat sich geändert.
 client-stop-words-stopped = Angehalten.
 
-## Der Bildschirm der Terme (ADR 0141).
+## Der Bildschirm der Terms (ADR 0141).
 client-terms-no-graph = kein Graph in diesem Segment
 client-terms-walk-start = der erste Knoten des Wegs
 
