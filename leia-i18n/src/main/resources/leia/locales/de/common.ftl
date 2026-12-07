@@ -149,8 +149,8 @@ common-install-removed = { $files ->
 ## Eine Anzahl mit ihrem Substantiv ($count)
 
 common-count-docs = { $count ->
-    [one] { $count } Doc
-   *[other] { $count } Docs
+    [one] { $count } Dokument
+   *[other] { $count } Dokumente
 }
 common-count-segments = { $count ->
     [one] { $count } Segment
@@ -230,8 +230,8 @@ common-analysis-doc-value = Doc { $doc } · { $field }
 
 ## Die Worte, die beide Frontends gleich zeigen
 
-common-column-docs = Docs
-common-column-doc = Doc
+common-column-docs = Doumente
+common-column-doc = Dokument
 common-column-size = Größe
 common-column-deleted = Gelöscht
 common-column-name = Name
