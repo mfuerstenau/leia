@@ -349,28 +349,31 @@ impl Tr {
     }
 
     /// A key combination with the language's names of the keys, such as `Strg+Umschalt+A` for
-    /// `Ctrl+Shift+A`: each name looked up as `key-<name in lower case>`, else kept.
+    /// `Ctrl+Shift+A`, or `Bild↑/Bild↓ Pos1` for `PgUp/PgDn Home`: split at `+`, `/` and spaces,
+    /// which stay, each name looked up as `key-<name in lower case>`, else kept. A `+` or `/` that
+    /// starts a name is the name.
     pub fn keys(&self, combination: &str) -> String {
-        let mut names: Vec<String> = Vec::new();
+        let mut text = String::new();
         let mut name = String::new();
         for c in combination.chars() {
-            if c == '+' && !name.is_empty() {
-                names.push(std::mem::take(&mut name));
+            if matches!(c, '+' | '/' | ' ') && !name.is_empty() {
+                text.push_str(&self.key_name(&std::mem::take(&mut name)));
+                text.push(c);
+            } else if c == ' ' {
+                text.push(c);
             } else {
                 name.push(c);
             }
         }
         if !name.is_empty() {
-            names.push(name);
+            text.push_str(&self.key_name(&name));
         }
-        names
-            .iter()
-            .map(|name| {
-                self.render(&format!("key-{}", name.to_ascii_lowercase()), &[])
-                    .unwrap_or_else(|| name.clone())
-            })
-            .collect::<Vec<_>>()
-            .join("+")
+        text
+    }
+
+    fn key_name(&self, name: &str) -> String {
+        self.render(&format!("key-{}", name.to_ascii_lowercase()), &[])
+            .unwrap_or_else(|| name.to_string())
     }
 
     /// The key's text, or `None` if neither the language nor English has it.

@@ -160,12 +160,12 @@ class AnalysisSessionDemoIndexTest {
                 view -> view.tried().isPresent());
 
         assertThat(tried.tried().orElseThrow().error()).isEmpty();
-        assertThat(tried.analyzerText()).isEqualTo("EnglishAnalyzer");
+        assertThat(tried.analyzerText().stream().map(Message::fallback)).containsExactly("EnglishAnalyzer");
         assertThat(tried.tokens().orElseThrow().tokens())
                 .extracting(Token::term)
                 .containsExactly("run", "fox");
         SearchView parsed = get(app.call(AppMethods.SUBMIT_SEARCH, new SearchSubmitParams(search, "foxes", "")));
-        assertThat(parsed.settings().analyzer()).hasValue("EnglishAnalyzer");
+        assertThat(parsed.settings().analyzer().stream().map(Message::fallback)).containsExactly("EnglishAnalyzer");
     }
 
     @Test

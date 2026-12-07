@@ -6786,7 +6786,10 @@
             "$ref": "#/components/schemas/AnalysisAnalyzer"
           },
           "analyzerText": {
-            "type": "string"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Message"
+            }
           },
           "own": {
             "type": "boolean"
@@ -15357,7 +15360,10 @@
             "$ref": "#/components/schemas/Message"
           },
           "analyzer": {
-            "type": "string"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Message"
+            }
           }
         },
         "required": [
@@ -15373,7 +15379,8 @@
           "points",
           "likeFieldsText",
           "likeLimits",
-          "sortText"
+          "sortText",
+          "analyzer"
         ],
         "additionalProperties": false
       },

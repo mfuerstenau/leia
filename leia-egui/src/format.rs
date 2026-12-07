@@ -1,7 +1,9 @@
-//! Numbers and a field's index structures in words, as the screens show them; the words are the
-//! TUI's (leia-client's `IndexFormat`), with `—` where a field has none.
+//! Numbers and a field's index structures in words, as the screens show them; the words are those
+//! the TUI shows too, from `common.ftl` (leia's ADR 0155), with `—` where a field has none.
 
+use crate::i18n::Arg;
 use crate::protocol::{DocValuesType, IndexField, IndexOptions, VectorEncoding, VectorSimilarity};
+use crate::words;
 
 /// What a cell shows where a field has nothing.
 pub const NONE: &str = "—";
@@ -91,27 +93,31 @@ pub fn has_postings(field: &IndexField) -> bool {
 }
 
 /// What a field's postings hold: `docs`, `freqs`, `positions`, `offsets`.
-pub fn postings(options: IndexOptions) -> &'static str {
-    match options {
-        IndexOptions::None => NONE,
-        IndexOptions::Docs => "docs",
-        IndexOptions::DocsAndFreqs => "freqs",
-        IndexOptions::DocsAndFreqsAndPositions => "positions",
-        IndexOptions::DocsAndFreqsAndPositionsAndOffsets => "offsets",
-        IndexOptions::DocsAndCustomFreqs => "custom freqs",
-    }
+pub fn postings(options: IndexOptions) -> String {
+    let key = match options {
+        IndexOptions::None => return NONE.into(),
+        IndexOptions::Docs => "common-postings-docs",
+        IndexOptions::DocsAndFreqs => "common-postings-docs-and-freqs",
+        IndexOptions::DocsAndFreqsAndPositions => "common-postings-docs-and-freqs-and-positions",
+        IndexOptions::DocsAndFreqsAndPositionsAndOffsets => {
+            "common-postings-docs-and-freqs-and-positions-and-offsets"
+        }
+        IndexOptions::DocsAndCustomFreqs => "common-postings-docs-and-custom-freqs",
+    };
+    words::t(key)
 }
 
 /// A field's doc values type: `sorted set`.
-pub fn doc_values(kind: DocValuesType) -> &'static str {
-    match kind {
-        DocValuesType::None => NONE,
-        DocValuesType::Numeric => "numeric",
-        DocValuesType::Binary => "binary",
-        DocValuesType::Sorted => "sorted",
-        DocValuesType::SortedNumeric => "sorted numeric",
-        DocValuesType::SortedSet => "sorted set",
-    }
+pub fn doc_values(kind: DocValuesType) -> String {
+    let key = match kind {
+        DocValuesType::None => return NONE.into(),
+        DocValuesType::Numeric => "common-doc-values-numeric",
+        DocValuesType::Binary => "common-doc-values-binary",
+        DocValuesType::Sorted => "common-doc-values-sorted",
+        DocValuesType::SortedNumeric => "common-doc-values-sorted-numeric",
+        DocValuesType::SortedSet => "common-doc-values-sorted-set",
+    };
+    words::t(key)
 }
 
 /// A field's points: dimensions and bytes per dimension, `1d × 8 B`.
@@ -157,28 +163,37 @@ pub fn points_or_vector(field: &IndexField) -> String {
 pub fn kinds(field: &IndexField) -> String {
     let mut parts: Vec<String> = Vec::new();
     if field.index_options != IndexOptions::None {
-        parts.push(postings(field.index_options).into());
+        parts.push(postings(field.index_options));
     }
     if field.has_norms {
-        parts.push("norms".into());
+        parts.push(words::t("common-field-norms"));
     }
     if field.has_payloads {
-        parts.push("payloads".into());
+        parts.push(words::t("common-field-payloads"));
     }
     if field.has_term_vectors {
-        parts.push("term vectors".into());
+        parts.push(words::t("common-field-term-vectors"));
     }
     if field.doc_values_type != DocValuesType::None {
-        parts.push(format!("{} doc values", doc_values(field.doc_values_type)));
+        parts.push(words::t_args(
+            "common-field-doc-values",
+            &[Arg::text("type", doc_values(field.doc_values_type))],
+        ));
     }
     if let Some(points) = points(field) {
-        parts.push(format!("points {points}"));
+        parts.push(words::t_args(
+            "common-field-points",
+            &[Arg::text("points", &points)],
+        ));
     }
     if let Some(vector) = vector(field) {
-        parts.push(format!("vectors {vector}"));
+        parts.push(words::t_args(
+            "common-field-vectors",
+            &[Arg::text("vector", &vector)],
+        ));
     }
     if parts.is_empty() {
-        "stored only".into()
+        words::t("common-field-stored-only")
     } else {
         parts.join(" · ")
     }

@@ -7,7 +7,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -131,5 +133,139 @@ class ScreensOnlyTest {
         }
 
         assertThat(found).as("non-UI logic in the TUI (ADR 0126)").isEmpty();
+    }
+
+    /** A string literal of a line, with its escapes. */
+    private static final Pattern LITERAL = Pattern.compile("\"((?:[^\"\\\\]|\\\\.)*)\"");
+
+    /** A word: two letters in a row. */
+    private static final Pattern WORD = Pattern.compile("\\p{L}{2,}");
+
+    /** A key of a text, which {@code Words} looks up. */
+    private static final Pattern TEXT_KEY = Pattern.compile("^(tui|common|client|key)-[a-z0-9-]*(\\.[a-z0-9-]+)?$");
+
+    /** The name of a text's argument, {@code Arg.text("name", …)}. */
+    private static final Pattern ARG_NAME = Pattern.compile("\\bArg\\.(text|number|size|date|key)\\($");
+
+    /**
+     * A literal that is data, not words: a system property or an environment variable, an option,
+     * a link, or a regular expression. Any other literal of data has {@code // not words} on its
+     * line, with why.
+     */
+    private static final Pattern DATA =
+            Pattern.compile("^([a-z]+(\\.[a-zA-Z0-9]+)+|[A-Z][A-Z0-9_]+|--[a-z-]+|https?://\\S+|\\(\\?.*)$");
+
+    /** The names of keys, which {@code Words.keys} gives in the language (ADR 0155 §5). */
+    private static final Set<String> KEY_NAMES = Set.of(
+            "Ctrl", "Shift", "Alt", "Enter", "Esc", "Tab", "Space", "Del", "Home", "End", "PgUp", "PgDn", "Backspace");
+
+    /** A key's name, a combination of them, or several, such as {@code PgUp/PgDn} or {@code Home/End g g/G}. */
+    private static boolean keyNames(String literal) {
+        for (String token : literal.split("[+/ ]")) {
+            if (token.codePointCount(0, token.length()) > 1
+                    && !KEY_NAMES.contains(token)
+                    && !token.matches("F\\d{1,2}")) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * The files whose literals with words aren't the user's to read, each with its reason: the
+     * themes' syntax and names, the terminal's escape codes, and the viewer's encodings.
+     */
+    private static final Map<String, String> NOT_TEXT = Map.of(
+            "theme/ThemeParser.java", "the syntax of a .theme file",
+            "theme/Themes.java", "the bundled themes' names and files",
+            "theme/ThemeFile.java", "the theme's file",
+            "theme/Icon.java", "the logo's files",
+            "theme/Icons.java", "the logo's files",
+            "theme/Palette.java", "the slots' names",
+            "Osc52.java", "the terminal's escape code",
+            "Tui.java", "the console's lines before and after the TUI, which stay English (ADR 0155 §10)");
+
+    /** The files whose texts are not yet the language's (ADR 0155, the TUI's translation), until each is. */
+    private static final Set<String> PENDING = Set.of(
+            "about/AboutWindow.java",
+            "about/RuntimeLines.java",
+            "analysis/Analysis.java",
+            "analysis/AnalyzerForm.java",
+            "analysis/AutoStopWordsForm.java",
+            "check/Check.java",
+            "commits/Commits.java",
+            "convert/ConvertWindow.java",
+            "documents/Documents.java",
+            "documents/Viewer.java",
+            "jars/JarsPopup.java",
+            "log/LogWindow.java",
+            "overview/Overview.java",
+            "prompt/ErrorHints.java",
+            "prompt/ExportPrompt.java",
+            "prompt/PathPrompt.java",
+            "runtimes/MirrorPicker.java",
+            "runtimes/RuntimeWindow.java",
+            "search/FieldsForm.java",
+            "search/KnnRecallPanel.java",
+            "search/LikeForm.java",
+            "search/OptionsForm.java",
+            "search/ScoringForm.java",
+            "search/Search.java",
+            "terms/Terms.java");
+
+    @Test
+    void theTuiSpellsNoWordsOfItsOwn() throws IOException {
+        Path main = Path.of("src/main/java/io/github/mfuerstenau/leia/tui");
+        Map<String, List<String>> found = new TreeMap<>();
+        try (Stream<Path> files = Files.walk(main)) {
+            for (Path file : files.filter(f -> f.toString().endsWith(".java")).toList()) {
+                String relative = main.relativize(file).toString().replace('\\', '/');
+                if (NOT_TEXT.containsKey(relative)) {
+                    continue;
+                }
+                List<String> lines = Files.readAllLines(file);
+                for (int i = 0; i < lines.size(); i++) {
+                    String line = lines.get(i).strip();
+                    if (line.startsWith("*")
+                            || line.startsWith("//")
+                            || line.startsWith("@")
+                            || line.startsWith("assert ")
+                            || line.contains("LOG.")
+                            || line.contains("Logger.getLogger")) {
+                        continue;
+                    }
+                    if (line.contains("// not words")) {
+                        continue;
+                    }
+                    Matcher literals = LITERAL.matcher(line);
+                    while (literals.find()) {
+                        String literal = literals.group(1);
+                        // An argument's name may start a line of its own, after its Arg.text(.
+                        String before = line.substring(0, literals.start());
+                        if (before.isBlank() && i > 0) {
+                            before = lines.get(i - 1).strip();
+                        }
+                        boolean argName = ARG_NAME.matcher(before).find();
+                        if (WORD.matcher(literal).find()
+                                && !argName
+                                && !TEXT_KEY.matcher(literal).matches()
+                                && !DATA.matcher(literal).matches()
+                                && !keyNames(literal)) {
+                            found.computeIfAbsent(relative, _ -> new ArrayList<>())
+                                    .add((i + 1) + ": \"" + literal + "\"");
+                        }
+                    }
+                }
+            }
+        }
+
+        Map<String, List<String>> words = new TreeMap<>(found);
+        words.keySet().removeAll(PENDING);
+        assertThat(words)
+                .as("words of the TUI's own outside tui.ftl (ADR 0155)")
+                .isEmpty();
+        assertThat(found.keySet())
+                .as("files still pending that have no words left")
+                .containsAll(PENDING);
     }
 }

@@ -27,6 +27,9 @@ import org.jspecify.annotations.Nullable;
 @SuppressWarnings("EnumOrdinal")
 public final class LikeForm {
 
+    /** The words of the app, in its language. */
+    private final Words words;
+
     /** The largest frequency the popup takes. */
     private static final Pattern STOP_WORDS_PREFIX = Pattern.compile("^stop words ");
 
@@ -60,7 +63,8 @@ public final class LikeForm {
     /** The stop words, while they are typed; null otherwise. */
     private @Nullable LineInput editing;
 
-    public LikeForm(LikeSettings settings) {
+    public LikeForm(Words words, LikeSettings settings) {
+        this.words = words;
         this.draft = settings.copy();
     }
 
@@ -250,7 +254,7 @@ public final class LikeForm {
     /** The keys for the footer while the popup is open. */
     public String keys() {
         return editing != null
-                ? " ⏎ take   Esc back   ←→ Ctrl+A/E/K/W edit   " + KeyLegend.CLEAR
+                ? " ⏎ take   Esc back   ←→ Ctrl+A/E/K/W edit   " + KeyLegend.clear(words)
                 : " ⏎ apply   Esc cancel   ↑↓ select   ←→ Space change   0-9 number   a/n all/no fields";
     }
 
@@ -314,7 +318,7 @@ public final class LikeForm {
                 draft.stopWords().isEmpty()
                         ? "none"
                         : STOP_WORDS_PREFIX
-                                .matcher(Words.text(LikeSettings.stopWordsText(draft.stopWords())))
+                                .matcher(words.text(LikeSettings.stopWordsText(draft.stopWords())))
                                 .replaceFirst("");
             default -> draft.chosen().get(i - Row.FIELD.ordinal()).booleanValue() ? "[x]" : "[ ]";
         };

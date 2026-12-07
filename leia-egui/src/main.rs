@@ -174,7 +174,7 @@ fn args() -> anyhow::Result<Args> {
             "--screen" => {
                 let name = value()?;
                 let places = Nav::INDEX.iter().chain(&Nav::TOOLS).chain(&[Nav::Patterns]);
-                let slug = |p: &Nav| p.title().to_lowercase();
+                let slug = |p: &Nav| p.slug();
                 args.screen = places
                     .clone()
                     .copied()

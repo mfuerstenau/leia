@@ -93,6 +93,9 @@ import org.jspecify.annotations.Nullable;
  */
 public final class Terms {
 
+    /** The words of the app, in its language. */
+    private final Words words;
+
     /** How many rows of a list the session's views carry on either side of its selection: more than a terminal shows. */
     public static final int WINDOW = 200;
 
@@ -185,7 +188,8 @@ public final class Terms {
     private PointFormats pointFormats = new PointFormats();
 
     /** Offers only the keys that {@code features} allow (ADR 0044). */
-    public Terms(Set<Feature> features) {
+    public Terms(Words words, Set<Feature> features) {
+        this.words = words;
         this.features = Set.copyOf(features);
     }
 
@@ -276,7 +280,7 @@ public final class Terms {
     /** The screen is left: its notes end with it. */
     public void leave() {
         note = null;
-        hiddenNote = view == null ? null : Words.text(view.note()).orElse(null);
+        hiddenNote = view == null ? null : words.text(view.note()).orElse(null);
     }
 
     /** Whether the seek prompt takes the keys, Esc included. */
@@ -426,22 +430,26 @@ public final class Terms {
 
     /** The screen's keys while the seek prompt is closed (ADR 0120): those the index has the features for (ADR 0044). */
     public Keys keys() {
-        Keys.Builder keys = Keys.builder().key(MOVE, "←→", "column");
+        Keys.Builder keys = Keys.builder(words).key(MOVE, "←→", "tui-key-column");
         if (showsGraph()) {
             if (features.contains(Feature.KNN_GRAPH)) {
-                keys.key(SHOW, "⏎", "expand / neighbours / walk on").key(MOVE, "<", "walk back");
+                keys.key(SHOW, "⏎", "tui-key-expand-neighbours-walk-on").key(MOVE, "<", "tui-key-walk-back");
             }
             return keys.build();
         }
         if (showsPoints()) {
-            return keys.key(SHOW, "⏎", "expand / points / open doc")
-                    .keyIf(features.contains(Feature.POINTS), SHOW, "t", "point format")
+            return keys.key(SHOW, "⏎", "tui-key-expand-points-open-doc")
+                    .keyIf(features.contains(Feature.POINTS), SHOW, "t", "tui-key-point-format")
                     .build();
         }
-        return keys.key(FIND, "/", "seek")
-                .keyIf(features.contains(Feature.DOCUMENTS), SHOW, "⏎", "open doc")
-                .keyIf(filtered(), SHOW, "b", view != null && view.onlyFiltered() ? "all postings" : "filter only")
-                .keyIf(features.contains(Feature.EXPORT_TERMS), DO, "E", "export")
+        return keys.key(FIND, "/", "tui-key-seek")
+                .keyIf(features.contains(Feature.DOCUMENTS), SHOW, "⏎", "tui-key-open-doc")
+                .keyIf(
+                        filtered(),
+                        SHOW,
+                        "b",
+                        view != null && view.onlyFiltered() ? "tui-key-all-postings" : "tui-key-filter-only")
+                .keyIf(features.contains(Feature.EXPORT_TERMS), DO, "E", "tui-key-export")
                 .build();
     }
 
@@ -697,7 +705,7 @@ public final class Terms {
         TermsTermList terms = list.get();
         String field = TextFormat.firstChars(TextFormat.escapeControl(terms.field()), 30);
         BytesValue from = terms.from().orElse(null);
-        String error = Words.text(terms.error()).orElse(null);
+        String error = words.text(terms.error()).orElse(null);
         String title;
         if (seek != null) {
             title = " " + field + " from " + TextFormat.escapeControl(seek.before()) + "▏"
@@ -731,7 +739,7 @@ public final class Terms {
                     right(Long.toString(entry.totalTermFreq()), freqWidth)));
         }
         if (terms.offset() + terms.entries().size() == terms.size()) {
-            tailRow(terms.more(), error).ifPresent(rows::add);
+            tailRow(words, terms.more(), error).ifPresent(rows::add);
         }
         Table table = table(rows, focused)
                 .widths(Constraint.fill(), Constraint.length(docsWidth), Constraint.length(freqWidth))
@@ -765,7 +773,8 @@ public final class Terms {
             rows.add(postingRow(posting, marked, docWidth));
         }
         if (postings.offset() + postings.postings().size() == postings.size()) {
-            tailRow(postings.more(), Words.text(postings.error()).orElse(null)).ifPresent(rows::add);
+            tailRow(words, postings.more(), words.text(postings.error()).orElse(null))
+                    .ifPresent(rows::add);
         }
         Table table = table(rows, focused)
                 .widths(Constraint.length(docWidth), Constraint.length(4), Constraint.fill())
@@ -788,8 +797,8 @@ public final class Terms {
         return POSTINGS_TITLE + postings.docFreq() + (onlyMatches ? ") · filter only " : ") · • filter ");
     }
 
-    private static String noPostingsText(TermsPostingList postings, boolean onlyMatches) {
-        Optional<String> error = Words.text(postings.error());
+    private String noPostingsText(TermsPostingList postings, boolean onlyMatches) {
+        Optional<String> error = words.text(postings.error());
         if (error.isPresent()) {
             return "Cannot read the postings: " + error.get();
         }
@@ -830,7 +839,7 @@ public final class Terms {
                     area,
                     fitTitle(name, "", List.of(), width),
                     focused,
-                    "Cannot read the points: " + Words.text(pointTree.error()).orElse(""));
+                    "Cannot read the points: " + words.text(pointTree.error()).orElse(""));
             return;
         }
         // A note goes first, where a narrow title doesn't cut it.
@@ -876,7 +885,7 @@ public final class Terms {
             }
             node.error()
                     .ifPresent(error -> spans.add(Span.styled(
-                            "  cannot read it: " + Words.text(error),
+                            "  cannot read it: " + words.text(error),
                             Palette.current().error())));
             rows.add(Row.from(Cell.from(Line.from(spans))));
         }
@@ -974,7 +983,7 @@ public final class Terms {
                     area,
                     fitTitle(name, "", List.of(), width),
                     focused,
-                    "Cannot read the graphs: " + Words.text(knnTree.error()).orElse(""));
+                    "Cannot read the graphs: " + words.text(knnTree.error()).orElse(""));
             return;
         }
         String vectors = TextFormat.count(
@@ -1009,7 +1018,7 @@ public final class Terms {
     }
 
     /** A row of the graph tree: a segment, its entry point, a level or a node of it. */
-    private static List<Span> itemSpans(KnnGraphRow item, Style dim) {
+    private List<Span> itemSpans(KnnGraphRow item, Style dim) {
         List<Span> spans = new ArrayList<>();
         switch (item.kind()) {
             case SEGMENT -> {
@@ -1035,7 +1044,7 @@ public final class Terms {
                 }
                 item.error()
                         .ifPresent(error -> spans.add(Span.styled(
-                                "  cannot read it: " + Words.text(error),
+                                "  cannot read it: " + words.text(error),
                                 Palette.current().error())));
             }
             case NODE -> {
@@ -1082,7 +1091,7 @@ public final class Terms {
         boolean focused = shown.focus() == TermsColumn.POSTINGS;
         TermsKnnGraph knnTree = shown.graph().orElse(null);
         Optional<GetKnnGraphNodeResult> node = knnTree == null ? Optional.empty() : knnTree.shown();
-        Optional<String> error = knnTree == null ? Optional.empty() : Words.text(knnTree.nodeError());
+        Optional<String> error = knnTree == null ? Optional.empty() : words.text(knnTree.nodeError());
         if (node.isEmpty()) {
             String text = error.map(e -> "Cannot read the node: " + e).orElse("⏎ on a node shows its neighbours.");
             message(frame, area, " Neighbours ", focused, text);
@@ -1197,7 +1206,7 @@ public final class Terms {
         if (note != null) {
             return note;
         }
-        String sessions = view == null ? null : Words.text(view.note()).orElse(null);
+        String sessions = view == null ? null : words.text(view.note()).orElse(null);
         return sessions == null || sessions.equals(hiddenNote) ? null : sessions;
     }
 

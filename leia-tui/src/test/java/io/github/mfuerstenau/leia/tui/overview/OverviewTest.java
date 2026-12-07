@@ -27,6 +27,7 @@ import io.github.mfuerstenau.leia.protocol.terms.FieldTerms;
 import io.github.mfuerstenau.leia.protocol.terms.GetFieldTermScanResult;
 import io.github.mfuerstenau.leia.protocol.terms.TopTerm;
 import io.github.mfuerstenau.leia.tui.TestScreens;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import java.util.List;
 import java.util.Map;
@@ -56,7 +57,7 @@ class OverviewTest {
         private Shown(OverviewModel model, @org.jspecify.annotations.Nullable Overview reopenedFrom) {
             this.model = model;
             this.overview = reopenedFrom == null
-                    ? new Overview(OverviewViews.of(model, 1, version))
+                    ? new Overview(Words.english(), OverviewViews.of(model, 1, version))
                     : reopenedFrom.reopened(OverviewViews.of(model, 1, version));
         }
 

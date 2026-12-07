@@ -14,6 +14,7 @@ import io.github.mfuerstenau.leia.protocol.commits.GetCommitsResult;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
 import io.github.mfuerstenau.leia.protocol.index.IndexCommitStats;
 import io.github.mfuerstenau.leia.protocol.index.ReaderSegment;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -27,7 +28,7 @@ import java.util.OptionalInt;
 final class CommitsPlay {
 
     final ScriptedBackend server = new ScriptedBackend();
-    final Commits screen = new Commits();
+    final Commits screen = new Commits(Words.english());
     private final CommitsSession session;
 
     /** The commits screen of these index directories, with a reader of segments {@code _0} and {@code _1} of each, or without one. */

@@ -32,6 +32,9 @@ import org.jspecify.annotations.Nullable;
 @SuppressWarnings("EnumOrdinal")
 public final class AutoStopWordsForm {
 
+    /** The words of the app, in its language. */
+    private final Words words;
+
     /** Lucene's default: a term in more than 40 % of the documents. */
     static final int DEFAULT_PERCENT = 40;
 
@@ -85,7 +88,8 @@ public final class AutoStopWordsForm {
      * The popup for {@code fields}, the indexed fields of the open index, with the search as the view
      * shows it, and why the index can't find auto stop words, null if it can.
      */
-    public AutoStopWordsForm(List<String> fields, AnalysisStopWords search, @Nullable String unsupported) {
+    public AutoStopWordsForm(Words words, List<String> fields, AnalysisStopWords search, @Nullable String unsupported) {
+        this.words = words;
         this.fields = List.copyOf(fields);
         this.chosen = new ArrayList<>(Collections.nCopies(fields.size(), false));
         this.search = search;
@@ -245,7 +249,7 @@ public final class AutoStopWordsForm {
         lines.add(stateLine());
         String message = unsupported != null
                 ? "Auto stop words: " + unsupported
-                : Words.text(search.message()).orElse(null);
+                : words.text(search.message()).orElse(null);
         if (message != null) {
             for (String line : TextFormat.wrap(message, WIDTH - 2, Integer.MAX_VALUE)) {
                 lines.add(Line.styled(line, Palette.current().error()));

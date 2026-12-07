@@ -201,7 +201,7 @@ fn popover_item(ui: &mut Ui, index: usize, job: &Job) -> Item {
                     labels(ui, job, 13.0);
                     bar(ui, job, width);
                     if let Some(place) = job.place {
-                        item.go = place_link(ui, index, place.title());
+                        item.go = place_link(ui, index, &place.title());
                     } else if let Some(link) = &job.link {
                         item.go = place_link(ui, index, link);
                     }

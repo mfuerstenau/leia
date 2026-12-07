@@ -44,6 +44,9 @@ import org.jspecify.annotations.Nullable;
  */
 public final class ConvertWindow {
 
+    /** The words of the app, in its language. */
+    private final Words words;
+
     /** The popup is at most this wide, borders included. */
     private static final int MAX_WIDTH = 100;
 
@@ -98,7 +101,8 @@ public final class ConvertWindow {
     private @Nullable CompletionList list;
 
     /** @param home what {@code ~} stands for in Tab's completion */
-    public ConvertWindow(@Nullable Path home) {
+    public ConvertWindow(Words words, @Nullable Path home) {
+        this.words = words;
         this.home = home;
     }
 
@@ -320,23 +324,23 @@ public final class ConvertWindow {
             case LOADING -> lines.add(Line.styled("Looking for the runtimes that can write a copy…", palette.muted()));
             case FORM, STARTING -> form(shown, lines, palette, width);
             case RUNNING -> {
-                lines.add(Line.from(Words.text(shown.progressText()).orElse("")));
+                lines.add(Line.from(words.text(shown.progressText()).orElse("")));
                 lines.add(Line.empty());
                 lines.add(hint("Esc stops it, and nothing of the copy is left"));
             }
             case STOPPED -> {
-                lines.add(Line.styled(Words.text(shown.stoppedText()).orElse("Stopped."), palette.warning()));
+                lines.add(Line.styled(words.text(shown.stoppedText()).orElse("Stopped."), palette.warning()));
                 lines.add(Line.empty());
                 lines.add(hint("Esc close"));
             }
             case DONE -> {
                 Optional<ConvertResult> done = shown.result();
-                Words.text(shown.writtenText()).ifPresent(text -> lines.add(Line.styled(text, palette.success())));
+                words.text(shown.writtenText()).ifPresent(text -> lines.add(Line.styled(text, palette.success())));
                 lines.add(Line.empty());
                 lines.add(hint(done.isPresent() ? "Enter open the copy   Esc close" : "Esc close"));
             }
             case FAILED -> {
-                lines.add(Line.styled(Words.text(shown.error()).orElse("The copy failed."), palette.error()));
+                lines.add(Line.styled(words.text(shown.error()).orElse("The copy failed."), palette.error()));
                 lines.add(Line.empty());
                 lines.add(hint("Enter back   Esc close"));
             }
@@ -356,18 +360,18 @@ public final class ConvertWindow {
                 (shown.segments() == ConvertSegments.KEEP ? "one for each, in order" : "merged into one")
                         + "   Ctrl+S"));
         lines.add(
-                Panels.labelLine("Norms", Words.text(shown.normsText()) + (shown.normsChoosable() ? "   Ctrl+N" : "")));
+                Panels.labelLine("Norms", words.text(shown.normsText()) + (shown.normsChoosable() ? "   Ctrl+N" : "")));
         lines.add(Line.empty());
         Optional<ConvertPlan> plan = shown.plan();
         if (plan.isEmpty() && shown.target().isPresent() && shown.error().isEmpty()) {
             lines.add(Line.styled("Planning the copy…", palette.muted()));
         }
-        Words.text(shown.planSummary()).ifPresent(summary -> lines.add(Line.from(summary)));
+        words.text(shown.planSummary()).ifPresent(summary -> lines.add(Line.from(summary)));
         for (Message change : shown.changes()) {
-            lines.add(Line.styled(Words.text(change), palette.warning()));
+            lines.add(Line.styled(words.text(change), palette.warning()));
         }
         for (Message warning : shown.warnings()) {
-            lines.add(Line.from(Span.styled("· ", palette.muted()), Span.raw(Words.text(warning))));
+            lines.add(Line.from(Span.styled("· ", palette.muted()), Span.raw(words.text(warning))));
         }
         plan.ifPresent(planned -> {
             for (String planError : planned.errors()) {
@@ -375,12 +379,12 @@ public final class ConvertWindow {
             }
         });
         // Without a target, the TUI's way to install the runtimes: the view's text has no keys.
-        Words.text(shown.error())
+        words.text(shown.error())
                 .ifPresent(error -> lines.add(Line.styled(
                         targets.isEmpty() ? error + ": D on the start screen installs them" : error, palette.error())));
         // The start's error is about the folder it was sent: once the line is another, it goes.
         if (input.text().equals(shown.folder())) {
-            Words.text(shown.startError()).ifPresent(error -> lines.add(Line.styled(error, palette.error())));
+            words.text(shown.startError()).ifPresent(error -> lines.add(Line.styled(error, palette.error())));
         }
         lines.add(Line.empty());
         String keys;
@@ -390,6 +394,7 @@ public final class ConvertWindow {
             keys = "Enter choose   ↑↓ move   Esc close";
         } else {
             keys = KeyLegend.withClear(
+                    words,
                     "Type the folder   " + (shown.startable() ? "Enter write   " : "") + "Tab complete   Esc cancel",
                     width);
         }

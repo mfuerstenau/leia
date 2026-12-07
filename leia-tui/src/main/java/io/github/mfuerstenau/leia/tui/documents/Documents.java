@@ -30,8 +30,8 @@ import io.github.mfuerstenau.leia.client.documents.DocumentsModel;
 import io.github.mfuerstenau.leia.client.documents.DocumentsViews;
 import io.github.mfuerstenau.leia.client.documents.NumberFormat;
 import io.github.mfuerstenau.leia.client.values.FieldFlags;
-import io.github.mfuerstenau.leia.client.values.IndexFormat;
 import io.github.mfuerstenau.leia.client.values.PointFormat;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsFilter;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsJump;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsJumpKind;
@@ -68,6 +68,7 @@ import io.github.mfuerstenau.leia.protocol.search.ValueHighlight;
 import io.github.mfuerstenau.leia.tui.points.PointFormats;
 import io.github.mfuerstenau.leia.tui.prompt.LineInput;
 import io.github.mfuerstenau.leia.tui.search.Search;
+import io.github.mfuerstenau.leia.tui.text.Structures;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
 import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
@@ -103,6 +104,9 @@ import org.jspecify.annotations.Nullable;
 // A screen that wires its own forms and popups (ADR 0088)
 @SuppressWarnings("java:S6539")
 public final class Documents {
+
+    /** The words of the app, in its language. */
+    private final Words words;
 
     private static final String AS = ", as ";
 
@@ -252,7 +256,8 @@ public final class Documents {
     private @Nullable String note;
 
     /** Offers only the keys that {@code features} allow (ADR 0044). */
-    public Documents(Set<Feature> features) {
+    public Documents(Words words, Set<Feature> features) {
+        this.words = words;
         this.features = Set.copyOf(features);
     }
 
@@ -346,6 +351,7 @@ public final class Documents {
         }
         closeViewer();
         Viewer opened = Viewer.withMatches(
+                words,
                 open.docId(),
                 open.field(),
                 viewerValues(selected.get()),
@@ -459,13 +465,14 @@ public final class Documents {
         Optional<FieldMatches> found = view.matches().flatMap(DocumentsMatches::selected);
         Viewer opened = found.isPresent()
                 ? Viewer.withMatches(
+                        words,
                         view.docId(),
                         field.get().name(),
                         values,
                         delimiters,
                         found.get().values().getFirst().valueIndex(),
                         found.get().values())
-                : new Viewer(view.docId(), field.get().name(), values, delimiters);
+                : new Viewer(words, view.docId(), field.get().name(), values, delimiters);
         viewer = opened;
         return opened.fetch().flatMap(Documents::viewerInput);
     }
@@ -478,7 +485,7 @@ public final class Documents {
         }
         NumberFormat format = numbers();
         field.docValues().ifPresent(docValues -> {
-            String kind = IndexFormat.docValues(docValues.type());
+            String kind = Structures.docValues(words, docValues.type());
             for (long number : docValues.numbers()) {
                 values.add(Viewer.Value.docValueNumber(kind, number, format.format(number)));
             }
@@ -486,7 +493,7 @@ public final class Documents {
                 values.add(Viewer.Value.docValue(kind, value));
             }
         });
-        field.vector().ifPresent(vector -> values.add(Viewer.Value.vector(vector)));
+        field.vector().ifPresent(vector -> values.add(Viewer.Value.vector(words, vector)));
         return values;
     }
 
@@ -708,7 +715,7 @@ public final class Documents {
         }
         List<GoMenu.Target> jumps = new ArrayList<>();
         for (DocumentsJump jump : view.jumps()) {
-            Words.text(jump.does()).ifPresent(does -> jumps.add(new GoMenu.Target(letter(jump.kind()), does)));
+            words.text(jump.does()).ifPresent(does -> jumps.add(new GoMenu.Target(letter(jump.kind()), does)));
         }
         return jumps;
     }
@@ -733,38 +740,39 @@ public final class Documents {
             return Optional.of(new Input.Jump(going));
         }
         if (going.unsupported().isPresent()) {
-            return Words.text(going.unsupported()).map(Input.Unsupported::new);
+            return words.text(going.unsupported()).map(Input.Unsupported::new);
         }
-        note = Words.text(going.note()).orElse(null);
+        note = words.text(going.note()).orElse(null);
         return Optional.of(new Input.Consumed());
     }
 
     /** The screen's keys (ADR 0120): those the index has the features for (ADR 0044). */
     public Keys keys() {
-        Keys.Builder keys = Keys.builder();
+        Keys.Builder keys = Keys.builder(words);
         boolean filtered = view != null && view.filter().isPresent();
         if (filtered) {
-            keys.key(MOVE, "←→", "match");
+            keys.key(MOVE, "←→", "tui-key-match");
         } else {
-            keys.key(MOVE, "←→", "doc");
+            keys.key(MOVE, "←→", "tui-key-doc");
         }
-        walk().ifPresent(walk -> keys.key(MOVE, "[ ]", walk == DocumentsWalk.TERM_DOCS ? "term docs" : "hits"));
+        walk().ifPresent(walk ->
+                keys.key(MOVE, "[ ]", walk == DocumentsWalk.TERM_DOCS ? "tui-key-term-docs" : "tui-key-hits"));
         boolean segments = view != null && !view.segments().isEmpty();
         boolean pinned = view != null && view.pinned().isPresent();
         boolean hideEmpty = view != null && view.hideEmpty();
-        keys.key(MOVE, "i", "go to doc")
-                .moreIf(segments, MOVE, "< >", "segment")
-                .moreIf(segments, MOVE, "P", pinned ? "unpin segment" : "pin segment")
-                .key(FIND, "/", "seek field")
-                .keyIf(supports(Feature.TERM_VECTORS), SHOW, "⏎", "term vector")
-                .keyIf(supports(Feature.STORED_VALUES), SHOW, "v", "view")
-                .more(SHOW, "n", "number format")
-                .moreIf(supports(Feature.POINTS), SHOW, "t", "point format")
-                .more(SHOW, "e", hideEmpty ? "show empty fields" : "hide empty fields")
-                .key(SORT, "s/S", "sort")
-                .keyIf(filtered, DO, "b", "unfilter")
-                .moreIf(supports(Feature.RECONSTRUCT), DO, "I", "indexed terms")
-                .keyIf(supports(Feature.STORED_VALUES), DO, "E", "export");
+        keys.key(MOVE, "i", "tui-key-go-to-doc")
+                .moreIf(segments, MOVE, "< >", "tui-key-segment")
+                .moreIf(segments, MOVE, "P", pinned ? "tui-key-unpin-segment" : "tui-key-pin-segment")
+                .key(FIND, "/", "tui-key-seek-field")
+                .keyIf(supports(Feature.TERM_VECTORS), SHOW, "⏎", "tui-key-term-vector")
+                .keyIf(supports(Feature.STORED_VALUES), SHOW, "v", "tui-key-view")
+                .more(SHOW, "n", "tui-key-number-format")
+                .moreIf(supports(Feature.POINTS), SHOW, "t", "tui-key-point-format")
+                .more(SHOW, "e", hideEmpty ? "tui-key-show-empty-fields" : "tui-key-hide-empty-fields")
+                .key(SORT, "s/S", "tui-key-sort")
+                .keyIf(filtered, DO, "b", "tui-key-unfilter")
+                .moreIf(supports(Feature.RECONSTRUCT), DO, "I", "tui-key-indexed-terms")
+                .keyIf(supports(Feature.STORED_VALUES), DO, "E", "tui-key-export");
         return keys.build();
     }
 
@@ -873,7 +881,7 @@ public final class Documents {
         String pinned = view.pinned().isPresent()
                 ? "segment " + view.segments().get(view.pinned().getAsInt()).name()
                 : null;
-        String segment = Stream.of(pinned, Words.text(view.note()).orElse(null), note)
+        String segment = Stream.of(pinned, words.text(view.note()).orElse(null), note)
                 .filter(Objects::nonNull)
                 .collect(Collectors.joining(" · "));
         if (!segment.isEmpty()) {
@@ -888,7 +896,7 @@ public final class Documents {
                             filter.error()
                                     ? Palette.current().error()
                                     : Palette.current().warning());
-            spans.add(Span.styled(Words.text(filter.title()) + " ", style));
+            spans.add(Span.styled(words.text(filter.title()) + " ", style));
         });
         return Line.from(spans);
     }
@@ -915,7 +923,7 @@ public final class Documents {
                     "   " + segment.name() + " #" + (docId - segment.docBase()) + " of 0–" + (segment.maxDoc() - 1)));
         }
         if (shown.error().isPresent()) {
-            spans.add(Span.raw("   Cannot read it: " + Words.text(shown.error().get())));
+            spans.add(Span.raw("   Cannot read it: " + words.text(shown.error().get())));
         } else if (shown.deleted()) {
             spans.add(Span.raw("   "));
             spans.add(Span.styled(
@@ -1110,9 +1118,9 @@ public final class Documents {
      * The details' line about the matches of the search hit in the selected field: how many there
      * are, where their offsets came from, or why they could not be found; empty if the field has none.
      */
-    private static Optional<String> matchesLine(DocumentsView shown) {
+    private Optional<String> matchesLine(DocumentsView shown) {
         Optional<DocumentsMatches> matches = shown.matches();
-        Optional<String> error = Words.text(matches.flatMap(DocumentsMatches::error));
+        Optional<String> error = words.text(matches.flatMap(DocumentsMatches::error));
         if (error.isPresent()) {
             return Optional.of("cannot find them: " + error.get());
         }
@@ -1262,7 +1270,7 @@ public final class Documents {
                 String.format(Locale.ROOT, "%-12s", text), Palette.current().label());
     }
 
-    private static Line labelled(String label, String text) {
+    private Line labelled(String label, String text) {
         return Line.from(label(label), Span.raw(text));
     }
 
@@ -1272,7 +1280,7 @@ public final class Documents {
      */
     // Separate options of the call (ADR 0088)
     @SuppressWarnings("java:S107")
-    private static List<Line> detailLines(
+    private List<Line> detailLines(
             @Nullable IndexField schema,
             DocumentField field,
             @Nullable TermsHit hit,
@@ -1320,36 +1328,45 @@ public final class Documents {
     }
 
     /** How the field is indexed, and what else it has. */
-    private static List<Line> schemaLines(IndexField index) {
+    private List<Line> schemaLines(IndexField index) {
         List<Line> lines = new ArrayList<>();
         List<String> indexed = new ArrayList<>();
         indexed.add(
-                index.indexOptions() == IndexOptions.NONE ? "not indexed" : IndexFormat.postings(index.indexOptions()));
+                index.indexOptions() == IndexOptions.NONE
+                        ? words.t("common-field-not-indexed")
+                        : Structures.postings(words, index.indexOptions()));
         if (index.hasPayloads()) {
-            indexed.add("payloads");
+            indexed.add(words.t("common-field-payloads"));
         }
         lines.add(labelled("Indexed", String.join(", ", indexed)));
         List<String> other = new ArrayList<>();
         if (index.hasNorms()) {
-            other.add("norms");
+            other.add(words.t("common-field-norms"));
         }
         if (index.hasTermVectors()) {
-            other.add("term vectors");
+            other.add(words.t("common-field-term-vectors"));
         }
         if (index.docValuesType() != DocValuesType.NONE) {
-            other.add(IndexFormat.docValues(index.docValuesType()) + " doc values");
+            other.add(words.t(
+                    "common-field-doc-values", Arg.text("type", Structures.docValues(words, index.docValuesType()))));
         }
         if (index.pointDimensionCount() > 0) {
-            other.add("points " + index.pointDimensionCount() + "×" + index.pointNumBytes() + "B");
+            other.add(words.t(
+                    "common-field-points",
+                    Arg.text("points", index.pointDimensionCount() + "×" + index.pointNumBytes() + "B")));
         }
         if (index.vectorDimension() > 0) {
-            other.add("vectors " + index.vectorDimension() + "d"
-                    + index.vectorEncoding()
-                            .map(e -> " " + IndexFormat.vectorEncoding(e))
-                            .orElse("")
-                    + index.vectorSimilarity()
-                            .map(s -> " " + IndexFormat.vectorSimilarity(s))
-                            .orElse(""));
+            other.add(words.t(
+                    "common-field-vectors",
+                    Arg.text(
+                            "vector",
+                            index.vectorDimension() + "d"
+                                    + index.vectorEncoding()
+                                            .map(e -> " " + Structures.vectorEncoding(words, e))
+                                            .orElse("")
+                                    + index.vectorSimilarity()
+                                            .map(s -> " " + Structures.vectorSimilarity(words, s))
+                                            .orElse(""))));
         }
         if (!other.isEmpty()) {
             lines.add(labelled("Field has", String.join(", ", other)));
@@ -1357,7 +1374,7 @@ public final class Documents {
         return lines;
     }
 
-    private static List<Line> storedLines(DocumentField field, @Nullable FieldMatches matches) {
+    private List<Line> storedLines(DocumentField field, @Nullable FieldMatches matches) {
         if (field.stored().isEmpty()) {
             return List.of(labelled("Stored", "-"));
         }
@@ -1406,14 +1423,14 @@ public final class Documents {
         return lines;
     }
 
-    private static List<Line> docValuesLines(DocumentField field, NumberFormat numbers) {
+    private List<Line> docValuesLines(DocumentField field, NumberFormat numbers) {
         Optional<DocValues> docValues = field.docValues();
         if (docValues.isEmpty()) {
             return List.of(labelled("Doc values", "-"));
         }
         List<Line> lines = new ArrayList<>();
         DocValues values = docValues.get();
-        String heading = IndexFormat.docValues(values.type());
+        String heading = Structures.docValues(words, values.type());
         if (!values.numbers().isEmpty()) {
             heading += AS + numbers.label() + " (n)";
         }
@@ -1425,7 +1442,7 @@ public final class Documents {
     }
 
     /** The field's vector, for a field with vectors. */
-    private static List<Line> vectorSection(@Nullable IndexField schema, DocumentField field) {
+    private List<Line> vectorSection(@Nullable IndexField schema, DocumentField field) {
         if (field.vector().isEmpty() && (schema == null || schema.vectorDimension() <= 0)) {
             return List.of();
         }
@@ -1439,14 +1456,14 @@ public final class Documents {
         KnnVector vector = knnVector.get();
         lines.add(labelled(
                 "Vector",
-                vector.dimension() + "d " + IndexFormat.vectorEncoding(vector.encoding()) + ", length "
+                vector.dimension() + "d " + Structures.vectorEncoding(words, vector.encoding()) + ", length "
                         + String.format(Locale.ROOT, "%.6g", vectorLength(vector))
                         + ", N finds the nearest, T its graph node"));
         lines.addAll(vectorLines(vector));
         return lines;
     }
 
-    private static List<Line> termVectorLines(
+    private List<Line> termVectorLines(
             DocumentField field, @Nullable DocumentsTermVector termVector, Set<Feature> features) {
         if (!field.hasTermVector()) {
             return List.of(labelled(TERM_VECTOR, "-"));
@@ -1457,7 +1474,7 @@ public final class Documents {
         } else if (termVector.error().isPresent()) {
             lines.add(labelled(
                     TERM_VECTOR,
-                    "cannot read it: " + Words.text(termVector.error().get())));
+                    "cannot read it: " + words.text(termVector.error().get())));
         } else {
             lines.add(labelled(TERM_VECTOR, TextFormat.count(termVector.terms().size(), "term")));
             lines.addAll(termLines(termVector.terms(), true));
@@ -1469,7 +1486,7 @@ public final class Documents {
      * The terms and points the field was indexed with, once rebuilt: the terms in position order if
      * they have positions, then term by term; the points one per line, decoded.
      */
-    private static List<Line> reconstructionLines(
+    private List<Line> reconstructionLines(
             @Nullable DocumentsRebuild rebuild, IndexField field, PointFormats pointFormats) {
         boolean terms = field.indexOptions() != IndexOptions.NONE;
         boolean points = field.pointDimensionCount() > 0;
@@ -1483,7 +1500,7 @@ public final class Documents {
         List<Line> lines = new ArrayList<>();
         PointFormat format = pointFormats.of(field);
         String summary =
-                Words.text(rebuild.summary()) + (rebuild.state() == DocumentsRebuildState.RUNNING ? ", Esc stops" : "");
+                words.text(rebuild.summary()) + (rebuild.state() == DocumentsRebuildState.RUNNING ? ", Esc stops" : "");
         boolean onlyPoints = points && !terms && rebuild.state() == DocumentsRebuildState.DONE;
         lines.add(labelled("Rebuilt", onlyPoints ? summary + AS + format.label() + " (t)" : summary));
         rebuild.result().ifPresent(done -> lines.addAll(rebuiltLines(rebuild, done, terms, points, format)));
@@ -1491,7 +1508,7 @@ public final class Documents {
     }
 
     /** The terms and the points that a rebuild found. */
-    private static List<Line> rebuiltLines(
+    private List<Line> rebuiltLines(
             DocumentsRebuild rebuild, ReconstructedField done, boolean terms, boolean points, PointFormat format) {
         List<Line> lines = new ArrayList<>();
         if (terms) {
@@ -1533,7 +1550,7 @@ public final class Documents {
     }
 
     /** The term of the hit, how often it occurs, and where. */
-    private static List<Line> hitLines(TermsHit hit, @Nullable DocumentsPositions positions) {
+    private List<Line> hitLines(TermsHit hit, @Nullable DocumentsPositions positions) {
         List<Span> heading = new ArrayList<>();
         heading.add(label("Term"));
         heading.add(Span.raw(TextFormat.bytesText(hit.term().value(), hit.term().binary())));
@@ -1547,7 +1564,7 @@ public final class Documents {
         // Fetched right after the document, so none shows only for a moment.
         if (positions != null && positions.error().isPresent()) {
             lines.add(Line.from("  cannot read the positions: "
-                    + Words.text(positions.error().get())));
+                    + words.text(positions.error().get())));
         } else if (positions != null && positions.positions().isEmpty()) {
             lines.add(Line.from("  no positions indexed"));
         } else if (positions != null) {

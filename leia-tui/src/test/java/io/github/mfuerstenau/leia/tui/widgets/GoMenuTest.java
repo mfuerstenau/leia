@@ -7,13 +7,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.tamboui.text.Line;
 import dev.tamboui.tui.event.KeyCode;
 import io.github.mfuerstenau.leia.tui.TestScreens;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class GoMenuTest {
 
-    private static final GoMenu MENU = new GoMenu(List.of(
-            new GoMenu.Target(Jump.TERMS, "terms of title"), new GoMenu.Target(Jump.ANALYSIS, "analyze title")));
+    private static final GoMenu MENU = new GoMenu(
+            Words.english(),
+            List.of(
+                    new GoMenu.Target(Jump.TERMS, "terms of title"),
+                    new GoMenu.Target(Jump.ANALYSIS, "analyze title")));
 
     @Test
     void aLetterOfAJumpPicksItListedOrNot() {

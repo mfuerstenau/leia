@@ -81,16 +81,20 @@ public final class Tr {
 
     /**
      * A key combination with the language's names of the keys, such as {@code Strg+Umschalt+A} for
-     * {@code Ctrl+Shift+A}: each name looked up as {@code key-<name in lower case>}, else kept.
+     * {@code Ctrl+Shift+A}, or {@code Bild↑/Bild↓ Pos1} for {@code PgUp/PgDn Home}: split at {@code +},
+     * {@code /} and spaces, which stay, each name looked up as {@code key-<name in lower case>}, else
+     * kept. A {@code +} or {@code /} that starts a name is the name.
      */
     public String keys(String combination) {
         StringBuilder text = new StringBuilder();
         StringBuilder name = new StringBuilder();
         for (int i = 0; i < combination.length(); i++) {
             char c = combination.charAt(i);
-            if (c == '+' && !name.isEmpty()) {
-                text.append(keyName(name.toString())).append('+');
+            if ((c == '+' || c == '/' || c == ' ') && !name.isEmpty()) {
+                text.append(keyName(name.toString())).append(c);
                 name.setLength(0);
+            } else if (c == ' ') {
+                text.append(c);
             } else {
                 name.append(c);
             }

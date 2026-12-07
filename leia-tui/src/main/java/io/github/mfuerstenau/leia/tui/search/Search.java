@@ -27,7 +27,6 @@ import io.github.mfuerstenau.leia.client.query.HitFields;
 import io.github.mfuerstenau.leia.client.query.LikeSettings;
 import io.github.mfuerstenau.leia.client.query.ParserSettings;
 import io.github.mfuerstenau.leia.client.query.ScoringSettings;
-import io.github.mfuerstenau.leia.client.values.IndexFormat;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsMatchQuery;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchExplain;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchHandOff;
@@ -63,6 +62,7 @@ import io.github.mfuerstenau.leia.protocol.search.QueryOperator;
 import io.github.mfuerstenau.leia.protocol.search.SortValue;
 import io.github.mfuerstenau.leia.protocol.search.StartSearchParams;
 import io.github.mfuerstenau.leia.tui.prompt.LineInput;
+import io.github.mfuerstenau.leia.tui.text.Structures;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
 import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
@@ -99,6 +99,9 @@ import org.jspecify.annotations.Nullable;
 // A screen that wires its own forms and popups (ADR 0088)
 @SuppressWarnings("java:S6539")
 public final class Search {
+
+    /** The words of the app, in its language. */
+    private final Words words;
 
     /** How many hits before and after the selected one the session's view carries (ADR 0141). */
     public static final int WINDOW = 100;
@@ -242,7 +245,8 @@ public final class Search {
     private final Scrolls scrolls = new Scrolls();
 
     /** The search screen of an index that can do {@code features}, before its session started. */
-    public Search(Set<Feature> features) {
+    public Search(Words words, Set<Feature> features) {
+        this.words = words;
         this.features = Set.copyOf(features);
     }
 
@@ -571,14 +575,14 @@ public final class Search {
             case 's' -> {
                 SearchSettings settings = shown.settings();
                 form = new ScoringForm(
-                        ScoringSettings.of(settings.scoring(), ScoringSettings.fields(settings.sortable())));
+                        words, ScoringSettings.of(settings.scoring(), ScoringSettings.fields(settings.sortable())));
                 return Optional.of(consumed);
             }
             case 'S' -> {
                 return Optional.of(Optional.of(new Op.ReverseSort()));
             }
             case 'l' -> {
-                form = new FieldsForm(hitFields(shown.settings()));
+                form = new FieldsForm(words, hitFields(shown.settings()));
                 return Optional.of(consumed);
             }
             case 'f', 'F' -> {
@@ -731,10 +735,10 @@ public final class Search {
         SearchMode mode = shown.mode();
         SearchSettings settings = shown.settings();
         if (mode == SearchMode.LIKE || mode == SearchMode.LIKE_TEXT) {
-            form = new LikeForm(LikeSettings.of(settings.like(), settings.likeFields()));
+            form = new LikeForm(words, LikeSettings.of(settings.like(), settings.likeFields()));
         } else if (parses(mode)) {
             form = new OptionsForm(
-                    ParserSettings.of(settings.parser(), settings.dateFields()), mode != SearchMode.STANDARD);
+                    words, ParserSettings.of(settings.parser(), settings.dateFields()), mode != SearchMode.STANDARD);
         }
     }
 
@@ -868,10 +872,10 @@ public final class Search {
             case null, default -> {}
         }
         if (editing && editLine == EditLine.K) {
-            return Optional.of(" ⏎ set k and search   Esc cancel   digits only   " + KeyLegend.CLEAR);
+            return Optional.of(" ⏎ set k and search   Esc cancel   digits only   " + KeyLegend.clear(words));
         }
         if (editing) {
-            return Optional.of(" ⏎ search   Esc done   ←→ Ctrl+A/E/K/W edit   " + KeyLegend.CLEAR);
+            return Optional.of(" ⏎ search   Esc done   ←→ Ctrl+A/E/K/W edit   " + KeyLegend.clear(words));
         }
         return Optional.empty();
     }
@@ -881,26 +885,26 @@ public final class Search {
         SearchMode mode = view == null ? SearchMode.CLASSIC : view.mode();
         boolean like = mode == SearchMode.LIKE || mode == SearchMode.LIKE_TEXT;
         boolean knn = mode == SearchMode.KNN;
-        Keys.Builder keys = Keys.builder()
+        Keys.Builder keys = Keys.builder(words)
                 .key(
                         FIND,
                         "/",
                         switch (mode) {
-                            case REGEX -> "pattern";
-                            case LIKE -> "doc id";
-                            case LIKE_TEXT -> "text";
-                            case DOC_VALUES -> "values";
-                            case KNN -> "target";
-                            case TERM -> "term";
-                            default -> "query";
+                            case REGEX -> "tui-key-pattern";
+                            case LIKE -> "tui-key-doc-id";
+                            case LIKE_TEXT -> "tui-key-text";
+                            case DOC_VALUES -> "tui-key-values";
+                            case KNN -> "tui-key-target";
+                            case TERM -> "tui-key-term";
+                            default -> "tui-key-query";
                         })
-                .keyIf(view != null && view.modes().size() > 1, FIND, "m", "mode");
+                .keyIf(view != null && view.modes().size() > 1, FIND, "m", "tui-key-mode");
         if (mode == SearchMode.REGEX) {
-            return keys.more(FIND, "i", "case")
-                    .more(FIND, "d", "deleted")
-                    .keyIf(supports(Feature.DOCUMENTS), SHOW, "⏎", "open doc")
-                    .key(SHOW, "v", "view value")
-                    .more(SHOW, "l", "stored fields")
+            return keys.more(FIND, "i", "tui-key-case")
+                    .more(FIND, "d", "tui-key-deleted")
+                    .keyIf(supports(Feature.DOCUMENTS), SHOW, "⏎", "tui-key-open-doc")
+                    .key(SHOW, "v", "tui-key-view-value")
+                    .more(SHOW, "l", "tui-key-stored-fields")
                     .build();
         }
         boolean highlights = supports(Feature.HIGHLIGHT) && mode != SearchMode.DOC_VALUES && !knn;
@@ -908,25 +912,25 @@ public final class Search {
         boolean sampled = knn
                 && view != null
                 && view.recall().filter(KnnRecallPanel::sampled).isPresent();
-        return keys.moreIf(knn, FIND, "w", "filter")
-                .moreIf(knn, FIND, "k", "k")
-                .moreIf(knn, FIND, "e", "exact")
-                .moreIf(!like, FIND, "f/F", "field")
-                .moreIf(mode == SearchMode.DOC_VALUES, FIND, "n", "number")
-                .moreIf(mode == SearchMode.DOC_VALUES, FIND, "h", "hex")
-                .moreIf(mode == SearchMode.CLASSIC || mode == SearchMode.STANDARD || knn, FIND, "a", "AND/OR")
-                .moreIf(like, FIND, "p", "More Like This settings")
-                .moreIf(parses(mode), FIND, "p", "parser options")
-                .keyIf(sampled, SHOW, "⏎", "nearest")
-                .keyIf(!sampled && supports(Feature.DOCUMENTS), SHOW, "⏎", "open doc")
-                .keyIf(highlights, SHOW, "v", "view")
-                .moreIf(highlights, SHOW, "H", "highlight")
-                .keyIf(supports(Feature.EXPLAIN), SHOW, "x", "explain")
-                .more(SHOW, "t", "count")
-                .more(SHOW, "l", "stored fields")
-                .keyIf(view != null && view.scores(), SORT, "s/S", "sort")
-                .moreIf(knn, DO, "K", "recall")
-                .keyIf(supports(Feature.FILTER), DO, "b/B", "browse")
+        return keys.moreIf(knn, FIND, "w", "tui-key-filter")
+                .moreIf(knn, FIND, "k", "tui-key-k")
+                .moreIf(knn, FIND, "e", "tui-key-exact")
+                .moreIf(!like, FIND, "f/F", "tui-key-field")
+                .moreIf(mode == SearchMode.DOC_VALUES, FIND, "n", "tui-key-number")
+                .moreIf(mode == SearchMode.DOC_VALUES, FIND, "h", "tui-key-hex")
+                .moreIf(mode == SearchMode.CLASSIC || mode == SearchMode.STANDARD || knn, FIND, "a", "tui-key-and-or")
+                .moreIf(like, FIND, "p", "tui-key-more-like-this-settings")
+                .moreIf(parses(mode), FIND, "p", "tui-key-parser-options")
+                .keyIf(sampled, SHOW, "⏎", "tui-key-nearest")
+                .keyIf(!sampled && supports(Feature.DOCUMENTS), SHOW, "⏎", "tui-key-open-doc")
+                .keyIf(highlights, SHOW, "v", "tui-key-view")
+                .moreIf(highlights, SHOW, "H", "tui-key-highlight")
+                .keyIf(supports(Feature.EXPLAIN), SHOW, "x", "tui-key-explain")
+                .more(SHOW, "t", "tui-key-count")
+                .more(SHOW, "l", "tui-key-stored-fields")
+                .keyIf(view != null && view.scores(), SORT, "s/S", "tui-key-sort")
+                .moreIf(knn, DO, "K", "tui-key-recall")
+                .keyIf(supports(Feature.FILTER), DO, "b/B", "tui-key-browse")
                 .build();
     }
 
@@ -1017,7 +1021,7 @@ public final class Search {
         }
     }
 
-    private static String queryTitle(SearchView shown, String fieldName) {
+    private String queryTitle(SearchView shown, String fieldName) {
         String count = shown.exactCount() ? "exact count" : "count to 1000";
         QueryOperator operator = shown.operator();
         SearchSettings settings = shown.settings();
@@ -1030,18 +1034,18 @@ public final class Search {
             case TERM ->
                 " Term · field " + fieldName + (shown.binary() ? " · hex" : "") + " · " + count + highlights + " ";
             case LIKE ->
-                " More like this document · " + Words.text(settings.likeFieldsText()) + " · " + count + highlights
+                " More like this document · " + words.text(settings.likeFieldsText()) + " · " + count + highlights
                         + " ";
             case LIKE_TEXT ->
-                " More like this text · " + Words.text(settings.likeFieldsText()) + " · " + count + highlights + " ";
+                " More like this text · " + words.text(settings.likeFieldsText()) + " · " + count + highlights + " ";
             case REGEX ->
                 " Regex over stored values · fields "
-                        + Words.text(settings.hitFieldsText()).orElse("all") + " · "
+                        + words.text(settings.hitFieldsText()).orElse("all") + " · "
                         + (shown.caseInsensitive() ? "ignore case" : "match case")
                         + (shown.includeDeleted() ? " · deleted docs too" : "") + " ";
             case DOC_VALUES -> docValuesTitle(shown, count);
             case KNN ->
-                " KNN · " + vectorField(shown).map(Search::vectorText).orElse("") + " · "
+                " KNN · " + vectorField(shown).map(this::vectorText).orElse("") + " · "
                         + (shown.knnExact() ? "exact" : "k " + shown.k() + " · approximate") + " ";
         };
     }
@@ -1095,13 +1099,13 @@ public final class Search {
     }
 
     /** A vector field for a title: {@code embedding (8d float, cosine)}. */
-    private static String vectorText(IndexField field) {
+    private String vectorText(IndexField field) {
         return TextFormat.escapeControl(field.name()) + " (" + field.vectorDimension() + "d"
                 + field.vectorEncoding()
-                        .map(e -> " " + IndexFormat.vectorEncoding(e))
+                        .map(e -> " " + Structures.vectorEncoding(words, e))
                         .orElse("")
                 + field.vectorSimilarity()
-                        .map(s -> ", " + IndexFormat.vectorSimilarity(s))
+                        .map(s -> ", " + Structures.vectorSimilarity(words, s))
                         .orElse("") + ")";
     }
 
@@ -1109,20 +1113,20 @@ public final class Search {
         boolean focused = focus == Focus.HITS && !editing;
         Optional<SearchRecall> recall = shown.recall();
         if (shown.mode() == SearchMode.KNN && recall.isPresent()) {
-            KnnRecallPanel.render(frame, area, focused, recall.get(), scrolls);
+            KnnRecallPanel.render(words, frame, area, focused, recall.get(), scrolls);
             return;
         }
         if (shown.mode() == SearchMode.REGEX) {
             Optional<SearchScan> scan = shown.scan();
             if (scan.isPresent()) {
-                StoredScanPanel.render(frame, area, focused, shown.maxDoc(), scan.get(), scrolls);
+                StoredScanPanel.render(words, frame, area, focused, shown.maxDoc(), scan.get(), scrolls);
             } else {
                 frame.renderWidget(panel(" Hits ", focused), area);
             }
             return;
         }
         String searching = searchingText(shown);
-        Optional<String> lineError = Words.text(shown.lineError());
+        Optional<String> lineError = words.text(shown.lineError());
         if (lineError.isPresent()) {
             String what = shown.mode() == SearchMode.KNN ? " Cannot read the target " : " Cannot read the values ";
             message(
@@ -1138,7 +1142,7 @@ public final class Search {
             frame.renderWidget(panel(" Hits ", focused), area);
             return;
         }
-        Optional<String> error = Words.text(submitted.get().error());
+        Optional<String> error = words.text(submitted.get().error());
         if (error.isPresent()) {
             message(
                     frame,
@@ -1168,12 +1172,12 @@ public final class Search {
     }
 
     /** The title of the hit list; the sort's arrows in the theme's sort marker style (ADR 0130). */
-    private static Line hitsTitle(SearchView shown, SearchHitList list, @Nullable String searching) {
+    private Line hitsTitle(SearchView shown, SearchHitList list, @Nullable String searching) {
         List<Span> spans = new ArrayList<>();
-        spans.add(Span.raw(" " + Words.text(list.total()) + " in " + list.tookMillis() + " ms "));
+        spans.add(Span.raw(" " + words.text(list.total()) + " in " + list.tookMillis() + " ms "));
         Optional<String> sort = shown.settings().sortText().isEmpty()
                 ? Optional.empty()
-                : Optional.of(Words.join(shown.settings().sortText(), " · "));
+                : Optional.of(words.join(shown.settings().sortText(), " · "));
         if (sort.isPresent()) {
             spans.add(Span.raw("· sorted by "));
             spans.addAll(Panels.sortMarked(sort.get()));
@@ -1226,7 +1230,7 @@ public final class Search {
             rows.add(Row.from(cells.toArray(Cell[]::new)));
         }
         if (list.offset() + list.hits().size() == list.size()) {
-            tailRow(list.more(), Words.text(list.error()).orElse(null)).ifPresent(rows::add);
+            tailRow(words, list.more(), words.text(list.error()).orElse(null)).ifPresent(rows::add);
         }
         List<Cell> header = new ArrayList<>(List.of(Cell.from("#"), Cell.from("Doc"), Cell.from("    Score")));
         List<Constraint> widths = new ArrayList<>(
@@ -1303,7 +1307,7 @@ public final class Search {
         if (explained.isPresent()) {
             title = " Explanation of doc " + explained.get().docId() + " ";
             lines = new ArrayList<>();
-            Optional<String> error = Words.text(explained.get().error());
+            Optional<String> error = words.text(explained.get().error());
             Optional<Explanation> explanation = explained.get().explanation();
             if (error.isPresent()) {
                 lines.add(Line.styled(error.get(), Palette.current().error()));
@@ -1317,7 +1321,7 @@ public final class Search {
             lines = scanLines(shown);
         } else if (shown.mode() == SearchMode.KNN && shown.recall().isPresent()) {
             title = " Recall ";
-            lines = KnnRecallPanel.detailLines(shown.recall().get());
+            lines = KnnRecallPanel.detailLines(words, shown.recall().get());
         } else {
             title = " Query ";
             lines = queryLines(shown);
@@ -1338,9 +1342,9 @@ public final class Search {
     }
 
     /** The regex scan, or how it works. */
-    private static List<Line> scanLines(SearchView shown) {
+    private List<Line> scanLines(SearchView shown) {
         if (shown.scan().isPresent()) {
-            return StoredScanPanel.detailLines(shown.scan().get());
+            return StoredScanPanel.detailLines(words, shown.scan().get());
         }
         return dimmed(List.of(
                 "A Java regular expression, found anywhere in each stored text value and in each",
@@ -1484,30 +1488,32 @@ public final class Search {
      * the More-Like-This limits, a similarity other than Lucene's default, an analyzer other than the
      * standard one, and the stored fields per hit unless they are all of them.
      */
-    private static List<Line> parserLines(SearchView shown) {
+    private List<Line> parserLines(SearchView shown) {
         List<Line> lines = new ArrayList<>();
         SearchMode mode = shown.mode();
         SearchSettings settings = shown.settings();
-        Words.text(settings.similarityText()).ifPresent(text -> lines.add(Line.from("Similarity " + text)));
-        Words.text(settings.hitFieldsText()).ifPresent(text -> lines.add(Line.from("Fields     " + text)));
+        words.text(settings.similarityText()).ifPresent(text -> lines.add(Line.from("Similarity " + text)));
+        words.text(settings.hitFieldsText()).ifPresent(text -> lines.add(Line.from("Fields     " + text)));
         if (mode != SearchMode.TERM && mode != SearchMode.DOC_VALUES) {
-            settings.analyzer().ifPresent(text -> lines.add(Line.from("Analyzer   " + text)));
+            if (!settings.analyzer().isEmpty()) {
+                lines.add(Line.from("Analyzer   " + words.join(settings.analyzer(), " · ")));
+            }
         }
         switch (mode) {
             case TERM, REGEX, DOC_VALUES -> {
                 return lines;
             }
             case LIKE, LIKE_TEXT -> {
-                lines.add(Line.from("Like       " + Words.join(settings.likeLimits(), " · ")));
+                lines.add(Line.from("Like       " + words.join(settings.likeLimits(), " · ")));
                 return lines;
             }
             default -> {}
         }
         if (!settings.parserChanged().isEmpty()) {
-            lines.add(Line.from("Options    " + Words.join(settings.parserChanged(), " · ")));
+            lines.add(Line.from("Options    " + words.join(settings.parserChanged(), " · ")));
         }
         if (mode == SearchMode.STANDARD) {
-            lines.add(Line.from("Points     " + Words.join(settings.points(), " · ")));
+            lines.add(Line.from("Points     " + words.join(settings.points(), " · ")));
         }
         return lines;
     }
@@ -1516,7 +1522,7 @@ public final class Search {
      * The passages of the selected hit, per field with the source of its offsets (ADR 0042), and how
      * the search for every match of {@code v} goes.
      */
-    private static List<Line> highlightLines(SearchView shown) {
+    private List<Line> highlightLines(SearchView shown) {
         List<Line> lines = new ArrayList<>();
         Optional<Hit> hit = selectedHit(shown);
         if (hit.isEmpty() || hit.get().highlights().isEmpty()) {
@@ -1542,7 +1548,7 @@ public final class Search {
         }
         Optional<SearchHighlighting> highlighting = shown.highlighting();
         if (highlighting.isPresent() && highlighting.get().docId() == hit.get().docId()) {
-            Optional<String> error = Words.text(highlighting.get().error());
+            Optional<String> error = words.text(highlighting.get().error());
             if (error.isPresent()) {
                 lines.add(Line.styled(
                         "Cannot view the matches: " + error.get(),

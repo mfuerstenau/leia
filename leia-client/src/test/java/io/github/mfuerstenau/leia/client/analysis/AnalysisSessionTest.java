@@ -120,7 +120,7 @@ class AnalysisSessionTest {
         assertThat(view.fields()).isEmpty();
         assertThat(view.field()).isEmpty();
         assertThat(view.analyzer().kind()).isEqualTo(AnalysisAnalyzerKind.STANDARD);
-        assertThat(view.analyzerText()).isEqualTo("standard analyzer");
+        assertThat(view.analyzerText().stream().map(Message::fallback)).containsExactly("standard analyzer");
         assertThat(view.components().state()).isEqualTo(AnalysisComponentsState.LOADING);
         assertThat(view.stopWordsUnsupported().map(Message::fallback)).hasValue(AnalysisModel.NO_INDEX.fallback());
         assertThat(view.steps()).isEmpty();
@@ -371,7 +371,7 @@ class AnalysisSessionTest {
             assertThat(tried.error()).isEmpty();
         });
         assertThat(taken.analyzer().kind()).isEqualTo(AnalysisAnalyzerKind.PRESET);
-        assertThat(taken.analyzerText()).isEqualTo("EnglishAnalyzer");
+        assertThat(taken.analyzerText().stream().map(Message::fallback)).containsExactly("EnglishAnalyzer");
         assertThat(shared.settings().defaultAnalyzer()).isEqualTo(english);
         assertThat(changes).hasSize(1);
     }
@@ -501,7 +501,7 @@ class AnalysisSessionTest {
         assertThat(sink.changes()).hasSize(1);
         AnalysisView view = last.view();
         assertThat(view.running()).isTrue();
-        assertThat(view.analyzerText()).isEqualTo("EnglishAnalyzer");
+        assertThat(view.analyzerText().stream().map(Message::fallback)).containsExactly("EnglishAnalyzer");
         assertThat(((AnalyzeParams) server.last(Methods.ANALYZE).params()).analyzer())
                 .isEqualTo(english.analyzer());
     }

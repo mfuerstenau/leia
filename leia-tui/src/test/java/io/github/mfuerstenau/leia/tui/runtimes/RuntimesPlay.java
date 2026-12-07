@@ -18,6 +18,7 @@ import io.github.mfuerstenau.leia.protocol.jars.GetRuntimesResult;
 import io.github.mfuerstenau.leia.protocol.jars.LoadRuntimesResult;
 import io.github.mfuerstenau.leia.protocol.jars.RuntimeFolder;
 import io.github.mfuerstenau.leia.tui.TestScreens;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -33,7 +34,7 @@ final class RuntimesPlay implements AutoCloseable {
 
     final ScriptedBackend server = new ScriptedBackend();
     final ManualScheduler scheduler = new ManualScheduler();
-    final RuntimeWindow window = new RuntimeWindow();
+    final RuntimeWindow window = new RuntimeWindow(Words.english());
     private final LinkedBlockingQueue<Runnable> clientThread = new LinkedBlockingQueue<>();
     private final RunningInstall running = new RunningInstall();
     private final RuntimesSession session;

@@ -219,7 +219,7 @@ impl Converter {
             .map_or("the open index", |v| crate::shell::file_name(&v.index));
         theme::page_header(
             ui,
-            Nav::Convert.title(),
+            &Nav::Convert.title(),
             &format!(
                 "A copy of {index} in a newer Lucene, into a new, empty folder, written by the \
                  runtime chosen. The index itself is only read."

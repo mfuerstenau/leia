@@ -9,6 +9,7 @@ import dev.tamboui.text.Line;
 import dev.tamboui.text.Span;
 import io.github.mfuerstenau.leia.protocol.version.JavaRuntime;
 import io.github.mfuerstenau.leia.protocol.version.VersionResult;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.theme.Themes;
 import java.util.Collections;
@@ -73,6 +74,8 @@ class LogoTest {
     void aboutNamesVersionAndBuild() {
         VersionResult version = new VersionResult("leia-server", "1", "abc", "t", new JavaRuntime("25", "v", "/h"));
 
-        assertThat(Logo.aboutLines(version)).extracting(Line::rawContent).containsExactly("leia 1", "build abc", "t");
+        assertThat(Logo.aboutLines(Words.english(), version))
+                .extracting(Line::rawContent)
+                .containsExactly("leia 1", "build abc", "t");
     }
 }

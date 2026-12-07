@@ -1,6 +1,9 @@
 package io.github.mfuerstenau.leia.tui.app;
 
 import dev.tamboui.text.Line;
+import io.github.mfuerstenau.leia.i18n.Arg;
+import io.github.mfuerstenau.leia.i18n.LangChoice;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import java.util.List;
 
@@ -48,7 +51,10 @@ sealed interface Notice {
      * The language that {@code --lang}, {@code LEIA_LANG} or the saved one named is no language's,
      * so English shows (ADR 0155 §9): the code, and what named it.
      */
-    record LanguageUnknown(String code, String source) implements Notice {}
+    record LanguageUnknown(String code, LangChoice.Source source) implements Notice {}
+
+    /** {@code N} on the start screen switched to the language of the words now held (ADR 0155 §9). */
+    record LanguageChanged() implements Notice {}
 
     /** The scan of the stored fields failed (ADR 0113). */
     record StoredFieldsFailed(String error) implements Notice {}
@@ -56,48 +62,61 @@ sealed interface Notice {
     /** {@code b} on the overview, on a field the stored fields scan found no value of (ADR 0114). */
     record NotStored(String field) implements Notice {}
 
-    default Line line() {
+    /** The notice in the language of {@code words}. */
+    default Line line(Words words) {
         return switch (this) {
-            case Reopening _ -> Line.from("Reopening…");
-            case Unchanged unchanged -> Line.from("Unchanged: " + unchanged.segmentsFile());
-            case Reopened reopened -> Line.from("Reopened: " + reopened.text());
+            case Reopening _ -> Line.from(words.t("tui-notice-reopening"));
+            case Unchanged unchanged ->
+                Line.from(words.t("tui-notice-unchanged", Arg.text("file", unchanged.segmentsFile())));
+            case Reopened reopened -> Line.from(words.t("tui-notice-reopened", Arg.text("text", reopened.text())));
             case Failed failed ->
                 Line.styled(
-                        "Reopen failed: " + failed.error(), Palette.current().error());
+                        words.t("tui-notice-reopen-failed", Arg.text("error", failed.error())),
+                        Palette.current().error());
             case NotSupported notSupported ->
                 Line.styled(
-                        notSupported.what() + ": " + notSupported.reason(),
+                        words.t(
+                                "tui-notice-not-supported",
+                                Arg.text("what", notSupported.what()),
+                                Arg.text("reason", notSupported.reason())),
                         Palette.current().warning());
             case Exported exported ->
                 Line.styled(exported.text(), Palette.current().success());
             case ExportFailed failed ->
                 Line.styled(
-                        "Export failed: " + failed.error(), Palette.current().error());
-            case ExportRunning _ -> Line.from("An export runs; Esc cancels it");
+                        words.t("tui-notice-export-failed", Arg.text("error", failed.error())),
+                        Palette.current().error());
+            case ExportRunning _ -> Line.from(words.t("tui-notice-export-running", Arg.text("key", words.keys("Esc"))));
             case Note note -> Line.styled(note.text(), Palette.current().warning());
             case CannotDownload cannot ->
                 Line.styled(
-                        "Cannot download runtimes: " + cannot.reason(),
+                        words.t("tui-notice-cannot-download", Arg.text("reason", cannot.reason())),
                         Palette.current().warning());
-            case ThemeChanged changed -> Line.from("Theme: " + changed.id());
+            case ThemeChanged changed -> Line.from(words.t("tui-notice-theme", Arg.text("theme", changed.id())));
             case ThemesLeftOut left ->
                 Line.styled(
-                        "Theme left out: " + left.reasons().getFirst()
-                                + (left.reasons().size() > 1
-                                        ? " (+" + (left.reasons().size() - 1) + " more)"
-                                        : ""),
+                        words.t(
+                                "tui-notice-themes-left-out",
+                                Arg.text("reason", left.reasons().getFirst()),
+                                Arg.number("more", left.reasons().size() - 1L)),
                         Palette.current().warning());
             case LanguageUnknown unknown ->
                 Line.styled(
-                        "Language " + unknown.code() + " of " + unknown.source() + " unknown: English instead",
+                        words.t(
+                                "tui-notice-language-unknown",
+                                Arg.text("code", unknown.code()),
+                                Arg.text("source", Languages.source(words, unknown.source()))),
                         Palette.current().warning());
             case StoredFieldsFailed failed ->
                 Line.styled(
-                        "Stored fields failed: " + failed.error(),
+                        words.t("tui-notice-stored-fields-failed", Arg.text("error", failed.error())),
                         Palette.current().error());
+            case LanguageChanged _ ->
+                Line.from(words.t(
+                        "tui-notice-language", Arg.text("language", words.tr().languageName())));
             case NotStored notStored ->
                 Line.styled(
-                        "No document stores " + notStored.field(),
+                        words.t("tui-notice-not-stored", Arg.text("field", notStored.field())),
                         Palette.current().warning());
         };
     }
@@ -113,6 +132,7 @@ sealed interface Notice {
                 || this instanceof ThemeChanged
                 || this instanceof ThemesLeftOut
                 || this instanceof LanguageUnknown
+                || this instanceof LanguageChanged
                 || this instanceof StoredFieldsFailed;
     }
 }

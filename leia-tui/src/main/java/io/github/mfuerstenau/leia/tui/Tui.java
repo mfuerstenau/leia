@@ -13,6 +13,7 @@ import io.github.mfuerstenau.leia.client.platform.RuntimesDirs;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeService;
 import io.github.mfuerstenau.leia.i18n.Lang;
 import io.github.mfuerstenau.leia.i18n.LangChoice;
+import io.github.mfuerstenau.leia.i18n.LocaleLoader;
 import io.github.mfuerstenau.leia.i18n.Tr;
 import io.github.mfuerstenau.leia.protocol.Backend;
 import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
@@ -29,6 +30,7 @@ import io.github.mfuerstenau.leia.tui.theme.Themes;
 import java.io.PrintStream;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
@@ -48,12 +50,20 @@ public final class Tui {
      *
      * @param choice the language and what chose it
      * @param tr the translator into it
+     * @param languages the languages that {@code N} on the start screen cycles, the user's among them
      */
-    public record Language(LangChoice choice, Tr tr) {
+    public record Language(LangChoice choice, Tr tr, List<Lang> languages) {
 
-        /** English, chosen by nothing. */
+        public Language {
+            languages = List.copyOf(languages);
+        }
+
+        /** English, chosen by nothing, among the bundled languages. */
         public static Language english() {
-            return new Language(new LangChoice(Lang.EN, LangChoice.Source.DEFAULT, null), Words.english());
+            return new Language(
+                    new LangChoice(Lang.EN, LangChoice.Source.DEFAULT, null),
+                    Words.englishTr(),
+                    LocaleLoader.bundled().languages());
         }
     }
 
@@ -135,7 +145,10 @@ public final class Tui {
         App app = new App(version, platform.home())
                 .withDefaultJars(start.defaultJars())
                 .withThemes(start.themes(), themeFile)
-                .withLanguage(start.language().choice(), start.language().tr())
+                .withLanguage(
+                        start.language().choice(),
+                        start.language().tr(),
+                        start.language().languages())
                 .withRuntimeFolders(start.runtimesDirs())
                 .withLogFile(platform.logFile().orElse(null));
         app.runtimesLoaded(Session.runtimes(backend));

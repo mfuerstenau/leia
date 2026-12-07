@@ -55,6 +55,13 @@ import org.jspecify.annotations.Nullable;
  */
 public final class Check {
 
+    /** The words of the app, in its language. */
+    private final Words words;
+
+    public Check(Words words) {
+        this.words = words;
+    }
+
     /** How many lines of the output the view carries on either side of its anchor: more than a screen shows. */
     public static final int WINDOW = 200;
 
@@ -394,17 +401,19 @@ public final class Check {
     public Keys keys() {
         CheckView shown = view;
         if (shown == null || running()) {
-            return Keys.builder().more(MOVE, "←→", "scroll the output").build();
+            return Keys.builder(words)
+                    .more(MOVE, "←→", "tui-key-scroll-the-output")
+                    .build();
         }
         // The title says the level and the threads.
-        return Keys.builder()
-                .more(MOVE, "←→", "scroll the output")
-                .key(DO, "⏎", "check " + (shown.marked() ? "marked" : "all"))
-                .key(DO, "Space", "mark")
-                .key(DO, "a", "mark all")
-                .moreIf(!shown.levels().isEmpty(), DO, "l", "level")
-                .moreIf(!shown.threadChoices().isEmpty(), DO, "t", "threads")
-                .key(DO, "r", "list again")
+        return Keys.builder(words)
+                .more(MOVE, "←→", "tui-key-scroll-the-output")
+                .key(DO, "⏎", shown.marked() ? "tui-key-check-marked" : "tui-key-check-all")
+                .key(DO, "Space", "tui-key-mark")
+                .key(DO, "a", "tui-key-mark-all")
+                .moreIf(!shown.levels().isEmpty(), DO, "l", "tui-key-level")
+                .moreIf(!shown.threadChoices().isEmpty(), DO, "t", "tui-key-threads")
+                .key(DO, "r", "tui-key-list-again")
                 .build();
     }
 
@@ -491,19 +500,19 @@ public final class Check {
     }
 
     /** The level and threads of the next check, in the panel's title: {@code (level 2, integrity · 4 threads)}. */
-    private static String title(CheckView shown) {
+    private String title(CheckView shown) {
         List<String> parts = new ArrayList<>();
         shown.levels().stream()
                 .filter(level -> level.level() == shown.level())
                 .findFirst()
-                .ifPresent(level -> parts.add("level " + level.level() + ", " + Words.text(level.name())));
+                .ifPresent(level -> parts.add("level " + level.level() + ", " + words.text(level.name())));
         if (!shown.threadChoices().isEmpty()) {
             parts.add(TextFormat.count(shown.threads(), "thread"));
         }
         return parts.isEmpty() ? "" : " (" + String.join(" · ", parts) + ")";
     }
 
-    private static List<Entry> summaryEntries(CheckView shown) {
+    private List<Entry> summaryEntries(CheckView shown) {
         List<Entry> entries = new ArrayList<>();
         for (Line line : headlines(shown)) {
             entries.add(new Entry(line, -1));
@@ -514,7 +523,7 @@ public final class Check {
             for (Message problem : index.problems()) {
                 entries.add(new Entry(
                         Line.styled(
-                                "    " + Words.text(problem), Palette.current().error()),
+                                "    " + words.text(problem), Palette.current().error()),
                         r));
             }
             r++;
@@ -587,10 +596,10 @@ public final class Check {
     }
 
     /** The lines above the list: what the screen does, or how the check went. */
-    private static List<Line> headlines(CheckView view) {
+    private List<Line> headlines(CheckView view) {
         List<Line> shown = new ArrayList<>();
         // The client words the status; the key that cancels a running check is this screen's.
-        String status = Words.text(view.status()) + (view.check() == CheckState.RUNNING ? " Esc cancels." : "");
+        String status = words.text(view.status()) + (view.check() == CheckState.RUNNING ? " Esc cancels." : "");
         if (view.check() == CheckState.FAILED) {
             shown.add(Line.styled(status, Palette.current().error()));
         } else {
@@ -612,13 +621,13 @@ public final class Check {
                     });
         }
         // The view's words are a frontend's own; the key that tries again is this screen's.
-        Words.text(view.listingText())
+        words.text(view.listingText())
                 .ifPresent(listing -> shown.add(
                         Line.from(view.listing() == CheckListing.FAILED ? listing + " (r tries again)" : listing)));
         return shown;
     }
 
-    private static List<Line> indexLines(CheckUnlisted unlisted) {
+    private List<Line> indexLines(CheckUnlisted unlisted) {
         IndexCheck index = unlisted.check();
         List<Span> head = new ArrayList<>();
         head.add(
@@ -632,12 +641,12 @@ public final class Check {
             }
             head.add(Span.raw(": "));
         }
-        head.add(Span.raw(Words.text(unlisted.summary())));
+        head.add(Span.raw(words.text(unlisted.summary())));
         List<Line> shown = new ArrayList<>();
         shown.add(Line.from(head));
         for (Message problem : unlisted.problems()) {
             shown.add(
-                    Line.styled("    " + Words.text(problem), Palette.current().error()));
+                    Line.styled("    " + words.text(problem), Palette.current().error()));
         }
         for (SegmentCheck segment : index.segments()) {
             segment.error()

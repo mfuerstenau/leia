@@ -9,6 +9,7 @@ import dev.tamboui.text.Text;
 import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.widgets.paragraph.Paragraph;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import java.util.ArrayList;
 import java.util.List;
@@ -19,6 +20,9 @@ import java.util.Optional;
  * and {@code g} again for the top. It shows above the footer; the next key picks or closes it.
  */
 public final class GoMenu {
+
+    /** The words of the app, in its language. */
+    private final Words words;
 
     /**
      * A jump the selection allows.
@@ -42,11 +46,10 @@ public final class GoMenu {
     /** Any other key closes the menu. */
     public record Close() implements Event {}
 
-    private static final String TITLE = " Go to ";
-
     private final List<Target> targets;
 
-    public GoMenu(List<Target> targets) {
+    public GoMenu(Words words, List<Target> targets) {
+        this.words = words;
         this.targets = List.copyOf(targets);
     }
 
@@ -71,7 +74,7 @@ public final class GoMenu {
         for (Target target : targets) {
             lines.add(line(String.valueOf(target.jump().letter()), target.does()));
         }
-        lines.add(line("g", "top"));
+        lines.add(line("g", words.t("tui-go-top")));
         return lines;
     }
 
@@ -82,7 +85,8 @@ public final class GoMenu {
     /** Draws the menu at the bottom left of {@code area}, the screen above the footer. */
     public void render(Frame frame, Rect area) {
         List<Line> lines = lines();
-        int width = CharWidth.of(TITLE);
+        String title = " " + words.t("tui-go-title") + " ";
+        int width = CharWidth.of(title);
         for (Line line : lines) {
             width = Math.max(width, line.width());
         }
@@ -97,7 +101,7 @@ public final class GoMenu {
         frame.renderWidget(
                 Paragraph.builder()
                         .text(Text.from(lines))
-                        .block(Panels.box(TITLE))
+                        .block(Panels.box(title))
                         .build(),
                 window);
     }

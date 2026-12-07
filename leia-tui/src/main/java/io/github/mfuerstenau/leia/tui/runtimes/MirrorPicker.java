@@ -36,12 +36,13 @@ import org.jspecify.annotations.Nullable;
  */
 final class MirrorPicker {
 
+    /** The words of the app, in its language. */
+    private final Words words;
+
     /** The keys while the list shows. */
     static final String LIST_KEYS = "↑↓ move   ⏎ choose   u own URL";
 
     /** The keys while a URL is typed. */
-    static final String TYPING_KEYS = "⏎ use   Esc back   " + KeyLegend.CLEAR;
-
     private static final String OWN_ROW = "Own URL…";
 
     /** What a key did to the picker. */
@@ -67,19 +68,20 @@ final class MirrorPicker {
      * @param failed why the mirrors that failed did, by their URIs
      * @param cursor the row the cursor starts on
      */
-    MirrorPicker(List<MirrorInfo> mirrors, Map<String, String> failed, int cursor) {
+    MirrorPicker(Words words, List<MirrorInfo> mirrors, Map<String, String> failed, int cursor) {
+        this.words = words;
         this.mirrors = List.copyOf(mirrors);
         this.failed = new LinkedHashMap<>(failed);
         this.cursor = Math.clamp(cursor, 0, Math.max(this.mirrors.size() - 1, 0));
     }
 
     /** A picker of the mirrors to retry a download from, with the cursor on {@code first}. */
-    static MirrorPicker afterFailures(List<RuntimesRetryMirror> mirrors, int first) {
+    static MirrorPicker afterFailures(Words words, List<RuntimesRetryMirror> mirrors, int first) {
         Map<String, String> failed = new LinkedHashMap<>();
         mirrors.forEach(each ->
-                each.failure().ifPresent(reason -> failed.put(each.mirror().uri(), Words.text(reason))));
+                each.failure().ifPresent(reason -> failed.put(each.mirror().uri(), words.text(reason))));
         return new MirrorPicker(
-                mirrors.stream().map(RuntimesRetryMirror::mirror).toList(), failed, first);
+                words, mirrors.stream().map(RuntimesRetryMirror::mirror).toList(), failed, first);
     }
 
     /** Whether a URL is typed now. */
@@ -89,7 +91,7 @@ final class MirrorPicker {
 
     /** The keys for the legend. */
     String keys() {
-        return typing() ? TYPING_KEYS : LIST_KEYS;
+        return typing() ? "⏎ use   Esc back   " + KeyLegend.clear(words) : LIST_KEYS;
     }
 
     Result handleKey(KeyEvent key) {
@@ -126,7 +128,7 @@ final class MirrorPicker {
         }
         if (key.code() == KeyCode.ENTER) {
             String url = typing.text().strip();
-            problem = Mirrors.check(url).map(words -> Words.text(words)).orElse(null);
+            problem = Mirrors.check(url).map(words::text).orElse(null);
             if (problem != null) {
                 return new Nothing();
             }

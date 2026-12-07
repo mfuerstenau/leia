@@ -275,10 +275,10 @@ pub fn values_of(field: &DocumentField, number: impl Fn(i64) -> String) -> Vec<V
     if let Some(dv) = &field.doc_values {
         let kind = crate::format::doc_values(dv.type_);
         for n in &dv.numbers {
-            values.push(Value::doc_value_number(kind, *n, &number(*n)));
+            values.push(Value::doc_value_number(&kind, *n, &number(*n)));
         }
         for v in &dv.values {
-            values.push(Value::doc_value(kind, v));
+            values.push(Value::doc_value(&kind, v));
         }
     }
     if let Some(vector) = &field.vector {

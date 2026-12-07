@@ -745,12 +745,16 @@ class AppBackendSessionsTest {
 
         get(app.call(AppMethods.TRY_ANALYSIS_ANALYZER, new AnalysisAnalyzerParams(session, english())));
 
-        assertThat(analysis(session).analyzerText()).isEqualTo("EnglishAnalyzer");
+        assertThat(analysis(session).analyzerText().stream().map(Message::fallback))
+                .containsExactly("EnglishAnalyzer");
         assertThat(nextChange().session()).as("the search screen's").isIn(search, session);
         SearchView searchView = get(app.call(AppMethods.GET_SEARCH_SCREEN, new SessionParams(search)));
-        assertThat(searchView.settings().analyzer()).hasValue("EnglishAnalyzer");
+        assertThat(searchView.settings().analyzer().stream().map(Message::fallback))
+                .containsExactly("EnglishAnalyzer");
         SearchView another = get(app.call(AppMethods.START_SEARCH_SCREEN, new StartSearchScreenParams()));
-        assertThat(another.settings().analyzer()).as("a new one starts with it").hasValue("EnglishAnalyzer");
+        assertThat(another.settings().analyzer().stream().map(Message::fallback))
+                .as("a new one starts with it")
+                .containsExactly("EnglishAnalyzer");
     }
 
     @Test

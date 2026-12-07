@@ -59,7 +59,7 @@ final class AnalysisViews {
                 model.fields(),
                 Optional.ofNullable(field),
                 model.analyzerForField().toRecord(),
-                model.analyzerForField().text(),
+                model.analyzerForField().parts(),
                 model.fieldHasOwn(),
                 field == null ? 0 : settings.stopWords(field).size(),
                 model.othersOwn(),

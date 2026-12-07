@@ -9,11 +9,9 @@ import dev.tamboui.style.Style;
 import dev.tamboui.text.Line;
 import dev.tamboui.text.Span;
 import dev.tamboui.tui.event.KeyCode;
-import io.github.mfuerstenau.leia.client.values.IndexFormat;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.document.StoredType;
 import io.github.mfuerstenau.leia.protocol.document.StoredValue;
-import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
 import io.github.mfuerstenau.leia.protocol.search.MatchSpan;
 import io.github.mfuerstenau.leia.tui.Osc52;
 import io.github.mfuerstenau.leia.tui.TestScreens;
@@ -25,6 +23,7 @@ import io.github.mfuerstenau.leia.tui.documents.Viewer.Mode;
 import io.github.mfuerstenau.leia.tui.documents.Viewer.Segment;
 import io.github.mfuerstenau.leia.tui.documents.Viewer.Split;
 import io.github.mfuerstenau.leia.tui.documents.Viewer.Value;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import java.util.ArrayList;
 import java.util.List;
@@ -54,7 +53,7 @@ class ViewerTest {
     }
 
     private static Viewer viewer(Value... values) {
-        Viewer viewer = new Viewer(4, "body", List.of(values), Delimiters.DEFAULT);
+        Viewer viewer = new Viewer(Words.english(), 4, "body", List.of(values), Delimiters.DEFAULT);
         assertThat(viewer.fetch()).isEmpty();
         return viewer;
     }
@@ -119,6 +118,7 @@ class ViewerTest {
         int start = longText.indexOf("red");
         int second = longText.lastIndexOf("red");
         Viewer viewer = Viewer.withMatches(
+                Words.english(),
                 4,
                 "body",
                 List.of(Value.stored(0, text("{\"json\": true}")), Value.stored(1, text(longText))),
@@ -266,6 +266,7 @@ class ViewerTest {
     @Test
     void fetchesACutValueWhole() {
         Viewer viewer = new Viewer(
+                Words.english(),
                 4,
                 "body",
                 List.of(
@@ -295,7 +296,8 @@ class ViewerTest {
 
     @Test
     void showsWhyACutValueIsNotWhole() {
-        Viewer viewer = new Viewer(1, "f", List.of(Value.stored(0, cut("abc", 70_000))), Delimiters.DEFAULT);
+        Viewer viewer =
+                new Viewer(Words.english(), 1, "f", List.of(Value.stored(0, cut("abc", 70_000))), Delimiters.DEFAULT);
         assertThat(viewer.fetch()).hasValue(new Event.Fetch(1, "f", 0));
 
         viewer.failed(1, "f", 0, "gone");
@@ -382,8 +384,12 @@ class ViewerTest {
 
     @Test
     void opensACutJsonValueAsJson() {
-        Viewer source =
-                new Viewer(1, "_source", List.of(Value.stored(0, cut("{\"id\":7,\"bo", 70_000))), Delimiters.DEFAULT);
+        Viewer source = new Viewer(
+                Words.english(),
+                1,
+                "_source",
+                List.of(Value.stored(0, cut("{\"id\":7,\"bo", 70_000))),
+                Delimiters.DEFAULT);
         assertThat(source.mode()).isEqualTo(Mode.JSON);
         // Text that only starts like JSON stays text.
         assertThat(viewer(Value.stored(0, text("[1] and more"))).mode()).isEqualTo(Mode.TEXT);
@@ -482,7 +488,7 @@ class ViewerTest {
 
     @Test
     void docValueTypesNameTheValue() {
-        Value value = Value.docValue(IndexFormat.docValues(DocValuesType.BINARY), new BytesValue("ff", true));
+        Value value = Value.docValue("binary", new BytesValue("ff", true));
         assertThat(value.kind()).isEqualTo("binary doc value");
         assertThat(value.content().kind()).isEqualTo(Viewer.Content.Kind.BYTES);
         assertThat(value.content().bytes()).containsExactly((byte) 0xff);

@@ -36,6 +36,13 @@ import org.jspecify.annotations.Nullable;
  */
 public final class ExportPrompt {
 
+    /** The words of the app, in its language. */
+    private final Words words;
+
+    public ExportPrompt(Words words) {
+        this.words = words;
+    }
+
     /** The popup is at most this wide, borders included. */
     private static final int MAX_WIDTH = 100;
 
@@ -123,7 +130,7 @@ public final class ExportPrompt {
         if (shown.state() == ExportWindowState.FORM && !input.text().equals(shown.file())) {
             return null;
         }
-        String error = Words.text(shown.error().get());
+        String error = words.text(shown.error().get());
         return shown.overwriteQuestion() && shown.state() == ExportWindowState.FORM
                 ? error + ". ⏎ again overwrites it."
                 : error;
@@ -238,8 +245,9 @@ public final class ExportPrompt {
         if (!errorLines.isEmpty()) {
             frame.renderWidget(Paragraph.from(Text.from(errorLines)), parts.get(1));
         }
-        String hint =
-                busy() ? "Exporting…" : KeyLegend.withClear(keys, parts.get(2).width());
+        String hint = busy()
+                ? "Exporting…"
+                : KeyLegend.withClear(words, keys, parts.get(2).width());
         frame.renderWidget(
                 Paragraph.from(Line.from(Span.styled(hint, Palette.current().muted()))), parts.get(2));
     }

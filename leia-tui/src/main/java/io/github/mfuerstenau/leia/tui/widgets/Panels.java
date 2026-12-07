@@ -15,7 +15,9 @@ import dev.tamboui.widgets.block.Title;
 import dev.tamboui.widgets.paragraph.Paragraph;
 import dev.tamboui.widgets.table.Cell;
 import dev.tamboui.widgets.table.Row;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import java.util.ArrayList;
 import java.util.List;
@@ -167,10 +169,10 @@ public final class Panels {
      * The row after the last one of a paged list: {@code …} while there are more, or why the next
      * page failed. Empty otherwise.
      */
-    public static Optional<Row> tailRow(boolean more, @Nullable String error) {
+    public static Optional<Row> tailRow(Words words, boolean more, @Nullable String error) {
         String text;
         if (error != null) {
-            text = "Cannot read more: " + error;
+            text = words.t("tui-list-cannot-read-more", Arg.text("error", error));
         } else if (more) {
             text = "…";
         } else {

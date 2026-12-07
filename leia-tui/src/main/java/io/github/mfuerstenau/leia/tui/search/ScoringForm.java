@@ -13,6 +13,7 @@ import io.github.mfuerstenau.leia.protocol.search.SortMissing;
 import io.github.mfuerstenau.leia.protocol.search.SortSelector;
 import io.github.mfuerstenau.leia.protocol.search.SortType;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.widgets.Form;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -21,6 +22,10 @@ import org.jspecify.annotations.Nullable;
 
 /** The similarity and sort popup: a draft of the {@link ScoringSettings}, applied with Enter. */
 public final class ScoringForm {
+
+    /** The words of the app, in its language. */
+    @SuppressWarnings("UnusedVariable") // Read once its texts are the language's (ADR 0155), in this lane.
+    private final Words words;
 
     /** The largest {@code k1}, in hundredths, that the popup takes. */
     private static final int MAX_K1 = 999;
@@ -51,7 +56,8 @@ public final class ScoringForm {
     private final ScoringSettings draft;
     private int selected;
 
-    public ScoringForm(ScoringSettings settings) {
+    public ScoringForm(Words words, ScoringSettings settings) {
+        this.words = words;
         this.draft = settings.copy();
     }
 

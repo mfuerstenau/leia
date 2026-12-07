@@ -23,6 +23,7 @@ import io.github.mfuerstenau.leia.protocol.job.CancelJobResult;
 import io.github.mfuerstenau.leia.protocol.job.JobParams;
 import io.github.mfuerstenau.leia.protocol.job.JobStarted;
 import io.github.mfuerstenau.leia.tui.TestScreens;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -38,7 +39,7 @@ final class AnalysisPlay {
     final ScriptedBackend server = new ScriptedBackend();
     final ManualScheduler scheduler = new ManualScheduler();
     final SharedAnalysis shared = new SharedAnalysis();
-    final Analysis screen = new Analysis();
+    final Analysis screen = new Analysis(Words.english());
     private final AnalysisSession session;
 
     AnalysisPlay() {

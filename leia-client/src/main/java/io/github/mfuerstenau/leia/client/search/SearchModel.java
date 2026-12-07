@@ -399,8 +399,8 @@ public final class SearchModel {
     /** Analyzes classic and standard queries and More-Like-This text. */
     private Analyzer analyzer = new AnalysisSettings().analyzer();
 
-    /** How the analysis screen names {@link #analyzer}; null for the standard analyzer. */
-    private @Nullable String analyzerText;
+    /** How the analysis screen names {@link #analyzer}, in parts; none for the standard analyzer. */
+    private List<Message> analyzerText = List.of();
 
     private boolean exact;
 
@@ -637,16 +637,16 @@ public final class SearchModel {
 
     /** From now on, queries are analyzed with {@code settings}; the shown hits stay as they are. */
     public void setAnalyzer(AnalysisSettings settings) {
-        setAnalyzer(settings.analyzer(), settings.isStandard() ? null : settings.text());
+        setAnalyzer(settings.analyzer(), settings.isStandard() ? List.of() : settings.parts());
     }
 
     /**
      * From now on, queries are analyzed with {@code analyzer}, which the analysis screen names {@code
-     * text}, null for the standard one; the shown hits stay as they are.
+     * text} in parts, none for the standard one; the shown hits stay as they are.
      */
-    public void setAnalyzer(Analyzer analyzer, @Nullable String text) {
+    public void setAnalyzer(Analyzer analyzer, List<Message> text) {
         this.analyzer = analyzer;
-        this.analyzerText = text;
+        this.analyzerText = List.copyOf(text);
     }
 
     /** The search job to poll, while one runs: its search id and job id. */
@@ -1972,8 +1972,8 @@ public final class SearchModel {
         return analyzer;
     }
 
-    /** How the analysis screen names the analyzer; null for the standard one. */
-    public @Nullable String analyzerText() {
+    /** How the analysis screen names the analyzer, in parts; none for the standard one. */
+    public List<Message> analyzerText() {
         return analyzerText;
     }
 

@@ -812,7 +812,7 @@ fn kind_glyph(kind: TermsRowKind) -> &'static str {
 /// What a field's row holds, in the fields' list: its postings, points or vectors.
 fn holds(row: &TermsFieldRow) -> String {
     match row.kind {
-        TermsRowKind::Terms => format::postings(row.field.index_options).into(),
+        TermsRowKind::Terms => format::postings(row.field.index_options),
         TermsRowKind::Points => format::points(&row.field).unwrap_or_else(|| NONE.into()),
         TermsRowKind::Graph => format::vector(&row.field).unwrap_or_else(|| NONE.into()),
     }
@@ -1095,7 +1095,7 @@ fn terms_pane(
     ctx: &PaneCtx<'_>,
     seek: &mut String,
 ) -> Pane {
-    let mut sub = format::postings(row.field.index_options).to_owned();
+    let mut sub = format::postings(row.field.index_options);
     if let Some(terms) = &row.field.terms {
         sub.push_str(&format!(" · {} documents", num(terms.doc_count)));
     }

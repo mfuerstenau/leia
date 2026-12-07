@@ -11,6 +11,7 @@ import dev.tamboui.text.Line;
 import dev.tamboui.widgets.table.Cell;
 import dev.tamboui.widgets.table.Row;
 import dev.tamboui.widgets.table.Table;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchRecall;
 import io.github.mfuerstenau.leia.protocol.knn.KnnRecallMiss;
 import io.github.mfuerstenau.leia.protocol.knn.KnnRecallResult;
@@ -36,10 +37,10 @@ public final class KnnRecallPanel {
     private KnnRecallPanel() {}
 
     /** Draws the rows of {@code recall}, where {@code scrolls} keeps them. */
-    static void render(Frame frame, Rect area, boolean focused, SearchRecall recall, Scrolls scrolls) {
+    static void render(Words words, Frame frame, Rect area, boolean focused, SearchRecall recall, Scrolls scrolls) {
         KnnRecallResult result = recall.result().orElse(null);
-        String error = Words.text(recall.error()).orElse(null);
-        String title = title(recall);
+        String error = words.text(recall.error()).orElse(null);
+        String title = title(words, recall);
         if (recall.rows() == 0) {
             Line line;
             if (error != null) {
@@ -69,7 +70,7 @@ public final class KnnRecallPanel {
                                         : "-",
                                 docWidth),
                         right(String.format(Locale.ROOT, "%.2f", target.recall()), 6),
-                        Cell.from(missedText(target.missed()))));
+                        Cell.from(missedText(words, target.missed()))));
             }
             widths = List.of(Constraint.length(docWidth), Constraint.length(6), Constraint.fill());
         } else {
@@ -128,17 +129,20 @@ public final class KnnRecallPanel {
     }
 
     /** The exact ranks and documents a target's approximate search missed, such as {@code #9 doc 363}. */
-    private static String missedText(List<KnnRecallMiss> missed) {
+    private static String missedText(Words words, List<KnnRecallMiss> missed) {
         if (missed.isEmpty()) {
             return "-";
         }
         List<String> parts = missed.stream()
-                .map(miss -> "#" + miss.rank() + " doc " + miss.docId())
+                .map(miss -> words.t(
+                        "tui-search-recall-missed",
+                        Arg.text("rank", String.valueOf(miss.rank())),
+                        Arg.text("doc", String.valueOf(miss.docId()))))
                 .toList();
         return String.join(", ", parts);
     }
 
-    static String title(SearchRecall recall) {
+    static String title(Words words, SearchRecall recall) {
         KnnRecallResult result = recall.result().orElse(null);
         int k = recall.params().query().k().orElse(0);
         String what = " Recall · k " + k;
@@ -159,9 +163,9 @@ public final class KnnRecallPanel {
     }
 
     /** The outcome over all targets, and what the check compares. */
-    static List<Line> detailLines(SearchRecall recall) {
+    static List<Line> detailLines(Words words, SearchRecall recall) {
         KnnRecallResult result = recall.result().orElse(null);
-        String error = Words.text(recall.error()).orElse(null);
+        String error = words.text(recall.error()).orElse(null);
         List<Line> lines = new ArrayList<>();
         if (result != null) {
             String mean = String.format(Locale.ROOT, "%.3f", result.meanRecall());

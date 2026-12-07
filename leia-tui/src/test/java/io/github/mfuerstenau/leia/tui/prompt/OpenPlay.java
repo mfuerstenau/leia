@@ -11,6 +11,7 @@ import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import java.nio.file.Path;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -27,7 +28,7 @@ final class OpenPlay {
     private final OpenSession session;
 
     private OpenPlay(OpenModel model, @Nullable Path home) {
-        prompt = new PathPrompt(home);
+        prompt = new PathPrompt(Words.english(), home);
         session = new OpenSession(
                 1, server, Runnable::run, new RecordingSink(), model, History.inMemory(), home, _ -> {});
         prompt.show(session.start());

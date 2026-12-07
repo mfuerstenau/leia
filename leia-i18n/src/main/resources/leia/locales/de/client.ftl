@@ -542,3 +542,53 @@ client-stop-words-stopped = Angehalten.
 ## Der Bildschirm der Terme (ADR 0141).
 client-terms-no-graph = kein Graph in diesem Segment
 client-terms-walk-start = der erste Knoten des Wegs
+
+## Der Analyzer auf einer Zeile, jeder Teil eine Nachricht, und die Werte des Formulars
+
+client-analyzer-standard = Standard-Analyzer
+client-analyzer-config = Konfiguration { $dir }
+client-analyzer-shingles = Shingles { $sizes }
+client-analyzer-max-tokens = höchstens { $count } Tokens
+client-analyzer-word-set = { $set ->
+    [none] keine
+    [file] Datei { $file }
+   *[words] { $words }
+}
+client-analyzer-stop-words = Stoppwörter { client-analyzer-word-set }
+client-analyzer-stem-exclusions = Stamm-Ausnahmen { client-analyzer-word-set }
+client-analyzer-stop-tags = Stopp-Tags { client-analyzer-word-set }
+client-analyzer-stem-overrides = Stamm-Vorgaben { client-analyzer-word-set }
+client-analyzer-token-length = Token-Länge { $length }
+client-analyzer-user-dictionary = Benutzerwörterbuch { $path }
+client-analyzer-mode = Modus { $mode }
+client-analyzer-decompound = Zerlegung { $mode }
+client-analyzer-unknown-words = unbekannte Wörter { $split }
+client-analyzer-unknown-words-split = in Unigramme geteilt
+client-analyzer-unknown-words-whole = ganz behalten
+client-analyzer-unigrams = { $unigrams ->
+    [yes] ja
+    [if-no-shingles] nur ohne Shingles
+   *[no] nein
+}
+client-analyzer-locale-root = root
+client-analyzer-decomposition = Dekomposition { $decomposition }
+client-analyzer-japanese-mode-normal = normal
+client-analyzer-japanese-mode-search = Suche
+client-analyzer-japanese-mode-extended = erweitert
+client-analyzer-decompound-mode-none = keine
+client-analyzer-decompound-mode-discard = verwerfen
+client-analyzer-decompound-mode-mixed = gemischt
+client-analyzer-completion-mode-index = Index
+client-analyzer-completion-mode-query = Abfrage
+client-analyzer-strength-primary = primär
+client-analyzer-strength-secondary = sekundär
+client-analyzer-strength-tertiary = tertiär
+client-analyzer-strength-quaternary = quartär
+client-analyzer-strength-identical = identisch
+client-analyzer-decomposition-no = keine
+client-analyzer-decomposition-canonical = kanonisch
+client-analyzer-decomposition-full = vollständig
+client-analysis-fields-own = { $count ->
+    [one] { $count } Feld mit eigenem
+   *[other] { $count } Felder mit eigenem
+}

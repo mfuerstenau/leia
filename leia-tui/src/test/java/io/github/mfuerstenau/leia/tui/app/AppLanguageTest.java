@@ -22,7 +22,7 @@ class AppLanguageTest {
     private static final Locales LOCALES = LocaleLoader.bundled();
 
     private static App app(LangChoice choice) {
-        return new App(VERSION, null).withLanguage(choice, LOCALES.tr(choice.lang()));
+        return new App(VERSION, null).withLanguage(choice, LOCALES.tr(choice.lang()), LOCALES.languages());
     }
 
     private static String about(App app) {
@@ -51,10 +51,29 @@ class AppLanguageTest {
     @Test
     void theAboutTabNamesTheLanguageAndWhatChoseIt() {
         assertThat(about(app(new LangChoice(new Lang("de"), LangChoice.Source.FLAG, null))))
-                .contains("Language", "Deutsch (de, --lang)");
+                .contains("Sprache", "Deutsch (de, --lang)");
         assertThat(about(app(new LangChoice(Lang.EN, LangChoice.Source.DEFAULT, null))))
                 .contains("Language", "English (en)");
         assertThat(about(app(new LangChoice(Lang.EN, LangChoice.Source.SAVED, "xx"))))
                 .contains("Language", "English (en): xx of the language saved is unknown");
+    }
+
+    @Test
+    void nOnTheStartScreenCyclesTheLanguagesAndSavesTheOneSwitchedTo() {
+        App app = app(new LangChoice(Lang.EN, LangChoice.Source.DEFAULT, null));
+        assertThat(TestScreens.render(app::render, 100, 30)).contains("q quit");
+
+        assertThat(app.handleKey(key('N'))).contains(new Action.SaveLanguage("de"));
+        assertThat(app.tr().lang()).isEqualTo(new Lang("de"));
+        assertThat(TestScreens.render(app::render, 100, 30)).contains("Sprache: Deutsch");
+        app.handleKey(key('z'));
+        assertThat(TestScreens.render(app::render, 100, 30)).contains("q beenden", "Kein Index geöffnet");
+        assertThat(about(app)).contains("Sprache", "Deutsch (de, der gespeicherten Sprache)");
+
+        app.handleKey(key(KeyCode.ESCAPE));
+        assertThat(app.handleKey(key('N'))).contains(new Action.SaveLanguage("en"));
+        assertThat(TestScreens.render(app::render, 100, 30)).contains("Language: English");
+        app.handleKey(key('z'));
+        assertThat(TestScreens.render(app::render, 100, 30)).contains("q quit", "No index open");
     }
 }

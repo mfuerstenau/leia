@@ -17,8 +17,8 @@ import org.jspecify.annotations.Nullable;
  * @param skipped the index directories that were found but left out
  * @param features what works on the index (ADR 0044), which decides every screen and key; without a
  *     reader, {@link Feature#withoutReader()}
- * @param oldLucene for an index that an old Lucene reads (ADR 0044), what the tab line says about
- *     it, such as {@code Lucene 2.x, read with 3.6.2}; null for one that Lucene 10 reads
+ * @param oldLucene for an index that an old Lucene reads (ADR 0044), or a server, what the tab line
+ *     says about it, such as {@code Lucene 2.x, read with 3.6.2}; null for one that Lucene 10 reads
  */
 record Opened(
         String path,
@@ -27,7 +27,16 @@ record Opened(
         List<String> indexes,
         List<String> skipped,
         Set<Feature> features,
-        @Nullable String oldLucene) {
+        @Nullable OldLucene oldLucene) {
+
+    /**
+     * Who wrote an index that an old Lucene or a server reads, and who reads it.
+     *
+     * @param major the major of the Lucene that created it
+     * @param runtime the version of the Lucene that reads it
+     * @param server the server whose Lucene reads it, if one does
+     */
+    record OldLucene(int major, String runtime, @Nullable String server) {}
 
     Opened {
         indexes = List.copyOf(indexes);

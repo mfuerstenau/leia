@@ -10,6 +10,7 @@ import io.github.mfuerstenau.leia.client.session.ScriptedBackend;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.index.Feature;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
@@ -28,7 +29,7 @@ final class ExportPlay {
 
     final ScriptedBackend server = new ScriptedBackend();
     final ManualScheduler scheduler = new ManualScheduler();
-    final ExportPrompt prompt = new ExportPrompt();
+    final ExportPrompt prompt = new ExportPrompt(Words.english());
     private final ExportSession session;
 
     private ExportPlay(ExportModel model, Set<Feature> features, @Nullable Path cwd) {

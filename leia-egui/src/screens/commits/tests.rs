@@ -199,8 +199,10 @@ fn the_words_are_the_tuis() {
         "1795999635850 (2026-11-30 00:47:15 UTC)"
     );
     assert_eq!(diagnostic("os", "Linux"), "Linux");
-    assert_eq!(utc_time(0), "1970-01-01 00:00:00 UTC");
-    assert_eq!(utc_time(951_782_400_000), "2000-02-29 00:00:00 UTC");
+    assert_eq!(
+        diagnostic("timestamp", "951782400000"),
+        "951782400000 (2000-02-29 00:00:00 UTC)"
+    );
 }
 
 #[test]
@@ -233,7 +235,7 @@ fn the_files_and_the_field_formats_are_grouped() {
 
     let segment = &details.segments[1];
     let kinds = field_formats(&segment.field_formats);
-    let names: Vec<&str> = kinds.iter().map(|(k, _)| *k).collect();
+    let names: Vec<&str> = kinds.iter().map(|(k, _)| k.as_str()).collect();
     assert_eq!(names, ["postings", "doc values", "KNN vectors"]);
     let vectors = &kinds[2].1["Lucene99HnswVectorsFormat"];
     assert_eq!(vectors, &["embedding", "fingerprint"]);

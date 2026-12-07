@@ -212,7 +212,7 @@ public final class Main {
                         defaultJars,
                         themes,
                         theme,
-                        new Tui.Language(language, locales.tr(language.lang())),
+                        new Tui.Language(language, locales.tr(language.lang()), locales.languages()),
                         running,
                         log,
                         out,

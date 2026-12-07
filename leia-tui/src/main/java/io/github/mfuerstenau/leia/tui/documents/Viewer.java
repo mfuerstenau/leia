@@ -15,7 +15,6 @@ import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.widgets.block.Block;
 import dev.tamboui.widgets.block.Title;
 import dev.tamboui.widgets.paragraph.Paragraph;
-import io.github.mfuerstenau.leia.client.values.IndexFormat;
 import io.github.mfuerstenau.leia.client.values.Optionals;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.document.GetDocumentResult;
@@ -27,7 +26,9 @@ import io.github.mfuerstenau.leia.protocol.search.MatchSpan;
 import io.github.mfuerstenau.leia.protocol.search.ValueHighlight;
 import io.github.mfuerstenau.leia.tui.Osc52;
 import io.github.mfuerstenau.leia.tui.prompt.LineInput;
+import io.github.mfuerstenau.leia.tui.text.Structures;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.GoMenu;
 import io.github.mfuerstenau.leia.tui.widgets.Jump;
@@ -57,6 +58,10 @@ import tools.jackson.databind.json.JsonMapper;
  * (ADR 0027).
  */
 public final class Viewer {
+
+    /** The words of the app, in its language. */
+    @SuppressWarnings("UnusedVariable") // Read once its texts are the language's (ADR 0155), in this lane.
+    private final Words words;
 
     /** Spaces a tab is shown as. */
     private static final String TAB = "    ";
@@ -367,7 +372,7 @@ public final class Viewer {
         }
 
         /** A KNN vector: a component to a line, and the bytes of each component, big-endian. */
-        public static Value vector(KnnVector vector) {
+        public static Value vector(Words words, KnnVector vector) {
             String text = String.join("\n", Documents.vectorTexts(vector));
             ByteBuffer bytes = ByteBuffer.allocate(
                     vector.encoding() == VectorEncoding.FLOAT32 ? 4 * vector.dimension() : vector.dimension());
@@ -375,7 +380,7 @@ public final class Viewer {
             vector.bytes().forEach(bytes::put);
             return new Value(
                     -1,
-                    IndexFormat.vectorEncoding(vector.encoding()) + " vector",
+                    Structures.vectorEncoding(words, vector.encoding()) + " vector",
                     new Content(Content.Kind.NUMBER, text, bytes.array()),
                     null);
         }
@@ -611,7 +616,8 @@ public final class Viewer {
      * Views {@code values}, which must not be empty, from the first one on, splitting them at {@code
      * delimiters} in the delimited mode. {@link #fetch} then fetches the first value, if it is cut.
      */
-    public Viewer(int docId, String field, List<Value> values, Delimiters delimiters) {
+    public Viewer(Words words, int docId, String field, List<Value> values, Delimiters delimiters) {
+        this.words = words;
         this.docId = docId;
         this.field = field;
         this.values = values;
@@ -633,6 +639,7 @@ public final class Viewer {
      * also those after {@code spans}. {@link #fetch} then fetches the value, if it is cut.
      */
     public static Viewer withMatches(
+            Words words,
             int docId,
             String field,
             List<Value> values,
@@ -641,7 +648,7 @@ public final class Viewer {
             List<MatchSpan> spans,
             int matchCount) {
         return withMatches(
-                docId, field, values, delimiters, index, List.of(new ValueHighlight(index, matchCount, spans)));
+                words, docId, field, values, delimiters, index, List.of(new ValueHighlight(index, matchCount, spans)));
     }
 
     /**
@@ -650,13 +657,14 @@ public final class Viewer {
      * #fetch} then fetches the value, if it is cut.
      */
     public static Viewer withMatches(
+            Words words,
             int docId,
             String field,
             List<Value> values,
             Delimiters delimiters,
             int index,
             List<ValueHighlight> highlights) {
-        Viewer viewer = new Viewer(docId, field, values, delimiters);
+        Viewer viewer = new Viewer(words, docId, field, values, delimiters);
         for (ValueHighlight highlight : highlights) {
             for (Value value : values) {
                 if (value.stored == highlight.valueIndex()) {
@@ -726,23 +734,24 @@ public final class Viewer {
     /** The keys of the delimiter form while it is open, which takes every key; empty otherwise. */
     public Optional<String> promptKeys() {
         return form != null
-                ? Optional.of(" type a delimiter   Tab/↑↓ other delimiter   ⏎ apply   Esc cancel   " + KeyLegend.CLEAR)
+                ? Optional.of(
+                        " type a delimiter   Tab/↑↓ other delimiter   ⏎ apply   Esc cancel   " + KeyLegend.clear(words))
                 : Optional.empty();
     }
 
     /** The keys of the viewer (ADR 0120). */
     public Keys keys() {
-        return Keys.builder()
-                .key(MOVE, "←→", "value")
-                .keyIf(!values.get(current).matches.isEmpty(), MOVE, "m/M", "next/previous match")
-                .more(MOVE, "Space", "page")
-                .key(SHOW, "t", "text")
-                .key(SHOW, "h", "hex")
-                .key(SHOW, "J", "json")
-                .key(SHOW, "d", "delimited")
-                .key(DO, "y", "copy")
+        return Keys.builder(words)
+                .key(MOVE, "←→", "tui-key-value")
+                .keyIf(!values.get(current).matches.isEmpty(), MOVE, "m/M", "tui-key-next-previous-match")
+                .more(MOVE, "Space", "tui-key-page")
+                .key(SHOW, "t", "tui-key-text")
+                .key(SHOW, "h", "tui-key-hex")
+                .key(SHOW, "J", "tui-key-json")
+                .key(SHOW, "d", "tui-key-delimited")
+                .key(DO, "y", "tui-key-copy")
                 // Before the app's g and ?, which follow in groups of their own.
-                .key(DO, "Esc", "close")
+                .key(DO, "Esc", "tui-key-close")
                 .build();
     }
 

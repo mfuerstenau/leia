@@ -47,6 +47,7 @@ import io.github.mfuerstenau.leia.protocol.terms.Posting;
 import io.github.mfuerstenau.leia.protocol.terms.TermEntry;
 import io.github.mfuerstenau.leia.tui.TestScreens;
 import io.github.mfuerstenau.leia.tui.points.PointFormats;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.widgets.GoMenu;
 import io.github.mfuerstenau.leia.tui.widgets.Jump;
 import java.util.List;
@@ -151,7 +152,7 @@ class TermsTest {
 
         Play(List<IndexField> fields, Set<Feature> features, int window) {
             session = new TermsSession(1, server, Runnable::run, NotificationSink.NONE, fields, features, window, null);
-            terms = new Terms(features);
+            terms = new Terms(Words.english(), features);
             terms.show(session.start());
         }
 

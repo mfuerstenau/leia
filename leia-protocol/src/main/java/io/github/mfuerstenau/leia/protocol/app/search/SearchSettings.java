@@ -24,7 +24,8 @@ import java.util.Optional;
  * @param similarityText the similarity, unless it is Lucene's default
  * @param sortText the sort levels, each a part of one line; none if the hits are sorted by score
  * @param hitFieldsText the fields the hits show, unless it is all of them
- * @param analyzer the analyzer of the analysis screen, unless it is the standard one
+ * @param analyzer the analyzer of the analysis screen in parts that a frontend joins with {@code  · };
+ *     none if it is the standard one
  */
 public record SearchSettings(
         SearchParser parser,
@@ -42,4 +43,4 @@ public record SearchSettings(
         Optional<Message> similarityText,
         List<Message> sortText,
         Optional<Message> hitFieldsText,
-        Optional<String> analyzer) {}
+        List<Message> analyzer) {}

@@ -8,7 +8,9 @@ import dev.tamboui.text.Line;
 import dev.tamboui.text.Span;
 import dev.tamboui.text.Text;
 import dev.tamboui.widgets.paragraph.Paragraph;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.version.VersionResult;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Icon;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import java.util.ArrayList;
@@ -49,10 +51,12 @@ public final class Logo {
      * leia's name and version, then its build: {@code leia 0.1.0}, {@code build 9229a55}, the commit
      * time. leia and its backend are one build (ADR 0034), so the backend's version is leia's.
      */
-    public static List<Line> aboutLines(VersionResult version) {
+    public static List<Line> aboutLines(Words words, VersionResult version) {
         return List.of(
-                Line.from(Span.styled("leia", Palette.current().heading()), Span.raw(" " + version.version())),
-                Line.from("build " + version.commit()),
+                Line.from(
+                        Span.styled("leia", Palette.current().heading()), // not words: leia's name
+                        Span.raw(" " + version.version())),
+                Line.from(words.t("tui-about-build", Arg.text("commit", version.commit()))),
                 Line.from(version.commitTime()));
     }
 

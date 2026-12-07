@@ -373,7 +373,7 @@ fn item(ui: &mut Ui, place: Nav, active: bool, blocked: Option<&str>) -> bool {
     // `ignore_focus` on the frame's id).
     let response = ui.interact(
         response.rect,
-        egui::Id::unique(("place", place.title())),
+        egui::Id::unique(("place", place.slug())),
         Sense::click(),
     );
     finish(ui, response, active, blocked, None)
@@ -404,7 +404,7 @@ fn rail_item(ui: &mut Ui, place: Nav, active: bool, blocked: Option<&str>) -> bo
         );
         theme::paint_kbd(ui.painter(), cap, place.key(), false);
     }
-    finish(ui, response, active, blocked, Some(place.title()))
+    finish(ui, response, active, blocked, Some(&place.title()))
 }
 
 /// Hover, tooltip and click of a place, expanded or in the rail. A blocked place is a focus stop
@@ -477,7 +477,7 @@ pub fn titlebar(
         bar.toggle_sidebar = toggle.clicked();
         ui.add_space(4.0);
         if let Some(back) = back {
-            bar.back = back_button(ui, back.title())
+            bar.back = back_button(ui, &back.title())
                 .on_hover_text(format!("Back to {} (Alt+←)", back.title()))
                 .clicked();
             ui.add_space(4.0);

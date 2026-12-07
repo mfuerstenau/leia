@@ -16,7 +16,8 @@ import java.util.OptionalInt;
  *     or without a reader
  * @param field the field the text is analyzed for; none for the default analyzer
  * @param analyzer the analyzer of {@code field}, its own or the default one, as the form edits it
- * @param analyzerText the analyzer of {@code field} on one line, such as {@code EnglishAnalyzer}
+ * @param analyzerText the analyzer of {@code field} on one line, in parts that a frontend joins with
+ *     {@code  · }, such as {@code EnglishAnalyzer} and {@code stop words none} (ADR 0155 §6)
  * @param own whether {@code field} has an analyzer of its own, which {@code
  *     dropAnalysisFieldAnalyzer} drops
  * @param fieldStopWords how many auto stop words {@code field} has
@@ -43,7 +44,7 @@ public record AnalysisView(
         List<String> fields,
         Optional<String> field,
         AnalysisAnalyzer analyzer,
-        String analyzerText,
+        List<Message> analyzerText,
         boolean own,
         int fieldStopWords,
         int othersOwn,

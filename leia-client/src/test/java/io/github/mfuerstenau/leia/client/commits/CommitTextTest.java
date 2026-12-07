@@ -29,28 +29,6 @@ class CommitTextTest {
     }
 
     @Test
-    void aTimestampDiagnosticAlsoAsUtc() {
-        assertThat(CommitText.diagnostic("timestamp", "1000000000000"))
-                .isEqualTo("1000000000000 (2001-09-09 01:46:40 UTC)");
-        assertThat(CommitText.diagnostic("timestamp", "soon")).isEqualTo("soon");
-        assertThat(CommitText.diagnostic("source", "flush")).isEqualTo("flush");
-    }
-
-    @Test
-    void theDocumentsOfASegment() {
-        assertThat(CommitText.documents(0, 0)).isEqualTo("No documents");
-        assertThat(CommitText.documents(400, 1)).isEqualTo("Document 400");
-        assertThat(CommitText.documents(400, 100)).isEqualTo("Documents 400–499");
-    }
-
-    @Test
-    void theOverlaysOfASegment() {
-        assertThat(CommitText.overlays(0, 0)).isEqualTo("–");
-        assertThat(CommitText.overlays(1, 1)).isEqualTo("1 field, 1 layer");
-        assertThat(CommitText.overlays(2, 4)).isEqualTo("2 fields, 4 layers");
-    }
-
-    @Test
     void theTotalSizeOfFilesIsKnownIfEachSizeIs() {
         CommitFile a = new CommitFile("_0.cfs", Optional.of("_0"), OptionalLong.of(1024));
         CommitFile b = new CommitFile("_0.si", Optional.of("_0"), OptionalLong.of(512));
@@ -70,7 +48,7 @@ class CommitTextTest {
         assertThat(CommitText.fieldFormats(fields))
                 .isEqualTo(Map.of(
                         "postings", Map.of("FST50", List.of("id"), "Lucene104", List.of("body", "category")),
-                        "doc values", Map.of("Lucene90", List.of("category"))));
-        assertThat(CommitText.fieldFormats(fields).keySet()).containsExactly("postings", "doc values");
+                        "doc-values", Map.of("Lucene90", List.of("category"))));
+        assertThat(CommitText.fieldFormats(fields).keySet()).containsExactly("postings", "doc-values");
     }
 }

@@ -37,6 +37,9 @@ import org.jspecify.annotations.Nullable;
  */
 public final class PathPrompt {
 
+    /** The words of the app, in its language. */
+    private final Words words;
+
     /** The popup is at most this wide, borders included. */
     private static final int MAX_WIDTH = 100;
 
@@ -80,15 +83,16 @@ public final class PathPrompt {
     private @Nullable CompletionList list;
 
     /** {@code home} is the directory that {@code ~} stands for in a completion. */
-    public PathPrompt(@Nullable Path home) {
-        this(home, "", false);
+    public PathPrompt(Words words, @Nullable Path home) {
+        this(words, home, "", false);
     }
 
     /**
      * A prompt that shows {@code path} until the session's first view; {@code opening} if it is being
      * opened at once, as the command line's path.
      */
-    public PathPrompt(@Nullable Path home, String path, boolean opening) {
+    public PathPrompt(Words words, @Nullable Path home, String path, boolean opening) {
+        this.words = words;
         this.home = home;
         this.input = new LineInput(path);
         this.opening = opening;
@@ -144,7 +148,7 @@ public final class PathPrompt {
         if (shown == null || shown.error().isEmpty() || !input.text().equals(shown.path())) {
             return Optional.empty();
         }
-        StringBuilder error = new StringBuilder(Words.text(shown.error().get()));
+        StringBuilder error = new StringBuilder(words.text(shown.error().get()));
         shown.errorCode()
                 .map(ErrorHints::sentence)
                 .ifPresent(hint -> error.append('\n').append(hint));
@@ -297,11 +301,14 @@ public final class PathPrompt {
             }
         } else if (shown != null && canBrowse(shown)) {
             hint = KeyLegend.withClear(
+                    words,
                     "Enter open   Tab complete   ↑↓ recent   Esc cancel",
                     parts.get(3).width());
         } else {
             hint = KeyLegend.withClear(
-                    "Enter open   Tab complete   Esc cancel", parts.get(3).width());
+                    words,
+                    "Enter open   Tab complete   Esc cancel",
+                    parts.get(3).width());
         }
         frame.renderWidget(
                 Paragraph.from(Line.from(Span.styled(hint, Palette.current().muted()))), parts.get(3));

@@ -68,6 +68,13 @@ import org.jspecify.annotations.Nullable;
  */
 public final class RuntimeWindow {
 
+    /** The words of the app, in its language. */
+    private final Words words;
+
+    public RuntimeWindow(Words words) {
+        this.words = words;
+    }
+
     private static final String CLOSE_KEYS = "Esc close";
 
     /** The window is at most this wide, borders included. */
@@ -160,7 +167,7 @@ public final class RuntimeWindow {
         if (retry != null) {
             if (!retry.equals(asked)) {
                 asked = retry;
-                picker = MirrorPicker.afterFailures(retry.mirrors(), retry.firstUntried());
+                picker = MirrorPicker.afterFailures(words, retry.mirrors(), retry.firstUntried());
             }
         } else if (asked != null || next.state() != RuntimesWindowState.CHOOSE) {
             asked = null;
@@ -240,7 +247,7 @@ public final class RuntimeWindow {
             return new Input.Close();
         }
         if (key.isChar('m') && shown.downloads()) {
-            picker = new MirrorPicker(shown.mirrors(), Map.of(), 0);
+            picker = new MirrorPicker(words, shown.mirrors(), Map.of(), 0);
             return new Input.Consumed();
         }
         if (key.code() == KeyCode.ENTER) {
@@ -349,7 +356,7 @@ public final class RuntimeWindow {
             case PLAN_FAILED ->
                 List.of(Line.styled(
                         "Cannot plan the download: "
-                                + Words.text(shown.planError()).orElse(""),
+                                + words.text(shown.planError()).orElse(""),
                         Palette.current().error()));
             case CHOOSE -> chooseHeader(shown);
             case RETRY -> {
@@ -359,7 +366,7 @@ public final class RuntimeWindow {
                                 retry == null
                                         ? ""
                                         : retry.folder() + "/" + retry.jar() + " from "
-                                                + retry.mirror().name() + " failed: " + Words.text(retry.reason()),
+                                                + retry.mirror().name() + " failed: " + words.text(retry.reason()),
                                 Palette.current().error()),
                         Line.from("Choose a mirror to retry it from, and to go on with; Esc stops the download."));
             }
@@ -395,7 +402,7 @@ public final class RuntimeWindow {
         return shown.rows().stream().anyMatch(row -> row.kind() == RuntimesRowKind.PRESENT);
     }
 
-    private static List<Line> chooseHeader(RuntimesView shown) {
+    private List<Line> chooseHeader(RuntimesView shown) {
         if (!shown.downloads()) {
             List<Line> nothing = new ArrayList<>();
             nothing.add(Line.from("Every runtime is loaded or complete; there is nothing to download."));
@@ -407,11 +414,11 @@ public final class RuntimeWindow {
             return nothing;
         }
         List<Line> header = new ArrayList<>();
-        header.add(Line.from(Words.text(shown.source()) + ", and checks each against the SHA-256 and size that"
+        header.add(Line.from(words.text(shown.source()) + ", and checks each against the SHA-256 and size that"
                 + " leia's build recorded."));
         for (Message problem : shown.mirrorProblems()) {
             header.add(Line.styled(
-                    "Mirror left out: " + Words.text(problem), Palette.current().warning()));
+                    "Mirror left out: " + words.text(problem), Palette.current().warning()));
         }
         if (!shown.refreshed().isEmpty()) {
             header.add(Line.from("Need no download, and are installed from leia.jar with them: "
@@ -437,7 +444,7 @@ public final class RuntimeWindow {
                         case FAILED ->
                             Line.from(Span.styled(
                                     result.folder() + ": failed: "
-                                            + Words.text(result.message()).orElse(""),
+                                            + words.text(result.message()).orElse(""),
                                     Palette.current().error()));
                     });
         }
@@ -450,7 +457,7 @@ public final class RuntimeWindow {
             }
             removed.failures()
                     .forEach(failure -> header.add(Line.from(
-                            Span.styled(Words.text(failure), Palette.current().error()))));
+                            Span.styled(words.text(failure), Palette.current().error()))));
         }
         if (shown.state() == RuntimesWindowState.LOADING) {
             header.add(Line.from(SPINNER[ticks % SPINNER.length] + " Loading the new runtimes…"));
@@ -465,27 +472,27 @@ public final class RuntimeWindow {
 
     private List<Line> footer(RuntimesView shown, int width) {
         return switch (shown.state()) {
-            case PLANNING, PLAN_FAILED -> KeyLegend.lines(CLOSE_KEYS, width);
+            case PLANNING, PLAN_FAILED -> KeyLegend.lines(words, CLOSE_KEYS, width);
             case CHOOSE -> {
                 if (picker != null) {
-                    yield KeyLegend.lines(picker.keys() + (picker.typing() ? "" : "   Esc back"), width);
+                    yield KeyLegend.lines(words, picker.keys() + (picker.typing() ? "" : "   Esc back"), width);
                 }
                 List<Line> footer = new ArrayList<>();
                 if (!hintHidden) {
                     shown.hint()
                             .ifPresent(hint -> footer.add(Line.from(Span.styled(
-                                    " " + Words.text(hint) + helpOn(hint),
+                                    " " + words.text(hint) + helpOn(hint),
                                     Palette.current().warning()))));
                 }
-                footer.addAll(KeyLegend.lines(chooseKeys(shown), width));
+                footer.addAll(KeyLegend.lines(words, chooseKeys(shown), width));
                 yield footer;
             }
-            case INSTALLING -> KeyLegend.lines("Esc cancel", width);
+            case INSTALLING -> KeyLegend.lines(words, "Esc cancel", width);
             case RETRY ->
                 picker == null
                         ? List.of()
-                        : KeyLegend.lines(picker.keys() + (picker.typing() ? "" : "   Esc stop"), width);
-            case LOADING, DONE -> KeyLegend.lines("⏎/Esc close", width);
+                        : KeyLegend.lines(words, picker.keys() + (picker.typing() ? "" : "   Esc stop"), width);
+            case LOADING, DONE -> KeyLegend.lines(words, "⏎/Esc close", width);
         };
     }
 
@@ -521,8 +528,8 @@ public final class RuntimeWindow {
         };
     }
 
-    private static Line loadLine(RuntimesLine line) {
-        String text = Words.text(line.text());
+    private Line loadLine(RuntimesLine line) {
+        String text = words.text(line.text());
         return switch (line.tone()) {
             case PLAIN -> Line.from(text);
             case SUCCESS -> Line.styled(text, Palette.current().success());
@@ -532,7 +539,7 @@ public final class RuntimeWindow {
     }
 
     /** A row for each runtime: the offered ones first, then the present ones, then the unused files. */
-    private static List<String> rowTexts(RuntimesView shown) {
+    private List<String> rowTexts(RuntimesView shown) {
         List<String> texts = new ArrayList<>();
         for (RuntimesRow row : shown.rows()) {
             String check = row.checked() ? "[x] " : "[ ] ";
@@ -543,7 +550,7 @@ public final class RuntimeWindow {
                                     + TextFormat.count(row.jars(), "jar") + ", " + TextFormat.size(row.size());
                         case PRESENT ->
                             check + row.name() + " · indexes of " + majors(row.indexMajors()) + " · "
-                                    + Words.text(row.state()).orElse("");
+                                    + words.text(row.state()).orElse("");
                         case UNUSED ->
                             check + row.name() + " · "
                                     + (row.unused().map(UnusedFile::kind).orElse(UnusedKind.JAR) == UnusedKind.FOLDER
@@ -614,11 +621,11 @@ public final class RuntimeWindow {
     }
 
     /** The details of an unused row: its path, size and why it is unused, and a folder's files. */
-    private static List<Line> unusedDetails(UnusedFile each) {
+    private List<Line> unusedDetails(UnusedFile each) {
         List<Line> lines = new ArrayList<>();
         lines.add(Line.from(each.path()));
         lines.add(Line.from(TextFormat.count(each.files(), "file") + ", " + TextFormat.size(each.size())));
-        lines.add(Line.from(Words.text(each.reason()) + "."));
+        lines.add(Line.from(words.text(each.reason()) + "."));
         if (!each.proposed()) {
             lines.add(Line.styled(
                     "Unchecked: probably a newer leia's runtime, which it would need again.",
@@ -778,7 +785,7 @@ public final class RuntimeWindow {
     }
 
     /** A line per runtime, its failure if any, and a line per Lucene jar of it. */
-    private static List<Line> lines(RuntimesProgress progress, String spinner) {
+    private List<Line> lines(RuntimesProgress progress, String spinner) {
         List<Line> lines = new ArrayList<>();
         for (InstallRuntimeProgress runtime : progress.runtimes()) {
             lines.add(Line.from(Span.styled(
@@ -786,12 +793,12 @@ public final class RuntimeWindow {
                     Palette.current().heading())));
             runtime.failure()
                     .ifPresent(failure -> lines.add(Line.from(Span.styled(
-                            "  ✗ " + Words.text(failure), Palette.current().error()))));
+                            "  ✗ " + words.text(failure), Palette.current().error()))));
             for (InstallJarProgress jar : runtime.jars()) {
                 lines.add(line(jar, spinner));
                 jar.failures()
                         .forEach(failed -> lines.add(Line.styled(
-                                "      ✗ " + Words.text(failed),
+                                "      ✗ " + words.text(failed),
                                 Palette.current().error())));
             }
         }

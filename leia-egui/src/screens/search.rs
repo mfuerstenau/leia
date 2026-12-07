@@ -987,9 +987,10 @@ fn subtitle(view: &SearchView, opened: &OpenIndexResult) -> String {
         .file_name()
         .map_or_else(|| opened.path.clone(), |n| n.to_string_lossy().into_owned());
     let mut sub = format!("{name} · {} documents", num(view.max_doc));
-    if let Some(analyzer) = &view.settings.analyzer
+    if !view.settings.analyzer.is_empty()
         && !matches!(view.mode, SearchMode::Term | SearchMode::DocValues)
     {
+        let analyzer = words::join(&view.settings.analyzer, " · ");
         sub.push_str(&format!(" · analyzed with {analyzer}"));
     }
     sub
@@ -1890,10 +1891,8 @@ fn settings_props(ui: &mut Ui, view: &SearchView) {
     if let Some(text) = words::opt(&s.hit_fields_text) {
         prop(ui, "Fields", &text);
     }
-    if let Some(text) = &s.analyzer
-        && !matches!(view.mode, SearchMode::Term | SearchMode::DocValues)
-    {
-        prop(ui, "Analyzer", text);
+    if !s.analyzer.is_empty() && !matches!(view.mode, SearchMode::Term | SearchMode::DocValues) {
+        prop(ui, "Analyzer", &words::join(&s.analyzer, " · "));
     }
     match view.mode {
         SearchMode::Like | SearchMode::LikeText => {

@@ -12,6 +12,7 @@ import io.github.mfuerstenau.leia.protocol.search.DateResolution;
 import io.github.mfuerstenau.leia.protocol.search.PointType;
 import io.github.mfuerstenau.leia.tui.prompt.LineInput;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.widgets.Form;
 import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
 import io.github.mfuerstenau.leia.tui.widgets.Panels;
@@ -24,6 +25,10 @@ import org.jspecify.annotations.Nullable;
 
 /** The parser options popup: a draft of the {@link ParserSettings}, applied with Enter. */
 public final class OptionsForm {
+
+    /** The words of the app, in its language. */
+    @SuppressWarnings("UnusedVariable") // Read once its texts are the language's (ADR 0155), in this lane.
+    private final Words words;
 
     /** The popup's width. */
     private static final int WIDTH = 48;
@@ -83,7 +88,8 @@ public final class OptionsForm {
 
     private @Nullable LineInput input;
 
-    public OptionsForm(ParserSettings settings, boolean classic) {
+    public OptionsForm(Words words, ParserSettings settings, boolean classic) {
+        this.words = words;
         this.draft = settings.copy();
         this.classic = classic;
     }
@@ -312,7 +318,7 @@ public final class OptionsForm {
     /** The keys for the footer while the popup is open. */
     public String keys() {
         return editingRow != null
-                ? " ⏎ take   Esc back   ←→ Ctrl+A/E/K/W edit   " + KeyLegend.CLEAR
+                ? " ⏎ take   Esc back   ←→ Ctrl+A/E/K/W edit   " + KeyLegend.clear(words)
                 : " ⏎ apply   Esc cancel   ↑↓ select   ←→ Space change   0-9 number   d default";
     }
 

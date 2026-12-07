@@ -1173,7 +1173,7 @@ fn the_analysis_outlives_the_index_tries_scrolls_finds_stop_words_and_analyzes_a
         "{tried:?}"
     );
     assert_eq!(
-        s.analysis.view().unwrap().analyzer_text,
+        crate::words::join(&s.analysis.view().unwrap().analyzer_text, " · "),
         "standard analyzer"
     );
     let good = custom(s.analysis.view().unwrap(), &[("ignoreCase", "true")]);
@@ -1189,8 +1189,8 @@ fn the_analysis_outlives_the_index_tries_scrolls_finds_stop_words_and_analyzes_a
     let view = s.analysis.view().unwrap().clone();
     assert!(view.tried.as_ref().unwrap().error.is_none());
     assert!(
-        view.analyzer_text.starts_with("htmlStrip › standard"),
-        "{}",
+        crate::words::join(&view.analyzer_text, " · ").starts_with("htmlStrip › standard"),
+        "{:?}",
         view.analyzer_text
     );
     assert_eq!(view.steps.len(), 7);
@@ -1315,8 +1315,8 @@ fn the_analysis_outlives_the_index_tries_scrolls_finds_stop_words_and_analyzes_a
     assert!(!s.analysis.closed());
     let view = s.analysis.view().unwrap();
     assert!(
-        view.analyzer_text.starts_with("htmlStrip"),
-        "{}",
+        crate::words::join(&view.analyzer_text, " · ").starts_with("htmlStrip"),
+        "{:?}",
         view.analyzer_text
     );
     assert_eq!(view.field, None);

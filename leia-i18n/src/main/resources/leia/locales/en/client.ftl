@@ -551,3 +551,53 @@ client-stop-words-stopped = Stopped.
 ## The terms screen (ADR 0141).
 client-terms-no-graph = no graph in this segment
 client-terms-walk-start = the walk's first node
+
+## The analyzer on one line, each part a message (AnalyzerSettings.parts), and the form's values
+
+client-analyzer-standard = standard analyzer
+client-analyzer-config = config { $dir }
+client-analyzer-shingles = shingles { $sizes }
+client-analyzer-max-tokens = at most { $count } tokens
+client-analyzer-word-set = { $set ->
+    [none] none
+    [file] file { $file }
+   *[words] { $words }
+}
+client-analyzer-stop-words = stop words { client-analyzer-word-set }
+client-analyzer-stem-exclusions = stem exclusions { client-analyzer-word-set }
+client-analyzer-stop-tags = stop tags { client-analyzer-word-set }
+client-analyzer-stem-overrides = stem overrides { client-analyzer-word-set }
+client-analyzer-token-length = token length { $length }
+client-analyzer-user-dictionary = user dictionary { $path }
+client-analyzer-mode = mode { $mode }
+client-analyzer-decompound = decompound { $mode }
+client-analyzer-unknown-words = unknown words { $split }
+client-analyzer-unknown-words-split = split into unigrams
+client-analyzer-unknown-words-whole = kept whole
+client-analyzer-unigrams = { $unigrams ->
+    [yes] yes
+    [if-no-shingles] only if there are no shingles
+   *[no] no
+}
+client-analyzer-locale-root = root
+client-analyzer-decomposition = decomposition { $decomposition }
+client-analyzer-japanese-mode-normal = normal
+client-analyzer-japanese-mode-search = search
+client-analyzer-japanese-mode-extended = extended
+client-analyzer-decompound-mode-none = none
+client-analyzer-decompound-mode-discard = discard
+client-analyzer-decompound-mode-mixed = mixed
+client-analyzer-completion-mode-index = index
+client-analyzer-completion-mode-query = query
+client-analyzer-strength-primary = primary
+client-analyzer-strength-secondary = secondary
+client-analyzer-strength-tertiary = tertiary
+client-analyzer-strength-quaternary = quaternary
+client-analyzer-strength-identical = identical
+client-analyzer-decomposition-no = none
+client-analyzer-decomposition-canonical = canonical
+client-analyzer-decomposition-full = full
+client-analysis-fields-own = { $count ->
+    [one] { $count } field own
+   *[other] { $count } fields own
+}

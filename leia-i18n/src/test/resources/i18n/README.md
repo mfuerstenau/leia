@@ -71,7 +71,8 @@ A change of behaviour is a change of this fixture first.
   - in UTC, with the tokens `yyyy`, `MM`, `dd`, `HH`, `mm` and `ss`;
   - any other character is literal.
 - **`keys`:**
-  - the combination is split at `+`, where a `+` that starts a name is the name `+`;
+  - the combination is split at `+`, `/` and spaces, which stay as written, so that `PgUp/PgDn Home` is three names;
+  - a `+` or `/` that starts a name is the name, so `Ctrl++` and `Ctrl+/` end in the names `+` and `/`;
   - each name is looked up as `key-<name in ASCII lower case>`, else it stays as written.
 - **The text:**
   - CRLF reads as LF, and a lone CR is text;

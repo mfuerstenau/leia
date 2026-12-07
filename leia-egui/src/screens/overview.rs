@@ -516,8 +516,8 @@ fn field_texts(
         .map(|(col, _)| match col {
             Col::Number => field.number.to_string(),
             Col::Name => field.name.clone(),
-            Col::Postings => format::postings(field.index_options).into(),
-            Col::DocValues => format::doc_values(field.doc_values_type).into(),
+            Col::Postings => format::postings(field.index_options),
+            Col::DocValues => format::doc_values(field.doc_values_type),
             Col::PointsVector => format::points_or_vector(field),
             Col::Terms => terms_cell(row, postings),
             Col::Share => share_cell(row, postings, view.total_terms),
@@ -956,8 +956,8 @@ fn fields_table(
                         Col::Name => {
                             theme::truncated(ui, &field.name, 13.0, fg, false);
                         }
-                        Col::Postings => small(ui, format::postings(field.index_options)),
-                        Col::DocValues => small(ui, format::doc_values(field.doc_values_type)),
+                        Col::Postings => small(ui, &format::postings(field.index_options)),
+                        Col::DocValues => small(ui, &format::doc_values(field.doc_values_type)),
                         Col::PointsVector => small(ui, &format::points_or_vector(field)),
                         Col::Terms => {
                             let text = terms_cell(row, postings);

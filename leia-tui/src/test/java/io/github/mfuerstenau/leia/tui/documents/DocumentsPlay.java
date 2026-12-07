@@ -34,6 +34,7 @@ import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.search.GetHighlightResult;
 import io.github.mfuerstenau.leia.protocol.search.MatchSpan;
 import io.github.mfuerstenau.leia.tui.points.PointFormats;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.widgets.GoMenu;
 import io.github.mfuerstenau.leia.tui.widgets.Jump;
 import io.github.mfuerstenau.leia.tui.widgets.Keys;
@@ -76,7 +77,7 @@ final class DocumentsPlay {
     private DocumentsPlay(DocumentsModel model, PointFormats formats) {
         this.model = model;
         this.formats = formats;
-        this.documents = new Documents(model.features()).withPointFormats(formats);
+        this.documents = new Documents(Words.english(), model.features()).withPointFormats(formats);
         refresh();
     }
 

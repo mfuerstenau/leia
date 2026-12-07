@@ -16,6 +16,7 @@ import io.github.mfuerstenau.leia.protocol.convert.PlanConvertResult;
 import io.github.mfuerstenau.leia.protocol.convert.StartConvertParams;
 import io.github.mfuerstenau.leia.protocol.job.JobStarted;
 import io.github.mfuerstenau.leia.tui.TestScreens;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -39,7 +40,7 @@ final class ConvertPlay {
     ConvertPlay(@Nullable Path home, @Nullable Path cwd) {
         session =
                 new ConvertSession(1, server, Runnable::run, scheduler, new RecordingSink(), "/data/index", home, cwd);
-        window = new ConvertWindow(home);
+        window = new ConvertWindow(Words.english(), home);
         window.show(session.start());
     }
 

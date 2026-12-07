@@ -6,6 +6,7 @@ import dev.tamboui.text.Line;
 import dev.tamboui.tui.event.KeyEvent;
 import io.github.mfuerstenau.leia.client.query.HitFields;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.widgets.Form;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -14,11 +15,16 @@ import java.util.List;
 /** The popup that chooses the {@link HitFields}: a draft of the choice, applied with Enter. */
 public final class FieldsForm {
 
+    /** The words of the app, in its language. */
+    @SuppressWarnings("UnusedVariable") // Read once its texts are the language's (ADR 0155), in this lane.
+    private final Words words;
+
     private final List<String> names;
     private final List<Boolean> shown;
     private int selected;
 
-    public FieldsForm(HitFields fields) {
+    public FieldsForm(Words words, HitFields fields) {
+        this.words = words;
         this.names = fields.names();
         this.shown = new ArrayList<>(fields.shown());
     }

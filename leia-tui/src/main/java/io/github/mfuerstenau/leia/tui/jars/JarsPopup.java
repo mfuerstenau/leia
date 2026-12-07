@@ -19,6 +19,7 @@ import io.github.mfuerstenau.leia.protocol.jars.JarComponents;
 import io.github.mfuerstenau.leia.tui.prompt.CompletionList;
 import io.github.mfuerstenau.leia.tui.prompt.LineInput;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
 import io.github.mfuerstenau.leia.tui.widgets.Panels;
@@ -36,6 +37,10 @@ import org.jspecify.annotations.Nullable;
  * (ADR 0044, ADR 0073), and adds more jars while leia runs. The backend loads them; the popup only asks for a path.
  */
 public final class JarsPopup {
+
+    /** The words of the app, in its language. */
+    @SuppressWarnings("UnusedVariable") // Read once its texts are the language's (ADR 0155), in this lane.
+    private final Words words;
 
     /** The popup is at most this wide, borders included. */
     private static final int MAX_WIDTH = 100;
@@ -90,7 +95,8 @@ public final class JarsPopup {
     /** How many jars the list showed when it was last drawn. */
     private int page = 1;
 
-    public JarsPopup(DefaultJars defaultJars, RuntimesDirs runtimeFolders, @Nullable Path home) {
+    public JarsPopup(Words words, DefaultJars defaultJars, RuntimesDirs runtimeFolders, @Nullable Path home) {
+        this.words = words;
         this.defaultJars = defaultJars;
         this.runtimeFolders = runtimeFolders;
         this.home = home;
@@ -288,11 +294,12 @@ public final class JarsPopup {
             }
         } else if (maxScroll > 0) {
             hint = KeyLegend.withClear(
+                    words,
                     "Enter add   Tab complete   ↑↓ scroll   Esc close",
                     parts.get(7).width());
         } else {
             hint = KeyLegend.withClear(
-                    "Enter add   Tab complete   Esc close", parts.get(7).width());
+                    words, "Enter add   Tab complete   Esc close", parts.get(7).width());
         }
         frame.renderWidget(
                 Paragraph.from(Line.from(Span.styled(hint, Palette.current().muted()))), parts.get(7));

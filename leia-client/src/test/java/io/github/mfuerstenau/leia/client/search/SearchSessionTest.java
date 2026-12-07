@@ -746,7 +746,7 @@ class SearchSessionTest {
     void theAnalyzerIsTheClientsAndTheStoredFieldsComeFromTheFrontend() {
         SearchSession session = session().analyzing(english());
         SearchView first = session.start();
-        assertThat(first.settings().analyzer()).hasValue("EnglishAnalyzer");
+        assertThat(first.settings().analyzer().stream().map(Message::fallback)).containsExactly("EnglishAnalyzer");
 
         session.analysisChanged(new AnalysisSettings());
         assertThat(sink.changes()).hasSize(1);
@@ -766,7 +766,7 @@ class SearchSessionTest {
 
         SearchView view = session.view();
         assertThat(hits(view).hits()).hasSize(3);
-        assertThat(view.settings().analyzer()).hasValue("EnglishAnalyzer");
+        assertThat(view.settings().analyzer().stream().map(Message::fallback)).containsExactly("EnglishAnalyzer");
         assertThat(server.calls()).isEmpty();
     }
 

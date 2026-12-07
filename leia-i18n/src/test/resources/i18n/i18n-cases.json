@@ -2592,6 +2592,16 @@
    "text": "Ctrl+Shift+F6"
   },
   {
+   "lang": "en",
+   "keys": "PgUp/PgDn",
+   "text": "PgUp/PgDn"
+  },
+  {
+   "lang": "en",
+   "keys": "Home/End g g/G",
+   "text": "Home/End g g/G"
+  },
+  {
    "lang": "de",
    "count": 0,
    "text": "0"
@@ -2835,6 +2845,41 @@
    "lang": "de",
    "keys": "Ctrl+Shift+F6",
    "text": "Strg+Umschalt+F6"
+  },
+  {
+   "lang": "de",
+   "keys": "PgUp/PgDn",
+   "text": "Bild↑/Bild↓"
+  },
+  {
+   "lang": "de",
+   "keys": "Home/End g g/G",
+   "text": "Pos1/Ende g g/G"
+  },
+  {
+   "lang": "de",
+   "keys": "/",
+   "text": "/"
+  },
+  {
+   "lang": "de",
+   "keys": "Ctrl+/",
+   "text": "Strg+/"
+  },
+  {
+   "lang": "de",
+   "keys": "Enter  Esc",
+   "text": "Eingabe  Esc"
+  },
+  {
+   "lang": "de",
+   "keys": " Space",
+   "text": " Leertaste"
+  },
+  {
+   "lang": "de",
+   "keys": "Del//",
+   "text": "Entf//"
   }
  ]
 }

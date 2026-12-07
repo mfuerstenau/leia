@@ -24,6 +24,7 @@ import dev.tamboui.widgets.table.Table;
 import dev.tamboui.widgets.table.TableState;
 import io.github.mfuerstenau.leia.client.commits.CommitText;
 import io.github.mfuerstenau.leia.client.values.Optionals;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsFetch;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsJump;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsView;
@@ -43,6 +44,7 @@ import io.github.mfuerstenau.leia.tui.widgets.Panels;
 import io.github.mfuerstenau.leia.tui.widgets.Selection;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -64,6 +66,13 @@ import org.jspecify.annotations.Nullable;
  * into the session's operations; the focus, the details shown and their scroll are its own.
  */
 public final class Commits {
+
+    /** The words of the app, in its language. */
+    private final Words words;
+
+    public Commits(Words words) {
+        this.words = words;
+    }
 
     private static final String SEGMENTS_TITLE = " Segments ";
 
@@ -322,15 +331,15 @@ public final class Commits {
 
     /** The screen's keys (ADR 0120). */
     public Keys keys() {
-        String enter = "segments";
+        String enter = "tui-key-segments";
         if (focus == Focus.SEGMENTS) {
-            enter = view != null && view.readerOpen() ? "documents" : null;
+            enter = view != null && view.readerOpen() ? "tui-key-documents" : null;
         }
-        Keys.Builder keys = Keys.builder();
+        Keys.Builder keys = Keys.builder(words);
         if (enter != null) {
             keys.key(SHOW, "⏎", enter);
         }
-        return keys.key(DO, "r", "read again").build();
+        return keys.key(DO, "r", "tui-key-read-again").build();
     }
 
     /** The jumps of the {@code g} menu (ADR 0120): the selected segment's documents, if a reader is open. */
@@ -453,7 +462,7 @@ public final class Commits {
                         " Commits ",
                         focused,
                         "Cannot list the commits: "
-                                + Words.text(shown.listError()).orElse(""));
+                                + words.text(shown.listError()).orElse(""));
                 return;
             }
             case LOADED -> {
@@ -581,7 +590,7 @@ public final class Commits {
                     area,
                     SEGMENTS_TITLE,
                     focused,
-                    "Cannot read the commit: " + Words.text(shown.commitError()).orElse(""));
+                    "Cannot read the commit: " + words.text(shown.commitError()).orElse(""));
             return;
         }
         GetCommitResult result = shown.commit().orElseThrow();
@@ -647,7 +656,7 @@ public final class Commits {
             Optional<Segment> segment = selectedSegment(shown);
             if (segment.isPresent()) {
                 title = " Segment " + segment.get().name() + " ";
-                lines = segmentLines(segment.get(), result.get(), width);
+                lines = segmentLines(words, segment.get(), result.get(), width);
             }
         } else if (result.isPresent()) {
             title = " " + result.get().commit().segmentsFile() + " ";
@@ -751,13 +760,47 @@ public final class Commits {
         return lines;
     }
 
+    /** The documents of a segment that starts at {@code docBase}: {@code Documents 400–499}. */
+    private static String documents(Words words, int docBase, int maxDoc) {
+        return words.t(
+                "common-commits-documents",
+                Arg.number("count", maxDoc),
+                Arg.text("first", Integer.toString(docBase)),
+                Arg.text("last", Integer.toString(docBase + maxDoc - 1)));
+    }
+
+    /** The doc values overlays of a segment (ADR 0132), such as {@code 2 fields, 4 layers}; a dash without. */
+    private static String overlays(Words words, int fields, int layers) {
+        if (fields == 0) {
+            return CommitText.NONE;
+        }
+        return words.t("common-commits-overlays", Arg.number("fields", fields), Arg.number("layers", layers));
+    }
+
+    /** A diagnostic's value; Lucene's {@code timestamp} in milliseconds also as a time in UTC. */
+    private static String diagnostic(Words words, String key, String value) {
+        if (!key.equals("timestamp")) {
+            return value;
+        }
+        try {
+            return words.t(
+                    "common-commits-timestamp", Arg.text("value", value), Arg.date("time", Long.parseLong(value)));
+        } catch (NumberFormatException _) {
+            return value;
+        }
+    }
+
+    private static String yesNo(Words words, boolean yes) {
+        return words.t(yes ? "common-yes" : "common-no");
+    }
+
     /**
      * The details of a segment: its documents and versions, then its diagnostics, attributes, codec
      * formats, the formats its fields use (ADR 0037) and its files. {@code width} is the panel's
      * inner width, which the fields of a format wrap to.
      */
-    static List<Line> segmentLines(Segment segment, GetCommitResult details, int width) {
-        String docs = CommitText.documents(segment.docBase(), segment.maxDoc());
+    static List<Line> segmentLines(Words words, Segment segment, GetCommitResult details, int width) {
+        String docs = documents(words, segment.docBase(), segment.maxDoc());
         String minVersion = segment.minLuceneVersion()
                 .filter(min -> !min.equals(segment.luceneVersion()))
                 .map(min -> " (parts from " + min + ")")
@@ -769,8 +812,8 @@ public final class Commits {
                 + (CommitText.atLeast(version, 7, 4) ? " · " + segment.softDelCount() + " soft-deleted" : "")));
         lines.add(Line.from(
                 "Lucene " + version + minVersion + " · codec " + segment.codec().orElse(CommitText.NONE)));
-        String blocks = segment.hasBlocks() ? "yes" : "no";
-        lines.add(Line.from("Compound file " + (segment.compound() ? "yes" : "no")
+        String blocks = yesNo(words, segment.hasBlocks());
+        lines.add(Line.from("Compound file " + yesNo(words, segment.compound())
                 + (CommitText.atLeast(version, 9, 10) ? " · blocks " + blocks : "")
                 + " · size " + sizeOr(Optionals.orNull(segment.sizeInBytes()), "unknown")));
         if (CommitText.atLeast(version, 6, 2)) {
@@ -781,16 +824,16 @@ public final class Commits {
                 + generation(Optionals.orNull(segment.docValuesGen()))
                 // Lucene 10.6 writes doc values overlays if its writer is set to (ADR 0132).
                 + (CommitText.atLeast(version, 10, 6)
-                        ? " · overlays " + CommitText.overlays(segment.overlayFields(), segment.overlayLayers())
+                        ? " · overlays " + overlays(words, segment.overlayFields(), segment.overlayLayers())
                         : "")));
         lines.add(Line.from("Id " + segment.id().orElse(CommitText.NONE)));
         Map<String, String> diagnostics = new TreeMap<>();
-        segment.diagnostics().forEach((key, value) -> diagnostics.put(key, CommitText.diagnostic(key, value)));
+        segment.diagnostics().forEach((key, value) -> diagnostics.put(key, diagnostic(words, key, value)));
         section(lines, "Diagnostics", diagnostics);
         section(lines, "Attributes", new TreeMap<>(segment.attributes()));
         // An index before Lucene 4 has no codec, and its segments' doc store is in the attributes (ADR 0045).
         segment.formats().ifPresent(formats -> formatSection(lines, formats));
-        fieldFormatSection(lines, segment, width);
+        fieldFormatSection(words, lines, segment, width);
         List<CommitFile> files = details.files().stream()
                 .filter(file -> file.segment().filter(segment.name()::equals).isPresent())
                 .toList();
@@ -852,7 +895,7 @@ public final class Commits {
      * indented by 2 and wrapped to {@code width} under that indent; "none" if no field uses one, and
      * why in red if the field infos can't be read.
      */
-    private static void fieldFormatSection(List<Line> lines, Segment segment, int width) {
+    private static void fieldFormatSection(Words words, List<Line> lines, Segment segment, int width) {
         lines.add(Line.empty());
         lines.add(Line.styled("Field formats", Palette.current().heading()));
         Optional<String> fieldInfosError = segment.fieldInfosError();
@@ -867,12 +910,15 @@ public final class Commits {
             lines.add(Line.styled("none", Palette.current().muted()));
             return;
         }
+        Map<String, String> kindNames = new HashMap<>();
+        formatsOfKind.keySet().forEach(kind -> kindNames.put(kind, words.t("common-commits-format-" + kind)));
         int kindWidth =
-                formatsOfKind.keySet().stream().mapToInt(String::length).max().orElse(0);
+                kindNames.values().stream().mapToInt(CharWidth::of).max().orElse(0);
         formatsOfKind.forEach((kind, fieldsOfFormat) -> fieldsOfFormat.forEach((format, fields) -> {
+            String name = kindNames.get(kind);
             lines.add(Line.from(
-                    Span.styled(kind, Palette.current().heading()),
-                    Span.raw(" ".repeat(kindWidth - kind.length()) + "  "),
+                    Span.styled(name, Palette.current().heading()),
+                    Span.raw(" ".repeat(kindWidth - CharWidth.of(name)) + "  "),
                     Span.styled(
                             TextFormat.escapeControl(format), Palette.current().accent())));
             String names = fields.stream().map(TextFormat::escapeControl).collect(Collectors.joining(", "));

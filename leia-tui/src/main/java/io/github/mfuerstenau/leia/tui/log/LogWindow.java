@@ -17,6 +17,7 @@ import io.github.mfuerstenau.leia.protocol.app.log.LogLine;
 import io.github.mfuerstenau.leia.protocol.app.log.LogView;
 import io.github.mfuerstenau.leia.tui.Osc52;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
 import io.github.mfuerstenau.leia.tui.widgets.Panels;
@@ -32,6 +33,14 @@ import org.jspecify.annotations.Nullable;
  * the column and the drawing; the session moves the window of lines it carries to the scroll.
  */
 public final class LogWindow {
+
+    /** The words of the app, in its language. */
+    @SuppressWarnings("UnusedVariable") // Read once its texts are the language's (ADR 0155), in this lane.
+    private final Words words;
+
+    public LogWindow(Words words) {
+        this.words = words;
+    }
 
     /** How many lines the view carries on either side of its anchor: more than a screen shows. */
     public static final int WINDOW = 200;
@@ -251,7 +260,7 @@ public final class LogWindow {
         Optional.ofNullable(message)
                 .ifPresent(text -> footer.add(
                         Line.from(Span.styled(" " + text, Palette.current().muted()))));
-        footer.addAll(KeyLegend.lines(KEYS, inner.width()));
+        footer.addAll(KeyLegend.lines(words, KEYS, inner.width()));
         int footerCap = Math.max(inner.height() / 3, 1);
         int footerHeight = Math.min(footer.size(), footerCap);
         List<Rect> parts = Layout.vertical()

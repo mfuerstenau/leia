@@ -68,6 +68,13 @@ import org.jspecify.annotations.Nullable;
  */
 public final class Analysis {
 
+    /** The words of the app, in its language. */
+    private final Words words;
+
+    public Analysis(Words words) {
+        this.words = words;
+    }
+
     /** How many tokens before and after the selected one a view carries (ADR 0141). */
     public static final int WINDOW = 100;
 
@@ -196,7 +203,7 @@ public final class Analysis {
             triedSeen = tried.serial();
             if (form != null) {
                 if (tried.error().isPresent()) {
-                    form.setError(Words.text(tried.error().get()));
+                    form.setError(words.text(tried.error().get()));
                 } else {
                     form = null;
                 }
@@ -257,6 +264,7 @@ public final class Analysis {
         if (key.isChar('e')) {
             // A field's first analyzer starts from the default one.
             AnalyzerForm opened = new AnalyzerForm(
+                    words,
                     AnalyzerSettings.of(shown.analyzer()),
                     shown.components().components().orElse(null));
             if (shown.components().state() == AnalysisComponentsState.NO_ANALYSIS) {
@@ -280,9 +288,10 @@ public final class Analysis {
         }
         if (key.isChar('w')) {
             stopWordsForm = new AutoStopWordsForm(
+                    words,
                     shown.fields(),
                     shown.stopWords(),
-                    Words.text(shown.stopWordsUnsupported()).orElse(null));
+                    words.text(shown.stopWordsUnsupported()).orElse(null));
             return consumed();
         }
         if (key.code() == KeyCode.TAB) {
@@ -423,7 +432,7 @@ public final class Analysis {
             return Optional.of(form.keys());
         }
         if (editing) {
-            return Optional.of(" ⏎ analyze   Esc done   ←→ Ctrl+A/E/K/W edit   " + KeyLegend.CLEAR);
+            return Optional.of(" ⏎ analyze   Esc done   ←→ Ctrl+A/E/K/W edit   " + KeyLegend.clear(words));
         }
         return Optional.empty();
     }
@@ -431,13 +440,13 @@ public final class Analysis {
     /** The screen's keys (ADR 0120). */
     public Keys keys() {
         boolean fields = view != null && !view.fields().isEmpty();
-        return Keys.builder()
-                .key(FIND, "/", "text")
-                .keyIf(fields, FIND, "f/F", "field")
-                .key(DO, "e", "analyzer")
-                .keyIf(view != null && view.own(), DO, "D", "default analyzer")
-                .more(DO, "w", "stop words")
-                .key(DO, "r", "again")
+        return Keys.builder(words)
+                .key(FIND, "/", "tui-key-text")
+                .keyIf(fields, FIND, "f/F", "tui-key-field")
+                .key(DO, "e", "tui-key-analyzer")
+                .keyIf(view != null && view.own(), DO, "D", "tui-key-default-analyzer")
+                .more(DO, "w", "tui-key-stop-words")
+                .key(DO, "r", "tui-key-again")
                 .build();
     }
 
@@ -456,7 +465,7 @@ public final class Analysis {
                 Panels.wrapped(analyzerLines, panel(" Analyzer · e edits it ", false), rows.get(0)), rows.get(0));
         renderText(frame, rows.get(1));
         Rect body = rows.get(2);
-        String error = shown == null ? null : Words.text(shown.error()).orElse(null);
+        String error = shown == null ? null : words.text(shown.error()).orElse(null);
         if (error != null) {
             frame.renderWidget(
                     Panels.wrapped(
@@ -503,13 +512,13 @@ public final class Analysis {
      * The shown field and its analyzer, the other fields' own analyzers and the auto stop words, and
      * why the component names are missing.
      */
-    private static List<Line> analyzerLines(AnalysisView shown) {
+    private List<Line> analyzerLines(AnalysisView shown) {
         List<Line> lines = new ArrayList<>(fieldLines(shown));
         othersLine(shown).ifPresent(lines::add);
         shown.components()
                 .error()
                 .ifPresent(error -> lines.add(Line.styled(
-                        "Cannot list the components: " + Words.text(error),
+                        "Cannot list the components: " + words.text(error),
                         Palette.current().error())));
         if (shown.components().state() == AnalysisComponentsState.NO_ANALYSIS) {
             lines.add(Line.from(NO_ANALYSIS));
@@ -518,18 +527,18 @@ public final class Analysis {
     }
 
     /** The analyzer of the chosen field, or the default one for any field. */
-    private static List<Line> fieldLines(AnalysisView shown) {
+    private List<Line> fieldLines(AnalysisView shown) {
         String field = shown.field().orElse(null);
         if (field == null) {
             return List.of(Line.from(
-                    Span.raw(shown.analyzerText()),
+                    Span.raw(words.join(shown.analyzerText(), " · ")),
                     Span.styled(shown.fields().isEmpty() ? "" : "   for any field · f picks one", Form.muted())));
         }
         List<Line> lines = new ArrayList<>();
         String name = TextFormat.escapeControl(field);
         lines.add(Line.from(
                 Span.styled(name + ": ", Palette.current().label()),
-                Span.raw(shown.analyzerText()),
+                Span.raw(words.join(shown.analyzerText(), " · ")),
                 Span.styled(shown.own() ? "   its own · D drops it" : "   the default one", Form.muted())));
         if (shown.fieldStopWords() > 0) {
             lines.add(Line.styled(
@@ -539,9 +548,9 @@ public final class Analysis {
     }
 
     /** How many other fields have analyzers of their own, and the auto stop words. */
-    private static Optional<Line> othersLine(AnalysisView shown) {
+    private Optional<Line> othersLine(AnalysisView shown) {
         int others = shown.othersOwn();
-        String stopWords = Words.text(shown.stopWordsText()).orElse("");
+        String stopWords = words.text(shown.stopWordsText()).orElse("");
         if (others == 0 && stopWords.isEmpty()) {
             return Optional.empty();
         }
@@ -557,7 +566,7 @@ public final class Analysis {
         AnalysisView shown = view;
         // Where the text came from, while the line still holds it.
         String origin = shown != null && input.text().equals(shown.line())
-                ? Words.text(shown.origin()).orElse(null)
+                ? words.text(shown.origin()).orElse(null)
                 : null;
         String title = origin != null ? " Text · " + TextFormat.escapeControl(origin) + " " : " Text ";
         Block block = panel(title, editing);
@@ -764,6 +773,6 @@ public final class Analysis {
 
     /** Why the last analysis failed, for the tests. */
     Optional<String> error() {
-        return view == null ? Optional.empty() : Words.text(view.error());
+        return view == null ? Optional.empty() : words.text(view.error());
     }
 }

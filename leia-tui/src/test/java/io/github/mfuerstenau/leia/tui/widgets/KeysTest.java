@@ -2,6 +2,7 @@ package io.github.mfuerstenau.leia.tui.widgets;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.mfuerstenau.leia.tui.text.Words;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -9,10 +10,10 @@ class KeysTest {
 
     @Test
     void theGroupsComeInTheirOrderWhateverTheOrderOfTheKeys() {
-        Keys keys = Keys.builder()
-                .key(Keys.Group.DO, "E", "export")
-                .key(Keys.Group.MOVE, "←→", "doc")
-                .key(Keys.Group.SORT, "s/S", "sort")
+        Keys keys = Keys.builder(Words.english())
+                .key(Keys.Group.DO, "E", "tui-key-export")
+                .key(Keys.Group.MOVE, "←→", "tui-key-doc")
+                .key(Keys.Group.SORT, "s/S", "tui-key-sort")
                 .build();
 
         assertThat(keys.sections().stream().map(Keys.Section::group))
@@ -21,29 +22,31 @@ class KeysTest {
 
     @Test
     void plusKeepsTheOrderAndJoinsAGroupThatMeets() {
-        Keys stop = Keys.builder().key(Keys.Group.DO, "Esc", "stop").build();
-        Keys screen = Keys.builder()
-                .key(Keys.Group.MOVE, "←→", "doc")
-                .key(Keys.Group.DO, "E", "export")
+        Keys stop = Keys.builder(Words.english())
+                .key(Keys.Group.DO, "Esc", "tui-key-cancel")
                 .build();
-        Keys tail = Keys.builder()
-                .key(Keys.Group.DO, "x", "more")
-                .key(Keys.Group.APP, "?", "keys")
+        Keys screen = Keys.builder(Words.english())
+                .key(Keys.Group.MOVE, "←→", "tui-key-doc")
+                .key(Keys.Group.DO, "E", "tui-key-export")
+                .build();
+        Keys tail = Keys.builder(Words.english())
+                .key(Keys.Group.DO, "x", "tui-key-count")
+                .key(Keys.Group.APP, "?", "tui-key-keys")
                 .build();
 
         Keys all = stop.plus(screen).plus(tail);
 
-        assertThat(all.text()).isEqualTo(" Esc stop  │  ←→ doc  │  E export   x more  │  ? keys");
-        assertThat(all.merged().text()).isEqualTo(" ←→ doc  │  Esc stop   E export   x more  │  ? keys");
+        assertThat(all.text()).isEqualTo(" Esc cancel  │  ←→ doc  │  E export   x count  │  ? keys");
+        assertThat(all.merged().text()).isEqualTo(" ←→ doc  │  Esc cancel   E export   x count  │  ? keys");
     }
 
     @Test
     void theFooterLeavesOutTheOtherKeysAndTheGroupsLeftEmpty() {
-        Keys keys = Keys.builder()
-                .key(Keys.Group.MOVE, "←→", "doc")
-                .more(Keys.Group.SHOW, "n", "number format")
-                .keyIf(false, Keys.Group.DO, "E", "export")
-                .moreIf(true, Keys.Group.DO, "I", "indexed terms")
+        Keys keys = Keys.builder(Words.english())
+                .key(Keys.Group.MOVE, "←→", "tui-key-doc")
+                .more(Keys.Group.SHOW, "n", "tui-key-number-format")
+                .keyIf(false, Keys.Group.DO, "E", "tui-key-export")
+                .moreIf(true, Keys.Group.DO, "I", "tui-key-indexed-terms")
                 .build();
 
         assertThat(keys.text()).isEqualTo(" ←→ doc");

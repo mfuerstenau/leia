@@ -14,6 +14,7 @@ import io.github.mfuerstenau.leia.protocol.NotificationSink;
 import io.github.mfuerstenau.leia.protocol.app.log.LogLevel;
 import io.github.mfuerstenau.leia.protocol.app.log.LogView;
 import io.github.mfuerstenau.leia.tui.TestScreens;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.logging.Level;
@@ -37,7 +38,7 @@ class LogWindowTest {
     /** A window and its session, which perform the window's operations as the app's {@code Session} does. */
     private final class Play {
         final LogSession session;
-        final LogWindow window = new LogWindow();
+        final LogWindow window = new LogWindow(Words.english());
 
         Play(LogBuffer buffer, Level level) {
             session = new LogSession(
@@ -226,7 +227,7 @@ class LogWindowTest {
 
     @Test
     void beforeItsFirstViewItSaysItReadsTheLog() {
-        LogWindow window = new LogWindow();
+        LogWindow window = new LogWindow(Words.english());
 
         assertThat(window.session()).isZero();
         assertThat(window.handleKey(key('-'))).isInstanceOf(LogWindow.Input.Consumed.class);

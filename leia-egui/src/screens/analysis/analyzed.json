@@ -71,7 +71,7 @@
    ]
   }
  },
- "analyzerText": "htmlStrip › standard › englishPossessive › lowercase › stop(ignoreCase=true) › keywordRepeat › porterStem › removeDuplicates",
+ "analyzerText": [{"key": "client-verbatim", "args": [{"name": "text", "kind": "TEXT", "value": "htmlStrip › standard › englishPossessive › lowercase › stop(ignoreCase=true) › keywordRepeat › porterStem › removeDuplicates"}], "fallback": "htmlStrip › standard › englishPossessive › lowercase › stop(ignoreCase=true) › keywordRepeat › porterStem › removeDuplicates"}],
  "own": true,
  "fieldStopWords": 0,
  "othersOwn": 0,

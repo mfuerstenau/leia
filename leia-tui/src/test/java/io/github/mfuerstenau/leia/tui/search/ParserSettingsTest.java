@@ -14,6 +14,7 @@ import io.github.mfuerstenau.leia.protocol.search.DateResolution;
 import io.github.mfuerstenau.leia.protocol.search.FieldDateResolution;
 import io.github.mfuerstenau.leia.protocol.search.PointField;
 import io.github.mfuerstenau.leia.protocol.search.PointType;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.widgets.Form;
 import java.util.List;
 import java.util.Optional;
@@ -85,7 +86,7 @@ class ParserSettingsTest {
 
     @Test
     void cyclesAPointTypeThroughItsWidth() {
-        OptionsForm form = new OptionsForm(settings(), false);
+        OptionsForm form = new OptionsForm(Words.english(), settings(), false);
         // Leading wildcard, slop, prefix, increments, then quantity and price.
         press(form, key(KeyCode.END), key(' '));
         assertThat(form.draft().points().get(1).pointType()).isEqualTo(PointType.DOUBLE);
@@ -100,7 +101,7 @@ class ParserSettingsTest {
 
     @Test
     void editsNumbersWithinTheirRange() {
-        OptionsForm form = new OptionsForm(settings(), true);
+        OptionsForm form = new OptionsForm(Words.english(), settings(), true);
         // Phrase slop: digits append, Backspace drops the last one, ← stops at 0.
         press(form, key(KeyCode.DOWN), key('1'), key('2'), key('3'), key('4'), key(KeyCode.BACKSPACE));
         assertThat(form.draft().phraseSlop()).isEqualTo(0);
@@ -121,7 +122,7 @@ class ParserSettingsTest {
 
     @Test
     void autoPhrasesNeedWhitespaceSplitting() {
-        OptionsForm form = new OptionsForm(settings(), true);
+        OptionsForm form = new OptionsForm(Words.english(), settings(), true);
         // The last rows are the dates': resolution, locale and time zone.
         press(form, key(KeyCode.END), key(KeyCode.UP), key(KeyCode.UP), key(KeyCode.UP), key(' '));
         assertThat(form.draft().autoGeneratePhraseQueries()).isTrue();
@@ -133,14 +134,14 @@ class ParserSettingsTest {
 
     @Test
     void cancellingKeepsNothing() {
-        OptionsForm form = new OptionsForm(settings(), true);
+        OptionsForm form = new OptionsForm(Words.english(), settings(), true);
         press(form, key(' '));
         assertThat(form.handleKey(key(KeyCode.ESCAPE))).isEqualTo(new Form.Event.Cancel<>());
     }
 
     @Test
     void cyclesTheDateResolution() {
-        OptionsForm form = new OptionsForm(settings(), true);
+        OptionsForm form = new OptionsForm(Words.english(), settings(), true);
         // Leading wildcard, slop, fuzzy max edits, prefix, increments, split, auto phrases.
         press(form, KeyCode.DOWN, 7);
         press(form, key(KeyCode.RIGHT));
@@ -158,7 +159,7 @@ class ParserSettingsTest {
 
     @Test
     void typesTheLocaleAndTheTimeZone() {
-        OptionsForm form = new OptionsForm(settings(), false);
+        OptionsForm form = new OptionsForm(Words.english(), settings(), false);
         // Leading wildcard, slop, prefix, increments, resolution, then locale and time zone.
         press(form, KeyCode.DOWN, 5);
         press(form, key(' '));
@@ -185,7 +186,7 @@ class ParserSettingsTest {
         ParserSettings settings = settings();
         settings.setLocale("de-DE");
         settings.setTimeZone("UTC");
-        OptionsForm form = new OptionsForm(settings, false);
+        OptionsForm form = new OptionsForm(Words.english(), settings, false);
         press(form, KeyCode.DOWN, 5);
         press(form, key('d'), key(KeyCode.DOWN));
         // A blank text is the backend's default too.
@@ -207,7 +208,7 @@ class ParserSettingsTest {
                 field("quantity", 1, 4),
                 field("updated", IndexOptions.DOCS, 0, 0)));
         assertThat(settings.dateFields()).containsExactly("published", "updated");
-        OptionsForm form = new OptionsForm(settings, false);
+        OptionsForm form = new OptionsForm(Words.english(), settings, false);
         // The 7 rows of the standard parser, then published and updated.
         press(form, KeyCode.DOWN, 8);
         press(form, key(KeyCode.RIGHT), key(KeyCode.RIGHT), key(KeyCode.RIGHT), key(KeyCode.RIGHT));
@@ -227,7 +228,7 @@ class ParserSettingsTest {
                 .extracting(Message::fallback)
                 .containsExactly("dates published:MILLISECOND", "dates updated:HOUR");
 
-        OptionsForm classic = new OptionsForm(applied, true);
+        OptionsForm classic = new OptionsForm(Words.english(), applied, true);
         // The 10 rows of the classic parser, then published: d sets it back to the default.
         press(classic, KeyCode.DOWN, 10);
         press(classic, key('d'));

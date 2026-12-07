@@ -23,6 +23,7 @@ import io.github.mfuerstenau.leia.protocol.search.GetExplainResult;
 import io.github.mfuerstenau.leia.protocol.search.GetHighlightResult;
 import io.github.mfuerstenau.leia.protocol.search.GetSearchResult;
 import io.github.mfuerstenau.leia.protocol.search.GetStoredScanResult;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.widgets.Keys;
 import java.util.List;
 import java.util.Optional;
@@ -45,7 +46,7 @@ final class SearchPlay {
 
     SearchPlay(List<IndexField> fields, int maxDoc) {
         this.model = new SearchModel(fields, maxDoc);
-        this.screen = new Search(Feature.all());
+        this.screen = new Search(Words.english(), Feature.all());
         refresh();
     }
 

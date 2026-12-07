@@ -11,6 +11,8 @@
 
 use std::collections::{BTreeMap, HashMap};
 
+use crate::i18n::Arg;
+
 use egui::{Align, Key, Layout, Modifiers, ScrollArea, Ui, vec2};
 
 use crate::{
@@ -601,7 +603,7 @@ fn segments_pane(
                     String::new(),
                     s.lucene_version.clone(),
                     s.codec.clone().unwrap_or_default(),
-                    yes_no(s.compound).to_owned(),
+                    yes_no(s.compound),
                 ]
             },
         )
@@ -856,9 +858,9 @@ fn segment_details(
             deleted.push_str(&format!(" · {} soft-deleted", num(segment.soft_del_count)));
         }
         pair(ui, "Deleted", &deleted, 92.0, false);
-        pair(ui, "Compound", yes_no(segment.compound), 92.0, false);
+        pair(ui, "Compound", &yes_no(segment.compound), 92.0, false);
         if at_least(version, 9, 10) {
-            pair(ui, "Blocks", yes_no(segment.has_blocks), 92.0, false);
+            pair(ui, "Blocks", &yes_no(segment.has_blocks), 92.0, false);
         }
         pair(
             ui,
@@ -960,7 +962,7 @@ fn segment_details(
                     ui.spacing_mut().item_spacing.y = 2.0;
                     theme::row(ui, 16.0, |ui| {
                         ui.spacing_mut().item_spacing.x = 8.0;
-                        theme::label(ui, kind, 12.0, c().fg, true);
+                        theme::label(ui, &kind, 12.0, c().fg, true);
                         mono(ui, &format, c().blue);
                     });
                     theme::paragraph(ui, fields.join(", "), 12.0, c().muted_fg);
@@ -1109,11 +1111,10 @@ fn mono(ui: &mut Ui, text: &str, color: egui::Color32) {
     theme::copy_menu(ui, &response, text.to_owned());
 }
 
-// --- The words, as the TUI's (leia-tui's `Commits`, leia-client's `CommitText`) -------------------
+// --- The words, those the TUI shows too (`common.ftl`'s `common-commits-*`, leia's ADR 0155) -------
 
-/// `n` and the noun, in the plural unless `n` is 1.
-fn yes_no(b: bool) -> &'static str {
-    if b { "yes" } else { "no" }
+fn yes_no(b: bool) -> String {
+    words::t(if b { "common-yes" } else { "common-no" })
 }
 
 fn capitalized(s: &str) -> String {
@@ -1158,11 +1159,14 @@ fn files_detail(files: &[CommitFile]) -> String {
 
 /// The documents of a segment that starts at `base`: `Documents 400–499`.
 fn documents_span(base: i32, max_doc: i32) -> String {
-    match max_doc {
-        0 => "No documents".to_owned(),
-        1 => format!("Document {base}"),
-        _ => format!("Documents {base}–{}", base + max_doc - 1),
-    }
+    words::t_args(
+        "common-commits-documents",
+        &[
+            Arg::number("count", i64::from(max_doc)),
+            Arg::text("first", base.to_string()),
+            Arg::text("last", (base + max_doc - 1).to_string()),
+        ],
+    )
 }
 
 fn generation(generation: Option<i64>) -> String {
@@ -1174,17 +1178,13 @@ fn overlays(fields: i32, layers: i32) -> String {
     if fields == 0 {
         return NONE.to_owned();
     }
-    let fields = if fields == 1 {
-        "1 field".to_owned()
-    } else {
-        format!("{fields} fields")
-    };
-    let layers = if layers == 1 {
-        "1 layer".to_owned()
-    } else {
-        format!("{layers} layers")
-    };
-    format!("{fields}, {layers}")
+    words::t_args(
+        "common-commits-overlays",
+        &[
+            Arg::number("fields", i64::from(fields)),
+            Arg::number("layers", i64::from(layers)),
+        ],
+    )
 }
 
 /// Whether `version`, such as `4.10.4` or `2.x`, is `major.minor` or later; true for one that
@@ -1208,31 +1208,12 @@ fn at_least(version: &str, major: u32, minor: u32) -> bool {
 /// A diagnostic's value; Lucene's `timestamp` in milliseconds also as a UTC time.
 fn diagnostic(key: &str, value: &str) -> String {
     match value.parse::<i64>() {
-        Ok(millis) if key == "timestamp" => format!("{value} ({})", utc_time(millis)),
+        Ok(millis) if key == "timestamp" => words::t_args(
+            "common-commits-timestamp",
+            &[Arg::text("value", value), Arg::date("time", millis)],
+        ),
         _ => value.to_owned(),
     }
-}
-
-/// `2026-11-30 00:47:15 UTC`, as leia-client's `Units.utcTime`.
-fn utc_time(millis: i64) -> String {
-    let seconds = millis.div_euclid(1000);
-    let (days, of_day) = (seconds.div_euclid(86_400), seconds.rem_euclid(86_400));
-    // Howard Hinnant's days_from_civil, backwards.
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
-    format!(
-        "{year:04}-{month:02}-{day:02} {:02}:{:02}:{:02} UTC",
-        of_day / 3600,
-        of_day % 3600 / 60,
-        of_day % 60
-    )
 }
 
 /// A kind of format a field uses: its postings', doc values' or vectors'.
@@ -1240,12 +1221,16 @@ type FormatOf = fn(&FieldFormats) -> Option<&String>;
 
 /// The formats the fields of a segment use (leia's ADR 0037): for postings, doc values and KNN
 /// vectors, in that order, each format by name with the fields that use it; a kind no field uses
-/// is left out.
-fn field_formats(fields: &[FieldFormats]) -> Vec<(&'static str, BTreeMap<String, Vec<String>>)> {
+/// is left out. Each kind in words.
+fn field_formats(fields: &[FieldFormats]) -> Vec<(String, BTreeMap<String, Vec<String>>)> {
     let kinds: [(&'static str, FormatOf); 3] = [
-        ("postings", |f| f.postings.as_ref()),
-        ("doc values", |f| f.doc_values.as_ref()),
-        ("KNN vectors", |f| f.knn_vectors.as_ref()),
+        ("common-commits-format-postings", |f| f.postings.as_ref()),
+        ("common-commits-format-doc-values", |f| {
+            f.doc_values.as_ref()
+        }),
+        ("common-commits-format-knn-vectors", |f| {
+            f.knn_vectors.as_ref()
+        }),
     ];
     kinds
         .into_iter()
@@ -1259,7 +1244,7 @@ fn field_formats(fields: &[FieldFormats]) -> Vec<(&'static str, BTreeMap<String,
                         .push(field.field.clone());
                 }
             }
-            (!of_format.is_empty()).then_some((kind, of_format))
+            (!of_format.is_empty()).then(|| (words::t(kind), of_format))
         })
         .collect()
 }

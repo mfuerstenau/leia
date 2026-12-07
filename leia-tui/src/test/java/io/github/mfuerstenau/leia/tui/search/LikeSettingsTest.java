@@ -14,6 +14,7 @@ import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
 import io.github.mfuerstenau.leia.protocol.search.MoreLikeThisQuery;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.widgets.Form;
 import java.util.List;
 import java.util.Optional;
@@ -103,7 +104,7 @@ class LikeSettingsTest {
 
     @Test
     void editsTheLimitsAndTheFields() {
-        LikeForm form = new LikeForm(settings());
+        LikeForm form = new LikeForm(Words.english(), settings());
         press(form, key(KeyCode.BACKSPACE), key('1'));
         press(form, key(KeyCode.DOWN), key(KeyCode.LEFT), key(KeyCode.DOWN));
         press(form, key('1'), key('0'), key('0'));
@@ -131,7 +132,7 @@ class LikeSettingsTest {
                 .containsExactly("term freq ≥ 1", "doc freq 4 to 100", "2 terms", "boost", "words 3 to 20");
 
         // A max word length below the min one applies as the min one.
-        form = new LikeForm(edited);
+        form = new LikeForm(Words.english(), edited);
         press(form, KeyCode.DOWN, 6);
         press(form, key(KeyCode.BACKSPACE), key(KeyCode.BACKSPACE), key('2'));
         assertThat(applied(form).limitsText()).extracting(Message::fallback).endsWith("words 3 to 3");
@@ -139,7 +140,7 @@ class LikeSettingsTest {
 
     @Test
     void typesTheStopWords() {
-        LikeForm form = new LikeForm(settings());
+        LikeForm form = new LikeForm(Words.english(), settings());
         press(form, KeyCode.DOWN, 7);
         form.handleKey(key(KeyCode.RIGHT));
         assertThat(form.editing()).isTrue();
@@ -153,7 +154,7 @@ class LikeSettingsTest {
         assertThat(words.limitsText()).extracting(Message::fallback).endsWith("stop words a the with");
 
         // Editing starts from the words; Esc keeps them, d clears them.
-        LikeForm again = new LikeForm(words);
+        LikeForm again = new LikeForm(Words.english(), words);
         press(again, KeyCode.DOWN, 7);
         press(again, key(' '), key(KeyCode.BACKSPACE), key(KeyCode.ESCAPE));
         assertThat(again.draft().stopWords()).hasSize(3);
@@ -167,7 +168,7 @@ class LikeSettingsTest {
 
     @Test
     void needsAFieldAndAQueryTerm() {
-        LikeForm form = new LikeForm(settings());
+        LikeForm form = new LikeForm(Words.english(), settings());
         form.handleKey(key('n'));
         assertThat(form.handleKey(key(KeyCode.ENTER))).isEqualTo(new Form.Event.None<>());
         assertThat(form.noField()).isTrue();
@@ -181,11 +182,11 @@ class LikeSettingsTest {
         assertThat(one.query(new LikeSource.Doc(0), STANDARD).map(MoreLikeThisQuery::maxQueryTerms))
                 .hasValue(1);
         assertThat(one.fieldsText().fallback()).isEqualTo("fields id · title · body");
-        form = new LikeForm(one);
+        form = new LikeForm(Words.english(), one);
         press(form, key('n'), key(KeyCode.END), key(' '));
         assertThat(applied(form).fieldsText().fallback()).isEqualTo("field body");
 
-        form = new LikeForm(one);
+        form = new LikeForm(Words.english(), one);
         form.handleKey(key(KeyCode.END));
         press(form, KeyCode.UP, 7);
         form.handleKey(key(KeyCode.LEFT));

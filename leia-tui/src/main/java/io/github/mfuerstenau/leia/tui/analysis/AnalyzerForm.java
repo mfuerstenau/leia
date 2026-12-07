@@ -5,8 +5,6 @@ import static io.github.mfuerstenau.leia.client.query.AnalyzerSettings.packageOf
 import static io.github.mfuerstenau.leia.client.query.AnalyzerSettings.quoted;
 import static io.github.mfuerstenau.leia.client.query.AnalyzerSettings.shingleSizeText;
 import static io.github.mfuerstenau.leia.client.query.AnalyzerSettings.simpleName;
-import static io.github.mfuerstenau.leia.client.query.AnalyzerSettings.unigramsText;
-import static io.github.mfuerstenau.leia.client.query.AnalyzerSettings.wordSetText;
 
 import dev.tamboui.layout.Rect;
 import dev.tamboui.style.Style;
@@ -40,6 +38,7 @@ import io.github.mfuerstenau.leia.protocol.analysis.Shingles;
 import io.github.mfuerstenau.leia.protocol.analysis.WordSetSupport;
 import io.github.mfuerstenau.leia.tui.prompt.LineInput;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.Form;
 import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
@@ -56,6 +55,10 @@ import org.jspecify.annotations.Nullable;
 
 /** The analyzer popup of the analysis screen: a draft of the analyzer, which the caller tries before it takes it. */
 public final class AnalyzerForm {
+
+    /** The words of the app, in its language. */
+    @SuppressWarnings("UnusedVariable") // Read once its texts are the language's (ADR 0155), in this lane.
+    private final Words words;
 
     /** How wide the popups are at most. */
     private static final int WIDTH = 76;
@@ -260,7 +263,8 @@ public final class AnalyzerForm {
     /** Whether no loaded runtime has analysis (ADR 0071). */
     private boolean noAnalysis;
 
-    public AnalyzerForm(AnalyzerSettings settings, @Nullable GetAnalysisComponentsResult components) {
+    public AnalyzerForm(Words words, AnalyzerSettings settings, @Nullable GetAnalysisComponentsResult components) {
+        this.words = words;
         this.draft = settings.copy();
         this.components = components;
     }
@@ -1100,10 +1104,10 @@ public final class AnalyzerForm {
     /** The keys for the footer. */
     public String keys() {
         if (picker != null) {
-            return " type to filter   ↑↓ select   ⏎ take   Esc back   " + KeyLegend.CLEAR;
+            return " type to filter   ↑↓ select   ⏎ take   Esc back   " + KeyLegend.clear(words);
         }
         if (textEdit != null) {
-            return " ⏎ take   Esc back   ←→ Ctrl+A/E/K/W edit   " + KeyLegend.CLEAR;
+            return " ⏎ take   Esc back   ←→ Ctrl+A/E/K/W edit   " + KeyLegend.clear(words);
         }
         return switch (draft.kind()) {
             case CUSTOM ->
@@ -1207,7 +1211,9 @@ public final class AnalyzerForm {
             case Row.WordSet(WordSetKind kind) -> {
                 String label = Form.padded(kind.label(), LABEL);
                 if (draft.wordSet(kind).isPresent()) {
-                    yield Line.from(label + wordSetText(draft.wordSet(kind).get()));
+                    yield Line.from(label
+                            + words.text(AnalyzerSettings.wordSetWords(
+                                    draft.wordSet(kind).get())));
                 }
                 String text;
                 Style style = Form.muted();
@@ -1229,7 +1235,9 @@ public final class AnalyzerForm {
             case Row.StemOverride _ ->
                 valueLine(
                         "Stem overrides",
-                        draft.stemOverride() == null ? null : AnalyzerSettings.stemDictionaryText(draft.stemOverride()),
+                        draft.stemOverride() == null
+                                ? null
+                                : words.text(AnalyzerSettings.stemDictionaryWords(draft.stemOverride())),
                         "default: the analyzer's own");
             case Row.UserDictionary(Language language) ->
                 valueLine(
@@ -1243,7 +1251,7 @@ public final class AnalyzerForm {
                         "Mode",
                         draft.japanese()
                                 .mode()
-                                .map(AnalyzerSettings::japaneseModeName)
+                                .map(mode -> words.text(AnalyzerSettings.japaneseModeWords(mode)))
                                 .orElse(null),
                         "default: search");
             case Row.DecompoundMode _ ->
@@ -1251,14 +1259,14 @@ public final class AnalyzerForm {
                         "Decompound",
                         draft.korean()
                                 .decompoundMode()
-                                .map(AnalyzerSettings::decompoundModeName)
+                                .map(mode -> words.text(AnalyzerSettings.decompoundModeWords(mode)))
                                 .orElse(null),
                         "default: discard");
             case Row.StopTags(Language language) ->
                 valueLine(
                         "Stop tags",
                         draft.stopTags(language)
-                                .map(AnalyzerSettings::wordSetText)
+                                .map(set -> words.text(AnalyzerSettings.wordSetWords(set)))
                                 .orElse(null),
                         "default: the analyzer's own");
             case Row.UnknownWords _ ->
@@ -1266,7 +1274,7 @@ public final class AnalyzerForm {
                         "Unknown words",
                         draft.korean()
                                 .outputUnknownUnigrams()
-                                .map(AnalyzerSettings::unknownWordsText)
+                                .map(split -> words.text(AnalyzerSettings.unknownWordsWords(split)))
                                 .orElse(null),
                         "default: kept whole");
             case Row.CollationLocale _ ->
@@ -1281,7 +1289,7 @@ public final class AnalyzerForm {
                         "Strength",
                         draft.collation()
                                 .strength()
-                                .map(AnalyzerSettings::strengthName)
+                                .map(strength -> words.text(AnalyzerSettings.strengthWords(strength)))
                                 .orElse(null),
                         "default: the collator's own");
             case Row.Decomposition _ ->
@@ -1289,7 +1297,7 @@ public final class AnalyzerForm {
                         "Decomposition",
                         draft.collation()
                                 .decomposition()
-                                .map(AnalyzerSettings::decompositionName)
+                                .map(decomposition -> words.text(AnalyzerSettings.decompositionWords(decomposition)))
                                 .orElse(null),
                         "default: the collator's own");
             case Row.CompletionMode _ ->
@@ -1297,7 +1305,7 @@ public final class AnalyzerForm {
                         "Mode",
                         draft.japaneseCompletion()
                                 .mode()
-                                .map(AnalyzerSettings::completionModeName)
+                                .map(mode -> words.text(AnalyzerSettings.completionModeWords(mode)))
                                 .orElse(null),
                         "default: index");
             case Row.ShinglesRow _ -> valueLine("Shingles", draft.shingles() != null ? "on" : null, "off");
@@ -1309,7 +1317,7 @@ public final class AnalyzerForm {
                 yield switch (field) {
                     case SIZE -> valueLine("  size", shingleSizeText(s), "");
                     case SEPARATOR -> valueLine("  separator", quoted(s.tokenSeparator()), "");
-                    case UNIGRAMS -> valueLine("  unigrams", unigramsText(s), "");
+                    case UNIGRAMS -> valueLine("  unigrams", words.text(AnalyzerSettings.unigramsWords(s)), "");
                     case FILLER -> valueLine("  filler", quoted(s.fillerToken()), "");
                 };
             }

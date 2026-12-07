@@ -9,6 +9,16 @@ use crate::protocol::{Message, MessageArg, MessageArgKind};
 
 static ENGLISH: LazyLock<Tr> = LazyLock::new(|| Arc::new(Locales::bundled()).tr(Lang::en()));
 
+/// The text of a key of the GUI's or of `common.ftl`, in the bundled English for now.
+pub fn t(key: &str) -> String {
+    ENGLISH.t(key)
+}
+
+/// The text of a key with its arguments, in the bundled English for now.
+pub fn t_args(key: &str, args: &[Arg]) -> String {
+    ENGLISH.t_args(key, args)
+}
+
 /// `message` as text.
 pub fn text(message: &Message) -> String {
     let args: Vec<Arg> = message.args.iter().map(arg).collect();

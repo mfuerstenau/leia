@@ -93,22 +93,44 @@ impl Nav {
         matches!(self, Nav::Terms | Nav::Documents | Nav::Commits)
     }
 
-    pub fn title(self) -> &'static str {
+    /// Its name, the English one, as `--screen` takes it and as the widgets' ids hold it.
+    pub fn slug(self) -> &'static str {
         match self {
-            Nav::Open => "Open",
-            Nav::Overview => "Overview",
-            Nav::Terms => "Terms",
-            Nav::Documents => "Documents",
-            Nav::Search => "Search",
-            Nav::Commits => "Commits",
-            Nav::Check => "Check",
-            Nav::Analysis => "Analysis",
-            Nav::Convert => "Converter",
-            Nav::Runtimes => "Runtimes",
-            Nav::Jars => "Jars",
-            Nav::Log => "Log",
-            Nav::Patterns => "Patterns",
+            Nav::Open => "open",
+            Nav::Overview => "overview",
+            Nav::Terms => "terms",
+            Nav::Documents => "documents",
+            Nav::Search => "search",
+            Nav::Commits => "commits",
+            Nav::Check => "check",
+            Nav::Analysis => "analysis",
+            Nav::Convert => "converter",
+            Nav::Runtimes => "runtimes",
+            Nav::Jars => "jars",
+            Nav::Log => "log",
+            Nav::Patterns => "patterns",
         }
+    }
+
+    /// Its title, the name the TUI gives its screen or window too (`common.ftl`, leia's ADR 0155);
+    /// the widgets' test screen, in no sidebar, stays English.
+    pub fn title(self) -> String {
+        let key = match self {
+            Nav::Open => "common-place-open",
+            Nav::Overview => "common-place-overview",
+            Nav::Terms => "common-place-terms",
+            Nav::Documents => "common-place-documents",
+            Nav::Search => "common-place-search",
+            Nav::Commits => "common-place-commits",
+            Nav::Check => "common-place-check",
+            Nav::Analysis => "common-place-analysis",
+            Nav::Convert => "common-place-converter",
+            Nav::Runtimes => "common-place-runtimes",
+            Nav::Jars => "common-place-jars",
+            Nav::Log => "common-place-log",
+            Nav::Patterns => return "Patterns".into(),
+        };
+        crate::words::t(key)
     }
 
     /// The key the TUI has for it, shown as the sidebar's key cap; the Converter, whose `W` the

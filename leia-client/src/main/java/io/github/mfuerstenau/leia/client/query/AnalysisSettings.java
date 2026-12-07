@@ -9,6 +9,7 @@ import io.github.mfuerstenau.leia.protocol.analysis.FieldAnalyzer;
 import io.github.mfuerstenau.leia.protocol.analysis.FieldStopWords;
 import io.github.mfuerstenau.leia.protocol.analysis.StartAutoStopWordsParams;
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -16,6 +17,7 @@ import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -136,21 +138,21 @@ public record AnalysisSettings(
 
     /**
      * The analysis on one line: the default analyzer, then how many fields have their own and how many
-     * stop words there are, such as {@code EnglishAnalyzer · 2 fields own · 14 auto stop words in 2
+     * stop words there are, in parts that a frontend joins with {@code  · }, such as {@code EnglishAnalyzer · 2 fields own · 14 auto stop words in 2
      * fields}.
      */
-    public String text() {
-        StringBuilder text = new StringBuilder(defaultAnalyzer.text());
+    public List<Message> parts() {
+        List<Message> parts = new ArrayList<>(defaultAnalyzer.parts());
         if (!fields.isEmpty()) {
-            text.append(" · ").append(count(fields.size(), "field")).append(" own");
+            parts.add(Messages.of("client-analysis-fields-own", Arg.number("count", fields.size())));
         }
-        text.append(stopWordsText());
-        return text.toString();
+        stopWordsMessage().ifPresent(parts::add);
+        return parts;
     }
 
-    /** {@code  · 14 auto stop words in 2 fields}, and whether they are from before a reopen; blank for none. */
-    public String stopWordsText() {
-        return stopWordsMessage().map(words -> " · " + Messages.english(words)).orElse("");
+    /** {@link #parts()} in English, joined, for the log and the tests. */
+    public String text() {
+        return parts().stream().map(Messages::english).collect(Collectors.joining(" · "));
     }
 
     /** {@code 14 auto stop words in 2 fields}, and whether they are from before a reopen; empty for none. */

@@ -625,8 +625,8 @@ fn next_field(view: &AnalysisView, forward: bool) -> Option<Option<String>> {
 /// The analyzer in words, with the stop words of the analysis.
 fn analyzer_text(view: &AnalysisView) -> String {
     match words::opt(&view.stop_words_text) {
-        Some(stop_words) => format!("{} · {stop_words}", view.analyzer_text),
-        None => view.analyzer_text.clone(),
+        Some(stop_words) => format!("{} · {stop_words}", words::join(&view.analyzer_text, " · ")),
+        None => words::join(&view.analyzer_text, " · "),
     }
 }
 

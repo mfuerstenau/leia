@@ -8,6 +8,7 @@ import dev.tamboui.tui.event.KeyCode;
 import io.github.mfuerstenau.leia.protocol.version.JavaRuntime;
 import io.github.mfuerstenau.leia.protocol.version.VersionResult;
 import io.github.mfuerstenau.leia.tui.TestScreens;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.widgets.Keys;
 import java.util.List;
 import java.util.Optional;
@@ -20,10 +21,10 @@ class AboutWindowTest {
 
     private static final String NOTICE = "leia\nCopyright 2026 mfuerstenau\n\nThis product includes Lucene.";
 
-    private static final Keys KEYS = Keys.builder()
-            .key(Keys.Group.SORT, "s/S", "sort")
-            .more(Keys.Group.SHOW, "n", "number format")
-            .key(Keys.Group.MOVE, "←→", "doc")
+    private static final Keys KEYS = Keys.builder(Words.english())
+            .key(Keys.Group.SORT, "s/S", "tui-key-sort")
+            .more(Keys.Group.SHOW, "n", "tui-key-number-format")
+            .key(Keys.Group.MOVE, "←→", "tui-key-doc")
             .build();
 
     /** A window on its About tab. */
@@ -36,7 +37,12 @@ class AboutWindowTest {
     /** A window on its Keys tab, as it opens. */
     private static AboutWindow keysWindow(String notice, String... environment) {
         return new AboutWindow(
-                VERSION, java.util.Arrays.stream(environment).map(Line::from).toList(), notice, "Documents", KEYS);
+                Words.english(),
+                VERSION,
+                java.util.Arrays.stream(environment).map(Line::from).toList(),
+                notice,
+                "Documents",
+                KEYS);
     }
 
     private static String render(AboutWindow window, int width, int height) {

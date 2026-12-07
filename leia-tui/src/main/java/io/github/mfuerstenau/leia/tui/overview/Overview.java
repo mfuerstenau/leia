@@ -38,6 +38,7 @@ import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.index.SkippedIndex;
 import io.github.mfuerstenau.leia.protocol.index.TermStats;
 import io.github.mfuerstenau.leia.protocol.terms.TopTerm;
+import io.github.mfuerstenau.leia.tui.text.Structures;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
 import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
@@ -145,12 +146,16 @@ public final class Overview {
     /** The view that the rows were formatted for. */
     private @Nullable OverviewView formattedFor;
 
+    /** The words of the app, in its language. */
+    private final Words words;
+
     private final TableState fields = new TableState();
     private final TableState topTerms = new TableState();
     private Focus focus = Focus.FIELDS;
 
     /** The overview that shows {@code view}. */
-    public Overview(OverviewView view) {
+    public Overview(Words words, OverviewView view) {
+        this.words = words;
         this.view = view;
     }
 
@@ -179,7 +184,7 @@ public final class Overview {
      * field, and dropped the scans: the focus starts on the fields again.
      */
     public Overview reopened(OverviewView view) {
-        return new Overview(view);
+        return new Overview(words, view);
     }
 
     /** Whether a scan runs, of terms or of the stored fields. */
@@ -461,7 +466,7 @@ public final class Overview {
             case FAILED ->
                 List.of(
                         Line.from("The scan failed: "
-                                + Words.text(selected.error()).orElse("")),
+                                + words.text(selected.error()).orElse("")),
                         Line.from("Enter tries again."));
             case NOT_SCANNED ->
                 hasPostings
@@ -632,7 +637,7 @@ public final class Overview {
     }
 
     /** The cells of a field's row. {@code totalTerms} is the number of terms of all fields, once known. */
-    private static String[] fieldCells(IndexField field, OverviewRow row, @Nullable Long totalTerms, String stored) {
+    private String[] fieldCells(IndexField field, OverviewRow row, @Nullable Long totalTerms, String stored) {
         String points = field.pointDimensionCount() == 0
                 ? "-"
                 : field.pointDimensionCount() + "×" + field.pointNumBytes() + "B";
@@ -668,9 +673,9 @@ public final class Overview {
         return new String[] {
             Integer.toString(field.number()),
             field.name(),
-            IndexFormat.postings(field.indexOptions()),
+            Structures.postings(words, field.indexOptions()),
             IndexFormat.flags(field),
-            IndexFormat.docValues(field.docValuesType()),
+            Structures.docValues(words, field.docValuesType()),
             points,
             vector,
             terms,

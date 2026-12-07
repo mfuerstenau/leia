@@ -13,6 +13,7 @@ import dev.tamboui.widgets.block.Block;
 import dev.tamboui.widgets.block.Title;
 import dev.tamboui.widgets.paragraph.Paragraph;
 import io.github.mfuerstenau.leia.protocol.version.VersionResult;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Icon;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
@@ -31,6 +32,10 @@ import org.jspecify.annotations.Nullable;
  * and the licence with the NOTICE. Either scrolls, the logo with it; Tab switches them.
  */
 public final class AboutWindow {
+
+    /** The words of the app, in its language. */
+    @SuppressWarnings("UnusedVariable") // Read once its texts are the language's (ADR 0155), in this lane.
+    private final Words words;
 
     /** Columns between the logo and the text next to it. */
     private static final int GAP = 2;
@@ -90,11 +95,12 @@ public final class AboutWindow {
      * environment}, the lines about the Java, the runtimes and the open index, and the NOTICE of
      * {@code leia.jar}.
      */
-    public AboutWindow(VersionResult version, List<Line> environment, String screen, Keys keys) {
-        this(version, environment, About.notice(), screen, keys);
+    public AboutWindow(Words words, VersionResult version, List<Line> environment, String screen, Keys keys) {
+        this(words, version, environment, About.notice(), screen, keys);
     }
 
-    AboutWindow(VersionResult version, List<Line> environment, String notice, String screen, Keys keys) {
+    AboutWindow(Words words, VersionResult version, List<Line> environment, String notice, String screen, Keys keys) {
+        this.words = words;
         this.version = version;
         this.environment = List.copyOf(environment);
         this.notice = notice;
@@ -151,7 +157,7 @@ public final class AboutWindow {
 
     /** leia's name, version and build, its author and its project. */
     List<Line> header() {
-        List<Line> lines = new ArrayList<>(Logo.aboutLines(version));
+        List<Line> lines = new ArrayList<>(Logo.aboutLines(words, version));
         About.author(notice).ifPresent(author -> lines.add(Line.from("by " + author)));
         lines.add(Line.from(About.URL));
         return lines;
@@ -179,7 +185,7 @@ public final class AboutWindow {
         for (Keys.Section section : keys.sections()) {
             boolean first = true;
             for (Keys.Key key : section.keys()) {
-                String group = first ? section.group().title() : "";
+                String group = first ? section.group().title(words) : "";
                 lines.add(Line.from(
                         Span.styled(pad(group, GROUP_WIDTH), Palette.current().muted()),
                         Span.styled(
@@ -263,7 +269,7 @@ public final class AboutWindow {
         Optional.ofNullable(message)
                 .ifPresent(text -> footer.add(
                         Line.from(Span.styled(" " + text, Palette.current().muted()))));
-        footer.addAll(KeyLegend.lines(tab == Tab.KEYS ? KEYS_TAB_KEYS : ABOUT_TAB_KEYS, inner.width()));
+        footer.addAll(KeyLegend.lines(words, tab == Tab.KEYS ? KEYS_TAB_KEYS : ABOUT_TAB_KEYS, inner.width()));
         int footerHeight = Math.min(footer.size(), Math.max(inner.height() / 3, 1));
         List<Rect> parts = Layout.vertical()
                 .constraints(Constraint.fill(), Constraint.length(footerHeight))
