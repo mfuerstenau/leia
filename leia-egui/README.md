@@ -120,7 +120,8 @@ If leia can't start, or ends, the window shows its last lines on stderr and what
 
 The theme, the zoom and reduced motion chosen in the app are kept in
 `$XDG_CONFIG_HOME/leia-egui/settings` (else `~/.config/leia-egui/settings`), as `key = value`
-lines. A flag beats the file and isn't saved. Without a choice of its own, reduced motion follows
+lines. The language chosen there is leia's, saved through `setLanguage` in the `language` file of
+leia's config folder, which the TUI's `N` shares. A flag beats the file and isn't saved. Without a choice of its own, reduced motion follows
 GNOME's `enable-animations`, where `gsettings` is there.
 
 `design/shots.sh` takes every `design/egui-*.png` with these flags, or only those whose names start
