@@ -6,13 +6,13 @@
 
 ## Was die Postings eines Felds enthalten (IndexOptions)
 
-common-postings-docs = Dok.
-common-postings-docs-and-freqs = Häufigkeiten
-common-postings-docs-and-freqs-and-positions = Positionen
+common-postings-docs = Docs
+common-postings-docs-and-freqs = Freqs
+common-postings-docs-and-freqs-and-positions = Positions
 common-postings-docs-and-freqs-and-positions-and-offsets = Offsets
-common-postings-docs-and-custom-freqs = eigene Häufigkeiten
+common-postings-docs-and-custom-freqs = eigene Freqs
 
-## Die Doc Values eines Felds (DocValuesType)
+## Die DocValues eines Felds (DocValuesType)
 
 common-doc-values-numeric = numerisch
 common-doc-values-binary = binär
@@ -35,10 +35,10 @@ common-field-not-indexed = nicht indiziert
 common-field-payloads = Payloads
 common-field-norms = Norms
 common-field-term-vectors = Term-Vektoren
-common-field-doc-values = Doc Values ({ $type })
+common-field-doc-values = DocValues ({ $type })
 common-field-points = Punkte { $points }
 common-field-vectors = Vektoren { $vector }
-common-field-stored-only = nur gespeichert
+common-field-stored-only = nur stored
 
 ## Die Orte: die Ansichten und Fenster der TUI, die Seitenleiste der GUI
 
@@ -76,7 +76,7 @@ common-commits-overlays = { $fields ->
 }
 common-commits-timestamp = { $value } ({ $time } UTC)
 common-commits-format-postings = Postings
-common-commits-format-doc-values = Doc Values
+common-commits-format-doc-values = DocValues
 common-commits-format-knn-vectors = KNN-Vektoren
 
 ## Die Stufen des Logs (LogLevel), wie java.util.logging sie nennt, so wie die Zeilen von leia.log
@@ -101,7 +101,7 @@ common-mirror-origin =
        *[built-in] { "" }
     }
 
-## Wie eine Zahl der Doc Values gelesen wird (DocValuesNumber)
+## Wie eine Zahl der DocValues gelesen wird (DocValuesNumber)
 
 common-number-long = Long
     .title = Long
@@ -149,8 +149,8 @@ common-install-removed = { $files ->
 ## Eine Anzahl mit ihrem Substantiv ($count)
 
 common-count-docs = { $count ->
-    [one] { $count } Dok.
-   *[other] { $count } Dok.
+    [one] { $count } Doc
+   *[other] { $count } Docs
 }
 common-count-segments = { $count ->
     [one] { $count } Segment
@@ -209,9 +209,9 @@ common-export-format-luke = Luke
 common-flag-indexed = indiziert
 common-flag-norm = Norm
 common-flag-payloads = Payloads
-common-flag-stored = gespeichert
+common-flag-stored = stored
 common-flag-term-vector = Term Vector
-common-flag-doc-values = Doc Values
+common-flag-doc-values = DocValues
 common-flag-points = Points
 common-flag-knn-vector = KNN-Vektor
 common-flag-none = keine
@@ -226,12 +226,12 @@ common-offsets-none = nirgends: keine Terms
 
 ## Der Wert eines Dokuments in der Analyse, wie sie nennt, was sie analysiert
 
-common-analysis-doc-value = Dok. { $doc } · { $field }
+common-analysis-doc-value = Doc { $doc } · { $field }
 
 ## Die Worte, die beide Frontends gleich zeigen
 
-common-column-docs = Dok.
-common-column-doc = Dok.
+common-column-docs = Docs
+common-column-doc = Doc
 common-column-size = Größe
 common-column-deleted = Gelöscht
 common-column-name = Name
@@ -241,9 +241,9 @@ common-column-lucene = Lucene
 common-column-segments = Segmente
 common-column-user-data = User Data
 common-column-postings = Postings
-common-column-doc-values = Doc Values
+common-column-doc-values = DocValues
 common-column-terms = Terms
-common-column-stored = Gespeichert
+common-column-stored = Stored
 common-column-field = Feld
 common-column-fields = Felder
 common-column-base = Basis
@@ -271,7 +271,7 @@ common-column-missed = Verfehlt
 common-column-rank = Rang
 common-column-exact-score = Exakter Score
 common-column-sorted-by = Sortiert nach
-common-sum-doc-freq = Σ Dok.-Freq.
+common-sum-doc-freq = Σ Doc-Freq
 common-sum-term-freq = Σ Term-Freq.
 common-count-indexes = { $count ->
     [one] { $count } Index
@@ -318,7 +318,7 @@ common-feature-filter = Filter
 common-feature-more-like-this = More Like This
 common-feature-explain = Erklären
 common-feature-highlight = Hervorheben
-common-feature-stored-fields = Gespeicherte Felder
+common-feature-stored-fields = StoredFields
 common-feature-reopen = Neu öffnen
 common-stop-words-title = Automatische Stoppwörter
 common-about-tab = Über
@@ -358,7 +358,7 @@ common-commits-diagnostics = Diagnose
 common-commits-attributes = Attribute
 common-commits-codec-formats = Formate des Codecs
 common-commits-field-formats = Formate der Felder
-common-commits-format-stored-fields = Stored Fields
+common-commits-format-stored-fields = StoredFields
 common-commits-format-term-vectors = Term Vectors
 common-commits-format-norms = Norms
 common-commits-format-points = Points
@@ -414,14 +414,14 @@ common-analyzer-shingles = Shingles
 common-analyzer-token-limit = Token-Limit
 common-analyzer-user-dictionary = Benutzerwörterbuch
 common-search-scoring = Similarity und Sortierung
-common-search-fields-per-hit = Gespeicherte Felder je Treffer
+common-search-fields-per-hit = StoredFields je Treffer
 common-search-total-in = { $total } in { $ms } ms
 common-search-stopped = abgebrochen
 common-search-checking = wird geprüft…
 common-search-perfect = Perfekt
 common-search-recall-mean = { $mean } im Mittel, { $lowest } am niedrigsten
 common-search-nothing-missed = Approximative Suche fand alle exakt nächsten Dokumente.
-common-search-missed-doc = #{ $rank } Dok. { $doc }
+common-search-missed-doc = #{ $rank } Doc { $doc }
 common-search-explaining = Wird erklärt…
 common-search-offsets-from = Offsets aus { $source }
 common-search-query = Query

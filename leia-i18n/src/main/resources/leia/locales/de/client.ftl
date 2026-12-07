@@ -69,14 +69,14 @@ client-convert-change-postings = { $field }: { client-convert-dropped } entfalle
 client-convert-dropped =
     { $dropped ->
         [freqs] Freqs
-        [freqs-positions] Freqs und Positionen
-        [freqs-positions-offsets] Freqs, Positionen und Offsets
-        [freqs-positions-payloads] Freqs, Positionen und Payloads
-        [freqs-positions-offsets-payloads] Freqs, Positionen, Offsets und Payloads
-        [positions] Positionen
-        [positions-offsets] Positionen und Offsets
-        [positions-payloads] Positionen und Payloads
-        [positions-offsets-payloads] Positionen, Offsets und Payloads
+        [freqs-positions] Freqs und Positions
+        [freqs-positions-offsets] Freqs, Positions und Offsets
+        [freqs-positions-payloads] Freqs, Positions und Payloads
+        [freqs-positions-offsets-payloads] Freqs, Positions, Offsets und Payloads
+        [positions] Positions
+        [positions-offsets] Positions und Offsets
+        [positions-payloads] Positions und Payloads
+        [positions-offsets-payloads] Positions, Offsets und Payloads
         [offsets] Offsets
        *[other] { $dropped }
     }
@@ -84,7 +84,7 @@ client-convert-kept =
     { $kept ->
         [docs] Docs
         [freqs] Freqs
-        [positions] Positionen
+        [positions] Positions
        *[other] { $kept }
     }
 client-convert-change-norms = { $field }: Norms entfallen in { $segment } (ausgelassen in { $other })
@@ -100,7 +100,7 @@ client-convert-warning-per-field-formats = Formate pro Feld, etwa von Completion
 client-convert-warning-unsorted-segment = { $segment } nicht nach Index-Sortierung sortiert; wird beim Schreiben sortiert
 client-convert-warning-hnsw-rebuilt = { $field }: HNSW-Graph wird neu aufgebaut, mit Standardparametern von Lucene { $lucene }, ohne Quantisierung
 ## Eine Phase der Kopie eines Segments.
-client-convert-error-doc-values-differ = { $field }: Doc Values { $value } in { $segment }, aber { $other-value } in { $other }
+client-convert-error-doc-values-differ = { $field }: DocValues { $value } in { $segment }, aber { $other-value } in { $other }
 client-convert-error-points-differ = { $field }: Points mit { $value } in { $segment }, aber { $other-value } in { $other } (Dimensionen×Bytes/indizierte Dimensionen)
 client-convert-error-vectors-differ = { $field }: Vektoren mit { $value } in { $segment }, aber { $other-value } in { $other }
 client-convert-error-index-sort-differs = Index-Sortierung { $value } in { $segment }, aber { $other-value } in { $other }
@@ -115,10 +115,10 @@ client-convert-error-too-many-point-dimensions = { $field }: Points mit { $dimen
 client-convert-error-too-many-vector-dimensions = { $field }: Vektoren mit { $dimensions } Dimensionen, Lucene { $lucene } erlaubt max. { $max }
 client-convert-phase-norms = Norms
 client-convert-phase-postings = Terms und Postings
-client-convert-phase-doc-values = Doc Values
+client-convert-phase-doc-values = DocValues
 client-convert-phase-points = Points
 client-convert-phase-vectors = Vektoren
-client-convert-phase-stored-fields = Stored Fields
+client-convert-phase-stored-fields = StoredFields
 client-convert-phase-term-vectors = Term Vectors
 client-convert-phase-merge = Zusammenführen zu einem Segment
 client-convert-phase-commit = Commit
@@ -340,7 +340,7 @@ client-documents-no-hnsw = HNSW-Graph nicht unterstützt
 client-documents-no-vector = kein Vektor in { $field }
 client-documents-no-terms = { $field } hat keine Terms
 ## Ein Sprung vom Bildschirm der Dokumente, wie das Menü der Sprünge ihn nennt (ADR 0120).
-client-documents-jump-search = Doc Values von { $field } suchen
+client-documents-jump-search = DocValues von { $field } suchen
 client-documents-jump-analyze = { $field } analysieren
 client-documents-jump-commit = Commit von Segment { $segment }
 client-documents-jump-similar = Dokumente wie dieses
@@ -425,8 +425,8 @@ client-rebuild-failed =
     }
 client-rebuild-nothing = kein Feld vom Server wiederhergestellt
 
-## Die Suchzeile der Doc Values (ADR 0074): $text ist das Eingegebene.
-client-query-prefix-of-numbers = Präfix nur für Doc Values aus Bytes; Zahlen nehmen einen Bereich.
+## Die Suchzeile der DocValues (ADR 0074): $text ist das Eingegebene.
+client-query-prefix-of-numbers = Präfix nur für DocValues aus Bytes; Zahlen nehmen einen Bereich.
 client-query-range-end = Bereich endet mit ] oder { "}" }.
 client-query-range-shape = Bereich: [unten TO oben], * für offen.
 client-query-empty-values = Wert, Werte, Bereich oder Präfix eingeben.
@@ -462,7 +462,7 @@ client-parser-leading-wildcards = führende Wildcards
 client-parser-phrase-slop = Phrasen-Slop { $slop }
 client-parser-fuzzy-edits = höchstens { $edits } Fuzzy-Änderungen
 client-parser-fuzzy-prefix = Fuzzy-Präfix { $prefix }
-client-parser-no-increments = keine Positionsschritte
+client-parser-no-increments = keine Positionsinkremente
 client-parser-split-whitespace = an Leerraum trennen
 client-parser-auto-phrases = automatische Phrasen
 client-parser-dates = Daten { $resolution }

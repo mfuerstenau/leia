@@ -26,9 +26,12 @@ German is written as microcopy, a terse functional language (decided 2026-12-07)
 | terms | Terms | Lucene's domain word, kept in English also in the plural: never "Terme" (German for baths). A single "term" is "Term". Confirmed 2026-12-07. |
 | live (documents) | live | "487 live, 13 gelöscht, 500 max.": never "lebend". Confirmed 2026-12-07. |
 | query | Query | not "Abfrage". Reviewed. |
-| index, segment, commit, posting, analyzer, tokenizer, norms, points, doc values, term vector, reader, runtime, jar | Index (pl. Indexe), Segment, Commit, Posting, Analyzer, Tokenizer, Norms, Points, Doc Values, Term Vector, Reader, Runtime, Jar | Lucene's and leia's own words, kept where German users know them. |
+| index, segment, commit, posting, analyzer, tokenizer, norms, points, doc values (DocValues), term vector, reader, runtime, jar | Index (pl. Indexe), Segment, Commit, Posting, Analyzer, Tokenizer, Norms, Points, DocValues, Term Vector, Reader, Runtime, Jar | Lucene's and leia's own words, kept where German users know them. DocValues is a name, written as one word (decided 2026-12-07). |
 | field, document, hit, match | Feld, Dokument, Treffer, Treffer | |
-| stored (a value, a field) | gespeichert; "Stored Fields" for Lucene's structure | |
+| doc, docs (short for document) | Doc, Docs | Never "Dok.". Decided 2026-12-07. |
+| positions, freqs (of postings) | Positions, Freqs | Lucene's names, never "Positionen", "Häufigkeiten"; compounds such as "Positionsinkremente" stay German. Decided 2026-12-07. |
+| stored (a field, a value) | StoredFields, StoredField, Stored Value(s); "stored" as a flag or predicate ("nur stored", "12 stored"), like "live" | Lucene's domain word, kept. Decided 2026-12-07. |
+| saved (a setting, a file) | gespeichert | Only for this sense, never for stored fields. |
 | deleted, soft-deleted | gelöscht, soft-gelöscht | Reviewed. |
 | user data (of a commit) | User Data | Reviewed. |
 | term frequency, document frequency | Termfrequenz, Dokumentfrequenz | Reviewed. |
