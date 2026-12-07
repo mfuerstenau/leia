@@ -141,23 +141,17 @@ tasks.assemble {
 // build without Rust still packs.
 val guiDir = providers.gradleProperty("guiDir").map { rootProject.file(it) }
 
-val leiaZip by tasks.registering(Zip::class) {
-    description = "Packs leia.jar, the scripts, README.md, LICENSE and NOTICE as leia-<version>.zip."
-    archiveFileName = "leia-${project.version}.zip"
-    destinationDirectory = layout.buildDirectory.dir("dist")
-    // Gradle's default stamps every entry 1980-02-01, which is what unpacked files would show.
-    isPreserveFileTimestamps = true
+val stageLeiaZip by tasks.registering(Sync::class) {
+    description = "Lays out the folder that leiaZip packs."
+    into(layout.buildDirectory.dir("dist-stage"))
     into("leia-${project.version}") {
         from(tasks.shadowJar)
-        from("src/scripts") {
-            filesMatching("leia") { permissions { unix("rwxr-xr-x") } }
-        }
+        from("src/scripts")
         from("src/dist")
         from(rootProject.file("LICENSE"), rootProject.file("NOTICE"))
         if (guiDir.isPresent) {
             from(guiDir) {
                 include("leia-gui", "leia-gui.exe")
-                filesMatching("leia-gui") { permissions { unix("rwxr-xr-x") } }
             }
             from(rootProject.file("leia-egui/THIRD-PARTY.md"))
             from(rootProject.file("leia-egui/assets/fonts")) {
@@ -173,6 +167,32 @@ val leiaZip by tasks.registering(Zip::class) {
                 "-PguiDir=$dir holds neither leia-gui nor leia-gui.exe"
             }
         }
+    }
+}
+
+// Every entry of the zip has the time of the commit built, in seconds since 1970, or, without a git
+// repository (a build of the sources zip), the time of the build. Gradle's default is 1980-02-01.
+val commitTime =
+    if (rootProject.file(".git").exists()) {
+        providers.exec { commandLine("git", "log", "-1", "--format=%ct") }.standardOutput.asText.map { it.trim() }
+    } else {
+        providers.provider { "" }
+    }
+
+val leiaZip by tasks.registering(Zip::class) {
+    description = "Packs leia.jar, the scripts, README.md, LICENSE and NOTICE as leia-<version>.zip."
+    archiveFileName = "leia-${project.version}.zip"
+    destinationDirectory = layout.buildDirectory.dir("dist")
+    from(stageLeiaZip)
+    filesMatching(listOf("*/leia", "*/leia-gui")) { permissions { unix("rwxr-xr-x") } }
+    // Gradle takes an entry's time from the file, so the staged files and folders get the one time.
+    isPreserveFileTimestamps = true
+    val time = commitTime
+    val stage = layout.buildDirectory.dir("dist-stage")
+    inputs.property("commitTime", time)
+    doFirst {
+        val millis = time.get().toLongOrNull()?.times(1000) ?: System.currentTimeMillis()
+        stage.get().asFile.walkBottomUp().forEach { check(it.setLastModified(millis)) { "can't set the time of $it" } }
     }
 }
 
