@@ -861,7 +861,7 @@ class SearchTest {
         assertThat(render(search))
                 .contains(
                         "KNN · embedding (3d float, cosine) · k 10 · approximate",
-                        "Press / to type a document id or a vector in brackets",
+                        "Press / to type a document id or a [vector]",
                         "w types a filter in classic syntax, default field title");
         assertThat(TestScreens.allKeys(search.keys())).startsWith("/ target   m mode   w filter");
 

@@ -20,6 +20,7 @@ The lane "Languages (i18n)" of the task list asks for English, the default and s
 1. **Fluent, one set of files,** in the subset of §3.
    - Each language is a folder with one file per area: `<code>/{common,tui,gui,client,keys,language}.ftl`, in `leia-i18n/src/main/resources/leia/locales/`. Beside them is `GLOSSARY.md`, the terms each language uses.
    - Each key starts with its area: `common-`, `tui-`, `gui-`, `client-`, `key-`, `language-`. An attribute is addressed as `message.attribute`.
+   - A word that both frontends show is written once, in `common.ftl`: the verbs, the places, the field structures, the log levels, the install's results. A family that the GUI shows capitalized, such as a place's name in the sidebar, has a `.title` attribute beside its value, which the TUI's lower-case text doesn't use. A text only one frontend shows stays in its own file, which is why a column header that the GUI shows too moves to `common.ftl` when the GUI is converted.
    - `leia.jar` holds the files as resources. `leia-egui` embeds the same files at build time: its `build.rs` lists them for `include_str!`, as it already reads `docs/rpc/leia.openrpc.json` in place. There is no second copy, and both frontends show their texts even when nothing else loads.
 2. **The module `leia-i18n`.** It is standalone, with the JDK alone, and it holds:
    - `Lang`, the languages: the bundled codes and those of the user's folders, `parse` and `nativeName`;
@@ -171,7 +172,7 @@ The lane "Languages (i18n)" of the task list asks for English, the default and s
    - A code is matched by its primary subtag, so `de-AT` gives `de`. An unknown code warns once and gives `en`, rather than falling through to the next source.
    - The OS locale is never read.
    - Each frontend resolves its own language, since it renders:
-     - **The TUI:** `Main` resolves it and hands a `Tr` to `Tui.run`.
+     - **The TUI:** `Main` resolves it and hands a `Tr` to `Tui.run`. `N` on the start screen cycles the languages, as `T` cycles the themes, saves the one chosen through `setLanguage`'s file, and names it in a notice; the next frame draws every text anew, and a text already shown, such as a notice, keeps its language.
      - **The GUI:** it resolves its own `--lang`, `LEIA_LANG` and the saved value that `getLanguages` reports.
      - **`--rpc` and `--mcp`** accept `--lang` and ignore it.
    - `setLanguage` writes `language`, or clears it. The TUI and the GUI share it. `leia-gui --lang` holds for one run and isn't saved.
@@ -208,7 +209,12 @@ The lane "Languages (i18n)" of the task list asks for English, the default and s
 
 - Every view that carries leia's words changes: about 40 components. The schema `docs/rpc/leia.openrpc.json` is regenerated, and the GUI's build follows it in the same commit (ADR 0152).
 - MCP's results and leia's log read as before: the English fallback is the text they used to have.
-- The TUI's columns of counts grow by their separators, and German texts are longer. A Pilot test renders each screen under `de` at 80×24, and the GUI's screenshots are taken under `de` too.
+- The TUI's columns of counts grow by their separators, and German texts are longer. The TUI fits an 80×24 terminal in every bundled language, which `GermanFitTest` and the `*FitTest` of each screen's package hold, in `en` and `de` alike: no word of the language's own files is cut by a border, a column or the screen's edge (`Fit`, which finds a token that is no word but the beginning of one), and the legend of the footer wraps into a third of the screen. The rules that keep it so:
+  - A width comes from the texts, never from a constant that one language fits: the About window's group column, the tab line (which drops its padding when it would pass the terminal), a popup's legend (`KeyLegend.wrapped`, which wraps between entries and sizes the popup from the lines it needs).
+  - A line that a language may still make wider, such as the search screen's hint or a line of the index panel, ends in `…` (`Panels.ellipsized`) and is never cut in a word.
+  - A German text that no layout can give room is shortened, and listed in the session summary for the German review. A text the user's own language makes too wide ends in `…` or wraps, as above.
+  - What the test doesn't see is vertical: a long help text that the panel's height clips is clipped in English too.
+  The GUI's screenshots are taken under `de` too.
 - No dependency is added to `leia.jar` and `NOTICE` doesn't change. `leia-egui` gains `fluent-syntax` for its tests only.
 - leia maintains two small parsers of the subset, one per language, which the shared fixture keeps in step.
 - A translation of a new language must bring its plural rule, from CLDR's chart.

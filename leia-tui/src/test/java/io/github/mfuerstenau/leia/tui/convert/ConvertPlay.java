@@ -38,9 +38,14 @@ final class ConvertPlay {
 
     /** The window of a copy of {@code /data/index}, {@code ~} standing for {@code home}, relative paths below {@code cwd}. */
     ConvertPlay(@Nullable Path home, @Nullable Path cwd) {
+        this(Words.english(), home, cwd);
+    }
+
+    /** The window in the language of {@code words}. */
+    ConvertPlay(Words words, @Nullable Path home, @Nullable Path cwd) {
         session =
                 new ConvertSession(1, server, Runnable::run, scheduler, new RecordingSink(), "/data/index", home, cwd);
-        window = new ConvertWindow(Words.english(), home);
+        window = new ConvertWindow(words, home);
         window.show(session.start());
     }
 
@@ -126,6 +131,10 @@ final class ConvertPlay {
     }
 
     String render() {
-        return TestScreens.render(frame -> window.render(frame, frame.area()), 100, 30);
+        return render(100, 30);
+    }
+
+    String render(int width, int height) {
+        return TestScreens.render(frame -> window.render(frame, frame.area()), width, height);
     }
 }

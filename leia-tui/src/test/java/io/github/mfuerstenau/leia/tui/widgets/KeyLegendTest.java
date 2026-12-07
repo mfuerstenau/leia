@@ -118,6 +118,16 @@ class KeyLegendTest {
     }
 
     @Test
+    void aPopupsLegendWrapsBetweenEntriesAndStartsWithTheFirst() {
+        String keys = KeyLegend.joined("Enter open", "Tab complete", "Esc cancel");
+
+        assertThat(KeyLegend.wrapped(keys, 80)).containsExactly("Enter open   Tab complete   Esc cancel");
+        assertThat(KeyLegend.wrapped(keys, 25)).containsExactly("Enter open   Tab complete", "Esc cancel");
+        assertThat(KeyLegend.wrapped(keys, 8)).containsExactly("Enter open", "Tab complete", "Esc cancel");
+        assertThat(KeyLegend.wrapped("", 8)).containsExactly("");
+    }
+
+    @Test
     void noKeysAreOneEmptyLine() {
         assertThat(lines(Keys.NONE, 10)).containsExactly("");
     }

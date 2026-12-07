@@ -39,7 +39,7 @@ final class AnalysisPlay {
     final ScriptedBackend server = new ScriptedBackend();
     final ManualScheduler scheduler = new ManualScheduler();
     final SharedAnalysis shared = new SharedAnalysis();
-    final Analysis screen = new Analysis(Words.english());
+    final Analysis screen;
     private final AnalysisSession session;
 
     AnalysisPlay() {
@@ -48,6 +48,12 @@ final class AnalysisPlay {
 
     /** The screen with the indexed fields of the open index, and why it can't find auto stop words. */
     AnalysisPlay(List<String> fields, @Nullable Message unsupported) {
+        this(Words.english(), fields, unsupported);
+    }
+
+    /** The screen in the language of {@code words}. */
+    AnalysisPlay(Words words, List<String> fields, @Nullable Message unsupported) {
+        screen = new Analysis(words);
         server.answer(Methods.CANCEL_JOB, _ -> new CancelJobResult(true));
         session = new AnalysisSession(
                 1, server, Runnable::run, scheduler, new RecordingSink(), shared, fields, unsupported, Analysis.WINDOW);

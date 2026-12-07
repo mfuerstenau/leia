@@ -28,11 +28,17 @@ import java.util.OptionalInt;
 final class CommitsPlay {
 
     final ScriptedBackend server = new ScriptedBackend();
-    final Commits screen = new Commits(Words.english());
+    final Commits screen;
     private final CommitsSession session;
 
     /** The commits screen of these index directories, with a reader of segments {@code _0} and {@code _1} of each, or without one. */
     CommitsPlay(List<String> indexes, boolean reader) {
+        this(Words.english(), indexes, reader);
+    }
+
+    /** The screen in the language of {@code words}. */
+    CommitsPlay(Words words, List<String> indexes, boolean reader) {
+        screen = new Commits(words);
         session = new CommitsSession(
                 1, server, Runnable::run, new RecordingSink(), indexes, reader ? stats(indexes) : null);
         screen.show(session.start());

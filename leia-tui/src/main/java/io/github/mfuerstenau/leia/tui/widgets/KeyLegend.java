@@ -74,7 +74,20 @@ public final class KeyLegend {
     }
 
     private static List<Line> layout(String keys, int width) {
-        List<Line> lines = new ArrayList<>();
+        return layout(keys, width, " ").stream().map(Line::from).toList();
+    }
+
+    /**
+     * {@code keys} wrapped between entries into lines of {@code width} columns at most, as a popup's
+     * legend needs them: unlike the footer's lines, they start with the first entry. An entry wider
+     * than a line gets one of its own.
+     */
+    public static List<String> wrapped(String keys, int width) {
+        return layout(keys, width, "");
+    }
+
+    private static List<String> layout(String keys, int width, String lead) {
+        List<String> lines = new ArrayList<>();
         StringBuilder line = new StringBuilder();
         int lineWidth = 0;
         for (String entry : GAPS.split(keys.strip(), -1)) {
@@ -84,18 +97,18 @@ public final class KeyLegend {
             }
             int keyWidth = CharWidth.of(key);
             if (!line.isEmpty() && lineWidth + GAP.length() + keyWidth > width) {
-                lines.add(Line.from(line.toString()));
+                lines.add(line.toString());
                 line.setLength(0);
             }
             if (line.isEmpty()) {
-                line.append(' ').append(key);
-                lineWidth = 1 + keyWidth;
+                line.append(lead).append(key);
+                lineWidth = lead.length() + keyWidth;
             } else {
                 line.append(GAP).append(key);
                 lineWidth += GAP.length() + keyWidth;
             }
         }
-        lines.add(Line.from(line.toString()));
+        lines.add(line.toString());
         return lines;
     }
 

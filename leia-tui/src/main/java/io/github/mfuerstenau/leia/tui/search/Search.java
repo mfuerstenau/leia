@@ -1034,7 +1034,9 @@ public final class Search {
                 default -> "tui-search-hint";
             };
             String hint = words.t(key, Arg.text("key", "/"), Arg.text("like", "g m"), Arg.text("knn", "g n"));
-            frame.renderWidget(Paragraph.from(Line.styled(hint, Form.muted())), inner);
+            // A language's hint may be longer than the line: shortened with …, never cut in a word.
+            frame.renderWidget(
+                    Paragraph.from(Line.styled(Panels.ellipsized(hint, inner.width()), Form.muted())), inner);
         } else {
             frame.renderWidget(Paragraph.from(Line.from(TextFormat.escapeControl(input.text()))), inner);
         }

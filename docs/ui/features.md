@@ -89,7 +89,7 @@ The frame around every feature: what has to be there before any index is open.
 - Requires: S0
 - Methods: `getLanguages`, `setLanguage`
 - Notes:
-  - The TUI cycles the languages with a key on the start screen, as `T` cycles the themes. The GUI has a Language section in its settings.
+  - The TUI cycles the languages with `N` on the start screen, as `T` cycles the themes, and fits 80×24 in every bundled language. The GUI has a Language section in its settings.
   - The choice is kept in the `language` file of the config folder, which both frontends share. `--lang` and `LEIA_LANG` choose for one run.
   - A switch renders the views again from their messages, without fetching them. A text already shown, such as a toast, keeps its language.
   - The languages are `en`, `de` and the user's own from `locales/` in the config folders. A broken file is named, as a broken theme is.

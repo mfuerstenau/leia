@@ -446,6 +446,7 @@ report does, which `scrollLog` moves; `copyLog` answers the view with the record
 | `W` | on the overview: write a copy of the index in a newer Lucene; `Ctrl+T` the runtime, `Ctrl+S` the segments, `Ctrl+N` the norms; once written, `Enter` opens the copy |
 | `D` | on the start screen: download the runtimes |
 | `T` | on the start screen: the next theme, remembered |
+| `N` | on the start screen: the next language, remembered |
 | `L` | show the log; `-`/`+` change its level, `y` copies it |
 | `?` | **every key of the shown screen**, by group; `Tab` switches to About: version, the Java and runtimes, the open index, the licence |
 | `1` … `7` | overview, documents, terms, commits, search, analysis, check |
@@ -496,6 +497,7 @@ None has to exist; leia creates nothing until it writes.
   numbers, never values); at most 512 MB, a file dropped after 30 days unused.
   `-Dleia.cache.dir=<path>` moves it, an empty path turns it off.
 - `theme`: the last choice of `T`; read from system-wide folders too, so an administrator can set a default.
+- `language`: the last choice of `N`; read from system-wide folders too, so an administrator can set a default. `--lang` and `LEIA_LANG` choose for one run.
 - `mirrors` and `mirror` (see [Runtimes](#runtimes)): read from system-wide folders too, so an
   administrator can name the company's mirror.
 - `themes/` merge: leia's, then the system-wide, then yours.

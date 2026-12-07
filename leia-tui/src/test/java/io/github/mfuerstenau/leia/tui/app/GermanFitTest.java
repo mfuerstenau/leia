@@ -1,0 +1,201 @@
+package io.github.mfuerstenau.leia.tui.app;
+
+import static io.github.mfuerstenau.leia.tui.TestScreens.key;
+
+import dev.tamboui.tui.event.KeyCode;
+import io.github.mfuerstenau.leia.i18n.Lang;
+import io.github.mfuerstenau.leia.i18n.LangChoice;
+import io.github.mfuerstenau.leia.i18n.LocaleLoader;
+import io.github.mfuerstenau.leia.i18n.Locales;
+import io.github.mfuerstenau.leia.protocol.document.StoredField;
+import io.github.mfuerstenau.leia.protocol.document.StoredFields;
+import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
+import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
+import io.github.mfuerstenau.leia.protocol.index.IndexCommitStats;
+import io.github.mfuerstenau.leia.protocol.index.IndexField;
+import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
+import io.github.mfuerstenau.leia.protocol.index.ReaderSegment;
+import io.github.mfuerstenau.leia.protocol.index.TermStats;
+import io.github.mfuerstenau.leia.protocol.terms.FieldTerms;
+import io.github.mfuerstenau.leia.protocol.terms.TopTerm;
+import io.github.mfuerstenau.leia.protocol.version.JavaRuntime;
+import io.github.mfuerstenau.leia.protocol.version.VersionResult;
+import io.github.mfuerstenau.leia.tui.FitScenes;
+import io.github.mfuerstenau.leia.tui.TestScreens;
+import io.github.mfuerstenau.leia.tui.widgets.Keys;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+/**
+ * Every place of the TUI fits a terminal of 80 by 24 in every bundled language (ADR 0155): no word is
+ * cut off by a border, a padded label or the screen's edge ({@link Fit}), and the footer's legend wraps
+ * into the third of the screen that {@code App} gives it, with no entry wider than the screen.
+ * German is the language that tests this, since its words are the longer ones.
+ */
+class GermanFitTest {
+
+    private static final VersionResult VERSION =
+            new VersionResult("leia-server", "1", "abc", "t", new JavaRuntime("25", "v", "/h"));
+
+    private static final Locales LOCALES = LocaleLoader.bundled();
+
+    /** The words of the scene's data, such as the fields' names. */
+    private static final String[] DATA = {
+        "id", "body", "title", "rank", "idx", "data", "and", "or", "not", "red", "blue", "green", "doc"
+    };
+
+    private FitScenes scenes;
+    private ClientPlay play;
+    private App app;
+
+    private void use(String code) {
+        Lang lang = new Lang(code);
+        scenes = new FitScenes(lang, DATA);
+        LangChoice choice = new LangChoice(lang, LangChoice.Source.FLAG, null);
+        app = new App(VERSION, null).withLanguage(choice, LOCALES.tr(lang), LOCALES.languages());
+        play = new ClientPlay(app);
+    }
+
+    /** Checks the whole terminal as it is: the tabs, the screen and the footer. */
+    private void fits(String scene) {
+        scenes.screen(scene, TestScreens.render(app::render, FitScenes.WIDTH, FitScenes.HEIGHT));
+        scenes.footer(scene, app.footerKeys());
+    }
+
+    private void press(char c) {
+        play.key(key(c));
+    }
+
+    private void press(KeyCode code) {
+        play.key(key(code));
+    }
+
+    /** Each key of the shown screen's legend that a character names, pressed on its own, then Esc. */
+    private void everyKey(String scene) {
+        List<Character> characters = new ArrayList<>();
+        for (Keys.Section section : app.footerKeys().sections()) {
+            for (Keys.Key key : section.keys()) {
+                if (key.key().length() == 1 && !characters.contains(key.key().charAt(0))) {
+                    characters.add(key.key().charAt(0));
+                }
+            }
+        }
+        // Keys that leave the screen or the program, or change what every scene shows.
+        characters.removeAll(List.of('q', 'T', 'N', 'D', 'X', 'o', 'L', 'W', 'E', 'g', '?'));
+        for (char c : characters) {
+            press(c);
+            fits(scene + ", key " + c);
+            press(KeyCode.ESCAPE);
+            press(KeyCode.ESCAPE);
+        }
+    }
+
+    private static IndexField field(String name, int number) {
+        return new IndexField(
+                name,
+                number,
+                IndexOptions.DOCS,
+                false,
+                false,
+                false,
+                DocValuesType.NONE,
+                0,
+                0,
+                0,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.of(new TermStats(1, 1, 1)));
+    }
+
+    private static GetIndexStatsResult stats() {
+        String path = "/data/idx";
+        IndexCommitStats commit = new IndexCommitStats(
+                path,
+                0,
+                "segments_1",
+                1,
+                1,
+                1,
+                10,
+                10,
+                10,
+                "10.5.2",
+                Optional.empty(),
+                Map.of(),
+                List.of(new ReaderSegment("_0", 0, 10, 10)));
+        return new GetIndexStatsResult(
+                path, "MMapDirectory", 1, 10, 10, List.of(commit), List.of(field("id", 0), field("body", 1)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "de"})
+    void theStartScreenAndItsWindowsFit(String code) {
+        use(code);
+
+        fits("start");
+        press('?');
+        fits("keys");
+        press(KeyCode.TAB);
+        fits("about");
+        press(KeyCode.ESCAPE);
+        press('g');
+        fits("go menu");
+        press(KeyCode.ESCAPE);
+        press('o');
+        fits("open prompt");
+        press(KeyCode.ESCAPE);
+        press('D');
+        fits("runtimes window");
+        press(KeyCode.ESCAPE);
+        press('X');
+        fits("jars popup");
+        press(KeyCode.ESCAPE);
+        press('L');
+        fits("log window");
+        press(KeyCode.ESCAPE);
+        scenes.assertFit();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "de"})
+    void theScreensOfAnOpenIndexFit(String code) {
+        use(code);
+        play.terms("body", "red", "blue", "green");
+        play.open(stats());
+
+        fits("overview");
+        press(KeyCode.DOWN);
+        press(KeyCode.ENTER);
+        play.scanStarted();
+        play.scanDone(
+                new FieldTerms("body", 3, List.of(new TopTerm("red", true, 3, 3), new TopTerm("blue", true, 2, 2))));
+        fits("overview with a scan");
+        press('f');
+        play.storedFieldsStarted();
+        fits("overview scanning stored fields");
+        play.storedFieldsDone(new StoredFields(List.of(new StoredField("id", 2, 3)), 1, 0, 4));
+        fits("overview with stored fields");
+        everyKey("overview");
+
+        for (char screen : new char[] {'2', '3', '4', '5', '6', '7'}) {
+            press(screen);
+            fits("screen " + screen);
+            press('?');
+            fits("keys of screen " + screen);
+            press(KeyCode.ESCAPE);
+            everyKey("screen " + screen);
+            press('1');
+        }
+        press('3');
+        press(KeyCode.DOWN);
+        press(KeyCode.ENTER);
+        fits("terms of a field");
+        press(KeyCode.TAB);
+        fits("terms, other focus");
+        scenes.assertFit();
+    }
+}

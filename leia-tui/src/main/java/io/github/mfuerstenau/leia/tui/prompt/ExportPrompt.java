@@ -207,10 +207,6 @@ public final class ExportPrompt {
         String error = error();
         boolean question = shown != null && shown.overwriteQuestion() && error != null;
         List<Line> errorLines = error == null ? List.of() : errorLines(error, question, innerWidth);
-        // Input, error, hint, and the top and bottom border.
-        int height = Math.min(1 + errorLines.size() + 1 + 2, area.height());
-        Rect popup = Panels.centered(area, width, height);
-        Panels.clear(frame, popup);
         String title = " " + words.t("tui-export-title") + " ";
         String choice = " ";
         String cancel = KeyLegend.entry(words, "Esc", "tui-key-cancel");
@@ -258,6 +254,13 @@ public final class ExportPrompt {
                     ? KeyLegend.joined(export, copy, KeyLegend.entry(words, "Tab", "tui-key-terms-and-points"), cancel)
                     : KeyLegend.joined(export, copy, cancel);
         }
+        String hint = busy() ? words.t("tui-export-exporting") : KeyLegend.withClear(words, keys, innerWidth);
+        // A language's legend may be wider than the popup: it wraps between its entries.
+        List<String> hintLines = KeyLegend.wrapped(hint, innerWidth);
+        // Input, error, hint, and the top and bottom border.
+        int height = Math.min(1 + errorLines.size() + hintLines.size() + 2, area.height());
+        Rect popup = Panels.centered(area, width, height);
+        Panels.clear(frame, popup);
         Block block = Panels.box()
                 .title(title)
                 .titleBottom(Title.from(Line.from(choice)).right())
@@ -266,7 +269,7 @@ public final class ExportPrompt {
         frame.renderWidget(block, popup);
 
         List<Rect> parts = Layout.vertical()
-                .constraints(Constraint.length(1), Constraint.fill(), Constraint.length(1))
+                .constraints(Constraint.length(1), Constraint.fill(), Constraint.length(hintLines.size()))
                 .split(inner);
         Rect inputArea = parts.get(0);
         LineInput.Visible visible = input.visible(inputArea.width());
@@ -277,11 +280,12 @@ public final class ExportPrompt {
         if (!errorLines.isEmpty()) {
             frame.renderWidget(Paragraph.from(Text.from(errorLines)), parts.get(1));
         }
-        String hint = busy()
-                ? words.t("tui-export-exporting")
-                : KeyLegend.withClear(words, keys, parts.get(2).width());
         frame.renderWidget(
-                Paragraph.from(Line.from(Span.styled(hint, Palette.current().muted()))), parts.get(2));
+                Paragraph.from(Text.from(hintLines.stream()
+                        .map(line ->
+                                Line.from(Span.styled(line, Palette.current().muted())))
+                        .toList())),
+                parts.get(2));
     }
 
     /** The error in red, or the question whether to overwrite in yellow, wrapped at {@code width}. */

@@ -3947,7 +3947,7 @@ public final class App {
         Line line = tabsLine();
         // Without padding, the tabs leave the line more room when it needs it.
         int full = tabsWidth(2);
-        boolean compact = line != null && Math.max(area.width() - full - 1, 0) < line.width();
+        boolean compact = full > area.width() || (line != null && Math.max(area.width() - full - 1, 0) < line.width());
         int tabsWidth = compact ? tabsWidth(0) : full;
         Rect tabs = area;
         if (line != null) {

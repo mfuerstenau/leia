@@ -34,7 +34,7 @@ import org.junit.jupiter.api.Test;
 /** The tests of {@code commits.rs}, ported, and what the asynchronous calls add. */
 class CommitsTest {
 
-    private static Commit commit(long generation, boolean current) {
+    static Commit commit(long generation, boolean current) {
         return new Commit(
                 generation,
                 "segments_" + generation,
@@ -143,7 +143,7 @@ class CommitsTest {
         return new CommitFile(name, Optional.ofNullable(segment), Optionals.optionalLong(size));
     }
 
-    private static GetCommitResult details(long generation, boolean current) {
+    static GetCommitResult details(long generation, boolean current) {
         return new GetCommitResult(
                 commit(generation, current),
                 List.of(segment("_0", 0, 400), segment("_1", 400, 100)),
@@ -154,7 +154,7 @@ class CommitsTest {
                         file("segments_" + generation, null, 300L)));
     }
 
-    private static GetCommitsResult list(Commit... commits) {
+    static GetCommitsResult list(Commit... commits) {
         return new GetCommitsResult(List.of(commits), List.of());
     }
 

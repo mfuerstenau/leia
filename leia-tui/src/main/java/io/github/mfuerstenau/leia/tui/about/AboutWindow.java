@@ -174,7 +174,10 @@ public final class AboutWindow {
     /** The key list: a group's name, then each of its keys in bold and what it does, one a line. */
     List<Line> keyLines(int width) {
         int keyWidth = 0;
+        // A language's group names may be wider than English's: the column fits the widest.
+        int groupWidth = GROUP_WIDTH;
         for (Keys.Section section : keys.sections()) {
+            groupWidth = Math.max(groupWidth, CharWidth.of(section.group().title(words)) + 1);
             for (Keys.Key key : section.keys()) {
                 keyWidth = Math.max(keyWidth, CharWidth.of(key.key()));
             }
@@ -185,7 +188,7 @@ public final class AboutWindow {
             for (Keys.Key key : section.keys()) {
                 String group = first ? section.group().title(words) : "";
                 lines.add(Line.from(
-                        Span.styled(pad(group, GROUP_WIDTH), Palette.current().muted()),
+                        Span.styled(pad(group, groupWidth), Palette.current().muted()),
                         Span.styled(
                                 pad(key.key(), keyWidth + 2), Palette.current().label()),
                         Span.raw(key.does())));
@@ -219,7 +222,7 @@ public final class AboutWindow {
     private List<Line> headerBesideLogo(int width) {
         Icon logo = Palette.current().logo();
         int textWidth = width - logo.width() - GAP;
-        if (textWidth < MIN_TEXT_WIDTH) {
+        if (textWidth < Math.max(MIN_TEXT_WIDTH, CharWidth.of(About.URL))) {
             return Panels.wrap(header(), width);
         }
         List<Line> text = Panels.wrap(header(), textWidth);

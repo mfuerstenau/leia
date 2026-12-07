@@ -36,11 +36,11 @@ class ConvertWindowTest {
     @TempDir
     Path tmp;
 
-    private static final ConvertTarget LUCENE10 = new ConvertTarget("lucene10", "10.6.0", 10);
-    private static final ConvertTarget LUCENE9 = new ConvertTarget("lucene9", "9.12.3", 9);
-    private static final List<ConvertTarget> TARGETS = List.of(LUCENE10, LUCENE9);
+    static final ConvertTarget LUCENE10 = new ConvertTarget("lucene10", "10.6.0", 10);
+    static final ConvertTarget LUCENE9 = new ConvertTarget("lucene9", "9.12.3", 9);
+    static final List<ConvertTarget> TARGETS = List.of(LUCENE10, LUCENE9);
 
-    private static ConvertPlan plan(ConvertTarget target, List<String> errors) {
+    static ConvertPlan plan(ConvertTarget target, List<String> errors) {
         return new ConvertPlan(
                 target,
                 2,

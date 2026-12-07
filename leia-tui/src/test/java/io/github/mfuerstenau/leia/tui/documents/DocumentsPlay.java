@@ -57,6 +57,7 @@ final class DocumentsPlay {
 
     final DocumentsModel model;
     final Documents documents;
+    private final Words words;
 
     /** The format of each point field, which a reopened screen keeps. */
     private PointFormats formats = new PointFormats();
@@ -71,13 +72,19 @@ final class DocumentsPlay {
     private Optional<Documents.Input> opened = Optional.empty();
 
     DocumentsPlay(List<IndexField> fields, int maxDoc) {
-        this(new DocumentsModel(fields, maxDoc), new PointFormats());
+        this(Words.english(), fields, maxDoc);
     }
 
-    private DocumentsPlay(DocumentsModel model, PointFormats formats) {
+    /** The screen in the language of {@code words}. */
+    DocumentsPlay(Words words, List<IndexField> fields, int maxDoc) {
+        this(words, new DocumentsModel(fields, maxDoc), new PointFormats());
+    }
+
+    private DocumentsPlay(Words words, DocumentsModel model, PointFormats formats) {
+        this.words = words;
         this.model = model;
         this.formats = formats;
-        this.documents = new Documents(Words.english(), model.features()).withPointFormats(formats);
+        this.documents = new Documents(words, model.features()).withPointFormats(formats);
         refresh();
     }
 
@@ -114,7 +121,7 @@ final class DocumentsPlay {
 
     /** The screen for the reopened index, with a screen of its own that shares the point formats. */
     DocumentsPlay reopened(List<IndexField> fields, int maxDoc, List<SegmentStart> segments) {
-        return new DocumentsPlay(model.reopened(fields, maxDoc, segments), formats);
+        return new DocumentsPlay(words, model.reopened(fields, maxDoc, segments), formats);
     }
 
     /** What a key asks for: an operation's as the model's request, the rest as the screen's input. */

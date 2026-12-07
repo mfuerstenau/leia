@@ -74,11 +74,11 @@ import org.junit.jupiter.api.Test;
 /** The tests of {@code documents.rs}, ported, and what the asynchronous calls add. */
 class DocumentsTest {
 
-    private static IndexField schema(String name, int number) {
+    static IndexField schema(String name, int number) {
         return schema(name, number, IndexOptions.DOCS_AND_FREQS_AND_POSITIONS, false);
     }
 
-    private static IndexField schema(String name, int number, IndexOptions options, boolean termVectors) {
+    static IndexField schema(String name, int number, IndexOptions options, boolean termVectors) {
         return new IndexField(
                 name,
                 number,
@@ -114,7 +114,7 @@ class DocumentsTest {
     }
 
     /** Fields {@code id} (stored), {@code body} (norm, stored, term vector), {@code rank} (doc values) and {@code extra} (nothing). */
-    private static GetDocumentResult document(int docId, boolean deleted) {
+    static GetDocumentResult document(int docId, boolean deleted) {
         return document(
                 docId,
                 deleted,
@@ -135,7 +135,7 @@ class DocumentsTest {
                         empty("extra")));
     }
 
-    private static GetDocumentResult document(int docId) {
+    static GetDocumentResult document(int docId) {
         return document(docId, false);
     }
 

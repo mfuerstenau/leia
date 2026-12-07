@@ -50,6 +50,29 @@ class AboutWindowTest {
     }
 
     @Test
+    void theKeysOfEveryGroupAlignWhateverTheLengthOfAGroupsName() {
+        // German's "Sortieren" is wider than the column that English's "Sort" fits in.
+        Words german = io.github.mfuerstenau.leia.tui.FitScenes.words(new io.github.mfuerstenau.leia.i18n.Lang("de"));
+        Keys keys = Keys.builder(german)
+                .key(Keys.Group.SORT, "s/S", "tui-key-sort")
+                .key(Keys.Group.MOVE, "←→", "tui-key-doc")
+                .key(Keys.Group.SHOW, "v", "tui-key-view")
+                .build();
+        AboutWindow window = new AboutWindow(german, VERSION, List.of(), NOTICE, "Documents", keys);
+
+        List<Integer> columns = window.keyLines(100).stream()
+                .map(line -> line.rawContent())
+                .map(text -> text.indexOf("s/S") >= 0
+                        ? text.indexOf("s/S")
+                        : text.indexOf("←→") >= 0 ? text.indexOf("←→") : text.indexOf('v'))
+                .toList();
+
+        assertThat(columns).hasSize(3).containsOnly(columns.getFirst());
+        assertThat(window.keyLines(100).stream().map(Line::rawContent).anyMatch(text -> text.startsWith("Sortieren ")))
+                .isTrue();
+    }
+
+    @Test
     void theHeaderHasTheVersionAuthorAndProject() {
         String screen = render(window(NOTICE), 120, 40);
 

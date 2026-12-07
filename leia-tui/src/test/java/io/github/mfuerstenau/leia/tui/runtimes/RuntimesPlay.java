@@ -34,13 +34,19 @@ final class RuntimesPlay implements AutoCloseable {
 
     final ScriptedBackend server = new ScriptedBackend();
     final ManualScheduler scheduler = new ManualScheduler();
-    final RuntimeWindow window = new RuntimeWindow(Words.english());
+    final RuntimeWindow window;
     private final LinkedBlockingQueue<Runnable> clientThread = new LinkedBlockingQueue<>();
     private final RunningInstall running = new RunningInstall();
     private final RuntimesSession session;
 
     /** The window of a session that installs with {@code install}, the mirrors of {@code problems} left out. */
     RuntimesPlay(RuntimeInstall install, List<String> problems) {
+        this(Words.english(), install, problems);
+    }
+
+    /** The window in the language of {@code words}. */
+    RuntimesPlay(Words words, RuntimeInstall install, List<String> problems) {
+        window = new RuntimeWindow(words);
         RuntimeService service = new RuntimeService(
                 install,
                 new MirrorSettings(problems.stream().map(Messages::verbatim).toList(), null));

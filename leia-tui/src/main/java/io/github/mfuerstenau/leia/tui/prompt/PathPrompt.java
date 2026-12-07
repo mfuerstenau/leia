@@ -257,8 +257,12 @@ public final class PathPrompt {
         int innerWidth = Math.max(width - 2, 1);
         String error = error().orElse(null);
         List<Line> errorLines = error == null ? List.of() : errorLines(error, innerWidth);
+        // The hint is the list's legend, the line's, or what the open is doing; its entries may be
+        // wider than the popup in a language, and wrap between them.
+        boolean scrolls = list != null && list.scrolls(area.height() - (1 + errorLines.size() + 1 + 2));
+        List<String> hintLines = KeyLegend.wrapped(hint(shown, innerWidth, scrolls), innerWidth);
         // Input, error, hint, and the top and bottom border; the list takes the rows that are left.
-        int fixed = 1 + errorLines.size() + 1 + 2;
+        int fixed = 1 + errorLines.size() + hintLines.size() + 2;
         int listRows = list == null ? 0 : list.rows(area.height() - fixed);
         int height = Math.min(fixed + listRows, area.height());
         Rect popup = Panels.centered(area, width, height);
@@ -279,7 +283,11 @@ public final class PathPrompt {
         frame.renderWidget(block, popup);
 
         List<Rect> parts = Layout.vertical()
-                .constraints(Constraint.length(1), Constraint.length(listRows), Constraint.fill(), Constraint.length(1))
+                .constraints(
+                        Constraint.length(1),
+                        Constraint.length(listRows),
+                        Constraint.fill(),
+                        Constraint.length(hintLines.size()))
                 .split(inner);
         Rect inputArea = parts.get(0);
         LineInput.Visible visible = input.visible(inputArea.width());
@@ -294,37 +302,46 @@ public final class PathPrompt {
         if (!errorLines.isEmpty()) {
             frame.renderWidget(Paragraph.from(Text.from(errorLines)), parts.get(2));
         }
-        String hint;
-        if (busy) {
-            hint = shown == null && !opening ? "" : words.t("tui-open-opening");
-        } else if (list != null) {
-            hint = KeyLegend.joined(
+        frame.renderWidget(
+                Paragraph.from(Text.from(hintLines.stream()
+                        .map(line ->
+                                Line.from(Span.styled(line, Palette.current().muted())))
+                        .toList())),
+                parts.get(3));
+    }
+
+    /**
+     * What the prompt's last line says: what the open does, the list's keys with where it is, or the
+     * line's keys, with the one that clears it if they fit {@code width}.
+     */
+    private String hint(@Nullable OpenView shown, int width, boolean scrolls) {
+        if (busy()) {
+            return shown == null && !opening ? "" : words.t("tui-open-opening");
+        }
+        if (list != null) {
+            String keys = KeyLegend.joined(
                     KeyLegend.entry(words, "Enter", "tui-key-choose"),
                     KeyLegend.entry(words, "↑↓", "tui-key-move"),
                     KeyLegend.entry(words, "Esc", "tui-key-close"));
-            if (list.scrolls(area.height() - fixed)) {
-                hint += "   " + list.position();
-            }
-        } else if (shown != null && canBrowse(shown)) {
-            hint = KeyLegend.withClear(
+            return scrolls ? keys + "   " + list.position() : keys;
+        }
+        if (shown != null && canBrowse(shown)) {
+            return KeyLegend.withClear(
                     words,
                     KeyLegend.joined(
                             KeyLegend.entry(words, "Enter", "tui-key-open"),
                             KeyLegend.entry(words, "Tab", "tui-key-complete"),
                             KeyLegend.entry(words, "↑↓", "tui-key-recent"),
                             KeyLegend.entry(words, "Esc", "tui-key-cancel")),
-                    parts.get(3).width());
-        } else {
-            hint = KeyLegend.withClear(
-                    words,
-                    KeyLegend.joined(
-                            KeyLegend.entry(words, "Enter", "tui-key-open"),
-                            KeyLegend.entry(words, "Tab", "tui-key-complete"),
-                            KeyLegend.entry(words, "Esc", "tui-key-cancel")),
-                    parts.get(3).width());
+                    width);
         }
-        frame.renderWidget(
-                Paragraph.from(Line.from(Span.styled(hint, Palette.current().muted()))), parts.get(3));
+        return KeyLegend.withClear(
+                words,
+                KeyLegend.joined(
+                        KeyLegend.entry(words, "Enter", "tui-key-open"),
+                        KeyLegend.entry(words, "Tab", "tui-key-complete"),
+                        KeyLegend.entry(words, "Esc", "tui-key-cancel")),
+                width);
     }
 
     /** The error in red, wrapped at {@code width}. */

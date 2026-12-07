@@ -45,8 +45,13 @@ final class SearchPlay {
     private long version;
 
     SearchPlay(List<IndexField> fields, int maxDoc) {
+        this(Words.english(), fields, maxDoc);
+    }
+
+    /** The screen in the language of {@code words}. */
+    SearchPlay(Words words, List<IndexField> fields, int maxDoc) {
         this.model = new SearchModel(fields, maxDoc);
-        this.screen = new Search(Words.english(), Feature.all());
+        this.screen = new Search(words, Feature.all());
         refresh();
     }
 

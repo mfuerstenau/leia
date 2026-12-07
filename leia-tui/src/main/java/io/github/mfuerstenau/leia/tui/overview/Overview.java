@@ -585,8 +585,8 @@ public final class Overview {
                             Arg.text("version", Long.toString(index.version())))));
             lines.add(labelLine(words.t("tui-overview-segments-label"), segments));
             lines.add(labelLine(words.t("tui-overview-documents-label"), documents));
-            lines.add(labelLine(words.t("tui-overview-lucene"), lucene(words, index)));
-            lines.add(labelLine(words.t("tui-overview-user-data"), userData(index.userData())));
+            lines.add(labelLine(words.t("tui-overview-lucene"), lucene(words, index), width));
+            lines.add(labelLine(words.t("tui-overview-user-data"), userData(index.userData()), width));
         } else {
             String count = skipped.isEmpty()
                     ? words.count(indexes.size())

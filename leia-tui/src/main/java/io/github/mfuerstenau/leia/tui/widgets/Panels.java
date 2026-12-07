@@ -134,6 +134,23 @@ public final class Panels {
     }
 
     /**
+     * As {@link #labelLine(String, String)} on a panel {@code width} columns wide inside its border:
+     * a value that doesn't fit ends in {@code …}.
+     */
+    public static Line labelLine(String label, String value, int width) {
+        int labelWidth = Math.max(CharWidth.of(label), 10) + 1;
+        return labelLine(label, ellipsized(value, width - labelWidth));
+    }
+
+    /** {@code text} as it is, or cut to {@code width} columns with a {@code …} at its end, if it is wider. */
+    public static String ellipsized(String text, int width) {
+        if (CharWidth.of(text) <= width) {
+            return text;
+        }
+        return CharWidth.substringByWidth(text, Math.max(width - 1, 0)) + "…";
+    }
+
+    /**
      * A cell with {@code text} right-aligned in {@code width} columns. TamboUI's table ignores the
      * alignment of a cell's text, so the text is padded.
      */

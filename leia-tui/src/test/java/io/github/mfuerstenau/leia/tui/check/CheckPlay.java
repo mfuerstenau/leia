@@ -30,11 +30,17 @@ final class CheckPlay {
 
     final ScriptedBackend server = new ScriptedBackend();
     final ManualScheduler scheduler = new ManualScheduler();
-    final Check screen = new Check(Words.english());
+    final Check screen;
     private final CheckSession session;
 
     /** The check screen of {@code /data}, with levels and threads as asked, in a JVM with {@code processors}. */
     CheckPlay(boolean levels, boolean threads, int processors) {
+        this(Words.english(), levels, threads, processors);
+    }
+
+    /** The screen in the language of {@code words}. */
+    CheckPlay(Words words, boolean levels, boolean threads, int processors) {
+        screen = new Check(words);
         session = new CheckSession(
                 1,
                 server,

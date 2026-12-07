@@ -4,6 +4,7 @@ import static io.github.mfuerstenau.leia.tui.TestScreens.key;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.tamboui.buffer.Buffer;
+import dev.tamboui.text.Line;
 import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.KeyModifiers;
@@ -181,6 +182,36 @@ class OverviewTest {
                         Map.of("writer", "test"),
                         List.of(new ReaderSegment("_0", 0, 3, 2)))),
                 fields);
+    }
+
+    @Test
+    void aLineOfTheIndexPanelThatIsWiderThanThePanelEndsInAnEllipsis() {
+        GetIndexStatsResult stats = stats(List.of(field("id", 0)));
+        IndexCommitStats index = stats.indexes().getFirst();
+        IndexCommitStats withUserData = new IndexCommitStats(
+                index.path(),
+                index.docBase(),
+                index.segmentsFile(),
+                index.generation(),
+                index.version(),
+                index.segmentCount(),
+                index.numDocs(),
+                index.maxDoc(),
+                index.createdVersionMajor(),
+                index.commitLuceneVersion(),
+                index.minSegmentLuceneVersion(),
+                Map.of("source", "demo product catalogue", "writer", "a writer with a rather long name"),
+                index.segments());
+        GetIndexStatsResult wide = new GetIndexStatsResult(
+                stats.path(), stats.directoryImpl(), 1, 2, 3, List.of(withUserData), stats.fields());
+
+        List<String> lines = Overview.summaryLines(Words.english(), wide, List.of(), 60).stream()
+                .map(Line::rawContent)
+                .toList();
+
+        assertThat(lines).allSatisfy(line -> assertThat(line.length()).isLessThanOrEqualTo(60));
+        assertThat(lines).anyMatch(line -> line.startsWith("User data") && line.endsWith("…"));
+        assertThat(lines).noneMatch(line -> line.startsWith("Documents") && line.endsWith("…"));
     }
 
     private static Shown overview(List<IndexField> fields, int topN) {

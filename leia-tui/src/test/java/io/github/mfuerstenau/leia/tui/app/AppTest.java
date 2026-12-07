@@ -246,6 +246,17 @@ class AppTest {
     }
 
     @Test
+    void theTabsLoseTheirPaddingInsteadOfBeingCutOffOnAnEightyColumnTerminal() {
+        App app = appWithFields();
+
+        String tabs =
+                TestScreens.render(app::render, 80, 24).lines().findFirst().orElseThrow();
+
+        // With a space on both sides of each title the line is 82 columns wide.
+        assertThat(tabs).contains("1 Overview│2 Documents│3 Terms│4 Commits│5 Search│6 Analysis│7 Check");
+    }
+
+    @Test
     void theNextPromptStartsFromAPathThatFailedToOpen() {
         ClientPlay play = new ClientPlay(app());
         App app = play.app;

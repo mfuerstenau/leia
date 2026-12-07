@@ -25,6 +25,15 @@ class PanelsTest {
     }
 
     @Test
+    void aTextThatIsTooWideEndsInAnEllipsisWithinTheWidth() {
+        assertThat(Panels.ellipsized("Dokumente", 9)).isEqualTo("Dokumente");
+        assertThat(Panels.ellipsized("Dokumente", 20)).isEqualTo("Dokumente");
+        assertThat(Panels.ellipsized("Dokumente", 6)).isEqualTo("Dokum…");
+        assertThat(Panels.ellipsized("Dokumente", 1)).isEqualTo("…");
+        assertThat(Panels.ellipsized("Dokumente", 0)).isEqualTo("…");
+    }
+
+    @Test
     void aBoxDrawsItsBorderAndTitleInTheThemesText() {
         // TamboUI keeps only a cell's background under a border: without the box's own style, nord's
         // borders and titles took the terminal's foreground, which hardly shows on a light terminal.
