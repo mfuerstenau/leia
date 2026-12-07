@@ -16,6 +16,7 @@ import io.github.mfuerstenau.leia.protocol.knn.KnnRecallMiss;
 import io.github.mfuerstenau.leia.protocol.knn.KnnRecallResult;
 import io.github.mfuerstenau.leia.protocol.knn.KnnRecallTarget;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.Form;
 import io.github.mfuerstenau.leia.tui.widgets.Panels;
@@ -37,7 +38,7 @@ public final class KnnRecallPanel {
     /** Draws the rows of {@code recall}, where {@code scrolls} keeps them. */
     static void render(Frame frame, Rect area, boolean focused, SearchRecall recall, Scrolls scrolls) {
         KnnRecallResult result = recall.result().orElse(null);
-        String error = recall.error().orElse(null);
+        String error = Words.text(recall.error()).orElse(null);
         String title = title(recall);
         if (recall.rows() == 0) {
             Line line;
@@ -160,7 +161,7 @@ public final class KnnRecallPanel {
     /** The outcome over all targets, and what the check compares. */
     static List<Line> detailLines(SearchRecall recall) {
         KnnRecallResult result = recall.result().orElse(null);
-        String error = recall.error().orElse(null);
+        String error = Words.text(recall.error()).orElse(null);
         List<Line> lines = new ArrayList<>();
         if (result != null) {
             String mean = String.format(Locale.ROOT, "%.3f", result.meanRecall());

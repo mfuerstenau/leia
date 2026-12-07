@@ -1,8 +1,10 @@
 package io.github.mfuerstenau.leia.client.analysis;
 
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.values.Optionals;
 import io.github.mfuerstenau.leia.protocol.analysis.AutoStopWords;
 import io.github.mfuerstenau.leia.protocol.analysis.GetAutoStopWordsResult;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import java.util.Optional;
 import java.util.OptionalLong;
 import org.jspecify.annotations.Nullable;
@@ -22,7 +24,7 @@ final class AutoStopWordsSearch {
 
     private long scanned;
 
-    private @Nullable String message;
+    private @Nullable Message message;
 
     /** Whether the job runs, started or not. */
     boolean running() {
@@ -41,7 +43,7 @@ final class AutoStopWordsSearch {
 
     /** Why the search failed, stopped or can't run; or null. */
     @Nullable
-    String message() {
+    Message message() {
         return message;
     }
 
@@ -50,12 +52,12 @@ final class AutoStopWordsSearch {
      *
      * @return whether it started
      */
-    boolean start(@Nullable String unsupported) {
+    boolean start(@Nullable Message unsupported) {
         if (running) {
             return false;
         }
         if (unsupported != null) {
-            message = "Auto stop words: " + unsupported;
+            message = Messages.embedding("client-stop-words-unsupported", unsupported);
             return false;
         }
         running = true;
@@ -81,7 +83,7 @@ final class AutoStopWordsSearch {
         return result.stopWords();
     }
 
-    void failed(String error) {
+    void failed(Message error) {
         running = false;
         jobId = null;
         message = error;
@@ -90,7 +92,7 @@ final class AutoStopWordsSearch {
     /** The index changed: a running search stops, since the server stopped its job. */
     void indexChanged() {
         if (running) {
-            failed("Stopped: the index changed.");
+            failed(Messages.of("client-stop-words-index-changed"));
         }
     }
 
@@ -100,7 +102,7 @@ final class AutoStopWordsSearch {
             return OptionalLong.empty();
         }
         long job = jobId;
-        failed("Stopped.");
+        failed(Messages.of("client-stop-words-stopped"));
         return OptionalLong.of(job);
     }
 }

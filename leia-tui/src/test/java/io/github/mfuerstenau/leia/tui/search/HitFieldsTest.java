@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.tamboui.tui.event.KeyCode;
 import io.github.mfuerstenau.leia.client.query.HitFields;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.tui.widgets.Form;
 import java.util.Collections;
 import java.util.List;
@@ -35,7 +36,7 @@ class HitFieldsTest {
         form.handleKey(key(' '));
         HitFields chosen = applied(form);
         assertThat(chosen.param()).hasValue(List.of("id", "title", "price", "tags"));
-        assertThat(chosen.text()).hasValue("4 of 5");
+        assertThat(chosen.text().map(Message::fallback)).hasValue("4 of 5");
     }
 
     @Test
@@ -46,7 +47,7 @@ class HitFieldsTest {
         form.handleKey(key(' '));
         HitFields one = applied(form);
         assertThat(one.param()).hasValue(List.of("body"));
-        assertThat(one.text()).hasValue("body");
+        assertThat(one.text().map(Message::fallback)).hasValue("body");
 
         form = new FieldsForm(one);
         form.handleKey(key('n'));
@@ -54,7 +55,7 @@ class HitFieldsTest {
         form.handleKey(key('n'));
         HitFields none = applied(form);
         assertThat(none.param()).hasValue(List.of());
-        assertThat(none.text()).hasValue("none");
+        assertThat(none.text().map(Message::fallback)).hasValue("none");
         form = new FieldsForm(none);
         form.handleKey(key('a'));
         assertThat(applied(form).param()).isEmpty();

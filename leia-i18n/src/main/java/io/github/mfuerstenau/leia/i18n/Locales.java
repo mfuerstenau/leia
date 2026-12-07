@@ -193,8 +193,11 @@ public final class Locales {
         return language == null ? PluralRules.NONE : language.plural();
     }
 
-    /** The keys of a language's own messages: {@code id} for a value, {@code id.attribute} for each. */
-    Set<String> keys(Lang lang) {
+    /**
+     * The keys of a language's own messages, without English's: {@code id} for a value, {@code
+     * id.attribute} for each.
+     */
+    public Set<String> keys(Lang lang) {
         Set<String> keys = new TreeSet<>();
         messages(lang.code()).forEach((id, message) -> {
             if (message.value() != null) {

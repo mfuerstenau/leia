@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.protocol.app.terms;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.terms.TermEntry;
 import java.util.List;
@@ -28,5 +29,5 @@ public record TermsTermList(
         int size,
         List<TermEntry> entries,
         boolean more,
-        Optional<String> error,
+        Optional<Message> error,
         int selected) {}

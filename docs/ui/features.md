@@ -78,7 +78,7 @@ The frame around every feature: what has to be there before any index is open.
 **SH-7 Errors and hints**: an expected failure shown with its reason and what to do about it.
 - Requires: S0
 - Methods: every method's `ErrorCode` (with the name in `data.error` over `--rpc`)
-- Notes: the TUI words the hints with its own keys (`ErrorHints`), for example "open without a reader" after `MISSING_RUNTIME`. The headline is the frontend's, in its language and keyed by the `ErrorCode`, and the server's English text is the detail below it (ADR 0155 §7).
+- Notes: the TUI words the hints with its own keys (`ErrorHints`), for example "open without a reader" after `MISSING_RUNTIME`. The headline is the frontend's, in its language and keyed by the `ErrorCode`, and the server's English text is the detail below it (ADR 0155 §7). In a view, a failure is the message `client-failure`, whose arguments give the headline's key, the detail, the code and its number, so a frontend can show the headline as a title and the detail alone below it.
 
 **SH-8 Path completion**: a typed path completed on the client's machine.
 - Requires: S0
@@ -111,7 +111,7 @@ leia ships no Lucene. Without runtimes, indexes open only without a reader (S2),
 **RT-3 Install runtimes**: download the checked runtimes from a local cache or a mirror, check each jar, and load them.
 - Requires: S0 · input: RT-2 (the rows checked)
 - Methods: `startInstall`, `getInstall`; `toggleRuntimesRow`, `checkRuntimesSection`, `installRuntimes`, `cancelRuntimesInstall`
-- Notes: a client job, one at a time across windows. Leaving leia waits for it, so that no unfinished file is left.
+- Notes: a client job, one at a time across windows. Leaving leia waits for it, so that no unfinished file is left. The view's hint says what to do next without a frontend's keys, which the frontend adds, and each frontend words the outcome from `outcome.runtimes` (ADR 0155 §6).
 
 **RT-4 Mirrors**: choose the mirror downloads begin with, and after a failed download retry from another, skip the runtime, or stop.
 - Requires: S0 · input: RT-2 (the mirrors); for a retry, a failed download of RT-3
@@ -121,7 +121,7 @@ leia ships no Lucene. Without runtimes, indexes open only without a reader (S2),
 **RT-5 Load runtimes in place**: load the runtime folders that are now complete, without a restart.
 - Requires: S0
 - Methods: `loadRuntimes` (the install does it by itself)
-- Notes: Lucene 10's runtime loads only while no jars are loaded (SX); otherwise its state is `RESTART`. An open index keeps the runtime it was opened with, so it must be opened again to gain a reader.
+- Notes: Lucene 10's runtime loads only while no jars are loaded (SX); otherwise its state is `RESTART`. An open index keeps the runtime it was opened with, so it must be opened again to gain a reader; the view says so with `reopen`.
 
 **RT-6 Remove unused files**: the jars, unfinished downloads and folders of `runtimes/` that no runtime lists, removed with an install or alone.
 - Requires: S0 · input: RT-2 (the unused files)

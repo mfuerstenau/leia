@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.protocol.app.documents;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import java.util.OptionalLong;
 
 /**
@@ -11,4 +12,4 @@ import java.util.OptionalLong;
  * @param id the filter the server keeps, once it is built, which the terms screen marks its postings
  *     with
  */
-public record DocumentsFilter(String title, boolean error, boolean building, OptionalLong id) {}
+public record DocumentsFilter(Message title, boolean error, boolean building, OptionalLong id) {}

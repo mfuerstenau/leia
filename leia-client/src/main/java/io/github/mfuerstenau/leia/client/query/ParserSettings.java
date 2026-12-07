@@ -1,6 +1,9 @@
 package io.github.mfuerstenau.leia.client.query;
 
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.values.ControlChars;
+import io.github.mfuerstenau.leia.i18n.Arg;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchParser;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchPoint;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
@@ -16,7 +19,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
@@ -271,53 +273,58 @@ public final class ParserSettings {
     }
 
     /** The options that differ from Lucene's defaults, for the details panel; the classic ones only for the classic parser. */
-    public List<String> changed(boolean classic) {
-        List<String> changed = new ArrayList<>();
+    public List<Message> changed(boolean classic) {
+        List<Message> changed = new ArrayList<>();
         if (allowLeadingWildcard) {
-            changed.add("leading wildcards");
+            changed.add(Messages.of("client-parser-leading-wildcards"));
         }
         if (phraseSlop != 0) {
-            changed.add("phrase slop " + phraseSlop);
+            changed.add(Messages.of("client-parser-phrase-slop", Arg.number("slop", phraseSlop)));
         }
         if (classic && fuzzyMaxEdits != MAX_FUZZY_EDITS) {
-            changed.add("fuzzy max edits " + fuzzyMaxEdits);
+            changed.add(Messages.of("client-parser-fuzzy-edits", Arg.number("edits", fuzzyMaxEdits)));
         }
         if (fuzzyPrefixLength != 0) {
-            changed.add("fuzzy prefix " + fuzzyPrefixLength);
+            changed.add(Messages.of("client-parser-fuzzy-prefix", Arg.number("prefix", fuzzyPrefixLength)));
         }
         if (!enablePositionIncrements) {
-            changed.add("no position increments");
+            changed.add(Messages.of("client-parser-no-increments"));
         }
         if (classic && splitOnWhitespace) {
-            changed.add("split on whitespace");
+            changed.add(Messages.of("client-parser-split-whitespace"));
         }
         if (classic && autoGeneratePhraseQueries) {
-            changed.add("auto phrases");
+            changed.add(Messages.of("client-parser-auto-phrases"));
         }
         if (dateResolution != null) {
-            changed.add("dates " + dateResolution.name());
+            changed.add(Messages.of("client-parser-dates", Arg.text("resolution", dateResolution.name())));
         }
         options()
                 .fieldDateResolutions()
-                .forEach(field -> changed.add("dates " + ControlChars.escape(field.field()) + ":"
-                        + field.resolution().name()));
+                .forEach(field -> changed.add(Messages.of(
+                        "client-parser-field-dates",
+                        Arg.text("field", ControlChars.escape(field.field())),
+                        Arg.text("resolution", field.resolution().name()))));
         if (locale != null) {
-            changed.add("locale " + ControlChars.escape(locale));
+            changed.add(Messages.of("client-parser-locale", Arg.text("locale", ControlChars.escape(locale))));
         }
         if (timeZone != null) {
-            changed.add("zone " + ControlChars.escape(timeZone));
+            changed.add(Messages.of("client-parser-zone", Arg.text("zone", ControlChars.escape(timeZone))));
         }
         return changed;
     }
 
-    /** The point fields and their types, for the details panel. */
-    public String pointsText() {
+    /** The point fields and their types, for the details panel, each a part. */
+    public List<Message> pointsText() {
         if (points.isEmpty()) {
-            return "no one-dimensional point fields";
+            return List.of(Messages.of("client-points-none"));
         }
         return points.stream()
-                .map(point -> ControlChars.escape(point.field()) + " " + typeName(point.pointType()))
-                .collect(Collectors.joining(" · "));
+                .map(point -> Messages.of(
+                        "client-points-field",
+                        Arg.text("field", ControlChars.escape(point.field())),
+                        Arg.text("type", typeName(point.pointType()))))
+                .toList();
     }
 
     public static String typeName(@Nullable PointType pointType) {

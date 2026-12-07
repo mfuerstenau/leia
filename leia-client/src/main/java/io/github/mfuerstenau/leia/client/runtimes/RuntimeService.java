@@ -1,6 +1,7 @@
 package io.github.mfuerstenau.leia.client.runtimes;
 
 import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
@@ -44,7 +45,7 @@ public final class RuntimeService {
     }
 
     /** The mirrors that were left out, and why, such as a bad line of the {@code mirrors} file. */
-    public List<String> mirrorProblems() {
+    public List<Message> mirrorProblems() {
         return settings.problems();
     }
 

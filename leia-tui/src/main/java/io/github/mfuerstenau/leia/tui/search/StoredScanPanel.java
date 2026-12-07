@@ -20,6 +20,7 @@ import io.github.mfuerstenau.leia.protocol.search.StoredScanHit;
 import io.github.mfuerstenau.leia.protocol.search.StoredScanResult;
 import io.github.mfuerstenau.leia.protocol.search.ValueRef;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.Form;
 import io.github.mfuerstenau.leia.tui.widgets.Panels;
@@ -44,7 +45,7 @@ public final class StoredScanPanel {
     /** Draws the hits of {@code scan}, the window of them its view carries, where {@code scrolls} keeps it. */
     static void render(Frame frame, Rect area, boolean focused, int maxDoc, SearchScan scan, Scrolls scrolls) {
         StoredScanResult result = scan.result().orElse(null);
-        String error = scan.error().orElse(null);
+        String error = Words.text(scan.error()).orElse(null);
         String title = title(scan, maxDoc);
         if (scan.hits().isEmpty()) {
             Line line;
@@ -145,7 +146,7 @@ public final class StoredScanPanel {
     /** The selected hit, the pattern and the settings, and the outcome. */
     static List<Line> detailLines(SearchScan scan) {
         StoredScanResult result = scan.result().orElse(null);
-        String error = scan.error().orElse(null);
+        String error = Words.text(scan.error()).orElse(null);
         List<Line> lines = new ArrayList<>();
         selected(scan).ifPresent(hit -> {
             lines.add(Line.from("Doc " + hit.docId() + " · " + fieldText(hit) + " · " + TextFormat.size(hit.length())

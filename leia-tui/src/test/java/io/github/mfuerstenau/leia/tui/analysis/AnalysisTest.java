@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.KeyModifiers;
+import io.github.mfuerstenau.leia.client.analysis.AnalysisModel;
 import io.github.mfuerstenau.leia.client.query.AnalyzerSettings;
 import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeParams;
 import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeResult;
@@ -181,7 +182,7 @@ class AnalysisTest {
         play.analyzeValue("doc 4 · body", start + "🦊");
         assertThat(play.lastAnalysis()).isEqualTo(analyze(start));
         assertThat(analysis.prompting()).isFalse();
-        assertThat(play.render(120)).contains("doc 4 · body · first " + AnalyzeParams.MAX_TEXT_LENGTH + " characters");
+        assertThat(play.render(120)).contains("doc 4 · body · first 10,000 characters");
     }
 
     @Test
@@ -321,7 +322,7 @@ class AnalysisTest {
         assertThat(analysis.prompting()).isFalse();
 
         // Without a reader, the popup says so.
-        play.indexChanged(List.of(), "needs an index opened with a reader", false);
+        play.indexChanged(List.of(), AnalysisModel.NO_INDEX, false);
         play.press(key('w'));
         assertThat(play.press(key(KeyCode.ENTER))).isEmpty();
         assertThat(play.render(100)).contains("needs an index opened with a reader");

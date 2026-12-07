@@ -11,6 +11,7 @@ import io.github.mfuerstenau.leia.client.query.LikeSettings;
 import io.github.mfuerstenau.leia.protocol.search.MoreLikeThisQuery;
 import io.github.mfuerstenau.leia.tui.prompt.LineInput;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.Form;
 import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
@@ -313,7 +314,7 @@ public final class LikeForm {
                 draft.stopWords().isEmpty()
                         ? "none"
                         : STOP_WORDS_PREFIX
-                                .matcher(LikeSettings.stopWordsText(draft.stopWords()))
+                                .matcher(Words.text(LikeSettings.stopWordsText(draft.stopWords())))
                                 .replaceFirst("");
             default -> draft.chosen().get(i - Row.FIELD.ordinal()).booleanValue() ? "[x]" : "[ ]";
         };

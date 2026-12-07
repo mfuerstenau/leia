@@ -2,6 +2,7 @@ package io.github.mfuerstenau.leia.client.analysis;
 
 import io.github.mfuerstenau.leia.client.analysis.AnalysisModel.Request;
 import io.github.mfuerstenau.leia.client.errors.Errors;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.jobs.JobPoller;
 import io.github.mfuerstenau.leia.client.jobs.PollCadence;
 import io.github.mfuerstenau.leia.client.query.AnalyzerSettings;
@@ -21,6 +22,7 @@ import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisAnalyzer;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisTried;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisView;
 import io.github.mfuerstenau.leia.protocol.app.analysis.StartAnalysisScreenParams;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
@@ -111,7 +113,7 @@ public final class AnalysisSession implements ScreenSession {
             NotificationSink sink,
             SharedAnalysis shared,
             List<String> fields,
-            @Nullable String unsupported,
+            @Nullable Message unsupported,
             int window) {
         this.id = id;
         this.server = server;
@@ -247,9 +249,11 @@ public final class AnalysisSession implements ScreenSession {
      */
     public AnalysisView startStopWords(
             List<String> fields, @Nullable Integer maxDocFreq, @Nullable Double maxPercentDocs) throws RpcException {
-        String unsupported = model.unsupported();
+        Message unsupported = model.unsupported();
         if (unsupported != null) {
-            throw new RpcException(ErrorCode.NOT_SUPPORTED, "Auto stop words: " + unsupported);
+            throw new RpcException(
+                    ErrorCode.NOT_SUPPORTED,
+                    Messages.english(Messages.embedding("client-stop-words-unsupported", unsupported)));
         }
         for (String field : fields) {
             if (!model.fields().contains(field)) {
@@ -283,7 +287,7 @@ public final class AnalysisSession implements ScreenSession {
      * The open index changed (ADR 0144 §2): its indexed fields, none without one or without a reader,
      * and why it can't find auto stop words, null if it can; a new version, notified.
      */
-    public void indexChanged(List<String> fields, @Nullable String unsupported) {
+    public void indexChanged(List<String> fields, @Nullable Message unsupported) {
         model.indexChanged(fields, unsupported);
         changed();
     }
@@ -430,8 +434,8 @@ public final class AnalysisSession implements ScreenSession {
     }
 
     /** How a failure shows in the view. */
-    private static String message(@Nullable Throwable error) {
-        return Failures.message(error, "An analysis");
+    private static Message message(@Nullable Throwable error) {
+        return Failures.of(error, "An analysis");
     }
 
     /** The job to poll now. */

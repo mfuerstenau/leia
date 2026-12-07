@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.client.commits;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.commits.Commit;
 import io.github.mfuerstenau.leia.protocol.commits.GetCommitResult;
 import io.github.mfuerstenau.leia.protocol.commits.GetCommitsResult;
@@ -61,7 +62,7 @@ public final class CommitsModel {
 
         record Done<T>(T value) implements Fetched<T> {}
 
-        record Failed<T>(String error) implements Fetched<T> {}
+        record Failed<T>(Message error) implements Fetched<T> {}
     }
 
     /** What is selected: an index directory, a row of its commits and a segment of that commit. */
@@ -230,7 +231,7 @@ public final class CommitsModel {
         return nextRequest();
     }
 
-    public void commitsFailed(int index, String error) {
+    public void commitsFailed(int index, Message error) {
         pending.remove(new Request.LoadList(index));
         lists.set(index, new Fetched.Failed<>(error));
     }
@@ -248,7 +249,7 @@ public final class CommitsModel {
         }
     }
 
-    public void commitFailed(int index, long generation, String error) {
+    public void commitFailed(int index, long generation, Message error) {
         pending.remove(new Request.LoadCommit(index, generation));
         if (index == indexRow) {
             wantedSegment = null;

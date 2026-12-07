@@ -17,6 +17,7 @@ import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisStopWordsParams;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisSubmitParams;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisView;
 import io.github.mfuerstenau.leia.protocol.app.analysis.StartAnalysisScreenParams;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchSubmitParams;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchView;
 import io.github.mfuerstenau.leia.protocol.app.search.StartSearchScreenParams;
@@ -185,6 +186,7 @@ class AnalysisSessionDemoIndexTest {
 
         assertThat(found.stopWords().message()).isEmpty();
         assertThat(found.stopWords().scanned()).isPositive();
-        assertThat(found.stopWordsText()).contains("auto stop word");
+        assertThat(found.stopWordsText().map(Message::fallback))
+                .hasValueSatisfying(text -> assertThat(text).contains("auto stop word"));
     }
 }

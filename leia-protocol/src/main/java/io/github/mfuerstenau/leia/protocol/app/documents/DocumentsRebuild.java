@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.protocol.app.documents;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.document.ReconstructedField;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -24,8 +25,8 @@ public record DocumentsRebuild(
         DocumentsRebuildState state,
         long scanned,
         OptionalLong total,
-        String summary,
+        Message summary,
         Optional<ReconstructedField> result,
-        Optional<String> error,
+        Optional<Message> error,
         Optional<String> tokens,
         boolean freqs) {}

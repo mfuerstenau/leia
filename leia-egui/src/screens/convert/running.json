@@ -34,7 +34,11 @@
   "segments": "ONE",
   "norms": "RECOMPUTE",
   "normsChoosable": true,
-  "normsText": "computed anew",
+  "normsText": {
+    "key": "client-convert-norms-recompute",
+    "args": [],
+    "fallback": "computed anew"
+  },
   "plan": {
     "target": {
       "runtime": "lucene10",
@@ -47,15 +51,84 @@
     "norms": "RECOMPUTE",
     "changes": [],
     "warnings": [
-      "1 deleted documents are dropped, so the documents after them get new numbers",
-      "Norms are computed anew from each field's length, as Lucene 10.6.0 does; index-time boosts in the old norms are lost",
-      "Numeric fields of Lucene before 6 are trie-encoded terms, and stay terms, not points",
-      "Per-field formats, such as those of completion fields, become Lucene 10.6.0's defaults"
+      {
+        "kind": "DELETED_DROPPED",
+        "count": 1
+      },
+      {
+        "kind": "NORMS_RECOMPUTED"
+      },
+      {
+        "kind": "TRIE_NUMERICS"
+      },
+      {
+        "kind": "PER_FIELD_FORMATS"
+      }
     ],
     "errors": []
   },
-  "planSummary": "6 documents in 2 segments; 1 deleted one dropped",
+  "planSummary": {
+    "key": "client-convert-plan-summary",
+    "args": [
+      {
+        "name": "documents",
+        "kind": "NUMBER",
+        "value": "6"
+      },
+      {
+        "name": "segments",
+        "kind": "NUMBER",
+        "value": "2"
+      },
+      {
+        "name": "deleted",
+        "kind": "NUMBER",
+        "value": "1"
+      }
+    ],
+    "fallback": "6 documents in 2 segments; 1 deleted one dropped"
+  },
   "changes": [],
+  "warnings": [
+    {
+      "key": "client-convert-warning-deleted-dropped",
+      "args": [
+        {
+          "name": "count",
+          "kind": "NUMBER",
+          "value": "1"
+        }
+      ],
+      "fallback": "1 deleted document is dropped, so the documents after it get new numbers"
+    },
+    {
+      "key": "client-convert-warning-norms-recomputed",
+      "args": [
+        {
+          "name": "lucene",
+          "kind": "TEXT",
+          "value": "10.6.0"
+        }
+      ],
+      "fallback": "Norms are computed anew from each field's length, as Lucene 10.6.0 does; index-time boosts in the old norms are lost"
+    },
+    {
+      "key": "client-convert-warning-trie-numerics",
+      "args": [],
+      "fallback": "Numeric fields of Lucene before 6 are trie-encoded terms, and stay terms, not points"
+    },
+    {
+      "key": "client-convert-warning-per-field-formats",
+      "args": [
+        {
+          "name": "lucene",
+          "kind": "TEXT",
+          "value": "10.6.0"
+        }
+      ],
+      "fallback": "Per-field formats, such as those of completion fields, become Lucene 10.6.0's defaults"
+    }
+  ],
   "busy": true,
   "startable": true,
   "progress": {
@@ -63,5 +136,9 @@
     "segments": 2,
     "done": 0
   },
-  "progressText": "Starting the copy\u2026"
+  "progressText": {
+    "key": "client-convert-starting",
+    "args": [],
+    "fallback": "Starting the copy…"
+  }
 }

@@ -4,6 +4,8 @@ import io.github.mfuerstenau.leia.client.errors.Errors;
 import io.github.mfuerstenau.leia.client.export.DocumentExport.DocumentData;
 import io.github.mfuerstenau.leia.client.export.DocumentExporter.Request;
 import io.github.mfuerstenau.leia.client.export.DocumentExporter.Target;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.document.GetReconstructResult;
 import io.github.mfuerstenau.leia.protocol.document.ReconstructedField;
 import java.nio.file.Path;
@@ -44,7 +46,7 @@ public final class ExportJob {
      * @param total what the rebuild goes through; null if not known
      * @param text the JSON, once done, for {@link Target.Text}; else null
      * @param path the file written, once done, for {@link Target.File}; else null
-     * @param error why it failed, as a sentence; null unless it failed
+     * @param error why it failed, in words; null unless it failed
      * @param cause the failure of the call that failed it, if one did, such as an {@code
      *     RpcException}, so that a UI can describe it as it does its other calls; else null
      */
@@ -54,7 +56,7 @@ public final class ExportJob {
             @Nullable Long total,
             @Nullable String text,
             @Nullable Path path,
-            @Nullable String error,
+            @Nullable Message error,
             @Nullable Throwable cause) {
 
         static Snapshot of(State state) {
@@ -200,7 +202,7 @@ public final class ExportJob {
         switch (request.target()) {
             case Target.Text _ -> ended = ended(State.DONE, text, null, null);
             case Target.File file -> {
-                Optional<String> refused =
+                Optional<Message> refused =
                         DocumentExport.writeFile(file.path(), text, file.overwrite(), file.indexDirs());
                 ended = refused.isPresent()
                         ? ended(State.FAILED, null, null, refused.get())
@@ -210,7 +212,7 @@ public final class ExportJob {
         end(ended);
     }
 
-    private Snapshot ended(State state, @Nullable String text, @Nullable Path path, @Nullable String error) {
+    private Snapshot ended(State state, @Nullable String text, @Nullable Path path, @Nullable Message error) {
         Snapshot last = snapshot();
         return new Snapshot(state, last.scanned(), last.total(), text, path, error, null);
     }
@@ -224,7 +226,7 @@ public final class ExportJob {
                 last.total(),
                 null,
                 null,
-                cause.getMessage() != null ? cause.getMessage() : cause.toString(),
+                Messages.verbatim(cause.getMessage() != null ? cause.getMessage() : cause.toString()),
                 cause));
     }
 

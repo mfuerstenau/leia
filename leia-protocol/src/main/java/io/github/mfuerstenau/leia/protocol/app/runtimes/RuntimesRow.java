@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.protocol.app.runtimes;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.jars.RuntimeFolder;
 import java.util.List;
 import java.util.Optional;
@@ -31,7 +32,7 @@ public record RuntimesRow(
         String folder,
         String name,
         List<Integer> indexMajors,
-        Optional<String> state,
+        Optional<Message> state,
         int jars,
         long size,
         List<RuntimeJar> downloads,

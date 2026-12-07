@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.protocol.app.convert;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPlan;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertResult;
@@ -12,7 +13,8 @@ import java.util.Optional;
 /**
  * What the convert window shows (ADR 0134, ADR 0140, ADR 0147): the result of {@code
  * startConvertWindow}, {@code getConvertWindow} and each of the window's operations. The records of
- * {@code planConvert} and {@code getConvert} come as they are, with their words beside them.
+ * {@code planConvert} and {@code getConvert} come as they are, with their words beside them, as
+ * messages (ADR 0155 §6).
  *
  * @param session the convert window's session
  * @param version the version of this view, which goes up exactly when what it shows changes
@@ -29,6 +31,8 @@ import java.util.Optional;
  * @param plan the plan of the runtime chosen; absent until it is in
  * @param planSummary the plan's documents and segments in words
  * @param changes what the fields lose to fit one schema, in words
+ * @param warnings what isn't carried over, in words: as the plan says, or once the copy is done, as
+ *     its outcome says
  * @param error why there is nothing to write a copy with, the plan can't be had, or the copy failed
  * @param startError why the copy didn't start into {@code folder}, such as a folder that isn't
  *     empty; a frontend shows it while its folder is {@code folder}
@@ -52,16 +56,17 @@ public record ConvertView(
         ConvertSegments segments,
         ConvertNorms norms,
         boolean normsChoosable,
-        String normsText,
+        Message normsText,
         Optional<ConvertPlan> plan,
-        Optional<String> planSummary,
-        List<String> changes,
-        Optional<String> error,
-        Optional<String> startError,
+        Optional<Message> planSummary,
+        List<Message> changes,
+        List<Message> warnings,
+        Optional<Message> error,
+        Optional<Message> startError,
         boolean busy,
         boolean startable,
         Optional<GetConvertResult> progress,
-        Optional<String> progressText,
+        Optional<Message> progressText,
         Optional<ConvertResult> result,
-        Optional<String> writtenText,
-        Optional<String> stoppedText) {}
+        Optional<Message> writtenText,
+        Optional<Message> stoppedText) {}

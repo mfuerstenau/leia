@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-07
-- **Amends:** ADR 0122 (a config item `language` and a merged folder `locales/`), ADR 0136 (a standalone module `leia-i18n`, which joins `SEAM`), ADR 0140 §3 (a view carries leia's words as messages, not finished English), ADR 0152 (the GUI embeds `leia-i18n`'s files)
+- **Amends:** ADR 0122 (a config item `language` and a merged folder `locales/`), ADR 0136 (a standalone module `leia-i18n`, which joins `SEAM`), ADR 0134 (the converter's plan warnings and schema changes become codes, §7), ADR 0140 §3 (a view carries leia's words as messages, not finished English), ADR 0152 (the GUI embeds `leia-i18n`'s files)
 
 ## Context
 
@@ -108,20 +108,45 @@ The lane "Languages (i18n)" of the task list asks for English, the default and s
        - `KEY`, another message without arguments, such as a phase's or a level's name.
 
      The arguments are a list, never a map (hard rule 3).
-   - `fallback` is the text in `en`, which the client renders with `leia-i18n`.
+   - `fallback` is the text in `en`, which the client renders with `leia-i18n`. It renders through a bundled English `Tr` held as a constant in `leia-client`'s `Messages`. That `Tr` makes fallbacks only, never a frontend's language, so §4's "never a global" still holds for what a frontend shows.
    - A view's component that carries leia's own words becomes a `Message`, or `Optional<Message>`, and its `String` is removed rather than kept beside it.
    - A text that is data stays a string:
      - `CheckOutputLine.text`, which is Lucene's CheckIndex output;
      - `LogLine` and `LogCopy`, the log;
      - `PathCandidate.text`;
-     - `FormattedPoint.text`.
+     - `FormattedPoint.text`;
+     - the text analyzed and the text after a char filter, a document's JSON, a query and its rewrite, a step's and a component's name, and the tokens of a rebuild.
    - **Rendering.** A frontend renders a message with `Tr.notice(key, args, fallback)`. It looks up the chosen language, then `en`, then takes the fallback, and it never throws. The frontend formats `NUMBER`, `SIZE` and `DATE` in its language, and renders `KEY` through its own lookup.
    - **Switching.** A language switch renders the views again from their messages, without fetching them anew. A text already shown, such as a toast or a footer notice, keeps its language.
-   - `LogLevel`'s names become keys, so `getLocalizedName()` and the JVM's locale are gone from the log window.
+   - **Wording.** The rules are written at the head of `en/client.ftl`:
+     - A key is `client-<area>-<what>`.
+     - A part with arguments of its own is a message of its own, referenced from the caller's pattern, such as `{ client-failure }`. It shares the caller's arguments (§4). `Messages.embedding` spreads an inner message's arguments into the outer one, so argument names are unique within a family.
+     - Data numbers go in as `TEXT`: a document id, an HTTP status, the bytes of a mismatch. Counts go in as `NUMBER`, so English groups them too (`2,048`).
+     - A decimal comes from integers, such as `{ $seconds }.{ $tenths }`, and each language writes its own separator.
+     - A summary that the frontend joins with ` · ` is a `List<Message>`, one message per part.
+     - Text that isn't leia's but sits where a message goes is `client-verbatim = { $text }`.
+   - **No frontend's keys in the client's words.** The frontend adds its own keys from facts in the view:
+     - The TUI adds ", Esc stops" to a running rebuild and " Esc cancels." to a running check.
+     - The TUI chooses the runtimes window's hint suffix by the hint's key.
+     - The runtimes view says `reopen` instead of carrying a line with `(o)`.
+     - Each frontend words the outcome of an install from the view's `outcome.runtimes`, instead of reading a `summary`.
+   - **Thrown words.** An exception whose message a view shows implements `Worded`, with its `Message`. `InvalidInput`, an `IllegalArgumentException`, is what the query lines' syntaxes throw, and `getMessage()` stays English for MCP and the `INVALID_PARAMS` paths. `Messages.of(Throwable)` takes a `Worded` exception's words, else its message verbatim.
+   - **What stays English for now.** These go with the TUI's and the GUI's forms:
+     - the analyzer's line (`AnalysisView.analyzerText`, `SearchSettings.analyzer`), from `AnalyzerSettings.text()`, whose helpers the TUI's analyzer form shares;
+     - the plan's errors (`ConvertPlan.errors`), the runtime's words;
+     - the list of mirrors' failures in `client-install-all-mirrors-failed`.
+   - The log window takes a level's `getName()`, so `getLocalizedName()` and the JVM's locale are gone from it. The names of the levels in its picker come with the frontends' translations.
    - The client's keys are in `client.ftl`. A test checks that every key the client emits exists in `en` and `de`.
 7. **The server's words.**
-   - A fixed sentence that the server says to a user gets a code where it is made, and the client words it. The first are the converter's plan warnings, which become an enum with arguments.
+   - A fixed sentence that the server says to a user gets a code where it is made, and the client words it. The first are the converter's (amends ADR 0134):
+     - the runtime's `Writer.Change` and `Writer.Warning` carry a kind (`LuceneRuntime.API_VERSION` 30);
+     - the protocol's `ConvertChange` and `ConvertWarning` carry a kind and its arguments;
+     - `ConvertText` words them, and the console's `--convert` prints their English.
    - An `RpcException`'s message stays English, as the server writes it. A frontend shows a headline in its language, keyed by the `ErrorCode` (`client-error-<code>`), with the server's text below it as a detail. The hints (SH-7) are messages of the frontend's.
+   - A failure in a view is `client-failure`:
+     - An expected one has `failure=expected`, `headline` (a `KEY`), `detail` (the server's text), and `code` and `number`. In English it reads as before, `detail (CODE -n)`, so MCP's results and the tests are unchanged.
+     - An unexpected one is `internal` with its `cause`, or `unknown`.
+     - A frontend that shows the headline as a title takes the `detail` as the body, as the GUI's open window does.
    - Lucene's and the OS's texts are never translated: exception messages, CheckIndex output, file system errors.
 8. **The user's languages and overrides** (amends ADR 0122).
    - A user's files go in `locales/<code>/*.ftl` of each config candidate:

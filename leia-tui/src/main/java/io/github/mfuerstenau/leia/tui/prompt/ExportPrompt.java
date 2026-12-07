@@ -18,6 +18,7 @@ import io.github.mfuerstenau.leia.protocol.app.export.ExportView;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportWindowState;
 import io.github.mfuerstenau.leia.protocol.terms.TermDelimiter;
 import io.github.mfuerstenau.leia.protocol.terms.TermExportFormat;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
 import io.github.mfuerstenau.leia.tui.widgets.Panels;
@@ -122,7 +123,7 @@ public final class ExportPrompt {
         if (shown.state() == ExportWindowState.FORM && !input.text().equals(shown.file())) {
             return null;
         }
-        String error = shown.error().get();
+        String error = Words.text(shown.error().get());
         return shown.overwriteQuestion() && shown.state() == ExportWindowState.FORM
                 ? error + ". ⏎ again overwrites it."
                 : error;

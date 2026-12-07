@@ -18,6 +18,7 @@ import io.github.mfuerstenau.leia.protocol.analysis.GetAnalysisComponentsResult;
 import io.github.mfuerstenau.leia.protocol.analysis.GetAutoStopWordsResult;
 import io.github.mfuerstenau.leia.protocol.analysis.StartAutoStopWordsParams;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisView;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.job.CancelJobResult;
 import io.github.mfuerstenau.leia.protocol.job.JobParams;
 import io.github.mfuerstenau.leia.protocol.job.JobStarted;
@@ -45,7 +46,7 @@ final class AnalysisPlay {
     }
 
     /** The screen with the indexed fields of the open index, and why it can't find auto stop words. */
-    AnalysisPlay(List<String> fields, @Nullable String unsupported) {
+    AnalysisPlay(List<String> fields, @Nullable Message unsupported) {
         server.answer(Methods.CANCEL_JOB, _ -> new CancelJobResult(true));
         session = new AnalysisSession(
                 1, server, Runnable::run, scheduler, new RecordingSink(), shared, fields, unsupported, Analysis.WINDOW);
@@ -145,7 +146,7 @@ final class AnalysisPlay {
     }
 
     /** Another index, or a reopen, as {@code Sessions} tells the client's analysis and the session. */
-    void indexChanged(List<String> fields, @Nullable String unsupported, boolean reopen) {
+    void indexChanged(List<String> fields, @Nullable Message unsupported, boolean reopen) {
         shared.indexChanged(reopen);
         session.indexChanged(fields, unsupported);
         refresh();

@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
 import io.github.mfuerstenau.leia.client.query.ParserSettings;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
@@ -78,7 +79,7 @@ class ParserSettingsTest {
         ParserSettings settings = settings();
         assertThat(settings.pointFields())
                 .containsExactly(new PointField("quantity", PointType.INT), new PointField("price", PointType.LONG));
-        assertThat(settings.pointsText()).isEqualTo("quantity INT · price LONG");
+        assertThat(settings.pointsText()).extracting(Message::fallback).containsExactly("quantity INT", "price LONG");
         assertThat(settings.changed(true)).isEmpty();
     }
 
@@ -94,7 +95,7 @@ class ParserSettingsTest {
         assertThat(form.draft().points().get(0).pointType()).isNull();
         ParserSettings settings = applied(form);
         assertThat(settings.pointFields()).isEmpty();
-        assertThat(settings.pointsText()).isEqualTo("quantity text · price text");
+        assertThat(settings.pointsText()).extracting(Message::fallback).containsExactly("quantity text", "price text");
     }
 
     @Test
@@ -111,9 +112,11 @@ class ParserSettingsTest {
         press(form, key('1'), key(KeyCode.LEFT), key(KeyCode.LEFT));
         assertThat(form.draft().fuzzyMaxEdits()).isEqualTo(0);
         ParserSettings settings = applied(form);
-        assertThat(settings.changed(true)).containsExactly("phrase slop 12", "fuzzy max edits 0");
+        assertThat(settings.changed(true))
+                .extracting(Message::fallback)
+                .containsExactly("phrase slop 12", "fuzzy max edits 0");
         // The standard parser has no fuzzy max edits.
-        assertThat(settings.changed(false)).containsExactly("phrase slop 12");
+        assertThat(settings.changed(false)).extracting(Message::fallback).containsExactly("phrase slop 12");
     }
 
     @Test
@@ -149,8 +152,8 @@ class ParserSettingsTest {
         press(form, key('+'), key('+'), key('+'));
         ParserSettings settings = applied(form);
         assertThat(settings.options().dateResolution()).hasValue(DateResolution.DAY);
-        assertThat(settings.changed(true)).containsExactly("dates DAY");
-        assertThat(settings.changed(false)).containsExactly("dates DAY");
+        assertThat(settings.changed(true)).extracting(Message::fallback).containsExactly("dates DAY");
+        assertThat(settings.changed(false)).extracting(Message::fallback).containsExactly("dates DAY");
     }
 
     @Test
@@ -172,7 +175,9 @@ class ParserSettingsTest {
         typeText(form, "UTC");
         press(form, key(KeyCode.ESCAPE));
         assertThat(form.draft().timeZone()).isEqualTo("Europe/Berlin");
-        assertThat(applied(form).changed(false)).containsExactly("locale de-DE", "zone Europe/Berlin");
+        assertThat(applied(form).changed(false))
+                .extracting(Message::fallback)
+                .containsExactly("locale de-DE", "zone Europe/Berlin");
     }
 
     @Test
@@ -218,7 +223,9 @@ class ParserSettingsTest {
                 .containsExactly(
                         new FieldDateResolution("published", DateResolution.MILLISECOND),
                         new FieldDateResolution("updated", DateResolution.HOUR));
-        assertThat(applied.changed(true)).containsExactly("dates published:MILLISECOND", "dates updated:HOUR");
+        assertThat(applied.changed(true))
+                .extracting(Message::fallback)
+                .containsExactly("dates published:MILLISECOND", "dates updated:HOUR");
 
         OptionsForm classic = new OptionsForm(applied, true);
         // The 10 rows of the classic parser, then published: d sets it back to the default.

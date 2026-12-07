@@ -1,5 +1,8 @@
 package io.github.mfuerstenau.leia.client.query;
 
+import io.github.mfuerstenau.leia.client.i18n.InvalidInput;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.document.KnnVector;
 import io.github.mfuerstenau.leia.protocol.index.VectorEncoding;
 import java.util.ArrayList;
@@ -16,7 +19,7 @@ import java.util.regex.Pattern;
  *
  * <p>The components of a vector are separated by commas, whitespace or both. A field of floats takes
  * decimal numbers, with an exponent if need be; a field of bytes takes whole numbers from -128 to
- * 127. A line that can't be read throws an {@link IllegalArgumentException} with the message to show.
+ * 127. A line that can't be read throws an {@link InvalidInput} with the words to show.
  */
 public final class KnnSyntax {
 
@@ -49,7 +52,7 @@ public final class KnnSyntax {
         String text = line.strip();
         if (text.startsWith("[")) {
             if (!text.endsWith("]") || text.length() < 2) {
-                throw new IllegalArgumentException("A vector ends with ].");
+                throw new InvalidInput(Messages.of("client-query-vector-end"));
             }
             return new Target.Vector(vector(text.substring(1, text.length() - 1), encoding));
         }
@@ -57,11 +60,10 @@ public final class KnnSyntax {
             try {
                 return new Target.Doc(Integer.parseInt(text));
             } catch (NumberFormatException e) {
-                throw new IllegalArgumentException("'" + text + "' is too large for a document id.", e);
+                throw new InvalidInput(Messages.of("client-query-doc-too-large", Arg.text("text", text)), e);
             }
         }
-        throw new IllegalArgumentException(
-                "Type a document id, or a vector in brackets such as " + example(encoding) + ".");
+        throw new InvalidInput(Messages.of("client-query-empty-knn", Arg.text("example", example(encoding))));
     }
 
     private static KnnVector vector(String components, VectorEncoding encoding) {
@@ -72,7 +74,7 @@ public final class KnnSyntax {
             }
         }
         if (parts.isEmpty()) {
-            throw new IllegalArgumentException("The vector has no components.");
+            throw new InvalidInput(Messages.of("client-query-no-components"));
         }
         return switch (encoding) {
             case FLOAT32 -> new KnnVector(VectorEncoding.FLOAT32, floats(parts), List.of());
@@ -85,7 +87,7 @@ public final class KnnSyntax {
         for (String part : parts) {
             float value = DECIMAL.matcher(part).matches() ? Float.parseFloat(part) : Float.NaN;
             if (!Float.isFinite(value)) {
-                throw new IllegalArgumentException("'" + part + "' is not a finite decimal number.");
+                throw new InvalidInput(Messages.of("client-query-not-decimal", Arg.text("text", part)));
             }
             floats.add(value);
         }
@@ -97,8 +99,7 @@ public final class KnnSyntax {
         for (String part : parts) {
             int value = WHOLE.matcher(part).matches() && part.length() <= 5 ? Integer.parseInt(part) : 1000;
             if (value < Byte.MIN_VALUE || value > Byte.MAX_VALUE) {
-                throw new IllegalArgumentException(
-                        "'" + part + "' is not a byte: a vector of bytes takes whole numbers from -128 to 127.");
+                throw new InvalidInput(Messages.of("client-query-not-byte", Arg.text("text", part)));
             }
             bytes.add((byte) value);
         }

@@ -2,6 +2,7 @@ package io.github.mfuerstenau.leia.client.overview;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.overview.OverviewModel.Request;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewSort;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
@@ -97,8 +98,8 @@ class OverviewModelTest {
         assertThat(model.scan("id")).hasValue(new FieldScan.Running(3));
         assertThat(model.scanProgress(1, done(terms(2, "a", "b")))).hasValue(new Request.StartScan(2, "body", 50));
         assertThat(model.scan("id")).hasValue(new FieldScan.Done(terms(2, "a", "b"), 50, 0));
-        assertThat(model.scanFailed(2, "boom")).isEmpty();
-        assertThat(model.scan("body")).hasValue(new FieldScan.Failed("boom"));
+        assertThat(model.scanFailed(2, Messages.verbatim("boom"))).isEmpty();
+        assertThat(model.scan("body")).hasValue(new FieldScan.Failed(Messages.verbatim("boom")));
         assertThat(model.busy()).isFalse();
         // A failed scan can be repeated.
         assertThat(model.fieldsToScan()).containsExactly("body");
@@ -275,7 +276,7 @@ class OverviewModelTest {
 
         assertThat(model.cancel()).hasValue(new Request.Cancel(7));
         assertThat(model.storedFields()).isNull();
-        assertThat(model.storedFieldsFailed(1, "late")).isFalse();
+        assertThat(model.storedFieldsFailed(1, Messages.verbatim("late"))).isFalse();
     }
 
     @Test

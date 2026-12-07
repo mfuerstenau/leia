@@ -14,6 +14,7 @@ import io.github.mfuerstenau.leia.protocol.app.export.ExportView;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportWindowState;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportWriteParams;
 import io.github.mfuerstenau.leia.protocol.app.export.StartExportWindowParams;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionChanged;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionParams;
 import io.github.mfuerstenau.leia.protocol.index.CloseIndexParams;
@@ -137,7 +138,8 @@ class ExportSessionDemoIndexTest {
 
         assertThat(done.state()).isEqualTo(ExportWindowState.DONE);
         assertThat(done.writtenPath()).hasValue(tmp.resolve("terms.out").toString());
-        assertThat(done.doneText()).hasValueSatisfying(text -> assertThat(text).endsWith(" to terms.out"));
+        assertThat(done.doneText().map(Message::fallback))
+                .hasValueSatisfying(text -> assertThat(text).endsWith(" to terms.out"));
         assertThat(Files.readAllLines(tmp.resolve("terms.out"))).isNotEmpty();
     }
 

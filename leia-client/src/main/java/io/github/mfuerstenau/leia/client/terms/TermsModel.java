@@ -1,7 +1,9 @@
 package io.github.mfuerstenau.leia.client.terms;
 
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.session.ScrollAnchor;
 import io.github.mfuerstenau.leia.client.values.Optionals;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsColumn;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowKind;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsSearch;
@@ -150,7 +152,7 @@ public final class TermsModel {
 
         /** Why the last page could not be fetched; no more pages are fetched then. Null if it could. */
         @Nullable
-        String error;
+        Message error;
 
         int selected;
 
@@ -194,7 +196,7 @@ public final class TermsModel {
         }
 
         /** Why the last page could not be fetched; null if it could. */
-        public @Nullable String error() {
+        public @Nullable Message error() {
             return error;
         }
 
@@ -232,7 +234,7 @@ public final class TermsModel {
 
         /** Why the last page could not be fetched; no more pages are fetched then. Null if it could. */
         @Nullable
-        String error;
+        Message error;
 
         int selected;
 
@@ -300,7 +302,7 @@ public final class TermsModel {
         }
 
         /** Why the last page could not be fetched; null if it could. */
-        public @Nullable String error() {
+        public @Nullable Message error() {
             return error;
         }
 
@@ -372,7 +374,7 @@ public final class TermsModel {
     private @Nullable Integer wantedDocNode;
 
     /** What an operation that doesn't work on the shown field said; until the frontend clears it. */
-    private @Nullable String note;
+    private @Nullable Message note;
 
     /** What the index can do (ADR 0044). */
     private Set<Feature> features = Feature.all();
@@ -570,11 +572,11 @@ public final class TermsModel {
     }
 
     /** What the last operation that doesn't work on the shown field said; null if none. */
-    public @Nullable String note() {
+    public @Nullable Message note() {
         return note;
     }
 
-    public void setNote(@Nullable String note) {
+    public void setNote(@Nullable Message note) {
         this.note = note;
     }
 
@@ -718,7 +720,7 @@ public final class TermsModel {
     }
 
     /** Shows why a page of terms could not be fetched. Returns what the screen needs next. */
-    public Optional<Request> termsFailed(Request.LoadTerms request, String error) {
+    public Optional<Request> termsFailed(Request.LoadTerms request, Message error) {
         pending.remove(request);
         if (request.more()) {
             if (!continuesTerms(request)) {
@@ -772,7 +774,7 @@ public final class TermsModel {
     }
 
     /** Shows why a page of postings could not be fetched. */
-    public void postingsFailed(Request.LoadPostings request, String error) {
+    public void postingsFailed(Request.LoadPostings request, Message error) {
         pending.remove(request);
         if (request.more()) {
             if (continuesPostings(request)) {
@@ -800,7 +802,7 @@ public final class TermsModel {
      * Shows why the BKD tree of a point field could not be fetched, if it is still the one wanted;
      * returns whether it is.
      */
-    public boolean pointTreeFailed(Request.LoadPointTree request, String error) {
+    public boolean pointTreeFailed(Request.LoadPointTree request, Message error) {
         pending.remove(request);
         if (!wantedTree(request)) {
             return false;
@@ -837,7 +839,7 @@ public final class TermsModel {
     }
 
     /** Shows why a cell could not be fetched, if its tree is still shown. */
-    public void pointCellFailed(Request.LoadPointCell request, String error) {
+    public void pointCellFailed(Request.LoadPointCell request, Message error) {
         pending.remove(request);
         cellOf(request).ifPresent(node -> {
             node.loading = false;
@@ -870,7 +872,7 @@ public final class TermsModel {
      * Shows why the graphs of a vector field could not be fetched, if they are still the ones
      * wanted; returns whether they are.
      */
-    public boolean knnGraphFailed(Request.LoadKnnGraph request, String error) {
+    public boolean knnGraphFailed(Request.LoadKnnGraph request, Message error) {
         pending.remove(request);
         if (!wantedGraph(request)) {
             return false;
@@ -925,7 +927,7 @@ public final class TermsModel {
     }
 
     /** Shows why a page of a level's nodes could not be fetched, if its graphs are still shown. */
-    public void knnNodesFailed(Request.LoadKnnNodes request, String error) {
+    public void knnNodesFailed(Request.LoadKnnNodes request, Message error) {
         pending.remove(request);
         levelOf(request).ifPresent(level -> {
             level.loading = false;
@@ -958,7 +960,7 @@ public final class TermsModel {
     }
 
     /** Shows why a node could not be fetched, if it is the node asked for last. */
-    public void knnNodeFailed(Request.LoadKnnNode request, String error) {
+    public void knnNodeFailed(Request.LoadKnnNode request, Message error) {
         pending.remove(request);
         if (wantedNode(request)) {
             Objects.requireNonNull(knnTree).nodeError = error;
@@ -987,7 +989,7 @@ public final class TermsModel {
         return switch (selected.get()) {
             case KnnGraphTree.Item.SegmentItem item -> {
                 if (item.segment().info.shape().isEmpty()) {
-                    note = "no graph in this segment";
+                    note = Messages.of("client-terms-no-graph");
                 } else {
                     item.segment().expanded = !item.segment().expanded;
                 }
@@ -1054,7 +1056,7 @@ public final class TermsModel {
             // A node still on its way would land on the wrong step.
             wantedNode = null;
         } else {
-            note = "the walk's first node";
+            note = Messages.of("client-terms-walk-start");
         }
     }
 

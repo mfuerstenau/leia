@@ -240,7 +240,7 @@ fn the_levels_read_as_the_select_shows_them() {
     let names: Vec<String> = view
         .levels
         .iter()
-        .map(|l| level_text(l.level, &l.name))
+        .map(|l| level_text(l.level, &crate::words::text(&l.name)))
         .collect();
     assert_eq!(names, ["1 · checksums", "2 · integrity", "3 · slow"]);
     assert_eq!(run_detail(&view), "level 2 · integrity · 20 threads");

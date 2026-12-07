@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.protocol.app.check;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import java.util.List;
 import java.util.Optional;
 
@@ -41,11 +42,11 @@ public record CheckView(
         List<Integer> threadChoices,
         int threads,
         CheckListing listing,
-        Optional<String> listingText,
+        Optional<Message> listingText,
         List<CheckIndexRow> indexes,
         boolean marked,
         CheckState check,
-        String status,
+        Message status,
         CheckTone tone,
         List<CheckUnlisted> unlisted,
         int lineCount,

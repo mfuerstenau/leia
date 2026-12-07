@@ -5,12 +5,14 @@ import io.github.mfuerstenau.leia.client.export.DocumentExport;
 import io.github.mfuerstenau.leia.client.export.DocumentExporter;
 import io.github.mfuerstenau.leia.client.export.DocumentExports;
 import io.github.mfuerstenau.leia.client.export.ExportJob;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.protocol.Backend;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.app.export.DocumentExportState;
 import io.github.mfuerstenau.leia.protocol.app.export.GetDocumentExportResult;
 import io.github.mfuerstenau.leia.protocol.app.export.StartDocumentExportParams;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.index.Feature;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
@@ -125,7 +127,8 @@ final class ExportHandler {
         if (expected != null) {
             return expected;
         }
-        String error = failed.error() != null ? failed.error() : "The export failed";
+        Message words = failed.error();
+        String error = words != null ? Messages.english(words) : "The export failed";
         return cause == null
                 ? new RpcException(ErrorCode.OUTPUT_NOT_WRITABLE, error)
                 : new RpcException(ErrorCode.INTERNAL_ERROR, "Internal error: " + error, cause);
@@ -141,9 +144,9 @@ final class ExportHandler {
         if (!file.isAbsolute()) {
             throw new RpcException(ErrorCode.INVALID_PARAMS, "Not an absolute path: " + file);
         }
-        Optional<String> refused = DocumentExport.checkTarget(file, params.overwrite(), index.indexDirs());
+        Optional<Message> refused = DocumentExport.checkTarget(file, params.overwrite(), index.indexDirs());
         if (refused.isPresent()) {
-            throw new RpcException(ErrorCode.OUTPUT_NOT_WRITABLE, refused.get());
+            throw new RpcException(ErrorCode.OUTPUT_NOT_WRITABLE, Messages.english(refused.get()));
         }
         return new DocumentExporter.Target.File(file, params.overwrite(), index.indexDirs());
     }

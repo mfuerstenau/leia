@@ -26,6 +26,7 @@ use crate::{
         jobs::{self, Job},
         table::{Column, Table, Width, Window},
     },
+    words,
 };
 
 /// The table's columns: the checkbox, the runtime, the majors it reads (folded into the runtime's
@@ -169,10 +170,8 @@ impl RuntimesScreen {
                 });
             }
             RuntimesWindowState::PlanFailed => {
-                let error = view
-                    .plan_error
-                    .clone()
-                    .unwrap_or_else(|| "The plan failed.".into());
+                let error =
+                    words::opt(&view.plan_error).unwrap_or_else(|| "The plan failed.".into());
                 let again = alert(
                     ui,
                     Kind::Error,
@@ -237,7 +236,7 @@ impl RuntimesScreen {
             });
         }
         for problem in &view.mirror_problems {
-            theme::paragraph(ui, problem, 12.0, theme::c().amber);
+            theme::paragraph(ui, words::text(problem), 12.0, theme::c().amber);
         }
         theme::rule(ui);
         let compact = theme::compact(ui);
@@ -268,11 +267,7 @@ impl RuntimesScreen {
                 });
             });
         }
-        let summary = if view.summary.is_empty() {
-            totals(view)
-        } else {
-            view.summary.join(" · ")
-        };
+        let summary = outcome_summary(view).unwrap_or_else(|| totals(view));
         if compact {
             theme::paragraph(ui, &summary, 13.0, theme::c().muted_fg);
         }
@@ -304,7 +299,7 @@ impl RuntimesScreen {
             });
         });
         if let Some(hint) = &view.hint {
-            theme::paragraph(ui, hint, 12.0, theme::c().muted_fg);
+            theme::paragraph(ui, words::text(hint), 12.0, theme::c().muted_fg);
         }
     }
 
@@ -453,7 +448,13 @@ impl RuntimesScreen {
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 2.0;
                         theme::label(ui, &unused.label, 13.0, theme::c().fg, true);
-                        theme::label(ui, &unused.reason, 12.0, theme::c().muted_fg, false);
+                        theme::label(
+                            ui,
+                            words::text(&unused.reason),
+                            12.0,
+                            theme::c().muted_fg,
+                            false,
+                        );
                     });
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         theme::label(ui, bytes(unused.size), 13.0, theme::c().muted_fg, false);
@@ -527,7 +528,7 @@ impl RuntimesScreen {
                     ui.spacing_mut().item_spacing.y = 10.0;
                     theme::label(ui, &runtime.folder, 12.0, theme::c().muted_fg, true);
                     if let Some(failure) = &runtime.failure {
-                        theme::paragraph(ui, failure, 12.0, theme::c().red);
+                        theme::paragraph(ui, words::text(failure), 12.0, theme::c().red);
                     }
                     for jar in &runtime.jars {
                         theme::row(ui, 20.0, |ui| {
@@ -569,7 +570,7 @@ impl RuntimesScreen {
             "{} could not be downloaded from {}: {}. Retry from another mirror, skip {}, or stop.",
             retry.jar,
             mirror_name(&retry.mirror),
-            retry.reason,
+            words::text(&retry.reason),
             retry.folder
         );
         let actions = [
@@ -629,7 +630,13 @@ impl RuntimesScreen {
                             theme::badge(ui, label, tone);
                             theme::label(ui, &runtime.folder, 13.0, theme::c().fg, true);
                             if let Some(message) = &runtime.message {
-                                theme::label(ui, message, 12.0, theme::c().muted_fg, false);
+                                theme::label(
+                                    ui,
+                                    words::text(message),
+                                    12.0,
+                                    theme::c().muted_fg,
+                                    false,
+                                );
                             }
                         });
                     }
@@ -662,7 +669,15 @@ impl RuntimesScreen {
                             RuntimesLineTone::Warning => theme::c().amber,
                             RuntimesLineTone::Error => theme::c().red,
                         };
-                        theme::paragraph(ui, &line.text, 13.0, color);
+                        theme::paragraph(ui, words::text(&line.text), 13.0, color);
+                    }
+                    if view.reopen {
+                        theme::paragraph(
+                            ui,
+                            "Reopen the index to read it with the new runtime.",
+                            13.0,
+                            theme::c().muted_fg,
+                        );
                     }
                 });
             }
@@ -703,7 +718,9 @@ fn mirror_option(ui: &mut Ui, on: bool, option: &RuntimesRetryMirror) -> bool {
                     ui.spacing_mut().item_spacing.y = 2.0;
                     theme::label(ui, mirror_name(&option.mirror), 13.0, theme::c().fg, true);
                     match &option.failure {
-                        Some(failure) => theme::label(ui, failure, 12.0, theme::c().red, false),
+                        Some(failure) => {
+                            theme::label(ui, words::text(failure), 12.0, theme::c().red, false)
+                        }
                         None => theme::label(
                             ui,
                             host(&option.mirror.uri),
@@ -731,7 +748,7 @@ fn state(row: &RuntimesRow, known: &[RuntimeFolder]) -> (String, Tone) {
             (label.into(), tone)
         }
         None => (
-            row.state.clone().unwrap_or_else(|| "—".into()),
+            words::opt(&row.state).unwrap_or_else(|| "—".into()),
             Tone::Neutral,
         ),
     }
@@ -768,6 +785,28 @@ fn majors(majors: &[i32]) -> String {
         .map(|m| format!("{m}.x"))
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+/// What came of the install, a part per runtime, such as `lucene9: installed`; none before it ended.
+fn outcome_summary(view: &RuntimesView) -> Option<String> {
+    let outcome = view.outcome.as_ref()?;
+    if outcome.runtimes.is_empty() {
+        return None;
+    }
+    let parts: Vec<String> = outcome
+        .runtimes
+        .iter()
+        .map(|runtime| match runtime.result {
+            InstallResultKind::Installed => format!("{}: installed", runtime.folder),
+            InstallResultKind::Cancelled => format!("{}: cancelled", runtime.folder),
+            InstallResultKind::Failed => format!(
+                "{}: failed: {}",
+                runtime.folder,
+                words::opt(&runtime.message).unwrap_or_default()
+            ),
+        })
+        .collect();
+    Some(parts.join(" · "))
 }
 
 fn totals(view: &RuntimesView) -> String {

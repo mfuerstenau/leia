@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.protocol.app.overview;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.document.StoredFields;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -13,4 +14,7 @@ import java.util.OptionalLong;
  * @param error why it failed
  */
 public record OverviewStoredFields(
-        StoredFieldsScanState state, OptionalLong docsScanned, Optional<StoredFields> fields, Optional<String> error) {}
+        StoredFieldsScanState state,
+        OptionalLong docsScanned,
+        Optional<StoredFields> fields,
+        Optional<Message> error) {}

@@ -74,18 +74,84 @@ public interface Writer {
      * @param fields the one schema the segments are written with, by field number
      * @param indexSort the sort of the new index; empty if unsorted
      * @param changes what a segment loses to fit the schema, field by field
-     * @param warnings what isn't carried over, in words
-     * @param errors why it can't be written; empty if it can
+     * @param warnings what of the writer's own isn't carried over
+     * @param errors why it can't be written, in words; empty if it can
      */
     record Plan(
             List<SegmentSource.FieldSpec> fields,
             List<SegmentSource.SortSpec> indexSort,
             List<Change> changes,
-            List<String> warnings,
+            List<Warning> warnings,
             List<String> errors) {}
 
-    /** A change to a field to fit the schema, such as {@code positions dropped in _2}. */
-    record Change(String field, String change) {}
+    /**
+     * A change to a field to fit the schema, such as the positions dropped in {@code _2}, since {@code
+     * _1} has freqs only; the client words it (ADR 0155 §7).
+     *
+     * @param field the field
+     * @param kind what is dropped: parts of the postings, or the norms
+     * @param segment the segment that loses it
+     * @param other the segment that the schema follows: the one with the fewest parts of the
+     *     postings, or one that omits the norms
+     * @param dropped the parts of the postings dropped, in this order: freqs, positions, offsets,
+     *     payloads; empty for the norms
+     * @param kept the postings the field keeps, as {@code other} has them; {@code NONE} for the norms
+     */
+    record Change(
+            String field,
+            ChangeKind kind,
+            String segment,
+            String other,
+            List<Part> dropped,
+            RuntimeIndex.IndexOptions kept) {
+
+        public Change {
+            dropped = List.copyOf(dropped);
+        }
+
+        /** {@code segment} loses the parts {@code dropped} of the postings, since {@code other} has {@code kept}. */
+        public static Change postings(
+                String field, String segment, String other, List<Part> dropped, RuntimeIndex.IndexOptions kept) {
+            return new Change(field, ChangeKind.POSTINGS, segment, other, dropped, kept);
+        }
+
+        /** {@code segment} loses its norms, since {@code other} omits them. */
+        public static Change norms(String field, String segment, String other) {
+            return new Change(field, ChangeKind.NORMS, segment, other, List.of(), RuntimeIndex.IndexOptions.NONE);
+        }
+    }
+
+    /** What a {@link Change} drops. */
+    enum ChangeKind {
+        /** Parts of the postings. */
+        POSTINGS,
+        /** The norms. */
+        NORMS
+    }
+
+    /** A part of the postings that a {@link Change} drops. */
+    enum Part {
+        FREQS,
+        POSITIONS,
+        OFFSETS,
+        PAYLOADS
+    }
+
+    /**
+     * What a write doesn't carry over, of the writer's own; the client words it (ADR 0155 §7).
+     *
+     * @param kind what it is
+     * @param subject what it is about: the segment, or the field
+     */
+    record Warning(WarningKind kind, String subject) {}
+
+    /** What a {@link Warning} is. */
+    enum WarningKind {
+        /** The segment {@code subject} isn't sorted by the index sort, and is sorted on write. */
+        UNSORTED_SEGMENT,
+        /** The HNSW graph of the field {@code subject} is built anew, with the writer's defaults. */
+        HNSW_REBUILT
+    }
 
     /** What a write goes through, segment by segment. */
     enum Phase {

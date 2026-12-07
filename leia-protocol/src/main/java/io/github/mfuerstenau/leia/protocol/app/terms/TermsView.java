@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.protocol.app.terms;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -42,7 +43,7 @@ public record TermsView(
         TermsColumn focus,
         OptionalLong filter,
         boolean onlyFiltered,
-        Optional<String> note,
+        Optional<Message> note,
         boolean loading,
         boolean waiting,
         boolean stepping,

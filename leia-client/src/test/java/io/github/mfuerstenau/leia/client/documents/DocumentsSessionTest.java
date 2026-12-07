@@ -23,6 +23,7 @@ import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsSort;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsValueOpen;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsView;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsWalk;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionChanged;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsHit;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowKind;
@@ -348,7 +349,7 @@ class DocumentsSessionTest {
 
         assertThat(pinned.pinned()).hasValue(0);
         assertThat(server.calls()).isEmpty();
-        assertThat(stopped.note()).hasValue("last document of _0");
+        assertThat(stopped.note().map(Message::fallback)).hasValue("last document of _0");
         assertThat(session.stepSegment(true).pinned()).hasValue(1);
         answerDocument(3);
         assertThat(session.pin(false).pinned()).isEmpty();
@@ -434,7 +435,7 @@ class DocumentsSessionTest {
         assertThat(view.rebuild()).hasValueSatisfying(rebuild -> {
             assertThat(rebuild.state()).isEqualTo(DocumentsRebuildState.DONE);
             assertThat(rebuild.result()).hasValue(rebuilt);
-            assertThat(rebuild.summary()).isEqualTo("1 term, from the postings");
+            assertThat(rebuild.summary().fallback()).isEqualTo("1 term, from the postings");
             assertThat(rebuild.tokens()).hasValue("doc-0");
             assertThat(rebuild.freqs()).isFalse();
         });
@@ -483,7 +484,7 @@ class DocumentsSessionTest {
         assertThat(view.filter()).hasValueSatisfying(filter -> {
             assertThat(filter.building()).isFalse();
             assertThat(filter.id()).hasValue(3);
-            assertThat(filter.title()).isEqualTo("filter red: 2 of 2");
+            assertThat(filter.title().fallback()).isEqualTo("filter red: 2 of 2");
         });
         assertThat(session.clearFilter().filter()).isEmpty();
         assertThat(server.last(Methods.RELEASE_FILTER).params()).isEqualTo(new ReleaseFilterParams(3));
@@ -563,7 +564,7 @@ class DocumentsSessionTest {
         DocumentsView view = session.view();
 
         DocumentsJump terms = jump(view, DocumentsJumpKind.TERMS);
-        assertThat(terms.does()).hasValue("terms of id");
+        assertThat(terms.does().map(Message::fallback)).hasValue("terms of id");
         assertThat(terms.field()).hasValue("id");
         assertThat(terms.row()).hasValue(TermsRowKind.TERMS);
         assertThat(jump(view, DocumentsJumpKind.ANALYSIS).text()).hasValue("doc-0");
@@ -574,7 +575,8 @@ class DocumentsSessionTest {
         assertThat(view.jumps()).noneMatch(jump -> jump.kind() == DocumentsJumpKind.SEARCH);
 
         DocumentsView rank = session.seek("rank");
-        assertThat(jump(rank, DocumentsJumpKind.TERMS).note()).hasValue("rank has no terms");
+        assertThat(jump(rank, DocumentsJumpKind.TERMS).note().map(Message::fallback))
+                .hasValue("rank has no terms");
         assertThat(jump(rank, DocumentsJumpKind.TERMS).does()).isEmpty();
         DocumentsJump search = jump(rank, DocumentsJumpKind.SEARCH);
         assertThat(search.values()).containsExactly("7", "9");
@@ -589,9 +591,12 @@ class DocumentsSessionTest {
 
         DocumentsView view = session.view();
 
-        assertThat(jump(view, DocumentsJumpKind.TERMS).unsupported()).hasValue("Terms");
-        assertThat(jump(view, DocumentsJumpKind.COMMIT).unsupported()).hasValue("Commits");
-        assertThat(jump(view, DocumentsJumpKind.SIMILAR).unsupported()).hasValue("Similar");
+        assertThat(jump(view, DocumentsJumpKind.TERMS).unsupported().map(Message::fallback))
+                .hasValue("Terms");
+        assertThat(jump(view, DocumentsJumpKind.COMMIT).unsupported().map(Message::fallback))
+                .hasValue("Commits");
+        assertThat(jump(view, DocumentsJumpKind.SIMILAR).unsupported().map(Message::fallback))
+                .hasValue("Similar");
     }
 
     @Test
@@ -669,7 +674,8 @@ class DocumentsSessionTest {
         DocumentsView view = session.view();
         assertThat(view.loaded()).isFalse();
         assertThat(view.docId()).isEqualTo(1);
-        assertThat(view.error()).hasValueSatisfying(error -> assertThat(error).contains("no such document"));
+        assertThat(view.error().map(Message::fallback))
+                .hasValueSatisfying(error -> assertThat(error).contains("no such document"));
         assertThat(view.loading()).isFalse();
     }
 }

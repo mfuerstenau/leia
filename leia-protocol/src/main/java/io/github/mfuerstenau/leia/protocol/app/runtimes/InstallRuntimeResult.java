@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.protocol.app.runtimes;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import java.util.Optional;
 
 /**
@@ -9,4 +10,4 @@ import java.util.Optional;
  * @param result how
  * @param message why it failed, for {@link InstallResultKind#FAILED}
  */
-public record InstallRuntimeResult(String folder, InstallResultKind result, Optional<String> message) {}
+public record InstallRuntimeResult(String folder, InstallResultKind result, Optional<Message> message) {}

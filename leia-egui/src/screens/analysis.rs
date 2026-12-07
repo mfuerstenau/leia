@@ -39,6 +39,7 @@ use crate::{
         split, states,
         table::{Column, Height, RowState, Table, TableResponse, Width, Window},
     },
+    words,
 };
 
 use form::AnalyzerForm;
@@ -146,10 +147,8 @@ impl AnalysisScreen {
         }
         if let Some(form) = &mut self.form {
             let tried = self.session.view().and_then(|v| v.tried.as_ref());
-            if form.tried(
-                tried.map(|t| t.serial),
-                tried.and_then(|t| t.error.as_deref()),
-            ) {
+            let tried_error = tried.and_then(|t| words::opt(&t.error));
+            if form.tried(tried.map(|t| t.serial), tried_error.as_deref()) {
                 self.form = None;
             }
         }
@@ -285,19 +284,16 @@ impl AnalysisScreen {
                 return clicked.map(|_| Nav::Runtimes);
             }
             AnalysisComponentsState::Failed => {
-                let error = view
-                    .components
-                    .error
-                    .as_deref()
-                    .unwrap_or("for no reason given");
-                alert(ui, Kind::Error, "Can't list the components", error, &[]);
+                let error = words::opt(&view.components.error)
+                    .unwrap_or_else(|| "for no reason given".into());
+                alert(ui, Kind::Error, "Can't list the components", &error, &[]);
             }
             AnalysisComponentsState::Loading | AnalysisComponentsState::Loaded => {}
         }
         self.analyzer_bar(ui, &view, &mut asks);
         ui.vertical(|ui| self.text_block(ui, &view, &mut asks));
         if let Some(error) = &view.error {
-            alert(ui, Kind::Error, "Can't analyze", error, &[]);
+            alert(ui, Kind::Error, "Can't analyze", &words::text(error), &[]);
         }
         let height = if theme::compact(ui) {
             STACKED_HEIGHT
@@ -429,7 +425,9 @@ impl AnalysisScreen {
             .inner;
         keys::cap(&stop, "W");
         let stop = match &view.stop_words_unsupported {
-            Some(why) => stop.on_disabled_hover_text(format!("Auto stop words: {why}")),
+            Some(why) => {
+                stop.on_disabled_hover_text(format!("Auto stop words: {}", words::text(why)))
+            }
             None => stop.on_hover_text("The terms of most documents, as stop words"),
         };
         if stop.clicked() {
@@ -506,7 +504,7 @@ impl AnalysisScreen {
             ui.spacing_mut().item_spacing.x = 10.0;
             if let Some(origin) = &view.origin {
                 theme::icon(ui, icons::FILE_TEXT, 13.0, c().muted_fg);
-                theme::truncated(ui, origin.as_str(), 12.0, c().muted_fg, false);
+                theme::truncated(ui, words::text(origin), 12.0, c().muted_fg, false);
             }
             if stale(view, &self.text) {
                 theme::label(ui, "not analyzed yet", 12.0, c().amber, false);
@@ -626,7 +624,10 @@ fn next_field(view: &AnalysisView, forward: bool) -> Option<Option<String>> {
 
 /// The analyzer in words, with the stop words of the analysis.
 fn analyzer_text(view: &AnalysisView) -> String {
-    format!("{}{}", view.analyzer_text, view.stop_words_text)
+    match words::opt(&view.stop_words_text) {
+        Some(stop_words) => format!("{} · {stop_words}", view.analyzer_text),
+        None => view.analyzer_text.clone(),
+    }
 }
 
 /// Whose the analyzer is, the field's own or the default, and the field's auto stop words.

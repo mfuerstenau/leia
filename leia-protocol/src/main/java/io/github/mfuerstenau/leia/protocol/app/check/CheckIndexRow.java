@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.protocol.app.check;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.check.CheckTargetIndex;
 import io.github.mfuerstenau.leia.protocol.check.IndexCheck;
 import java.util.List;
@@ -20,5 +21,5 @@ public record CheckIndexRow(
         CheckTargetIndex target,
         CheckMark mark,
         Optional<IndexCheck> outcome,
-        List<String> problems,
+        List<Message> problems,
         List<CheckSegmentRow> segments) {}

@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.protocol.app.terms;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.points.PointValue;
 import java.util.List;
 import java.util.Optional;
@@ -29,4 +30,4 @@ public record PointTreeRow(
         Optional<Boolean> leaf,
         boolean expanded,
         boolean loading,
-        Optional<String> error) {}
+        Optional<Message> error) {}

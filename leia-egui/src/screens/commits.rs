@@ -36,6 +36,7 @@ use crate::{
         states::empty_state,
         table::{Column, HEADER, Height, ROW, Table, Width, Window},
     },
+    words,
 };
 
 /// What a commit or segment shows where it has nothing, as leia-client's `CommitText.NONE`.
@@ -255,12 +256,12 @@ impl CommitsScreen {
                 });
             }
             CommitsFetch::Failed => {
-                let error = view.list_error.as_deref().unwrap_or("");
+                let error = words::opt(&view.list_error).unwrap_or_default();
                 if alert(
                     ui,
                     Kind::Error,
                     "The commits can't be listed",
-                    error,
+                    &error,
                     &[("Read again", Variant::Outline)],
                 )
                 .is_some()
@@ -694,7 +695,7 @@ fn details_pane(ui: &mut Ui, view: &CommitsView, subject: Subject, height: f32) 
                 ui,
                 Kind::Error,
                 &format!("{file} can't be read"),
-                view.commit_error.as_deref().unwrap_or(""),
+                &words::opt(&view.commit_error).unwrap_or_default(),
                 &[("Read again", Variant::Outline)],
             )
             .is_some();
@@ -836,12 +837,14 @@ fn segment_details(
                 .inner;
             keys::cap(&button, "⏎");
             let button = match &documents.does {
-                Some(does) => button.on_hover_text(capitalized(does)),
-                None => button.on_disabled_hover_text(documents.note.clone().unwrap_or_default()),
+                Some(does) => button.on_hover_text(capitalized(&words::text(does))),
+                None => {
+                    button.on_disabled_hover_text(words::opt(&documents.note).unwrap_or_default())
+                }
             };
             jump = button.clicked();
             if let Some(note) = &documents.note {
-                theme::paragraph(ui, note, 12.0, c().muted_fg);
+                theme::paragraph(ui, words::text(note), 12.0, c().muted_fg);
             }
         });
     }

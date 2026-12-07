@@ -1,6 +1,7 @@
 package io.github.mfuerstenau.leia.protocol.app.search;
 
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsMatchQuery;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.search.DocValuesNumber;
 import io.github.mfuerstenau.leia.protocol.search.QueryOperator;
@@ -71,7 +72,7 @@ public record SearchView(
         String knnFilter,
         int k,
         boolean knnExact,
-        Optional<String> lineError,
+        Optional<Message> lineError,
         QueryOperator operator,
         boolean exactCount,
         SearchHighlights highlights,

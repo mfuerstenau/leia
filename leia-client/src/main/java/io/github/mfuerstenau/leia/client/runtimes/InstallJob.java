@@ -1,6 +1,9 @@
 package io.github.mfuerstenau.leia.client.runtimes;
 
 import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
+import io.github.mfuerstenau.leia.i18n.Arg;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -66,7 +69,7 @@ public final class InstallJob {
             long bytes,
             JarState state,
             @Nullable String source,
-            List<String> failures) {
+            List<Message> failures) {
 
         public JarProgress {
             failures = List.copyOf(failures);
@@ -80,7 +83,7 @@ public final class InstallJob {
      * @param jars its Lucene jars, in the list's order
      */
     public record RuntimeProgress(
-            RuntimeInstall.RuntimePlan plan, @Nullable String failure, List<JarProgress> jars) {
+            RuntimeInstall.RuntimePlan plan, @Nullable Message failure, List<JarProgress> jars) {
 
         public RuntimeProgress {
             jars = List.copyOf(jars);
@@ -320,7 +323,9 @@ public final class InstallJob {
                 result = install.remove(remove, new Both(progress, also));
             } catch (RuntimeException e) {
                 LOG.log(Level.WARNING, "The removal of unused files failed", e);
-                result = new RuntimeInstall.Removed(List.of(), List.of("cannot remove: " + e));
+                result = new RuntimeInstall.Removed(
+                        List.of(),
+                        List.of(Messages.of("client-install-cannot-remove-any", Arg.text("error", e.toString()))));
             }
         }
         synchronized (this) {
@@ -358,7 +363,8 @@ public final class InstallJob {
     /** How an install that threw ends: every chosen runtime failed, for {@code error}. */
     static RuntimeInstall.Outcome failedOutcome(Set<RuntimeCatalog.Known> chosen, RuntimeException error) {
         Map<RuntimeCatalog.Known, RuntimeInstall.Result> failed = new LinkedHashMap<>();
-        chosen.forEach(known -> failed.put(known, new RuntimeInstall.Result.Failed(String.valueOf(error))));
+        chosen.forEach(
+                known -> failed.put(known, new RuntimeInstall.Result.Failed(Messages.verbatim(String.valueOf(error)))));
         return new RuntimeInstall.Outcome(failed);
     }
 
@@ -403,7 +409,7 @@ public final class InstallJob {
         }
 
         @Override
-        public void runtimeFailed(String folder, String message) {
+        public void runtimeFailed(String folder, Message message) {
             first.runtimeFailed(folder, message);
             second.runtimeFailed(folder, message);
         }
@@ -422,7 +428,7 @@ public final class InstallJob {
             @Nullable
             String source;
 
-            final List<String> failures = new ArrayList<>();
+            final List<Message> failures = new ArrayList<>();
 
             Jar(String folder, String name, long size) {
                 this.folder = folder;
@@ -437,7 +443,7 @@ public final class InstallJob {
 
         private final List<RuntimeInstall.RuntimePlan> runtimes;
         private final Map<String, Jar> jars = new LinkedHashMap<>();
-        private final Map<String, String> failures = new LinkedHashMap<>();
+        private final Map<String, Message> failures = new LinkedHashMap<>();
         private final int jarCount;
         private final long total;
         private long done;
@@ -522,7 +528,10 @@ public final class InstallJob {
                 return;
             }
             found.state = JarState.FAILED;
-            found.failures.add(failure.mirror().name() + ": " + failure.reason());
+            found.failures.add(Messages.embedding(
+                    "client-install-mirror-failed",
+                    failure.reason(),
+                    Arg.text("mirror", failure.mirror().name())));
             if (found == active) {
                 active = null;
             }
@@ -556,7 +565,7 @@ public final class InstallJob {
         }
 
         @Override
-        public synchronized void runtimeFailed(String folder, String message) {
+        public synchronized void runtimeFailed(String folder, Message message) {
             failures.put(folder, message);
             if (active != null && active.folder.equals(folder)) {
                 active.state = JarState.FAILED;

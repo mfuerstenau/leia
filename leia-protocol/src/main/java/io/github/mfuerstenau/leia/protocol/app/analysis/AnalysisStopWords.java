@@ -1,6 +1,7 @@
 package io.github.mfuerstenau.leia.protocol.app.analysis;
 
 import io.github.mfuerstenau.leia.protocol.analysis.AutoStopWords;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import java.util.Optional;
 
 /**
@@ -12,4 +13,4 @@ import java.util.Optional;
  * @param message why it failed, stopped or can't run; none otherwise
  */
 public record AnalysisStopWords(
-        boolean running, long scanned, Optional<AutoStopWords> found, Optional<String> message) {}
+        boolean running, long scanned, Optional<AutoStopWords> found, Optional<Message> message) {}

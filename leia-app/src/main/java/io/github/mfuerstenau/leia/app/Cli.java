@@ -1,7 +1,9 @@
 package io.github.mfuerstenau.leia.app;
 
 import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.runtimes.Mirrors;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertSegments;
 import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
@@ -489,9 +491,9 @@ record Cli(
         }
 
         private static String downloadUrl(String value) throws UsageException {
-            Optional<String> problem = Mirrors.check(value);
+            Optional<Message> problem = Mirrors.check(value);
             if (problem.isPresent()) {
-                throw new UsageException("invalid value for --download-url <URL>: " + problem.get());
+                throw new UsageException("invalid value for --download-url <URL>: " + Messages.english(problem.get()));
             }
             return value;
         }

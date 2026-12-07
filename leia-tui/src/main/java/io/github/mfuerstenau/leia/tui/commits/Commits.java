@@ -34,6 +34,7 @@ import io.github.mfuerstenau.leia.protocol.commits.GetCommitResult;
 import io.github.mfuerstenau.leia.protocol.commits.Segment;
 import io.github.mfuerstenau.leia.protocol.commits.UnreadableCommit;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.GoMenu;
 import io.github.mfuerstenau.leia.tui.widgets.Jump;
@@ -451,7 +452,8 @@ public final class Commits {
                         area,
                         " Commits ",
                         focused,
-                        "Cannot list the commits: " + shown.listError().orElse(""));
+                        "Cannot list the commits: "
+                                + Words.text(shown.listError()).orElse(""));
                 return;
             }
             case LOADED -> {
@@ -579,7 +581,7 @@ public final class Commits {
                     area,
                     SEGMENTS_TITLE,
                     focused,
-                    "Cannot read the commit: " + shown.commitError().orElse(""));
+                    "Cannot read the commit: " + Words.text(shown.commitError()).orElse(""));
             return;
         }
         GetCommitResult result = shown.commit().orElseThrow();

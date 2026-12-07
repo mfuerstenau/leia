@@ -121,7 +121,9 @@ fn the_jump_goes_where_the_view_says_or_nowhere() {
         index: 0,
         segment: "_1".into(),
         does: None,
-        note: Some("opened without a reader: no documents to show".into()),
+        note: Some(crate::words::verbatim(
+            "opened without a reader: no documents to show",
+        )),
     });
     assert!(jump(&refused).is_none());
     refused.documents = None;

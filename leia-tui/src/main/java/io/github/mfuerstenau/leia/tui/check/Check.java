@@ -26,11 +26,13 @@ import io.github.mfuerstenau.leia.protocol.app.check.CheckSegmentRow;
 import io.github.mfuerstenau.leia.protocol.app.check.CheckState;
 import io.github.mfuerstenau.leia.protocol.app.check.CheckUnlisted;
 import io.github.mfuerstenau.leia.protocol.app.check.CheckView;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.check.CheckTargetIndex;
 import io.github.mfuerstenau.leia.protocol.check.CheckTargetSegment;
 import io.github.mfuerstenau.leia.protocol.check.IndexCheck;
 import io.github.mfuerstenau.leia.protocol.check.SegmentCheck;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.Keys;
 import io.github.mfuerstenau.leia.tui.widgets.Panels;
@@ -494,7 +496,7 @@ public final class Check {
         shown.levels().stream()
                 .filter(level -> level.level() == shown.level())
                 .findFirst()
-                .ifPresent(level -> parts.add("level " + level.level() + ", " + level.name()));
+                .ifPresent(level -> parts.add("level " + level.level() + ", " + Words.text(level.name())));
         if (!shown.threadChoices().isEmpty()) {
             parts.add(TextFormat.count(shown.threads(), "thread"));
         }
@@ -509,9 +511,11 @@ public final class Check {
         int r = 0;
         for (CheckIndexRow index : shown.indexes()) {
             entries.add(new Entry(indexRow(index), r));
-            for (String problem : index.problems()) {
+            for (Message problem : index.problems()) {
                 entries.add(new Entry(
-                        Line.styled("    " + problem, Palette.current().error()), r));
+                        Line.styled(
+                                "    " + Words.text(problem), Palette.current().error()),
+                        r));
             }
             r++;
             for (CheckSegmentRow segment : index.segments()) {
@@ -585,7 +589,8 @@ public final class Check {
     /** The lines above the list: what the screen does, or how the check went. */
     private static List<Line> headlines(CheckView view) {
         List<Line> shown = new ArrayList<>();
-        String status = view.status();
+        // The client words the status; the key that cancels a running check is this screen's.
+        String status = Words.text(view.status()) + (view.check() == CheckState.RUNNING ? " Esc cancels." : "");
         if (view.check() == CheckState.FAILED) {
             shown.add(Line.styled(status, Palette.current().error()));
         } else {
@@ -607,7 +612,7 @@ public final class Check {
                     });
         }
         // The view's words are a frontend's own; the key that tries again is this screen's.
-        view.listingText()
+        Words.text(view.listingText())
                 .ifPresent(listing -> shown.add(
                         Line.from(view.listing() == CheckListing.FAILED ? listing + " (r tries again)" : listing)));
         return shown;
@@ -627,11 +632,12 @@ public final class Check {
             }
             head.add(Span.raw(": "));
         }
-        head.add(Span.raw(unlisted.summary()));
+        head.add(Span.raw(Words.text(unlisted.summary())));
         List<Line> shown = new ArrayList<>();
         shown.add(Line.from(head));
-        for (String problem : unlisted.problems()) {
-            shown.add(Line.styled("    " + problem, Palette.current().error()));
+        for (Message problem : unlisted.problems()) {
+            shown.add(
+                    Line.styled("    " + Words.text(problem), Palette.current().error()));
         }
         for (SegmentCheck segment : index.segments()) {
             segment.error()

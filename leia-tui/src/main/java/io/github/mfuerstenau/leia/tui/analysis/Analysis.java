@@ -36,6 +36,7 @@ import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisTried;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisView;
 import io.github.mfuerstenau.leia.tui.prompt.LineInput;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.Form;
 import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
@@ -195,7 +196,7 @@ public final class Analysis {
             triedSeen = tried.serial();
             if (form != null) {
                 if (tried.error().isPresent()) {
-                    form.setError(tried.error().get());
+                    form.setError(Words.text(tried.error().get()));
                 } else {
                     form = null;
                 }
@@ -281,7 +282,7 @@ public final class Analysis {
             stopWordsForm = new AutoStopWordsForm(
                     shown.fields(),
                     shown.stopWords(),
-                    shown.stopWordsUnsupported().orElse(null));
+                    Words.text(shown.stopWordsUnsupported()).orElse(null));
             return consumed();
         }
         if (key.code() == KeyCode.TAB) {
@@ -455,7 +456,7 @@ public final class Analysis {
                 Panels.wrapped(analyzerLines, panel(" Analyzer · e edits it ", false), rows.get(0)), rows.get(0));
         renderText(frame, rows.get(1));
         Rect body = rows.get(2);
-        String error = shown == null ? null : shown.error().orElse(null);
+        String error = shown == null ? null : Words.text(shown.error()).orElse(null);
         if (error != null) {
             frame.renderWidget(
                     Panels.wrapped(
@@ -508,7 +509,7 @@ public final class Analysis {
         shown.components()
                 .error()
                 .ifPresent(error -> lines.add(Line.styled(
-                        "Cannot list the components: " + error,
+                        "Cannot list the components: " + Words.text(error),
                         Palette.current().error())));
         if (shown.components().state() == AnalysisComponentsState.NO_ANALYSIS) {
             lines.add(Line.from(NO_ANALYSIS));
@@ -540,14 +541,14 @@ public final class Analysis {
     /** How many other fields have analyzers of their own, and the auto stop words. */
     private static Optional<Line> othersLine(AnalysisView shown) {
         int others = shown.othersOwn();
-        String stopWords = shown.stopWordsText();
+        String stopWords = Words.text(shown.stopWordsText()).orElse("");
         if (others == 0 && stopWords.isEmpty()) {
             return Optional.empty();
         }
         String noun = shown.field().isEmpty() ? "field" : "other field";
         String text = others > 0 ? AnalysisSettings.count(others, noun) + " with its own" : "";
         if (!stopWords.isEmpty()) {
-            text += text.isEmpty() ? stopWords.substring(3) : stopWords;
+            text += text.isEmpty() ? stopWords : " · " + stopWords;
         }
         return Optional.of(Line.styled(text, Form.muted()));
     }
@@ -556,7 +557,7 @@ public final class Analysis {
         AnalysisView shown = view;
         // Where the text came from, while the line still holds it.
         String origin = shown != null && input.text().equals(shown.line())
-                ? shown.origin().orElse(null)
+                ? Words.text(shown.origin()).orElse(null)
                 : null;
         String title = origin != null ? " Text · " + TextFormat.escapeControl(origin) + " " : " Text ";
         Block block = panel(title, editing);
@@ -763,6 +764,6 @@ public final class Analysis {
 
     /** Why the last analysis failed, for the tests. */
     Optional<String> error() {
-        return view == null ? Optional.empty() : view.error();
+        return view == null ? Optional.empty() : Words.text(view.error());
     }
 }

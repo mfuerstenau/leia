@@ -48,7 +48,7 @@ public final class Lucene7Writer implements Writer {
     @Override
     public Plan plan(List<SegmentSource> sources) {
         Plan union = FieldUnion.planSources(sources);
-        List<String> warnings = new ArrayList<>(union.warnings());
+        List<Warning> warnings = new ArrayList<>(union.warnings());
         List<String> errors = new ArrayList<>(union.errors());
         for (FieldSpec field : union.fields()) {
             if (field.vectors() != null) {

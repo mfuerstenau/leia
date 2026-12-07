@@ -10,6 +10,7 @@ import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.NotificationSink;
 import io.github.mfuerstenau.leia.protocol.RpcException;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.terms.StartTermsParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsColumn;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowKind;
@@ -409,14 +410,14 @@ public final class TermsSession implements ScreenSession {
      * Hands the outcome of {@code call} to the model on the client's thread, performs the next fetch it
      * asks for, and notifies the change; a reply after the close is dropped.
      */
-    private <R> void fetch(CompletableFuture<R> call, Step<R> loaded, Step<String> failed) {
+    private <R> void fetch(CompletableFuture<R> call, Step<R> loaded, Step<Message> failed) {
         replied(call, (result, error) -> {
             if (closed) {
                 return;
             }
             Optional<Request> next = result != null
                     ? loaded.apply(result)
-                    : failed.apply(Failures.message(error, "A fetch of the terms screen"));
+                    : failed.apply(Failures.of(error, "A fetch of the terms screen"));
             next.ifPresent(this::perform);
             changed();
         });

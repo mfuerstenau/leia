@@ -9,7 +9,37 @@
   "format": "LUKE",
   "indexedTerms": false,
   "rebuilds": false,
-  "error": "Not writing into the index directory /data/indexes/demo: leia never changes an index (OUTPUT_NOT_WRITABLE -32016)",
+  "error": {
+    "key": "client-failure",
+    "args": [
+      {
+        "name": "failure",
+        "kind": "TEXT",
+        "value": "expected"
+      },
+      {
+        "name": "headline",
+        "kind": "KEY",
+        "value": "client-error-output-not-writable"
+      },
+      {
+        "name": "detail",
+        "kind": "TEXT",
+        "value": "Not writing into the index directory /data/indexes/demo: leia never changes an index"
+      },
+      {
+        "name": "code",
+        "kind": "TEXT",
+        "value": "OUTPUT_NOT_WRITABLE"
+      },
+      {
+        "name": "number",
+        "kind": "TEXT",
+        "value": "-32016"
+      }
+    ],
+    "fallback": "Not writing into the index directory /data/indexes/demo: leia never changes an index (OUTPUT_NOT_WRITABLE -32016)"
+  },
   "overwriteQuestion": false,
   "busy": false,
   "termsWritten": 0,

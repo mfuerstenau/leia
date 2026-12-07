@@ -10,6 +10,8 @@ import io.github.mfuerstenau.leia.protocol.convert.ConvertPlan;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertResult;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertSegments;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertTarget;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertWarning;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertWarningKind;
 import io.github.mfuerstenau.leia.protocol.convert.GetConvertResult;
 import io.github.mfuerstenau.leia.protocol.convert.PlanConvertParams;
 import io.github.mfuerstenau.leia.protocol.convert.PlanConvertResult;
@@ -21,6 +23,7 @@ import io.github.mfuerstenau.leia.protocol.job.JobParams;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.stream.Stream;
 import org.apache.lucene.util.Version;
 import org.junit.jupiter.api.AfterEach;
@@ -69,7 +72,9 @@ class ConvertBackendTest {
         assertThat(plan.deletedDocuments()).isEqualTo(13);
         assertThat(plan.norms()).isEqualTo(ConvertNorms.COPY);
         assertThat(plan.errors()).isEmpty();
-        assertThat(plan.warnings()).anyMatch(warning -> warning.startsWith("13 deleted documents are dropped"));
+        assertThat(plan.warnings())
+                .contains(new ConvertWarning(ConvertWarningKind.DELETED_DROPPED, Optional.empty(), OptionalInt.of(13)))
+                .contains(new ConvertWarning(ConvertWarningKind.PER_FIELD_FORMATS));
 
         Path out = temp.resolve("demo-lucene10");
         ConvertResult result = convert(new StartConvertParams(out.toString(), LUCENE10));
@@ -92,8 +97,9 @@ class ConvertBackendTest {
                 .orElseThrow();
         assertThat(plan.norms()).isEqualTo(ConvertNorms.RECOMPUTE);
         assertThat(plan.warnings())
-                .anyMatch(warning -> warning.startsWith("Numeric fields of Lucene before 6"))
-                .anyMatch(warning -> warning.startsWith("Norms are computed anew"));
+                .contains(
+                        new ConvertWarning(ConvertWarningKind.TRIE_NUMERICS),
+                        new ConvertWarning(ConvertWarningKind.NORMS_RECOMPUTED));
 
         Path out = temp.resolve("lucene3-lucene10");
         ConvertResult result = convert(

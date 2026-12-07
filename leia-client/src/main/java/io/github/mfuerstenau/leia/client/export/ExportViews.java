@@ -1,10 +1,12 @@
 package io.github.mfuerstenau.leia.client.export;
 
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.values.IndexFormat;
-import io.github.mfuerstenau.leia.client.values.Units;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportKind;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportView;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportWindowState;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import java.nio.file.Path;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -23,7 +25,7 @@ final class ExportViews {
     static ExportView of(ExportModel model, long session, long version, @Nullable Path cwd) {
         ExportModel.State state = model.state();
         Long total = model.total();
-        String error = model.error();
+        Message error = model.error();
         return switch (model.kind()) {
             case ExportModel.Kind.Terms terms ->
                 new ExportView(
@@ -46,13 +48,17 @@ final class ExportViews {
                         0,
                         OptionalLong.empty(),
                         state == ExportModel.State.RUNNING
-                                ? Optional.of(
-                                        "Exporting " + terms.field() + ": " + Units.count(model.termsWritten(), "term"))
+                                ? Optional.of(Messages.of(
+                                        "client-export-terms-running",
+                                        Arg.text("field", terms.field()),
+                                        Arg.number("terms", model.termsWritten())))
                                 : Optional.empty(),
                         Optional.ofNullable(model.writtenPath()),
                         state == ExportModel.State.DONE
-                                ? Optional.of("Exported " + Units.count(model.termsWritten(), "term") + " to "
-                                        + shown(model.writtenPath(), cwd))
+                                ? Optional.of(Messages.of(
+                                        "client-export-terms-done",
+                                        Arg.number("terms", model.termsWritten()),
+                                        Arg.text("path", shown(model.writtenPath(), cwd))))
                                 : Optional.empty(),
                         Optional.empty());
             case ExportModel.Kind.Document document ->
@@ -87,7 +93,7 @@ final class ExportViews {
     }
 
     /** Where a running document export is, in words: the rebuild's progress, or the write. */
-    private static @Nullable String documentProgress(ExportModel model, int docId) {
+    private static @Nullable Message documentProgress(ExportModel model, int docId) {
         var at = model.documentState();
         if (at == null) {
             return null;
@@ -95,19 +101,32 @@ final class ExportViews {
         Long total = model.total();
         return switch (at) {
             case REBUILDING ->
-                "Exporting doc " + docId + ": " + model.scanned() + (total != null ? "/" + total : "")
-                        + " terms and points";
-            case WRITING -> "Exporting doc " + docId + ": writing…";
+                total != null
+                        ? Messages.of(
+                                "client-export-document-rebuilding-of",
+                                doc(docId),
+                                Arg.number("scanned", model.scanned()),
+                                Arg.number("total", total))
+                        : Messages.of(
+                                "client-export-document-rebuilding",
+                                doc(docId),
+                                Arg.number("scanned", model.scanned()));
+            case WRITING -> Messages.of("client-export-document-writing", doc(docId));
             case LOADING, DONE -> null;
         };
     }
 
     /** What a document export wrote or copied, in words. */
-    private static String documentDone(ExportModel model, int docId, @Nullable Path cwd) {
+    private static Message documentDone(ExportModel model, int docId, @Nullable Path cwd) {
         String written = model.writtenPath();
         return written == null
-                ? "Copied document " + docId + " as JSON, " + Units.size(model.copyBytes())
-                : "Exported document " + docId + " to " + shown(written, cwd);
+                ? Messages.of("client-export-document-copied", doc(docId), Arg.size("size", model.copyBytes()))
+                : Messages.of("client-export-document-exported", doc(docId), Arg.text("path", shown(written, cwd)));
+    }
+
+    /** A document's number, which is data, shown as it is. */
+    private static Arg doc(int docId) {
+        return Arg.text("doc", Integer.toString(docId));
     }
 
     /** {@code path} as it would be typed: below the working directory, relative to it. */

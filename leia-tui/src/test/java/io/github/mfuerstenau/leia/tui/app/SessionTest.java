@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.mfuerstenau.leia.client.errors.Errors;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.RpcException;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import org.junit.jupiter.api.Test;
 
 class SessionTest {
@@ -14,7 +15,7 @@ class SessionTest {
         RpcException error = Session.withJarHint(new RpcException(
                 ErrorCode.MISSING_CODEC, "Missing codec: the index needs the codec 'X', which isn't loaded"));
 
-        assertThat(Errors.describe(error))
+        assertThat(Words.text(Errors.message(error)))
                 .isEqualTo(
                         "Missing codec: the index needs the codec 'X', which isn't loaded; add a jar that has it with "
                                 + "X, or start leia with --jar; for an Elasticsearch or OpenSearch index, start leia with"
@@ -28,7 +29,7 @@ class SessionTest {
                 "The index was written by Lucene 8.11.4; reading it needs the runtime runtimes/lucene9, which isn't"
                         + " loaded: /i"));
 
-        assertThat(Errors.describe(error))
+        assertThat(Words.text(Errors.message(error)))
                 .isEqualTo("The index was written by Lucene 8.11.4; reading it needs the runtime runtimes/lucene9,"
                         + " which isn't loaded: /i; close the index (c) and press D on the start screen to download it"
                         + " (MISSING_RUNTIME -32020)");
@@ -38,6 +39,6 @@ class SessionTest {
     void otherErrorsGetNoHint() {
         RpcException error = Session.withJarHint(new RpcException(ErrorCode.CORRUPT_INDEX, "Corrupt index: x"));
 
-        assertThat(Errors.describe(error)).isEqualTo("Corrupt index: x (CORRUPT_INDEX -32003)");
+        assertThat(Words.text(Errors.message(error))).isEqualTo("Corrupt index: x (CORRUPT_INDEX -32003)");
     }
 }

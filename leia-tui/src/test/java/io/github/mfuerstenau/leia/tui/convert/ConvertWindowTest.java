@@ -7,20 +7,26 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.tamboui.tui.event.KeyCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertChange;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertChangeKind;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertPart;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPhase;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPlan;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertResult;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertSegments;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertTarget;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertWarning;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertWarningKind;
 import io.github.mfuerstenau.leia.protocol.convert.GetConvertResult;
 import io.github.mfuerstenau.leia.protocol.convert.StartConvertParams;
+import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
 import io.github.mfuerstenau.leia.protocol.job.JobParams;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -41,8 +47,14 @@ class ConvertWindowTest {
                 10,
                 1,
                 ConvertNorms.RECOMPUTE,
-                List.of(new ConvertChange("body", "positions dropped in _1 (only freqs in _0)")),
-                List.of("1 deleted documents are dropped"),
+                List.of(new ConvertChange(
+                        "body",
+                        ConvertChangeKind.POSTINGS,
+                        "_1",
+                        "_0",
+                        List.of(ConvertPart.POSITIONS),
+                        IndexOptions.DOCS_AND_FREQS)),
+                List.of(new ConvertWarning(ConvertWarningKind.DELETED_DROPPED, Optional.empty(), OptionalInt.of(1))),
                 errors);
     }
 
@@ -108,7 +120,7 @@ class ConvertWindowTest {
         play.started(7);
 
         play.progress(new GetConvertResult(1, 2, Optional.of(ConvertPhase.POSTINGS), 2048, Optional.empty()));
-        assertThat(play.render()).contains("Copying segment 2 of 2: terms and postings, 2048 items");
+        assertThat(play.render()).contains("Copying segment 2 of 2: terms and postings, 2,048 items");
 
         assertThat(play.press(key(KeyCode.ESCAPE))).isEqualTo(new ConvertWindow.Op.Stop());
         assertThat(play.server.last(Methods.CANCEL_JOB).params()).isEqualTo(new JobParams(7));

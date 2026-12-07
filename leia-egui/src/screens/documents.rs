@@ -47,6 +47,7 @@ use crate::{
         split, states,
         table::{Column, Height, Table, TableResponse, Width, Window},
     },
+    words,
 };
 
 use super::{analysis, commits, search, terms};
@@ -528,7 +529,7 @@ impl DocumentsScreen {
         if let Some(error) = &self.session.error {
             alert(ui, Kind::Error, "That didn't work", &error.to_string(), &[]);
         }
-        if let Some(note) = &view.note {
+        if let Some(note) = words::opt(&view.note) {
             theme::row(ui, 18.0, |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 theme::icon(ui, icons::INFO, 13.0, c().muted_fg);
@@ -557,7 +558,7 @@ impl DocumentsScreen {
                 ui,
                 Kind::Error,
                 &format!("Document {} can't be read", view.doc_id),
-                error,
+                &words::text(error),
                 &[],
             );
         }
@@ -651,7 +652,7 @@ enum Ask {
 
 enum DetailsAsk {
     Ask(Ask),
-    Jump(DocumentsJump),
+    Jump(Box<DocumentsJump>),
 }
 
 /// The params of the documents that store `field`, the deleted ones not (leia's ADR 0114).
@@ -1166,7 +1167,14 @@ fn filter_strip(ui: &mut Ui, view: &DocumentsView) -> bool {
     } else {
         "← and → step through its matches"
     };
-    strip(ui, icons::LIST_FILTER, &filter.title, detail, &["Clear"]).is_some()
+    strip(
+        ui,
+        icons::LIST_FILTER,
+        &words::text(&filter.title),
+        detail,
+        &["Clear"],
+    )
+    .is_some()
 }
 
 /// A text of the wire, binary as hex with `0x`.
@@ -1746,7 +1754,7 @@ fn field_head(ui: &mut Ui, view: &DocumentsView, row: &DocumentsRow) -> Option<D
         theme::row(ui, 28.0, |ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if let Some(jump) = go_to_menu(ui, view) {
-                    ask = Some(DetailsAsk::Jump(jump));
+                    ask = Some(DetailsAsk::Jump(Box::new(jump)));
                 }
                 let jump = view
                     .jumps
@@ -1766,15 +1774,16 @@ fn field_head(ui: &mut Ui, view: &DocumentsView, row: &DocumentsRow) -> Option<D
                         .inner;
                     let why = jump
                         .unsupported
-                        .clone()
-                        .or_else(|| jump.note.clone())
+                        .as_ref()
+                        .or(jump.note.as_ref())
+                        .map(words::text)
                         .unwrap_or_default();
-                    let button = match &jump.does {
-                        Some(does) => button.on_hover_text(capitalized(does)),
+                    let button = match words::opt(&jump.does) {
+                        Some(does) => button.on_hover_text(capitalized(&does)),
                         None => button.on_disabled_hover_text(why),
                     };
                     if button.clicked() {
-                        ask = Some(DetailsAsk::Jump(jump.clone()));
+                        ask = Some(DetailsAsk::Jump(Box::new(jump.clone())));
                     }
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
@@ -1861,14 +1870,15 @@ fn go_to_menu(ui: &mut Ui, view: &DocumentsView) -> Option<DocumentsJump> {
             };
             let why = jump
                 .unsupported
-                .clone()
-                .or_else(|| jump.note.clone())
+                .as_ref()
+                .or(jump.note.as_ref())
+                .map(words::text)
                 .unwrap_or_default();
             let item = ui
                 .add_enabled_ui(jump.does.is_some(), |ui| menu_item(ui, title))
                 .inner;
             let item = match &jump.does {
-                Some(does) => item.on_hover_text(capitalized(does)),
+                Some(does) => item.on_hover_text(capitalized(&words::text(does))),
                 None => item.on_disabled_hover_text(why),
             };
             if item.clicked() {
@@ -1888,6 +1898,7 @@ fn matches_section(ui: &mut Ui, view: &DocumentsView, field: &str) {
     if let Some(error) = &matches.error {
         theme::rule(ui);
         section(ui, "Matches", "");
+        let error = words::text(error);
         theme::paragraph(ui, format!("Can't find them: {error}"), 12.0, c().red);
         return;
     }
@@ -1930,7 +1941,7 @@ fn hit_section(ui: &mut Ui, view: &DocumentsView, hit: &TermsHit) {
             ui,
             format!(
                 "Can't read the positions: {}",
-                p.error.as_deref().unwrap_or_default()
+                words::opt(&p.error).unwrap_or_default()
             ),
             12.0,
             c().red,
@@ -2054,7 +2065,7 @@ fn term_vector_section(
                 ui,
                 Kind::Error,
                 "Can't read the term vector",
-                tv.error.as_deref().unwrap_or_default(),
+                &words::opt(&tv.error).unwrap_or_default(),
                 &[],
             );
             None
@@ -2159,7 +2170,7 @@ fn rebuild_section(
             let job = Job {
                 label: format!("Rebuilding {}", rebuild.field),
                 fraction,
-                detail: rebuild.summary.clone(),
+                detail: words::text(&rebuild.summary),
                 place: None,
                 failed: false,
                 link: None,
@@ -2174,7 +2185,7 @@ fn rebuild_section(
                 ui,
                 Kind::Error,
                 "The rebuild failed",
-                rebuild.error.as_deref().unwrap_or(&rebuild.summary),
+                &words::opt(&rebuild.error).unwrap_or_else(|| words::text(&rebuild.summary)),
                 &[("Again", Variant::Outline)],
             );
             again.map(|_| DetailsAsk::Ask(Ask::Rebuild))
@@ -2183,7 +2194,7 @@ fn rebuild_section(
             let again = theme::row(ui, 28.0, |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 theme::label(ui, "Rebuilt", 13.0, c().fg, true);
-                theme::truncated(ui, &rebuild.summary, 12.0, c().muted_fg, false);
+                theme::truncated(ui, words::text(&rebuild.summary), 12.0, c().muted_fg, false);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     theme::small_button(ui, "Again", Variant::Ghost).clicked()
                 })
@@ -2341,7 +2352,7 @@ mod tests {
     fn the_terms_jump_leads_to_the_field_its_kind_and_a_graphs_node() {
         let jump = |row, doc_id| DocumentsJump {
             doc_id,
-            does: Some("x".into()),
+            does: Some(crate::words::verbatim("x")),
             field: Some("embedding".into()),
             hex: false,
             index: None,

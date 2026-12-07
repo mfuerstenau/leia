@@ -8,8 +8,13 @@
   "segments": "KEEP",
   "norms": "COPY",
   "normsChoosable": false,
-  "normsText": "copied",
+  "normsText": {
+    "key": "client-convert-norms-copy",
+    "args": [],
+    "fallback": "copied"
+  },
   "changes": [],
+  "warnings": [],
   "busy": true,
   "startable": false
 }

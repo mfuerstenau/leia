@@ -2,6 +2,7 @@ package io.github.mfuerstenau.leia.client.runtimes;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -55,6 +56,7 @@ class MirrorsTest {
                                 "other.example.com",
                                 Mirror.Origin.FILE));
         assertThat(parsed.problems())
+                .extracting(Message::fallback)
                 .containsExactly(
                         "line 5: 'http://plain.example.com/' is http, which a proxy may rewrite; use https, or start"
                                 + " leia with -Dleia.download.insecure=true",
@@ -65,18 +67,18 @@ class MirrorsTest {
     void checksTheUrlOfAMirror() {
         assertThat(Mirrors.check("https://maven.example.com/", false)).isEmpty();
         assertThat(Mirrors.check("http://maven.example.com/", false))
-                .hasValueSatisfying(problem -> assertThat(problem).contains("is http"));
+                .hasValueSatisfying(problem -> assertThat(problem.fallback()).contains("is http"));
         assertThat(Mirrors.check("http://maven.example.com/", true)).isEmpty();
         assertThat(Mirrors.check("ftp://maven.example.com/", true))
-                .hasValueSatisfying(problem -> assertThat(problem).endsWith("must be https"));
+                .hasValueSatisfying(problem -> assertThat(problem.fallback()).endsWith("must be https"));
         assertThat(Mirrors.check("/maven2/", false))
-                .hasValueSatisfying(problem -> assertThat(problem).contains("not an absolute URL"));
+                .hasValueSatisfying(problem -> assertThat(problem.fallback()).contains("not an absolute URL"));
         assertThat(Mirrors.check("https://maven.example.com/?token=1", false))
-                .hasValueSatisfying(problem -> assertThat(problem).contains("query"));
+                .hasValueSatisfying(problem -> assertThat(problem.fallback()).contains("query"));
         assertThat(Mirrors.check("https://someone@maven.example.com/", false))
-                .hasValueSatisfying(problem -> assertThat(problem).contains("credentials"));
+                .hasValueSatisfying(problem -> assertThat(problem.fallback()).contains("credentials"));
         assertThat(Mirrors.check("https://maven example", false))
-                .hasValueSatisfying(problem -> assertThat(problem).contains("is not a URL"));
+                .hasValueSatisfying(problem -> assertThat(problem.fallback()).contains("is not a URL"));
     }
 
     @Test
@@ -116,8 +118,8 @@ class MirrorsTest {
         assertThat(mirrors).hasSize(3 + Mirrors.builtIn().size());
         assertThat(loaded.problems())
                 .singleElement()
-                .satisfies(problem ->
-                        assertThat(problem).startsWith(file + ", line 3: 'http://bad.example.com/' is http"));
+                .satisfies(problem -> assertThat(problem.fallback())
+                        .startsWith(file + ", line 3: 'http://bad.example.com/' is http"));
     }
 
     @Test
@@ -128,8 +130,8 @@ class MirrorsTest {
         assertThat(loaded.mirrors()).isEqualTo(Mirrors.builtIn());
         assertThat(loaded.problems())
                 .singleElement()
-                .satisfies(problem ->
-                        assertThat(problem).startsWith("-Dleia.download.url: 'http://insecure.example.com/' is http"));
+                .satisfies(problem -> assertThat(problem.fallback())
+                        .startsWith("-Dleia.download.url: 'http://insecure.example.com/' is http"));
     }
 
     @Test

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.mfuerstenau.leia.client.commits.CommitsModel.Fetched;
 import io.github.mfuerstenau.leia.client.commits.CommitsModel.Request;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.protocol.commits.Commit;
 import io.github.mfuerstenau.leia.protocol.commits.GetCommitResult;
 import io.github.mfuerstenau.leia.protocol.commits.GetCommitsResult;
@@ -97,8 +98,8 @@ class CommitsModelTest {
 
         assertThat(model.selectCommit(1)).hasValue(new Request.LoadCommit(0, 3));
         assertThat(model.selectedDetails()).isNull();
-        model.commitFailed(0, 3, "boom");
-        assertThat(model.selectedDetails()).isEqualTo(new Fetched.Failed<GetCommitResult>("boom"));
+        model.commitFailed(0, 3, Messages.verbatim("boom"));
+        assertThat(model.selectedDetails()).isEqualTo(new Fetched.Failed<GetCommitResult>(Messages.verbatim("boom")));
         // A failed fetch isn't repeated by itself.
         assertThat(model.selectCommit(0)).isEmpty();
         assertThat(model.selectCommit(1)).isEmpty();

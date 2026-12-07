@@ -69,6 +69,7 @@ import io.github.mfuerstenau.leia.tui.points.PointFormats;
 import io.github.mfuerstenau.leia.tui.prompt.LineInput;
 import io.github.mfuerstenau.leia.tui.search.Search;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.GoMenu;
 import io.github.mfuerstenau.leia.tui.widgets.Jump;
@@ -707,7 +708,7 @@ public final class Documents {
         }
         List<GoMenu.Target> jumps = new ArrayList<>();
         for (DocumentsJump jump : view.jumps()) {
-            jump.does().ifPresent(does -> jumps.add(new GoMenu.Target(letter(jump.kind()), does)));
+            Words.text(jump.does()).ifPresent(does -> jumps.add(new GoMenu.Target(letter(jump.kind()), does)));
         }
         return jumps;
     }
@@ -732,9 +733,9 @@ public final class Documents {
             return Optional.of(new Input.Jump(going));
         }
         if (going.unsupported().isPresent()) {
-            return going.unsupported().map(Input.Unsupported::new);
+            return Words.text(going.unsupported()).map(Input.Unsupported::new);
         }
-        note = going.note().orElse(null);
+        note = Words.text(going.note()).orElse(null);
         return Optional.of(new Input.Consumed());
     }
 
@@ -872,7 +873,7 @@ public final class Documents {
         String pinned = view.pinned().isPresent()
                 ? "segment " + view.segments().get(view.pinned().getAsInt()).name()
                 : null;
-        String segment = Stream.of(pinned, view.note().orElse(null), note)
+        String segment = Stream.of(pinned, Words.text(view.note()).orElse(null), note)
                 .filter(Objects::nonNull)
                 .collect(Collectors.joining(" · "));
         if (!segment.isEmpty()) {
@@ -887,7 +888,7 @@ public final class Documents {
                             filter.error()
                                     ? Palette.current().error()
                                     : Palette.current().warning());
-            spans.add(Span.styled(filter.title() + " ", style));
+            spans.add(Span.styled(Words.text(filter.title()) + " ", style));
         });
         return Line.from(spans);
     }
@@ -914,7 +915,7 @@ public final class Documents {
                     "   " + segment.name() + " #" + (docId - segment.docBase()) + " of 0–" + (segment.maxDoc() - 1)));
         }
         if (shown.error().isPresent()) {
-            spans.add(Span.raw("   Cannot read it: " + shown.error().get()));
+            spans.add(Span.raw("   Cannot read it: " + Words.text(shown.error().get())));
         } else if (shown.deleted()) {
             spans.add(Span.raw("   "));
             spans.add(Span.styled(
@@ -1111,7 +1112,7 @@ public final class Documents {
      */
     private static Optional<String> matchesLine(DocumentsView shown) {
         Optional<DocumentsMatches> matches = shown.matches();
-        Optional<String> error = matches.flatMap(DocumentsMatches::error);
+        Optional<String> error = Words.text(matches.flatMap(DocumentsMatches::error));
         if (error.isPresent()) {
             return Optional.of("cannot find them: " + error.get());
         }
@@ -1455,7 +1456,8 @@ public final class Documents {
             lines.add(labelled(TERM_VECTOR, features.contains(Feature.TERM_VECTORS) ? "⏎ loads it" : "not read"));
         } else if (termVector.error().isPresent()) {
             lines.add(labelled(
-                    TERM_VECTOR, "cannot read it: " + termVector.error().get()));
+                    TERM_VECTOR,
+                    "cannot read it: " + Words.text(termVector.error().get())));
         } else {
             lines.add(labelled(TERM_VECTOR, TextFormat.count(termVector.terms().size(), "term")));
             lines.addAll(termLines(termVector.terms(), true));
@@ -1480,7 +1482,8 @@ public final class Documents {
         }
         List<Line> lines = new ArrayList<>();
         PointFormat format = pointFormats.of(field);
-        String summary = rebuild.summary();
+        String summary =
+                Words.text(rebuild.summary()) + (rebuild.state() == DocumentsRebuildState.RUNNING ? ", Esc stops" : "");
         boolean onlyPoints = points && !terms && rebuild.state() == DocumentsRebuildState.DONE;
         lines.add(labelled("Rebuilt", onlyPoints ? summary + AS + format.label() + " (t)" : summary));
         rebuild.result().ifPresent(done -> lines.addAll(rebuiltLines(rebuild, done, terms, points, format)));
@@ -1543,8 +1546,8 @@ public final class Documents {
         lines.add(Line.from(heading));
         // Fetched right after the document, so none shows only for a moment.
         if (positions != null && positions.error().isPresent()) {
-            lines.add(Line.from(
-                    "  cannot read the positions: " + positions.error().get()));
+            lines.add(Line.from("  cannot read the positions: "
+                    + Words.text(positions.error().get())));
         } else if (positions != null && positions.positions().isEmpty()) {
             lines.add(Line.from("  no positions indexed"));
         } else if (positions != null) {

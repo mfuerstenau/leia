@@ -64,6 +64,7 @@ import io.github.mfuerstenau.leia.protocol.search.SortValue;
 import io.github.mfuerstenau.leia.protocol.search.StartSearchParams;
 import io.github.mfuerstenau.leia.tui.prompt.LineInput;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.Form;
 import io.github.mfuerstenau.leia.tui.widgets.GoMenu;
@@ -1028,10 +1029,14 @@ public final class Search {
                 " Standard query · default field " + fieldName + " · " + operator + " · " + count + highlights + " ";
             case TERM ->
                 " Term · field " + fieldName + (shown.binary() ? " · hex" : "") + " · " + count + highlights + " ";
-            case LIKE -> " More like this document · " + settings.likeFieldsText() + " · " + count + highlights + " ";
-            case LIKE_TEXT -> " More like this text · " + settings.likeFieldsText() + " · " + count + highlights + " ";
+            case LIKE ->
+                " More like this document · " + Words.text(settings.likeFieldsText()) + " · " + count + highlights
+                        + " ";
+            case LIKE_TEXT ->
+                " More like this text · " + Words.text(settings.likeFieldsText()) + " · " + count + highlights + " ";
             case REGEX ->
-                " Regex over stored values · fields " + settings.hitFieldsText().orElse("all") + " · "
+                " Regex over stored values · fields "
+                        + Words.text(settings.hitFieldsText()).orElse("all") + " · "
                         + (shown.caseInsensitive() ? "ignore case" : "match case")
                         + (shown.includeDeleted() ? " · deleted docs too" : "") + " ";
             case DOC_VALUES -> docValuesTitle(shown, count);
@@ -1117,7 +1122,7 @@ public final class Search {
             return;
         }
         String searching = searchingText(shown);
-        Optional<String> lineError = shown.lineError();
+        Optional<String> lineError = Words.text(shown.lineError());
         if (lineError.isPresent()) {
             String what = shown.mode() == SearchMode.KNN ? " Cannot read the target " : " Cannot read the values ";
             message(
@@ -1133,7 +1138,7 @@ public final class Search {
             frame.renderWidget(panel(" Hits ", focused), area);
             return;
         }
-        Optional<String> error = submitted.get().error();
+        Optional<String> error = Words.text(submitted.get().error());
         if (error.isPresent()) {
             message(
                     frame,
@@ -1165,8 +1170,10 @@ public final class Search {
     /** The title of the hit list; the sort's arrows in the theme's sort marker style (ADR 0130). */
     private static Line hitsTitle(SearchView shown, SearchHitList list, @Nullable String searching) {
         List<Span> spans = new ArrayList<>();
-        spans.add(Span.raw(" " + list.total() + " in " + list.tookMillis() + " ms "));
-        Optional<String> sort = shown.settings().sortText();
+        spans.add(Span.raw(" " + Words.text(list.total()) + " in " + list.tookMillis() + " ms "));
+        Optional<String> sort = shown.settings().sortText().isEmpty()
+                ? Optional.empty()
+                : Optional.of(Words.join(shown.settings().sortText(), " · "));
         if (sort.isPresent()) {
             spans.add(Span.raw("· sorted by "));
             spans.addAll(Panels.sortMarked(sort.get()));
@@ -1219,7 +1226,7 @@ public final class Search {
             rows.add(Row.from(cells.toArray(Cell[]::new)));
         }
         if (list.offset() + list.hits().size() == list.size()) {
-            tailRow(list.more(), list.error().orElse(null)).ifPresent(rows::add);
+            tailRow(list.more(), Words.text(list.error()).orElse(null)).ifPresent(rows::add);
         }
         List<Cell> header = new ArrayList<>(List.of(Cell.from("#"), Cell.from("Doc"), Cell.from("    Score")));
         List<Constraint> widths = new ArrayList<>(
@@ -1296,7 +1303,7 @@ public final class Search {
         if (explained.isPresent()) {
             title = " Explanation of doc " + explained.get().docId() + " ";
             lines = new ArrayList<>();
-            Optional<String> error = explained.get().error();
+            Optional<String> error = Words.text(explained.get().error());
             Optional<Explanation> explanation = explained.get().explanation();
             if (error.isPresent()) {
                 lines.add(Line.styled(error.get(), Palette.current().error()));
@@ -1481,8 +1488,8 @@ public final class Search {
         List<Line> lines = new ArrayList<>();
         SearchMode mode = shown.mode();
         SearchSettings settings = shown.settings();
-        settings.similarityText().ifPresent(text -> lines.add(Line.from("Similarity " + text)));
-        settings.hitFieldsText().ifPresent(text -> lines.add(Line.from("Fields     " + text)));
+        Words.text(settings.similarityText()).ifPresent(text -> lines.add(Line.from("Similarity " + text)));
+        Words.text(settings.hitFieldsText()).ifPresent(text -> lines.add(Line.from("Fields     " + text)));
         if (mode != SearchMode.TERM && mode != SearchMode.DOC_VALUES) {
             settings.analyzer().ifPresent(text -> lines.add(Line.from("Analyzer   " + text)));
         }
@@ -1491,16 +1498,16 @@ public final class Search {
                 return lines;
             }
             case LIKE, LIKE_TEXT -> {
-                lines.add(Line.from("Like       " + settings.likeLimits()));
+                lines.add(Line.from("Like       " + Words.join(settings.likeLimits(), " · ")));
                 return lines;
             }
             default -> {}
         }
         if (!settings.parserChanged().isEmpty()) {
-            lines.add(Line.from("Options    " + String.join(" · ", settings.parserChanged())));
+            lines.add(Line.from("Options    " + Words.join(settings.parserChanged(), " · ")));
         }
         if (mode == SearchMode.STANDARD) {
-            lines.add(Line.from("Points     " + settings.points()));
+            lines.add(Line.from("Points     " + Words.join(settings.points(), " · ")));
         }
         return lines;
     }
@@ -1535,7 +1542,7 @@ public final class Search {
         }
         Optional<SearchHighlighting> highlighting = shown.highlighting();
         if (highlighting.isPresent() && highlighting.get().docId() == hit.get().docId()) {
-            Optional<String> error = highlighting.get().error();
+            Optional<String> error = Words.text(highlighting.get().error());
             if (error.isPresent()) {
                 lines.add(Line.styled(
                         "Cannot view the matches: " + error.get(),

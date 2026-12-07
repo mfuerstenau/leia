@@ -17,6 +17,7 @@ import io.github.mfuerstenau.leia.protocol.app.open.OpenView;
 import io.github.mfuerstenau.leia.protocol.app.open.OpenWindowState;
 import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
 import io.github.mfuerstenau.leia.tui.widgets.Panels;
@@ -143,7 +144,7 @@ public final class PathPrompt {
         if (shown == null || shown.error().isEmpty() || !input.text().equals(shown.path())) {
             return Optional.empty();
         }
-        StringBuilder error = new StringBuilder(shown.error().get());
+        StringBuilder error = new StringBuilder(Words.text(shown.error().get()));
         shown.errorCode()
                 .map(ErrorHints::sentence)
                 .ifPresent(hint -> error.append('\n').append(hint));

@@ -121,7 +121,7 @@ class CheckSessionDemoIndexTest {
 
         assertThat(done.check()).isEqualTo(CheckState.DONE);
         assertThat(done.tone()).isEqualTo(CheckTone.OK);
-        assertThat(done.status()).startsWith("OK: no problems found in 1 index");
+        assertThat(done.status().fallback()).startsWith("OK: no problems found in 1 index");
         CheckIndexRow row = done.indexes().getFirst();
         assertThat(row.outcome())
                 .hasValueSatisfying(outcome -> assertThat(outcome.clean()).isTrue());

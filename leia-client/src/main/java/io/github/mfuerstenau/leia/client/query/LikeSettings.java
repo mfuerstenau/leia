@@ -1,7 +1,10 @@
 package io.github.mfuerstenau.leia.client.query;
 
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.values.ControlChars;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.analysis.Analyzer;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchLike;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
@@ -232,47 +235,56 @@ public final class LikeSettings {
     }
 
     /** The chosen fields, such as {@code fields title · body}, or how many of them there are. */
-    public String fieldsText() {
+    public Message fieldsText() {
         List<String> fields = fields();
-        String shown = fields.stream().map(ControlChars::escape).collect(Collectors.joining(" · "));
+        Arg shown = Arg.text("fields", fields.stream().map(ControlChars::escape).collect(Collectors.joining(" · ")));
         return switch (fields.size()) {
-            case 0 -> "no field";
-            case 1 -> "field " + shown;
-            case 2, 3 -> "fields " + shown;
-            default -> fields.size() + " fields";
+            case 0 -> Messages.of("client-like-no-field");
+            case 1 -> Messages.of("client-like-field", shown);
+            case 2, 3 -> Messages.of("client-like-fields", shown);
+            default -> Messages.of("client-like-field-count", Arg.number("count", fields.size()));
         };
     }
 
     /**
-     * The limits, such as {@code term freq ≥ 2 · doc freq 5 to 100 · 25 terms · boost · words 3 to 20
-     * · stop words a with}.
+     * The limits, each a part, such as {@code term freq ≥ 2 · doc freq 5 to 100 · 25 terms · boost ·
+     * words 3 to 20 · stop words a with}.
      */
-    public String limitsText() {
-        String docFreq = maxDocFreq > 0 ? "doc freq " + minDocFreq + " to " + maxDocFreq : "doc freq ≥ " + minDocFreq;
-        StringBuilder text =
-                new StringBuilder("term freq ≥ " + minTermFreq + " · " + docFreq + " · " + maxQueryTerms + " terms");
+    public List<Message> limitsText() {
+        List<Message> parts = new ArrayList<>();
+        parts.add(Messages.of("client-like-term-freq", Arg.number("min", minTermFreq)));
+        parts.add(
+                maxDocFreq > 0
+                        ? Messages.of(
+                                "client-like-doc-freq-range",
+                                Arg.number("min", minDocFreq),
+                                Arg.number("max", maxDocFreq))
+                        : Messages.of("client-like-doc-freq", Arg.number("min", minDocFreq)));
+        parts.add(Messages.of("client-like-terms", Arg.number("terms", maxQueryTerms)));
         if (boost) {
-            text.append(" · boost");
+            parts.add(Messages.of("client-like-boost"));
         }
         if (minWordLen > 0 && maxWordLen > 0) {
-            text.append(" · words ").append(minWordLen).append(" to ").append(maxWordLen);
+            parts.add(Messages.of("client-like-words", Arg.number("min", minWordLen), Arg.number("max", maxWordLen)));
         } else if (minWordLen > 0) {
-            text.append(" · words ≥ ").append(minWordLen);
+            parts.add(Messages.of("client-like-words-min", Arg.number("min", minWordLen)));
         } else if (maxWordLen > 0) {
-            text.append(" · words ≤ ").append(maxWordLen);
+            parts.add(Messages.of("client-like-words-max", Arg.number("max", maxWordLen)));
         }
         if (!stopWords.isEmpty()) {
-            text.append(" · ").append(stopWordsText(stopWords));
+            parts.add(stopWordsText(stopWords));
         }
-        return text.toString();
+        return parts;
     }
 
     /** The stop words, such as {@code stop words a with}, or how many there are. */
-    public static String stopWordsText(List<String> words) {
+    public static Message stopWordsText(List<String> words) {
         if (words.size() <= 4) {
-            return "stop words " + words.stream().map(ControlChars::escape).collect(Collectors.joining(" "));
+            return Messages.of(
+                    "client-like-stop-words",
+                    Arg.text("words", words.stream().map(ControlChars::escape).collect(Collectors.joining(" "))));
         }
-        return words.size() + " stop words";
+        return Messages.of("client-like-stop-word-count", Arg.number("count", words.size()));
     }
 
     /** The stop words typed in a line, split on whitespace and commas, each once. */
@@ -308,6 +320,8 @@ public final class LikeSettings {
 
     @Override
     public String toString() {
-        return fieldsText() + " · " + limitsText();
+        List<Message> parts = new ArrayList<>(List.of(fieldsText()));
+        parts.addAll(limitsText());
+        return parts.stream().map(Messages::english).collect(Collectors.joining(" · "));
     }
 }

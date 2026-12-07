@@ -6,6 +6,7 @@ import static io.github.mfuerstenau.leia.client.runtimes.FakeRepository.lucene;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -149,7 +150,7 @@ class MirrorFallbackTest {
             assertThat(failure.folder()).isEqualTo("lucene7");
             assertThat(failure.jar()).isEqualTo(firstJar.name());
             assertThat(failure.mirror().name()).isEqualTo("First");
-            assertThat(failure.reason()).isEqualTo("HTTP 404");
+            assertThat(failure.reason().fallback()).isEqualTo("HTTP 404");
         });
         assertThat(tried).containsExactly(Set.of(first.base()));
         assertThat(first.requests).hasValue(1);
@@ -175,7 +176,8 @@ class MirrorFallbackTest {
         assertThat(outcome.results().get(known("lucene7")))
                 .isInstanceOfSatisfying(
                         RuntimeInstall.Result.Failed.class,
-                        failed -> assertThat(failed.message()).contains("HTTP 404", "the download was stopped"));
+                        failed -> assertThat(failed.message().fallback())
+                                .contains("HTTP 404", "the download was stopped"));
         assertThat(outcome.results().get(known("lucene5"))).isEqualTo(new RuntimeInstall.Result.Cancelled());
         assertThat(runtimes.resolve("lucene5")).doesNotExist();
         assertNoPart(runtimes.resolve("lucene7"));
@@ -222,8 +224,12 @@ class MirrorFallbackTest {
     @Test
     void theConsoleAsksForANumberOfTheList() {
         List<Mirror> mirrors = List.of(mirror(first, "First"), mirror(second, "Second"));
-        MirrorChooser.Failure failure =
-                new MirrorChooser.Failure("lucene7", "lucene-core-7.7.3.jar", mirrors.getFirst(), "HTTP 404", "");
+        MirrorChooser.Failure failure = new MirrorChooser.Failure(
+                "lucene7",
+                "lucene-core-7.7.3.jar",
+                mirrors.getFirst(),
+                Messages.verbatim("HTTP 404"),
+                Messages.verbatim(""));
 
         assertThat(console("x\n9\n 2 \n").choose(failure, mirrors, Set.of(first.base())))
                 .isEqualTo(new MirrorChooser.Choice.Retry(mirrors.get(1)));
@@ -239,7 +245,8 @@ class MirrorFallbackTest {
     @Test
     void theFallbackTriesEachMirrorOnceInOrder() {
         List<Mirror> mirrors = List.of(mirror(first, "First"), mirror(second, "Second"));
-        MirrorChooser.Failure failure = new MirrorChooser.Failure("lucene7", "a.jar", mirrors.getFirst(), "", "");
+        MirrorChooser.Failure failure = new MirrorChooser.Failure(
+                "lucene7", "a.jar", mirrors.getFirst(), Messages.verbatim(""), Messages.verbatim(""));
 
         assertThat(MirrorChooser.fallback().choose(failure, mirrors, Set.of(first.base())))
                 .isEqualTo(new MirrorChooser.Choice.Retry(mirrors.get(1)));

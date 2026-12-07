@@ -1,6 +1,7 @@
 package io.github.mfuerstenau.leia.tui.runtimes;
 
 import dev.tamboui.tui.event.KeyEvent;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.runtimes.MirrorSettings;
 import io.github.mfuerstenau.leia.client.runtimes.RunningInstall;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeInstall;
@@ -39,7 +40,9 @@ final class RuntimesPlay implements AutoCloseable {
 
     /** The window of a session that installs with {@code install}, the mirrors of {@code problems} left out. */
     RuntimesPlay(RuntimeInstall install, List<String> problems) {
-        RuntimeService service = new RuntimeService(install, new MirrorSettings(problems, null));
+        RuntimeService service = new RuntimeService(
+                install,
+                new MirrorSettings(problems.stream().map(Messages::verbatim).toList(), null));
         session = new RuntimesSession(
                 1, server, service, clientThread::add, scheduler, new RecordingSink(), running, () -> {});
         window.show(session.start());

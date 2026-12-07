@@ -67,7 +67,7 @@ public final class FieldUnion {
         }
         single(fields, FieldSpec::softDeletes, "soft-deletes", errors);
         single(fields, FieldSpec::parent, "parent", errors);
-        List<String> warnings = new ArrayList<>();
+        List<Writer.Warning> warnings = new ArrayList<>();
         List<SortSpec> indexSort = indexSort(segments, warnings, errors);
         return new Writer.Plan(
                 List.copyOf(fields), indexSort, List.copyOf(changes), List.copyOf(warnings), List.copyOf(errors));
@@ -87,10 +87,8 @@ public final class FieldUnion {
         boolean positions = options.compareTo(IndexOptions.DOCS_AND_FREQS_AND_POSITIONS) >= 0;
         for (Occurrence o : indexed) {
             if (least != null && o.field().indexOptions().compareTo(options) > 0) {
-                changes.add(new Writer.Change(
-                        name,
-                        dropped(o.field(), options) + " dropped in " + o.segment() + " (only " + what(options) + " in "
-                                + least.segment() + ")"));
+                changes.add(Writer.Change.postings(
+                        name, o.segment(), least.segment(), dropped(o.field(), options), options));
             }
         }
         Occurrence omits =
@@ -99,8 +97,7 @@ public final class FieldUnion {
         if (omits != null) {
             for (Occurrence o : indexed) {
                 if (o.field().hasNorms()) {
-                    changes.add(new Writer.Change(
-                            name, "norms dropped in " + o.segment() + " (omitted in " + omits.segment() + ")"));
+                    changes.add(Writer.Change.norms(name, o.segment(), omits.segment()));
                 }
             }
         }
@@ -182,35 +179,26 @@ public final class FieldUnion {
     }
 
     /** What a segment that indexes {@code field} loses when its postings hold only {@code options}. */
-    private static String dropped(FieldSpec field, IndexOptions options) {
+    private static List<Writer.Part> dropped(FieldSpec field, IndexOptions options) {
         IndexOptions from = field.indexOptions();
-        List<String> parts = new ArrayList<>();
+        List<Writer.Part> parts = new ArrayList<>();
         if (lost(from, options, IndexOptions.DOCS_AND_FREQS)) {
-            parts.add("freqs");
+            parts.add(Writer.Part.FREQS);
         }
         if (lost(from, options, IndexOptions.DOCS_AND_FREQS_AND_POSITIONS)) {
-            parts.add("positions");
+            parts.add(Writer.Part.POSITIONS);
         }
         if (lost(from, options, IndexOptions.DOCS_AND_FREQS_AND_POSITIONS_AND_OFFSETS)) {
-            parts.add("offsets");
+            parts.add(Writer.Part.OFFSETS);
         }
         if (field.hasPayloads() && lost(from, options, IndexOptions.DOCS_AND_FREQS_AND_POSITIONS)) {
-            parts.add("payloads");
+            parts.add(Writer.Part.PAYLOADS);
         }
-        return words(parts);
+        return parts;
     }
 
     private static boolean lost(IndexOptions from, IndexOptions to, IndexOptions level) {
         return from.compareTo(level) >= 0 && to.compareTo(level) < 0;
-    }
-
-    private static String what(IndexOptions options) {
-        return switch (options) {
-            case DOCS -> "docs";
-            case DOCS_AND_FREQS -> "freqs";
-            case DOCS_AND_FREQS_AND_POSITIONS -> "positions";
-            case NONE, DOCS_AND_FREQS_AND_POSITIONS_AND_OFFSETS -> options.name();
-        };
     }
 
     /** {@code a}, {@code a and b}, {@code a, b and c}. */
@@ -229,7 +217,8 @@ public final class FieldUnion {
         }
     }
 
-    private static List<SortSpec> indexSort(List<Segment> segments, List<String> warnings, List<String> errors) {
+    private static List<SortSpec> indexSort(
+            List<Segment> segments, List<Writer.Warning> warnings, List<String> errors) {
         Segment sorted = segments.stream()
                 .filter(s -> !s.indexSort().isEmpty())
                 .findFirst()
@@ -248,7 +237,7 @@ public final class FieldUnion {
             }
         }
         for (String segment : unsorted) {
-            warnings.add(segment + " isn't sorted by the index sort and is sorted on write");
+            warnings.add(new Writer.Warning(Writer.WarningKind.UNSORTED_SEGMENT, segment));
         }
         return sorted.indexSort();
     }

@@ -1810,7 +1810,7 @@ class SearchTest {
                                 3,
                                 Optional.empty()))));
 
-        assertThat(render(search)).contains("at least 1000 hits", "id=doc-0  key=0xff00…");
+        assertThat(render(search)).contains("at least 1,000 hits", "id=doc-0  key=0xff00…");
     }
 
     @Test

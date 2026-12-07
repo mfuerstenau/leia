@@ -114,7 +114,7 @@ fn the_phases_follow_the_state_and_an_ended_session() {
         phase(&view("terms-done"), true),
         Phase::Ended {
             ok: true,
-            line: "Exported 2161 terms to exports/body.txt".into()
+            line: "Exported 2,161 terms to exports/body.txt".into()
         }
     );
     assert!(matches!(
@@ -172,7 +172,7 @@ fn an_export_that_ended_hidden_stays_as_done_until_dismissed() {
     window.session.set_view_for_test(view("terms-done"));
     let job = window.job().expect("still in the jobs");
     assert!(job.done);
-    assert_eq!(job.detail, "Exported 2161 terms to exports/body.txt");
+    assert_eq!(job.detail, "Exported 2,161 terms to exports/body.txt");
     assert!(window.blocked().is_none(), "another export may start");
 }
 

@@ -18,6 +18,7 @@ import io.github.mfuerstenau.leia.protocol.search.SearchResults;
 import io.github.mfuerstenau.leia.protocol.search.TermQuery;
 import io.github.mfuerstenau.leia.protocol.search.TotalHitsRelation;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
@@ -154,7 +155,7 @@ class SearchModelTest {
         assertThat(model.cancel()).containsExactly(7L);
 
         assertThat(model.running()).isFalse();
-        assertThat(model.submitted().error).isEqualTo("Cancelled.");
+        assertThat(Objects.requireNonNull(model.submitted().error).fallback()).isEqualTo("Cancelled.");
     }
 
     @Test
@@ -264,7 +265,7 @@ class SearchModelTest {
         model.typeLine("[1, 2");
 
         assertThat(model.submit()).isEmpty();
-        assertThat(model.lineError()).isNotBlank();
+        assertThat(Objects.requireNonNull(model.lineError()).fallback()).isNotBlank();
     }
 
     @Test

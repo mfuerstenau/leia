@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.protocol.app.documents;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowKind;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.search.DocValuesNumber;
@@ -32,9 +33,9 @@ import org.jspecify.annotations.Nullable;
  */
 public record DocumentsJump(
         DocumentsJumpKind kind,
-        Optional<String> does,
-        Optional<String> unsupported,
-        Optional<String> note,
+        Optional<Message> does,
+        Optional<Message> unsupported,
+        Optional<Message> note,
         Optional<String> field,
         Optional<TermsRowKind> row,
         Optional<BytesValue> term,
@@ -47,7 +48,7 @@ public record DocumentsJump(
         Optional<String> segment) {
 
     /** A jump that goes nowhere: {@code unsupported} names the feature the index lacks, or {@code note} says why. */
-    public static DocumentsJump refused(DocumentsJumpKind kind, @Nullable String unsupported, @Nullable String note) {
+    public static DocumentsJump refused(DocumentsJumpKind kind, @Nullable Message unsupported, @Nullable Message note) {
         return new DocumentsJump(
                 kind,
                 Optional.empty(),

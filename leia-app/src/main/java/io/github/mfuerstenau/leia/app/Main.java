@@ -5,6 +5,7 @@ import io.github.mfuerstenau.leia.client.app.AppBackend;
 import io.github.mfuerstenau.leia.client.convert.ConsoleConvert;
 import io.github.mfuerstenau.leia.client.history.History;
 import io.github.mfuerstenau.leia.client.i18n.LanguageStore;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.log.LeiaLog;
 import io.github.mfuerstenau.leia.client.platform.DefaultJars;
 import io.github.mfuerstenau.leia.client.platform.Platform;
@@ -360,7 +361,7 @@ public final class Main {
      */
     private static @Nullable RuntimeService runtimeService(Platform platform) {
         Mirrors.Loaded mirrors = mirrors(platform, List.of());
-        mirrors.problems().forEach(problem -> LOG.warning(() -> "Mirror left out: " + problem));
+        mirrors.problems().forEach(problem -> LOG.warning(() -> "Mirror left out: " + Messages.english(problem)));
         MirrorSettings mirrorSettings = new MirrorSettings(
                 mirrors.problems(), platform.mirrorWriteFile().orElse(null));
         return platform.runtimesInstallDir()
@@ -423,7 +424,7 @@ public final class Main {
         // A bad mirror is a wrong command line, or as good as one (ADR 0124).
         Mirrors.Loaded mirrors = mirrors(platform, cli.downloadUrls());
         if (!mirrors.problems().isEmpty()) {
-            mirrors.problems().forEach(problem -> err.println("leia: " + problem));
+            mirrors.problems().forEach(problem -> err.println("leia: " + Messages.english(problem)));
             return 2;
         }
         Optional<Path> runtimesDir = platform.runtimesInstallDir();

@@ -16,6 +16,7 @@ import io.github.mfuerstenau.leia.client.runtimes.Mirrors;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.MirrorInfo;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesRetryMirror;
 import io.github.mfuerstenau.leia.tui.prompt.LineInput;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
 import io.github.mfuerstenau.leia.tui.widgets.Panels;
@@ -76,7 +77,7 @@ final class MirrorPicker {
     static MirrorPicker afterFailures(List<RuntimesRetryMirror> mirrors, int first) {
         Map<String, String> failed = new LinkedHashMap<>();
         mirrors.forEach(each ->
-                each.failure().ifPresent(reason -> failed.put(each.mirror().uri(), reason)));
+                each.failure().ifPresent(reason -> failed.put(each.mirror().uri(), Words.text(reason))));
         return new MirrorPicker(
                 mirrors.stream().map(RuntimesRetryMirror::mirror).toList(), failed, first);
     }
@@ -125,7 +126,7 @@ final class MirrorPicker {
         }
         if (key.code() == KeyCode.ENTER) {
             String url = typing.text().strip();
-            problem = Mirrors.check(url).orElse(null);
+            problem = Mirrors.check(url).map(words -> Words.text(words)).orElse(null);
             if (problem != null) {
                 return new Nothing();
             }

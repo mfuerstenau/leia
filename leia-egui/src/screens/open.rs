@@ -10,9 +10,9 @@ use crate::{
         BrowseOpenHistory, ClearOpenHistory, OpenIndexPath, SetOpenOptions, StartOpenWindow,
     },
     protocol::{
-        DirectoryImpl, ErrorCode, OpenBrowseParams, OpenIndexResult, OpenMode, OpenOptionsParams,
-        OpenPathParams, OpenView, OpenWindowState, SessionChanged, SessionParams,
-        StartOpenWindowParams,
+        DirectoryImpl, ErrorCode, Message, OpenBrowseParams, OpenIndexResult, OpenMode,
+        OpenOptionsParams, OpenPathParams, OpenView, OpenWindowState, SessionChanged,
+        SessionParams, StartOpenWindowParams,
     },
     rpc::{Call, Client},
     screens::Nav,
@@ -24,6 +24,7 @@ use crate::{
         path::{PathField, PathLook},
         states::Action,
     },
+    words,
 };
 
 /// How many recent paths the form shows; the arrows step through all of them.
@@ -111,7 +112,7 @@ impl OpenScreen {
         if view.error_code == Some(ErrorCode::MissingRuntime)
             && let Some(error) = &view.error
         {
-            self.missing_runtime = Some((view.path.clone(), error.clone()));
+            self.missing_runtime = Some((view.path.clone(), words::text(error)));
         }
         if self.view_path.as_deref() != Some(view.path.as_str()) {
             self.view_path = Some(view.path.clone());
@@ -414,7 +415,13 @@ impl OpenScreen {
         }
     }
 
-    fn error(&mut self, ui: &mut Ui, client: &Client, view: &OpenView, error: &str) -> Option<Nav> {
+    fn error(
+        &mut self,
+        ui: &mut Ui,
+        client: &Client,
+        view: &OpenView,
+        error: &Message,
+    ) -> Option<Nav> {
         let mut nav = None;
         let title = match view.error_code {
             Some(ErrorCode::MissingRuntime) => "No runtime reads this index",
@@ -426,10 +433,11 @@ impl OpenScreen {
             Some(ErrorCode::IndexNotReadable) => "The index can't be read",
             _ => "The index didn't open",
         };
-        // leia ends its message with the error code in brackets, which the title already says.
-        let error = match (view.error_code, error.rfind(" (")) {
-            (Some(_), Some(at)) if error.ends_with(')') => &error[..at],
-            _ => error,
+        // The title says the error code, which the failure's words end with in brackets.
+        let error = if view.error_code.is_some() {
+            words::failure_body(error)
+        } else {
+            words::text(error)
         };
         let missing = view.error_code == Some(ErrorCode::MissingRuntime);
         const NO_READER: Action<'static> = ("Open without a reader", Variant::Outline);
@@ -438,7 +446,7 @@ impl OpenScreen {
             .into_iter()
             .filter_map(|(offered, action)| offered.then_some(action))
             .collect();
-        match alert(ui, Kind::Error, title, error, &actions).map(|i| actions[i].0) {
+        match alert(ui, Kind::Error, title, &error, &actions).map(|i| actions[i].0) {
             Some(label) if label == NO_READER.0 => {
                 self.call_options(client, None, Some(OpenMode::DirectoryOnly));
                 self.open(client);

@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.tamboui.tui.event.KeyCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportWindowState;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.document.GetDocumentParams;
 import io.github.mfuerstenau.leia.protocol.job.JobStarted;
 import io.github.mfuerstenau.leia.protocol.terms.StartExportTermsParams;
@@ -184,6 +185,6 @@ class ExportPromptTest {
         play.refresh();
 
         assertThat(play.prompt.prompting()).isFalse();
-        assertThat(play.prompt.view().progressText()).hasValue("Exporting body: 0 terms");
+        assertThat(play.prompt.view().progressText().map(Message::fallback)).hasValue("Exporting body: 0 terms");
     }
 }

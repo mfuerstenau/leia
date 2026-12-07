@@ -32,6 +32,7 @@ use crate::{
         jobs::{Job, job_row},
         path::{PathField, PathLook},
     },
+    words,
 };
 
 const SEGMENTS: [(ConvertSegments, &str); 2] = [
@@ -281,9 +282,7 @@ impl Converter {
         match view.state {
             ConvertWindowState::Loading => loading(ui),
             ConvertWindowState::Form if view.targets.is_empty() => {
-                let message = view
-                    .error
-                    .clone()
+                let message = words::opt(&view.error)
                     .unwrap_or_else(|| "No runtime can write a copy of this index".into());
                 let clicked = alert(
                     ui,
@@ -315,15 +314,11 @@ impl Converter {
                 }
             }
             ConvertWindowState::Done => {
-                let line = view
-                    .written_text
-                    .as_deref()
-                    .unwrap_or("The copy is written.");
-                outcome(ui, icons::CHECK, c().green, line);
-                if let Some(result) = &view.result {
-                    for warning in &result.warnings {
-                        note(ui, icons::INFO, c().muted_fg, warning);
-                    }
+                let line =
+                    words::opt(&view.written_text).unwrap_or_else(|| "The copy is written.".into());
+                outcome(ui, icons::CHECK, c().green, &line);
+                for warning in &view.warnings {
+                    note(ui, icons::INFO, c().muted_fg, &words::text(warning));
                 }
                 let path = view.result.as_ref().map(|r| r.path.clone());
                 let actions: &[(&str, Variant)] = if path.is_some() {
@@ -341,18 +336,16 @@ impl Converter {
                 }
             }
             ConvertWindowState::Stopped => {
-                let line = view
-                    .stopped_text
-                    .as_deref()
-                    .unwrap_or("Stopped: nothing of the copy is left.");
-                outcome(ui, icons::INFO, c().muted_fg, line);
+                let line = words::opt(&view.stopped_text)
+                    .unwrap_or_else(|| "Stopped: nothing of the copy is left.".into());
+                outcome(ui, icons::INFO, c().muted_fg, &line);
                 if footer(ui, &[("Start again", Variant::Primary)]).is_some() {
                     asks.push(Ask::Again);
                 }
             }
             ConvertWindowState::Failed => {
-                let line = view.error.as_deref().unwrap_or("The copy failed.");
-                outcome(ui, icons::CIRCLE_X, c().red, line);
+                let line = words::opt(&view.error).unwrap_or_else(|| "The copy failed.".into());
+                outcome(ui, icons::CIRCLE_X, c().red, &line);
                 if footer(ui, &[("Back", Variant::Outline)]).is_some() {
                     asks.push(Ask::Back);
                 }
@@ -387,7 +380,7 @@ impl Converter {
             }
             self.folder.candidate_list(ui);
             if let Some(refused) = refused {
-                field_error(ui, refused);
+                field_error(ui, &refused);
             } else if self.folder.candidates().is_empty() {
                 theme::label(
                     ui,
@@ -437,10 +430,8 @@ fn can_write(view: &ConvertView, line: &str) -> bool {
 }
 
 /// The start's error about the folder, while the line is the folder it was about (ADR 0147 §4).
-fn start_error<'a>(view: &'a ConvertView, line: &str) -> Option<&'a str> {
-    view.start_error
-        .as_deref()
-        .filter(|_| line.trim() == view.folder)
+fn start_error(view: &ConvertView, line: &str) -> Option<String> {
+    words::opt(&view.start_error).filter(|_| line.trim() == view.folder)
 }
 
 /// Esc: a copy running or starting stops, a failed one goes back to the form; else Esc is left
@@ -467,10 +458,7 @@ fn job(view: &ConvertView) -> Job {
     Job {
         label: format!("Writing the copy{target}"),
         fraction: view.progress.as_ref().and_then(fraction),
-        detail: view
-            .progress_text
-            .clone()
-            .unwrap_or_else(|| "Starting the copy…".into()),
+        detail: words::opt(&view.progress_text).unwrap_or_else(|| "Starting the copy…".into()),
         place: Some(Nav::Convert),
         link: None,
         failed: false,
@@ -576,8 +564,8 @@ fn plan(ui: &mut Ui, view: &ConvertView) {
             ui.spacing_mut().item_spacing.y = 8.0;
             theme::label(ui, "Plan", 13.0, c().fg, true);
             let Some(plan) = &view.plan else {
-                if let Some(error) = &view.error {
-                    alert(ui, Kind::Error, "The plan failed", error, &[]);
+                if let Some(error) = words::opt(&view.error) {
+                    alert(ui, Kind::Error, "The plan failed", &error, &[]);
                 } else {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 8.0;
@@ -587,14 +575,14 @@ fn plan(ui: &mut Ui, view: &ConvertView) {
                 }
                 return;
             };
-            if let Some(summary) = &view.plan_summary {
-                note(ui, icons::FILE_TEXT, c().muted_fg, summary);
+            if let Some(summary) = words::opt(&view.plan_summary) {
+                note(ui, icons::FILE_TEXT, c().muted_fg, &summary);
             }
             for change in &view.changes {
-                note(ui, icons::ALERT_TRIANGLE, c().amber, change);
+                note(ui, icons::ALERT_TRIANGLE, c().amber, &words::text(change));
             }
-            for warning in &plan.warnings {
-                note(ui, icons::INFO, c().muted_fg, warning);
+            for warning in &view.warnings {
+                note(ui, icons::INFO, c().muted_fg, &words::text(warning));
             }
             if !plan.errors.is_empty() {
                 alert(
@@ -605,8 +593,8 @@ fn plan(ui: &mut Ui, view: &ConvertView) {
                     &[],
                 );
             }
-            if let Some(error) = &view.error {
-                alert(ui, Kind::Error, "That didn't work", error, &[]);
+            if let Some(error) = words::opt(&view.error) {
+                alert(ui, Kind::Error, "That didn't work", &error, &[]);
             }
         });
 }
@@ -637,7 +625,7 @@ fn summary(ui: &mut Ui, view: &ConvertView) {
             ConvertSegments::Keep => "segments kept",
             ConvertSegments::One => "one segment",
         },
-        view.norms_text
+        words::text(&view.norms_text)
     );
     theme::row(ui, 20.0, |ui| {
         ui.spacing_mut().item_spacing.x = 10.0;

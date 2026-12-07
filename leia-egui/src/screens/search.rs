@@ -47,6 +47,7 @@ use crate::{
         split, states,
         table::{Column, Height, Table, TableResponse, Width, Window},
     },
+    words,
 };
 
 use super::documents;
@@ -517,11 +518,11 @@ impl SearchScreen {
         }
         let line = self.query_bar(ui, &view, &mut asks);
         self.options_bar(ui, &view, &mut asks);
-        if let Some(error) = &view.line_error {
+        if let Some(error) = words::opt(&view.line_error) {
             theme::row(ui, 18.0, |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 theme::icon(ui, icons::ALERT_CIRCLE, 13.0, c().red);
-                theme::truncated(ui, error, 12.0, c().red, false);
+                theme::truncated(ui, &error, 12.0, c().red, false);
             });
         }
         if let Some(job) = running_job(&view)
@@ -681,7 +682,7 @@ impl SearchScreen {
                 },
             ),
             Form::Like => (
-                view.settings.like_limits.clone(),
+                words::join(&view.settings.like_limits, " · "),
                 "P",
                 "More like this",
                 "The fields the terms come from, and which of them count.",
@@ -939,20 +940,20 @@ fn forms_of(view: &SearchView) -> Vec<Form> {
 
 /// The scoring's button: the similarity, and the sort if there is one.
 fn scoring_label(view: &SearchView) -> String {
-    let similarity = view
-        .settings
-        .similarity_text
-        .clone()
-        .unwrap_or_else(|| "BM25".into());
-    match &view.settings.sort_text {
-        Some(sort) => format!("{similarity} · {sort}"),
-        None => similarity,
+    let similarity = words::opt(&view.settings.similarity_text).unwrap_or_else(|| "BM25".into());
+    if view.settings.sort_text.is_empty() {
+        similarity
+    } else {
+        format!(
+            "{similarity} · {}",
+            words::join(&view.settings.sort_text, " · ")
+        )
     }
 }
 
 fn fields_label(view: &SearchView) -> String {
     match &view.settings.hit_fields_text {
-        Some(text) => text.clone(),
+        Some(text) => words::text(text),
         None if view.mode == SearchMode::Regex => "All fields".into(),
         None => format!("{} fields per hit", view.settings.hit_fields.len()),
     }
@@ -1199,7 +1200,13 @@ fn hit_list(ui: &mut Ui, view: &SearchView, height: f32) -> Vec<Ask> {
         return Vec::new();
     };
     if let Some(error) = &submitted.error {
-        alert(ui, Kind::Error, "The search failed", error, &[]);
+        alert(
+            ui,
+            Kind::Error,
+            "The search failed",
+            &words::text(error),
+            &[],
+        );
         return Vec::new();
     }
     let Some(list) = &submitted.hits else {
@@ -1207,11 +1214,16 @@ fn hit_list(ui: &mut Ui, view: &SearchView, height: f32) -> Vec<Ask> {
     };
     if list.hits.is_empty() && list.size == 0 {
         ui.add_space(24.0);
-        let body = format!("{}: {} in {} ms.", list.query, list.total, list.took_millis);
+        let body = format!(
+            "{}: {} in {} ms.",
+            list.query,
+            words::text(&list.total),
+            list.took_millis
+        );
         states::empty_state(ui, icons::INBOX, "No document matches", &body, &[]);
         return Vec::new();
     }
-    let sorted = view.settings.sort_text.is_some();
+    let sorted = !view.settings.sort_text.is_empty();
     let columns: &[Column<'_>] = if sorted {
         &SORTED_COLUMNS
     } else {
@@ -1286,13 +1298,13 @@ fn hit_list(ui: &mut Ui, view: &SearchView, height: f32) -> Vec<Ask> {
     } else if list.more {
         format!("{} fetched, more at the end", num(list.size))
     } else if let Some(error) = &list.error {
-        format!("can't read more: {error}")
+        format!("can't read more: {}", words::text(error))
     } else {
         "all fetched".into()
     };
     caption(
         ui,
-        &format!("{} in {} ms", list.total, list.took_millis),
+        &format!("{} in {} ms", words::text(&list.total), list.took_millis),
         &right,
     );
     asks_of(SearchList::Hits, &response)
@@ -1428,7 +1440,7 @@ fn scan_list(ui: &mut Ui, view: &SearchView, height: f32) -> Vec<Ask> {
         return Vec::new();
     };
     if let Some(error) = &scan.error {
-        alert(ui, Kind::Error, "The scan failed", error, &[]);
+        alert(ui, Kind::Error, "The scan failed", &words::text(error), &[]);
     }
     if scan.hits.is_empty() && !scan.running {
         ui.add_space(24.0);
@@ -1533,7 +1545,13 @@ fn recall_list(ui: &mut Ui, view: &SearchView, height: f32) -> Vec<Ask> {
         return Vec::new();
     };
     if let Some(error) = &recall.error {
-        alert(ui, Kind::Error, "The recall check failed", error, &[]);
+        alert(
+            ui,
+            Kind::Error,
+            "The recall check failed",
+            &words::text(error),
+            &[],
+        );
         return Vec::new();
     }
     if recall.rows == 0 {
@@ -1738,7 +1756,7 @@ fn hit_details(
             .unwrap_or_default();
         section(ui, "Explanation", &detail);
         match (&explain.error, &explain.explanation) {
-            (Some(error), _) => theme::paragraph(ui, error, 12.0, c().red),
+            (Some(error), _) => theme::paragraph(ui, words::text(error), 12.0, c().red),
             (None, Some(explanation)) => explanation_tree(ui, explanation, 0),
             (None, None) => {
                 theme::row(ui, 20.0, |ui| {
@@ -1795,7 +1813,7 @@ fn hit_details(
             .filter(|h| h.doc_id == hit.doc_id)
         {
             let text = match &h.error {
-                Some(error) => format!("Can't view the matches: {error}"),
+                Some(error) => format!("Can't view the matches: {}", words::text(error)),
                 None => format!("Finding every match in {}[{}]…", h.field, h.value_index),
             };
             let color = if h.error.is_some() {
@@ -1810,7 +1828,7 @@ fn hit_details(
         section(
             ui,
             "Stored",
-            &view.settings.hit_fields_text.clone().unwrap_or_default(),
+            &words::opt(&view.settings.hit_fields_text).unwrap_or_default(),
         );
         for field in &hit.fields {
             let values: Vec<String> = field.values.iter().map(stored_text).collect();
@@ -1863,14 +1881,14 @@ const LIKE_COLUMNS: [Column<'static>; 5] = [
 /// The settings that differ from Lucene's defaults, as the view words them.
 fn settings_props(ui: &mut Ui, view: &SearchView) {
     let s = &view.settings;
-    if let Some(text) = &s.similarity_text {
-        prop(ui, "Similarity", text);
+    if let Some(text) = words::opt(&s.similarity_text) {
+        prop(ui, "Similarity", &text);
     }
-    if let Some(text) = &s.sort_text {
-        prop(ui, "Sort", text);
+    if !s.sort_text.is_empty() {
+        prop(ui, "Sort", &words::join(&s.sort_text, " · "));
     }
-    if let Some(text) = &s.hit_fields_text {
-        prop(ui, "Fields", text);
+    if let Some(text) = words::opt(&s.hit_fields_text) {
+        prop(ui, "Fields", &text);
     }
     if let Some(text) = &s.analyzer
         && !matches!(view.mode, SearchMode::Term | SearchMode::DocValues)
@@ -1878,13 +1896,15 @@ fn settings_props(ui: &mut Ui, view: &SearchView) {
         prop(ui, "Analyzer", text);
     }
     match view.mode {
-        SearchMode::Like | SearchMode::LikeText => prop(ui, "Like", &s.like_limits),
+        SearchMode::Like | SearchMode::LikeText => {
+            prop(ui, "Like", &words::join(&s.like_limits, " · "))
+        }
         SearchMode::Classic | SearchMode::Standard | SearchMode::Knn => {
             if !s.parser_changed.is_empty() {
-                prop(ui, "Options", &s.parser_changed.join(" · "));
+                prop(ui, "Options", &words::join(&s.parser_changed, " · "));
             }
             if view.mode == SearchMode::Standard {
-                prop(ui, "Points", &s.points);
+                prop(ui, "Points", &words::join(&s.points, " · "));
             }
         }
         _ => {}
@@ -2086,11 +2106,7 @@ fn scan_details(ui: &mut Ui, view: &SearchView, asks: &mut Vec<Ask>) {
     prop(
         ui,
         "Fields",
-        &view
-            .settings
-            .hit_fields_text
-            .clone()
-            .unwrap_or_else(|| "all".into()),
+        &words::opt(&view.settings.hit_fields_text).unwrap_or_else(|| "all".into()),
     );
 }
 

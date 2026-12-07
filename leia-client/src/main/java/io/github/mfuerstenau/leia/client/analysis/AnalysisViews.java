@@ -16,6 +16,7 @@ import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisStopWords;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisTokens;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisTried;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisView;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -62,7 +63,7 @@ final class AnalysisViews {
                 model.fieldHasOwn(),
                 field == null ? 0 : settings.stopWords(field).size(),
                 model.othersOwn(),
-                settings.stopWordsText(),
+                settings.stopWordsMessage(),
                 components(model),
                 Optional.ofNullable(model.unsupported()),
                 model.line(),
@@ -90,7 +91,7 @@ final class AnalysisViews {
         if (loaded != null) {
             return new AnalysisComponents(AnalysisComponentsState.LOADED, Optional.of(loaded), Optional.empty());
         }
-        String error = model.componentsError();
+        Message error = model.componentsError();
         if (error != null) {
             return new AnalysisComponents(AnalysisComponentsState.FAILED, Optional.empty(), Optional.of(error));
         }

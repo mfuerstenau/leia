@@ -47,7 +47,7 @@ public final class Lucene10Writer implements Writer {
     @Override
     public Plan plan(List<SegmentSource> sources) {
         Plan union = FieldUnion.planSources(sources);
-        List<String> warnings = new ArrayList<>(union.warnings());
+        List<Warning> warnings = new ArrayList<>(union.warnings());
         List<String> errors = new ArrayList<>(union.errors());
         for (FieldSpec field : union.fields()) {
             if (field.vectors() != null) {
@@ -56,8 +56,7 @@ public final class Lucene10Writer implements Writer {
                     errors.add(field.name() + ": vectors of " + field.vectors().dimension()
                             + " dimensions, more than Lucene " + luceneVersion() + "'s " + max);
                 }
-                warnings.add(field.name() + ": the HNSW graph is built anew, with Lucene " + luceneVersion()
-                        + "'s default parameters and no quantization");
+                warnings.add(new Warning(WarningKind.HNSW_REBUILT, field.name()));
             }
         }
         return new Plan(union.fields(), union.indexSort(), union.changes(), List.copyOf(warnings), List.copyOf(errors));

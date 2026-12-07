@@ -32,6 +32,7 @@ mod widgets;
 mod window;
 #[cfg(test)]
 mod wire_test;
+mod words;
 
 #[allow(dead_code, clippy::all, clippy::pedantic)]
 mod protocol {

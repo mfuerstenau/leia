@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.client.overview;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewRow;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewSort;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewStoredFields;
@@ -65,7 +66,7 @@ public final class OverviewViews {
         TermScanState state;
         OptionalLong termsScanned = OptionalLong.empty();
         OptionalLong uniqueTerms = OptionalLong.empty();
-        Optional<String> error = Optional.empty();
+        Optional<Message> error = Optional.empty();
         switch (model.scan(field.name()).orElse(null)) {
             case null -> state = TermScanState.NOT_SCANNED;
             case FieldScan.Queued _ -> state = TermScanState.QUEUED;

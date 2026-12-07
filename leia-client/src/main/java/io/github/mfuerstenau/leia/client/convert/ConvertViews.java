@@ -2,11 +2,13 @@ package io.github.mfuerstenau.leia.client.convert;
 
 import io.github.mfuerstenau.leia.protocol.app.convert.ConvertView;
 import io.github.mfuerstenau.leia.protocol.app.convert.ConvertWindowState;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPlan;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertResult;
 import io.github.mfuerstenau.leia.protocol.convert.GetConvertResult;
 import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 /** Makes the convert window's view from its model (ADR 0147), with the words of {@link ConvertText}. */
 final class ConvertViews {
@@ -36,6 +38,7 @@ final class ConvertViews {
                 plan == null
                         ? List.of()
                         : plan.changes().stream().map(ConvertText::change).toList(),
+                warnings(plan, result),
                 Optional.ofNullable(model.error()),
                 Optional.ofNullable(model.startError()),
                 model.busy(),
@@ -47,6 +50,21 @@ final class ConvertViews {
                 Optional.ofNullable(result),
                 Optional.ofNullable(result).map(ConvertText::written),
                 state == ConvertModel.State.STOPPED ? Optional.ofNullable(model.stopped()) : Optional.empty());
+    }
+
+    /** What isn't carried over: as the copy's outcome says once it is done, else as its plan says. */
+    private static List<Message> warnings(@Nullable ConvertPlan plan, @Nullable ConvertResult result) {
+        if (result != null) {
+            return result.warnings().stream()
+                    .map(warning -> ConvertText.warning(warning, result.luceneVersion()))
+                    .toList();
+        }
+        if (plan == null) {
+            return List.of();
+        }
+        return plan.warnings().stream()
+                .map(warning -> ConvertText.warning(warning, plan.target().luceneVersion()))
+                .toList();
     }
 
     private static ConvertWindowState state(ConvertModel.State state) {

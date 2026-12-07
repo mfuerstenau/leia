@@ -7,6 +7,7 @@ import dev.tamboui.buffer.Buffer;
 import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.KeyModifiers;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.overview.FieldTerm;
 import io.github.mfuerstenau.leia.client.overview.OverviewModel;
 import io.github.mfuerstenau.leia.client.overview.OverviewViews;
@@ -409,7 +410,7 @@ class OverviewTest {
                 50);
         OverviewModel model = overview.model();
         long failed = start(model.requestScans(List.of("failed", "running", "queued")));
-        long running = start(model.scanFailed(failed, "boom"));
+        long running = start(model.scanFailed(failed, Messages.verbatim("boom")));
         model.scanStarted(running, running);
         model.scanProgress(running, new GetFieldTermScanResult(1024, Optional.empty()));
 
@@ -435,7 +436,7 @@ class OverviewTest {
         model.scanProgress(scan, new GetFieldTermScanResult(2048, Optional.empty()));
         assertThat(render(overview, 140, 30)).contains("Scanning… 2048 terms so far.");
 
-        model.scanFailed(scan, "Cannot read");
+        model.scanFailed(scan, Messages.verbatim("Cannot read"));
         assertThat(render(overview, 140, 30)).contains("The scan failed: Cannot read");
 
         overview.handleKey(key(KeyCode.DOWN));
@@ -477,7 +478,7 @@ class OverviewTest {
         done(overview, "c", 0);
         // d failed, then e started.
         OverviewModel model = overview.model();
-        model.scanFailed(start(model.requestScans(List.of("d", "e"))), "boom");
+        model.scanFailed(start(model.requestScans(List.of("d", "e"))), Messages.verbatim("boom"));
 
         assertThat(overview.fieldsToScan()).containsExactly("a", "d");
     }
@@ -559,7 +560,7 @@ class OverviewTest {
         overview.handleKey(key('s'));
         assertThat(names(overview)).containsExactly("body", "id", "tag");
 
-        overview.model().storedFieldsFailed(storedFieldsRunning(overview, 0), "Cannot read");
+        overview.model().storedFieldsFailed(storedFieldsRunning(overview, 0), Messages.verbatim("Cannot read"));
         assertThat(render(overview, 220, 30)).contains("stored fields failed");
     }
 

@@ -8,6 +8,7 @@ import dev.tamboui.tui.event.KeyEvent;
 import io.github.mfuerstenau.leia.client.query.ScoringSettings;
 import io.github.mfuerstenau.leia.client.query.ScoringSettings.SimilarityKind;
 import io.github.mfuerstenau.leia.client.query.ScoringSettings.Target;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
@@ -105,7 +106,7 @@ class ScoringSettingsTest {
         press(form, key('4'));
         ScoringSettings settings = applied(form);
         assertThat(settings.similarity().bm25()).hasValue(new Bm25Similarity(0.9f, 0.04f));
-        assertThat(settings.similarityText()).hasValue("BM25 k1 0.90 b 0.04");
+        assertThat(settings.similarityText().map(Message::fallback)).hasValue("BM25 k1 0.90 b 0.04");
     }
 
     @Test
@@ -119,7 +120,7 @@ class ScoringSettingsTest {
         press(form, key(' '));
         assertThat(form.draft().kind()).isEqualTo(SimilarityKind.BM25);
         press(form, k(KeyCode.LEFT));
-        assertThat(applied(form).similarityText()).hasValue("boolean");
+        assertThat(applied(form).similarityText().map(Message::fallback)).hasValue("boolean");
     }
 
     @Test
@@ -152,7 +153,9 @@ class ScoringSettingsTest {
                 .containsExactly(
                         fieldKey(new FieldSort("price", SortType.DOUBLE, true, SortSelector.MIN, SortMissing.LAST)),
                         fieldKey(new FieldSort("tags", SortType.STRING, false, SortSelector.MAX, SortMissing.DEFAULT)));
-        assertThat(settings.sortText()).hasValue("price DOUBLE last ↓ · tags MAX ↑");
+        assertThat(settings.sortText())
+                .extracting(Message::fallback)
+                .containsExactly("price DOUBLE last ↓", "tags MAX ↑");
     }
 
     @Test
@@ -175,7 +178,7 @@ class ScoringSettingsTest {
                 .containsExactly(
                         new SortKey(Optional.empty(), Optional.of(new ScoreSort(true)), Optional.empty()),
                         new SortKey(Optional.empty(), Optional.empty(), Optional.of(new DocSort(true))));
-        assertThat(settings.sortText()).hasValue("score ↑ · doc ↓");
+        assertThat(settings.sortText()).extracting(Message::fallback).containsExactly("score ↑", "doc ↓");
     }
 
     @Test

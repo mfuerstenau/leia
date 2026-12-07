@@ -4,15 +4,27 @@
  "levels": [
   {
    "level": 1,
-   "name": "checksums"
+   "name": {
+    "key": "client-check-level-checksums",
+    "args": [],
+    "fallback": "checksums"
+   }
   },
   {
    "level": 2,
-   "name": "integrity"
+   "name": {
+    "key": "client-check-level-integrity",
+    "args": [],
+    "fallback": "integrity"
+   }
   },
   {
    "level": 3,
-   "name": "slow"
+   "name": {
+    "key": "client-check-level-slow",
+    "args": [],
+    "fallback": "slow"
+   }
   }
  ],
  "level": 2,
@@ -121,7 +133,27 @@
  ],
  "marked": true,
  "check": "DONE",
- "status": "OK: no problems found in 1 index (took 0.2 s)",
+ "status": {
+  "key": "client-check-ok",
+  "args": [
+   {
+    "name": "indexes",
+    "kind": "NUMBER",
+    "value": "1"
+   },
+   {
+    "name": "seconds",
+    "kind": "NUMBER",
+    "value": "0"
+   },
+   {
+    "name": "tenths",
+    "kind": "NUMBER",
+    "value": "2"
+   }
+  ],
+  "fallback": "OK: no problems found in 1 index (took 0.2 s)"
+ },
  "tone": "OK",
  "unlisted": [],
  "lineCount": 30,

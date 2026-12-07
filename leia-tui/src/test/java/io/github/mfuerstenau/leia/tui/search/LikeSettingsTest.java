@@ -9,6 +9,7 @@ import io.github.mfuerstenau.leia.client.query.AnalyzerSettings;
 import io.github.mfuerstenau.leia.client.query.LikeSettings;
 import io.github.mfuerstenau.leia.client.query.LikeSettings.LikeSource;
 import io.github.mfuerstenau.leia.protocol.analysis.Analyzer;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
@@ -84,8 +85,10 @@ class LikeSettingsTest {
                         0,
                         OptionalInt.empty(),
                         List.of()));
-        assertThat(settings.fieldsText()).isEqualTo("fields title · body");
-        assertThat(settings.limitsText()).isEqualTo("term freq ≥ 2 · doc freq ≥ 5 · 25 terms");
+        assertThat(settings.fieldsText().fallback()).isEqualTo("fields title · body");
+        assertThat(settings.limitsText())
+                .extracting(Message::fallback)
+                .containsExactly("term freq ≥ 2", "doc freq ≥ 5", "25 terms");
         MoreLikeThisQuery text =
                 settings.query(new LikeSource.Text("red lamp"), STANDARD).orElseThrow();
         assertThat(text.docId()).isEmpty();
@@ -122,15 +125,16 @@ class LikeSettingsTest {
         assertThat(query.minWordLen()).isEqualTo(3);
         assertThat(query.maxWordLen()).hasValue(20);
         assertThat(query.fields()).containsExactly("id", "title", "body");
-        assertThat(edited.fieldsText()).isEqualTo("fields id · title · body");
+        assertThat(edited.fieldsText().fallback()).isEqualTo("fields id · title · body");
         assertThat(edited.limitsText())
-                .isEqualTo("term freq ≥ 1 · doc freq 4 to 100 · 2 terms · boost · words 3 to 20");
+                .extracting(Message::fallback)
+                .containsExactly("term freq ≥ 1", "doc freq 4 to 100", "2 terms", "boost", "words 3 to 20");
 
         // A max word length below the min one applies as the min one.
         form = new LikeForm(edited);
         press(form, KeyCode.DOWN, 6);
         press(form, key(KeyCode.BACKSPACE), key(KeyCode.BACKSPACE), key('2'));
-        assertThat(applied(form).limitsText()).endsWith(" · words 3 to 3");
+        assertThat(applied(form).limitsText()).extracting(Message::fallback).endsWith("words 3 to 3");
     }
 
     @Test
@@ -146,7 +150,7 @@ class LikeSettingsTest {
         LikeSettings words = applied(form);
         assertThat(words.query(new LikeSource.Doc(0), STANDARD).map(MoreLikeThisQuery::stopWords))
                 .hasValue(List.of("a", "the", "with"));
-        assertThat(words.limitsText()).endsWith(" · stop words a the with");
+        assertThat(words.limitsText()).extracting(Message::fallback).endsWith("stop words a the with");
 
         // Editing starts from the words; Esc keeps them, d clears them.
         LikeForm again = new LikeForm(words);
@@ -156,7 +160,8 @@ class LikeSettingsTest {
         again.handleKey(key('d'));
         assertThat(applied(again).stopWords()).isEmpty();
 
-        assertThat(LikeSettings.stopWordsText(List.of("w0", "w1", "w2", "w3", "w4")))
+        assertThat(LikeSettings.stopWordsText(List.of("w0", "w1", "w2", "w3", "w4"))
+                        .fallback())
                 .isEqualTo("5 stop words");
     }
 
@@ -175,10 +180,10 @@ class LikeSettingsTest {
         LikeSettings one = applied(form);
         assertThat(one.query(new LikeSource.Doc(0), STANDARD).map(MoreLikeThisQuery::maxQueryTerms))
                 .hasValue(1);
-        assertThat(one.fieldsText()).isEqualTo("fields id · title · body");
+        assertThat(one.fieldsText().fallback()).isEqualTo("fields id · title · body");
         form = new LikeForm(one);
         press(form, key('n'), key(KeyCode.END), key(' '));
-        assertThat(applied(form).fieldsText()).isEqualTo("field body");
+        assertThat(applied(form).fieldsText().fallback()).isEqualTo("field body");
 
         form = new LikeForm(one);
         form.handleKey(key(KeyCode.END));

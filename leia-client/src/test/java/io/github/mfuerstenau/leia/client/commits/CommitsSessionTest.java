@@ -5,8 +5,10 @@ import static io.github.mfuerstenau.leia.client.commits.CommitsModelTest.segment
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.session.RecordingSink;
 import io.github.mfuerstenau.leia.client.session.ScriptedBackend;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.RpcException;
@@ -148,7 +150,8 @@ class CommitsSessionTest {
         assertThat(view.details()).isEqualTo(CommitsFetch.LOADED);
         assertThat(view.commit()).hasValue(details(4, true));
         assertThat(view.segmentRow()).isZero();
-        assertThat(view.documents()).hasValue(CommitsJump.to(0, "_0", "documents of _0"));
+        assertThat(view.documents())
+                .hasValue(CommitsJump.to(0, "_0", Messages.of("client-commits-documents", Arg.text("segment", "_0"))));
         // Coalesced: one notification until a view was taken.
         assertThat(sink.changes()).hasSize(1);
     }
@@ -160,8 +163,7 @@ class CommitsSessionTest {
         CommitsView view = session.view();
 
         assertThat(view.readerOpen()).isFalse();
-        assertThat(view.documents())
-                .hasValue(CommitsJump.refused(0, "_0", "opened without a reader: no documents to show"));
+        assertThat(view.documents()).hasValue(CommitsJump.refused(0, "_0", Messages.of("client-commits-no-reader")));
     }
 
     @Test
@@ -171,7 +173,9 @@ class CommitsSessionTest {
         CommitsView view = session.selectSegment(1);
 
         assertThat(selectedSegment(view)).isEqualTo("_1");
-        assertThat(view.documents()).hasValue(CommitsJump.refused(0, "_1", "_1 isn't in the opened commit"));
+        assertThat(view.documents())
+                .hasValue(CommitsJump.refused(
+                        0, "_1", Messages.of("client-commits-not-in-commit", Arg.text("segment", "_1"))));
     }
 
     @Test
@@ -258,7 +262,8 @@ class CommitsSessionTest {
         CommitsView view = session.view();
         assertThat(view.commitRow()).isEqualTo(1);
         assertThat(selectedSegment(view)).isEqualTo("_1");
-        assertThat(view.documents()).hasValue(CommitsJump.to(1, "_1", "documents of _1"));
+        assertThat(view.documents())
+                .hasValue(CommitsJump.to(1, "_1", Messages.of("client-commits-documents", Arg.text("segment", "_1"))));
     }
 
     @Test
@@ -360,7 +365,9 @@ class CommitsSessionTest {
         answerList(0, list(commit(4, true)));
         answerCommit(0, details(4, true));
 
-        assertThat(session.view().documents()).hasValue(CommitsJump.refused(0, "_0", "_0 isn't in the opened commit"));
+        assertThat(session.view().documents())
+                .hasValue(CommitsJump.refused(
+                        0, "_0", Messages.of("client-commits-not-in-commit", Arg.text("segment", "_0"))));
     }
 
     @Test
@@ -383,7 +390,7 @@ class CommitsSessionTest {
         CommitsView failed = session.view();
         assertThat(failed.list()).isEqualTo(CommitsFetch.FAILED);
         assertThat(failed.listError())
-                .hasValueSatisfying(error -> assertThat(error).contains("no such directory"));
+                .hasValueSatisfying(error -> assertThat(error.fallback()).contains("no such directory"));
         assertThat(failed.loading()).isFalse();
 
         session.readAgain();
@@ -393,7 +400,7 @@ class CommitsSessionTest {
         CommitsView view = session.view();
         assertThat(view.details()).isEqualTo(CommitsFetch.FAILED);
         assertThat(view.commitError())
-                .hasValueSatisfying(error -> assertThat(error).contains("bad commit"));
+                .hasValueSatisfying(error -> assertThat(error.fallback()).contains("bad commit"));
     }
 
     @Test

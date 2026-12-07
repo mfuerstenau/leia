@@ -11,6 +11,7 @@ import io.github.mfuerstenau.leia.client.session.ScriptedBackend;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.RpcException;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchHandOff;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchHandOffKind;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchHighlights;
@@ -280,7 +281,7 @@ class SearchSessionTest {
         assertThat(list.size()).isEqualTo(3);
         assertThat(list.selected()).hasValue(0);
         assertThat(list.more()).isFalse();
-        assertThat(list.total()).isEqualTo("3 hits");
+        assertThat(list.total().fallback()).isEqualTo("3 hits");
         assertThat(view.document()).hasValue(0);
         assertThat(view.matches()).isPresent();
     }
@@ -664,7 +665,7 @@ class SearchSessionTest {
         SearchView sorted = session.setScoring(byRank);
 
         assertThat(sorted.settings().scoring()).isEqualTo(byRank);
-        assertThat(sorted.settings().sortText()).hasValue("rank MAX ↓");
+        assertThat(sorted.settings().sortText()).extracting(Message::fallback).containsExactly("rank MAX ↓");
         assertThat(((StartSearchParams) server.last(Methods.START_SEARCH).params()).sort())
                 .singleElement()
                 .satisfies(key -> assertThat(key.field()).isPresent());
@@ -693,7 +694,9 @@ class SearchSessionTest {
                 false,
                 false,
                 parser.points());
-        assertThat(session.setParser(slop).settings().parserChanged()).contains("phrase slop 2");
+        assertThat(session.setParser(slop).settings().parserChanged())
+                .extracting(Message::fallback)
+                .contains("phrase slop 2");
         assertThatThrownBy(() -> session.setParser(
                         new SearchParser(parser.options(), parser.fuzzyMaxEdits(), false, false, List.of())))
                 .satisfies(e -> assertThat(code(e)).isEqualTo(ErrorCode.INVALID_PARAMS));

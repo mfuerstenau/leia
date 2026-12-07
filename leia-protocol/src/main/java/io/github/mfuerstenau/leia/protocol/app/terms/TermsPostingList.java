@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.protocol.app.terms;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.terms.Posting;
 import io.github.mfuerstenau.leia.protocol.terms.PostingsFilter;
@@ -32,5 +33,5 @@ public record TermsPostingList(
         int size,
         List<Posting> postings,
         boolean more,
-        Optional<String> error,
+        Optional<Message> error,
         int selected) {}

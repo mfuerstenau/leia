@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.protocol.app.overview;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
@@ -22,6 +23,6 @@ public record OverviewRow(
         TermScanState scan,
         OptionalLong termsScanned,
         OptionalLong uniqueTerms,
-        Optional<String> error,
+        Optional<Message> error,
         boolean needsScan,
         OptionalInt storedDocs) {}

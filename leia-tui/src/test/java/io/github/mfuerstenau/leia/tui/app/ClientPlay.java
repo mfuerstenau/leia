@@ -30,6 +30,7 @@ import io.github.mfuerstenau.leia.protocol.app.check.CheckView;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsView;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsView;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportView;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.open.OpenView;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchView;
@@ -166,7 +167,7 @@ final class ClientPlay {
     /** The indexed fields of the open index, and why it can't find auto stop words, as {@code Sessions} tells the analysis screen. */
     private List<String> indexedFields = List.of();
 
-    private @Nullable String unsupported = AnalysisModel.NO_INDEX;
+    private @Nullable Message unsupported = AnalysisModel.NO_INDEX;
 
     private final NotificationSink sink = new NotificationSink() {
         @Override
@@ -374,7 +375,7 @@ final class ClientPlay {
     private void indexChanged(GetIndexStatsResult stats, Set<Feature> features, boolean reopen) {
         analysis.indexChanged(reopen);
         indexedFields = AnalysisSession.indexedFields(stats);
-        unsupported = features.contains(Feature.AUTO_STOP_WORDS) ? null : "not for this index";
+        unsupported = features.contains(Feature.AUTO_STOP_WORDS) ? null : AnalysisModel.unsupported("this-index");
         if (analysisSession != null) {
             analysisSession.indexChanged(indexedFields, unsupported);
         }

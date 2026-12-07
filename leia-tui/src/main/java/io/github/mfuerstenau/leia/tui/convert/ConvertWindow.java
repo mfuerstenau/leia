@@ -15,6 +15,7 @@ import dev.tamboui.widgets.paragraph.Paragraph;
 import io.github.mfuerstenau.leia.client.platform.PathCompletion;
 import io.github.mfuerstenau.leia.protocol.app.convert.ConvertView;
 import io.github.mfuerstenau.leia.protocol.app.convert.ConvertWindowState;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPlan;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertResult;
@@ -22,6 +23,7 @@ import io.github.mfuerstenau.leia.protocol.convert.ConvertSegments;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertTarget;
 import io.github.mfuerstenau.leia.tui.prompt.CompletionList;
 import io.github.mfuerstenau.leia.tui.prompt.LineInput;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
 import io.github.mfuerstenau.leia.tui.widgets.Panels;
@@ -318,23 +320,23 @@ public final class ConvertWindow {
             case LOADING -> lines.add(Line.styled("Looking for the runtimes that can write a copy…", palette.muted()));
             case FORM, STARTING -> form(shown, lines, palette, width);
             case RUNNING -> {
-                lines.add(Line.from(shown.progressText().orElse("")));
+                lines.add(Line.from(Words.text(shown.progressText()).orElse("")));
                 lines.add(Line.empty());
                 lines.add(hint("Esc stops it, and nothing of the copy is left"));
             }
             case STOPPED -> {
-                lines.add(Line.styled(shown.stoppedText().orElse("Stopped."), palette.warning()));
+                lines.add(Line.styled(Words.text(shown.stoppedText()).orElse("Stopped."), palette.warning()));
                 lines.add(Line.empty());
                 lines.add(hint("Esc close"));
             }
             case DONE -> {
                 Optional<ConvertResult> done = shown.result();
-                shown.writtenText().ifPresent(text -> lines.add(Line.styled(text, palette.success())));
+                Words.text(shown.writtenText()).ifPresent(text -> lines.add(Line.styled(text, palette.success())));
                 lines.add(Line.empty());
                 lines.add(hint(done.isPresent() ? "Enter open the copy   Esc close" : "Esc close"));
             }
             case FAILED -> {
-                lines.add(Line.styled(shown.error().orElse("The copy failed."), palette.error()));
+                lines.add(Line.styled(Words.text(shown.error()).orElse("The copy failed."), palette.error()));
                 lines.add(Line.empty());
                 lines.add(hint("Enter back   Esc close"));
             }
@@ -353,31 +355,32 @@ public final class ConvertWindow {
                 "Segments",
                 (shown.segments() == ConvertSegments.KEEP ? "one for each, in order" : "merged into one")
                         + "   Ctrl+S"));
-        lines.add(Panels.labelLine("Norms", shown.normsText() + (shown.normsChoosable() ? "   Ctrl+N" : "")));
+        lines.add(
+                Panels.labelLine("Norms", Words.text(shown.normsText()) + (shown.normsChoosable() ? "   Ctrl+N" : "")));
         lines.add(Line.empty());
         Optional<ConvertPlan> plan = shown.plan();
         if (plan.isEmpty() && shown.target().isPresent() && shown.error().isEmpty()) {
             lines.add(Line.styled("Planning the copy…", palette.muted()));
         }
-        shown.planSummary().ifPresent(summary -> lines.add(Line.from(summary)));
-        for (String change : shown.changes()) {
-            lines.add(Line.styled(change, palette.warning()));
+        Words.text(shown.planSummary()).ifPresent(summary -> lines.add(Line.from(summary)));
+        for (Message change : shown.changes()) {
+            lines.add(Line.styled(Words.text(change), palette.warning()));
+        }
+        for (Message warning : shown.warnings()) {
+            lines.add(Line.from(Span.styled("· ", palette.muted()), Span.raw(Words.text(warning))));
         }
         plan.ifPresent(planned -> {
-            for (String warning : planned.warnings()) {
-                lines.add(Line.from(Span.styled("· ", palette.muted()), Span.raw(warning)));
-            }
             for (String planError : planned.errors()) {
                 lines.add(Line.styled(planError, palette.error()));
             }
         });
         // Without a target, the TUI's way to install the runtimes: the view's text has no keys.
-        shown.error()
+        Words.text(shown.error())
                 .ifPresent(error -> lines.add(Line.styled(
                         targets.isEmpty() ? error + ": D on the start screen installs them" : error, palette.error())));
         // The start's error is about the folder it was sent: once the line is another, it goes.
         if (input.text().equals(shown.folder())) {
-            shown.startError().ifPresent(error -> lines.add(Line.styled(error, palette.error())));
+            Words.text(shown.startError()).ifPresent(error -> lines.add(Line.styled(error, palette.error())));
         }
         lines.add(Line.empty());
         String keys;

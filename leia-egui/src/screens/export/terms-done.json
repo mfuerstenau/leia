@@ -14,5 +14,20 @@
   "termsWritten": 2161,
   "scanned": 0,
   "writtenPath": "/data/exports/body.txt",
-  "doneText": "Exported 2161 terms to exports/body.txt"
+  "doneText": {
+    "key": "client-export-terms-done",
+    "args": [
+      {
+        "name": "terms",
+        "kind": "NUMBER",
+        "value": "2161"
+      },
+      {
+        "name": "path",
+        "kind": "TEXT",
+        "value": "exports/body.txt"
+      }
+    ],
+    "fallback": "Exported 2,161 terms to exports/body.txt"
+  }
 }

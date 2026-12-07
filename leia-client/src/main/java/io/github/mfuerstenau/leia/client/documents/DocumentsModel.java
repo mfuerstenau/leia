@@ -1,10 +1,13 @@
 package io.github.mfuerstenau.leia.client.documents;
 
 import io.github.mfuerstenau.leia.client.documents.DocFilter.FilterStep;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.terms.TermHit;
 import io.github.mfuerstenau.leia.client.values.ControlChars;
 import io.github.mfuerstenau.leia.client.values.FieldFlags;
 import io.github.mfuerstenau.leia.client.values.Optionals;
+import io.github.mfuerstenau.leia.i18n.Arg;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.document.DocValues;
 import io.github.mfuerstenau.leia.protocol.document.DocumentField;
@@ -191,7 +194,7 @@ public final class DocumentsModel {
 
         /** Why they could not be found; or null. */
         @Nullable
-        String error;
+        Message error;
 
         Matches(long id, int docId, MatchQuery query) {
             this.id = id;
@@ -209,7 +212,7 @@ public final class DocumentsModel {
         }
 
         /** Why they could not be found; or null. */
-        public @Nullable String error() {
+        public @Nullable Message error() {
             return error;
         }
     }
@@ -218,14 +221,14 @@ public final class DocumentsModel {
     public sealed interface TermVector {
         record Loaded(List<TermVectorTerm> terms) implements TermVector {}
 
-        record Failed(String error) implements TermVector {}
+        record Failed(Message error) implements TermVector {}
     }
 
     /** Where the hit's term occurs in its document. */
     public sealed interface Positions {
         record Loaded(List<TermPosition> positions) implements Positions {}
 
-        record Failed(String error) implements Positions {}
+        record Failed(Message error) implements Positions {}
     }
 
     /** A stored value to view with its matches once its document is in (ADR 0027). */
@@ -281,7 +284,7 @@ public final class DocumentsModel {
     private @Nullable GetDocumentResult document;
 
     /** Why {@link #docId} could not be read; or null. */
-    private @Nullable String error;
+    private @Nullable Message error;
 
     /** The document asked for last; a reply for another one is dropped. Null before. */
     private @Nullable Integer wanted;
@@ -362,7 +365,7 @@ public final class DocumentsModel {
      * Said about the last operation until the next one, such as that ← is at the pin's first
      * document, or that a field has no terms; or null.
      */
-    private @Nullable String note;
+    private @Nullable Message note;
 
     /**
      * The segment that {@code <}/{@code >} step to the first match of while that step is under way:
@@ -445,7 +448,7 @@ public final class DocumentsModel {
     }
 
     /** Why {@link #docId} could not be read; or null. */
-    public @Nullable String error() {
+    public @Nullable Message error() {
         return error;
     }
 
@@ -514,7 +517,7 @@ public final class DocumentsModel {
     }
 
     /** What the last operation said; or null. */
-    public @Nullable String note() {
+    public @Nullable Message note() {
         return note;
     }
 
@@ -573,7 +576,7 @@ public final class DocumentsModel {
     /** Unpins the segment if {@code docId} is outside it, and says so. */
     private void leaveSegment(int docId) {
         if (pinned != null && !pinned.contains(docId)) {
-            note = "left segment " + pinned.name();
+            note = Messages.of("client-documents-left-segment", Arg.text("segment", pinned.name()));
             pinned = null;
         }
     }
@@ -599,7 +602,7 @@ public final class DocumentsModel {
                         + Math.clamp(
                                 (long) docId - pinned.docBase(), 0, same.get().maxDoc() - 1);
             } else {
-                model.note = "segment " + pinned.name() + " is gone";
+                model.note = Messages.of("client-documents-segment-gone", Arg.text("segment", pinned.name()));
             }
         }
         model.selectField = selectedField().map(DocumentField::name).orElse(null);
@@ -744,7 +747,7 @@ public final class DocumentsModel {
         Objects.requireNonNull(matches).fields = fields;
     }
 
-    public void matchesFailed(long matchesId, String error) {
+    public void matchesFailed(long matchesId, Message error) {
         if (findsMatches(matchesId)) {
             Objects.requireNonNull(matches).error = error;
         }
@@ -956,7 +959,7 @@ public final class DocumentsModel {
      * Building or stepping through filter {@code serial} failed: the title says why until the filter
      * is cleared, and ←/→ step through every document again.
      */
-    public void filterFailed(long serial, String error) {
+    public void filterFailed(long serial, Message error) {
         if (isFilter(serial)) {
             Objects.requireNonNull(filter).failed(error);
             steppingFilter = null;
@@ -1070,7 +1073,7 @@ public final class DocumentsModel {
             return moveThroughFilter(false);
         }
         if (pinned != null && from - 1 < pinned.docBase()) {
-            note = "first document of " + pinned.name();
+            note = Messages.of("client-documents-first-of-segment", Arg.text("segment", pinned.name()));
             return Optional.empty();
         }
         return from > 0 ? Optional.of(new Request.Document(from - 1)) : Optional.empty();
@@ -1083,7 +1086,7 @@ public final class DocumentsModel {
             return moveThroughFilter(true);
         }
         if (pinned != null && from + 1 >= pinned.end()) {
-            note = "last document of " + pinned.name();
+            note = Messages.of("client-documents-last-of-segment", Arg.text("segment", pinned.name()));
             return Optional.empty();
         }
         return from < maxDoc - 1 ? Optional.of(new Request.Document(from + 1)) : Optional.empty();
@@ -1118,7 +1121,7 @@ public final class DocumentsModel {
         }
         int index = segments.indexOf(at.get()) + (forward ? 1 : -1);
         if (index < 0 || index >= segments.size()) {
-            note = forward ? "no next segment" : "no previous segment";
+            note = Messages.of(forward ? "client-documents-no-next-segment" : "client-documents-no-previous-segment");
             return Optional.empty();
         }
         SegmentStart target = segments.get(index);
@@ -1148,7 +1151,7 @@ public final class DocumentsModel {
         }
     }
 
-    public void positionsFailed(int docId, String field, BytesValue term, String error) {
+    public void positionsFailed(int docId, String field, BytesValue term, Message error) {
         if (isHit(docId, field, term)) {
             positions = new Positions.Failed(error);
         }
@@ -1190,7 +1193,7 @@ public final class DocumentsModel {
     }
 
     /** Shows why {@code docId} could not be read, unless another document is wanted. Returns whether it is shown. */
-    public boolean failed(int docId, String error) {
+    public boolean failed(int docId, Message error) {
         if (!isWanted(docId)) {
             return false;
         }
@@ -1224,7 +1227,7 @@ public final class DocumentsModel {
         }
     }
 
-    public void termVectorFailed(int docId, String field, String error) {
+    public void termVectorFailed(int docId, String field, Message error) {
         if (shows(docId)) {
             termVectors.put(field, new TermVector.Failed(error));
         }
@@ -1294,7 +1297,7 @@ public final class DocumentsModel {
     }
 
     /** Shows why the rebuild of {@code field} of {@code docId} couldn't start, if it is still wanted. */
-    public void reconstructStartFailed(int docId, String field, String error) {
+    public void reconstructStartFailed(int docId, String field, Message error) {
         if (shows(docId) && reconstructions.get(field) instanceof Reconstruction.Starting) {
             reconstructions.put(field, new Reconstruction.Failed(error));
         }
@@ -1317,7 +1320,7 @@ public final class DocumentsModel {
             next = rebuilt.get().fields().stream()
                     .findFirst()
                     .<Reconstruction>map(Reconstruction.Done::new)
-                    .orElse(new Reconstruction.Failed("the server rebuilt no field"));
+                    .orElse(new Reconstruction.Failed(Messages.of("client-rebuild-nothing")));
         } else {
             next = new Reconstruction.Running(jobId, result.scanned(), Optionals.orNull(result.total()));
         }
@@ -1325,7 +1328,7 @@ public final class DocumentsModel {
     }
 
     /** Shows why rebuild job {@code jobId} failed, if it is the running one. */
-    public void reconstructFailed(long jobId, String error) {
+    public void reconstructFailed(long jobId, Message error) {
         Map.Entry<String, Reconstruction> active = activeReconstruction();
         if (active != null && active.getValue().job().orElse(-1) == jobId) {
             active.setValue(new Reconstruction.Failed(error));
@@ -1538,7 +1541,7 @@ public final class DocumentsModel {
         record Target(Request request) implements Browse {}
 
         /** It goes nowhere, for this reason. */
-        record Note(String note) implements Browse {}
+        record Note(Message note) implements Browse {}
     }
 
     /**
@@ -1563,14 +1566,16 @@ public final class DocumentsModel {
         }
         if (field.filter(f -> f.vectorDimension() > 0).isPresent()) {
             if (!supports(Feature.KNN_GRAPH)) {
-                return Optional.of(new Browse.Note("HNSW graph not supported"));
+                return Optional.of(new Browse.Note(Messages.of("client-documents-no-hnsw")));
             }
             if (selected.get().vector().isEmpty()) {
-                return Optional.of(new Browse.Note("no vector in " + ControlChars.escape(name)));
+                return Optional.of(new Browse.Note(
+                        Messages.of("client-documents-no-vector", Arg.text("field", ControlChars.escape(name)))));
             }
             return Optional.of(new Browse.Target(new Request.BrowseGraph(name, docId)));
         }
-        return Optional.of(new Browse.Note(ControlChars.escape(name) + " has no terms"));
+        return Optional.of(new Browse.Note(
+                Messages.of("client-documents-no-terms", Arg.text("field", ControlChars.escape(name)))));
     }
 
     /** The current document's segment in its commit on the commits screen (ADR 0052). */

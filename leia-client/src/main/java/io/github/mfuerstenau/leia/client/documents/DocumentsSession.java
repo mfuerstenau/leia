@@ -21,6 +21,7 @@ import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsSeek;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsSort;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsValueOpen;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsView;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsHit;
 import io.github.mfuerstenau.leia.protocol.document.GetDocumentParams;
 import io.github.mfuerstenau.leia.protocol.document.GetDocumentResult;
@@ -702,7 +703,7 @@ public final class DocumentsSession implements ScreenSession {
     }
 
     /** Fetches what the model asked for, as a fetch of the document's that the view says is under way. */
-    private <R> void fetch(CompletableFuture<R> call, Consumer<R> loaded, Consumer<String> failed) {
+    private <R> void fetch(CompletableFuture<R> call, Consumer<R> loaded, Consumer<Message> failed) {
         fetches++;
         replied(call, (result, error) -> {
             fetches--;
@@ -719,7 +720,7 @@ public final class DocumentsSession implements ScreenSession {
     }
 
     /** Reports the start of a job to the model; a job that starts after the close is cancelled. */
-    private void started(CompletableFuture<JobStarted> call, LongConsumer started, Consumer<String> failed) {
+    private void started(CompletableFuture<JobStarted> call, LongConsumer started, Consumer<Message> failed) {
         replied(call, (job, error) -> {
             if (closed) {
                 if (job != null) {
@@ -765,8 +766,8 @@ public final class DocumentsSession implements ScreenSession {
     }
 
     /** How a failure shows in the view. */
-    private static String message(@Nullable Throwable error) {
-        return Failures.message(error, "A fetch of the documents screen");
+    private static Message message(@Nullable Throwable error) {
+        return Failures.of(error, "A fetch of the documents screen");
     }
 
     /** The jobs to poll now. */
@@ -851,7 +852,7 @@ public final class DocumentsSession implements ScreenSession {
         }
     }
 
-    private <R> void polled(Poll poll, CompletableFuture<R> call, Consumer<R> progress, Consumer<String> failed) {
+    private <R> void polled(Poll poll, CompletableFuture<R> call, Consumer<R> progress, Consumer<Message> failed) {
         replied(call, (result, error) -> {
             poller.returned(poll);
             if (closed) {

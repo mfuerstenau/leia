@@ -7,6 +7,7 @@ import io.github.mfuerstenau.leia.protocol.RpcMethod;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPlan;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertResult;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertSegments;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertWarning;
 import io.github.mfuerstenau.leia.protocol.convert.StartConvertParams;
 import io.github.mfuerstenau.leia.protocol.job.JobStarted;
 import io.github.mfuerstenau.leia.runtime.Writer;
@@ -86,7 +87,7 @@ public final class StartConvertHandler implements MethodHandler<StartConvertPara
             Conversion.Target target,
             ConvertFolder folder,
             Writer.Options options,
-            List<String> warnings,
+            List<ConvertWarning> warnings,
             ConvertProgress progress,
             ScanProgress scan)
             throws RpcException {

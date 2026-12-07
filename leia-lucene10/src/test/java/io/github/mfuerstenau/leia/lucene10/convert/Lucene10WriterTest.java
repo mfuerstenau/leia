@@ -296,7 +296,8 @@ class Lucene10WriterTest {
                 .build();
         Writer.Plan plan = new Lucene10Writer().plan(List.of(positions, freqs));
         assertThat(plan.changes())
-                .containsExactly(new Writer.Change("body", "positions dropped in _0 (only freqs in _1)"));
+                .containsExactly(Writer.Change.postings(
+                        "body", "_0", "_1", List.of(Writer.Part.POSITIONS), IndexOptions.DOCS_AND_FREQS));
 
         write(List.of(positions, freqs), keep());
 

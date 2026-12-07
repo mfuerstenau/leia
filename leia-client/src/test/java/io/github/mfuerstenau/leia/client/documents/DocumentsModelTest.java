@@ -27,6 +27,7 @@ import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
 import io.github.mfuerstenau.leia.protocol.index.TermStats;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
 import org.jspecify.annotations.Nullable;
@@ -147,7 +148,7 @@ class DocumentsModelTest {
         model.setPinned(true);
         assertThat(model.pinned()).isNotNull();
         assertThat(model.next()).isEmpty();
-        assertThat(model.note()).isEqualTo("last document of _0");
+        assertThat(Objects.requireNonNull(model.note()).fallback()).isEqualTo("last document of _0");
         assertThat(model.jumpSegment(true)).isEqualTo(load(3));
         assertThat(model.pinned().name()).isEqualTo("_1");
     }
@@ -277,7 +278,9 @@ class DocumentsModelTest {
         assertThat(model.analyze()).hasValue(new Request.Analyze(0, "body", "red blue"));
         assertThat(model.browse()).hasValue(new Browse.Target(new Request.BrowseTerms("body", null, false)));
         model.selectRow(2);
-        assertThat(model.browse()).hasValue(new Browse.Note("rank has no terms"));
+        assertThat(model.browse())
+                .hasValueSatisfying(browse ->
+                        assertThat(((Browse.Note) browse).note().fallback()).isEqualTo("rank has no terms"));
     }
 
     @Test

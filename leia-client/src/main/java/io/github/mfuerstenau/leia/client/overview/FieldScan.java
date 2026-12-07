@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.client.overview;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.terms.FieldTerms;
 
 /** Where a field's term scan is. */
@@ -16,7 +17,7 @@ public sealed interface FieldScan {
      */
     record Done(FieldTerms terms, int topN, int selected) implements FieldScan {}
 
-    record Failed(String error) implements FieldScan {}
+    record Failed(Message error) implements FieldScan {}
 
     /**
      * Whether a scan that asked for {@code asked} top terms has the top {@code topN}: it asked for as

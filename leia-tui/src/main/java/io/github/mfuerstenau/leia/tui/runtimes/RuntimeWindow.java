@@ -16,12 +16,14 @@ import dev.tamboui.widgets.gauge.LineGauge;
 import dev.tamboui.widgets.paragraph.Paragraph;
 import dev.tamboui.widgets.spinner.Spinner;
 import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.InstallAnswer;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.InstallJarProgress;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.InstallJarState;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.InstallOutcome;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.InstallRemoved;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.InstallRuntimeProgress;
+import io.github.mfuerstenau.leia.protocol.app.runtimes.InstallRuntimeResult;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimeJar;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesLine;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesProgress;
@@ -36,6 +38,7 @@ import io.github.mfuerstenau.leia.protocol.app.runtimes.UnusedKind;
 import io.github.mfuerstenau.leia.protocol.jars.RuntimeFolder;
 import io.github.mfuerstenau.leia.protocol.jars.RuntimeState;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
 import io.github.mfuerstenau.leia.tui.widgets.Panels;
@@ -345,7 +348,8 @@ public final class RuntimeWindow {
             case PLANNING -> List.of(Line.from(SPINNER[ticks % SPINNER.length] + " Reading runtimes/…"));
             case PLAN_FAILED ->
                 List.of(Line.styled(
-                        "Cannot plan the download: " + shown.planError().orElse(""),
+                        "Cannot plan the download: "
+                                + Words.text(shown.planError()).orElse(""),
                         Palette.current().error()));
             case CHOOSE -> chooseHeader(shown);
             case RETRY -> {
@@ -355,7 +359,7 @@ public final class RuntimeWindow {
                                 retry == null
                                         ? ""
                                         : retry.folder() + "/" + retry.jar() + " from "
-                                                + retry.mirror().name() + " failed: " + retry.reason(),
+                                                + retry.mirror().name() + " failed: " + Words.text(retry.reason()),
                                 Palette.current().error()),
                         Line.from("Choose a mirror to retry it from, and to go on with; Esc stops the download."));
             }
@@ -403,11 +407,11 @@ public final class RuntimeWindow {
             return nothing;
         }
         List<Line> header = new ArrayList<>();
-        header.add(Line.from(
-                shown.source() + ", and checks each against the SHA-256 and size that" + " leia's build recorded."));
-        for (String problem : shown.mirrorProblems()) {
-            header.add(
-                    Line.styled("Mirror left out: " + problem, Palette.current().warning()));
+        header.add(Line.from(Words.text(shown.source()) + ", and checks each against the SHA-256 and size that"
+                + " leia's build recorded."));
+        for (Message problem : shown.mirrorProblems()) {
+            header.add(Line.styled(
+                    "Mirror left out: " + Words.text(problem), Palette.current().warning()));
         }
         if (!shown.refreshed().isEmpty()) {
             header.add(Line.from("Need no download, and are installed from leia.jar with them: "
@@ -424,11 +428,18 @@ public final class RuntimeWindow {
         List<Line> header = new ArrayList<>();
         header.add(Line.from(
                 Span.styled("Done: " + shown.runtimesDir(), Palette.current().heading())));
-        for (String line : shown.summary()) {
+        for (InstallRuntimeResult result :
+                shown.outcome().map(InstallOutcome::runtimes).orElse(List.of())) {
             header.add(
-                    line.contains(": failed: ")
-                            ? Line.from(Span.styled(line, Palette.current().error()))
-                            : Line.from(line));
+                    switch (result.result()) {
+                        case INSTALLED -> Line.from(result.folder() + ": installed");
+                        case CANCELLED -> Line.from(result.folder() + ": cancelled");
+                        case FAILED ->
+                            Line.from(Span.styled(
+                                    result.folder() + ": failed: "
+                                            + Words.text(result.message()).orElse(""),
+                                    Palette.current().error()));
+                    });
         }
         InstallRemoved removed =
                 shown.outcome().flatMap(InstallOutcome::removed).orElse(null);
@@ -438,13 +449,16 @@ public final class RuntimeWindow {
                         + TextFormat.size(removed.bytes()) + " from " + shown.runtimesDir()));
             }
             removed.failures()
-                    .forEach(failure -> header.add(
-                            Line.from(Span.styled(failure, Palette.current().error()))));
+                    .forEach(failure -> header.add(Line.from(
+                            Span.styled(Words.text(failure), Palette.current().error()))));
         }
         if (shown.state() == RuntimesWindowState.LOADING) {
             header.add(Line.from(SPINNER[ticks % SPINNER.length] + " Loading the new runtimes…"));
         } else {
             shown.loadLines().forEach(line -> header.add(loadLine(line)));
+            if (shown.reopen()) {
+                header.add(Line.from("Open the index again (o) to read it with the new runtime."));
+            }
         }
         return header;
     }
@@ -459,8 +473,9 @@ public final class RuntimeWindow {
                 List<Line> footer = new ArrayList<>();
                 if (!hintHidden) {
                     shown.hint()
-                            .ifPresent(text -> footer.add(Line.from(
-                                    Span.styled(" " + text, Palette.current().warning()))));
+                            .ifPresent(hint -> footer.add(Line.from(Span.styled(
+                                    " " + Words.text(hint) + helpOn(hint),
+                                    Palette.current().warning()))));
                 }
                 footer.addAll(KeyLegend.lines(chooseKeys(shown), width));
                 yield footer;
@@ -495,12 +510,24 @@ public final class RuntimeWindow {
                 + TextFormat.count(total.files(), "jar") + ", " + TextFormat.size(total.bytes());
     }
 
+    /** The keys that help on after {@code hint}, which the client words without them. */
+    private static String helpOn(Message hint) {
+        return switch (hint.key()) {
+            case "client-runtimes-nothing-to-download" -> "; Esc closes";
+            case "client-runtimes-nothing-checked" -> ": Space checks a runtime; Esc closes";
+            case "client-runtimes-nothing-checked-to-remove" -> ": Space checks a row; Esc closes";
+            case "client-runtimes-nothing-to-download-or-remove" -> "; Space checks a row; Esc closes";
+            default -> "";
+        };
+    }
+
     private static Line loadLine(RuntimesLine line) {
+        String text = Words.text(line.text());
         return switch (line.tone()) {
-            case PLAIN -> Line.from(line.text());
-            case SUCCESS -> Line.styled(line.text(), Palette.current().success());
-            case WARNING -> Line.styled(line.text(), Palette.current().warning());
-            case ERROR -> Line.styled(line.text(), Palette.current().error());
+            case PLAIN -> Line.from(text);
+            case SUCCESS -> Line.styled(text, Palette.current().success());
+            case WARNING -> Line.styled(text, Palette.current().warning());
+            case ERROR -> Line.styled(text, Palette.current().error());
         };
     }
 
@@ -516,7 +543,7 @@ public final class RuntimeWindow {
                                     + TextFormat.count(row.jars(), "jar") + ", " + TextFormat.size(row.size());
                         case PRESENT ->
                             check + row.name() + " · indexes of " + majors(row.indexMajors()) + " · "
-                                    + row.state().orElse("");
+                                    + Words.text(row.state()).orElse("");
                         case UNUSED ->
                             check + row.name() + " · "
                                     + (row.unused().map(UnusedFile::kind).orElse(UnusedKind.JAR) == UnusedKind.FOLDER
@@ -591,7 +618,7 @@ public final class RuntimeWindow {
         List<Line> lines = new ArrayList<>();
         lines.add(Line.from(each.path()));
         lines.add(Line.from(TextFormat.count(each.files(), "file") + ", " + TextFormat.size(each.size())));
-        lines.add(Line.from(each.reason() + "."));
+        lines.add(Line.from(Words.text(each.reason()) + "."));
         if (!each.proposed()) {
             lines.add(Line.styled(
                     "Unchecked: probably a newer leia's runtime, which it would need again.",
@@ -758,13 +785,14 @@ public final class RuntimeWindow {
                     name(runtime.folder()) + " · runtimes/" + runtime.folder(),
                     Palette.current().heading())));
             runtime.failure()
-                    .ifPresent(failure -> lines.add(Line.from(
-                            Span.styled("  ✗ " + failure, Palette.current().error()))));
+                    .ifPresent(failure -> lines.add(Line.from(Span.styled(
+                            "  ✗ " + Words.text(failure), Palette.current().error()))));
             for (InstallJarProgress jar : runtime.jars()) {
                 lines.add(line(jar, spinner));
                 jar.failures()
                         .forEach(failed -> lines.add(Line.styled(
-                                "      ✗ " + failed, Palette.current().error())));
+                                "      ✗ " + Words.text(failed),
+                                Palette.current().error())));
             }
         }
         return lines;

@@ -4,6 +4,7 @@ import dev.tamboui.layout.Rect;
 import dev.tamboui.terminal.Frame;
 import dev.tamboui.tui.event.KeyEvent;
 import io.github.mfuerstenau.leia.client.documents.DocumentsModel;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.query.AnalysisSettings;
 import io.github.mfuerstenau.leia.client.query.LikeSettings;
 import io.github.mfuerstenau.leia.client.query.ParserSettings;
@@ -209,7 +210,7 @@ final class SearchPlay {
     }
 
     void searchFailed(long searchId, String error) {
-        model.searchFailed(searchId, error);
+        model.searchFailed(searchId, Messages.verbatim(error));
         refresh();
     }
 

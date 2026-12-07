@@ -39,6 +39,7 @@ use crate::{
         split, states,
         table::{Column, Height, Table, TableResponse, Width, Window},
     },
+    words,
 };
 
 use super::{documents, search};
@@ -320,7 +321,7 @@ impl TermsScreen {
         if let Some(error) = &self.session.error {
             alert(ui, Kind::Error, "That didn't work", &error.to_string(), &[]);
         }
-        if let Some(note) = &view.note {
+        if let Some(note) = words::opt(&view.note) {
             theme::row(ui, 18.0, |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 theme::icon(ui, icons::INFO, 13.0, c().muted_fg);
@@ -1165,7 +1166,13 @@ fn terms_list(ui: &mut Ui, view: &TermsView, height: f32) -> Pane {
         );
     };
     if let Some(error) = &terms.error {
-        alert(ui, Kind::Error, "Reading the terms failed", error, &[]);
+        alert(
+            ui,
+            Kind::Error,
+            "Reading the terms failed",
+            &words::text(error),
+            &[],
+        );
         return Pane::default();
     }
     if !listed(terms) {
@@ -1313,7 +1320,13 @@ fn postings_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
                 );
             };
             if let Some(error) = &postings.error {
-                alert(ui, Kind::Error, "Reading the postings failed", error, &[]);
+                alert(
+                    ui,
+                    Kind::Error,
+                    "Reading the postings failed",
+                    &words::text(error),
+                    &[],
+                );
                 return Pane::default();
             }
             postings_table(ui, postings, columns, filtered, height).into()
@@ -1501,7 +1514,13 @@ fn point_tree_pane(ui: &mut Ui, view: &TermsView, row: &TermsFieldRow, ctx: &Pan
                 );
             };
             if let Some(error) = &tree.error {
-                alert(ui, Kind::Error, "Reading the point tree failed", error, &[]);
+                alert(
+                    ui,
+                    Kind::Error,
+                    "Reading the point tree failed",
+                    &words::text(error),
+                    &[],
+                );
                 return Pane::default();
             }
             tree_table(ui, tree, field, ctx, height).into()
@@ -1545,7 +1564,8 @@ fn tree_table(
                 } else if cell.loading {
                     theme::spinner(ui, 12.0);
                 } else if let Some(error) = &cell.error {
-                    theme::label(ui, "failed", 12.0, c().red, false).on_hover_text(error);
+                    theme::label(ui, "failed", 12.0, c().red, false)
+                        .on_hover_text(words::text(error));
                 } else {
                     theme::label(ui, num(cell.size), 13.0, c().muted_fg, false);
                 }
@@ -1737,7 +1757,13 @@ fn graph_pane(ui: &mut Ui, view: &TermsView, row: &TermsFieldRow, ctx: &PaneCtx<
                 );
             };
             if let Some(error) = &graph.error {
-                alert(ui, Kind::Error, "Reading the graphs failed", error, &[]);
+                alert(
+                    ui,
+                    Kind::Error,
+                    "Reading the graphs failed",
+                    &words::text(error),
+                    &[],
+                );
                 return Pane::default();
             }
             graph_table(ui, graph, height).into()
@@ -1773,7 +1799,8 @@ fn graph_table(ui: &mut Ui, graph: &TermsKnnGraph, height: f32) -> TableResponse
                 } else if item.loading {
                     theme::spinner(ui, 12.0);
                 } else if let Some(error) = &item.error {
-                    theme::label(ui, "failed", 12.0, c().red, false).on_hover_text(error);
+                    theme::label(ui, "failed", 12.0, c().red, false)
+                        .on_hover_text(words::text(error));
                 } else {
                     theme::label(ui, right, 12.0, c().muted_fg, false);
                 }
@@ -1936,7 +1963,13 @@ fn node_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
     };
     if let Some(error) = &graph.node_error {
         pane_head(ui, "Neighbours", "A node's neighbours, level by level.");
-        alert(ui, Kind::Error, "Reading the node failed", error, &[]);
+        alert(
+            ui,
+            Kind::Error,
+            "Reading the node failed",
+            &words::text(error),
+            &[],
+        );
         return Pane::default();
     }
     let Some(shown) = &graph.shown else {

@@ -90,6 +90,7 @@ import io.github.mfuerstenau.leia.tui.prompt.PathPrompt;
 import io.github.mfuerstenau.leia.tui.runtimes.RuntimeWindow;
 import io.github.mfuerstenau.leia.tui.search.Search;
 import io.github.mfuerstenau.leia.tui.terms.Terms;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.theme.Theme;
 import io.github.mfuerstenau.leia.tui.theme.ThemeFile;
@@ -1143,7 +1144,7 @@ public final class App {
             return Optional.empty();
         }
         if (to.does().isEmpty()) {
-            to.note().ifPresent(note -> notice = new Notice.Note(note));
+            Words.text(to.note()).ifPresent(note -> notice = new Notice.Note(note));
             return Optional.empty();
         }
         DocumentsView shown = documents == null ? null : documents.view();
@@ -2049,13 +2050,13 @@ public final class App {
         switch (view.state()) {
             case DONE -> {
                 forgetExport();
-                notice = new Notice.Exported(view.doneText().orElse("Exported"));
+                notice = new Notice.Exported(Words.text(view.doneText()).orElse("Exported"));
                 return Optional.of(
                         new Action.FinishExport(view.session(), view.copy().orElse(null)));
             }
             case FAILED -> {
                 forgetExport();
-                notice = new Notice.ExportFailed(view.error().orElse("the export failed"));
+                notice = new Notice.ExportFailed(Words.text(view.error()).orElse("the export failed"));
                 return Optional.of(new Action.FinishExport(view.session(), null));
             }
             case FORM, STARTING, RUNNING -> {
@@ -2298,7 +2299,7 @@ public final class App {
             queueSearchCall(new Search.Op.SetStoredFields(OverviewViews.storedFieldNames(view)));
         } else if (after.equals(Optional.of(StoredFieldsScanState.FAILED))) {
             notice = new Notice.StoredFieldsFailed(
-                    stored.flatMap(OverviewStoredFields::error).orElse(""));
+                    Words.text(stored.flatMap(OverviewStoredFields::error)).orElse(""));
         }
     }
 
@@ -3803,7 +3804,7 @@ public final class App {
             return Optional.empty();
         }
         ExportView view = Objects.requireNonNull(window.view());
-        return view.progressText();
+        return Words.text(view.progressText());
     }
 
     private Span tabSpan(Screen tab) {

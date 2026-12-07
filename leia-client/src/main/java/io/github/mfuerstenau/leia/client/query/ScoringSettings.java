@@ -1,6 +1,9 @@
 package io.github.mfuerstenau.leia.client.query;
 
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.values.ControlChars;
+import io.github.mfuerstenau.leia.i18n.Arg;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchScoring;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchSimilarityKind;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchSortLevel;
@@ -22,6 +25,7 @@ import io.github.mfuerstenau.leia.protocol.search.SortType;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -292,14 +296,19 @@ public final class ScoringSettings {
     }
 
     /** The similarity, unless it is Lucene's default, for the details panel. */
-    public Optional<String> similarityText() {
+    public Optional<Message> similarityText() {
         return switch (kind) {
             case BM25 ->
                 k1 == DEFAULT_K1 && b == DEFAULT_B
                         ? Optional.empty()
-                        : Optional.of("BM25 k1 " + hundredths(k1) + " b " + hundredths(b));
-            case CLASSIC -> Optional.of("classic TF-IDF");
-            case BOOLEAN -> Optional.of("boolean");
+                        : Optional.of(Messages.of(
+                                "client-similarity-bm25",
+                                Arg.text("k1", String.valueOf(k1 / 100)),
+                                Arg.text("k1-hundredths", String.format(Locale.ROOT, "%02d", k1 % 100)),
+                                Arg.text("b", String.valueOf(b / 100)),
+                                Arg.text("b-hundredths", String.format(Locale.ROOT, "%02d", b % 100))));
+            case CLASSIC -> Optional.of(Messages.of("client-similarity-classic"));
+            case BOOLEAN -> Optional.of(Messages.of("client-similarity-boolean"));
         };
     }
 
@@ -308,39 +317,43 @@ public final class ScoringSettings {
      * score. A string sort and the guessed {@code LONG} leave the type out, {@code MIN} and Lucene's
      * missing values are left out too. The score comes best first, or {@code ↑} for the worst first.
      */
-    public Optional<String> sortText() {
-        List<String> texts = new ArrayList<>();
+    public List<Message> sortText() {
+        List<Message> texts = new ArrayList<>();
         for (SortLevel level : levels) {
             if (level == null) {
                 continue;
             }
             String arrow = level.reverse() ? "↓" : "↑";
             switch (level.target()) {
-                case Target.Score _ -> texts.add(level.reverse() ? "score ↑" : "score");
-                case Target.Doc _ -> texts.add("doc " + arrow);
+                case Target.Score _ ->
+                    texts.add(Messages.of(level.reverse() ? "client-sort-score-worst" : "client-sort-score"));
+                case Target.Doc _ -> texts.add(Messages.of("client-sort-doc", Arg.text("arrow", arrow)));
                 case Target.Field field -> texts.add(fieldText(level, field, arrow));
             }
         }
-        return texts.isEmpty() ? Optional.empty() : Optional.of(String.join(" · ", texts));
+        return texts;
     }
 
     /** A level that sorts by a field: its name, and what isn't the default of its type, selector and missing values. */
-    private String fieldText(SortLevel level, Target.Field field, String arrow) {
-        List<String> parts = new ArrayList<>();
-        parts.add(ControlChars.escape(fields.get(field.index()).name()));
+    private Message fieldText(SortLevel level, Target.Field field, String arrow) {
+        StringBuilder extra = new StringBuilder();
         if (level.sortType() != SortType.STRING && level.sortType() != SortType.LONG) {
-            parts.add(level.sortType().name());
+            extra.append(' ').append(level.sortType().name());
         }
         if (level.selector() != SortSelector.MIN) {
-            parts.add(level.selector().name());
+            extra.append(' ').append(level.selector().name());
         }
-        switch (level.missing()) {
-            case FIRST -> parts.add("first");
-            case LAST -> parts.add("last");
-            case DEFAULT -> {}
-        }
-        parts.add(arrow);
-        return String.join(" ", parts);
+        String missing = switch (level.missing()) {
+            case FIRST -> "first";
+            case LAST -> "last";
+            case DEFAULT -> "default";
+        };
+        return Messages.of(
+                "client-sort-field",
+                Arg.text("field", ControlChars.escape(fields.get(field.index()).name())),
+                Arg.text("extra", extra.toString()),
+                Arg.text("missing", missing),
+                Arg.text("arrow", arrow));
     }
 
     /** Hundredths as a decimal with two places: {@code 120} is {@code 1.20}. */

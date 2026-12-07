@@ -12,8 +12,8 @@ import java.util.List;
  * @param norms what becomes of the norms by default: {@code RECOMPUTE} for an index created before
  *     Lucene 7 copied to Lucene 7 or later, else {@code COPY}
  * @param changes what fields lose to fit one schema
- * @param warnings what isn't carried over, in words
- * @param errors why the copy can't be written; empty if it can
+ * @param warnings what isn't carried over
+ * @param errors why the copy can't be written, in the runtime's words; empty if it can
  */
 public record ConvertPlan(
         ConvertTarget target,
@@ -22,5 +22,5 @@ public record ConvertPlan(
         int deletedDocuments,
         ConvertNorms norms,
         List<ConvertChange> changes,
-        List<String> warnings,
+        List<ConvertWarning> warnings,
         List<String> errors) {}

@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.protocol.app.search;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.search.Hit;
 import io.github.mfuerstenau.leia.protocol.search.LikeTerm;
 import java.util.List;
@@ -26,12 +27,12 @@ import java.util.OptionalInt;
 public record SearchHitList(
         String query,
         String rewrittenQuery,
-        String total,
+        Message total,
         long tookMillis,
         Optional<List<LikeTerm>> likeTerms,
         boolean more,
         boolean capped,
-        Optional<String> error,
+        Optional<Message> error,
         long list,
         int offset,
         int size,

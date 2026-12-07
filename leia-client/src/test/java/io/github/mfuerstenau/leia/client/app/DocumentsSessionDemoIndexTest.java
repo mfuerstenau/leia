@@ -155,10 +155,10 @@ class DocumentsSessionDemoIndexTest {
         DocumentsView first = awaitView(building, view -> shows(view, 3));
 
         assertThat(first.filter().orElseThrow().id()).isPresent();
-        assertThat(first.filter().orElseThrow().title()).startsWith("filter note: 1 of ");
+        assertThat(first.filter().orElseThrow().title().fallback()).startsWith("filter note: 1 of ");
         DocumentsView second = awaitView(
                 get(app.call(AppMethods.STEP_DOCUMENT, new DocumentsStepParams(session, true))),
                 view -> shows(view, 13));
-        assertThat(second.filter().orElseThrow().title()).startsWith("filter note: 2 of ");
+        assertThat(second.filter().orElseThrow().title().fallback()).startsWith("filter note: 2 of ");
     }
 }

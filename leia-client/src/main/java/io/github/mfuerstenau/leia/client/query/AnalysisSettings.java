@@ -1,14 +1,18 @@
 package io.github.mfuerstenau.leia.client.query;
 
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.values.ControlChars;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.analysis.Analyzer;
 import io.github.mfuerstenau.leia.protocol.analysis.AutoStopWords;
 import io.github.mfuerstenau.leia.protocol.analysis.FieldAnalyzer;
 import io.github.mfuerstenau.leia.protocol.analysis.FieldStopWords;
 import io.github.mfuerstenau.leia.protocol.analysis.StartAutoStopWordsParams;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
 import java.util.TreeMap;
@@ -146,13 +150,21 @@ public record AnalysisSettings(
 
     /** {@code  · 14 auto stop words in 2 fields}, and whether they are from before a reopen; blank for none. */
     public String stopWordsText() {
+        return stopWordsMessage().map(words -> " · " + Messages.english(words)).orElse("");
+    }
+
+    /** {@code 14 auto stop words in 2 fields}, and whether they are from before a reopen; empty for none. */
+    public Optional<Message> stopWordsMessage() {
         List<FieldStopWords> withWords = fieldsWithStopWords();
         if (withWords.isEmpty()) {
-            return "";
+            return Optional.empty();
         }
         int words = withWords.stream().mapToInt(field -> field.words().size()).sum();
-        return " · " + count(words, "auto stop word") + " in " + count(withWords.size(), "field")
-                + (stopWordsBeforeReopen ? " (from before the reopen)" : "");
+        return Optional.of(Messages.of(
+                "client-analysis-stop-words",
+                Arg.number("words", words),
+                Arg.number("fields", withWords.size()),
+                Arg.text("before-reopen", stopWordsBeforeReopen ? "yes" : "no")));
     }
 
     /** The fields with an analyzer of their own, each with it, one per line. */

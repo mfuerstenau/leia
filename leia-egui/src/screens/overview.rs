@@ -17,7 +17,7 @@ use crate::{
         SelectOverviewTerm, SetOverviewTopN, SortOverview, StartOverview,
     },
     protocol::{
-        BytesValue, Feature, IndexField, IndexOptions, OpenIndexResult, OverviewRow,
+        BytesValue, Feature, IndexField, IndexOptions, Message, OpenIndexResult, OverviewRow,
         OverviewRowParams, OverviewScanParams, OverviewSort, OverviewSortParams,
         OverviewTopNParams, OverviewTopTerms, OverviewView, SessionChanged, SessionParams,
         StartOverviewParams, StoredFieldsScanState, TermScanState, TermsRowKind, TopTerm,
@@ -37,6 +37,7 @@ use crate::{
         states::{self, Action},
         table::{Column, HEADER, Height, ROW, Table, Width, Window},
     },
+    words,
 };
 
 /// The numbers of top terms that the stepper steps through; leia allows up to 1000 (the TUI's
@@ -366,7 +367,7 @@ impl OverviewScreen {
                 ui,
                 Kind::Error,
                 "Scanning the stored fields failed",
-                stored.error.as_deref().unwrap_or("The scan failed."),
+                &words::opt(&stored.error).unwrap_or_else(|| "The scan failed.".into()),
                 &[("Scan again", Variant::Outline)],
             )
             .is_some()
@@ -674,7 +675,7 @@ enum Panel<'a> {
     /// The field has no postings, so no terms.
     NoPostings,
     /// Not counted yet, or no longer enough top terms; with why the last count failed.
-    Count(Option<&'a str>),
+    Count(Option<&'a Message>),
     Queued,
     Running(i64),
     /// Its top terms; `more` once they are fewer than the top N asks for.
@@ -694,7 +695,7 @@ fn panel(view: &OverviewView) -> Panel<'_> {
     match row.scan {
         TermScanState::Queued => Panel::Queued,
         TermScanState::Running => Panel::Running(row.terms_scanned.unwrap_or(0)),
-        TermScanState::Failed => Panel::Count(row.error.as_deref()),
+        TermScanState::Failed => Panel::Count(row.error.as_ref()),
         TermScanState::NotScanned => Panel::Count(None),
         TermScanState::Done => match &view.top_terms {
             Some(top) if top.field == row.field => Panel::Top {
@@ -1105,7 +1106,7 @@ fn details(
                     ui,
                     Kind::Error,
                     "Counting failed",
-                    error,
+                    &words::text(error),
                     &[("Count again", Variant::Outline)],
                 )
             } else {
@@ -1670,10 +1671,10 @@ mod tests {
             Panel::Running(1204)
         ));
         let mut failed = rows(TermScanState::Failed);
-        failed[0].error = Some("read past EOF".into());
+        failed[0].error = Some(crate::words::verbatim("read past EOF"));
         assert!(matches!(
             panel(&view(failed, Some(0))),
-            Panel::Count(Some("read past EOF"))
+            Panel::Count(Some(error)) if error.fallback == "read past EOF"
         ));
         let mut done = view(rows(TermScanState::Done), Some(0));
         done.top_terms = Some(OverviewTopTerms {

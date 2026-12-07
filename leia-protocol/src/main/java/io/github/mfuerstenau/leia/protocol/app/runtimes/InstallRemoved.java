@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.protocol.app.runtimes;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import java.util.List;
 
 /**
@@ -10,4 +11,4 @@ import java.util.List;
  * @param bytes the bytes removed
  * @param failures a line for each file or folder that couldn't be removed, and why
  */
-public record InstallRemoved(List<String> removed, int files, long bytes, List<String> failures) {}
+public record InstallRemoved(List<String> removed, int files, long bytes, List<Message> failures) {}

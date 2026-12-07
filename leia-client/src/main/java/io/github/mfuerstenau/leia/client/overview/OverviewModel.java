@@ -1,6 +1,7 @@
 package io.github.mfuerstenau.leia.client.overview;
 
 import io.github.mfuerstenau.leia.client.values.IndexFormat;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewSort;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.document.GetStoredFieldsScanResult;
@@ -427,7 +428,7 @@ public final class OverviewModel {
     }
 
     /** Term scan {@code scanId} failed; returns the next scan to start. */
-    public Optional<Request> scanFailed(long scanId, String error) {
+    public Optional<Request> scanFailed(long scanId, Message error) {
         Running running = scan;
         if (running == null || running.id() != scanId) {
             return Optional.empty();
@@ -538,7 +539,7 @@ public final class OverviewModel {
     }
 
     /** Stored fields scan {@code scanId} failed; returns whether it was the running one. */
-    public boolean storedFieldsFailed(long scanId, String error) {
+    public boolean storedFieldsFailed(long scanId, Message error) {
         if (storedFieldsScan == null || storedFieldsScan.id() != scanId) {
             return false;
         }

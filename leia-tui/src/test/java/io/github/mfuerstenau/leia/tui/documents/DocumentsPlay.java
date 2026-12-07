@@ -12,6 +12,7 @@ import io.github.mfuerstenau.leia.client.documents.DocumentsModel.SegmentStart;
 import io.github.mfuerstenau.leia.client.documents.DocumentsModel.Walk;
 import io.github.mfuerstenau.leia.client.documents.DocumentsViews;
 import io.github.mfuerstenau.leia.client.documents.NumberFormat;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.terms.TermHit;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsJump;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsSeek;
@@ -239,7 +240,7 @@ final class DocumentsPlay {
     }
 
     void failed(int docId, String error) {
-        if (model.failed(docId, error)) {
+        if (model.failed(docId, Messages.verbatim(error))) {
             shown++;
             valueToOpen = null;
         }
@@ -355,7 +356,7 @@ final class DocumentsPlay {
     }
 
     void filterFailed(long serial, String error) {
-        model.filterFailed(serial, error);
+        model.filterFailed(serial, Messages.verbatim(error));
         refresh();
     }
 
@@ -388,7 +389,7 @@ final class DocumentsPlay {
     }
 
     void positionsFailed(int docId, String field, BytesValue term, String error) {
-        model.positionsFailed(docId, field, term, error);
+        model.positionsFailed(docId, field, term, Messages.verbatim(error));
         refresh();
     }
 
@@ -398,7 +399,7 @@ final class DocumentsPlay {
     }
 
     void termVectorFailed(int docId, String field, String error) {
-        model.termVectorFailed(docId, field, error);
+        model.termVectorFailed(docId, field, Messages.verbatim(error));
         refresh();
     }
 
@@ -423,7 +424,7 @@ final class DocumentsPlay {
     }
 
     void reconstructStartFailed(int docId, String field, String error) {
-        model.reconstructStartFailed(docId, field, error);
+        model.reconstructStartFailed(docId, field, Messages.verbatim(error));
         refresh();
     }
 
@@ -433,7 +434,7 @@ final class DocumentsPlay {
     }
 
     void reconstructFailed(long jobId, String error) {
-        model.reconstructFailed(jobId, error);
+        model.reconstructFailed(jobId, Messages.verbatim(error));
         refresh();
     }
 

@@ -12,5 +12,20 @@
   "termsWritten": 0,
   "documentState": "REBUILDING",
   "scanned": 0,
-  "progressText": "Exporting doc 0: 0 terms and points"
+  "progressText": {
+    "key": "client-export-document-rebuilding",
+    "args": [
+      {
+        "name": "doc",
+        "kind": "TEXT",
+        "value": "0"
+      },
+      {
+        "name": "scanned",
+        "kind": "NUMBER",
+        "value": "0"
+      }
+    ],
+    "fallback": "Exporting doc 0: 0 terms and points"
+  }
 }

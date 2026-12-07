@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.protocol.app.check;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.check.IndexCheck;
 import java.util.List;
 
@@ -13,4 +14,4 @@ import java.util.List;
  * @param summary what its summary line says, such as {@code segments_3, 2 segments, no problems}
  * @param problems what is wrong with it besides its broken segments, worded
  */
-public record CheckUnlisted(String name, boolean named, IndexCheck check, String summary, List<String> problems) {}
+public record CheckUnlisted(String name, boolean named, IndexCheck check, Message summary, List<Message> problems) {}

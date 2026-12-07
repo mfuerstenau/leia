@@ -144,7 +144,7 @@ class DocumentExporterTest {
                 .get(30, TimeUnit.SECONDS);
 
         assertThat(done.state()).isEqualTo(State.FAILED);
-        assertThat(done.error()).contains("Not writing into the index directory");
+        assertThat(done.error().fallback()).contains("Not writing into the index directory");
         assertThat(done.cause()).isNull();
         assertThat(file).doesNotExist();
     }
@@ -221,7 +221,7 @@ class DocumentExporterTest {
                 .get(30, TimeUnit.SECONDS);
 
         assertThat(done.state()).isEqualTo(State.FAILED);
-        assertThat(done.error()).isEqualTo("no index is open");
+        assertThat(done.error().fallback()).isEqualTo("no index is open");
         assertThat(done.cause()).isInstanceOf(RpcException.class);
     }
 
@@ -240,12 +240,12 @@ class DocumentExporterTest {
         });
 
         assertThat(notStartedDone.state()).isEqualTo(State.FAILED);
-        assertThat(notStartedDone.error()).isEqualTo(IllegalStateException.class.getName());
+        assertThat(notStartedDone.error().fallback()).isEqualTo(IllegalStateException.class.getName());
         assertThat(notAskedDone.state()).isEqualTo(State.FAILED);
-        assertThat(notAskedDone.error()).isEqualTo("the job is gone");
+        assertThat(notAskedDone.error().fallback()).isEqualTo("the job is gone");
         assertThat(notAskedDone.cause()).isInstanceOf(IllegalStateException.class);
         assertThat(unassembled.state()).isEqualTo(State.FAILED);
-        assertThat(unassembled.error()).isEqualTo("no schema");
+        assertThat(unassembled.error().fallback()).isEqualTo("no schema");
     }
 
     @Test

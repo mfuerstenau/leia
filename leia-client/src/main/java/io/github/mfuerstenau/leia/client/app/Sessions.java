@@ -27,6 +27,7 @@ import io.github.mfuerstenau.leia.client.search.SearchSession;
 import io.github.mfuerstenau.leia.client.session.ScreenSession;
 import io.github.mfuerstenau.leia.client.terms.TermsSession;
 import io.github.mfuerstenau.leia.client.values.IndexFormat;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.Backend;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.NotificationSink;
@@ -44,6 +45,7 @@ import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsView;
 import io.github.mfuerstenau.leia.protocol.app.documents.StartDocumentsParams;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportView;
 import io.github.mfuerstenau.leia.protocol.app.export.StartExportWindowParams;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.log.LogView;
 import io.github.mfuerstenau.leia.protocol.app.log.StartLogWindowParams;
 import io.github.mfuerstenau.leia.protocol.app.open.OpenView;
@@ -469,7 +471,7 @@ final class Sessions {
     }
 
     /** What the analysis screen offers of the open index: its indexed fields, and why it can't find auto stop words. */
-    private record IndexInfo(List<String> fields, @Nullable String unsupported) {}
+    private record IndexInfo(List<String> fields, @Nullable Message unsupported) {}
 
     /** The indexed fields of the open index, none without one or a reader, and why it can't find auto stop words, if it can't. */
     private IndexInfo indexInfo() {
@@ -478,29 +480,30 @@ final class Sessions {
             return new IndexInfo(List.of(), AnalysisModel.NO_INDEX);
         }
         if (state.mode() == OpenMode.DIRECTORY_ONLY) {
-            return new IndexInfo(List.of(), "needs a reader");
+            return new IndexInfo(List.of(), AnalysisModel.unsupported("needs-reader"));
         }
         GetIndexStatsResult stats;
         try {
             stats = IndexStats.of(server);
         } catch (RpcException | RuntimeException e) {
             LOG.log(Level.WARNING, e, () -> "The analysis screen cannot read the fields of " + state.path());
-            return new IndexInfo(List.of(), "cannot read the index's fields");
+            return new IndexInfo(List.of(), AnalysisModel.unsupported("cannot-read-fields"));
         }
-        String unsupported =
-                state.features().contains(Feature.AUTO_STOP_WORDS) ? null : "not for " + oldLucene(state, stats);
+        Message unsupported = state.features().contains(Feature.AUTO_STOP_WORDS) ? null : oldLucene(state, stats);
         return new IndexInfo(AnalysisSession.indexedFields(stats), unsupported);
     }
 
-    /** The old Lucene of the open index, such as {@code Lucene 2.x}, or {@code this index} (ADR 0044). */
-    private static String oldLucene(OpenedIndex.State state, GetIndexStatsResult stats) {
+    /** Not for the old Lucene of the open index, such as {@code Lucene 2.x}, or for {@code this index} (ADR 0044). */
+    private static Message oldLucene(OpenedIndex.State state, GetIndexStatsResult stats) {
         int newest = Collections.max(RuntimeCatalog.LATEST.indexMajors());
         boolean newestReads =
                 state.luceneRuntime().isEmpty() || state.luceneRuntime().startsWith(newest + ".");
         if ((newestReads && state.server() == null) || stats.indexes().isEmpty()) {
-            return "this index";
+            return AnalysisModel.unsupported("this-index");
         }
-        return "Lucene " + stats.indexes().getFirst().createdVersionMajor() + ".x";
+        return AnalysisModel.unsupported(
+                "lucene",
+                Arg.text("major", String.valueOf(stats.indexes().getFirst().createdVersionMajor())));
     }
 
     /** @throws RpcException {@code NO_INDEX_OPEN} unless an index is open, with or without a reader */

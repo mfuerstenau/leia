@@ -10,7 +10,9 @@ import dev.tamboui.text.Span;
 import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.KeyModifiers;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.values.Optionals;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsJump;
 import io.github.mfuerstenau.leia.protocol.commits.CodecFormats;
 import io.github.mfuerstenau.leia.protocol.commits.Commit;
@@ -274,7 +276,8 @@ class CommitsTest {
         play.press(key(KeyCode.DOWN));
         assertThat(play.screen.keys().text()).contains("⏎ documents");
         assertThat(play.press(key(KeyCode.ENTER))).contains(SHOW_DOCUMENTS);
-        assertThat(play.screen.documents()).hasValue(CommitsJump.to(0, "_1", "documents of _1"));
+        assertThat(play.screen.documents())
+                .hasValue(CommitsJump.to(0, "_1", Messages.of("client-commits-documents", Arg.text("segment", "_1"))));
 
         // Without a reader, there are no documents to show.
         CommitsPlay withoutReader = new CommitsPlay(List.of("index"), false);
@@ -297,7 +300,8 @@ class CommitsTest {
         assertThat(render(play, 140, 40)).contains("Segments of segments_4").contains("Segment _1");
         assertThat(play.screen.keys().text()).contains("⏎ documents");
         assertThat(play.press(key(KeyCode.ENTER))).contains(SHOW_DOCUMENTS);
-        assertThat(play.screen.documents()).hasValue(CommitsJump.to(0, "_1", "documents of _1"));
+        assertThat(play.screen.documents())
+                .hasValue(CommitsJump.to(0, "_1", Messages.of("client-commits-documents", Arg.text("segment", "_1"))));
     }
 
     @Test
@@ -340,7 +344,8 @@ class CommitsTest {
         play.apply(play.screen.restore(mark));
         assertThat(render(play, 140, 40)).contains("Segment _0").doesNotContain("Segment _1");
         assertThat(play.press(key(KeyCode.ENTER))).contains(SHOW_DOCUMENTS);
-        assertThat(play.screen.documents()).hasValue(CommitsJump.to(0, "_0", "documents of _0"));
+        assertThat(play.screen.documents())
+                .hasValue(CommitsJump.to(0, "_0", Messages.of("client-commits-documents", Arg.text("segment", "_0"))));
     }
 
     /** The first lines of the details of a segment that Lucene {@code version} wrote. */

@@ -1,8 +1,10 @@
 package io.github.mfuerstenau.leia.client.check;
 
-import io.github.mfuerstenau.leia.client.values.Units;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.app.check.CheckLineTone;
 import io.github.mfuerstenau.leia.protocol.app.check.CheckMark;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.check.CheckIndexResult;
 import io.github.mfuerstenau.leia.protocol.check.CheckTarget;
 import io.github.mfuerstenau.leia.protocol.check.CheckTargetIndex;
@@ -17,7 +19,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -67,7 +68,7 @@ public final class CheckModel {
 
         record Loaded(List<CheckTargetIndex> indexes) implements Targets {}
 
-        record Failed(String error) implements Targets {}
+        record Failed(Message error) implements Targets {}
     }
 
     /** Where the check is. */
@@ -85,10 +86,10 @@ public final class CheckModel {
 
         record Done(CheckIndexResult result) implements State {}
 
-        record Failed(String error) implements State {}
+        record Failed(Message error) implements State {}
 
         /** Cancelled, or stopped by a reopen that stopped the backend's jobs. */
-        record Stopped(String message) implements State {}
+        record Stopped(Message message) implements State {}
     }
 
     /**
@@ -231,17 +232,18 @@ public final class CheckModel {
                 !segmentNames.containsKey(index) || !segmentNames.get(index).isEmpty());
     }
 
-    public void targetsFailed(String error) {
+    /** The targets couldn't be listed, for {@code error}: a {@code client-failure}. */
+    public void targetsFailed(Message error) {
         targets = new Targets.Failed(error);
         markedSegments.clear();
         markedWhole.clear();
     }
 
     /** What the list says while it isn't there: being fetched, or why it can't be. */
-    public Optional<String> listing() {
+    public Optional<Message> listing() {
         return switch (targets) {
-            case Targets.Loading _ -> Optional.of("Listing the segments…");
-            case Targets.Failed(String error) -> Optional.of("Cannot list the segments: " + error);
+            case Targets.Loading _ -> Optional.of(Messages.of("client-check-listing"));
+            case Targets.Failed(Message error) -> Optional.of(Messages.embedding("client-check-listing-failed", error));
             case Targets.NotLoaded _, Targets.Loaded _ -> Optional.empty();
         };
     }
@@ -324,7 +326,7 @@ public final class CheckModel {
         result.result().ifPresent(outcome -> state = new State.Done(outcome));
     }
 
-    public void failed(long checkId, String error) {
+    public void failed(long checkId, Message error) {
         if (isRunning(checkId)) {
             state = new State.Failed(error);
         }
@@ -342,28 +344,29 @@ public final class CheckModel {
         if (!(state instanceof State.Running(long _, Long jobId))) {
             return OptionalLong.empty();
         }
-        state = new State.Stopped("Cancelled.");
+        state = new State.Stopped(Messages.of("client-check-cancelled"));
         return jobId == null ? OptionalLong.empty() : OptionalLong.of(jobId);
     }
 
     /** A reopen stopped the backend's jobs, the running check among them. */
     public void stoppedByReopen() {
         if (running()) {
-            state = new State.Stopped("Stopped: the index was reopened.");
+            state = new State.Stopped(Messages.of("client-check-stopped-by-reopen"));
         }
         // The segments may have changed: the next showing fetches them again.
         targets = new Targets.NotLoaded();
     }
 
-    /** What the screen says of the check, but for its outcome, which {@link #headline} words. */
-    public String statusText() {
+    /**
+     * What the screen says of the check, its outcome by {@link #headline}; without the key that
+     * cancels a running check, which a frontend adds.
+     */
+    public Message statusText() {
         return switch (state) {
-            case State.Idle _ ->
-                "Lucene's CheckIndex reports what is broken; it writes nothing, and works without a reader. "
-                        + (levels ? "Levels: 1 checksums, 2 integrity, 3 slow." : "This Lucene has no levels.");
-            case State.Running _ -> "Checking… " + Units.count(lines.size(), "line") + " so far. Esc cancels.";
-            case State.Failed(String error) -> "The check failed: " + error;
-            case State.Stopped(String message) -> message;
+            case State.Idle _ -> Messages.of("client-check-idle", Arg.text("levels", levels ? "yes" : "no"));
+            case State.Running _ -> Messages.of("client-check-running", Arg.number("lines", lines.size()));
+            case State.Failed(Message error) -> Messages.embedding("client-check-failed", error);
+            case State.Stopped(Message message) -> message;
             case State.Done(CheckIndexResult result) -> headline(result);
         };
     }
@@ -513,66 +516,69 @@ public final class CheckModel {
     }
 
     /** The headline of a check: whether it passed, of how many indexes, and how long it took. */
-    public static String headline(CheckIndexResult result) {
+    public static Message headline(CheckIndexResult result) {
         long bad = result.indexes().stream().filter(index -> !index.clean()).count();
-        String took = String.format(Locale.ROOT, "took %.1f s", result.tookMillis() / 1000.0);
-        int count = result.indexes().size();
+        long tenths = Math.round(result.tookMillis() / 100.0);
+        Arg indexes = Arg.number("indexes", result.indexes().size());
+        Arg seconds = Arg.number("seconds", tenths / 10);
+        Arg tenth = Arg.number("tenths", tenths % 10);
         return bad == 0
-                ? "OK: no problems found in " + indexCount(count) + " (" + took + ")"
-                : "BAD: problems in " + bad + " of " + indexCount(count) + " (" + took + ")";
+                ? Messages.of("client-check-ok", indexes, seconds, tenth)
+                : Messages.of("client-check-bad", Arg.number("bad", bad), indexes, seconds, tenth);
     }
 
     /** What the summary line of a checked index says. */
-    public static String indexSummary(IndexCheck index) {
+    public static Message indexSummary(IndexCheck index) {
         if (index.error().isPresent()) {
-            return "could not be checked";
+            return Messages.of("client-check-unreadable");
         }
         Optional<String> segmentsFile = index.segmentsFile();
         if (segmentsFile.isEmpty()) {
-            return "no readable commit";
+            return Messages.of("client-check-no-commit");
         }
-        String file = segmentsFile.get();
-        String segments = Units.count(index.segmentCount(), "segment");
+        Arg file = Arg.text("file", segmentsFile.get());
+        Arg segments = Arg.number("segments", index.segmentCount());
         if (index.badSegments() > 0) {
-            return file + ", " + index.badSegments() + " of " + segments + " broken, "
-                    + Units.count(index.lostDocs(), "document") + " would be lost";
+            return Messages.of(
+                    "client-check-summary-broken",
+                    file,
+                    Arg.number("broken", index.badSegments()),
+                    segments,
+                    Arg.number("lost", index.lostDocs()));
         }
-        return index.clean() ? file + ", " + segments + ", no problems" : file + ", " + segments;
+        return Messages.of(index.clean() ? "client-check-summary-clean" : "client-check-summary", file, segments);
     }
 
     /** What is wrong with a checked index besides its broken segments. */
-    public static List<String> indexProblems(IndexCheck index) {
+    public static List<Message> indexProblems(IndexCheck index) {
         Optional<String> error = index.error();
         if (error.isPresent()) {
-            return List.of(error.get());
+            // The server's, or Lucene's, words.
+            return List.of(Messages.verbatim(error.get()));
         }
-        List<String> problems = new ArrayList<>();
+        List<Message> problems = new ArrayList<>();
         if (index.missingSegments()) {
-            problems.add("A commit can't be read: see the output for why.");
+            problems.add(Messages.of("client-check-missing-segments"));
         }
         if (index.toolOutOfDate()) {
-            problems.add("The index was written by a newer Lucene than leia's.");
+            problems.add(Messages.of("client-check-too-new"));
         }
         if (!index.validCounter() && !index.missingSegments()) {
-            problems.add("The commit's counter for segment names is not above every segment's name.");
+            problems.add(Messages.of("client-check-counter"));
         }
         if (!index.segmentsNotFound().isEmpty()) {
-            problems.add("Not in the latest commit: " + String.join(", ", index.segmentsNotFound()));
+            problems.add(Messages.of(
+                    "client-check-not-found", Arg.text("segments", String.join(", ", index.segmentsNotFound()))));
         }
         return problems;
     }
 
-    /** {@code 1 index}, {@code 3 indexes}. */
-    private static String indexCount(int n) {
-        return n == 1 ? "1 index" : n + " indexes";
-    }
-
     /** What a level checks: {@code checksums}, {@code integrity} or {@code slow}. */
-    public static String levelName(int level) {
+    public static Message levelName(int level) {
         return switch (level) {
-            case 1 -> "checksums";
-            case 2 -> "integrity";
-            default -> "slow";
+            case 1 -> Messages.of("client-check-level-checksums");
+            case 2 -> Messages.of("client-check-level-integrity");
+            default -> Messages.of("client-check-level-slow");
         };
     }
 

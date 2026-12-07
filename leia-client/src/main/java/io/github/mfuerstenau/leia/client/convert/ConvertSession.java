@@ -234,7 +234,7 @@ public final class ConvertSession implements ScreenSession {
                     if (job != null) {
                         model.started(job.jobId()).ifPresent(this::perform);
                     } else {
-                        model.startFailed(Failures.message(error, "The start of a copy"));
+                        model.startFailed(Failures.of(error, "The start of a copy"));
                     }
                     changed();
                 });
@@ -251,7 +251,7 @@ public final class ConvertSession implements ScreenSession {
             if (planned != null) {
                 model.planned(planned).ifPresent(this::perform);
             } else {
-                model.planFailed(Failures.message(error, "The plan of a copy"));
+                model.planFailed(Failures.of(error, "The plan of a copy"));
             }
             changed();
         });
@@ -328,7 +328,7 @@ public final class ConvertSession implements ScreenSession {
                 if (result != null) {
                     model.progress(jobId, result);
                 } else {
-                    model.copyFailed(jobId, Failures.message(error, "A copy"));
+                    model.copyFailed(jobId, Failures.of(error, "A copy"));
                 }
                 changed();
             });

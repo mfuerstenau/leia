@@ -1,6 +1,7 @@
 package io.github.mfuerstenau.leia.client.terms;
 
 import io.github.mfuerstenau.leia.client.session.ScrollAnchor;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.knn.GetKnnGraphNodeResult;
 import io.github.mfuerstenau.leia.protocol.knn.GetKnnGraphNodesResult;
 import io.github.mfuerstenau.leia.protocol.knn.GetKnnGraphResult;
@@ -72,7 +73,7 @@ public final class KnnGraphTree {
         boolean loading;
 
         @Nullable
-        String error;
+        Message error;
 
         Level(int segment, int level, int total) {
             this.segment = segment;
@@ -119,7 +120,7 @@ public final class KnnGraphTree {
             return loading;
         }
 
-        public @Nullable String error() {
+        public @Nullable Message error() {
             return error;
         }
     }
@@ -194,7 +195,7 @@ public final class KnnGraphTree {
     /** The graphs; null if they could not be fetched. */
     final @Nullable GetKnnGraphResult graph;
 
-    final @Nullable String error;
+    final @Nullable Message error;
 
     final List<Segment> segments;
 
@@ -209,7 +210,7 @@ public final class KnnGraphTree {
 
     /** Why the last node asked for could not be fetched; cleared by the next one. */
     @Nullable
-    String nodeError;
+    Message nodeError;
 
     KnnGraphTree(long serial, String field, GetKnnGraphResult graph) {
         this.serial = serial;
@@ -219,7 +220,7 @@ public final class KnnGraphTree {
         this.segments = graph.segments().stream().map(Segment::new).toList();
     }
 
-    KnnGraphTree(long serial, String field, String error) {
+    KnnGraphTree(long serial, String field, Message error) {
         this.serial = serial;
         this.field = field;
         this.graph = null;
@@ -281,7 +282,7 @@ public final class KnnGraphTree {
         return graph;
     }
 
-    public @Nullable String error() {
+    public @Nullable Message error() {
         return error;
     }
 
@@ -302,7 +303,7 @@ public final class KnnGraphTree {
         return Collections.unmodifiableList(path);
     }
 
-    public @Nullable String nodeError() {
+    public @Nullable Message nodeError() {
         return nodeError;
     }
 }

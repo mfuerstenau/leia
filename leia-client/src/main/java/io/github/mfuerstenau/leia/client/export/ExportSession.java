@@ -1,6 +1,7 @@
 package io.github.mfuerstenau.leia.client.export;
 
 import io.github.mfuerstenau.leia.client.export.ExportModel.Request;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.jobs.JobPoller;
 import io.github.mfuerstenau.leia.client.jobs.PollCadence;
 import io.github.mfuerstenau.leia.client.session.Failures;
@@ -13,6 +14,7 @@ import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.NotificationSink;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportView;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.index.Feature;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
 import io.github.mfuerstenau.leia.protocol.job.JobParams;
@@ -235,7 +237,7 @@ public final class ExportSession implements ScreenSession {
                     if (started != null) {
                         model.termsStarted(started.jobId()).ifPresent(this::perform);
                     } else {
-                        model.failed(Failures.message(error, "The start of a terms export"));
+                        model.failed(Failures.of(error, "The start of a terms export"));
                     }
                     changed();
                 });
@@ -292,13 +294,13 @@ public final class ExportSession implements ScreenSession {
     }
 
     /** Why the document's export failed: the call that failed it, described, or the file refused. */
-    private static String failure(ExportJob.Snapshot failed) {
+    private static Message failure(ExportJob.Snapshot failed) {
         Throwable cause = failed.cause();
         if (cause != null) {
-            return Failures.message(cause, "A document export");
+            return Failures.of(cause, "A document export");
         }
-        String error = failed.error();
-        return error != null ? error : "The export failed";
+        Message error = failed.error();
+        return error != null ? error : Messages.of("client-export-failed");
     }
 
     private void cancelJob(long jobId) {
@@ -388,7 +390,7 @@ public final class ExportSession implements ScreenSession {
                 if (result != null) {
                     model.termsProgress(jobId, result);
                 } else {
-                    model.failed(Failures.message(error, "A terms export"));
+                    model.failed(Failures.of(error, "A terms export"));
                 }
                 changed();
             });

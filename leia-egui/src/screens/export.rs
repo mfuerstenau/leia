@@ -28,6 +28,7 @@ use crate::{
         jobs::{Job, job_row},
         path::{PathField, PathLook},
     },
+    words,
 };
 
 /// The dialog's width, as the frames have it.
@@ -336,7 +337,7 @@ impl ExportWindow {
             let look = PathLook {
                 hint: "A file on this machine",
                 lead: Some(icons::FILE_DOWN),
-                error: shown_error.is_some_and(|(_, question)| !question),
+                error: shown_error.as_ref().is_some_and(|(_, question)| !*question),
                 arrows: false,
                 pick: Some((Pick::Save, "Export to")),
             };
@@ -355,7 +356,7 @@ impl ExportWindow {
                         &[],
                     );
                 }
-                Some((error, false)) => field_error(ui, error),
+                Some((error, false)) => field_error(ui, &error),
                 None if self.file.candidates().is_empty() => {
                     theme::label(
                         ui,
@@ -468,14 +469,11 @@ fn phase(view: &ExportView, closed: bool) -> Phase {
         ExportWindowState::Running if !closed => Phase::Running,
         ExportWindowState::Done => Phase::Ended {
             ok: true,
-            line: view.done_text.clone().unwrap_or_else(|| "Exported.".into()),
+            line: words::opt(&view.done_text).unwrap_or_else(|| "Exported.".into()),
         },
         ExportWindowState::Failed => Phase::Ended {
             ok: false,
-            line: view
-                .error
-                .clone()
-                .unwrap_or_else(|| "The export failed.".into()),
+            line: words::opt(&view.error).unwrap_or_else(|| "The export failed.".into()),
         },
         // leia ended the session for another index, or none.
         _ => Phase::Ended {
@@ -487,8 +485,8 @@ fn phase(view: &ExportView, closed: bool) -> Phase {
 
 /// The view's error about the file, while the line is the file it was about, and whether it asks
 /// to overwrite (ADR 0149 §3).
-fn line_error<'a>(view: &'a ExportView, line: &str) -> Option<(&'a str, bool)> {
-    let error = view.error.as_deref()?;
+fn line_error(view: &ExportView, line: &str) -> Option<(String, bool)> {
+    let error = words::opt(&view.error)?;
     (view.state == ExportWindowState::Form && line.trim() == view.file)
         .then_some((error, view.overwrite_question))
 }
@@ -526,9 +524,7 @@ fn job(view: &ExportView, closed: bool) -> Job {
     let (detail, failed, done) = match phase(view, closed) {
         Phase::Ended { ok, line } => (line, !ok, ok),
         _ => (
-            view.progress_text
-                .clone()
-                .unwrap_or_else(|| "Starting…".into()),
+            words::opt(&view.progress_text).unwrap_or_else(|| "Starting…".into()),
             false,
             false,
         ),

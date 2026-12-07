@@ -97,7 +97,7 @@ fn a_refused_folder_shows_while_the_line_is_that_folder() {
     let refused = view("refused");
     assert_eq!(
         start_error(&refused, &refused.folder),
-        Some("The folder isn't empty: /data/exports (OUTPUT_NOT_WRITABLE -32016)")
+        Some("The folder isn't empty: /data/exports (OUTPUT_NOT_WRITABLE -32016)".to_owned())
     );
     assert_eq!(start_error(&refused, "/data/exports/new"), None);
 }
@@ -212,7 +212,7 @@ fn done_it_says_where_the_copy_is() {
     let done = view("done");
     assert_eq!(done.state, ConvertWindowState::Done);
     assert_eq!(
-        done.written_text.as_deref(),
+        crate::words::opt(&done.written_text).as_deref(),
         Some("Wrote 6 documents in 1 segment with Lucene 10.6.0 to /data/exports/copy5")
     );
     assert_eq!(

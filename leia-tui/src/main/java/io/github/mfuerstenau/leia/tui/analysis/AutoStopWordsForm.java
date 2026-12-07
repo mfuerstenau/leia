@@ -10,6 +10,7 @@ import io.github.mfuerstenau.leia.protocol.analysis.FieldStopWords;
 import io.github.mfuerstenau.leia.protocol.analysis.StartAutoStopWordsParams;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisStopWords;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.Form;
 import java.util.ArrayList;
@@ -244,7 +245,7 @@ public final class AutoStopWordsForm {
         lines.add(stateLine());
         String message = unsupported != null
                 ? "Auto stop words: " + unsupported
-                : search.message().orElse(null);
+                : Words.text(search.message()).orElse(null);
         if (message != null) {
             for (String line : TextFormat.wrap(message, WIDTH - 2, Integer.MAX_VALUE)) {
                 lines.add(Line.styled(line, Palette.current().error()));

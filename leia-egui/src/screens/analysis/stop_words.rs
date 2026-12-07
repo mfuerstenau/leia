@@ -15,6 +15,7 @@ use crate::{
         field::TextField,
         jobs::{Job, job_row},
     },
+    words,
 };
 
 const WIDTH: f32 = 600.0;
@@ -116,7 +117,12 @@ impl StopWordsForm {
                 ui.spacing_mut().item_spacing.y = 16.0;
                 self.head(ui, &mut answer);
                 if let Some(why) = &view.stop_words_unsupported {
-                    theme::paragraph(ui, format!("Auto stop words: {why}"), 13.0, c().muted_fg);
+                    theme::paragraph(
+                        ui,
+                        format!("Auto stop words: {}", words::text(why)),
+                        13.0,
+                        c().muted_fg,
+                    );
                 } else {
                     ui.add_enabled_ui(!running, |ui| {
                         ui.spacing_mut().item_spacing.y = 16.0;
@@ -142,7 +148,7 @@ impl StopWordsForm {
                         answer.stop = true;
                     }
                 } else if let Some(message) = &stop_words.message {
-                    theme::paragraph(ui, message.as_str(), 12.0, c().red);
+                    theme::paragraph(ui, words::text(message), 12.0, c().red);
                 } else if let Some(found) = &stop_words.found
                     && found_words(ui, found)
                 {

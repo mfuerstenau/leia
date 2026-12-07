@@ -39,6 +39,7 @@ import io.github.mfuerstenau.leia.protocol.index.SkippedIndex;
 import io.github.mfuerstenau.leia.protocol.index.TermStats;
 import io.github.mfuerstenau.leia.protocol.terms.TopTerm;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.Panels;
 import java.util.ArrayList;
@@ -458,7 +459,10 @@ public final class Overview {
                         Line.from("Esc cancels."));
             case QUEUED -> List.of(Line.from("Queued after the running scan."), Line.from("Esc cancels."));
             case FAILED ->
-                List.of(Line.from("The scan failed: " + selected.error().orElse("")), Line.from("Enter tries again."));
+                List.of(
+                        Line.from("The scan failed: "
+                                + Words.text(selected.error()).orElse("")),
+                        Line.from("Enter tries again."));
             case NOT_SCANNED ->
                 hasPostings
                         ? List.of(

@@ -42,6 +42,7 @@ import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsDocParams;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsView;
 import io.github.mfuerstenau.leia.protocol.app.documents.StartDocumentsParams;
 import io.github.mfuerstenau.leia.protocol.app.history.GetHistoryParams;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.open.OpenOptionsParams;
 import io.github.mfuerstenau.leia.protocol.app.open.OpenPathParams;
 import io.github.mfuerstenau.leia.protocol.app.open.OpenView;
@@ -691,7 +692,8 @@ class AppBackendSessionsTest {
         AnalysisView started = startAnalysis();
         long session = started.session();
         assertThat(started.fields()).isEmpty();
-        assertThat(started.stopWordsUnsupported()).hasValue("needs an index opened with a reader");
+        assertThat(started.stopWordsUnsupported().map(Message::fallback))
+                .hasValue("needs an index opened with a reader");
         assertThat(analysis(session).components().state()).isEqualTo(AnalysisComponentsState.LOADED);
         get(app.call(AppMethods.SUBMIT_ANALYSIS, new AnalysisSubmitParams(session, "red")));
         assertThat(analysis(session).steps()).hasSize(1);
@@ -704,10 +706,12 @@ class AppBackendSessionsTest {
 
         open(OpenMode.DIRECTORY_ONLY, Set.of(Feature.COMMITS));
         assertThat(analysis(session).fields()).isEmpty();
-        assertThat(analysis(session).stopWordsUnsupported()).hasValue("needs a reader");
+        assertThat(analysis(session).stopWordsUnsupported().map(Message::fallback))
+                .hasValue("needs a reader");
 
         get(app.call(Methods.CLOSE_INDEX, new CloseIndexParams()));
-        assertThat(analysis(session).stopWordsUnsupported()).hasValue("needs an index opened with a reader");
+        assertThat(analysis(session).stopWordsUnsupported().map(Message::fallback))
+                .hasValue("needs an index opened with a reader");
         assertThat(changes).noneMatch(SessionChanged::closed);
         assertThat(get(app.call(AppMethods.CLOSE_SESSION, new SessionParams(session)))
                         .closed())
@@ -721,7 +725,8 @@ class AppBackendSessionsTest {
         open(OpenMode.READER, EnumSet.complementOf(EnumSet.of(Feature.AUTO_STOP_WORDS)));
         long session = startAnalysis().session();
 
-        assertThat(analysis(session).stopWordsUnsupported()).hasValue("not for this index");
+        assertThat(analysis(session).stopWordsUnsupported().map(Message::fallback))
+                .hasValue("not for this index");
         assertThat(failure(app.call(
                         AppMethods.START_ANALYSIS_STOP_WORDS,
                         new AnalysisStopWordsParams(session, List.of(), OptionalInt.of(3), OptionalDouble.empty()))))
@@ -762,11 +767,12 @@ class AppBackendSessionsTest {
                 new AnalysisStopWordsParams(session, List.of("body"), OptionalInt.of(3), OptionalDouble.empty())));
         AnalysisView done =
                 awaitAnalysis(session, view -> view.stopWords().found().isPresent());
-        assertThat(done.stopWordsText()).isEqualTo(" · 1 auto stop word in 1 field");
+        assertThat(done.stopWordsText().map(Message::fallback)).hasValue("1 auto stop word in 1 field");
 
         server.answer(Methods.REOPEN_INDEX, _ -> reopened(true));
         get(app.call(Methods.REOPEN_INDEX, new ReopenIndexParams()));
-        assertThat(analysis(session).stopWordsText()).endsWith("(from before the reopen)");
+        assertThat(analysis(session).stopWordsText().map(Message::fallback))
+                .hasValueSatisfying(text -> assertThat(text).endsWith("(from before the reopen)"));
 
         open(OpenMode.READER, Feature.all());
         assertThat(analysis(session).stopWords().found()).isEmpty();
@@ -913,7 +919,7 @@ class AppBackendSessionsTest {
         get(app.call(Methods.REOPEN_INDEX, new ReopenIndexParams()));
 
         CheckView stopped = awaitCheck(session, view -> view.check() == CheckState.STOPPED);
-        assertThat(stopped.status()).isEqualTo("Stopped: the index was reopened.");
+        assertThat(stopped.status().fallback()).isEqualTo("Stopped: the index was reopened.");
         awaitCheck(session, view -> view.listing() == CheckListing.LOADED);
         assertThat(server.calls(Methods.GET_CHECK_TARGETS)).hasSize(2);
         changes.clear();

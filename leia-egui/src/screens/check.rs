@@ -34,6 +34,7 @@ use crate::{
         output::{self, Lines, Output},
         table::{Column, HEADER, Height, ROW, Table, Width, Window},
     },
+    words,
 };
 
 /// How many lines of the output the view carries on either side of its anchor: more than a pane
@@ -219,20 +220,18 @@ impl CheckScreen {
                 theme::row(ui, 20.0, |ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
                     theme::spinner(ui, 14.0);
-                    let text = view
-                        .listing_text
-                        .as_deref()
-                        .unwrap_or("Listing the segments…");
+                    let text = words::opt(&view.listing_text)
+                        .unwrap_or_else(|| "Listing the segments…".to_owned());
                     theme::label(ui, text, 13.0, c().muted_fg, false);
                 });
             }
             CheckListing::Failed => {
-                let text = view.listing_text.as_deref().unwrap_or("");
+                let text = words::opt(&view.listing_text).unwrap_or_default();
                 if alert(
                     ui,
                     Kind::Error,
                     "The segments can't be listed",
-                    text,
+                    &text,
                     &[("List again", Variant::Outline)],
                 )
                 .is_some()
@@ -356,13 +355,16 @@ fn toolbar(ui: &mut Ui, view: &CheckView, asks: &mut Vec<Ask>) {
         let levels: Vec<String> = view
             .levels
             .iter()
-            .map(|l| level_text(l.level, &l.name))
+            .map(|l| level_text(l.level, &words::text(&l.name)))
             .collect();
         let current = view
             .levels
             .iter()
             .find(|l| l.level == view.level)
-            .map_or_else(|| "–".to_owned(), |l| level_text(l.level, &l.name));
+            .map_or_else(
+                || "–".to_owned(),
+                |l| level_text(l.level, &words::text(&l.name)),
+            );
         let has_levels = !levels.is_empty();
         let level = ui.add_enabled_ui(has_levels && !running, |ui| {
             theme::label(ui, "Level", 12.0, c().muted_fg, false);
@@ -454,11 +456,12 @@ fn toolbar(ui: &mut Ui, view: &CheckView, asks: &mut Vec<Ask>) {
 
 /// The check's state: the job while it runs, else how it went. Answers whether Cancel was clicked.
 fn status(ui: &mut Ui, view: &CheckView) -> bool {
+    let status = words::text(&view.status);
     match view.check {
         CheckState::Idle => false,
         CheckState::Running => {
             let job = Job {
-                label: view.status.clone(),
+                label: status,
                 fraction: None,
                 detail: run_detail(view),
                 place: None,
@@ -471,18 +474,18 @@ fn status(ui: &mut Ui, view: &CheckView) -> bool {
         CheckState::Done if view.tone == CheckTone::Bad => {
             let found = problems(view);
             if found.is_empty() {
-                status_line(ui, &view.status, CheckTone::Bad);
+                status_line(ui, &status, CheckTone::Bad);
             } else {
-                alert(ui, Kind::Error, &view.status, &found.join("\n"), &[]);
+                alert(ui, Kind::Error, &status, &found.join("\n"), &[]);
             }
             false
         }
         CheckState::Failed => {
-            status_line(ui, &view.status, CheckTone::Bad);
+            status_line(ui, &status, CheckTone::Bad);
             false
         }
         CheckState::Done | CheckState::Stopped => {
-            status_line(ui, &view.status, view.tone);
+            status_line(ui, &status, view.tone);
             false
         }
     }
@@ -492,7 +495,10 @@ fn status(ui: &mut Ui, view: &CheckView) -> bool {
 fn run_detail(view: &CheckView) -> String {
     let mut parts = Vec::new();
     if let Some(l) = view.levels.iter().find(|l| l.level == view.level) {
-        parts.push(format!("level {}", level_text(l.level, &l.name)));
+        parts.push(format!(
+            "level {}",
+            level_text(l.level, &words::text(&l.name))
+        ));
     }
     if !view.thread_choices.is_empty() {
         parts.push(count(usize::try_from(view.threads).unwrap_or(0), "thread"));
@@ -521,7 +527,7 @@ pub fn problems(view: &CheckView) -> Vec<String> {
     for index in &view.indexes {
         let name = display_name(index);
         for problem in &index.problems {
-            found.push(format!("{name}: {problem}"));
+            found.push(format!("{name}: {}", words::text(problem)));
         }
         for segment in &index.segments {
             if let Some(error) = segment.outcome.as_ref().and_then(|o| o.error.as_deref()) {
@@ -539,14 +545,15 @@ pub fn problems(view: &CheckView) -> Vec<String> {
         }
     }
     for unlisted in &view.unlisted {
+        let summary = words::text(&unlisted.summary);
         let head = if unlisted.named {
-            format!("{}: {}", unlisted.name, unlisted.summary)
+            format!("{}: {summary}", unlisted.name)
         } else {
-            unlisted.summary.clone()
+            summary
         };
         found.push(head);
         for problem in &unlisted.problems {
-            found.push(format!("{}: {problem}", unlisted.name));
+            found.push(format!("{}: {}", unlisted.name, words::text(problem)));
         }
     }
     found

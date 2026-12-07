@@ -1,12 +1,17 @@
 package io.github.mfuerstenau.leia.client.documents;
 
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.values.ControlChars;
 import io.github.mfuerstenau.leia.client.values.Optionals;
 import io.github.mfuerstenau.leia.client.values.Texts;
+import io.github.mfuerstenau.leia.i18n.Arg;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.filter.FilterMatch;
 import io.github.mfuerstenau.leia.protocol.filter.FilterResult;
 import io.github.mfuerstenau.leia.protocol.filter.GetFilterResult;
 import io.github.mfuerstenau.leia.protocol.filter.StartFilterParams;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
 import org.jspecify.annotations.Nullable;
@@ -68,7 +73,8 @@ public final class DocFilter {
         /** @param timedOut for a pattern, the values skipped for taking too long, whose documents may be missing */
         record Ready(long filterId, int matchCount, long timedOut) implements State {}
 
-        record Failed(String error) implements State {}
+        /** @param error a {@code client-failure}, or a {@code client-verbatim} */
+        record Failed(Message error) implements State {}
     }
 
     /** The document last located, and which match it is: null if it doesn't match. */
@@ -96,8 +102,14 @@ public final class DocFilter {
     /** Or null. */
     private @Nullable Located located;
 
-    /** Said until the next key, such as that there is no next match; or null. */
+    /**
+     * Said until the next key: where the last step found no match, as a code of {@code
+     * client-filter-note}; or null.
+     */
     private @Nullable String note;
+
+    /** The segment the step that found no match stayed in; or null. */
+    private @Nullable String noteRange;
 
     /**
      * A filter about to be built from {@code params}, which starts on {@code startDoc} if it matches,
@@ -178,7 +190,7 @@ public final class DocFilter {
         return Optional.of(new Built(built.filterId(), startDoc, rebuilt ? FilterStep.LOCATE : FilterStep.NEAREST));
     }
 
-    public void failed(String error) {
+    public void failed(Message error) {
         state = new State.Failed(error);
         located = null;
     }
@@ -207,7 +219,8 @@ public final class DocFilter {
         }
         // Without matches, the title says so already.
         if (!(state instanceof State.Ready ready && ready.matchCount() == 0)) {
-            note = (forward ? "no next match" : "no previous match") + (within == null ? "" : " in " + within.name());
+            note = (forward ? "next" : "previous") + (within == null ? "" : "-in");
+            noteRange = within == null ? null : within.name();
         }
         return new Stepped.Nothing();
     }
@@ -219,50 +232,52 @@ public final class DocFilter {
 
     public void clearNote() {
         note = null;
+        noteRange = null;
     }
 
     /** What the title says about the filter while {@code docId} is shown, and whether that is an error. */
-    public record Title(String text, boolean error) {}
+    public record Title(Message text, boolean error) {}
 
     public Title title(int docId, int maxDoc) {
-        String deleted = params.includeDeleted() ? ", deleted too" : "";
-        String shown = Texts.firstChars(ControlChars.escape(label), 40);
-        String text;
+        List<Arg> args = new ArrayList<>();
+        args.add(Arg.text("label", Texts.firstChars(ControlChars.escape(label), 40)));
+        args.add(Arg.text("deleted", params.includeDeleted() ? "yes" : "no"));
+        long timedOut = 0;
         boolean error = false;
-        String timedOut = "";
         switch (state) {
             case State.Building building -> {
-                long percent = maxDoc == 0 ? 0 : building.searched() * 100 / maxDoc;
-                text = "finding matches… " + percent + "%";
+                args.add(Arg.text("state", "building"));
+                args.add(Arg.number("percent", maxDoc == 0 ? 0 : building.searched() * 100 / maxDoc));
             }
-            case State.Ready ready when ready.matchCount() == 0 -> text = "no matches";
-            case State.Ready ready -> text = matchesText(ready, docId);
+            case State.Ready ready -> {
+                args.addAll(matches(ready, docId));
+                timedOut = ready.timedOut();
+            }
             case State.Failed failed -> {
-                text = Texts.firstChars(failed.error(), 80);
+                args.add(Arg.text("state", failed.error().key().equals("client-failure") ? "failed" : "text"));
+                args.addAll(Messages.args(failed.error()));
                 error = true;
             }
         }
-        if (state instanceof State.Ready ready) {
-            timedOut = timedOutText(ready.timedOut());
+        args.add(Arg.number("timed-out", timedOut));
+        args.add(Arg.text("note", note != null ? note : "none"));
+        if (noteRange != null) {
+            args.add(Arg.text("range", noteRange));
         }
-        String noted = note != null ? " · " + note : "";
-        return new Title("filter " + shown + deleted + ": " + text + timedOut + noted, error);
+        return new Title(Messages.of("client-filter-title", args), error);
     }
 
     /** Which match document {@code docId} is, if it was located, or else how many there are. */
-    private String matchesText(State.Ready ready, int docId) {
+    private List<Arg> matches(State.Ready ready, int docId) {
+        Arg count = Arg.number("matches", ready.matchCount());
+        if (ready.matchCount() == 0) {
+            return List.of(Arg.text("state", "none"), count);
+        }
         if (located != null && located.docId() == docId) {
             return located.index() != null
-                    ? (located.index() + 1) + " of " + ready.matchCount()
-                    : "not a match, " + ready.matchCount() + " in all";
+                    ? List.of(Arg.text("state", "at"), Arg.number("at", located.index() + 1L), count)
+                    : List.of(Arg.text("state", "not-a-match"), count);
         }
-        return ready.matchCount() == 1 ? "1 match" : ready.matchCount() + " matches";
-    }
-
-    private static String timedOutText(long timedOut) {
-        if (timedOut == 1) {
-            return " · 1 value timed out";
-        }
-        return timedOut > 1 ? " · " + timedOut + " values timed out" : "";
+        return List.of(Arg.text("state", "count"), count);
     }
 }

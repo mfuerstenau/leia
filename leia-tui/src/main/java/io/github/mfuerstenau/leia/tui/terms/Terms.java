@@ -56,6 +56,7 @@ import io.github.mfuerstenau.leia.protocol.terms.TermEntry;
 import io.github.mfuerstenau.leia.tui.points.PointFormats;
 import io.github.mfuerstenau.leia.tui.prompt.LineInput;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.GoMenu;
 import io.github.mfuerstenau.leia.tui.widgets.Jump;
@@ -275,7 +276,7 @@ public final class Terms {
     /** The screen is left: its notes end with it. */
     public void leave() {
         note = null;
-        hiddenNote = view == null ? null : view.note().orElse(null);
+        hiddenNote = view == null ? null : Words.text(view.note()).orElse(null);
     }
 
     /** Whether the seek prompt takes the keys, Esc included. */
@@ -696,7 +697,7 @@ public final class Terms {
         TermsTermList terms = list.get();
         String field = TextFormat.firstChars(TextFormat.escapeControl(terms.field()), 30);
         BytesValue from = terms.from().orElse(null);
-        String error = terms.error().orElse(null);
+        String error = Words.text(terms.error()).orElse(null);
         String title;
         if (seek != null) {
             title = " " + field + " from " + TextFormat.escapeControl(seek.before()) + "▏"
@@ -764,7 +765,7 @@ public final class Terms {
             rows.add(postingRow(posting, marked, docWidth));
         }
         if (postings.offset() + postings.postings().size() == postings.size()) {
-            tailRow(postings.more(), postings.error().orElse(null)).ifPresent(rows::add);
+            tailRow(postings.more(), Words.text(postings.error()).orElse(null)).ifPresent(rows::add);
         }
         Table table = table(rows, focused)
                 .widths(Constraint.length(docWidth), Constraint.length(4), Constraint.fill())
@@ -788,7 +789,7 @@ public final class Terms {
     }
 
     private static String noPostingsText(TermsPostingList postings, boolean onlyMatches) {
-        Optional<String> error = postings.error();
+        Optional<String> error = Words.text(postings.error());
         if (error.isPresent()) {
             return "Cannot read the postings: " + error.get();
         }
@@ -829,7 +830,7 @@ public final class Terms {
                     area,
                     fitTitle(name, "", List.of(), width),
                     focused,
-                    "Cannot read the points: " + pointTree.error().orElse(""));
+                    "Cannot read the points: " + Words.text(pointTree.error()).orElse(""));
             return;
         }
         // A note goes first, where a narrow title doesn't cut it.
@@ -875,7 +876,8 @@ public final class Terms {
             }
             node.error()
                     .ifPresent(error -> spans.add(Span.styled(
-                            "  cannot read it: " + error, Palette.current().error())));
+                            "  cannot read it: " + Words.text(error),
+                            Palette.current().error())));
             rows.add(Row.from(Cell.from(Line.from(spans))));
         }
         Table table = table(rows, focused)
@@ -972,7 +974,7 @@ public final class Terms {
                     area,
                     fitTitle(name, "", List.of(), width),
                     focused,
-                    "Cannot read the graphs: " + knnTree.error().orElse(""));
+                    "Cannot read the graphs: " + Words.text(knnTree.error()).orElse(""));
             return;
         }
         String vectors = TextFormat.count(
@@ -1033,7 +1035,8 @@ public final class Terms {
                 }
                 item.error()
                         .ifPresent(error -> spans.add(Span.styled(
-                                "  cannot read it: " + error, Palette.current().error())));
+                                "  cannot read it: " + Words.text(error),
+                                Palette.current().error())));
             }
             case NODE -> {
                 KnnGraphNode node = item.node().orElseThrow();
@@ -1079,7 +1082,7 @@ public final class Terms {
         boolean focused = shown.focus() == TermsColumn.POSTINGS;
         TermsKnnGraph knnTree = shown.graph().orElse(null);
         Optional<GetKnnGraphNodeResult> node = knnTree == null ? Optional.empty() : knnTree.shown();
-        Optional<String> error = knnTree == null ? Optional.empty() : knnTree.nodeError();
+        Optional<String> error = knnTree == null ? Optional.empty() : Words.text(knnTree.nodeError());
         if (node.isEmpty()) {
             String text = error.map(e -> "Cannot read the node: " + e).orElse("⏎ on a node shows its neighbours.");
             message(frame, area, " Neighbours ", focused, text);
@@ -1194,7 +1197,7 @@ public final class Terms {
         if (note != null) {
             return note;
         }
-        String sessions = view == null ? null : view.note().orElse(null);
+        String sessions = view == null ? null : Words.text(view.note()).orElse(null);
         return sessions == null || sessions.equals(hiddenNote) ? null : sessions;
     }
 

@@ -4,8 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.mfuerstenau.leia.client.check.CheckModel.Request;
 import io.github.mfuerstenau.leia.client.check.CheckModel.State;
+import io.github.mfuerstenau.leia.client.errors.Errors;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
+import io.github.mfuerstenau.leia.protocol.ErrorCode;
+import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.app.check.CheckLineTone;
 import io.github.mfuerstenau.leia.protocol.app.check.CheckMark;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.check.CheckIndexResult;
 import io.github.mfuerstenau.leia.protocol.check.CheckTarget;
 import io.github.mfuerstenau.leia.protocol.check.CheckTargetIndex;
@@ -57,6 +62,25 @@ class CheckModelTest {
                 List.of());
     }
 
+    /** An index that a newer Lucene wrote, not clean, whose latest commit lacks {@code notFound}. */
+    static IndexCheck checkedWith(boolean toolOutOfDate, List<String> notFound) {
+        return new IndexCheck(
+                "/data/a",
+                false,
+                false,
+                Optional.empty(),
+                Optional.of("segments_3"),
+                false,
+                toolOutOfDate,
+                3,
+                0,
+                0,
+                true,
+                List.of(),
+                Optional.empty(),
+                notFound);
+    }
+
     static SegmentCheck segment(String name, @Nullable String error) {
         return new SegmentCheck(
                 name, 10, Optional.of("Lucene103"), true, 4, 2048, false, true, Optional.ofNullable(error));
@@ -81,9 +105,10 @@ class CheckModelTest {
 
         assertThat(model.initialRequest()).hasValue(new Request.LoadTargets());
         assertThat(model.initialRequest()).isEmpty();
-        assertThat(model.listing()).hasValue("Listing the segments…");
-        model.targetsFailed("boom");
-        assertThat(model.listing()).hasValue("Cannot list the segments: boom");
+        assertThat(model.listing().map(Message::fallback)).hasValue("Listing the segments…");
+        model.targetsFailed(Errors.message(new RpcException(ErrorCode.INTERNAL_ERROR, "boom")));
+        assertThat(model.listing().map(Message::fallback))
+                .hasValue("Cannot list the segments: boom (INTERNAL_ERROR -32603)");
         assertThat(model.listAgain()).hasValue(new Request.LoadTargets());
         assertThat(model.listAgain()).isEmpty();
         model.targetsLoaded(new GetCheckTargetsResult(List.of(target("/data/a", "_0"))));
@@ -187,7 +212,7 @@ class CheckModelTest {
         assertThat(old.start()).hasValue(new Request.Start(1, null, null, null));
         assertThat(new CheckModel(true, true, 8).threadChoices()).containsExactly(1, 2, 4, 8);
         assertThat(new CheckModel(true, true, 1).threadChoices()).containsExactly(1);
-        assertThat(CheckModel.levelName(3)).isEqualTo("slow");
+        assertThat(CheckModel.levelName(3).fallback()).isEqualTo("slow");
     }
 
     @Test
@@ -224,10 +249,10 @@ class CheckModelTest {
         model.progress(1, new GetCheckIndexResult(0, List.of("a", "b"), Optional.empty()));
         assertThat(model.lines()).containsExactly("a", "b");
         assertThat(model.fromLine()).isEqualTo(2);
-        assertThat(model.statusText()).isEqualTo("Checking… 2 lines so far. Esc cancels.");
+        assertThat(model.statusText().fallback()).isEqualTo("Checking… 2 lines so far.");
         // A reply of another check is dropped.
         model.progress(2, new GetCheckIndexResult(0, List.of("x"), Optional.empty()));
-        model.failed(2, "nope");
+        model.failed(2, Messages.verbatim("nope"));
         assertThat(model.lines()).hasSize(2);
 
         CheckIndexResult result = new CheckIndexResult(List.of(checked("/data/a", true, List.of())), 1500);
@@ -242,7 +267,7 @@ class CheckModelTest {
         model.start();
 
         assertThat(model.cancel()).isEmpty();
-        assertThat(model.statusText()).isEqualTo("Cancelled.");
+        assertThat(model.statusText().fallback()).isEqualTo("Cancelled.");
         assertThat(model.started(1, 7)).hasValue(7);
 
         model.start();
@@ -250,7 +275,7 @@ class CheckModelTest {
         assertThat(model.cancel()).hasValue(8);
         model.start();
         model.stoppedByReopen();
-        assertThat(model.statusText()).isEqualTo("Stopped: the index was reopened.");
+        assertThat(model.statusText().fallback()).isEqualTo("Stopped: the index was reopened.");
     }
 
     @Test
@@ -270,7 +295,7 @@ class CheckModelTest {
         assertThat(model.outcome(model.indexes().get(1))).isNull();
         // An index that was checked but isn't listed, as one that came after the list was fetched.
         assertThat(model.unlisted()).containsExactly(other);
-        assertThat(CheckModel.headline(result)).isEqualTo("BAD: problems in 2 of 2 indexes (took 2.5 s)");
+        assertThat(CheckModel.headline(result).fallback()).isEqualTo("BAD: problems in 2 of 2 indexes (took 2.5 s)");
         assertThat(CheckModel.passed(result)).isFalse();
     }
 
@@ -283,7 +308,7 @@ class CheckModelTest {
         model.progress(1, new GetCheckIndexResult(0, List.of(), Optional.of(result)));
 
         assertThat(model.unlisted()).isEmpty();
-        assertThat(CheckModel.headline(result)).isEqualTo("OK: no problems found in 1 index (took 1.0 s)");
+        assertThat(CheckModel.headline(result).fallback()).isEqualTo("OK: no problems found in 1 index (took 1.0 s)");
         assertThat(CheckModel.passed(result)).isTrue();
     }
 
@@ -291,11 +316,16 @@ class CheckModelTest {
     void saysWhatIsWrongWithAnIndex() {
         IndexCheck broken = checked("/data/a", false, List.of(segment("_1", "checksum failed")));
 
-        assertThat(CheckModel.indexSummary(broken))
+        assertThat(CheckModel.indexSummary(broken).fallback())
                 .isEqualTo("segments_3, 1 of 3 segments broken, 10 documents would be lost");
-        assertThat(CheckModel.indexSummary(checked("/data/a", true, List.of())))
+        assertThat(CheckModel.indexSummary(checked("/data/a", true, List.of())).fallback())
                 .isEqualTo("segments_3, 3 segments, no problems");
         assertThat(CheckModel.indexProblems(broken)).isEmpty();
+        IndexCheck old = checkedWith(true, List.of("_9"));
+        assertThat(CheckModel.indexProblems(old))
+                .extracting(Message::key)
+                .containsExactly("client-check-too-new", "client-check-not-found");
+        assertThat(CheckModel.indexProblems(old).getLast().fallback()).isEqualTo("Not in the latest commit: _9");
         assertThat(CheckModel.outputText("\tat x\u0007")).isEqualTo("    at x");
     }
 }
