@@ -4,6 +4,7 @@ import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertChange;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertError;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPart;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPhase;
@@ -12,7 +13,9 @@ import io.github.mfuerstenau.leia.protocol.convert.ConvertResult;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertWarning;
 import io.github.mfuerstenau.leia.protocol.convert.GetConvertResult;
 import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -96,6 +99,54 @@ public final class ConvertText {
                         Arg.text("field", subject),
                         Arg.text("lucene", luceneVersion));
         };
+    }
+
+    /** Why a copy with the Lucene {@code luceneVersion} can't be written. */
+    public static Message error(ConvertError error, String luceneVersion) {
+        List<Arg> args = new ArrayList<>();
+        error.field().ifPresent(field -> args.add(Arg.text("field", field)));
+        if (!error.fields().isEmpty()) {
+            args.add(Arg.text("fields", String.join(", ", error.fields())));
+        }
+        error.segment().ifPresent(segment -> args.add(Arg.text("segment", segment)));
+        error.other().ifPresent(other -> args.add(Arg.text("other", other)));
+        error.value().ifPresent(value -> args.add(Arg.text("value", value)));
+        error.otherValue().ifPresent(value -> args.add(Arg.text("other-value", value)));
+        error.dimensions().ifPresent(dimensions -> args.add(Arg.number("dimensions", dimensions)));
+        error.max().ifPresent(max -> args.add(Arg.number("max", max)));
+        String key = switch (error.kind()) {
+            case DOC_VALUES_DIFFER -> "client-convert-error-doc-values-differ";
+            case POINTS_DIFFER -> "client-convert-error-points-differ";
+            case VECTORS_DIFFER -> "client-convert-error-vectors-differ";
+            case INDEX_SORT_DIFFERS -> "client-convert-error-index-sort-differs";
+            case TWO_SOFT_DELETES_FIELDS -> "client-convert-error-two-soft-deletes-fields";
+            case TWO_PARENT_FIELDS -> "client-convert-error-two-parent-fields";
+            case POINTS_UNSUPPORTED -> "client-convert-error-points-unsupported";
+            case VECTORS_UNSUPPORTED -> "client-convert-error-vectors-unsupported";
+            case SOFT_DELETES_UNSUPPORTED -> "client-convert-error-soft-deletes-unsupported";
+            case PARENT_UNSUPPORTED -> "client-convert-error-parent-unsupported";
+            case INDEX_SORT_UNSUPPORTED -> "client-convert-error-index-sort-unsupported";
+            case TOO_MANY_POINT_DIMENSIONS -> "client-convert-error-too-many-point-dimensions";
+            case TOO_MANY_VECTOR_DIMENSIONS -> "client-convert-error-too-many-vector-dimensions";
+        };
+        switch (error.kind()) {
+            case POINTS_UNSUPPORTED,
+                    VECTORS_UNSUPPORTED,
+                    SOFT_DELETES_UNSUPPORTED,
+                    PARENT_UNSUPPORTED,
+                    INDEX_SORT_UNSUPPORTED,
+                    TOO_MANY_POINT_DIMENSIONS,
+                    TOO_MANY_VECTOR_DIMENSIONS -> args.add(Arg.text("lucene", luceneVersion));
+            case DOC_VALUES_DIFFER,
+                    POINTS_DIFFER,
+                    VECTORS_DIFFER,
+                    INDEX_SORT_DIFFERS,
+                    TWO_SOFT_DELETES_FIELDS,
+                    TWO_PARENT_FIELDS -> {
+                // about the source's segments, not the copy's Lucene
+            }
+        }
+        return Messages.of(key, args);
     }
 
     /** What happens to the norms: {@code copied} or {@code computed anew}. */

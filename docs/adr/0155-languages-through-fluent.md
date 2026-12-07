@@ -132,17 +132,15 @@ The lane "Languages (i18n)" of the task list asks for English, the default and s
      - The runtimes view says `reopen` instead of carrying a line with `(o)`.
      - Each frontend words the outcome of an install from the view's `outcome.runtimes`, instead of reading a `summary`.
    - **Thrown words.** An exception whose message a view shows implements `Worded`, with its `Message`. `InvalidInput`, an `IllegalArgumentException`, is what the query lines' syntaxes throw, and `getMessage()` stays English for MCP and the `INVALID_PARAMS` paths. `Messages.of(Throwable)` takes a `Worded` exception's words, else its message verbatim.
-   - **What stays English for now.** These go with the TUI's and the GUI's forms:
-     - the analyzer's line (`AnalysisView.analyzerText`, `SearchSettings.analyzer`), from `AnalyzerSettings.text()`, whose helpers the TUI's analyzer form shares;
-     - the plan's errors (`ConvertPlan.errors`), the runtime's words;
-     - the list of mirrors' failures in `client-install-all-mirrors-failed`.
+   - **What stayed English at first** is now worded too: the analyzer's line (`AnalysisView.analyzerText`, `SearchSettings.analyzer`) with the TUI's forms; the plan's errors as codes (§7); and each mirror's failure, which is a message of its own, `client-install-mirror-failed`, in an `InstallRuntimeResult`'s `details` under the headline `client-install-all-mirrors-failed`, since a message can't hold a list of messages.
    - The log window takes a level's `getName()`, so `getLocalizedName()` and the JVM's locale are gone from it. The names of the levels in its picker come with the frontends' translations.
    - The client's keys are in `client.ftl`. A test checks that every key the client emits exists in `en` and `de`.
 7. **The server's words.**
    - A fixed sentence that the server says to a user gets a code where it is made, and the client words it. The first are the converter's (amends ADR 0134):
-     - the runtime's `Writer.Change` and `Writer.Warning` carry a kind (`LuceneRuntime.API_VERSION` 30);
-     - the protocol's `ConvertChange` and `ConvertWarning` carry a kind and its arguments;
-     - `ConvertText` words them, and the console's `--convert` prints their English.
+     - the runtime's `Writer.Change` and `Writer.Warning` carry a kind (`LuceneRuntime.API_VERSION` 30), and so does `Writer.PlanError`, why a copy can't be written (`API_VERSION` 31);
+     - the protocol's `ConvertChange`, `ConvertWarning` and `ConvertError` carry a kind and its arguments, which are names, numbers and Lucene's notation, never a sentence: a doc values type, the points' `2×4/1` (dimensions × bytes, `/` the indexed ones), the vectors' `128 FLOAT32 COSINE`, the index sort's `<long: "id">!`;
+     - `ConvertText` words them, the view carries the errors' words beside the plan (`ConvertView.errors`), and the console's `--convert` prints their English;
+     - `startConvert` refuses a plan with errors with an English `INVALID_PARAMS` that names the kinds, since a frontend never starts one.
    - An `RpcException`'s message stays English, as the server writes it. A frontend shows a headline in its language, keyed by the `ErrorCode` (`client-error-<code>`), with the server's text below it as a detail. The hints (SH-7) are messages of the frontend's.
    - A failure in a view is `client-failure`:
      - An expected one has `failure=expected`, `headline` (a `KEY`), `detail` (the server's text), and `code` and `number`. In English it reads as before, `detail (CODE -n)`, so MCP's results and the tests are unchanged.

@@ -129,6 +129,7 @@
       "fallback": "Per-field formats, such as those of completion fields, become Lucene 10.6.0's defaults"
     }
   ],
+  "errors": [],
   "busy": false,
   "startable": true,
   "progress": {

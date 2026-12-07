@@ -385,8 +385,34 @@ class Lucene10WriterTest {
 
         assertThatThrownBy(() -> write(List.of(numeric, sorted), keep()))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("rank: doc values NUMERIC in _0 but SORTED in _1");
+                .hasMessageContaining("DOC_VALUES_DIFFER");
         assertThat(temp.resolve("out")).doesNotExist();
+    }
+
+    @Test
+    void vectorsOfMoreDimensionsThanLuceneTakesAreAnError() {
+        FieldSpec wide = new FieldSpec(
+                "vec",
+                0,
+                IndexOptions.NONE,
+                false,
+                false,
+                false,
+                NONE,
+                0,
+                0,
+                0,
+                new RuntimeIndex.VectorFormat(
+                        5000, RuntimeIndex.VectorEncoding.FLOAT32, RuntimeIndex.VectorSimilarity.EUCLIDEAN),
+                false,
+                false);
+
+        Writer.Plan plan = new Lucene10Writer()
+                .plan(List.of(FakeSegmentSource.builder("_0", 1).field(wide).build()));
+
+        assertThat(plan.errors())
+                .containsExactly(Writer.PlanError.tooManyDimensions(
+                        Writer.PlanErrorKind.TOO_MANY_VECTOR_DIMENSIONS, "vec", 5000, 1024));
     }
 
     @Test

@@ -5,6 +5,8 @@ import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertChange;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertChangeKind;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertError;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertErrorKind;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPart;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPlan;
@@ -185,7 +187,7 @@ final class Conversion {
                 ConvertNorms.valueOf(norms.name()),
                 plan.changes().stream().map(Conversion::change).toList(),
                 warnings(source, plan, norms),
-                plan.errors());
+                plan.errors().stream().map(Conversion::error).toList());
     }
 
     /** A change to a field, as the protocol has it. */
@@ -199,6 +201,20 @@ final class Conversion {
                         .map(part -> ConvertPart.valueOf(part.name()))
                         .toList(),
                 IndexOptions.valueOf(change.kept().name()));
+    }
+
+    /** Why a copy can't be written, as the protocol has it. */
+    static ConvertError error(Writer.PlanError error) {
+        return new ConvertError(
+                ConvertErrorKind.valueOf(error.kind().name()),
+                Optional.ofNullable(error.field()),
+                error.fields(),
+                Optional.ofNullable(error.segment()),
+                Optional.ofNullable(error.other()),
+                Optional.ofNullable(error.value()),
+                Optional.ofNullable(error.otherValue()),
+                error.dimensions() > 0 ? OptionalInt.of(error.dimensions()) : OptionalInt.empty(),
+                error.max() > 0 ? OptionalInt.of(error.max()) : OptionalInt.empty());
     }
 
     /** What isn't carried over: what any copy of the index loses, and the writer's warnings. */

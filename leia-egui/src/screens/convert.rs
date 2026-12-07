@@ -595,7 +595,7 @@ fn plan(ui: &mut Ui, tr: &Tr, view: &ConvertView) {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 8.0;
             theme::label(ui, tr.t("gui-convert-plan"), 13.0, c().fg, true);
-            let Some(plan) = &view.plan else {
+            let Some(_) = &view.plan else {
                 if let Some(error) = words::opt(tr, &view.error) {
                     alert(
                         ui,
@@ -633,12 +633,17 @@ fn plan(ui: &mut Ui, tr: &Tr, view: &ConvertView) {
             for warning in &view.warnings {
                 note(ui, icons::INFO, c().muted_fg, &words::text(tr, warning));
             }
-            if !plan.errors.is_empty() {
+            if !view.errors.is_empty() {
+                let errors: Vec<String> = view
+                    .errors
+                    .iter()
+                    .map(|error| words::text(tr, error))
+                    .collect();
                 alert(
                     ui,
                     Kind::Error,
                     &tr.t("gui-convert-plan-errors"),
-                    &plan.errors.join("; "),
+                    &errors.join("\n"),
                     &[],
                 );
             }

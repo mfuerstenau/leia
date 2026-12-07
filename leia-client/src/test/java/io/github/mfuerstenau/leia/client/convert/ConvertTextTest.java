@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertChange;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertChangeKind;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertError;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertErrorKind;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPart;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPhase;
@@ -41,6 +43,95 @@ class ConvertTextTest {
 
     private static String english(Message message) {
         return message.fallback();
+    }
+
+    private static ConvertError differ(ConvertErrorKind kind, String field, String value, String otherValue) {
+        return new ConvertError(
+                kind,
+                Optional.ofNullable(field),
+                List.of(),
+                Optional.of("_0"),
+                Optional.of("_2"),
+                Optional.of(value),
+                Optional.of(otherValue),
+                OptionalInt.empty(),
+                OptionalInt.empty());
+    }
+
+    private static ConvertError about(ConvertErrorKind kind, String field) {
+        return new ConvertError(
+                kind,
+                Optional.ofNullable(field),
+                List.of(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                OptionalInt.empty(),
+                OptionalInt.empty());
+    }
+
+    private static ConvertError twoFields(ConvertErrorKind kind) {
+        return new ConvertError(
+                kind,
+                Optional.empty(),
+                List.of("a", "b"),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                OptionalInt.empty(),
+                OptionalInt.empty());
+    }
+
+    private static ConvertError tooMany(ConvertErrorKind kind, int dimensions, int max) {
+        return new ConvertError(
+                kind,
+                Optional.of("at"),
+                List.of(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                OptionalInt.of(dimensions),
+                OptionalInt.of(max));
+    }
+
+    @Test
+    void whyACopyCantBeWritten() {
+        String lucene = "7.7.3";
+        assertThat(english(ConvertText.error(
+                        differ(ConvertErrorKind.DOC_VALUES_DIFFER, "rank", "NUMERIC", "SORTED"), lucene)))
+                .isEqualTo("rank: doc values NUMERIC in _0 but SORTED in _2");
+        assertThat(english(ConvertText.error(differ(ConvertErrorKind.POINTS_DIFFER, "at", "1×8", "2×4/1"), lucene)))
+                .isEqualTo("at: points of 1×8 in _0 but 2×4/1 in _2 (dimensions×bytes/indexed dimensions)");
+        assertThat(english(ConvertText.error(
+                        differ(ConvertErrorKind.VECTORS_DIFFER, "vec", "2 FLOAT32 COSINE", "3 FLOAT32 COSINE"),
+                        lucene)))
+                .isEqualTo("vec: vectors of 2 FLOAT32 COSINE in _0 but 3 FLOAT32 COSINE in _2");
+        assertThat(english(ConvertText.error(
+                        differ(ConvertErrorKind.INDEX_SORT_DIFFERS, null, "<long: \"id\">", "<int: \"rank\">!"),
+                        lucene)))
+                .isEqualTo("index sort <long: \"id\"> in _0 but <int: \"rank\">! in _2");
+        assertThat(english(ConvertText.error(twoFields(ConvertErrorKind.TWO_SOFT_DELETES_FIELDS), lucene)))
+                .isEqualTo("two soft-deletes fields: a, b");
+        assertThat(english(ConvertText.error(twoFields(ConvertErrorKind.TWO_PARENT_FIELDS), lucene)))
+                .isEqualTo("two parent fields: a, b");
+        assertThat(english(ConvertText.error(about(ConvertErrorKind.POINTS_UNSUPPORTED, "at"), lucene)))
+                .isEqualTo("at: points, which Lucene 7.7.3 doesn't have");
+        assertThat(english(ConvertText.error(about(ConvertErrorKind.VECTORS_UNSUPPORTED, "vec"), lucene)))
+                .isEqualTo("vec: KNN vectors, which Lucene 7.7.3 doesn't have");
+        assertThat(english(ConvertText.error(about(ConvertErrorKind.SOFT_DELETES_UNSUPPORTED, "soft"), lucene)))
+                .isEqualTo("soft: soft deletes, which Lucene 7.7.3 doesn't have");
+        assertThat(english(ConvertText.error(about(ConvertErrorKind.PARENT_UNSUPPORTED, "parent"), lucene)))
+                .isEqualTo("parent: a parent field of document blocks, which Lucene 7.7.3 doesn't record");
+        assertThat(english(ConvertText.error(about(ConvertErrorKind.INDEX_SORT_UNSUPPORTED, null), lucene)))
+                .isEqualTo("an index sort, which Lucene 7.7.3 doesn't have");
+        assertThat(english(ConvertText.error(tooMany(ConvertErrorKind.TOO_MANY_POINT_DIMENSIONS, 9, 8), lucene)))
+                .isEqualTo("at: points of 9 dimensions, more than Lucene 7.7.3's 8");
+        assertThat(english(
+                        ConvertText.error(tooMany(ConvertErrorKind.TOO_MANY_VECTOR_DIMENSIONS, 5000, 1024), "10.6.0")))
+                .isEqualTo("at: vectors of 5,000 dimensions, more than Lucene 10.6.0's 1,024");
     }
 
     @Test

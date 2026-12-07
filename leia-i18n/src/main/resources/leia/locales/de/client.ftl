@@ -100,6 +100,19 @@ client-convert-warning-per-field-formats = Formate pro Feld, etwa die von Comple
 client-convert-warning-unsorted-segment = { $segment } ist nicht nach der Indexsortierung sortiert und wird beim Schreiben sortiert
 client-convert-warning-hnsw-rebuilt = { $field }: Der HNSW-Graph wird neu aufgebaut, mit den Standardparametern von Lucene { $lucene } und ohne Quantisierung
 ## Eine Phase der Kopie eines Segments.
+client-convert-error-doc-values-differ = { $field }: Doc Values { $value } in { $segment }, aber { $other-value } in { $other }
+client-convert-error-points-differ = { $field }: Points mit { $value } in { $segment }, aber { $other-value } in { $other } (Dimensionen×Bytes/indizierte Dimensionen)
+client-convert-error-vectors-differ = { $field }: Vektoren mit { $value } in { $segment }, aber { $other-value } in { $other }
+client-convert-error-index-sort-differs = Index-Sortierung { $value } in { $segment }, aber { $other-value } in { $other }
+client-convert-error-two-soft-deletes-fields = zwei Felder für Soft Deletes: { $fields }
+client-convert-error-two-parent-fields = zwei Parent-Felder: { $fields }
+client-convert-error-points-unsupported = { $field }: Points, die Lucene { $lucene } nicht kennt
+client-convert-error-vectors-unsupported = { $field }: KNN-Vektoren, die Lucene { $lucene } nicht kennt
+client-convert-error-soft-deletes-unsupported = { $field }: Soft Deletes, die Lucene { $lucene } nicht kennt
+client-convert-error-parent-unsupported = { $field }: ein Parent-Feld von Dokumentblöcken, das Lucene { $lucene } nicht festhält
+client-convert-error-index-sort-unsupported = eine Index-Sortierung, die Lucene { $lucene } nicht kennt
+client-convert-error-too-many-point-dimensions = { $field }: Points mit { $dimensions } Dimensionen, mehr als die { $max } von Lucene { $lucene }
+client-convert-error-too-many-vector-dimensions = { $field }: Vektoren mit { $dimensions } Dimensionen, mehr als die { $max } von Lucene { $lucene }
 client-convert-phase-norms = Norms
 client-convert-phase-postings = Terms und Postings
 client-convert-phase-doc-values = Doc Values
@@ -186,12 +199,12 @@ client-install-download-failed =
     }
 client-install-mirror-failed = { $mirror }: { client-install-reason }
 client-install-stopped = { client-install-download-failed }; der Download wurde angehalten
-## $failures nennt jeden Mirror mit seinem Grund, auf Englisch.
+## Jeder Fehlschlag eines Mirrors folgt als eigene Zeile, client-install-mirror-failed.
 client-install-all-mirrors-failed =
     { $jar } kann von keinem der { $mirrors ->
         [one] { $mirrors } Mirror
        *[other] { $mirrors } Mirrors
-    } heruntergeladen werden: { $failures }
+    } heruntergeladen werden
 client-install-cannot-create = { $path } kann nicht angelegt werden, also ist runtimes/ nicht beschreibbar: { $error }
 client-install-lacks-resource = leia.jar fehlt { $name }; --download-runtimes geht nur aus einer vollständigen leia.jar
 client-install-cannot-read-resource = { $name } kann nicht aus leia.jar gelesen werden: { $error }

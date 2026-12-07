@@ -8050,6 +8050,66 @@
           "NORMS"
         ]
       },
+      "ConvertError": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ConvertErrorKind"
+          },
+          "field": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "segment": {
+            "type": "string"
+          },
+          "other": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "otherValue": {
+            "type": "string"
+          },
+          "dimensions": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "max": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "kind",
+          "fields"
+        ],
+        "additionalProperties": false
+      },
+      "ConvertErrorKind": {
+        "type": "string",
+        "enum": [
+          "DOC_VALUES_DIFFER",
+          "POINTS_DIFFER",
+          "VECTORS_DIFFER",
+          "INDEX_SORT_DIFFERS",
+          "TWO_SOFT_DELETES_FIELDS",
+          "TWO_PARENT_FIELDS",
+          "POINTS_UNSUPPORTED",
+          "VECTORS_UNSUPPORTED",
+          "SOFT_DELETES_UNSUPPORTED",
+          "PARENT_UNSUPPORTED",
+          "INDEX_SORT_UNSUPPORTED",
+          "TOO_MANY_POINT_DIMENSIONS",
+          "TOO_MANY_VECTOR_DIMENSIONS"
+        ]
+      },
       "ConvertNorms": {
         "type": "string",
         "enum": [
@@ -8136,7 +8196,7 @@
           "errors": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/ConvertError"
             }
           }
         },
@@ -8293,6 +8353,12 @@
               "$ref": "#/components/schemas/Message"
             }
           },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Message"
+            }
+          },
           "error": {
             "$ref": "#/components/schemas/Message"
           },
@@ -8334,6 +8400,7 @@
           "normsText",
           "changes",
           "warnings",
+          "errors",
           "busy",
           "startable"
         ],
@@ -11794,11 +11861,18 @@
           },
           "message": {
             "$ref": "#/components/schemas/Message"
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Message"
+            }
           }
         },
         "required": [
           "folder",
-          "result"
+          "result",
+          "details"
         ],
         "additionalProperties": false
       },

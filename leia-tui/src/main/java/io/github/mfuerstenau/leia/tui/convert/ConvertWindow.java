@@ -393,11 +393,9 @@ public final class ConvertWindow {
         for (Message warning : shown.warnings()) {
             lines.add(Line.from(Span.styled("· ", palette.muted()), Span.raw(words.text(warning))));
         }
-        plan.ifPresent(planned -> {
-            for (String planError : planned.errors()) {
-                lines.add(Line.styled(planError, palette.error()));
-            }
-        });
+        for (Message planError : shown.errors()) {
+            lines.add(Line.styled(words.text(planError), palette.error()));
+        }
         // Without a target, the TUI's way to install the runtimes: the view's text has no keys.
         words.text(shown.error())
                 .ifPresent(error -> lines.add(Line.styled(

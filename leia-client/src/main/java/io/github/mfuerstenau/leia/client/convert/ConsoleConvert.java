@@ -83,7 +83,10 @@ public final class ConsoleConvert {
                     .orElseThrow();
             print(plan, request, out);
             if (!plan.errors().isEmpty()) {
-                plan.errors().forEach(error -> err.println("leia: " + error));
+                plan.errors()
+                        .forEach(error -> err.println("leia: "
+                                + Messages.english(
+                                        ConvertText.error(error, plan.target().luceneVersion()))));
                 err.println(
                         "leia: Lucene " + plan.target().luceneVersion() + " can't write a copy of " + request.index());
                 return 2;

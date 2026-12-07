@@ -48,13 +48,16 @@ public final class Lucene10Writer implements Writer {
     public Plan plan(List<SegmentSource> sources) {
         Plan union = FieldUnion.planSources(sources);
         List<Warning> warnings = new ArrayList<>(union.warnings());
-        List<String> errors = new ArrayList<>(union.errors());
+        List<PlanError> errors = new ArrayList<>(union.errors());
         for (FieldSpec field : union.fields()) {
             if (field.vectors() != null) {
                 int max = KnnVectorsFormat.DEFAULT_MAX_DIMENSIONS;
                 if (field.vectors().dimension() > max) {
-                    errors.add(field.name() + ": vectors of " + field.vectors().dimension()
-                            + " dimensions, more than Lucene " + luceneVersion() + "'s " + max);
+                    errors.add(PlanError.tooManyDimensions(
+                            PlanErrorKind.TOO_MANY_VECTOR_DIMENSIONS,
+                            field.name(),
+                            field.vectors().dimension(),
+                            max));
                 }
                 warnings.add(new Warning(WarningKind.HNSW_REBUILT, field.name()));
             }
@@ -67,7 +70,7 @@ public final class Lucene10Writer implements Writer {
             throws IOException {
         Plan plan = plan(sources);
         if (!plan.errors().isEmpty()) {
-            throw new IllegalArgumentException(String.join("; ", plan.errors()));
+            throw new IllegalArgumentException("The plan has errors: " + plan.errors());
         }
         requireEmpty(target);
         Files.createDirectories(target);

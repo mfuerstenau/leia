@@ -33,6 +33,7 @@ import java.util.Optional;
  * @param changes what the fields lose to fit one schema, in words
  * @param warnings what isn't carried over, in words: as the plan says, or once the copy is done, as
  *     its outcome says
+ * @param errors why the plan's copy can't be written, in words; empty without a plan or errors
  * @param error why there is nothing to write a copy with, the plan can't be had, or the copy failed
  * @param startError why the copy didn't start into {@code folder}, such as a folder that isn't
  *     empty; a frontend shows it while its folder is {@code folder}
@@ -61,6 +62,7 @@ public record ConvertView(
         Optional<Message> planSummary,
         List<Message> changes,
         List<Message> warnings,
+        List<Message> errors,
         Optional<Message> error,
         Optional<Message> startError,
         boolean busy,

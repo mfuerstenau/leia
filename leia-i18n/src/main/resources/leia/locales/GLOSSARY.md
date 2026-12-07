@@ -26,5 +26,8 @@ from the TUI's review of 2026-12-07.
 | reopen | neu öffnen | Reviewed. |
 | export | exportieren (verb), Export (noun) | |
 | copy (the converter's) | Kopie | |
+| index sort | Index-Sortierung | |
+| soft deletes, parent field (of document blocks) | Soft Deletes, Parent-Feld (von Dokumentblöcken) | Lucene's names, kept. Proposed with the converter's plan errors, 2026-12-07. |
+| dimensions (of points and vectors) | Dimensionen | Proposed with the converter's plan errors, 2026-12-07. |
 | job | Job | |
 | mirror | Mirror | |

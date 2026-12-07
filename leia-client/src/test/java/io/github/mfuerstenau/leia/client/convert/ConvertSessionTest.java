@@ -298,12 +298,16 @@ class ConvertSessionTest {
         session.start();
         server.last(Methods.PLAN_CONVERT).complete(new PlanConvertResult(TARGETS, Optional.empty()));
         server.last(Methods.PLAN_CONVERT)
-                .complete(new PlanConvertResult(TARGETS, Optional.of(plan(LUCENE10, List.of("rank: two types")))));
+                .complete(new PlanConvertResult(
+                        TARGETS, Optional.of(plan(LUCENE10, List.of(ConvertModelTest.TWO_TYPES)))));
 
         ConvertView view = session.write("/data/x");
 
         assertThat(view.startable()).isFalse();
-        assertThat(view.plan().orElseThrow().errors()).containsExactly("rank: two types");
+        assertThat(view.plan().orElseThrow().errors()).containsExactly(ConvertModelTest.TWO_TYPES);
+        assertThat(view.errors())
+                .extracting(Message::fallback)
+                .containsExactly("rank: doc values NUMERIC in _0 but SORTED in _1");
         assertThat(server.calls(Methods.START_CONVERT)).isEmpty();
     }
 

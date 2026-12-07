@@ -1198,6 +1198,7 @@ class AppTest {
                 Optional.of(Messages.verbatim("0 documents in 1 segment")),
                 List.of(),
                 List.of(),
+                List.of(),
                 Optional.empty(),
                 Optional.empty(),
                 state == ConvertWindowState.STARTING || state == ConvertWindowState.RUNNING,

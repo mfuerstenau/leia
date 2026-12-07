@@ -162,9 +162,17 @@ public final class RuntimeInstall {
         @SuppressWarnings("serial") // a record of strings and lists of records, never serialized
         private final Message words;
 
+        @SuppressWarnings("serial") // a list of records of strings, never serialized
+        private final List<Message> details;
+
         InstallException(Message words) {
+            this(words, List.of());
+        }
+
+        InstallException(Message words, List<Message> details) {
             super(words.fallback());
             this.words = words;
+            this.details = List.copyOf(details);
         }
 
         InstallException(String key, Arg... args) {
@@ -179,6 +187,11 @@ public final class RuntimeInstall {
         @Override
         public Message words() {
             return words;
+        }
+
+        /** A line each under {@link #words}, such as each mirror's failure; empty for most. */
+        public List<Message> details() {
+            return details;
         }
     }
 
@@ -348,8 +361,21 @@ public final class RuntimeInstall {
         /** Its folder is complete. */
         record Installed() implements Result {}
 
-        /** It failed, for {@code message}. */
-        record Failed(Message message) implements Result {}
+        /**
+         * It failed, for {@code message}, with a line each of {@code details}, such as each mirror's
+         * failure when no mirror had a jar.
+         */
+        record Failed(Message message, List<Message> details) implements Result {
+
+            public Failed {
+                details = List.copyOf(details);
+            }
+
+            /** A failure without details. */
+            public Failed(Message message) {
+                this(message, List.of());
+            }
+        }
 
         /** It was cancelled before it was done, or before it began. */
         record Cancelled() implements Result {}
@@ -667,7 +693,7 @@ public final class RuntimeInstall {
                     install(run, runtime);
                     results.put(runtime.known(), new Result.Installed());
                 } catch (InstallException e) {
-                    results.put(runtime.known(), new Result.Failed(e.words()));
+                    results.put(runtime.known(), new Result.Failed(e.words(), e.details()));
                     listener.runtimeFailed(runtime.known().folder(), e.words());
                 } catch (AbortedException e) {
                     run.aborted = true;
@@ -1225,7 +1251,7 @@ public final class RuntimeInstall {
             throws InstallException, CancelledException, AbortedException {
         String folderName = folder.getFileName().toString();
         Set<URI> tried = new LinkedHashSet<>();
-        List<String> failures = new ArrayList<>();
+        List<Message> failures = new ArrayList<>();
         while (true) {
             Mirror mirror = run.current;
             try {
@@ -1235,7 +1261,8 @@ public final class RuntimeInstall {
                 MirrorChooser.Failure failure =
                         new MirrorChooser.Failure(folderName, jar.name(), mirror, e.reason, e.words);
                 tried.add(mirror.uri());
-                failures.add(mirror.name() + ": " + Messages.english(e.reason));
+                failures.add(Messages.embedding(
+                        "client-install-mirror-failed", e.reason, Arg.text("mirror", mirror.name())));
                 // INFO: --download-runtimes shows its warnings on stderr, where the listener named it.
                 LOG.info(() -> Messages.english(failure.message()) + " (" + mirror.label() + ")");
                 run.listener.mirrorFailed(failure);
@@ -1263,8 +1290,8 @@ public final class RuntimeInstall {
                                         : Messages.of(
                                                 "client-install-all-mirrors-failed",
                                                 Arg.text("jar", jar.name()),
-                                                Arg.number("mirrors", tried.size()),
-                                                Arg.text("failures", String.join("; ", failures))));
+                                                Arg.number("mirrors", tried.size())),
+                                tried.size() == 1 ? List.of() : failures);
                     case MirrorChooser.Choice.Abort _ -> throw new AbortedException(e.words);
                 }
             }

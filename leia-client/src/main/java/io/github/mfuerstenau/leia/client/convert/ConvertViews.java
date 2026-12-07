@@ -39,6 +39,12 @@ final class ConvertViews {
                         ? List.of()
                         : plan.changes().stream().map(ConvertText::change).toList(),
                 warnings(plan, result),
+                plan == null
+                        ? List.of()
+                        : plan.errors().stream()
+                                .map(error ->
+                                        ConvertText.error(error, plan.target().luceneVersion()))
+                                .toList(),
                 Optional.ofNullable(model.error()),
                 Optional.ofNullable(model.startError()),
                 model.busy(),

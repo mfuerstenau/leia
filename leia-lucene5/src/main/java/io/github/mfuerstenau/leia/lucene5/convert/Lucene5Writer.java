@@ -44,24 +44,23 @@ public final class Lucene5Writer implements Writer {
     @Override
     public Plan plan(List<SegmentSource> sources) {
         Plan union = FieldUnion.planSources(sources);
-        List<String> errors = new ArrayList<>(union.errors());
-        String lucene = "Lucene " + luceneVersion();
+        List<PlanError> errors = new ArrayList<>(union.errors());
         for (FieldSpec field : union.fields()) {
             if (field.pointDimensionCount() > 0) {
-                errors.add(field.name() + ": points, which " + lucene + " doesn't have");
+                errors.add(PlanError.unsupported(PlanErrorKind.POINTS_UNSUPPORTED, field.name()));
             }
             if (field.vectors() != null) {
-                errors.add(field.name() + ": KNN vectors, which " + lucene + " doesn't have");
+                errors.add(PlanError.unsupported(PlanErrorKind.VECTORS_UNSUPPORTED, field.name()));
             }
             if (field.softDeletes()) {
-                errors.add(field.name() + ": soft deletes, which " + lucene + " doesn't have");
+                errors.add(PlanError.unsupported(PlanErrorKind.SOFT_DELETES_UNSUPPORTED, field.name()));
             }
             if (field.parent()) {
-                errors.add(field.name() + ": a parent field of document blocks, which " + lucene + " doesn't record");
+                errors.add(PlanError.unsupported(PlanErrorKind.PARENT_UNSUPPORTED, field.name()));
             }
         }
         if (!union.indexSort().isEmpty()) {
-            errors.add("an index sort, which " + lucene + " doesn't have");
+            errors.add(PlanError.unsupported(PlanErrorKind.INDEX_SORT_UNSUPPORTED, null));
         }
         return new Plan(union.fields(), List.of(), union.changes(), union.warnings(), List.copyOf(errors));
     }
@@ -71,7 +70,7 @@ public final class Lucene5Writer implements Writer {
             throws IOException {
         Plan plan = plan(sources);
         if (!plan.errors().isEmpty()) {
-            throw new IllegalArgumentException(String.join("; ", plan.errors()));
+            throw new IllegalArgumentException("The plan has errors: " + plan.errors());
         }
         requireEmpty(target);
         Files.createDirectories(target);

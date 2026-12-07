@@ -152,7 +152,10 @@ public final class InstallRecords {
                                 new InstallRuntimeResult(known.folder(), InstallResultKind.INSTALLED, Optional.empty());
                             case RuntimeInstall.Result.Failed failed ->
                                 new InstallRuntimeResult(
-                                        known.folder(), InstallResultKind.FAILED, Optional.of(failed.message()));
+                                        known.folder(),
+                                        InstallResultKind.FAILED,
+                                        Optional.of(failed.message()),
+                                        failed.details());
                             case RuntimeInstall.Result.Cancelled _ ->
                                 new InstallRuntimeResult(known.folder(), InstallResultKind.CANCELLED, Optional.empty());
                         }));

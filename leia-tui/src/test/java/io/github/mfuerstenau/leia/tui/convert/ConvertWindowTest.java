@@ -8,6 +8,8 @@ import dev.tamboui.tui.event.KeyCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertChange;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertChangeKind;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertError;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertErrorKind;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPart;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPhase;
@@ -40,7 +42,19 @@ class ConvertWindowTest {
     static final ConvertTarget LUCENE9 = new ConvertTarget("lucene9", "9.12.3", 9);
     static final List<ConvertTarget> TARGETS = List.of(LUCENE10, LUCENE9);
 
-    static ConvertPlan plan(ConvertTarget target, List<String> errors) {
+    /** Doc values of two types in field {@code rank}, which no copy can write. */
+    static final ConvertError TWO_TYPES = new ConvertError(
+            ConvertErrorKind.DOC_VALUES_DIFFER,
+            Optional.of("rank"),
+            List.of(),
+            Optional.of("_0"),
+            Optional.of("_1"),
+            Optional.of("NUMERIC"),
+            Optional.of("SORTED"),
+            OptionalInt.empty(),
+            OptionalInt.empty());
+
+    static ConvertPlan plan(ConvertTarget target, List<ConvertError> errors) {
         return new ConvertPlan(
                 target,
                 2,
@@ -108,9 +122,11 @@ class ConvertWindowTest {
 
         assertThat(play.render()).contains("/data/index-lucene9", "Planning the copy");
         // A plan with errors can't be started.
-        play.planned(plan(LUCENE9, List.of("rank: two types")));
+        play.planned(plan(LUCENE9, List.of(TWO_TYPES)));
         assertThat(play.press(key(KeyCode.ENTER))).isEqualTo(new ConvertWindow.Input.Consumed());
-        assertThat(play.render()).contains("rank: two types").doesNotContain("Enter write");
+        assertThat(play.render())
+                .contains("rank: doc values NUMERIC in _0 but SORTED in _1")
+                .doesNotContain("Enter write");
     }
 
     @Test

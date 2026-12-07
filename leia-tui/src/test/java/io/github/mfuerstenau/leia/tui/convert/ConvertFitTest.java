@@ -43,7 +43,7 @@ class ConvertFitTest {
         play.press(ctrl('n'));
         check(scenes, "plan, one segment, norms copied", play);
         play.press(ctrl('t'));
-        play.planned(ConvertWindowTest.plan(ConvertWindowTest.LUCENE9, List.of("rank: two types")));
+        play.planned(ConvertWindowTest.plan(ConvertWindowTest.LUCENE9, List.of(ConvertWindowTest.TWO_TYPES)));
         check(scenes, "plan with an error", play);
 
         ConvertPlay running = new ConvertPlay(scenes.words(), null, Path.of("/work"));

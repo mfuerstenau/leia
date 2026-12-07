@@ -13,6 +13,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.github.mfuerstenau.leia.runtime.Documents.Position;
 import io.github.mfuerstenau.leia.runtime.Documents.VectorTerm;
 import io.github.mfuerstenau.leia.runtime.FakeSegmentSource;
+import io.github.mfuerstenau.leia.runtime.RuntimeIndex;
 import io.github.mfuerstenau.leia.runtime.RuntimeIndex.IndexOptions;
 import io.github.mfuerstenau.leia.runtime.RuntimeIndex.StoredValue;
 import io.github.mfuerstenau.leia.runtime.SegmentSource;
@@ -369,8 +370,40 @@ class Lucene7WriterTest {
 
         assertThatThrownBy(() -> write(List.of(numeric, sorted), keep()))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("rank: doc values NUMERIC in _0 but SORTED in _1");
+                .hasMessageContaining("DOC_VALUES_DIFFER");
         assertThat(temp.resolve("out")).doesNotExist();
+    }
+
+    @Test
+    void whatLucene7DoesntHaveIsAnError() {
+        FieldSpec vectors = new FieldSpec(
+                "vec",
+                0,
+                IndexOptions.NONE,
+                false,
+                false,
+                false,
+                NONE,
+                0,
+                0,
+                0,
+                new RuntimeIndex.VectorFormat(
+                        2, RuntimeIndex.VectorEncoding.FLOAT32, RuntimeIndex.VectorSimilarity.EUCLIDEAN),
+                false,
+                false);
+        FieldSpec points =
+                new FieldSpec("at", 1, IndexOptions.NONE, false, false, false, NONE, 9, 9, 4, null, false, false);
+
+        Writer.Plan plan = new Lucene7Writer()
+                .plan(List.of(FakeSegmentSource.builder("_0", 1)
+                        .field(vectors)
+                        .field(points)
+                        .build()));
+
+        assertThat(plan.errors())
+                .containsExactly(
+                        Writer.PlanError.unsupported(Writer.PlanErrorKind.VECTORS_UNSUPPORTED, "vec"),
+                        Writer.PlanError.tooManyDimensions(Writer.PlanErrorKind.TOO_MANY_POINT_DIMENSIONS, "at", 9, 8));
     }
 
     @Test

@@ -683,6 +683,18 @@ impl RuntimesScreen {
                                 );
                             }
                         });
+                        for detail in &runtime.details {
+                            ui.horizontal(|ui| {
+                                ui.add_space(16.0);
+                                theme::label(
+                                    ui,
+                                    words::text(tr, detail),
+                                    12.0,
+                                    theme::c().muted_fg,
+                                    false,
+                                );
+                            });
+                        }
                     }
                     if let Some(removed) = &outcome.removed
                         && removed.files > 0

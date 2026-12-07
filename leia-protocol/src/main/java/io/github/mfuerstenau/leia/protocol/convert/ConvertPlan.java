@@ -13,7 +13,7 @@ import java.util.List;
  *     Lucene 7 copied to Lucene 7 or later, else {@code COPY}
  * @param changes what fields lose to fit one schema
  * @param warnings what isn't carried over
- * @param errors why the copy can't be written, in the runtime's words; empty if it can
+ * @param errors why the copy can't be written; empty if it can
  */
 public record ConvertPlan(
         ConvertTarget target,
@@ -23,4 +23,4 @@ public record ConvertPlan(
         ConvertNorms norms,
         List<ConvertChange> changes,
         List<ConvertWarning> warnings,
-        List<String> errors) {}
+        List<ConvertError> errors) {}

@@ -160,7 +160,9 @@ class FieldUnionTest {
                 segment("_1", stored("rank", 0)),
                 segment("_2", docValues("rank", 0, SORTED))));
 
-        assertThat(plan.errors()).containsExactly("rank: doc values NUMERIC in _0 but SORTED in _2");
+        assertThat(plan.errors())
+                .containsExactly(Writer.PlanError.differ(
+                        Writer.PlanErrorKind.DOC_VALUES_DIFFER, "rank", "NUMERIC", "_0", "SORTED", "_2"));
     }
 
     @Test
@@ -168,7 +170,9 @@ class FieldUnionTest {
         Writer.Plan plan =
                 FieldUnion.plan(List.of(segment("_0", point("at", 0, 1, 8)), segment("_1", point("at", 0, 2, 4))));
 
-        assertThat(plan.errors()).containsExactly("at: points 1×8 bytes in _0 but 2×4 bytes in _1");
+        assertThat(plan.errors())
+                .containsExactly(
+                        Writer.PlanError.differ(Writer.PlanErrorKind.POINTS_DIFFER, "at", "1×8", "_0", "2×4", "_1"));
     }
 
     @Test
@@ -189,7 +193,8 @@ class FieldUnionTest {
                 new FieldUnion.Segment("_0", List.of(), List.of(BY_ID)),
                 new FieldUnion.Segment("_1", List.of(), List.of(byRank))));
 
-        assertThat(plan.errors()).singleElement().asString().startsWith("index sort");
+        assertThat(plan.errors())
+                .containsExactly(Writer.PlanError.indexSortDiffers("<long: \"id\">", "_0", "<int: \"rank\">!", "_1"));
     }
 
     @Test
@@ -200,6 +205,28 @@ class FieldUnionTest {
                 "b", 0, RuntimeIndex.IndexOptions.NONE, false, false, false, NUMERIC, 0, 0, 0, null, true, false);
         Writer.Plan plan = FieldUnion.plan(List.of(segment("_0", a), segment("_1", b)));
 
-        assertThat(plan.errors()).containsExactly("two soft-deletes fields: a and b");
+        assertThat(plan.errors())
+                .containsExactly(
+                        Writer.PlanError.twoFields(Writer.PlanErrorKind.TWO_SOFT_DELETES_FIELDS, List.of("a", "b")));
+    }
+
+    @Test
+    void pointsIndexingFewerDimensionsSayHowMany() {
+        FieldSpec fewer = new FieldSpec(
+                "at", 0, RuntimeIndex.IndexOptions.NONE, false, false, false, NONE, 2, 1, 4, null, false, false);
+        Writer.Plan plan = FieldUnion.plan(List.of(segment("_0", point("at", 0, 2, 4)), segment("_1", fewer)));
+
+        assertThat(plan.errors())
+                .containsExactly(
+                        Writer.PlanError.differ(Writer.PlanErrorKind.POINTS_DIFFER, "at", "2×4", "_0", "2×4/1", "_1"));
+    }
+
+    @Test
+    void anIndexSortSaysItsSelectorAndMissingValue() {
+        SortSpec byMin = new SortSpec("rank", SortType.LONG, false, Selector.MIN, 7L, false);
+        SortSpec byText = new SortSpec("name", SortType.STRING, true, Selector.NONE, null, true);
+
+        assertThat(FieldUnion.sortText(List.of(byMin, byText)))
+                .isEqualTo("<long: \"rank\"> selector=MIN missing=7,<string: \"name\">! missingLast");
     }
 }

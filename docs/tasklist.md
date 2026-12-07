@@ -116,10 +116,14 @@ Tasks:
   - [x] Stage 4: `design/shots.sh --lang de [--out <dir>]`, every shot looked at, and the docs.
     - Fixed: "No index open" in the title bar, the index menu's key names (`Strg+Umschalt+R`), the overview's postings and doc values cells running into each other (now cut with "…"), a few datives ("in 5 Feldern") and a caption shortened ("{ $key } klappt auf oder zeigt einen Knoten").
     - Seen in English too, left as it is: below about 700 px the converter's options and the overview's title bar run off the window, and the compact analysis's Term column collapses.
-- [ ] The server's remaining words as codes (ADR 0155 §7): the converter's plan errors (`ConvertPlan.errors`), and the list of the mirrors' failures as messages.
-- [ ] German texts: `de/*.ftl` and `GLOSSARY.md`, with formal address ("Sie"), buttons and menu items as infinitives, "…" for actions that open a dialog, and Lucene's own terms kept where German users know them (Index, Segment, Commit, Term, Posting, Doc Values, Norms, Stored Fields, Analyzer, Tokenizer, Hit). Every German term is a proposal until the user reviews it.
+- [x] The server's remaining words as codes (ADR 0155 §7):
+  - The converter's plan errors are `Writer.PlanError`s with a `PlanErrorKind` (`LuceneRuntime.API_VERSION` 31), made in `FieldUnion` and the four writers. On the wire they are `ConvertError`s, and `ConvertText.error` words them as the thirteen `client-convert-error-*` keys.
+  - The convert window's view carries the words (`ConvertView.errors`), which the TUI, the GUI and `--convert` show.
+  - Their values are Lucene's words or notation (`SORTED`, `2×4/1`, `128 FLOAT32 COSINE`, `<long: "id">!`).
+  - The mirrors' failures are `client-install-mirror-failed` messages in `InstallRuntimeResult.details`, under the headline `client-install-all-mirrors-failed`, which lost `$failures`. Both frontends show them as indented lines under the failed runtime.
+- [x] German texts: `de/*.ftl` and `GLOSSARY.md`, with formal address ("Sie"), buttons and menu items as infinitives, "…" for actions that open a dialog, and Lucene's own terms kept where German users know them (Index, Segment, Commit, Term, Posting, Doc Values, Norms, Stored Fields, Analyzer, Tokenizer, Hit). Every German term is a proposal until the user reviews it.
   - [x] `de/tui.ftl` reviewed (2026-12-07), the five keys shortened for 80×24 included.
-  - [ ] `de/gui.ftl` and `GLOSSARY.md`: drafted with the GUI item, aligned with the reviewed TUI terms, awaiting review.
+  - [x] `de/gui.ftl` and `GLOSSARY.md` reviewed (2026-12-07), drafted with the GUI item and aligned with the reviewed TUI terms.
 - [ ] User languages, end to end: a test with a temporary config folder holding `fr/` (a new language) and `de/` (one overridden message), seen in `getLanguages`, chosen through `--lang fr`, the override shown in the TUI, and a broken file named. Document it in the user README (`leia-app/src/dist/README.md`): where the folders go, copying `en` as a template (a command or menu item that writes the bundled `en/*.ftl` into the user folder, to translate from), and how overrides merge.
 - [ ] Docs: `docs/ui/features.md` (the language switch on both frontends), the README's options, `AGENTS.md`'s commands and contracts, and the session summary.
 

@@ -109,6 +109,19 @@ client-convert-warning-per-field-formats = Per-field formats, such as those of c
 client-convert-warning-unsorted-segment = { $segment } isn't sorted by the index sort and is sorted on write
 client-convert-warning-hnsw-rebuilt = { $field }: the HNSW graph is built anew, with Lucene { $lucene }'s default parameters and no quantization
 ## A phase of the copy of a segment.
+client-convert-error-doc-values-differ = { $field }: doc values { $value } in { $segment } but { $other-value } in { $other }
+client-convert-error-points-differ = { $field }: points of { $value } in { $segment } but { $other-value } in { $other } (dimensions×bytes/indexed dimensions)
+client-convert-error-vectors-differ = { $field }: vectors of { $value } in { $segment } but { $other-value } in { $other }
+client-convert-error-index-sort-differs = index sort { $value } in { $segment } but { $other-value } in { $other }
+client-convert-error-two-soft-deletes-fields = two soft-deletes fields: { $fields }
+client-convert-error-two-parent-fields = two parent fields: { $fields }
+client-convert-error-points-unsupported = { $field }: points, which Lucene { $lucene } doesn't have
+client-convert-error-vectors-unsupported = { $field }: KNN vectors, which Lucene { $lucene } doesn't have
+client-convert-error-soft-deletes-unsupported = { $field }: soft deletes, which Lucene { $lucene } doesn't have
+client-convert-error-parent-unsupported = { $field }: a parent field of document blocks, which Lucene { $lucene } doesn't record
+client-convert-error-index-sort-unsupported = an index sort, which Lucene { $lucene } doesn't have
+client-convert-error-too-many-point-dimensions = { $field }: points of { $dimensions } dimensions, more than Lucene { $lucene }'s { $max }
+client-convert-error-too-many-vector-dimensions = { $field }: vectors of { $dimensions } dimensions, more than Lucene { $lucene }'s { $max }
 client-convert-phase-norms = norms
 client-convert-phase-postings = terms and postings
 client-convert-phase-doc-values = doc values
@@ -195,12 +208,12 @@ client-install-download-failed =
     }
 client-install-mirror-failed = { $mirror }: { client-install-reason }
 client-install-stopped = { client-install-download-failed }; the download was stopped
-## $failures lists each mirror with its reason, in English.
+## Each mirror's failure follows as a line of its own, client-install-mirror-failed.
 client-install-all-mirrors-failed =
     cannot download { $jar } from any of { $mirrors ->
         [one] { $mirrors } mirror
        *[other] { $mirrors } mirrors
-    }: { $failures }
+    }
 client-install-cannot-create = cannot create { $path }, so runtimes/ isn't writable: { $error }
 client-install-lacks-resource = leia.jar lacks { $name }; --download-runtimes works only from a complete leia.jar
 client-install-cannot-read-resource = cannot read { $name } from leia.jar: { $error }

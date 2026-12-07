@@ -475,6 +475,9 @@ public final class RuntimeWindow {
                                                     words.text(result.message()).orElse(""))),
                                     Palette.current().error()));
                     });
+            result.details()
+                    .forEach(detail -> header.add(Line.from(Span.styled(
+                            "  " + words.text(detail), Palette.current().error()))));
         }
         InstallRemoved removed =
                 shown.outcome().flatMap(InstallOutcome::removed).orElse(null);

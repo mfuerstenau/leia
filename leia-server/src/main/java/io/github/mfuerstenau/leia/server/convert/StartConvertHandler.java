@@ -23,6 +23,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Collectors;
 
 /**
  * {@code startConvert}: checks the target runtime, the plan and the folder at once, then writes a copy
@@ -58,7 +59,13 @@ public final class StartConvertHandler implements MethodHandler<StartConvertPara
             throw new RpcException(
                     ErrorCode.INVALID_PARAMS,
                     "Invalid params: Lucene " + target.writer().luceneVersion() + " can't write this index: "
-                            + String.join("; ", plan.errors()));
+                            + plan.errors().stream()
+                                    .map(error -> error.kind()
+                                            + error.field()
+                                                    .map(field -> " (" + field + ")")
+                                                    .orElse(""))
+                                    .collect(Collectors.joining("; "))
+                            + "; planConvert says more");
         }
         List<Path> directories = indexDirectories.all().stream()
                 .map(IndexDirectories.IndexDirectory::path)

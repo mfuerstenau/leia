@@ -119,8 +119,10 @@ class MirrorFallbackTest {
 
         assertThat(status).isEqualTo(1);
         assertThat(error())
-                .contains("leia: cannot download lucene-core-7.7.3.jar from any of 2 mirrors: First: HTTP 404;"
-                        + " Second: HTTP 404");
+                .contains(
+                        "leia: cannot download lucene-core-7.7.3.jar from any of 2 mirrors\n",
+                        "HTTP 404 (First)",
+                        "HTTP 404 (Second)");
         assertThat(output()).contains("lucene7: failed: ", "lucene5: installed");
         assertInstalled("lucene5");
         assertThat(runtimes.resolve("lucene7/lucene-core-7.7.3.jar")).doesNotExist();
@@ -156,6 +158,34 @@ class MirrorFallbackTest {
         assertThat(first.requests).hasValue(1);
         assertThat(second.requests).hasValue(lucene(known("lucene7")).size());
         assertThat(output()).contains(", from Chosen");
+    }
+
+    @Test
+    void aRuntimeThatNoMirrorHadSaysEachMirrorsFailureApart() throws Exception {
+        String path = "org/apache/lucene/lucene-core/7.7.3/lucene-core-7.7.3.jar";
+        first.served.remove(path);
+        second.served.remove(path);
+        RuntimeInstall install = install(List.of(mirror(first, "First"), mirror(second, "Second")));
+        RuntimeInstall.Plan plan = install.plan(List.of(known("lucene7")));
+
+        RuntimeInstall.Outcome outcome = install.install(
+                plan,
+                Set.of(known("lucene7")),
+                new RuntimeInstall.Listener() {},
+                () -> false,
+                MirrorChooser.fallback());
+
+        assertThat(outcome.results().get(known("lucene7")))
+                .isInstanceOfSatisfying(RuntimeInstall.Result.Failed.class, failed -> {
+                    assertThat(failed.message().key()).isEqualTo("client-install-all-mirrors-failed");
+                    assertThat(Messages.english(failed.message()))
+                            .isEqualTo("cannot download lucene-core-7.7.3.jar from any of 2 mirrors");
+                    assertThat(failed.details())
+                            .extracting(Messages::english)
+                            .containsExactly("First: HTTP 404", "Second: HTTP 404");
+                    assertThat(failed.details())
+                            .allSatisfy(detail -> assertThat(detail.key()).isEqualTo("client-install-mirror-failed"));
+                });
     }
 
     @Test

@@ -7,6 +7,8 @@ import io.github.mfuerstenau.leia.client.convert.ConvertModel.State;
 import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertChange;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertChangeKind;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertError;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertErrorKind;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPart;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPhase;
@@ -21,6 +23,7 @@ import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -34,7 +37,19 @@ class ConvertModelTest {
     static final ConvertTarget LUCENE9 = new ConvertTarget("lucene9", "9.12.3", 9);
     static final List<ConvertTarget> TARGETS = List.of(LUCENE10, LUCENE9);
 
-    static ConvertPlan plan(ConvertTarget target, List<String> errors) {
+    /** Doc values of two types in field {@code rank}, which no copy can write. */
+    static final ConvertError TWO_TYPES = new ConvertError(
+            ConvertErrorKind.DOC_VALUES_DIFFER,
+            Optional.of("rank"),
+            List.of(),
+            Optional.of("_0"),
+            Optional.of("_1"),
+            Optional.of("NUMERIC"),
+            Optional.of("SORTED"),
+            OptionalInt.empty(),
+            OptionalInt.empty());
+
+    static ConvertPlan plan(ConvertTarget target, List<ConvertError> errors) {
         return new ConvertPlan(
                 target,
                 2,
@@ -131,7 +146,7 @@ class ConvertModelTest {
         // A plan for another runtime than the chosen one is not taken.
         assertThat(model.planned(new PlanConvertResult(TARGETS, Optional.of(plan(LUCENE10, List.of())))))
                 .hasValue(new Request.Plan("lucene9"));
-        model.planned(new PlanConvertResult(TARGETS, Optional.of(plan(LUCENE9, List.of("rank: two types")))));
+        model.planned(new PlanConvertResult(TARGETS, Optional.of(plan(LUCENE9, List.of(TWO_TYPES)))));
         assertThat(model.startable()).isFalse();
         assertThat(model.start("/data/index-lucene9")).isEmpty();
         assertThat(model.chooseTarget("lucene9", "/data/index-lucene9"))

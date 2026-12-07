@@ -388,7 +388,7 @@ class Lucene9WriterTest {
 
         assertThatThrownBy(() -> write(List.of(numeric, sorted), keep()))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("rank: doc values NUMERIC in _0 but SORTED in _1");
+                .hasMessageContaining("DOC_VALUES_DIFFER");
         assertThat(temp.resolve("out")).doesNotExist();
     }
 
