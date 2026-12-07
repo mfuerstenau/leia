@@ -1,7 +1,10 @@
 package io.github.mfuerstenau.leia.client.query;
 
+import io.github.mfuerstenau.leia.client.i18n.InvalidInput;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.values.ControlChars;
 import io.github.mfuerstenau.leia.client.values.Optionals;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.analysis.AnalysisComponent;
 import io.github.mfuerstenau.leia.protocol.analysis.Analyzer;
 import io.github.mfuerstenau.leia.protocol.analysis.Collation;
@@ -22,6 +25,7 @@ import io.github.mfuerstenau.leia.protocol.analysis.StemDictionary;
 import io.github.mfuerstenau.leia.protocol.analysis.WordSet;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisAnalyzer;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisAnalyzerKind;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -87,15 +91,15 @@ public final class AnalyzerSettings {
 
     /** A preset's word set (ADR 0017). */
     public enum WordSetKind {
-        STOPWORDS("Stop words", "stop words"),
-        STEM_EXCLUSION("Stem exclusions", "stem exclusions");
+        STOPWORDS("Stop words", "client-analyzer-stop-words"),
+        STEM_EXCLUSION("Stem exclusions", "client-analyzer-stem-exclusions");
 
         private final String label;
-        private final String noun;
+        private final String key;
 
-        WordSetKind(String label, String noun) {
+        WordSetKind(String label, String key) {
             this.label = label;
-            this.noun = noun;
+            this.key = key;
         }
 
         /** Its label in a form, such as {@code Stop words}. */
@@ -103,9 +107,9 @@ public final class AnalyzerSettings {
             return label;
         }
 
-        /** Its name in a sentence, such as {@code stop words}. */
-        public String noun() {
-            return noun;
+        /** The key of its part of the analyzer's line, such as {@code stop words none}. */
+        String key() {
+            return key;
         }
     }
 
@@ -486,75 +490,91 @@ public final class AnalyzerSettings {
     }
 
     /**
-     * The analyzer on one line: {@code standard analyzer}, the preset's simple class name with its
-     * word sets and options, such as {@code EnglishAnalyzer · stop words none}, or the chain, such as
-     * {@code htmlStrip › standard › lowercase › stop(ignoreCase=true)}, and its config directory; then
-     * the wrappers, such as {@code · shingles 2–3 · at most 10000 tokens}.
+     * The analyzer on one line, in parts that a frontend joins with {@code  · } (ADR 0155 §6): {@code
+     * standard analyzer}, the preset's simple class name with its word sets and options, such as
+     * {@code EnglishAnalyzer · stop words none}, or the chain, such as {@code htmlStrip › standard ›
+     * lowercase › stop(ignoreCase=true)}, and its config directory; then the wrappers, such as {@code
+     * shingles 2–3 · at most 10,000 tokens}.
      */
-    public String text() {
-        StringBuilder text = new StringBuilder(
-                switch (kind) {
-                    case STANDARD -> "standard analyzer";
-                    case PRESET -> presetText();
-                    case CUSTOM -> chainText();
-                });
+    public List<Message> parts() {
+        List<Message> parts = new ArrayList<>();
+        switch (kind) {
+            case STANDARD -> parts.add(Messages.of("client-analyzer-standard"));
+            case PRESET -> presetParts(parts);
+            case CUSTOM -> chainParts(parts);
+        }
         if (shingles != null) {
-            text.append(" · shingles ").append(shingleSizeText(shingles));
+            parts.add(Messages.of("client-analyzer-shingles", Arg.text("sizes", shingleSizeText(shingles))));
         }
         if (limitTokenCount != null) {
-            text.append(" · at most ").append(limitTokenCount.maxTokenCount()).append(" tokens");
+            parts.add(Messages.of("client-analyzer-max-tokens", Arg.number("count", limitTokenCount.maxTokenCount())));
         }
-        return text.toString();
+        return parts;
     }
 
-    private String presetText() {
-        StringBuilder text = new StringBuilder(ControlChars.escape(simpleName(preset)));
+    /** {@link #parts()} in English, for MCP, the log and the tests. */
+    public String text() {
+        return parts().stream().map(Messages::english).collect(Collectors.joining(" · "));
+    }
+
+    private void presetParts(List<Message> parts) {
+        parts.add(Messages.verbatim(ControlChars.escape(simpleName(preset))));
         for (WordSetKind which : WordSetKind.values()) {
-            wordSet(which)
-                    .ifPresent(set ->
-                            text.append(" · ").append(which.noun).append(' ').append(wordSetText(set)));
+            wordSet(which).ifPresent(set -> parts.add(Messages.of(which.key(), wordSetArgs(set))));
         }
         if (maxTokenLength != null) {
-            text.append(" · token length ").append(maxTokenLength);
+            parts.add(Messages.of("client-analyzer-token-length", Arg.number("length", maxTokenLength)));
         }
         if (stemOverride != null) {
-            text.append(" · stem overrides ").append(stemDictionaryText(stemOverride));
+            parts.add(Messages.of("client-analyzer-stem-overrides", stemArgs(stemOverride)));
         }
         for (Language language : Language.values()) {
             userDictionary(language)
-                    .ifPresent(path -> text.append(" · user dictionary ").append(ControlChars.escape(path)));
+                    .ifPresent(path -> parts.add(Messages.of(
+                            "client-analyzer-user-dictionary", Arg.text("path", ControlChars.escape(path)))));
             switch (language) {
                 case JAPANESE ->
-                    japanese.mode().ifPresent(mode -> text.append(" · mode ").append(japaneseModeName(mode)));
+                    japanese.mode()
+                            .ifPresent(mode -> parts.add(
+                                    Messages.of("client-analyzer-mode", Arg.key("mode", japaneseModeKey(mode)))));
                 case KOREAN ->
                     korean.decompoundMode()
-                            .ifPresent(mode -> text.append(" · decompound ").append(decompoundModeName(mode)));
+                            .ifPresent(mode -> parts.add(Messages.of(
+                                    "client-analyzer-decompound", Arg.key("mode", decompoundModeKey(mode)))));
                 case JAPANESE_COMPLETION ->
                     japaneseCompletion
                             .mode()
-                            .ifPresent(mode -> text.append(" · mode ").append(completionModeName(mode)));
+                            .ifPresent(mode -> parts.add(
+                                    Messages.of("client-analyzer-mode", Arg.key("mode", completionModeKey(mode)))));
             }
-            stopTags(language).ifPresent(tags -> text.append(" · stop tags ").append(wordSetText(tags)));
+            stopTags(language)
+                    .ifPresent(tags -> parts.add(Messages.of("client-analyzer-stop-tags", wordSetArgs(tags))));
         }
         korean.outputUnknownUnigrams()
-                .ifPresent(split -> text.append(" · unknown words ").append(unknownWordsText(split)));
+                .ifPresent(split -> parts.add(
+                        Messages.of("client-analyzer-unknown-words", Arg.key("split", unknownWordsKey(split)))));
         if (!collation.equals(noCollation())) {
-            text.append(" · ").append(localeText(collation.locale()));
-            collation.strength().ifPresent(strength -> text.append(" · ").append(strengthName(strength)));
+            parts.add(
+                    collation.locale().isEmpty()
+                            ? Messages.of("client-analyzer-locale-root")
+                            : Messages.verbatim(ControlChars.escape(collation.locale())));
+            collation.strength().ifPresent(strength -> parts.add(Messages.of(strengthKey(strength))));
             collation
                     .decomposition()
-                    .ifPresent(
-                            decomposition -> text.append(" · decomposition ").append(decompositionName(decomposition)));
+                    .ifPresent(decomposition -> parts.add(Messages.of(
+                            "client-analyzer-decomposition",
+                            Arg.key("decomposition", decompositionKey(decomposition)))));
         }
-        return text.toString();
     }
 
-    private String chainText() {
-        String text = Stream.of(charFilters.stream(), Stream.of(tokenizer), tokenFilters.stream())
+    private void chainParts(List<Message> parts) {
+        parts.add(Messages.verbatim(Stream.of(charFilters.stream(), Stream.of(tokenizer), tokenFilters.stream())
                 .flatMap(s -> s)
                 .map(AnalyzerSettings::componentText)
-                .collect(Collectors.joining(" › "));
-        return configDir == null ? text : text + " · config " + ControlChars.escape(configDir);
+                .collect(Collectors.joining(" › "))));
+        if (configDir != null) {
+            parts.add(Messages.of("client-analyzer-config", Arg.text("dir", ControlChars.escape(configDir))));
+        }
     }
 
     @Override
@@ -596,13 +616,22 @@ public final class AnalyzerSettings {
     }
 
     /** The words, separated by commas; {@code none} for no words; or {@code file} and the path. */
-    public static String wordSetText(WordSet set) {
+    public static Message wordSetWords(WordSet set) {
+        return Messages.of("client-analyzer-word-set", wordSetArgs(set));
+    }
+
+    /** The arguments of {@code client-analyzer-word-set}: which it is, the file and the words. */
+    private static List<Arg> wordSetArgs(WordSet set) {
         Optional<List<String>> listed = set.words();
         if (listed.isPresent()) {
             List<String> words = listed.get();
-            return words.isEmpty() ? "none" : ControlChars.escape(String.join(", ", words));
+            return setArgs(words.isEmpty() ? "none" : "words", "", ControlChars.escape(String.join(", ", words)));
         }
-        return set.file().map(file -> "file " + ControlChars.escape(file)).orElse("");
+        return setArgs("file", set.file().map(ControlChars::escape).orElse(""), "");
+    }
+
+    private static List<Arg> setArgs(String set, String file, String words) {
+        return List.of(Arg.text("set", set), Arg.text("file", file), Arg.text("words", words));
     }
 
     /** The text that edits a word set: the words, {@code -} for no words, {@code @} and the path for a file, or blank for none. */
@@ -642,7 +671,7 @@ public final class AnalyzerSettings {
      * A word set from its text (see {@link #wordSetInput}): words are separated by commas or white
      * space. Empty for a blank text.
      *
-     * @throws IllegalArgumentException with the message to show
+     * @throws InvalidInput with the words to show
      */
     public static Optional<WordSet> parseWordSet(String typed) {
         String text = typed.strip();
@@ -655,7 +684,7 @@ public final class AnalyzerSettings {
         if (text.startsWith("@")) {
             String path = text.substring(1).strip();
             if (path.isEmpty()) {
-                throw new IllegalArgumentException("Write the word list file's path after @.");
+                throw new InvalidInput(Messages.of("client-analyzer-input-word-file"));
             }
             return Optional.of(wordFile(path));
         }
@@ -663,23 +692,27 @@ public final class AnalyzerSettings {
     }
 
     /** The overrides as {@code word → stem}, separated by commas; {@code none} for none; or {@code file} and the path. */
-    public static String stemDictionaryText(StemDictionary dictionary) {
+    public static Message stemDictionaryWords(StemDictionary dictionary) {
+        return Messages.of("client-analyzer-word-set", stemArgs(dictionary));
+    }
+
+    private static List<Arg> stemArgs(StemDictionary dictionary) {
         Optional<Map<String, String>> listed = dictionary.entries();
         if (listed.isPresent()) {
             Map<String, String> entries = listed.get();
             if (entries.isEmpty()) {
-                return "none";
+                return setArgs("none", "", "");
             }
-            return new TreeMap<>(entries)
-                    .entrySet().stream()
-                            .map(entry ->
-                                    ControlChars.escape(entry.getKey()) + " → " + ControlChars.escape(entry.getValue()))
-                            .collect(Collectors.joining(", "));
+            return setArgs(
+                    "words",
+                    "",
+                    new TreeMap<>(entries)
+                            .entrySet().stream()
+                                    .map(entry -> ControlChars.escape(entry.getKey()) + " → "
+                                            + ControlChars.escape(entry.getValue()))
+                                    .collect(Collectors.joining(", ")));
         }
-        return dictionary
-                .file()
-                .map(file -> "file " + ControlChars.escape(file))
-                .orElse("");
+        return setArgs("file", dictionary.file().map(ControlChars::escape).orElse(""), "");
     }
 
     /** The text that edits stem overrides: {@code word=stem} pairs, {@code -} for none, {@code @} and the path for a file, or blank for the default. */
@@ -705,7 +738,7 @@ public final class AnalyzerSettings {
      * Stem overrides from their text (see {@link #stemDictionaryInput}): pairs are separated by commas
      * or white space.
      *
-     * @throws IllegalArgumentException with the message to show
+     * @throws InvalidInput with the words to show
      */
     public static Optional<StemDictionary> parseStemDictionary(String typed) {
         String text = typed.strip();
@@ -718,7 +751,7 @@ public final class AnalyzerSettings {
         if (text.startsWith("@")) {
             String path = text.substring(1).strip();
             if (path.isEmpty()) {
-                throw new IllegalArgumentException("Write the dictionary file's path after @.");
+                throw new InvalidInput(Messages.of("client-analyzer-input-stem-file"));
             }
             return Optional.of(new StemDictionary(Optional.empty(), Optional.of(path)));
         }
@@ -726,7 +759,7 @@ public final class AnalyzerSettings {
         for (String pair : items(text)) {
             int equals = pair.indexOf('=');
             if (equals <= 0 || equals == pair.length() - 1) {
-                throw new IllegalArgumentException("Write each override as word=stem.");
+                throw new InvalidInput(Messages.of("client-analyzer-input-stem-pair"));
             }
             entries.put(pair.substring(0, equals), pair.substring(equals + 1));
         }
@@ -736,7 +769,7 @@ public final class AnalyzerSettings {
     /**
      * A whole number from {@code min} to {@code max}; empty for a blank text.
      *
-     * @throws IllegalArgumentException with the message to show
+     * @throws InvalidInput with the words to show
      */
     public static OptionalInt parseNumber(String text, int min, int max) {
         if (text.isEmpty()) {
@@ -750,20 +783,21 @@ public final class AnalyzerSettings {
         } catch (NumberFormatException _) {
             // Below.
         }
-        throw new IllegalArgumentException("Write a whole number from " + min + " to " + max + ".");
+        throw new InvalidInput(
+                Messages.of("client-analyzer-input-whole-number", Arg.number("min", min), Arg.number("max", max)));
     }
 
     /**
      * The shingle size as {@code min-max}, or one number if they are the same; empty for a blank
      * text. Returns the two sizes.
      *
-     * @throws IllegalArgumentException with the message to show
+     * @throws InvalidInput with the words to show
      */
     public static Optional<int[]> parseShingleSize(String text) {
         if (text.isEmpty()) {
             return Optional.empty();
         }
-        String error = "Write the size as min-max, such as 2-3, both at least 2.";
+        Message error = Messages.of("client-analyzer-input-shingle-size");
         int dash = -1;
         for (int i = 0; i < text.length(); i++) {
             if (text.charAt(i) == '-' || text.charAt(i) == '–') {
@@ -779,12 +813,12 @@ public final class AnalyzerSettings {
             min = parseNumber(minText, 2, Integer.MAX_VALUE);
             max = parseNumber(maxText, 2, Integer.MAX_VALUE);
         } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException(error, e);
+            throw new InvalidInput(error, e);
         }
         if (min.isPresent() && max.isPresent() && min.getAsInt() <= max.getAsInt()) {
             return Optional.of(new int[] {min.getAsInt(), max.getAsInt()});
         }
-        throw new IllegalArgumentException(error);
+        throw new InvalidInput(error);
     }
 
     /** {@code 2}, or {@code 2–3} for a range. */
@@ -795,11 +829,10 @@ public final class AnalyzerSettings {
     }
 
     /** When the shingles keep the tokens themselves. */
-    public static String unigramsText(Shingles shingles) {
-        if (shingles.outputUnigrams()) {
-            return "yes";
-        }
-        return shingles.outputUnigramsIfNoShingles() ? "only if there are no shingles" : "no";
+    public static Message unigramsWords(Shingles shingles) {
+        String unigrams =
+                shingles.outputUnigrams() ? "yes" : shingles.outputUnigramsIfNoShingles() ? "if-no-shingles" : "no";
+        return Messages.of("client-analyzer-unigrams", Arg.text("unigrams", unigrams));
     }
 
     /** A text as typed, in quotes, so that blanks show. */
@@ -807,54 +840,79 @@ public final class AnalyzerSettings {
         return "\"" + ControlChars.escape(text) + "\"";
     }
 
-    public static String japaneseModeName(JapaneseMode mode) {
+    /** A Kuromoji mode in words, such as {@code search}. */
+    public static Message japaneseModeWords(JapaneseMode mode) {
+        return Messages.of(japaneseModeKey(mode));
+    }
+
+    /** A Nori decompound mode in words, such as {@code discard}. */
+    public static Message decompoundModeWords(KoreanDecompoundMode mode) {
+        return Messages.of(decompoundModeKey(mode));
+    }
+
+    /** A Kuromoji completion mode in words: {@code index} or {@code query}. */
+    public static Message completionModeWords(JapaneseCompletionMode mode) {
+        return Messages.of(completionModeKey(mode));
+    }
+
+    /** A collation strength in words, such as {@code primary}. */
+    public static Message strengthWords(CollationStrength strength) {
+        return Messages.of(strengthKey(strength));
+    }
+
+    /** A collation decomposition in words, such as {@code canonical}. */
+    public static Message decompositionWords(CollationDecomposition decomposition) {
+        return Messages.of(decompositionKey(decomposition));
+    }
+
+    /** What Nori does with unknown words: {@code split into unigrams} or {@code kept whole}. */
+    public static Message unknownWordsWords(boolean split) {
+        return Messages.of(unknownWordsKey(split));
+    }
+
+    private static String unknownWordsKey(boolean split) {
+        return split ? "client-analyzer-unknown-words-split" : "client-analyzer-unknown-words-whole";
+    }
+
+    private static String japaneseModeKey(JapaneseMode mode) {
         return switch (mode) {
-            case NORMAL -> "normal";
-            case SEARCH -> "search";
-            case EXTENDED -> "extended";
+            case NORMAL -> "client-analyzer-japanese-mode-normal";
+            case SEARCH -> "client-analyzer-japanese-mode-search";
+            case EXTENDED -> "client-analyzer-japanese-mode-extended";
         };
     }
 
-    public static String decompoundModeName(KoreanDecompoundMode mode) {
+    private static String decompoundModeKey(KoreanDecompoundMode mode) {
         return switch (mode) {
-            case NONE -> "none";
-            case DISCARD -> "discard";
-            case MIXED -> "mixed";
+            case NONE -> "client-analyzer-decompound-mode-none";
+            case DISCARD -> "client-analyzer-decompound-mode-discard";
+            case MIXED -> "client-analyzer-decompound-mode-mixed";
         };
     }
 
-    public static String completionModeName(JapaneseCompletionMode mode) {
+    private static String completionModeKey(JapaneseCompletionMode mode) {
         return switch (mode) {
-            case INDEX -> "index";
-            case QUERY -> "query";
+            case INDEX -> "client-analyzer-completion-mode-index";
+            case QUERY -> "client-analyzer-completion-mode-query";
         };
     }
 
-    /** The language tag, or {@code root} for the root locale. */
-    public static String localeText(String locale) {
-        return locale.isEmpty() ? "root" : ControlChars.escape(locale);
-    }
-
-    public static String strengthName(CollationStrength strength) {
+    private static String strengthKey(CollationStrength strength) {
         return switch (strength) {
-            case PRIMARY -> "primary";
-            case SECONDARY -> "secondary";
-            case TERTIARY -> "tertiary";
-            case QUATERNARY -> "quaternary";
-            case IDENTICAL -> "identical";
+            case PRIMARY -> "client-analyzer-strength-primary";
+            case SECONDARY -> "client-analyzer-strength-secondary";
+            case TERTIARY -> "client-analyzer-strength-tertiary";
+            case QUATERNARY -> "client-analyzer-strength-quaternary";
+            case IDENTICAL -> "client-analyzer-strength-identical";
         };
     }
 
-    public static String decompositionName(CollationDecomposition decomposition) {
+    private static String decompositionKey(CollationDecomposition decomposition) {
         return switch (decomposition) {
-            case NO -> "none";
-            case CANONICAL -> "canonical";
-            case FULL -> "full";
+            case NO -> "client-analyzer-decomposition-no";
+            case CANONICAL -> "client-analyzer-decomposition-canonical";
+            case FULL -> "client-analyzer-decomposition-full";
         };
-    }
-
-    public static String unknownWordsText(boolean split) {
-        return split ? "split into unigrams" : "kept whole";
     }
 
     /** The class name without its package. */

@@ -13,8 +13,10 @@ import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.widgets.block.Block;
 import dev.tamboui.widgets.paragraph.Paragraph;
 import io.github.mfuerstenau.leia.client.platform.PathCompletion;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.app.convert.ConvertView;
 import io.github.mfuerstenau.leia.protocol.app.convert.ConvertWindowState;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPlan;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertResult;
@@ -22,6 +24,7 @@ import io.github.mfuerstenau.leia.protocol.convert.ConvertSegments;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertTarget;
 import io.github.mfuerstenau.leia.tui.prompt.CompletionList;
 import io.github.mfuerstenau.leia.tui.prompt.LineInput;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
 import io.github.mfuerstenau.leia.tui.widgets.Panels;
@@ -42,11 +45,11 @@ import org.jspecify.annotations.Nullable;
  */
 public final class ConvertWindow {
 
+    /** The words of the app, in its language. */
+    private final Words words;
+
     /** The popup is at most this wide, borders included. */
     private static final int MAX_WIDTH = 100;
-
-    /** The label before the folder's input. */
-    private static final String INTO = "Into";
 
     /** The columns of the label, as {@link Panels#labelLine} pads it. */
     private static final int LABEL_WIDTH = 11;
@@ -96,7 +99,8 @@ public final class ConvertWindow {
     private @Nullable CompletionList list;
 
     /** @param home what {@code ~} stands for in Tab's completion */
-    public ConvertWindow(@Nullable Path home) {
+    public ConvertWindow(Words words, @Nullable Path home) {
+        this.words = words;
         this.home = home;
     }
 
@@ -280,7 +284,8 @@ public final class ConvertWindow {
         int height = Math.min(inputRows + listRows + lines.size() + 2, area.height());
         Rect popup = Panels.centered(area, width, height);
         Panels.clear(frame, popup);
-        Block block = Panels.box().title(" Write a copy in a newer Lucene ").build();
+        Block block =
+                Panels.box().title(" " + words.t("tui-convert-title") + " ").build();
         Rect inner = block.inner(popup);
         frame.renderWidget(block, popup);
         List<Rect> parts = Layout.vertical()
@@ -299,7 +304,7 @@ public final class ConvertWindow {
     private void renderInput(Frame frame, Rect row, boolean editable) {
         int columns = Math.max(row.width() - LABEL_WIDTH, 1);
         LineInput.Visible visible = input.visible(columns);
-        frame.renderWidget(Paragraph.from(Panels.labelLine(INTO, visible.text())), row);
+        frame.renderWidget(Paragraph.from(Panels.labelLine(words.t("common-convert-into"), visible.text())), row);
         if (editable && row.width() > LABEL_WIDTH) {
             frame.setCursorPosition(row.x() + LABEL_WIDTH + visible.cursorColumn(), row.y());
         }
@@ -311,32 +316,40 @@ public final class ConvertWindow {
         Palette palette = Palette.current();
         ConvertView shown = view;
         if (shown == null) {
-            lines.add(Line.styled("Looking for the runtimes that can write a copy…", palette.muted()));
+            lines.add(Line.styled(words.t("common-convert-looking"), palette.muted()));
             return lines;
         }
         switch (shown.state()) {
-            case LOADING -> lines.add(Line.styled("Looking for the runtimes that can write a copy…", palette.muted()));
+            case LOADING -> lines.add(Line.styled(words.t("common-convert-looking"), palette.muted()));
             case FORM, STARTING -> form(shown, lines, palette, width);
             case RUNNING -> {
-                lines.add(Line.from(shown.progressText().orElse("")));
+                lines.add(Line.from(words.text(shown.progressText()).orElse("")));
                 lines.add(Line.empty());
-                lines.add(hint("Esc stops it, and nothing of the copy is left"));
+                lines.add(hint(words.t("tui-convert-stop-hint", Arg.text("key", words.keys("Esc")))));
             }
             case STOPPED -> {
-                lines.add(Line.styled(shown.stoppedText().orElse("Stopped."), palette.warning()));
+                lines.add(Line.styled(
+                        words.text(shown.stoppedText()).orElse(words.t("tui-convert-stopped")), palette.warning()));
                 lines.add(Line.empty());
-                lines.add(hint("Esc close"));
+                lines.add(hint(KeyLegend.entry(words, "Esc", "tui-key-close")));
             }
             case DONE -> {
                 Optional<ConvertResult> done = shown.result();
-                shown.writtenText().ifPresent(text -> lines.add(Line.styled(text, palette.success())));
+                words.text(shown.writtenText()).ifPresent(text -> lines.add(Line.styled(text, palette.success())));
                 lines.add(Line.empty());
-                lines.add(hint(done.isPresent() ? "Enter open the copy   Esc close" : "Esc close"));
+                String close = KeyLegend.entry(words, "Esc", "tui-key-close");
+                lines.add(hint(
+                        done.isPresent()
+                                ? KeyLegend.joined(KeyLegend.entry(words, "Enter", "tui-key-open-the-copy"), close)
+                                : close));
             }
             case FAILED -> {
-                lines.add(Line.styled(shown.error().orElse("The copy failed."), palette.error()));
+                lines.add(Line.styled(
+                        words.text(shown.error()).orElse(words.t("common-convert-failed")), palette.error()));
                 lines.add(Line.empty());
-                lines.add(hint("Enter back   Esc close"));
+                lines.add(hint(KeyLegend.joined(
+                        KeyLegend.entry(words, "Enter", "tui-key-back"),
+                        KeyLegend.entry(words, "Esc", "tui-key-close"))));
             }
         }
         return lines;
@@ -345,50 +358,76 @@ public final class ConvertWindow {
     private void form(ConvertView shown, List<Line> lines, Palette palette, int width) {
         List<ConvertTarget> targets = shown.targets();
         String runtime = shown.target()
-                .map(target -> "Lucene " + target.luceneVersion() + " (" + target.runtime() + ")"
-                        + (targets.size() > 1 ? "   Ctrl+T next of " + targets.size() : ""))
+                .map(target -> words.t(
+                                "common-convert-target",
+                                Arg.text("version", target.luceneVersion()),
+                                Arg.text("runtime", target.runtime()))
+                        + (targets.size() > 1
+                                ? "   "
+                                        + words.t(
+                                                "tui-convert-next-target",
+                                                Arg.text("key", words.keys("Ctrl+T")),
+                                                Arg.number("count", targets.size()))
+                                : ""))
                 .orElse("–");
-        lines.add(Panels.labelLine("Lucene", runtime));
+        lines.add(Panels.labelLine(words.t("common-column-lucene"), runtime));
         lines.add(Panels.labelLine(
-                "Segments",
-                (shown.segments() == ConvertSegments.KEEP ? "one for each, in order" : "merged into one")
-                        + "   Ctrl+S"));
-        lines.add(Panels.labelLine("Norms", shown.normsText() + (shown.normsChoosable() ? "   Ctrl+N" : "")));
+                words.t("common-column-segments"),
+                words.t(
+                                shown.segments() == ConvertSegments.KEEP
+                                        ? "tui-convert-segments-keep"
+                                        : "tui-convert-segments-one")
+                        + "   " + words.keys("Ctrl+S")));
+        lines.add(Panels.labelLine(
+                words.t("common-convert-norms"),
+                words.text(shown.normsText()) + (shown.normsChoosable() ? "   " + words.keys("Ctrl+N") : "")));
         lines.add(Line.empty());
         Optional<ConvertPlan> plan = shown.plan();
         if (plan.isEmpty() && shown.target().isPresent() && shown.error().isEmpty()) {
-            lines.add(Line.styled("Planning the copy…", palette.muted()));
+            lines.add(Line.styled(words.t("common-convert-planning"), palette.muted()));
         }
-        shown.planSummary().ifPresent(summary -> lines.add(Line.from(summary)));
-        for (String change : shown.changes()) {
-            lines.add(Line.styled(change, palette.warning()));
+        words.text(shown.planSummary()).ifPresent(summary -> lines.add(Line.from(summary)));
+        for (Message change : shown.changes()) {
+            lines.add(Line.styled(words.text(change), palette.warning()));
         }
-        plan.ifPresent(planned -> {
-            for (String warning : planned.warnings()) {
-                lines.add(Line.from(Span.styled("· ", palette.muted()), Span.raw(warning)));
-            }
-            for (String planError : planned.errors()) {
-                lines.add(Line.styled(planError, palette.error()));
-            }
-        });
+        for (Message warning : shown.warnings()) {
+            lines.add(Line.from(Span.styled("· ", palette.muted()), Span.raw(words.text(warning))));
+        }
+        for (Message planError : shown.errors()) {
+            lines.add(Line.styled(words.text(planError), palette.error()));
+        }
         // Without a target, the TUI's way to install the runtimes: the view's text has no keys.
-        shown.error()
+        words.text(shown.error())
                 .ifPresent(error -> lines.add(Line.styled(
-                        targets.isEmpty() ? error + ": D on the start screen installs them" : error, palette.error())));
+                        targets.isEmpty()
+                                ? words.t(
+                                        "tui-convert-no-targets",
+                                        Arg.text("error", error),
+                                        Arg.text("key", words.keys("D")))
+                                : error,
+                        palette.error())));
         // The start's error is about the folder it was sent: once the line is another, it goes.
         if (input.text().equals(shown.folder())) {
-            shown.startError().ifPresent(error -> lines.add(Line.styled(error, palette.error())));
+            words.text(shown.startError()).ifPresent(error -> lines.add(Line.styled(error, palette.error())));
         }
         lines.add(Line.empty());
         String keys;
         if (shown.state() == ConvertWindowState.STARTING) {
-            keys = "Starting…";
+            keys = words.t("common-starting");
         } else if (list != null) {
-            keys = "Enter choose   ↑↓ move   Esc close";
+            keys = KeyLegend.joined(
+                    KeyLegend.entry(words, "Enter", "tui-key-choose"),
+                    KeyLegend.entry(words, "↑↓", "tui-key-move"),
+                    KeyLegend.entry(words, "Esc", "tui-key-close"));
         } else {
-            keys = KeyLegend.withClear(
-                    "Type the folder   " + (shown.startable() ? "Enter write   " : "") + "Tab complete   Esc cancel",
-                    width);
+            List<String> entries = new ArrayList<>();
+            entries.add(words.t("tui-convert-type-folder"));
+            if (shown.startable()) {
+                entries.add(KeyLegend.entry(words, "Enter", "tui-key-write"));
+            }
+            entries.add(KeyLegend.entry(words, "Tab", "tui-key-complete"));
+            entries.add(KeyLegend.entry(words, "Esc", "tui-key-cancel"));
+            keys = KeyLegend.withClear(words, KeyLegend.joined(entries.toArray(String[]::new)), width);
         }
         lines.add(hint(keys));
     }
@@ -403,8 +442,8 @@ public final class ConvertWindow {
         ConvertView shown = view;
         return String.format(
                 Locale.ROOT,
-                "ConvertWindow[%s, %s]",
-                shown == null ? "starting" : shown.state(),
+                "ConvertWindow[%s, %s]", // not words: a debug string
+                shown == null ? "starting" : shown.state(), // not words: a debug string
                 shown == null ? "" : shown.index());
     }
 }

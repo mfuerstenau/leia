@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.protocol.app.commits;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.commits.Commit;
 import io.github.mfuerstenau.leia.protocol.commits.GetCommitResult;
 import io.github.mfuerstenau.leia.protocol.commits.UnreadableCommit;
@@ -39,12 +40,12 @@ public record CommitsView(
         boolean readerOpen,
         boolean loading,
         CommitsFetch list,
-        Optional<String> listError,
+        Optional<Message> listError,
         List<Commit> commits,
         List<UnreadableCommit> unreadable,
         int commitRow,
         CommitsFetch details,
         Optional<GetCommitResult> commit,
-        Optional<String> commitError,
+        Optional<Message> commitError,
         int segmentRow,
         Optional<CommitsJump> documents) {}

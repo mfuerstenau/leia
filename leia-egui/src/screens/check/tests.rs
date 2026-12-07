@@ -186,17 +186,19 @@ fn mark_all_clears_once_everything_is_marked() {
 
 #[test]
 fn a_clean_check_has_no_problems() {
+    let tr = &crate::words::english();
     let view = marked();
     assert_eq!(view.check, CheckState::Done);
     assert_eq!(view.tone, CheckTone::Ok);
-    assert!(problems(&view).is_empty());
+    assert!(problems(tr, &view).is_empty());
 }
 
 #[test]
 fn a_bad_check_words_each_problem_and_each_broken_segment() {
+    let tr = &crate::words::english();
     let view = bad();
     assert_eq!(view.tone, CheckTone::Bad);
-    let found = problems(&view);
+    let found = problems(tr, &view);
     assert_eq!(found.len(), 2, "{found:?}");
     assert_eq!(
         found[0],
@@ -211,14 +213,15 @@ fn a_bad_check_words_each_problem_and_each_broken_segment() {
 
 #[test]
 fn the_details_say_a_commit_or_why_it_cant_be_read() {
+    let tr = &crate::words::english();
     let view = bad();
-    let (text, error) = detail(&Target::Index(&view.indexes[0]));
+    let (text, error) = detail(tr, &Target::Index(&view.indexes[0]));
     assert!(error);
     assert!(text.starts_with("segments_1 can't be read"), "{text}");
-    let (text, error) = detail(&Target::Index(&view.indexes[2]));
+    let (text, error) = detail(tr, &Target::Index(&view.indexes[2]));
     assert!(!error);
     assert_eq!(text, "segments_4 · 3 segments");
-    let (text, error) = detail(&Target::Segment(&view.indexes[1].segments[0]));
+    let (text, error) = detail(tr, &Target::Segment(&view.indexes[1].segments[0]));
     assert!(error);
     assert!(text.starts_with("An SPI class"), "{text}");
 }
@@ -236,14 +239,15 @@ fn an_index_counts_its_segments_documents() {
 
 #[test]
 fn the_levels_read_as_the_select_shows_them() {
+    let tr = &crate::words::english();
     let view = marked();
     let names: Vec<String> = view
         .levels
         .iter()
-        .map(|l| level_text(l.level, &l.name))
+        .map(|l| level_text(l.level, &crate::words::text(tr, &l.name)))
         .collect();
     assert_eq!(names, ["1 · checksums", "2 · integrity", "3 · slow"]);
-    assert_eq!(run_detail(&view), "level 2 · integrity · 20 threads");
+    assert_eq!(run_detail(tr, &view), "level 2 · integrity · 20 threads");
 }
 
 #[test]

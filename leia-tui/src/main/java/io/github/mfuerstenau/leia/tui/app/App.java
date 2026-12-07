@@ -30,6 +30,11 @@ import io.github.mfuerstenau.leia.client.platform.RuntimesDirs;
 import io.github.mfuerstenau.leia.client.terms.TermHit;
 import io.github.mfuerstenau.leia.client.terms.TermsViews;
 import io.github.mfuerstenau.leia.client.values.IndexFormat;
+import io.github.mfuerstenau.leia.i18n.Arg;
+import io.github.mfuerstenau.leia.i18n.BrokenFile;
+import io.github.mfuerstenau.leia.i18n.Lang;
+import io.github.mfuerstenau.leia.i18n.LangChoice;
+import io.github.mfuerstenau.leia.i18n.Tr;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisView;
 import io.github.mfuerstenau.leia.protocol.app.check.CheckView;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsJump;
@@ -90,6 +95,7 @@ import io.github.mfuerstenau.leia.tui.prompt.PathPrompt;
 import io.github.mfuerstenau.leia.tui.runtimes.RuntimeWindow;
 import io.github.mfuerstenau.leia.tui.search.Search;
 import io.github.mfuerstenau.leia.tui.terms.Terms;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.theme.Theme;
 import io.github.mfuerstenau.leia.tui.theme.ThemeFile;
@@ -130,27 +136,30 @@ import org.jspecify.annotations.Nullable;
 public final class App {
 
     /** The start screen's footer: the app's keys, on one line of 80 columns. */
-    private static final Keys START_KEYS = Keys.builder()
-            .key(APP, "q", "quit")
-            .key(APP, "o", "open")
-            .key(APP, "6", "analysis")
-            .key(APP, "X", "jars")
-            .key(APP, "D", "runtimes")
-            .key(APP, "L", "log")
-            .key(APP, "T", "theme")
-            .key(APP, "?", "keys")
-            .build();
+    private Keys startKeys() {
+        return Keys.builder(words)
+                .key(APP, "q", "tui-key-quit")
+                .key(APP, "o", "tui-key-open")
+                .key(APP, "6", "tui-key-analysis")
+                .key(APP, "X", "tui-key-jars")
+                .key(APP, "D", "tui-key-runtimes")
+                .key(APP, "L", "tui-key-log")
+                .key(APP, "T", "tui-key-theme")
+                .more(APP, "N", "tui-key-language")
+                .key(APP, "?", "tui-key-keys")
+                .build();
+    }
 
     /** The footer of an index opened without a reader, on the screens that need one. */
-    private static final Keys NO_READER_KEYS = Keys.builder()
-            .key(APP, "q", "quit")
-            .key(APP, "o", "open")
-            .key(APP, "c", "close")
-            .key(APP, "1-7", "screen")
-            .key(APP, "?", "keys")
-            .build();
-
-    private static final String INDEXES = " indexes";
+    private Keys noReaderKeys() {
+        return Keys.builder(words)
+                .key(APP, "q", "tui-key-quit")
+                .key(APP, "o", "tui-key-open")
+                .key(APP, "c", "tui-key-close")
+                .key(APP, "1-7", "tui-key-screen")
+                .key(APP, "?", "tui-key-keys")
+                .build();
+    }
 
     /** The major of the Lucene that reads the newest indexes, leia-lucene10's (ADR 0071). */
     static final int NEWEST_LUCENE_MAJOR = 10;
@@ -208,10 +217,16 @@ public final class App {
     private @Nullable Check check;
 
     /**
+     * The words in the language chosen (ADR 0155), which every screen, window and form takes its own
+     * from: English until {@link #withLanguage}, and replaced in place by a switch.
+     */
+    private final Words words = Words.english();
+
+    /**
      * The analysis screen, which needs no index: its session starts with the TUI, and outlives each
      * index (ADR 0144).
      */
-    private final Analysis analysis = new Analysis();
+    private final Analysis analysis = new Analysis(words);
 
     /** The analysis screen's operations, held keys and fetches (ADR 0144). */
     private final ScreenCalls analysisCalls = new ScreenCalls();
@@ -324,6 +339,12 @@ public final class App {
     /** What the last reopen came to, on the tab line until the next key; or null. */
     private @Nullable Notice notice;
 
+    /** The language chosen and what chose it (ADR 0155 §9), English until {@link #withLanguage}. */
+    private LangChoice language = new LangChoice(Lang.EN, LangChoice.Source.DEFAULT, null);
+
+    /** The languages that {@code N} on the start screen cycles (ADR 0155 §9): the bundled ones until {@link #withLanguage}. */
+    private List<Lang> languages = List.of(Lang.EN);
+
     /** The default folder of jars, and whether its jars were loaded (ADR 0024). */
     private DefaultJars defaultJars = DefaultJars.none();
 
@@ -393,6 +414,39 @@ public final class App {
         return this;
     }
 
+    /** The language that {@code Main} chose, with its translator, and no file left out. */
+    public App withLanguage(LangChoice language, Tr tr, List<Lang> languages) {
+        return withLanguage(language, tr, languages, List.of());
+    }
+
+    /**
+     * The language that {@code Main} chose, with its translator (ADR 0155 §9), and the language files
+     * left out (§8). The start screen names a code that is no language's once, since the user just
+     * named it; else the files left out, over a theme left out.
+     */
+    public App withLanguage(LangChoice language, Tr tr, List<Lang> languages, List<BrokenFile> leftOut) {
+        this.language = language;
+        this.languages = List.copyOf(languages);
+        words.use(tr);
+        String unknown = language.unknown();
+        if (unknown != null) {
+            notice = new Notice.LanguageUnknown(unknown, language.source());
+        } else if (!leftOut.isEmpty()) {
+            notice = new Notice.LanguagesLeftOut(leftOut);
+        }
+        return this;
+    }
+
+    /** The translator into the language chosen. */
+    public Tr tr() {
+        return words.tr();
+    }
+
+    /** The words in the language chosen, which the screens and the session take theirs from. */
+    public Words words() {
+        return words;
+    }
+
     /** The jars popup shows the folder of runtimes (ADR 0044), and marks the jars that came from it. */
     public App withRuntimeFolders(RuntimesDirs runtimeFolders) {
         this.runtimeFolders = runtimeFolders;
@@ -425,7 +479,7 @@ public final class App {
      * 0150). Returns the start of the session.
      */
     public Action openPath(String path, OpenMode mode) {
-        prompt = new PathPrompt(home, path, true);
+        prompt = new PathPrompt(words, home, path, true);
         openOnStart = path;
         busy = true;
         return openCalls.call(new Action.StartOpenWindow(path, mode));
@@ -468,7 +522,7 @@ public final class App {
             OverviewView view, Set<Feature> features, String luceneRuntime, @Nullable String server) {
         GetIndexStatsResult stats = view.stats();
         List<SkippedIndex> skipped = view.skipped();
-        overview = new Overview(view);
+        overview = new Overview(words, view);
         forgetOverviewCalls();
         opened = new Opened(
                 stats.path(),
@@ -479,23 +533,22 @@ public final class App {
                 features,
                 readByTheNewestLucene(luceneRuntime) && server == null
                         ? null
-                        : "Lucene " + stats.indexes().getFirst().createdVersionMajor() + ".x, read with "
-                                + luceneRuntime
-                                + (server == null ? "" : " (" + server + ")"));
+                        : new Opened.OldLucene(
+                                stats.indexes().getFirst().createdVersionMajor(), luceneRuntime, server));
         if (!supports(screen)) {
             screen = Screen.OVERVIEW;
         }
         back.clear();
-        commits = new Commits();
+        commits = new Commits(words);
         forgetCommitsCalls();
-        check = new Check();
+        check = new Check(words);
         forgetCheckCalls();
         pointFormats = new PointFormats();
-        terms = new Terms(opened.features()).withPointFormats(pointFormats);
+        terms = new Terms(words, opened.features()).withPointFormats(pointFormats);
         forgetTermsCalls();
-        documents = new Documents(opened.features()).withPointFormats(pointFormats);
+        documents = new Documents(words, opened.features()).withPointFormats(pointFormats);
         forgetDocumentsCalls();
-        search = new Search(opened.features());
+        search = new Search(words, opened.features());
         forgetSearchCalls();
         forgetOpen();
         forgetExport();
@@ -525,9 +578,9 @@ public final class App {
                 result.skipped().stream().map(SkippedIndex::path).toList(),
                 result.features(),
                 null);
-        commits = new Commits();
+        commits = new Commits(words);
         forgetCommitsCalls();
-        check = new Check();
+        check = new Check(words);
         forgetCheckCalls();
         if (screen != Screen.ANALYSIS && screen != Screen.CHECK) {
             screen = Screen.COMMITS;
@@ -583,7 +636,8 @@ public final class App {
                     changed++;
                 }
             }
-            reopened = changed + " of " + indexes.size() + INDEXES;
+            reopened = words.t(
+                    "tui-reopened-indexes", Arg.number("changed", changed), Arg.number("count", indexes.size()));
         }
         // Before anything below reads it.
         opened = new Opened(
@@ -599,12 +653,14 @@ public final class App {
             screen = Screen.OVERVIEW;
         }
         // The search screen's session took the new fields itself, and notifies its view (ADR 0143).
-        search = search != null ? search.withFeatures(features) : new Search(features);
+        search = search != null ? search.withFeatures(features) : new Search(words, features);
         searchCalls.dropHeld();
         overview = overview.reopened(view);
         forgetOverviewCalls();
         // The terms screen's session took the new fields itself, and notifies its view (ADR 0140).
-        terms = terms != null ? terms.withFeatures(features) : new Terms(features).withPointFormats(pointFormats);
+        terms = terms != null
+                ? terms.withFeatures(features)
+                : new Terms(words, features).withPointFormats(pointFormats);
         termsCalls.dropHeld();
         termsStepping = false;
         // The commits screen's session read the commits again itself, and notifies its view (ADR 0145).
@@ -618,7 +674,7 @@ public final class App {
                         .isPresent();
         documents = documents != null
                 ? documents.withFeatures(features)
-                : new Documents(features).withPointFormats(pointFormats);
+                : new Documents(words, features).withPointFormats(pointFormats);
         documentsCalls.dropHeld();
         // The marks hold the old reader's terms, postings and documents: back shows the latest state.
         List<Back> jumps = back.stream().map(Back::withoutMarks).toList();
@@ -627,7 +683,7 @@ public final class App {
         // The check screen's session says the check stopped, and lists the targets again (ADR 0146).
         checkCalls.dropHeld();
         if (exportPrompt != null) {
-            reopened += "; export stopped";
+            reopened = words.t("tui-reopened-export-stopped", Arg.text("reopened", reopened));
             // The reopen stopped it (ADR 0149): its session goes.
             if (exportPrompt.session() > 0) {
                 queued.add(new Action.CloseSession(exportPrompt.session()));
@@ -635,7 +691,7 @@ public final class App {
         }
         forgetExport();
         if (rebuildsFilter) {
-            reopened += "; rebuilding the filter";
+            reopened = words.t("tui-reopened-rebuilding-filter", Arg.text("reopened", reopened));
         }
         notice = new Notice.Reopened(reopened);
         busy = false;
@@ -651,7 +707,7 @@ public final class App {
                                 .reader()
                                 .map(ReaderInfo::segmentsFile)
                                 .orElse("")
-                        : indexes.size() + INDEXES);
+                        : words.t("common-count-indexes", Arg.number("count", indexes.size())));
         busy = false;
     }
 
@@ -721,7 +777,7 @@ public final class App {
             case Check.Input.Consumed _ -> Optional.empty();
             case Check.Input.Unsupported unsupported -> {
                 // Not reason(): an index without a reader may lack levels too.
-                notice = new Notice.NotSupported(unsupported.what(), "not for " + oldLucene());
+                notice = new Notice.NotSupported(unsupported.what(), notFor());
                 yield Optional.empty();
             }
             case Check.Op op -> checkCall(op);
@@ -1104,10 +1160,10 @@ public final class App {
      */
     private Optional<Action> openRuntimeWindow() {
         if (runtimeFolders.dir().isEmpty()) {
-            notice = new Notice.CannotDownload("leia doesn't run from leia.jar, so it has no runtimes folder");
+            notice = new Notice.CannotDownload(words.t("tui-notice-no-runtimes-folder"));
             return Optional.empty();
         }
-        runtimeWindow = new RuntimeWindow();
+        runtimeWindow = new RuntimeWindow(words);
         return Optional.of(runtimesCalls.call(new Action.StartRuntimesWindow()));
     }
 
@@ -1143,7 +1199,7 @@ public final class App {
             return Optional.empty();
         }
         if (to.does().isEmpty()) {
-            to.note().ifPresent(note -> notice = new Notice.Note(note));
+            words.text(to.note()).ifPresent(note -> notice = new Notice.Note(note));
             return Optional.empty();
         }
         DocumentsView shown = documents == null ? null : documents.view();
@@ -1729,7 +1785,7 @@ public final class App {
             case Documents.Input.Copy copy -> Optional.of(new Action.Copy(copy.text()));
             case Documents.Input.Analyze analyze -> analyzeValue(analyze.docId(), analyze.field(), analyze.text());
             case Documents.Input.GoTo _ -> {
-                goMenu = new GoMenu(shown.jumps());
+                goMenu = new GoMenu(words, shown.jumps());
                 yield Optional.empty();
             }
             case Documents.Input.Help _ -> {
@@ -1744,7 +1800,13 @@ public final class App {
     private Optional<Action> analyzeValue(int docId, String field, String text) {
         jump(Screen.ANALYSIS);
         analysisCalls.dropHeld();
-        return analysisCall(analysis.analyzeValue("doc " + docId + " · " + field, text, field));
+        return analysisCall(analysis.analyzeValue(
+                words.t(
+                        "common-analysis-doc-value",
+                        Arg.text("doc", Integer.toString(docId)),
+                        Arg.text("field", field)),
+                text,
+                field));
     }
 
     /** Goes where a jump from the documents screen leads, as its view says (ADR 0052, ADR 0141 §5). */
@@ -1980,7 +2042,7 @@ public final class App {
             notice = new Notice.ExportRunning();
             return Optional.empty();
         }
-        exportPrompt = new ExportPrompt();
+        exportPrompt = new ExportPrompt(words);
         return Optional.of(exportCalls.call(new Action.StartExportWindow(params)));
     }
 
@@ -2049,13 +2111,14 @@ public final class App {
         switch (view.state()) {
             case DONE -> {
                 forgetExport();
-                notice = new Notice.Exported(view.doneText().orElse("Exported"));
+                notice = new Notice.Exported(words.text(view.doneText()).orElseGet(() -> words.t("tui-export-done")));
                 return Optional.of(
                         new Action.FinishExport(view.session(), view.copy().orElse(null)));
             }
             case FAILED -> {
                 forgetExport();
-                notice = new Notice.ExportFailed(view.error().orElse("the export failed"));
+                notice =
+                        new Notice.ExportFailed(words.text(view.error()).orElseGet(() -> words.t("tui-export-failed")));
                 return Optional.of(new Action.FinishExport(view.session(), null));
             }
             case FORM, STARTING, RUNNING -> {
@@ -2298,7 +2361,7 @@ public final class App {
             queueSearchCall(new Search.Op.SetStoredFields(OverviewViews.storedFieldNames(view)));
         } else if (after.equals(Optional.of(StoredFieldsScanState.FAILED))) {
             notice = new Notice.StoredFieldsFailed(
-                    stored.flatMap(OverviewStoredFields::error).orElse(""));
+                    words.text(stored.flatMap(OverviewStoredFields::error)).orElse(""));
         }
     }
 
@@ -2341,7 +2404,7 @@ public final class App {
     /** Starts the scan of the stored fields, unless it runs (ADR 0113). */
     private Optional<Action> requestStoredFields() {
         if (!Objects.requireNonNull(opened).supports(Feature.STORED_FIELDS)) {
-            notice = new Notice.NotSupported("Stored fields", reason());
+            notice = new Notice.NotSupported(words.t("common-feature-stored-fields"), reason());
             return Optional.empty();
         }
         Overview shown = Objects.requireNonNull(overview);
@@ -2358,7 +2421,7 @@ public final class App {
      */
     private Optional<Action> filterByStoredField(boolean withDeleted) {
         if (!Objects.requireNonNull(opened).supports(Feature.STORED_FIELDS)) {
-            notice = new Notice.NotSupported("Docs storing a field", reason());
+            notice = new Notice.NotSupported(words.t("tui-feature-docs-storing-field"), reason());
             return Optional.empty();
         }
         Optional<IndexField> field = Objects.requireNonNull(overview).selectedField();
@@ -2370,13 +2433,16 @@ public final class App {
             notice = new Notice.NotStored(name);
             return Optional.empty();
         }
-        return startFilter("stored:" + name, OverviewViews.storingFilter(name, withDeleted), 0);
+        return startFilter(
+                "stored:" + name, // not words: the filter's id
+                OverviewViews.storingFilter(name, withDeleted),
+                0);
     }
 
     /** Scans {@code fields}, one at a time, the others queued; nothing if none needs a scan. */
     private Optional<Action> requestScans(List<String> fields) {
         if (!Objects.requireNonNull(opened).supports(Feature.TOP_TERMS)) {
-            notice = new Notice.NotSupported("Top terms", reason());
+            notice = new Notice.NotSupported(words.t("common-feature-top-terms"), reason());
             return Optional.empty();
         }
         if (fields.isEmpty()) {
@@ -2436,10 +2502,10 @@ public final class App {
         }
         List<GoMenu.Target> jumps = new ArrayList<>();
         if (Objects.requireNonNull(opened).supports(Feature.TERMS)) {
-            jumps.add(new GoMenu.Target(Jump.TERMS, "docs of the term"));
+            jumps.add(new GoMenu.Target(Jump.TERMS, words.t("tui-go-term-docs")));
         }
         if (searchesTerms() && search != null) {
-            jumps.add(new GoMenu.Target(Jump.SEARCH, "search the term"));
+            jumps.add(new GoMenu.Target(Jump.SEARCH, words.t("tui-go-search-term")));
         }
         return jumps;
     }
@@ -2457,7 +2523,7 @@ public final class App {
             return Optional.empty();
         }
         if (!searchesTerms()) {
-            return notSupported("Search term");
+            return notSupported(words.t("tui-feature-search-term"));
         }
         return searchFrom(new Search.Op.Term(top.get().field(), top.get().term()));
     }
@@ -2472,7 +2538,7 @@ public final class App {
                     : Optional.empty();
         }
         if (!Objects.requireNonNull(opened).supports(Feature.TERMS)) {
-            notice = new Notice.NotSupported("Term's docs", reason());
+            notice = new Notice.NotSupported(words.t("tui-feature-term-docs"), reason());
             return Optional.empty();
         }
         return showTerms(top.get().field(), TermsRowKind.TERMS, top.get().term());
@@ -2556,7 +2622,7 @@ public final class App {
         if (logWindow != null) {
             return Optional.empty();
         }
-        logWindow = new LogWindow();
+        logWindow = new LogWindow(words);
         return Optional.of(logCalls.call(new Action.StartLogWindow()));
     }
 
@@ -2670,7 +2736,7 @@ public final class App {
     /** Opens the {@code g} menu with the jumps of the shown screen, if one is shown (ADR 0120). */
     private void openGoMenu() {
         if (hasIndex() || screen == Screen.ANALYSIS) {
-            goMenu = new GoMenu(jumps());
+            goMenu = new GoMenu(words, jumps());
         }
     }
 
@@ -2714,15 +2780,15 @@ public final class App {
 
     /** Opens the {@code ?} window on its key list, with the keys of the shown screen. */
     private void openKeys() {
-        aboutWindow = new AboutWindow(version, aboutEnvironment(), keysTitle(), helpKeys());
+        aboutWindow = new AboutWindow(words, version, aboutEnvironment(), keysTitle(), helpKeys());
     }
 
     /** What the key list is of. */
     private String keysTitle() {
         if (viewing()) {
-            return "the value viewer";
+            return words.t("tui-keys-of-viewer");
         }
-        return opened == null && screen != Screen.ANALYSIS ? "the start screen" : screen.name;
+        return opened == null && screen != Screen.ANALYSIS ? words.t("tui-keys-of-start") : screen.name(words);
     }
 
     /** Whether the value viewer is open over the documents screen, which then takes every key. */
@@ -2739,25 +2805,25 @@ public final class App {
      * allows, the moves and the app's (ADR 0120).
      */
     private Keys helpKeys() {
-        Keys.Builder goTo = Keys.builder();
+        Keys.Builder goTo = Keys.builder(words);
         for (GoMenu.Target target : jumps()) {
-            goTo.more(GO_TO, "g " + target.jump().letter(), target.does());
+            goTo.moreText(GO_TO, "g " + target.jump().letter(), target.does());
         }
         if (viewing()) {
             return screenKeys()
                     .plus(goTo.build())
-                    .plus(Keys.COMMON)
-                    .plus(Keys.builder().more(APP, "?", "keys").build());
+                    .plus(Keys.common(words))
+                    .plus(Keys.builder(words).more(APP, "?", "tui-key-keys").build());
         }
         if (opened == null && screen != Screen.ANALYSIS) {
-            return START_KEYS;
+            return startKeys();
         }
         return stopKeys()
                 .plus(screenKeys())
                 .plus(goTo.build())
-                .plus(Keys.COMMON)
-                .plus(Keys.builder()
-                        .more(MOVE, "Tab/Shift+Tab", "next / previous panel")
+                .plus(Keys.common(words))
+                .plus(Keys.builder(words)
+                        .more(MOVE, "Tab/Shift+Tab", "tui-key-next-previous-panel")
                         .build())
                 .plus(appKeys());
     }
@@ -2765,18 +2831,18 @@ public final class App {
     /** The app's keys for the key list. */
     private Keys appKeys() {
         boolean reopens = overview != null && Objects.requireNonNull(opened).supports(Feature.REOPEN);
-        return Keys.builder()
-                .more(APP, "q", "quit")
-                .more(APP, "o", "open an index")
-                .moreIf(hasIndex(), APP, "c", "close the index")
-                .moreIf(reopens, APP, "R", "reopen")
-                .moreIf(hasIndex(), APP, "1-7", "screen")
-                .moreIf(!hasIndex(), APP, "6", "analysis")
-                .moreIf(hasIndex(), APP, "⌫", "back")
-                .more(APP, "Esc", "stop what runs, else quit")
-                .more(APP, "X", "jars")
-                .more(APP, "L", "log")
-                .more(APP, "?", "keys and about")
+        return Keys.builder(words)
+                .more(APP, "q", "tui-key-quit")
+                .more(APP, "o", "tui-key-open-an-index")
+                .moreIf(hasIndex(), APP, "c", "tui-key-close-the-index")
+                .moreIf(reopens, APP, "R", "tui-key-reopen")
+                .moreIf(hasIndex(), APP, "1-7", "tui-key-screen")
+                .moreIf(!hasIndex(), APP, "6", "tui-key-analysis")
+                .moreIf(hasIndex(), APP, "⌫", "tui-key-back")
+                .more(APP, "Esc", "tui-key-stop-what-runs-else-quit")
+                .more(APP, "X", "tui-key-jars")
+                .more(APP, "L", "tui-key-log")
+                .more(APP, "?", "tui-key-keys-and-about")
                 .build();
     }
 
@@ -2798,19 +2864,45 @@ public final class App {
     /** The lines of the about window about the Java, the runtimes and the open index. */
     private List<Line> aboutEnvironment() {
         List<Line> lines = new ArrayList<>();
-        lines.add(RuntimeLines.java(version));
+        lines.add(RuntimeLines.java(words, version));
         lines.add(Line.empty());
-        lines.addAll(RuntimeLines.runtimes(runtimes, runtimeFolders));
+        lines.addAll(RuntimeLines.runtimes(words, runtimes, runtimeFolders));
+        lines.add(labelLine(words.t("common-language"), languageText()));
         if (opened != null) {
-            lines.add(labelLine("Index", opened.path()));
+            lines.add(labelLine(words.t("common-column-index"), opened.path()));
             lines.add(labelLine(
-                    "Read with",
+                    words.t("tui-about-read-with"),
                     opened.noReader()
-                            ? "nothing: opened without a reader"
-                            : Objects.requireNonNullElse(
-                                    opened.oldLucene(), "Lucene " + NEWEST_LUCENE_MAJOR + " (leia-lucene10)")));
+                            ? words.t("tui-about-read-with-nothing")
+                            : opened.oldLucene() != null
+                                    ? oldLuceneText(opened.oldLucene())
+                                    : words.t(
+                                            "tui-about-read-with-lucene",
+                                            Arg.text("major", Integer.toString(NEWEST_LUCENE_MAJOR)))));
         }
         return lines;
+    }
+
+    /** The language, such as {@code Deutsch (de, --lang)}, or English and the code that named none. */
+    private String languageText() {
+        Arg name = Arg.text("name", words.tr().languageName());
+        Arg code = Arg.text("code", words.tr().lang().code());
+        String unknown = language.unknown();
+        if (unknown != null) {
+            return words.t(
+                    "tui-about-language-unknown",
+                    name,
+                    code,
+                    Arg.text("unknown", unknown),
+                    Arg.text("source", Languages.source(words, language.source())));
+        }
+        return language.source() == LangChoice.Source.DEFAULT
+                ? words.t("common-language-chosen", name, code)
+                : words.t(
+                        "common-language-chosen-by",
+                        name,
+                        code,
+                        Arg.text("source", Languages.source(words, language.source())));
     }
 
     private Optional<Action> runtimeWindowKey(KeyEvent key) {
@@ -2879,7 +2971,7 @@ public final class App {
         if (opened == null) {
             return Optional.empty();
         }
-        convertWindow = new ConvertWindow(home);
+        convertWindow = new ConvertWindow(words, home);
         return Optional.of(convertCalls.call(new Action.StartConvertWindow()));
     }
 
@@ -3253,7 +3345,7 @@ public final class App {
             case '?' -> openKeys();
             case 'g' -> openGoMenu();
             case 'X' -> {
-                jars = new JarsPopup(defaultJars, runtimeFolders, home);
+                jars = new JarsPopup(words, defaultJars, runtimeFolders, home);
                 return Optional.of(new Action.LoadJars());
             }
             case 'D' -> {
@@ -3269,6 +3361,17 @@ public final class App {
                 Palette.use(theme);
                 themeFile.save(theme);
                 notice = new Notice.ThemeChanged(theme.id());
+            }
+            case 'N' -> {
+                // Only on the start screen, as T: the words of every screen follow at the next frame.
+                if (opened != null || screen == Screen.ANALYSIS) {
+                    return screenKey(key);
+                }
+                Lang next = Languages.next(languages, words.tr().lang());
+                words.use(words.tr().withLang(next));
+                language = new LangChoice(next, LangChoice.Source.SAVED, null);
+                notice = new Notice.LanguageChanged();
+                return Optional.of(new Action.SaveLanguage(next.code()));
             }
             case 'c' -> {
                 if (hasIndex()) {
@@ -3300,13 +3403,13 @@ public final class App {
      * from the open index, so a sibling is a Ctrl+W away.
      */
     private Optional<Action> openPrompt() {
-        prompt = new PathPrompt(home);
+        prompt = new PathPrompt(words, home);
         return Optional.of(openCalls.call(new Action.StartOpenWindow(null, null)));
     }
 
     private Optional<Action> reopenKey() {
         if (hasIndex() && !Objects.requireNonNull(opened).supports(Feature.REOPEN)) {
-            notice = new Notice.NotSupported("Reopen", reason());
+            notice = new Notice.NotSupported(words.t("common-feature-reopen"), reason());
         } else if (overview != null) {
             notice = new Notice.Reopening();
             busy = true;
@@ -3382,15 +3485,22 @@ public final class App {
      */
     private String reason() {
         if (Objects.requireNonNull(opened).noReader()) {
-            return "needs a reader";
+            return words.t("tui-reason-needs-reader");
         }
-        return "not for " + oldLucene();
+        return notFor();
+    }
+
+    /** That the open index's Lucene lacks a feature, such as {@code not for Lucene 2.x}. */
+    private String notFor() {
+        return words.t("tui-reason-not-for", Arg.text("lucene", oldLucene()));
     }
 
     /** The old Lucene of the open index, such as {@code Lucene 2.x}, or {@code this index}. */
     private String oldLucene() {
-        String old = Objects.requireNonNull(opened).oldLucene();
-        return old == null ? "this index" : old.substring(0, old.indexOf(','));
+        Opened.OldLucene old = Objects.requireNonNull(opened).oldLucene();
+        return old == null
+                ? words.t("tui-old-lucene-this-index")
+                : words.t("tui-old-lucene", Arg.text("major", Integer.toString(old.major())));
     }
 
     /** The tab line says that the index lacks {@code what} until the next key; nothing goes to the backend. */
@@ -3404,7 +3514,7 @@ public final class App {
         if (supports(screen)) {
             return true;
         }
-        notice = new Notice.NotSupported(screen.name, reason());
+        notice = new Notice.NotSupported(screen.name(words), reason());
         return false;
     }
 
@@ -3548,7 +3658,7 @@ public final class App {
         // The analysis screen needs no index, so its tab shows without one.
         boolean tabsShown = hasIndex() || screen == Screen.ANALYSIS;
         List<Line> footer = notice != null && notice.inFooter()
-                ? List.of(Line.from(Span.raw(" ")).append(notice.line()))
+                ? List.of(Line.from(Span.raw(" ")).append(notice.line(words)))
                 : footerLines(area.width());
         // A legend that wraps takes a third of the screen at most, so the screen keeps the rest.
         int footerCap = Math.max(area.height() / 3, 1);
@@ -3614,7 +3724,7 @@ public final class App {
     /** The footer's lines: the legend of a prompt that takes the keys, or else the keys (ADR 0120). */
     private List<Line> footerLines(int width) {
         Optional<String> prompt = promptKeys();
-        return prompt.isPresent() ? KeyLegend.lines(prompt.get(), width) : KeyLegend.lines(footerKeys(), width);
+        return prompt.isPresent() ? KeyLegend.lines(words, prompt.get(), width) : KeyLegend.lines(footerKeys(), width);
     }
 
     /**
@@ -3632,7 +3742,10 @@ public final class App {
             case SEARCH -> Objects.requireNonNull(search).promptKeys();
             case TERMS ->
                 Objects.requireNonNull(terms).prompting()
-                        ? Optional.of(" type to seek   ⏎/Esc done   " + KeyLegend.CLEAR)
+                        ? Optional.of(KeyLegend.legend(
+                                words.t("tui-prompt-type-to-seek"),
+                                KeyLegend.entry(words, "⏎/Esc", "tui-key-done"),
+                                KeyLegend.clear(words)))
                         : Optional.empty();
             case DOCUMENTS -> documentsPromptKeys();
             default -> Optional.empty();
@@ -3645,10 +3758,17 @@ public final class App {
             return viewer.get().promptKeys();
         }
         if (documents.seeking()) {
-            return Optional.of(" type to seek a field   ⏎/Esc done   " + KeyLegend.CLEAR);
+            return Optional.of(KeyLegend.legend(
+                    words.t("tui-prompt-type-to-seek-field"),
+                    KeyLegend.entry(words, "⏎/Esc", "tui-key-done"),
+                    KeyLegend.clear(words)));
         }
         if (documents.goingTo()) {
-            return Optional.of(" type a document id   ⏎ go   Esc cancel   " + KeyLegend.CLEAR);
+            return Optional.of(KeyLegend.legend(
+                    words.t("tui-prompt-type-doc-id"),
+                    KeyLegend.entry(words, "⏎", "tui-key-go"),
+                    KeyLegend.entry(words, "Esc", "tui-key-cancel"),
+                    KeyLegend.clear(words)));
         }
         return Optional.empty();
     }
@@ -3659,22 +3779,22 @@ public final class App {
      */
     Keys footerKeys() {
         if (opened == null && screen != Screen.ANALYSIS) {
-            return START_KEYS;
+            return startKeys();
         }
         if (opened != null
                 && overview == null
                 && screen != Screen.ANALYSIS
                 && screen != Screen.COMMITS
                 && screen != Screen.CHECK) {
-            return NO_READER_KEYS;
+            return noReaderKeys();
         }
         boolean viewing = viewing();
-        Keys tail = Keys.builder()
-                .keyIf(!jumps().isEmpty(), GO_TO, "g", "go to")
-                .keyIf(!hasIndex(), APP, "q", "quit")
-                .keyIf(!hasIndex(), APP, "o", "open")
-                .keyIf(!viewing && !back.isEmpty(), APP, "⌫", "back")
-                .key(APP, "?", "keys")
+        Keys tail = Keys.builder(words)
+                .keyIf(!jumps().isEmpty(), GO_TO, "g", "tui-key-go-to")
+                .keyIf(!hasIndex(), APP, "q", "tui-key-quit")
+                .keyIf(!hasIndex(), APP, "o", "tui-key-open")
+                .keyIf(!viewing && !back.isEmpty(), APP, "⌫", "tui-key-back")
+                .key(APP, "?", "tui-key-keys")
                 .build();
         return (viewing ? Keys.NONE : stopKeys()).plus(screenKeys()).plus(tail);
     }
@@ -3683,19 +3803,21 @@ public final class App {
     private Keys stopKeys() {
         String stops = null;
         if (overview != null && overview.busy()) {
-            stops = "cancel scan";
+            stops = "tui-key-cancel-scan";
         } else if (exportPrompt != null) {
-            stops = "cancel export";
+            stops = "tui-key-cancel-export";
         } else if (screen == Screen.SEARCH && searching()) {
-            stops = "cancel";
+            stops = "tui-key-cancel";
         } else if (screen == Screen.DOCUMENTS && documents != null && documents.rebuilding()) {
-            stops = "stop rebuild";
+            stops = "tui-key-stop-rebuild";
         } else if (screen == Screen.DOCUMENTS && documents != null && documents.filterBuilding()) {
-            stops = "stop filter";
+            stops = "tui-key-stop-filter";
         } else if (screen == Screen.CHECK && checking()) {
-            stops = "cancel check";
+            stops = "tui-key-cancel-check";
         }
-        return stops == null ? Keys.NONE : Keys.builder().key(DO, "Esc", stops).build();
+        return stops == null
+                ? Keys.NONE
+                : Keys.builder(words).key(DO, "Esc", stops).build();
     }
 
     /** The shown screen's own keys; they follow the branches of {@link #renderScreen}. */
@@ -3709,9 +3831,9 @@ public final class App {
         if (screen == Screen.COMMITS) {
             return commits != null
                     ? commits.keys()
-                    : Keys.builder()
-                            .key(SHOW, "⏎", "segments")
-                            .key(DO, "r", "read again")
+                    : Keys.builder(words)
+                            .key(SHOW, "⏎", "tui-key-segments")
+                            .key(DO, "r", "tui-key-read-again")
                             .build();
         }
         if (screen == Screen.CHECK && check != null) {
@@ -3731,37 +3853,38 @@ public final class App {
 
     /** The overview's keys: those of the selected top term, or else of the selected field. */
     private Keys overviewKeys() {
-        Keys.Builder keys = Keys.builder().key(SORT, "s/S", "sort");
+        Keys.Builder keys = Keys.builder(words).key(SORT, "s/S", "tui-key-sort");
         if (overview != null && overview.busy()) {
             return keys.build();
         }
         if (Objects.requireNonNull(overview).selectedTopTerm().isPresent()) {
-            return keys.keyIf(Objects.requireNonNull(opened).supports(Feature.TERMS), SHOW, "⏎", "term's docs")
-                    .key(SHOW, "+/-", "top N")
+            return keys.keyIf(Objects.requireNonNull(opened).supports(Feature.TERMS), SHOW, "⏎", "tui-key-terms-docs")
+                    .key(SHOW, "+/-", "tui-key-top-n")
                     .build();
         }
         boolean topTerms = Objects.requireNonNull(opened).supports(Feature.TOP_TERMS);
         boolean stored = opened.supports(Feature.STORED_FIELDS);
-        return keys.keyIf(topTerms, SHOW, "⏎", "terms")
-                .keyIf(topTerms, SHOW, "+/-", "top N")
-                .keyIf(topTerms, DO, "a", "all terms")
-                .keyIf(stored, DO, "f", "stored fields")
-                .keyIf(stored, DO, "b/B", "docs storing it")
-                .key(DO, "W", "write a copy")
+        return keys.keyIf(topTerms, SHOW, "⏎", "tui-key-terms")
+                .keyIf(topTerms, SHOW, "+/-", "tui-key-top-n")
+                .keyIf(topTerms, DO, "a", "tui-key-all-terms")
+                .keyIf(stored, DO, "f", "tui-key-stored-fields")
+                .keyIf(stored, DO, "b/B", "tui-key-docs-storing-it")
+                .key(DO, "W", "tui-key-write-a-copy")
                 .build();
     }
 
     private void renderAbout(Frame frame, Rect body) {
-        List<Line> lines = new ArrayList<>(Logo.aboutLines(version));
+        List<Line> lines = new ArrayList<>(Logo.aboutLines(words, version));
         lines.add(Line.empty());
-        lines.add(RuntimeLines.java(version));
+        lines.add(RuntimeLines.java(words, version));
         lines.add(Line.empty());
-        lines.addAll(RuntimeLines.runtimes(runtimes, runtimeFolders));
+        lines.addAll(RuntimeLines.runtimes(words, runtimes, runtimeFolders));
+        lines.add(Line.from(words.t("tui-start-hint")));
         lines.add(Line.from(
-                "No index open. Press o to open one, 6 to try an analyzer, X to add jars, or D to download runtimes."));
-        lines.add(Line.from(
-                "L shows the log" + (logFile == null ? "" : ", which is written to " + logFile + " too") + "."));
-        Block block = bordered(" leia ");
+                logFile == null
+                        ? words.t("tui-start-log")
+                        : words.t("tui-start-log-file", Arg.text("file", logFile.toString()))));
+        Block block = bordered(" leia "); // not words: leia's name
         Rect inner = block.inner(body);
         frame.renderWidget(block, body);
         // The logo, a row below the border and two columns right of it, which look about the same,
@@ -3784,16 +3907,18 @@ public final class App {
      */
     private void renderWithoutReader(Frame frame, Rect body) {
         List<Line> lines = new ArrayList<>();
-        lines.add(labelLine("Path", Objects.requireNonNull(opened).path()));
-        lines.add(labelLine("Directory", directoryName(opened.directory())));
-        lines.add(labelLine("Reader", "none: opened without a reader, so only the commits (4) and check (7) work"));
+        lines.add(
+                labelLine(words.t("common-path"), Objects.requireNonNull(opened).path()));
+        lines.add(labelLine(words.t("common-directory"), directoryName(opened.directory())));
+        lines.add(labelLine(words.t("common-reader"), words.t("tui-opened-no-reader")));
         if (opened.indexes().size() > 1) {
-            lines.add(labelLine("Indexes", Integer.toString(opened.indexes().size())));
+            lines.add(labelLine(
+                    words.t("tui-opened-indexes"), words.count(opened.indexes().size())));
             for (String index : opened.indexes()) {
                 lines.add(Line.from("  " + IndexFormat.relative(opened.path(), index)));
             }
         }
-        frame.renderWidget(wrapped(lines, " Index ", body), body);
+        frame.renderWidget(wrapped(lines, " " + words.t("common-column-index") + " ", body), body);
     }
 
     /** What the tab line says about the running export, once its prompt is closed. */
@@ -3803,23 +3928,23 @@ public final class App {
             return Optional.empty();
         }
         ExportView view = Objects.requireNonNull(window.view());
-        return view.progressText();
+        return words.text(view.progressText());
     }
 
     private Span tabSpan(Screen tab) {
         if (tab == screen) {
-            return Span.styled(tab.title(), Palette.current().selection());
+            return Span.styled(tab.title(words), Palette.current().selection());
         }
         return supports(tab)
-                ? Span.raw(tab.title())
-                : Span.styled(tab.title(), Palette.current().muted());
+                ? Span.raw(tab.title(words))
+                : Span.styled(tab.title(words), Palette.current().muted());
     }
 
     /** What the tabs show after them, if anything: the notice, the running export or the index. */
     private @Nullable Line tabsLine() {
         Optional<String> exporting = exportLine();
         if (notice != null && !notice.inFooter()) {
-            return notice.line();
+            return notice.line(words);
         }
         if (exporting.isPresent()) {
             return Line.from(exporting.get());
@@ -3833,8 +3958,9 @@ public final class App {
     private void renderTabs(Frame frame, Rect area) {
         Line line = tabsLine();
         // Without padding, the tabs leave the line more room when it needs it.
-        boolean compact = line != null && Math.max(area.width() - TABS_WIDTH - 1, 0) < line.width();
-        int tabsWidth = compact ? COMPACT_TABS_WIDTH : TABS_WIDTH;
+        int full = tabsWidth(2);
+        boolean compact = full > area.width() || (line != null && Math.max(area.width() - full - 1, 0) < line.width());
+        int tabsWidth = compact ? tabsWidth(0) : full;
         Rect tabs = area;
         if (line != null) {
             List<Rect> parts = Layout.horizontal()
@@ -3884,34 +4010,41 @@ public final class App {
         return Line.from(spans);
     }
 
-    /** How wide the tabs are: each title with a space on either side, and a divider between two. */
-    static final int TABS_WIDTH = tabsWidth(2);
-
-    /** How wide the tabs are without the spaces around the titles. */
-    static final int COMPACT_TABS_WIDTH = tabsWidth(0);
-
-    private static int tabsWidth(int padding) {
+    /** How wide the tabs are: each title with {@code padding} spaces around it, and a divider between two. */
+    private int tabsWidth(int padding) {
         int width = Screen.values().length - 1;
         for (Screen screen : Screen.values()) {
-            width += screen.title().length() + padding;
+            width += CharWidth.of(screen.title(words)) + padding;
         }
         return width;
+    }
+
+    /** What the tab line and About say about an index that an old Lucene or a server reads. */
+    private String oldLuceneText(Opened.OldLucene old) {
+        Arg major = Arg.text("major", Integer.toString(old.major()));
+        Arg runtime = Arg.text("runtime", old.runtime());
+        String server = old.server();
+        return server == null
+                ? words.t("tui-marker-old-lucene", major, runtime)
+                : words.t("tui-marker-old-lucene-server", major, runtime, Arg.text("server", server));
     }
 
     /**
      * What the tab line says about how the index was opened, if not as usual: without a reader, or
      * with several index directories. Null otherwise.
      */
-    private static @Nullable Line marker(Opened opened) {
+    private @Nullable Line marker(Opened opened) {
         int count = opened.indexes().size();
-        String oldLucene = opened.oldLucene();
+        Opened.OldLucene oldLucene = opened.oldLucene();
         String text;
         if (opened.noReader()) {
-            text = count == 1 ? "no reader" : "no reader, " + count + INDEXES;
+            text = count == 1
+                    ? words.t("tui-marker-no-reader")
+                    : words.t("tui-marker-no-reader-indexes", Arg.number("count", count));
         } else if (oldLucene != null) {
-            text = oldLucene;
+            text = oldLuceneText(oldLucene);
         } else if (count > 1) {
-            text = count + INDEXES;
+            text = words.t("common-count-indexes", Arg.number("count", count));
         } else {
             return null;
         }
@@ -3919,11 +4052,11 @@ public final class App {
     }
 
     /** How the overview names the {@code Directory} that was asked for. */
-    private static String directoryName(DirectoryImpl directory) {
+    private String directoryName(DirectoryImpl directory) {
         return switch (directory) {
-            case FS -> "FSDirectory.open (Lucene's choice)";
-            case MMAP -> "MMapDirectory";
-            case NIO -> "NIOFSDirectory";
+            case FS -> words.t("tui-directory-fs");
+            case MMAP -> "MMapDirectory"; // not words: Lucene's class
+            case NIO -> "NIOFSDirectory"; // not words: Lucene's class
         };
     }
 

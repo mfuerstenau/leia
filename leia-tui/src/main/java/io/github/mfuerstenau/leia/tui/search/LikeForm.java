@@ -11,6 +11,7 @@ import io.github.mfuerstenau.leia.client.query.LikeSettings;
 import io.github.mfuerstenau.leia.protocol.search.MoreLikeThisQuery;
 import io.github.mfuerstenau.leia.tui.prompt.LineInput;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.Form;
 import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
@@ -18,7 +19,7 @@ import io.github.mfuerstenau.leia.tui.widgets.Panels;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 /** The More-Like-This popup: a draft of the {@link LikeSettings}, applied with Enter once a field is chosen. */
@@ -26,10 +27,14 @@ import org.jspecify.annotations.Nullable;
 @SuppressWarnings("EnumOrdinal")
 public final class LikeForm {
 
-    /** The largest frequency the popup takes. */
-    private static final Pattern STOP_WORDS_PREFIX = Pattern.compile("^stop words ");
+    /** The words of the app, in its language. */
+    private final Words words;
 
+    /** The largest frequency the popup takes. */
     private static final int MAX_FREQ = 99_999_999;
+
+    /** The most stop words the row shows; more are counted, as the search line does. */
+    private static final int SHOWN_STOP_WORDS = 4;
 
     /** The longest word length the popup takes. */
     private static final int MAX_WORD_LEN = 9_999;
@@ -59,7 +64,8 @@ public final class LikeForm {
     /** The stop words, while they are typed; null otherwise. */
     private @Nullable LineInput editing;
 
-    public LikeForm(LikeSettings settings) {
+    public LikeForm(Words words, LikeSettings settings) {
+        this.words = words;
         this.draft = settings.copy();
     }
 
@@ -249,8 +255,14 @@ public final class LikeForm {
     /** The keys for the footer while the popup is open. */
     public String keys() {
         return editing != null
-                ? " ⏎ take   Esc back   ←→ Ctrl+A/E/K/W edit   " + KeyLegend.CLEAR
-                : " ⏎ apply   Esc cancel   ↑↓ select   ←→ Space change   0-9 number   a/n all/no fields";
+                ? Form.textKeys(words)
+                : KeyLegend.legend(
+                        KeyLegend.entry(words, "⏎", "tui-key-apply"),
+                        KeyLegend.entry(words, "Esc", "tui-key-cancel"),
+                        KeyLegend.entry(words, "↑↓", "tui-key-select"),
+                        KeyLegend.entry(words, "←→ Space", "tui-key-change"),
+                        KeyLegend.entry(words, "0-9", "tui-key-number"),
+                        KeyLegend.entry(words, "a/n", "tui-key-all-no-fields"));
     }
 
     public void render(Frame frame, Rect area) {
@@ -262,11 +274,11 @@ public final class LikeForm {
             Row row = row(i);
             if (row == Row.MIN_WORD_LEN) {
                 lines.add(Line.empty());
-                lines.add(Line.styled("Words left out, after analysis", Form.muted()));
+                lines.add(Line.styled(words.t("tui-search-like-words-left-out"), Form.muted()));
             }
             if (i == Row.FIELD.ordinal()) {
                 lines.add(Line.empty());
-                lines.add(Line.styled("Fields to take terms from", Form.muted()));
+                lines.add(Line.styled(words.t("common-search-like-fields"), Form.muted()));
             }
             if (i == shown) {
                 selectedLine = lines.size();
@@ -275,12 +287,13 @@ public final class LikeForm {
         }
         lines.add(Line.empty());
         if (noField) {
-            lines.add(Line.styled("Choose at least one field", Palette.current().error()));
+            lines.add(Line.styled(
+                    words.t("tui-search-like-no-field"), Palette.current().error()));
         } else {
-            lines.add(Line.styled("Terms: a document's term vector or analyzed", Form.muted()));
-            lines.add(Line.styled("stored text, or the text, analyzed", Form.muted()));
+            lines.add(Line.styled(words.t("tui-search-like-terms"), Form.muted()));
+            lines.add(Line.styled(words.t("tui-search-like-terms-more"), Form.muted()));
         }
-        Form.renderPopup(frame, area, " More like this ", lines, selectedLine, WIDTH);
+        Form.renderPopup(frame, area, " " + words.t("common-feature-more-like-this") + " ", lines, selectedLine, WIDTH);
         if (editing != null) {
             renderStopWords(frame, area, editing);
         }
@@ -288,14 +301,14 @@ public final class LikeForm {
 
     private String label(Row row, int i) {
         return switch (row) {
-            case MIN_TERM_FREQ -> "Min term freq";
-            case MIN_DOC_FREQ -> "Min doc freq";
-            case MAX_DOC_FREQ -> "Max doc freq";
-            case MAX_QUERY_TERMS -> "Max query terms";
-            case BOOST -> "Boost by score";
-            case MIN_WORD_LEN -> "Min word length";
-            case MAX_WORD_LEN -> "Max word length";
-            case STOP_WORDS -> "Stop words";
+            case MIN_TERM_FREQ -> words.t("common-search-min-term-freq");
+            case MIN_DOC_FREQ -> words.t("common-search-min-doc-freq");
+            case MAX_DOC_FREQ -> words.t("tui-search-like-max-doc-freq");
+            case MAX_QUERY_TERMS -> words.t("common-search-max-query-terms");
+            case BOOST -> words.t("common-search-boost");
+            case MIN_WORD_LEN -> words.t("tui-search-like-min-word-length");
+            case MAX_WORD_LEN -> words.t("tui-search-like-max-word-length");
+            case STOP_WORDS -> words.t("common-analyzer-stop-words");
             default -> "  " + TextFormat.escapeControl(draft.names().get(i - Row.FIELD.ordinal()));
         };
     }
@@ -306,31 +319,36 @@ public final class LikeForm {
             case MIN_DOC_FREQ -> Integer.toString(draft.minDocFreq());
             case MAX_DOC_FREQ -> limit(draft.maxDocFreq());
             case MAX_QUERY_TERMS -> Integer.toString(draft.maxQueryTerms());
-            case BOOST -> draft.boost() ? "yes" : "no";
+            case BOOST -> words.t(draft.boost() ? "common-yes" : "common-no");
             case MIN_WORD_LEN -> limit(draft.minWordLen());
             case MAX_WORD_LEN -> limit(draft.maxWordLen());
-            case STOP_WORDS ->
-                draft.stopWords().isEmpty()
-                        ? "none"
-                        : STOP_WORDS_PREFIX
-                                .matcher(LikeSettings.stopWordsText(draft.stopWords()))
-                                .replaceFirst("");
+            case STOP_WORDS -> stopWords(draft.stopWords());
             default -> draft.chosen().get(i - Row.FIELD.ordinal()).booleanValue() ? "[x]" : "[ ]";
         };
     }
 
     /** A number, or {@code no limit} for 0. */
-    private static String limit(int number) {
-        return number > 0 ? Integer.toString(number) : "no limit";
+    private String limit(int number) {
+        return number > 0 ? Integer.toString(number) : words.t("tui-search-like-no-limit");
+    }
+
+    /** The stop words, as many as fit, or how many there are; {@code none} without any. */
+    private String stopWords(List<String> stopWords) {
+        if (stopWords.isEmpty()) {
+            return words.t("common-none");
+        }
+        return stopWords.size() <= SHOWN_STOP_WORDS
+                ? stopWords.stream().map(TextFormat::escapeControl).collect(Collectors.joining(" "))
+                : words.counted("common-count-stop-words", stopWords.size());
     }
 
     /** The line that the stop words are typed in, over the popup. */
-    private static void renderStopWords(Frame frame, Rect area, LineInput input) {
+    private void renderStopWords(Frame frame, Rect area, LineInput input) {
         int width = Math.min(area.width(), WIDTH + 20);
         int height = Math.min(3, area.height());
         Rect popup =
                 new Rect(area.x() + (area.width() - width) / 2, area.y() + (area.height() - height) / 2, width, height);
-        Block block = Panels.box(" Stop words, as analyzed terms: a the with ");
+        Block block = Panels.box(" " + words.t("tui-search-like-stop-words-prompt") + " ");
         Rect inner = block.inner(popup);
         Panels.clear(frame, popup);
         frame.renderWidget(block, popup);

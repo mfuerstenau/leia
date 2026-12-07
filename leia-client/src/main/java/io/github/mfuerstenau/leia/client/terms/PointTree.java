@@ -1,6 +1,7 @@
 package io.github.mfuerstenau.leia.client.terms;
 
 import io.github.mfuerstenau.leia.client.session.ScrollAnchor;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.points.GetPointCellResult;
 import io.github.mfuerstenau.leia.protocol.points.GetPointTreeResult;
 import io.github.mfuerstenau.leia.protocol.points.LeafPoint;
@@ -51,7 +52,7 @@ public final class PointTree {
         boolean loading;
 
         @Nullable
-        String error;
+        Message error;
 
         Node(int segment, List<Integer> path, @Nullable String name, PointCell cell) {
             this(segment, path, name, cell.min(), cell.max(), cell.size(), cell.leaf());
@@ -146,7 +147,7 @@ public final class PointTree {
             return loading;
         }
 
-        public @Nullable String error() {
+        public @Nullable Message error() {
             return error;
         }
     }
@@ -159,7 +160,7 @@ public final class PointTree {
     /** The tree; null if it could not be fetched. */
     final @Nullable GetPointTreeResult tree;
 
-    final @Nullable String error;
+    final @Nullable Message error;
 
     final List<Node> segments;
 
@@ -188,7 +189,7 @@ public final class PointTree {
         this.segments = tree.segments().stream().map(PointTree::root).toList();
     }
 
-    PointTree(long serial, String field, String error) {
+    PointTree(long serial, String field, Message error) {
         this.serial = serial;
         this.field = field;
         this.tree = null;
@@ -269,7 +270,7 @@ public final class PointTree {
         return tree;
     }
 
-    public @Nullable String error() {
+    public @Nullable Message error() {
         return error;
     }
 

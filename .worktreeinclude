@@ -1,0 +1,5 @@
+CLAUDE.local.md
+.claude/settings.local.json
+.claude/skills/
+.claude/agents/
+docs/SESSION-SUMMARIES.md

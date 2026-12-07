@@ -9,6 +9,7 @@ import io.github.mfuerstenau.leia.client.session.ScriptedBackend;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.RpcException;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewSort;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
 import io.github.mfuerstenau.leia.protocol.app.overview.StoredFieldsScanState;
@@ -256,7 +257,7 @@ class OverviewSessionTest {
 
         OverviewView view = session.view();
         assertThat(view.rows().getFirst().scan()).isEqualTo(TermScanState.FAILED);
-        assertThat(view.rows().getFirst().error()).hasValue("No terms (NOT_SUPPORTED -32019)");
+        assertThat(view.rows().getFirst().error().map(Message::fallback)).hasValue("No terms (NOT_SUPPORTED -32019)");
         assertThat(server.last(Methods.START_FIELD_TERM_SCAN).params())
                 .isEqualTo(new StartFieldTermScanParams("body", 50));
     }
@@ -268,7 +269,8 @@ class OverviewSessionTest {
 
         server.last(Methods.GET_FIELD_TERM_SCAN).fail(new RpcException(ErrorCode.JOB_NOT_FOUND, "Gone"));
 
-        assertThat(session.view().rows().getFirst().error()).hasValue("Gone (JOB_NOT_FOUND -32007)");
+        assertThat(session.view().rows().getFirst().error().map(Message::fallback))
+                .hasValue("Gone (JOB_NOT_FOUND -32007)");
     }
 
     @Test
@@ -278,7 +280,7 @@ class OverviewSessionTest {
 
         server.last(Methods.GET_FIELD_TERM_SCAN).fail(new IllegalStateException("bug"));
 
-        assertThat(session.view().rows().getFirst().error())
+        assertThat(session.view().rows().getFirst().error().map(Message::fallback))
                 .hasValueSatisfying(error -> assertThat(error).contains("bug"));
     }
 

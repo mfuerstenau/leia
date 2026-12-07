@@ -10,6 +10,7 @@ import io.github.mfuerstenau.leia.client.session.ScriptedBackend;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.index.Feature;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
@@ -28,10 +29,11 @@ final class ExportPlay {
 
     final ScriptedBackend server = new ScriptedBackend();
     final ManualScheduler scheduler = new ManualScheduler();
-    final ExportPrompt prompt = new ExportPrompt();
+    final ExportPrompt prompt;
     private final ExportSession session;
 
-    private ExportPlay(ExportModel model, Set<Feature> features, @Nullable Path cwd) {
+    private ExportPlay(Words words, ExportModel model, Set<Feature> features, @Nullable Path cwd) {
+        prompt = new ExportPrompt(words);
         session = new ExportSession(
                 1,
                 server,
@@ -47,13 +49,25 @@ final class ExportPlay {
 
     /** The prompt of the terms of {@code field}. */
     static ExportPlay terms(String field, @Nullable Path home, @Nullable Path cwd) {
-        return new ExportPlay(ExportModel.terms(field, home, cwd), Set.of(Feature.values()), cwd);
+        return terms(Words.english(), field, home, cwd);
+    }
+
+    /** The prompt of the terms of {@code field}, in the language of {@code words}. */
+    static ExportPlay terms(Words words, String field, @Nullable Path home, @Nullable Path cwd) {
+        return new ExportPlay(words, ExportModel.terms(field, home, cwd), Set.of(Feature.values()), cwd);
     }
 
     /** The prompt of document {@code docId}, of an index that {@code rebuilds} its indexed terms or not. */
     static ExportPlay document(
             int docId, List<String> indexDirs, boolean rebuilds, @Nullable Path home, @Nullable Path cwd) {
+        return document(Words.english(), docId, indexDirs, rebuilds, home, cwd);
+    }
+
+    /** The prompt of document {@code docId}, in the language of {@code words}. */
+    static ExportPlay document(
+            Words words, int docId, List<String> indexDirs, boolean rebuilds, @Nullable Path home, @Nullable Path cwd) {
         return new ExportPlay(
+                words,
                 ExportModel.document(docId, indexDirs, rebuilds, home, cwd),
                 rebuilds ? Set.of(Feature.values()) : Set.of(),
                 cwd);

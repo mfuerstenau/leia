@@ -4,6 +4,7 @@ import dev.tamboui.layout.Rect;
 import dev.tamboui.terminal.Frame;
 import dev.tamboui.tui.event.KeyEvent;
 import io.github.mfuerstenau.leia.client.documents.DocumentsModel;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.query.AnalysisSettings;
 import io.github.mfuerstenau.leia.client.query.LikeSettings;
 import io.github.mfuerstenau.leia.client.query.ParserSettings;
@@ -22,6 +23,7 @@ import io.github.mfuerstenau.leia.protocol.search.GetExplainResult;
 import io.github.mfuerstenau.leia.protocol.search.GetHighlightResult;
 import io.github.mfuerstenau.leia.protocol.search.GetSearchResult;
 import io.github.mfuerstenau.leia.protocol.search.GetStoredScanResult;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.widgets.Keys;
 import java.util.List;
 import java.util.Optional;
@@ -43,8 +45,13 @@ final class SearchPlay {
     private long version;
 
     SearchPlay(List<IndexField> fields, int maxDoc) {
+        this(Words.english(), fields, maxDoc);
+    }
+
+    /** The screen in the language of {@code words}. */
+    SearchPlay(Words words, List<IndexField> fields, int maxDoc) {
         this.model = new SearchModel(fields, maxDoc);
-        this.screen = new Search(Feature.all());
+        this.screen = new Search(words, Feature.all());
         refresh();
     }
 
@@ -209,7 +216,7 @@ final class SearchPlay {
     }
 
     void searchFailed(long searchId, String error) {
-        model.searchFailed(searchId, error);
+        model.searchFailed(searchId, Messages.verbatim(error));
         refresh();
     }
 

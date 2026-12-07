@@ -1,5 +1,8 @@
 package io.github.mfuerstenau.leia.client.runtimes;
 
+import io.github.mfuerstenau.leia.client.i18n.Messages;
+import io.github.mfuerstenau.leia.i18n.Arg;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.MirrorOrigin;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -51,7 +54,7 @@ public final class Mirrors {
      * @param mirrors in the order of the lines
      * @param problems a sentence per refused line, such as {@code line 3: … must be https}
      */
-    public record Parsed(List<Mirror> mirrors, List<String> problems) {
+    public record Parsed(List<Mirror> mirrors, List<Message> problems) {
 
         public Parsed {
             mirrors = List.copyOf(mirrors);
@@ -65,7 +68,7 @@ public final class Mirrors {
      * @param mirrors never empty: leia's own list is always there
      * @param problems a sentence per refused source, such as a bad line of the {@code mirrors} file
      */
-    public record Loaded(List<Mirror> mirrors, List<String> problems) {
+    public record Loaded(List<Mirror> mirrors, List<Message> problems) {
 
         public Loaded {
             mirrors = List.copyOf(mirrors);
@@ -74,54 +77,57 @@ public final class Mirrors {
     }
 
     /** Why {@code url} can't be a mirror, or empty if it can; {@code http} only if {@code insecure}. */
-    public static Optional<String> check(String url, boolean insecure) {
+    public static Optional<Message> check(String url, boolean insecure) {
         URI uri;
         try {
             uri = new URI(url);
         } catch (URISyntaxException e) {
-            return Optional.of("'" + url + "' is not a URL: " + e.getReason());
+            return problem("not-url", url, Arg.text("reason", e.getReason()));
         }
         String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
         if (!uri.isAbsolute() || uri.isOpaque() || uri.getHost() == null) {
-            return Optional.of("'" + url + "' is not an absolute URL with a host, such as " + CENTRAL);
+            return problem("not-absolute", url, Arg.text("central", CENTRAL.toString()));
         }
         if (scheme.equals("http") && !insecure) {
-            return Optional.of("'" + url + "' is http, which a proxy may rewrite; use https, or start leia with -D"
-                    + INSECURE + "=true");
+            return problem("http", url, Arg.text("property", INSECURE));
         }
         if (!scheme.equals("https") && !scheme.equals("http")) {
-            return Optional.of("'" + url + "' must be https");
+            return problem("not-https", url);
         }
         if (uri.getRawUserInfo() != null) {
-            return Optional.of("'" + url + "' holds credentials, which leia would print; use a mirror without");
+            return problem("credentials", url);
         }
         if (uri.getRawQuery() != null || uri.getRawFragment() != null) {
-            return Optional.of("'" + url + "' has a query or a fragment, which a Maven path can't follow");
+            return problem("query", url);
         }
         return Optional.empty();
     }
 
+    private static Optional<Message> problem(String problem, String url, Arg... more) {
+        List<Arg> args = new ArrayList<>(List.of(Arg.text("problem", problem), Arg.text("url", url)));
+        args.addAll(List.of(more));
+        return Optional.of(Messages.of("client-mirror-problem", args));
+    }
+
     /** {@link #check(String, boolean)}, with {@code http} allowed by {@code -Dleia.download.insecure=true}. */
-    public static Optional<String> check(String url) {
+    public static Optional<Message> check(String url) {
         return check(url, Boolean.getBoolean(INSECURE));
     }
 
-    /** Where a mirror came from, as the window of {@code D} names it after its URL, such as {@code " (typed)"}. */
+    /** Where a mirror came from, in English after its URL, such as {@code " (typed)"}, for the console. */
     public static String origin(MirrorOrigin origin) {
-        return switch (origin) {
-            case PROPERTY -> " (-Dleia.download.url)";
-            case OPTION -> " (--download-url)";
-            case SAVED -> " (chosen last)";
-            case FILE -> " (mirrors file)";
-            case TYPED -> " (typed)";
-            case BUILT_IN -> "";
-        };
+        return Messages.english(Messages.of("common-mirror-origin", originArg(origin)));
+    }
+
+    /** The argument {@code origin} of {@code common-mirror-origin}, such as {@code built-in}. */
+    public static Arg originArg(MirrorOrigin origin) {
+        return Arg.text("origin", origin.name().toLowerCase(Locale.ROOT).replace('_', '-'));
     }
 
     /** The mirrors of {@code lines}, each from {@code origin}. */
     public static Parsed parse(List<String> lines, Mirror.Origin origin, boolean insecure) {
         List<Mirror> mirrors = new ArrayList<>();
-        List<String> problems = new ArrayList<>();
+        List<Message> problems = new ArrayList<>();
         for (int i = 0; i < lines.size(); i++) {
             String line = lines.get(i);
             int hash = line.indexOf('#');
@@ -130,9 +136,10 @@ public final class Mirrors {
                 continue;
             }
             String[] parts = content.split("\\s+", 2);
-            Optional<String> problem = check(parts[0], insecure);
+            Optional<Message> problem = check(parts[0], insecure);
             if (problem.isPresent()) {
-                problems.add("line " + (i + 1) + ": " + problem.get());
+                problems.add(Messages.embedding(
+                        "client-mirror-line", problem.get(), Arg.text("line", Integer.toString(i + 1))));
                 continue;
             }
             URI uri = URI.create(parts[0]);
@@ -179,17 +186,17 @@ public final class Mirrors {
             @Nullable Path mirrorsFile,
             boolean insecure) {
         List<Mirror> all = new ArrayList<>();
-        List<String> problems = new ArrayList<>();
+        List<Message> problems = new ArrayList<>();
         if (property != null && !property.isBlank()) {
             check(property.strip(), insecure)
                     .ifPresentOrElse(
-                            problem -> problems.add("-Dleia.download.url: " + problem),
+                            problem -> problems.add(leftOut(problem, "property")),
                             () -> all.add(Mirror.of(URI.create(property.strip()), Mirror.Origin.PROPERTY)));
         }
         for (String option : options) {
             check(option, insecure)
                     .ifPresentOrElse(
-                            problem -> problems.add("--download-url: " + problem),
+                            problem -> problems.add(leftOut(problem, "option")),
                             () -> all.add(Mirror.of(URI.create(option), Mirror.Origin.OPTION)));
         }
         if (saved != null && Files.isRegularFile(saved)) {
@@ -246,15 +253,27 @@ public final class Mirrors {
         }
     }
 
-    private static Parsed read(Path file, Mirror.Origin origin, boolean insecure, List<String> problems) {
+    private static Parsed read(Path file, Mirror.Origin origin, boolean insecure, List<Message> problems) {
         try {
             Parsed parsed = parse(Files.readAllLines(file, StandardCharsets.UTF_8), origin, insecure);
-            parsed.problems().forEach(problem -> problems.add(file + ", " + problem));
+            parsed.problems()
+                    .forEach(problem -> problems.add(leftOut(problem, "file", Arg.text("file", file.toString()))));
             return parsed;
         } catch (IOException e) {
-            problems.add("cannot read " + file + ": " + e.getMessage());
+            problems.add(Messages.of(
+                    "client-mirror-left-out",
+                    Arg.text("source", "unreadable"),
+                    Arg.text("file", file.toString()),
+                    Arg.text("error", String.valueOf(e.getMessage()))));
             return new Parsed(List.of(), List.of());
         }
+    }
+
+    /** A mirror left out for {@code problem}, as given in {@code source}. */
+    private static Message leftOut(Message problem, String source, Arg... more) {
+        List<Arg> args = new ArrayList<>(List.of(more));
+        args.add(Arg.text("source", source));
+        return Messages.embedding("client-mirror-left-out", problem, args.toArray(Arg[]::new));
     }
 
     /** Each mirror once, by URI, in its first place; leia's own name wins over a host name. */

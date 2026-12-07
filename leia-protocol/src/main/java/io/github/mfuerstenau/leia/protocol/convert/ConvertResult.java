@@ -11,4 +11,5 @@ import java.util.List;
  * @param documents the copy's documents
  * @param warnings what wasn't carried over, as the plan said
  */
-public record ConvertResult(String path, String luceneVersion, int segments, int documents, List<String> warnings) {}
+public record ConvertResult(
+        String path, String luceneVersion, int segments, int documents, List<ConvertWarning> warnings) {}

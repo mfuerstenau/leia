@@ -197,8 +197,8 @@ class Lucene5WriterTest {
 
         assertThat(plan.errors())
                 .containsExactly(
-                        "at: points, which Lucene 5.5.5 doesn't have",
-                        "an index sort, which Lucene 5.5.5 doesn't have");
+                        Writer.PlanError.unsupported(Writer.PlanErrorKind.POINTS_UNSUPPORTED, "at"),
+                        Writer.PlanError.unsupported(Writer.PlanErrorKind.INDEX_SORT_UNSUPPORTED, null));
         assertThatThrownBy(() -> write(List.of(sorted), Writer.Norms.COPY))
                 .isInstanceOf(IllegalArgumentException.class);
     }

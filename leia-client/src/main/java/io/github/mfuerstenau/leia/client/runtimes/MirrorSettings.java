@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.client.runtimes;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import java.nio.file.Path;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -13,7 +14,7 @@ import org.jspecify.annotations.Nullable;
  *     keeps it nowhere
  */
 public record MirrorSettings(
-        List<String> problems, @Nullable Path saveFile) {
+        List<Message> problems, @Nullable Path saveFile) {
 
     public MirrorSettings {
         problems = List.copyOf(problems);

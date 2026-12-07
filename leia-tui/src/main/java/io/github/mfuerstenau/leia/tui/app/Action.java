@@ -344,6 +344,12 @@ public sealed interface Action {
     record LoadJars() implements Action {}
 
     /**
+     * Save the language that {@code N} on the start screen switched to (ADR 0155 §9), through the
+     * client's {@code setLanguage}; a failed save is no error, as for the theme.
+     */
+    record SaveLanguage(String code) implements Action {}
+
+    /**
      * Add these jars, and report back with {@link App#jarsAdded} or {@link App#addJarsFailed}. The
      * popup shows "Loading…" until the outcome is reported.
      */

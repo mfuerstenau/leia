@@ -121,7 +121,9 @@ fn the_jump_goes_where_the_view_says_or_nowhere() {
         index: 0,
         segment: "_1".into(),
         does: None,
-        note: Some("opened without a reader: no documents to show".into()),
+        note: Some(crate::words::verbatim(
+            "opened without a reader: no documents to show",
+        )),
     });
     assert!(jump(&refused).is_none());
     refused.documents = None;
@@ -175,30 +177,42 @@ fn an_unreadable_commit_is_a_row_after_the_commits() {
 
 #[test]
 fn the_words_are_the_tuis() {
+    let tr = &crate::words::english();
     let view = segment_1();
     let details = view.commit.as_ref().unwrap();
     assert_eq!(
         user_data(&details.commit.user_data),
         "docs=500, source=demo product catalogue, writer=leia DemoIndexWriter"
     );
-    assert_eq!(segments_detail(&details.segments), "3 · documents 0–499");
-    assert_eq!(documents_span(200, 200), "Documents 200–399");
-    assert_eq!(documents_span(7, 1), "Document 7");
-    assert_eq!(documents_span(0, 0), "No documents");
-    assert_eq!(size(351), "351 B");
-    assert_eq!(size(537_191), "524.6 KiB");
-    assert_eq!(size(1_054_525), "1.0 MiB");
-    assert_eq!(overlays(0, 0), "–");
-    assert_eq!(overlays(1, 2), "1 field, 2 layers");
-    assert_eq!(count(1, "commit"), "1 commit");
-    assert_eq!(count(4, "commit"), "4 commits");
     assert_eq!(
-        diagnostic("timestamp", "1795999635850"),
+        segments_detail(tr, &details.segments),
+        "3 · documents 0–499"
+    );
+    assert_eq!(documents_span(tr, 200, 200), "Documents 200–399");
+    assert_eq!(documents_span(tr, 7, 1), "Document 7");
+    assert_eq!(documents_span(tr, 0, 0), "No documents");
+    assert_eq!(size(tr, 351), "351 B");
+    assert_eq!(size(tr, 537_191), "524.6 KiB");
+    assert_eq!(size(tr, 1_054_525), "1.0 MiB");
+    assert_eq!(overlays(tr, 0, 0), "–");
+    assert_eq!(overlays(tr, 1, 2), "1 field, 2 layers");
+    assert_eq!(
+        crate::format::counted(tr, "gui-count-commits", 1),
+        "1 commit"
+    );
+    assert_eq!(
+        crate::format::counted(tr, "gui-count-commits", 4),
+        "4 commits"
+    );
+    assert_eq!(
+        diagnostic(tr, "timestamp", "1795999635850"),
         "1795999635850 (2026-11-30 00:47:15 UTC)"
     );
-    assert_eq!(diagnostic("os", "Linux"), "Linux");
-    assert_eq!(utc_time(0), "1970-01-01 00:00:00 UTC");
-    assert_eq!(utc_time(951_782_400_000), "2000-02-29 00:00:00 UTC");
+    assert_eq!(diagnostic(tr, "os", "Linux"), "Linux");
+    assert_eq!(
+        diagnostic(tr, "timestamp", "951782400000"),
+        "951782400000 (2000-02-29 00:00:00 UTC)"
+    );
 }
 
 #[test]
@@ -218,20 +232,21 @@ fn a_version_is_compared_as_the_tui_does() {
 
 #[test]
 fn the_files_and_the_field_formats_are_grouped() {
+    let tr = &crate::words::english();
     let view = segment_1();
     let details = view.commit.as_ref().unwrap();
     let total: i64 = details.files.iter().filter_map(|f| f.size).sum();
     assert_eq!(
-        files_detail(&details.files),
-        format!("{} files · {}", details.files.len(), size(total))
+        files_detail(tr, &details.files),
+        format!("{} files · {}", details.files.len(), size(tr, total))
     );
     let mut missing = details.files.clone();
     missing[0].size = None;
-    assert!(files_detail(&missing).ends_with("size unknown"));
+    assert!(files_detail(tr, &missing).ends_with("size unknown"));
 
     let segment = &details.segments[1];
-    let kinds = field_formats(&segment.field_formats);
-    let names: Vec<&str> = kinds.iter().map(|(k, _)| *k).collect();
+    let kinds = field_formats(tr, &segment.field_formats);
+    let names: Vec<&str> = kinds.iter().map(|(k, _)| k.as_str()).collect();
     assert_eq!(names, ["postings", "doc values", "KNN vectors"]);
     let vectors = &kinds[2].1["Lucene99HnswVectorsFormat"];
     assert_eq!(vectors, &["embedding", "fingerprint"]);

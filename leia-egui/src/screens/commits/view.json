@@ -643,6 +643,16 @@
  "documents": {
   "index": 0,
   "segment": "_1",
-  "does": "documents of _1"
+  "does": {
+   "key": "client-commits-documents",
+   "args": [
+    {
+     "name": "segment",
+     "kind": "TEXT",
+     "value": "_1"
+    }
+   ],
+   "fallback": "documents of _1"
+  }
  }
 }

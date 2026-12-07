@@ -26,6 +26,7 @@ import dev.tamboui.widgets.table.TableState;
 import io.github.mfuerstenau.leia.client.terms.TermHit;
 import io.github.mfuerstenau.leia.client.terms.TermsViews;
 import io.github.mfuerstenau.leia.client.values.PointFormat;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.app.terms.KnnGraphRow;
 import io.github.mfuerstenau.leia.protocol.app.terms.PointTreeRow;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsColumn;
@@ -55,7 +56,9 @@ import io.github.mfuerstenau.leia.protocol.terms.PostingsFilter;
 import io.github.mfuerstenau.leia.protocol.terms.TermEntry;
 import io.github.mfuerstenau.leia.tui.points.PointFormats;
 import io.github.mfuerstenau.leia.tui.prompt.LineInput;
+import io.github.mfuerstenau.leia.tui.text.Structures;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.GoMenu;
 import io.github.mfuerstenau.leia.tui.widgets.Jump;
@@ -92,10 +95,11 @@ import org.jspecify.annotations.Nullable;
  */
 public final class Terms {
 
+    /** The words of the app, in its language. */
+    private final Words words;
+
     /** How many rows of a list the session's views carry on either side of its selection: more than a terminal shows. */
     public static final int WINDOW = 200;
-
-    private static final String POSTINGS_TITLE = " Postings (";
 
     /** The fields column is at most this wide, borders included. */
     private static final int FIELDS_MAX_WIDTH = 32;
@@ -184,7 +188,8 @@ public final class Terms {
     private PointFormats pointFormats = new PointFormats();
 
     /** Offers only the keys that {@code features} allow (ADR 0044). */
-    public Terms(Set<Feature> features) {
+    public Terms(Words words, Set<Feature> features) {
+        this.words = words;
         this.features = Set.copyOf(features);
     }
 
@@ -275,7 +280,7 @@ public final class Terms {
     /** The screen is left: its notes end with it. */
     public void leave() {
         note = null;
-        hiddenNote = view == null ? null : view.note().orElse(null);
+        hiddenNote = view == null ? null : words.text(view.note()).orElse(null);
     }
 
     /** Whether the seek prompt takes the keys, Esc included. */
@@ -401,19 +406,19 @@ public final class Terms {
     private Optional<Need> need(KeyEvent key, boolean points, boolean graph) {
         TermsColumn focus = focus();
         if (graph && ((key.code() == KeyCode.ENTER && focus != TermsColumn.FIELDS) || key.isChar('<'))) {
-            return Optional.of(new Need(Feature.KNN_GRAPH, "HNSW graph"));
+            return Optional.of(new Need(Feature.KNN_GRAPH, words.t("common-hnsw-graph")));
         }
         if (key.code() == KeyCode.ENTER && focus == TermsColumn.POSTINGS) {
-            return Optional.of(new Need(Feature.DOCUMENTS, "Open doc"));
+            return Optional.of(new Need(Feature.DOCUMENTS, words.t("tui-feature-open-doc")));
         }
         if (key.isChar('t') && points) {
-            return Optional.of(new Need(Feature.POINTS, "Points"));
+            return Optional.of(new Need(Feature.POINTS, words.t("common-column-points")));
         }
         if (key.isChar('E') && !points && !graph) {
-            return Optional.of(new Need(Feature.EXPORT_TERMS, "Export"));
+            return Optional.of(new Need(Feature.EXPORT_TERMS, words.t("tui-feature-export")));
         }
         if (key.isChar('b') && filtered()) {
-            return Optional.of(new Need(Feature.FILTER, "Filter"));
+            return Optional.of(new Need(Feature.FILTER, words.t("common-feature-filter")));
         }
         return Optional.empty();
     }
@@ -425,22 +430,26 @@ public final class Terms {
 
     /** The screen's keys while the seek prompt is closed (ADR 0120): those the index has the features for (ADR 0044). */
     public Keys keys() {
-        Keys.Builder keys = Keys.builder().key(MOVE, "←→", "column");
+        Keys.Builder keys = Keys.builder(words).key(MOVE, "←→", "tui-key-column");
         if (showsGraph()) {
             if (features.contains(Feature.KNN_GRAPH)) {
-                keys.key(SHOW, "⏎", "expand / neighbours / walk on").key(MOVE, "<", "walk back");
+                keys.key(SHOW, "⏎", "tui-key-expand-neighbours-walk-on").key(MOVE, "<", "tui-key-walk-back");
             }
             return keys.build();
         }
         if (showsPoints()) {
-            return keys.key(SHOW, "⏎", "expand / points / open doc")
-                    .keyIf(features.contains(Feature.POINTS), SHOW, "t", "point format")
+            return keys.key(SHOW, "⏎", "tui-key-expand-points-open-doc")
+                    .keyIf(features.contains(Feature.POINTS), SHOW, "t", "tui-key-point-format")
                     .build();
         }
-        return keys.key(FIND, "/", "seek")
-                .keyIf(features.contains(Feature.DOCUMENTS), SHOW, "⏎", "open doc")
-                .keyIf(filtered(), SHOW, "b", view != null && view.onlyFiltered() ? "all postings" : "filter only")
-                .keyIf(features.contains(Feature.EXPORT_TERMS), DO, "E", "export")
+        return keys.key(FIND, "/", "tui-key-seek")
+                .keyIf(features.contains(Feature.DOCUMENTS), SHOW, "⏎", "tui-key-open-doc")
+                .keyIf(
+                        filtered(),
+                        SHOW,
+                        "b",
+                        view != null && view.onlyFiltered() ? "tui-key-all-postings" : "tui-key-filter-only")
+                .keyIf(features.contains(Feature.EXPORT_TERMS), DO, "E", "tui-key-export")
                 .build();
     }
 
@@ -457,7 +466,7 @@ public final class Terms {
             if (features.contains(Feature.DOCUMENTS)
                     && features.contains(Feature.KNN_GRAPH)
                     && view.document().isPresent()) {
-                jumps.add(new GoMenu.Target(Jump.DOCUMENT, "document of the node"));
+                jumps.add(new GoMenu.Target(Jump.DOCUMENT, words.t("tui-terms-go-node-document")));
             }
             return jumps;
         }
@@ -467,10 +476,13 @@ public final class Terms {
         if (searchesTerms()) {
             view.search()
                     .ifPresent(term -> jumps.add(new GoMenu.Target(
-                            Jump.SEARCH, "search " + TextFormat.escapeControl(term.field()) + " for the term")));
+                            Jump.SEARCH,
+                            words.t(
+                                    "tui-terms-go-search",
+                                    Arg.text("field", TextFormat.escapeControl(term.field()))))));
         }
         if (features.contains(Feature.DOCUMENTS) && view.document().isPresent()) {
-            jumps.add(new GoMenu.Target(Jump.DOCUMENT, "document of the posting"));
+            jumps.add(new GoMenu.Target(Jump.DOCUMENT, words.t("tui-terms-go-posting-document")));
         }
         return jumps;
     }
@@ -486,21 +498,21 @@ public final class Terms {
         return switch (jump) {
             case SEARCH -> {
                 if (points || graph) {
-                    note = "g s searches terms only";
+                    note = words.t("tui-terms-only-search", Arg.text("key", "g s"));
                     yield Optional.of(new Input.Consumed());
                 }
                 // A runtime has term queries without the rest of search (ADR 0058).
                 if (!searchesTerms()) {
-                    yield Optional.of(new Input.Unsupported("Search term"));
+                    yield Optional.of(new Input.Unsupported(words.t("tui-feature-search-term")));
                 }
                 yield view.search().map(term -> new Input.Search(term.field(), term.term()));
             }
             case DOCUMENT -> {
                 if (!features.contains(Feature.DOCUMENTS)) {
-                    yield Optional.of(new Input.Unsupported("Open doc"));
+                    yield Optional.of(new Input.Unsupported(words.t("tui-feature-open-doc")));
                 }
                 if (graph && !features.contains(Feature.KNN_GRAPH)) {
-                    yield Optional.of(new Input.Unsupported("HNSW graph"));
+                    yield Optional.of(new Input.Unsupported(words.t("common-hnsw-graph")));
                 }
                 if (points) {
                     yield Optional.empty();
@@ -603,15 +615,15 @@ public final class Terms {
     public void render(Frame frame, Rect area) {
         TermsView shown = view;
         if (shown == null) {
-            frame.renderWidget(panel(" Fields ", true), area);
+            frame.renderWidget(panel(fieldsTitle(), true), area);
             return;
         }
         if (shown.rows().isEmpty()) {
-            message(frame, area, " Fields ", true, "No field has postings, points or vectors.");
+            message(frame, area, fieldsTitle(), true, words.t("tui-terms-no-fields"));
             return;
         }
         int nameWidth = shown.rows().stream()
-                .map(Terms::fieldLabel)
+                .map(this::fieldLabel)
                 .mapToInt(label -> label.codePointCount(0, label.length()))
                 .max()
                 .orElse(0);
@@ -640,15 +652,30 @@ public final class Terms {
      * A field's name, for its points row with their dimensions and bytes, such as {@code pt 1×8}, and
      * for its graph row with its vectors' dimension, such as {@code hnsw 8d}.
      */
-    private static String fieldLabel(TermsFieldRow row) {
+    private String fieldLabel(TermsFieldRow row) {
         String name = TextFormat.escapeControl(row.field().name());
         return switch (row.kind()) {
             case TERMS -> name;
             case POINTS ->
-                name + " pt " + row.field().pointDimensionCount() + "×"
-                        + row.field().pointNumBytes();
-            case GRAPH -> name + " hnsw " + row.field().vectorDimension() + "d";
+                name + " "
+                        + words.t(
+                                "tui-terms-field-points",
+                                Arg.text(
+                                        "dimensions",
+                                        Integer.toString(row.field().pointDimensionCount())),
+                                Arg.text("bytes", Integer.toString(row.field().pointNumBytes())));
+            case GRAPH ->
+                name + " "
+                        + words.t(
+                                "tui-terms-field-graph",
+                                Arg.text(
+                                        "dimension",
+                                        Integer.toString(row.field().vectorDimension())));
         };
+    }
+
+    private String fieldsTitle() {
+        return " " + words.t("common-column-fields") + " ";
     }
 
     private void renderFields(Frame frame, Rect area, TermsView shown) {
@@ -669,7 +696,7 @@ public final class Terms {
         fieldTable.select(shown.selectedRow().orElse(0));
         Table table = table(rows, focused)
                 .widths(Constraint.fill())
-                .block(panel(" Fields ", focused))
+                .block(panel(fieldsTitle(), focused))
                 .build();
         frame.renderStatefulWidget(table, area, fieldTable);
     }
@@ -690,37 +717,52 @@ public final class Terms {
         boolean focused = shown.focus() == TermsColumn.TERMS;
         Optional<TermsTermList> list = shown.terms();
         if (list.isEmpty()) {
-            frame.renderWidget(panel(" Terms ", focused), area);
+            frame.renderWidget(panel(" " + words.t("common-place-terms") + " ", focused), area);
             return;
         }
         TermsTermList terms = list.get();
         String field = TextFormat.firstChars(TextFormat.escapeControl(terms.field()), 30);
         BytesValue from = terms.from().orElse(null);
-        String error = terms.error().orElse(null);
+        String error = words.text(terms.error()).orElse(null);
         String title;
+        String seeks = words.t("tui-terms-seeks", Arg.text("key", "/"));
         if (seek != null) {
-            title = " " + field + " from " + TextFormat.escapeControl(seek.before()) + "▏"
-                    + TextFormat.escapeControl(seek.after()) + " ";
+            title = " "
+                    + words.t(
+                            "tui-terms-from",
+                            Arg.text("field", field),
+                            Arg.text(
+                                    "from",
+                                    TextFormat.escapeControl(seek.before()) + "▏"
+                                            + TextFormat.escapeControl(seek.after())))
+                    + " ";
         } else if (from != null) {
-            title = " " + field + " from " + fromText(from) + " (/ seeks) ";
+            title = " "
+                    + words.t("tui-terms-from", Arg.text("field", field), Arg.text("from", fromText(from)))
+                    + " " + seeks + " ";
         } else {
-            title = " " + field + " (/ seeks) ";
+            title = " " + field + " " + seeks + " ";
         }
         if (terms.size() == 0) {
             String text;
             if (error != null) {
-                text = "Cannot read the terms: " + error;
+                text = words.t("tui-terms-cannot-read", Arg.text("error", error));
             } else if (from != null) {
-                text = "No term from there on.";
+                text = words.t("tui-terms-none-from");
             } else {
-                text = "The field has no terms.";
+                text = words.t("tui-terms-none");
             }
             message(frame, area, title, focused, text);
             return;
         }
-        int docsWidth = Selection.numberWidth(terms.entries().stream().mapToLong(TermEntry::docFreq));
-        int freqWidth = Selection.numberWidth(terms.entries().stream().mapToLong(TermEntry::totalTermFreq));
-        Row header = Row.from(Cell.from("Term"), right("Docs", docsWidth), right("Freq", freqWidth))
+        String docs = words.t("common-column-docs");
+        String freq = words.t("common-column-freq");
+        int docsWidth = Math.max(
+                Selection.numberWidth(terms.entries().stream().mapToLong(TermEntry::docFreq)), CharWidth.of(docs));
+        int freqWidth = Math.max(
+                Selection.numberWidth(terms.entries().stream().mapToLong(TermEntry::totalTermFreq)),
+                CharWidth.of(freq));
+        Row header = Row.from(Cell.from(words.t("common-column-term")), right(docs, docsWidth), right(freq, freqWidth))
                 .style(Palette.current().heading());
         List<Row> rows = new ArrayList<>();
         for (TermEntry entry : terms.entries()) {
@@ -730,21 +772,27 @@ public final class Terms {
                     right(Long.toString(entry.totalTermFreq()), freqWidth)));
         }
         if (terms.offset() + terms.entries().size() == terms.size()) {
-            tailRow(terms.more(), error).ifPresent(rows::add);
+            tailRow(words, terms.more(), error).ifPresent(rows::add);
         }
         Table table = table(rows, focused)
                 .widths(Constraint.fill(), Constraint.length(docsWidth), Constraint.length(freqWidth))
                 .header(header)
                 .block(panel(title, focused))
                 .build();
-        renderWindow(frame, area, table, "terms:" + terms.list(), terms.offset(), terms.selected() - terms.offset());
+        renderWindow(
+                frame,
+                area,
+                table,
+                "terms:" + terms.list(), // not words: the scroll's key
+                terms.offset(),
+                terms.selected() - terms.offset());
     }
 
     private void renderPostings(Frame frame, Rect area, TermsView shown) {
         boolean focused = shown.focus() == TermsColumn.POSTINGS;
         Optional<TermsPostingList> list = shown.postings();
         if (list.isEmpty()) {
-            frame.renderWidget(panel(" Postings ", focused), area);
+            frame.renderWidget(panel(" " + words.t("common-column-postings") + " ", focused), area);
             return;
         }
         TermsPostingList postings = list.get();
@@ -756,18 +804,24 @@ public final class Terms {
             return;
         }
         boolean marked = filter != null && !onlyMatches;
-        int docWidth = Selection.numberWidth(postings.postings().stream().mapToLong(Posting::docId)) + (marked ? 2 : 0);
-        Row header = Row.from(right("Doc", docWidth), right("Freq", 4), Cell.from(""))
+        String doc = words.t("common-column-doc");
+        String freq = words.t("common-column-freq");
+        int docWidth = Math.max(
+                Selection.numberWidth(postings.postings().stream().mapToLong(Posting::docId)) + (marked ? 2 : 0),
+                CharWidth.of(doc));
+        int freqWidth = Math.max(4, CharWidth.of(freq));
+        Row header = Row.from(right(doc, docWidth), right(freq, freqWidth), Cell.from(""))
                 .style(Palette.current().heading());
         List<Row> rows = new ArrayList<>();
         for (Posting posting : postings.postings()) {
-            rows.add(postingRow(posting, marked, docWidth));
+            rows.add(postingRow(posting, marked, docWidth, freqWidth));
         }
         if (postings.offset() + postings.postings().size() == postings.size()) {
-            tailRow(postings.more(), postings.error().orElse(null)).ifPresent(rows::add);
+            tailRow(words, postings.more(), words.text(postings.error()).orElse(null))
+                    .ifPresent(rows::add);
         }
         Table table = table(rows, focused)
-                .widths(Constraint.length(docWidth), Constraint.length(4), Constraint.fill())
+                .widths(Constraint.length(docWidth), Constraint.length(freqWidth), Constraint.fill())
                 .header(header)
                 .block(panel(title, focused))
                 .build();
@@ -775,28 +829,32 @@ public final class Terms {
                 frame,
                 area,
                 table,
-                "postings:" + postings.list(),
+                "postings:" + postings.list(), // not words: the scroll's key
                 postings.offset(),
                 postings.selected() - postings.offset());
     }
 
-    private static String postingsTitle(TermsPostingList postings, boolean onlyMatches) {
-        if (postings.filter().isEmpty()) {
-            return POSTINGS_TITLE + postings.docFreq() + ") ";
-        }
-        return POSTINGS_TITLE + postings.docFreq() + (onlyMatches ? ") · filter only " : ") · • filter ");
+    private String postingsTitle(TermsPostingList postings, boolean onlyMatches) {
+        return " "
+                + words.t(
+                        "tui-terms-postings-title",
+                        Arg.number("count", postings.docFreq()),
+                        Arg.text(
+                                "filter",
+                                postings.filter().isEmpty() ? "none" : onlyMatches ? "only" : "marked")) // not words
+                + " ";
     }
 
-    private static String noPostingsText(TermsPostingList postings, boolean onlyMatches) {
-        Optional<String> error = postings.error();
+    private String noPostingsText(TermsPostingList postings, boolean onlyMatches) {
+        Optional<String> error = words.text(postings.error());
         if (error.isPresent()) {
-            return "Cannot read the postings: " + error.get();
+            return words.t("tui-terms-cannot-read-postings", Arg.text("error", error.get()));
         }
-        return onlyMatches ? "No postings in the filter." : "No postings.";
+        return words.t(onlyMatches ? "tui-terms-no-postings-in-filter" : "tui-terms-no-postings");
     }
 
     /** A posting; {@code marked}, it is marked in the filter, or dimmed outside it. */
-    private static Row postingRow(Posting posting, boolean marked, int docWidth) {
+    private Row postingRow(Posting posting, boolean marked, int docWidth, int freqWidth) {
         boolean in = posting.inFilter().orElse(false);
         boolean out = !posting.inFilter().orElse(true);
         String mark = marked && in ? "• " : "";
@@ -806,8 +864,11 @@ public final class Terms {
                         posting.freq().isPresent()
                                 ? Integer.toString(posting.freq().getAsInt())
                                 : "-",
-                        4),
-                posting.deleted() ? Cell.from("deleted").style(Palette.current().error()) : Cell.from(""));
+                        freqWidth),
+                posting.deleted()
+                        ? Cell.from(words.t("common-deleted"))
+                                .style(Palette.current().error())
+                        : Cell.from(""));
         return marked && out ? row.style(Palette.current().muted()) : row;
     }
 
@@ -829,24 +890,31 @@ public final class Terms {
                     area,
                     fitTitle(name, "", List.of(), width),
                     focused,
-                    "Cannot read the points: " + pointTree.error().orElse(""));
+                    words.t(
+                            "tui-terms-cannot-read-points",
+                            Arg.text("error", words.text(pointTree.error()).orElse(""))));
             return;
         }
         // A note goes first, where a narrow title doesn't cut it.
-        String points = TextFormat.count(tree.size(), "point");
-        String as = " · as " + format.label();
+        String points = words.counted("common-count-points", tree.size());
+        String as = " · " + words.t("common-as", Arg.text("format", Structures.point(words, format)));
+        String inDocs = words.t(
+                "tui-terms-in-docs",
+                Arg.text("what", points),
+                Arg.text("docs", words.counted("common-count-docs", tree.docCount())));
         String note = note();
         String title = fitTitle(
                 name,
                 note != null ? " · " + note : "",
                 List.of(
-                        " · " + TextFormat.count(tree.segments().size(), "segment") + " · " + points + " in "
-                                + TextFormat.count(tree.docCount(), "doc") + as,
-                        " · " + points + " in " + TextFormat.count(tree.docCount(), "doc") + as,
+                        " · "
+                                + words.counted(
+                                        "common-count-segments", tree.segments().size()) + " · " + inDocs + as,
+                        " · " + inDocs + as,
                         as),
                 width);
         if (pointTree.size() == 0) {
-            message(frame, area, title, focused, "The field has no points.");
+            message(frame, area, title, focused, words.t("tui-terms-no-points"));
             return;
         }
         List<Row> rows = new ArrayList<>();
@@ -868,14 +936,15 @@ public final class Terms {
                         node.name().orElse("#" + node.segment()) + "  ",
                         Palette.current().heading()));
             }
-            spans.add(Span.raw(node.size() + " pts  "));
+            spans.add(Span.raw(words.t("tui-terms-node-points", Arg.number("count", node.size())) + "  "));
             spans.add(Span.styled(format.format(node.min()) + " … " + format.format(node.max()), dim));
             if (node.loading()) {
                 spans.add(Span.styled("  …", dim));
             }
             node.error()
                     .ifPresent(error -> spans.add(Span.styled(
-                            "  cannot read it: " + error, Palette.current().error())));
+                            "  " + words.t("tui-terms-cannot-read-it", Arg.text("error", words.text(error))),
+                            Palette.current().error())));
             rows.add(Row.from(Cell.from(Line.from(spans))));
         }
         Table table = table(rows, focused)
@@ -886,7 +955,7 @@ public final class Terms {
                 frame,
                 area,
                 table,
-                "tree:" + pointTree.list(),
+                "tree:" + pointTree.list(), // not words: the scroll's key
                 pointTree.offset(),
                 pointTree.selected() - pointTree.offset());
     }
@@ -922,15 +991,27 @@ public final class Terms {
         boolean focused = shown.focus() == TermsColumn.POSTINGS;
         TermsPointLeaf leaf = shown.pointTree().flatMap(TermsPointTree::leaf).orElse(null);
         if (leaf == null) {
-            message(frame, area, " Points ", focused, "⏎ on a leaf (•) shows its points.");
+            message(
+                    frame,
+                    area,
+                    " " + words.t("common-column-points") + " ",
+                    focused,
+                    words.t("tui-terms-leaf-hint", Arg.text("key", "⏎")));
             return;
         }
         PointFormat format = pointFormats.of(selectedField().orElseThrow());
-        String title = leaf.pointsCut()
-                ? " Points (" + leaf.size() + " of " + leaf.cellSize() + ") "
-                : " Points (" + leaf.size() + ") ";
-        int docWidth = Selection.numberWidth(leaf.points().stream().mapToLong(LeafPoint::docId));
-        Row header = Row.from(right("Doc", docWidth), Cell.from("Value"))
+        String title = " "
+                + (leaf.pointsCut()
+                        ? words.t(
+                                "tui-terms-points-cut",
+                                Arg.number("count", leaf.size()),
+                                Arg.number("cell", leaf.cellSize()))
+                        : words.t("tui-terms-points-count", Arg.number("count", leaf.size())))
+                + " ";
+        String doc = words.t("common-column-doc");
+        int docWidth =
+                Math.max(Selection.numberWidth(leaf.points().stream().mapToLong(LeafPoint::docId)), CharWidth.of(doc));
+        Row header = Row.from(right(doc, docWidth), Cell.from(words.t("common-column-value")))
                 .style(Palette.current().heading());
         List<Row> rows = new ArrayList<>();
         for (LeafPoint point : leaf.points()) {
@@ -943,7 +1024,13 @@ public final class Terms {
                 .header(header)
                 .block(panel(title, focused))
                 .build();
-        renderWindow(frame, area, table, "leaf:" + leaf.list(), leaf.offset(), leaf.selected() - leaf.offset());
+        renderWindow(
+                frame,
+                area,
+                table,
+                "leaf:" + leaf.list(), // not words: the scroll's key
+                leaf.offset(),
+                leaf.selected() - leaf.offset());
     }
 
     private void renderGraph(Frame frame, Rect area, TermsView shown) {
@@ -953,12 +1040,7 @@ public final class Terms {
         String name = TextFormat.firstChars(TextFormat.escapeControl(field.name()), 30);
         int width = area.width() - 2;
         if (!features.contains(Feature.KNN_GRAPH)) {
-            message(
-                    frame,
-                    area,
-                    fitTitle(name, "", List.of(), width),
-                    focused,
-                    "The runtime that reads this index doesn't read HNSW graphs.");
+            message(frame, area, fitTitle(name, "", List.of(), width), focused, words.t("tui-terms-no-graphs"));
             return;
         }
         if (knnTree == null) {
@@ -972,23 +1054,29 @@ public final class Terms {
                     area,
                     fitTitle(name, "", List.of(), width),
                     focused,
-                    "Cannot read the graphs: " + knnTree.error().orElse(""));
+                    words.t(
+                            "tui-terms-cannot-read-graphs",
+                            Arg.text("error", words.text(knnTree.error()).orElse(""))));
             return;
         }
-        String vectors = TextFormat.count(
-                graph.segments().stream().mapToLong(KnnGraphSegment::vectors).sum(), "vector");
+        String vectors = words.counted(
+                "common-count-vectors",
+                graph.segments().stream().mapToLong(KnnGraphSegment::vectors).sum());
         String similarity = " · " + graph.similarity().name().toLowerCase(java.util.Locale.ROOT);
         String note = note();
         String title = fitTitle(
                 name,
                 note != null ? " · " + note : "",
                 List.of(
-                        " · " + TextFormat.count(graph.segments().size(), "segment") + " · " + vectors + similarity,
+                        " · "
+                                + words.counted(
+                                        "common-count-segments",
+                                        graph.segments().size()) + " · " + vectors + similarity,
                         " · " + vectors + similarity,
                         similarity),
                 width);
         if (knnTree.size() == 0) {
-            message(frame, area, title, focused, "No segment has vectors in the field.");
+            message(frame, area, title, focused, words.t("tui-terms-no-vectors"));
             return;
         }
         List<Row> rows = new ArrayList<>();
@@ -1003,11 +1091,16 @@ public final class Terms {
                 .block(panel(title, focused))
                 .build();
         renderWindow(
-                frame, area, table, "graph:" + knnTree.list(), knnTree.offset(), knnTree.selected() - knnTree.offset());
+                frame,
+                area,
+                table,
+                "graph:" + knnTree.list(), // not words: the scroll's key
+                knnTree.offset(),
+                knnTree.selected() - knnTree.offset());
     }
 
     /** A row of the graph tree: a segment, its entry point, a level or a node of it. */
-    private static List<Span> itemSpans(KnnGraphRow item, Style dim) {
+    private List<Span> itemSpans(KnnGraphRow item, Style dim) {
         List<Span> spans = new ArrayList<>();
         switch (item.kind()) {
             case SEGMENT -> {
@@ -1017,45 +1110,65 @@ public final class Terms {
                 spans.add(Span.styled(
                         info.name().orElse("#" + info.segment()) + "  ",
                         Palette.current().heading()));
-                spans.add(Span.raw(TextFormat.count(info.vectors(), "vector")));
-                spans.add(Span.styled(info.shape().map(Terms::shapeText).orElse(" · no graph"), dim));
+                spans.add(Span.raw(words.counted("common-count-vectors", info.vectors())));
+                spans.add(Span.styled(
+                        info.shape().map(this::shapeText).orElse(" · " + words.t("tui-terms-no-graph")), dim));
             }
             case ENTRY -> {
-                spans.add(Span.styled("    entry  ", dim));
+                spans.add(Span.styled("    " + words.t("common-terms-entry") + "  ", dim));
                 spans.add(Span.raw(nodeText(item.node().orElseThrow())));
             }
             case LEVEL -> {
                 spans.add(Span.raw("  " + (item.expanded() ? "▾" : "▸") + " L"
                         + item.level().orElse(0) + "  "));
-                spans.add(Span.raw(TextFormat.count(item.total(), "node")));
+                spans.add(Span.raw(words.counted("common-count-nodes", item.total())));
                 if (item.loading()) {
                     spans.add(Span.styled("  …", dim));
                 }
                 item.error()
                         .ifPresent(error -> spans.add(Span.styled(
-                                "  cannot read it: " + error, Palette.current().error())));
+                                "  " + words.t("tui-terms-cannot-read-it", Arg.text("error", words.text(error))),
+                                Palette.current().error())));
             }
             case NODE -> {
                 KnnGraphNode node = item.node().orElseThrow();
                 spans.add(Span.raw("      " + nodeText(node)));
                 if (node.topLevel() > item.level().orElse(0)) {
-                    spans.add(Span.styled(" · top L" + node.topLevel(), dim));
+                    spans.add(Span.styled(
+                            " · "
+                                    + words.t(
+                                            "common-terms-top-level",
+                                            Arg.text("level", Integer.toString(node.topLevel()))),
+                            dim));
                 }
             }
-            case MORE -> spans.add(Span.styled("      ⏎ more (" + item.fetched() + " of " + item.total() + ")", dim));
+            case MORE ->
+                spans.add(Span.styled(
+                        "      "
+                                + words.t(
+                                        "tui-terms-more",
+                                        Arg.text("key", "⏎"),
+                                        Arg.number("fetched", item.fetched()),
+                                        Arg.number("total", item.total())),
+                        dim));
         }
         return spans;
     }
 
     /** A graph's levels and M, such as {@code · 3 levels · M 16}. */
-    private static String shapeText(KnnGraphShape shape) {
-        String levels = " · " + TextFormat.count(shape.levelSizes().size(), "level");
+    private String shapeText(KnnGraphShape shape) {
+        String levels =
+                " · " + words.counted("tui-count-levels", shape.levelSizes().size());
         return shape.maxConn().isPresent() ? levels + " · M " + shape.maxConn().getAsInt() : levels;
     }
 
     /** A node, such as {@code ord 17 · doc 42}, and whether its document is deleted. */
-    private static String nodeText(KnnGraphNode node) {
-        return "ord " + node.ord() + " · doc " + node.docId() + (node.deleted() ? " · deleted" : "");
+    private String nodeText(KnnGraphNode node) {
+        return words.t(
+                "tui-terms-node",
+                Arg.text("ord", Integer.toString(node.ord())),
+                Arg.text("doc", Integer.toString(node.docId())),
+                Arg.text("deleted", node.deleted() ? "yes" : "no")); // not words: variants
     }
 
     /**
@@ -1079,10 +1192,11 @@ public final class Terms {
         boolean focused = shown.focus() == TermsColumn.POSTINGS;
         TermsKnnGraph knnTree = shown.graph().orElse(null);
         Optional<GetKnnGraphNodeResult> node = knnTree == null ? Optional.empty() : knnTree.shown();
-        Optional<String> error = knnTree == null ? Optional.empty() : knnTree.nodeError();
+        Optional<String> error = knnTree == null ? Optional.empty() : words.text(knnTree.nodeError());
         if (node.isEmpty()) {
-            String text = error.map(e -> "Cannot read the node: " + e).orElse("⏎ on a node shows its neighbours.");
-            message(frame, area, " Neighbours ", focused, text);
+            String text = error.map(e -> words.t("tui-terms-cannot-read-node", Arg.text("error", e)))
+                    .orElse(words.t("tui-terms-node-hint", Arg.text("key", "⏎")));
+            message(frame, area, " " + words.t("common-terms-neighbours") + " ", focused, text);
             return;
         }
         GetKnnGraphNodeResult shownNode = node.get();
@@ -1090,30 +1204,42 @@ public final class Terms {
                 .map(ord -> Integer.toString(ord))
                 .toList();
         // A step that failed says so in the title, which the walk's ordinals give otherwise.
-        String title = error.map(e -> TextFormat.firstChars(" cannot read the node: " + e, area.width() - 3) + " ")
-                .orElseGet(() -> walkTitle(ords, area.width() - 2));
+        String title = error.map(e -> TextFormat.firstChars(
+                                " " + words.t("tui-terms-cannot-read-node-title", Arg.text("error", e)),
+                                area.width() - 3)
+                        + " ")
+                .orElseGet(() -> walkTitle(words, ords, area.width() - 2));
         List<KnnGraphNeighbour> neighbours = neighbours(shownNode);
+        String lvl = words.t("common-column-level");
+        String ord = words.t("common-column-ord");
+        String doc = words.t("common-column-doc");
+        String top = words.t("common-column-top");
+        String score = words.t("common-column-score");
+        String nodeCell = words.t("tui-terms-self");
         int ordWidth = Math.max(
-                3,
+                CharWidth.of(ord),
                 Selection.numberWidth(LongStream.concat(
                         LongStream.of(shownNode.node().ord()),
                         neighbours.stream().mapToLong(n -> n.node().ord()))));
         int docWidth = Math.max(
-                3,
+                CharWidth.of(doc),
                 Selection.numberWidth(LongStream.concat(
                         LongStream.of(shownNode.node().docId()),
                         neighbours.stream().mapToLong(n -> n.node().docId()))));
+        int levelWidth = Math.max(4, Math.max(CharWidth.of(lvl), CharWidth.of(nodeCell)));
+        int topWidth = Math.max(3, CharWidth.of(top));
+        int scoreWidth = Math.max(6, CharWidth.of(score));
         Row header = Row.from(
-                        Cell.from("Lvl"),
-                        right("Ord", ordWidth),
-                        right("Doc", docWidth),
-                        Cell.from("Top"),
-                        right("Score", 6))
+                        Cell.from(lvl),
+                        right(ord, ordWidth),
+                        right(doc, docWidth),
+                        Cell.from(top),
+                        right(score, scoreWidth))
                 .style(Palette.current().heading());
         List<Row> rows = new ArrayList<>();
         // The node itself first, then each level's neighbours, the level on the first of them.
         Row self = Row.from(
-                        Cell.from("node"),
+                        Cell.from(nodeCell),
                         right(Integer.toString(shownNode.node().ord()), ordWidth),
                         right(Integer.toString(shownNode.node().docId()), docWidth),
                         Cell.from("L" + shownNode.node().topLevel()),
@@ -1128,29 +1254,34 @@ public final class Terms {
         int selectedRow = addLevelRows(rows, shownNode, knnTree.neighbour(), ordWidth, docWidth);
         Table table = table(rows, focused)
                 .widths(
-                        Constraint.length(4),
+                        Constraint.length(levelWidth),
                         Constraint.length(ordWidth),
                         Constraint.length(docWidth),
-                        Constraint.length(3),
-                        Constraint.length(6))
+                        Constraint.length(topWidth),
+                        Constraint.length(scoreWidth))
                 .header(header)
                 .block(panel(title, focused))
                 .build();
-        renderWindow(frame, area, table, "node:" + knnTree.shownList(), 0, neighbours.isEmpty() ? 0 : selectedRow);
+        renderWindow(
+                frame,
+                area,
+                table,
+                "node:" + knnTree.shownList(), // not words: the scroll's key
+                0,
+                neighbours.isEmpty() ? 0 : selectedRow);
     }
 
     /**
      * Adds each level's neighbours, the level on the first of them, and returns the row of neighbour
      * {@code selected}.
      */
-    private static int addLevelRows(
-            List<Row> rows, GetKnnGraphNodeResult node, int selected, int ordWidth, int docWidth) {
+    private int addLevelRows(List<Row> rows, GetKnnGraphNodeResult node, int selected, int ordWidth, int docWidth) {
         Style dim = Palette.current().muted();
         int selectedRow = 0;
         int index = 0;
         for (KnnGraphLevel level : node.levels()) {
             if (level.neighbours().isEmpty()) {
-                rows.add(Row.from(Cell.from("L" + level.level()), Cell.from("none"))
+                rows.add(Row.from(Cell.from("L" + level.level()), Cell.from(words.t("tui-terms-none-neighbours")))
                         .style(dim));
                 continue;
             }
@@ -1178,15 +1309,20 @@ public final class Terms {
      * The title of a walk: the ordinals it went through, such as {@code ord 17 › 3 › 9}, its start
      * left out as far as {@code width} needs.
      */
-    static String walkTitle(List<String> ords, int width) {
+    static String walkTitle(Words words, List<String> ords, int width) {
         for (int from = 0; from < ords.size(); from++) {
-            String title =
-                    " ord " + (from > 0 ? "… › " : "") + String.join(" › ", ords.subList(from, ords.size())) + " ";
+            String title = " "
+                    + words.t(
+                            "tui-terms-walk",
+                            Arg.text(
+                                    "ords",
+                                    (from > 0 ? "… › " : "") + String.join(" › ", ords.subList(from, ords.size()))))
+                    + " ";
             if (CharWidth.of(title) <= width || from == ords.size() - 1) {
                 return title;
             }
         }
-        return " Neighbours ";
+        return " " + words.t("common-terms-neighbours") + " ";
     }
 
     /** The note shown: a key's own, or else the session's, unless it was shown when the screen was left. */
@@ -1194,7 +1330,7 @@ public final class Terms {
         if (note != null) {
             return note;
         }
-        String sessions = view == null ? null : view.note().orElse(null);
+        String sessions = view == null ? null : words.text(view.note()).orElse(null);
         return sessions == null || sessions.equals(hiddenNote) ? null : sessions;
     }
 
@@ -1213,10 +1349,10 @@ public final class Terms {
     }
 
     /** What a key that works on terms only says on a points or graph field. */
-    private static String termsOnly(KeyEvent key) {
+    private String termsOnly(KeyEvent key) {
         if (key.isChar('/')) {
-            return "/ seeks terms only";
+            return words.t("tui-terms-only-seek", Arg.text("key", "/"));
         }
-        return "E exports terms only";
+        return words.t("tui-terms-only-export", Arg.text("key", "E"));
     }
 }

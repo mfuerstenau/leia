@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.tui.widgets;
 
+import io.github.mfuerstenau.leia.tui.text.Words;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
@@ -17,13 +18,13 @@ public record Keys(List<Section> sections) {
 
     /** The groups, in the order a screen shows them. */
     public enum Group {
-        MOVE("Move"),
-        FIND("Find"),
-        SHOW("Show"),
-        SORT("Sort"),
-        DO("Do"),
-        GO_TO("Go to"),
-        APP("App");
+        MOVE("tui-keys-group-move"),
+        FIND("tui-keys-group-find"),
+        SHOW("tui-keys-group-show"),
+        SORT("tui-keys-group-sort"),
+        DO("tui-keys-group-do"),
+        GO_TO("tui-keys-group-go-to"),
+        APP("tui-keys-group-app");
 
         private final String title;
 
@@ -31,13 +32,14 @@ public record Keys(List<Section> sections) {
             this.title = title;
         }
 
-        public String title() {
-            return title;
+        /** The title in the language of {@code words}. */
+        public String title(Words words) {
+            return words.t(title);
         }
     }
 
     /**
-     * One key, such as {@code s/S} with {@code sort}.
+     * One key, such as {@code s/S} with {@code sort}, each in the language of the builder's words.
      *
      * @param footer whether the footer shows it; the key list shows every key
      */
@@ -68,18 +70,21 @@ public record Keys(List<Section> sections) {
      * What moves on every screen and in the viewer, for the key list: a screen's own moves, and Tab
      * where it has panels, go in its {@link Group#MOVE}.
      */
-    public static final Keys COMMON = builder()
-            .more(Group.MOVE, "↑↓ j k", "move")
-            .more(Group.MOVE, "PgUp/PgDn", "page")
-            .more(Group.MOVE, "Home/End g g/G", "first / last")
-            .build();
+    public static Keys common(Words words) {
+        return builder(words)
+                .more(Group.MOVE, "↑↓ j k", "tui-key-move")
+                .more(Group.MOVE, "PgUp/PgDn", "tui-key-page")
+                .more(Group.MOVE, "Home/End g g/G", "tui-key-first-last")
+                .build();
+    }
 
     public Keys {
         sections = List.copyOf(sections);
     }
 
-    public static Builder builder() {
-        return new Builder();
+    /** A builder of keys whose names and words are those of {@code words}' language. */
+    public static Builder builder(Words words) {
+        return new Builder(words);
     }
 
     /**
@@ -142,17 +147,30 @@ public record Keys(List<Section> sections) {
     public static final class Builder {
 
         private final Map<Group, List<Key>> keys = new EnumMap<>(Group.class);
+        private final Words words;
 
-        private Builder() {}
-
-        /** A key that the footer shows. */
-        public Builder key(Group group, String key, String does) {
-            return add(group, new Key(key, does, true));
+        private Builder(Words words) {
+            this.words = words;
         }
 
-        /** A key that only the key list shows. */
+        /** A key that the footer shows, with what it does as the text of {@code does}, a {@code tui-key-…} id. */
+        public Builder key(Group group, String key, String does) {
+            return keyText(group, key, words.t(does));
+        }
+
+        /** A key that only the key list shows, with what it does as the text of {@code does}. */
         public Builder more(Group group, String key, String does) {
-            return add(group, new Key(key, does, false));
+            return moreText(group, key, words.t(does));
+        }
+
+        /** {@link #key}, with what it does as a text already in the language. */
+        public Builder keyText(Group group, String key, String does) {
+            return add(group, new Key(words.keys(key), does, true));
+        }
+
+        /** {@link #more}, with what it does as a text already in the language. */
+        public Builder moreText(Group group, String key, String does) {
+            return add(group, new Key(words.keys(key), does, false));
         }
 
         /** {@link #key}, if {@code shown}. */

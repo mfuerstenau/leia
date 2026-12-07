@@ -1,6 +1,8 @@
 package io.github.mfuerstenau.leia.client.search;
 
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.values.Optionals;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.knn.GetKnnRecallResult;
 import io.github.mfuerstenau.leia.protocol.knn.KnnRecallMiss;
 import io.github.mfuerstenau.leia.protocol.knn.KnnRecallResult;
@@ -31,7 +33,7 @@ public final class KnnRecall {
     private @Nullable KnnRecallResult result;
 
     /** Why the check could not start, failed, or was stopped; or null. */
-    private @Nullable String error;
+    private @Nullable Message error;
 
     private int selected;
 
@@ -55,7 +57,7 @@ public final class KnnRecall {
     }
 
     /** Why the check could not start, failed, or was stopped; or null. */
-    public @Nullable String error() {
+    public @Nullable Message error() {
         return error;
     }
 
@@ -91,7 +93,7 @@ public final class KnnRecall {
     }
 
     /** Shows why the check could not start or failed. */
-    public void failed(String error) {
+    public void failed(Message error) {
         running = false;
         this.error = error;
     }
@@ -99,7 +101,7 @@ public final class KnnRecall {
     /** Marks a running check as stopped. */
     public void cancelled() {
         if (running) {
-            failed("Stopped.");
+            failed(Messages.of("client-search-stopped"));
         }
     }
 

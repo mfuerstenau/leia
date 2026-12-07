@@ -3,6 +3,8 @@ package io.github.mfuerstenau.leia.client.app;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.mfuerstenau.leia.client.history.History;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.NotificationSink;
 import io.github.mfuerstenau.leia.protocol.RpcException;
@@ -116,7 +118,9 @@ class CommitsSessionDemoIndexTest {
         assertThat(opened.current()).isTrue();
         assertThat(view.commit().orElseThrow().segments()).hasSize(opened.segmentCount());
         String first = view.commit().orElseThrow().segments().getFirst().name();
-        assertThat(view.documents()).hasValue(CommitsJump.to(0, first, "documents of " + first));
+        assertThat(view.documents())
+                .hasValue(
+                        CommitsJump.to(0, first, Messages.of("client-commits-documents", Arg.text("segment", first))));
 
         CommitsView last = get(
                 app.call(AppMethods.SELECT_COMMIT_SEGMENT, new CommitsRowParams(view.session(), Integer.MAX_VALUE)));

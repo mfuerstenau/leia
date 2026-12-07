@@ -30,11 +30,22 @@ class CliTest {
                         java.util.List.of(),
                         java.util.List.of(),
                         null,
+                        null,
                         false,
                         java.util.List.of(),
                         false,
                         false,
+                        null,
                         null));
+    }
+
+    @Test
+    void parsesTheLanguageToWriteATemplateOf() throws Exception {
+        assertThat(Cli.parse("--write-language", "fr").writeLanguage()).isEqualTo("fr");
+        // Main checks the code, and --lang is taken and ignored as in every mode.
+        assertThat(Cli.parse("--write-language=FR", "--lang", "de").writeLanguage())
+                .isEqualTo("FR");
+        assertThat(Cli.parse().writeLanguage()).isNull();
     }
 
     @Test
@@ -160,6 +171,28 @@ class CliTest {
     }
 
     @Test
+    void parsesTheLanguage() throws Exception {
+        assertThat(Cli.parse("--lang", "de").lang()).isEqualTo("de");
+        // A language of the user's own is known only once Main reads their folder (ADR 0155 §8).
+        assertThat(Cli.parse("--lang=fr-CA", "/data/index").lang()).isEqualTo("fr-CA");
+        assertThat(Cli.parse().lang()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "--rpc --lang de",
+                "--mcp --lang de /data/index",
+                "--convert c --to lucene10 --lang de idx",
+                "--download-runtimes --runtime lucene9 --lang de",
+                "--version --lang de",
+            })
+    void everyModeTakesTheLanguageAndOnlyTheTuiUsesIt(String arguments) throws Exception {
+        // --mcp and --rpc ignore it (ADR 0155 §9), and the console's words stay English (§10).
+        assertThat(Cli.parse(arguments.split(" ")).lang()).isEqualTo("de");
+    }
+
+    @Test
     void parsesTheServersInOrder() throws Exception {
         assertThat(Cli.parse("--server", "/opt/es", "--server=/opt/os/lib", "/data/shard")
                         .servers())
@@ -235,6 +268,12 @@ class CliTest {
             --mcp-root /data /a         | --mcp-root and --mcp-pin go only with --mcp
             --mcp-pin /a                | --mcp-root and --mcp-pin go only with --mcp
             --mcp --mcp-root            | --mcp-root needs a value <PATH>
+            --lang                      | --lang needs a value <CODE>
+            --write-language            | --write-language needs a value <CODE>
+            --write-language fr /a      | --write-language takes no INDEX_PATH and no other option but --lang
+            --write-language fr --theme nord | --write-language takes no INDEX_PATH
+            --write-language fr --rpc   | --write-language takes no INDEX_PATH
+            --write-language fr --jar x | --write-language takes no INDEX_PATH
             --mcp --mcp-pin=yes /a      | --mcp-pin takes no value
             --mcp --mcp-pin             | --mcp-pin needs the INDEX_PATH to serve
             --mcp --mcp-pin --mcp-root /data /a | --mcp-pin takes no --mcp-root
@@ -261,6 +300,9 @@ class CliTest {
                         "--download-url <URL>",
                         "-Dleia.download.insecure=true",
                         "--theme <THEME>",
+                        "--lang <CODE>",
+                        "--write-language <CODE>",
+                        "LEIA_LANG",
                         "--mcp",
                         "--mcp-root <PATH>",
                         "--mcp-pin",

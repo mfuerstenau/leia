@@ -4,7 +4,7 @@ import static io.github.mfuerstenau.leia.client.runtimes.FakeRepository.known;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
-import io.github.mfuerstenau.leia.client.runtimes.RuntimesModel.LoadLine;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimesModel.Phase;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimesModel.Row;
 import io.github.mfuerstenau.leia.protocol.jars.LoadRuntimesResult;
@@ -13,6 +13,7 @@ import io.github.mfuerstenau.leia.protocol.jars.RuntimeState;
 import java.net.URI;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -60,7 +61,7 @@ class RuntimesModelTest {
                 5,
                 1,
                 List.of(),
-                "not listed");
+                Messages.verbatim("not listed"));
     }
 
     private RuntimesModel planned(List<RuntimeInstall.Unused> unused) throws Exception {
@@ -94,10 +95,12 @@ class RuntimesModelTest {
                         Row.Offered.class, row -> assertThat(row.checked()).isFalse());
         assertThat(rows.get(1))
                 .isInstanceOfSatisfying(
-                        Row.Present.class, row -> assertThat(row.state()).isEqualTo("loaded"));
+                        Row.Present.class,
+                        row -> assertThat(row.state().fallback()).isEqualTo("loaded"));
         assertThat(rows.get(2))
                 .isInstanceOfSatisfying(
-                        Row.Present.class, row -> assertThat(row.state()).isEqualTo("loads on restart"));
+                        Row.Present.class,
+                        row -> assertThat(row.state().fallback()).isEqualTo("loads on restart"));
         // An unused file is proposed for removal, checked.
         assertThat(rows.get(3))
                 .isInstanceOfSatisfying(
@@ -139,7 +142,8 @@ class RuntimesModelTest {
 
         model.toggle(1);
 
-        assertThat(model.hint()).isEqualTo("lucene10 is loaded; there is nothing to download for it");
+        assertThat(Objects.requireNonNull(model.hint()).fallback())
+                .isEqualTo("lucene10 is loaded; there is nothing to download for it");
         assertThat(model.checkedTotal().runtimes()).isZero();
         model.clearHint();
         assertThat(model.hint()).isNull();
@@ -190,12 +194,11 @@ class RuntimesModelTest {
 
         assertThat(model.phase()).isEqualTo(Phase.DONE);
         assertThat(model.loadLines())
+                .extracting(line -> line.kind() + " " + line.text().fallback())
                 .containsExactly(
-                        new LoadLine(LoadLine.Kind.SUCCESS, "Loaded lucene9 (Lucene 9.12.3)"),
-                        new LoadLine(
-                                LoadLine.Kind.WARNING,
-                                "lucene7: restart leia to load it, since jars are loaded already"),
-                        new LoadLine(LoadLine.Kind.PLAIN, "Open the index again (o) to read it with the new runtime."));
+                        "SUCCESS Loaded lucene9 (Lucene 9.12.3)",
+                        "WARNING lucene7: restart leia to load it, since jars are loaded already");
+        assertThat(model.reopen()).isTrue();
     }
 
     @Test

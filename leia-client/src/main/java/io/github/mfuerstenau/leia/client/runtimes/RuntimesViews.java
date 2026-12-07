@@ -1,6 +1,7 @@
 package io.github.mfuerstenau.leia.client.runtimes;
 
 import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimeJar;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesLine;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesLineTone;
@@ -64,8 +65,8 @@ final class RuntimesViews {
                 outcome != null
                         ? Optional.of(InstallRecords.outcome(outcome, snapshot != null ? snapshot.removed() : null))
                         : Optional.empty(),
-                outcome != null ? outcome.summary() : List.of(),
                 model.loadLines().stream().map(RuntimesViews::line).toList(),
+                model.reopen(),
                 model.runtimes());
     }
 
@@ -105,7 +106,7 @@ final class RuntimesViews {
                         plan.ownJars(),
                         Optional.empty(),
                         Optional.empty());
-            case RuntimesModel.Row.Present(RuntimeInstall.RuntimePlan plan, String state) ->
+            case RuntimesModel.Row.Present(RuntimeInstall.RuntimePlan plan, Message state) ->
                 new RuntimesRow(
                         RuntimesRowKind.PRESENT,
                         true,

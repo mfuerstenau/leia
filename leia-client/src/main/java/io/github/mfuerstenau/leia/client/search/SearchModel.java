@@ -1,6 +1,7 @@
 package io.github.mfuerstenau.leia.client.search;
 
 import io.github.mfuerstenau.leia.client.documents.DocumentsModel;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.query.AnalysisSettings;
 import io.github.mfuerstenau.leia.client.query.DocValuesSyntax;
 import io.github.mfuerstenau.leia.client.query.HitFields;
@@ -11,7 +12,9 @@ import io.github.mfuerstenau.leia.client.query.ParserSettings;
 import io.github.mfuerstenau.leia.client.query.ScoringSettings;
 import io.github.mfuerstenau.leia.client.session.ScrollAnchor;
 import io.github.mfuerstenau.leia.client.values.ControlChars;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.analysis.Analyzer;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.filter.FilterPattern;
 import io.github.mfuerstenau.leia.protocol.filter.StartFilterParams;
@@ -79,7 +82,7 @@ import org.jspecify.annotations.Nullable;
  */
 public final class SearchModel {
 
-    private static final String CANCELLED = "Cancelled.";
+    private static final Message CANCELLED = Messages.of("client-search-cancelled");
 
     /** How many hits one {@code startSearch} call fetches. */
     public static final int SEARCH_PAGE = 100;
@@ -198,7 +201,7 @@ public final class SearchModel {
 
         /** Why the matches could not be found; null while the job runs. */
         @Nullable
-        String error;
+        Message error;
 
         Highlighting(long id, StartHighlightParams params, int valueIndex) {
             this.id = id;
@@ -216,7 +219,7 @@ public final class SearchModel {
         }
 
         /** Why the matches could not be found; null while the job runs. */
-        public @Nullable String error() {
+        public @Nullable Message error() {
             return error;
         }
     }
@@ -238,7 +241,7 @@ public final class SearchModel {
 
         /** Why the last page could not be fetched; no more pages are fetched then. Null otherwise. */
         @Nullable
-        String error;
+        Message error;
 
         HitList(SearchResults results, boolean more) {
             this.query = results.query();
@@ -278,16 +281,16 @@ public final class SearchModel {
         }
 
         /** Why the last page could not be fetched; or null. */
-        public @Nullable String error() {
+        public @Nullable Message error() {
             return error;
         }
 
         /** The total hit count: exact, or a lower bound. */
-        public String total() {
-            if (relation == TotalHitsRelation.GREATER_THAN_OR_EQUAL_TO) {
-                return "at least " + totalHits + " hits";
-            }
-            return totalHits == 1 ? "1 hit" : totalHits + " hits";
+        public Message total() {
+            return Messages.of(
+                    "client-search-total",
+                    Arg.text("relation", relation == TotalHitsRelation.GREATER_THAN_OR_EQUAL_TO ? "at-least" : "exact"),
+                    Arg.number("hits", totalHits));
         }
     }
 
@@ -303,7 +306,7 @@ public final class SearchModel {
         HitList hits;
 
         @Nullable
-        String error;
+        Message error;
 
         Submitted(long list, StartSearchParams params) {
             this.list = list;
@@ -325,7 +328,7 @@ public final class SearchModel {
         }
 
         /** Why the first page could not be fetched; or null. */
-        public @Nullable String error() {
+        public @Nullable Message error() {
             return error;
         }
     }
@@ -352,7 +355,7 @@ public final class SearchModel {
         Explanation explanation;
 
         @Nullable
-        String error;
+        Message error;
 
         Explain(long id, StartExplainParams params) {
             this.id = id;
@@ -373,7 +376,7 @@ public final class SearchModel {
         }
 
         /** Why it could not be explained; or null. */
-        public @Nullable String error() {
+        public @Nullable Message error() {
             return error;
         }
     }
@@ -396,8 +399,8 @@ public final class SearchModel {
     /** Analyzes classic and standard queries and More-Like-This text. */
     private Analyzer analyzer = new AnalysisSettings().analyzer();
 
-    /** How the analysis screen names {@link #analyzer}; null for the standard analyzer. */
-    private @Nullable String analyzerText;
+    /** How the analysis screen names {@link #analyzer}, in parts; none for the standard analyzer. */
+    private List<Message> analyzerText = List.of();
 
     private boolean exact;
 
@@ -461,7 +464,7 @@ public final class SearchModel {
     private String knnFilterLine = "";
 
     /** Why the doc values or KNN line could not be read, until the next search; or null. */
-    private @Nullable String lineError;
+    private @Nullable Message lineError;
 
     private @Nullable Submitted submitted;
     private @Nullable Running running;
@@ -634,16 +637,16 @@ public final class SearchModel {
 
     /** From now on, queries are analyzed with {@code settings}; the shown hits stay as they are. */
     public void setAnalyzer(AnalysisSettings settings) {
-        setAnalyzer(settings.analyzer(), settings.isStandard() ? null : settings.text());
+        setAnalyzer(settings.analyzer(), settings.isStandard() ? List.of() : settings.parts());
     }
 
     /**
      * From now on, queries are analyzed with {@code analyzer}, which the analysis screen names {@code
-     * text}, null for the standard one; the shown hits stay as they are.
+     * text} in parts, none for the standard one; the shown hits stay as they are.
      */
-    public void setAnalyzer(Analyzer analyzer, @Nullable String text) {
+    public void setAnalyzer(Analyzer analyzer, List<Message> text) {
         this.analyzer = analyzer;
-        this.analyzerText = text;
+        this.analyzerText = List.copyOf(text);
     }
 
     /** The search job to poll, while one runs: its search id and job id. */
@@ -746,7 +749,7 @@ public final class SearchModel {
         private final DocValuesNumber number;
         private final boolean hex;
         private final int vectorField;
-        private final @Nullable String lineError;
+        private final @Nullable Message lineError;
         private final @Nullable Submitted submitted;
         private final @Nullable Running running;
         private final int selected;
@@ -1111,7 +1114,7 @@ public final class SearchModel {
                 List<Long> cancel = jobs();
                 forgetHits();
                 recall = null;
-                lineError = e.getMessage();
+                lineError = Messages.of(e);
                 return cancel.isEmpty() ? Optional.empty() : Optional.of(new Request.Cancel(cancel));
             }
         }
@@ -1319,13 +1322,13 @@ public final class SearchModel {
     }
 
     /** Shows why search {@code searchId} could not start or failed. */
-    public void searchFailed(long searchId, String error) {
+    public void searchFailed(long searchId, Message error) {
         if (runs(searchId)) {
             fail(Objects.requireNonNull(running), error);
         }
     }
 
-    private void fail(Running page, String error) {
+    private void fail(Running page, Message error) {
         stepPending = false;
         running = null;
         if (submitted == null) {
@@ -1378,7 +1381,7 @@ public final class SearchModel {
         }
     }
 
-    public void explainFailed(long explainId, String error) {
+    public void explainFailed(long explainId, Message error) {
         if (explains(explainId)) {
             Objects.requireNonNull(explain).error = error;
         }
@@ -1462,8 +1465,10 @@ public final class SearchModel {
                 .findFirst()
                 .or(() -> values.stream().findFirst());
         if (value.isEmpty()) {
-            done.error =
-                    "No match in " + ControlChars.escape(highlighted) + " of document " + done.params.docId() + ".";
+            done.error = Messages.of(
+                    "client-search-no-match",
+                    Arg.text("field", ControlChars.escape(highlighted)),
+                    Arg.text("doc", String.valueOf(done.params.docId())));
             return Optional.empty();
         }
         highlighting = null;
@@ -1475,7 +1480,7 @@ public final class SearchModel {
                 value.get().matchCount()));
     }
 
-    public void highlightFailed(long highlightId, String error) {
+    public void highlightFailed(long highlightId, Message error) {
         if (highlights(highlightId)) {
             Objects.requireNonNull(highlighting).error = error;
         }
@@ -1512,7 +1517,7 @@ public final class SearchModel {
     }
 
     /** Shows why the regex scan could not start or failed. */
-    public void storedScanFailed(long id, String error) {
+    public void storedScanFailed(long id, Message error) {
         if (scans(id)) {
             Objects.requireNonNull(scan).failed(error);
         }
@@ -1538,7 +1543,7 @@ public final class SearchModel {
     }
 
     /** Shows why the recall check could not start or failed. */
-    public void knnRecallFailed(long id, String error) {
+    public void knnRecallFailed(long id, Message error) {
         if (checksRecall(id)) {
             Objects.requireNonNull(recall).failed(error);
         }
@@ -1571,7 +1576,7 @@ public final class SearchModel {
                 List<Long> cancel = jobs();
                 forgetHits();
                 recall = null;
-                lineError = e.getMessage();
+                lineError = Messages.of(e);
                 return cancel.isEmpty() ? Optional.empty() : Optional.of(new Request.Cancel(cancel));
             }
             query = new KnnQuery(
@@ -1967,8 +1972,8 @@ public final class SearchModel {
         return analyzer;
     }
 
-    /** How the analysis screen names the analyzer; null for the standard one. */
-    public @Nullable String analyzerText() {
+    /** How the analysis screen names the analyzer, in parts; none for the standard one. */
+    public List<Message> analyzerText() {
         return analyzerText;
     }
 
@@ -2032,7 +2037,7 @@ public final class SearchModel {
     }
 
     /** Why the doc values or KNN line could not be read, until the next search; or null. */
-    public @Nullable String lineError() {
+    public @Nullable Message lineError() {
         return lineError;
     }
 

@@ -1,6 +1,9 @@
 package io.github.mfuerstenau.leia.client.query;
 
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.values.ControlChars;
+import io.github.mfuerstenau.leia.i18n.Arg;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -81,18 +84,24 @@ public record HitFields(List<String> names, List<Boolean> shown) {
     }
 
     /** How many fields the hits show, unless it is all of them, for the details panel. */
-    public Optional<String> text() {
+    public Optional<Message> text() {
         long count = shown.stream().filter(Boolean::booleanValue).count();
         if (count == names.size()) {
             return Optional.empty();
         }
         if (count == 0) {
-            return Optional.of("none");
+            return Optional.of(Messages.of("client-hit-fields-none"));
         }
         if (count <= 3) {
-            return Optional.of(
-                    param().orElse(List.of()).stream().map(ControlChars::escape).collect(Collectors.joining(" · ")));
+            return Optional.of(Messages.of(
+                    "client-hit-fields-names",
+                    Arg.text(
+                            "names",
+                            param().orElse(List.of()).stream()
+                                    .map(ControlChars::escape)
+                                    .collect(Collectors.joining(" · ")))));
         }
-        return Optional.of(count + " of " + names.size());
+        return Optional.of(
+                Messages.of("client-hit-fields-count", Arg.number("shown", count), Arg.number("all", names.size())));
     }
 }

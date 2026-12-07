@@ -21,6 +21,7 @@ import io.github.mfuerstenau.leia.protocol.app.check.CheckOutputLine;
 import io.github.mfuerstenau.leia.protocol.app.check.CheckState;
 import io.github.mfuerstenau.leia.protocol.app.check.CheckTone;
 import io.github.mfuerstenau.leia.protocol.app.check.CheckView;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionChanged;
 import io.github.mfuerstenau.leia.protocol.check.CheckIndexResult;
 import io.github.mfuerstenau.leia.protocol.check.CheckTarget;
@@ -94,10 +95,10 @@ class CheckSessionTest {
         assertThat(first.session()).isEqualTo(7);
         assertThat(first.version()).isEqualTo(1);
         assertThat(first.listing()).isEqualTo(CheckListing.LOADING);
-        assertThat(first.listingText()).hasValue("Listing the segments…");
+        assertThat(first.listingText().map(Message::fallback)).hasValue("Listing the segments…");
         assertThat(first.check()).isEqualTo(CheckState.IDLE);
         assertThat(first.tone()).isEqualTo(CheckTone.PLAIN);
-        assertThat(first.status()).startsWith("Lucene's CheckIndex reports what is broken");
+        assertThat(first.status().fallback()).startsWith("Lucene's CheckIndex reports what is broken");
         assertThat(server.names()).containsExactly("getCheckTargets");
 
         server.last(Methods.GET_CHECK_TARGETS).complete(TARGETS);
@@ -122,7 +123,7 @@ class CheckSessionTest {
         CheckView failed = session.view();
         assertThat(failed.listing()).isEqualTo(CheckListing.FAILED);
         assertThat(failed.listingText())
-                .hasValueSatisfying(text -> assertThat(text)
+                .hasValueSatisfying(text -> assertThat(text.fallback())
                         .startsWith("Cannot list the segments: ")
                         .contains("boom"));
         assertThat(session.listAgain().listing()).isEqualTo(CheckListing.LOADING);
@@ -163,7 +164,9 @@ class CheckSessionTest {
         CheckView view = session.view();
         assertThat(view.levels())
                 .containsExactly(
-                        new CheckLevel(1, "checksums"), new CheckLevel(2, "integrity"), new CheckLevel(3, "slow"));
+                        new CheckLevel(1, CheckModel.levelName(1)),
+                        new CheckLevel(2, CheckModel.levelName(2)),
+                        new CheckLevel(3, CheckModel.levelName(3)));
         assertThat(view.level()).isEqualTo(1);
         assertThat(view.threadChoices()).containsExactly(1, 2, 4, 6);
         assertThat(view.threads()).isEqualTo(6);
@@ -203,7 +206,7 @@ class CheckSessionTest {
         CheckView running = session.run();
 
         assertThat(running.check()).isEqualTo(CheckState.RUNNING);
-        assertThat(running.status()).isEqualTo("Checking… 0 lines so far. Esc cancels.");
+        assertThat(running.status().fallback()).isEqualTo("Checking… 0 lines so far.");
         assertThat(server.last(Methods.START_CHECK_INDEX).params())
                 .isEqualTo(new StartCheckIndexParams(
                         OptionalInt.of(2),
@@ -232,7 +235,7 @@ class CheckSessionTest {
         CheckView done = session.view();
         assertThat(done.check()).isEqualTo(CheckState.DONE);
         assertThat(done.tone()).isEqualTo(CheckTone.BAD);
-        assertThat(done.status()).isEqualTo("BAD: problems in 1 of 1 index (took 2.5 s)");
+        assertThat(done.status().fallback()).isEqualTo("BAD: problems in 1 of 1 index (took 2.5 s)");
         CheckIndexRow row = done.indexes().getFirst();
         assertThat(row.outcome()).hasValue(a);
         assertThat(row.segments().get(1).outcome()).hasValue(segment("_1", "checksum failed"));
@@ -274,7 +277,7 @@ class CheckSessionTest {
         CheckView failed = session.view();
         assertThat(failed.check()).isEqualTo(CheckState.FAILED);
         assertThat(failed.tone()).isEqualTo(CheckTone.BAD);
-        assertThat(failed.status()).startsWith("The check failed: ").contains("no way");
+        assertThat(failed.status().fallback()).startsWith("The check failed: ").contains("no way");
     }
 
     @Test
@@ -285,7 +288,7 @@ class CheckSessionTest {
         CheckView stopped = session.cancel();
 
         assertThat(stopped.check()).isEqualTo(CheckState.STOPPED);
-        assertThat(stopped.status()).isEqualTo("Cancelled.");
+        assertThat(stopped.status().fallback()).isEqualTo("Cancelled.");
         assertThat(server.calls(Methods.CANCEL_JOB)).isEmpty();
         started(server, 9);
         assertThat(server.last(Methods.CANCEL_JOB).params()).isEqualTo(new JobParams(9));
@@ -396,7 +399,7 @@ class CheckSessionTest {
         assertThat(sink.changes()).hasSize(1);
         CheckView view = session.view();
         assertThat(view.check()).isEqualTo(CheckState.STOPPED);
-        assertThat(view.status()).isEqualTo("Stopped: the index was reopened.");
+        assertThat(view.status().fallback()).isEqualTo("Stopped: the index was reopened.");
         assertThat(view.listing()).isEqualTo(CheckListing.LOADING);
         scheduler.advance(1000);
         assertThat(server.calls(Methods.GET_CHECK_INDEX)).isEmpty();
@@ -470,7 +473,7 @@ class CheckSessionTest {
         assertThat(done.unlisted().getFirst().name()).isEqualTo("z");
         assertThat(done.unlisted().getFirst().named()).isTrue();
         assertThat(done.unlisted().getFirst().check()).isEqualTo(other);
-        assertThat(done.unlisted().getFirst().summary())
+        assertThat(done.unlisted().getFirst().summary().fallback())
                 .isEqualTo("segments_3, 1 of 3 segments broken, 10 documents would be lost");
     }
 

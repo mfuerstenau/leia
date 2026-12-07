@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
@@ -392,7 +393,7 @@ class RuntimeInstallTest {
         RuntimeInstall.Unused jar = unusedAt(unused, stale);
         assertThat(jar.kind()).isEqualTo(RuntimeInstall.Unused.Kind.JAR);
         assertThat(jar.size()).isEqualTo(3);
-        assertThat(jar.reason()).contains("not in the list of leia-lucene9.jar");
+        assertThat(jar.reason().fallback()).contains("not in the list of leia-lucene9.jar");
         assertThat(unusedAt(unused, part).kind()).isEqualTo(RuntimeInstall.Unused.Kind.PART);
         // It only reads.
         assertThat(stale).hasContent("old");
@@ -448,7 +449,7 @@ class RuntimeInstallTest {
             assertThat(each.size()).isEqualTo("adapter".length() + "core!".length() + 1);
             assertThat(each.names())
                     .containsExactly("leia-lucene8.jar", "lucene-core-8.11.jar", "lucene-x.jar123.part");
-            assertThat(each.reason()).contains("no runtime of this leia is called lucene8");
+            assertThat(each.reason().fallback()).contains("no runtime of this leia is called lucene8");
             assertThat(each.proposed()).isTrue();
         });
     }
@@ -554,7 +555,7 @@ class RuntimeInstallTest {
                                         4,
                                         1,
                                         List.of("outside.jar"),
-                                        "x")),
+                                        Messages.verbatim("x"))),
                         listener());
 
         assertThat(removed.removed()).isEmpty();

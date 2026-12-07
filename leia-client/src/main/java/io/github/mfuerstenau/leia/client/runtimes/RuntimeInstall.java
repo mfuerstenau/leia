@@ -1,7 +1,11 @@
 package io.github.mfuerstenau.leia.client.runtimes;
 
 import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
+import io.github.mfuerstenau.leia.client.i18n.Worded;
 import io.github.mfuerstenau.leia.client.values.Units;
+import io.github.mfuerstenau.leia.i18n.Arg;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.MirrorOrigin;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -150,18 +154,44 @@ public final class RuntimeInstall {
     }
 
     /** A failure that ends a plan, or a runtime's install, with what to say about it. */
-    public static final class InstallException extends Exception {
+    public static final class InstallException extends Exception implements Worded {
 
         @Serial
         private static final long serialVersionUID = 1L;
 
-        InstallException(String message) {
-            super(message);
+        @SuppressWarnings("serial") // a record of strings and lists of records, never serialized
+        private final Message words;
+
+        @SuppressWarnings("serial") // a list of records of strings, never serialized
+        private final List<Message> details;
+
+        InstallException(Message words) {
+            this(words, List.of());
+        }
+
+        InstallException(Message words, List<Message> details) {
+            super(words.fallback());
+            this.words = words;
+            this.details = List.copyOf(details);
+        }
+
+        InstallException(String key, Arg... args) {
+            this(Messages.of(key, args));
         }
 
         @Override
         public String getMessage() {
             return Objects.requireNonNull(super.getMessage());
+        }
+
+        @Override
+        public Message words() {
+            return words;
+        }
+
+        /** A line each under {@link #words}, such as each mirror's failure; empty for most. */
+        public List<Message> details() {
+            return details;
         }
     }
 
@@ -173,37 +203,72 @@ public final class RuntimeInstall {
     }
 
     /** The user stopped the install after a failed download; {@code message} says why it failed. */
-    private static final class AbortedException extends Exception {
+    private static final class AbortedException extends Exception implements Worded {
 
         @Serial
         private static final long serialVersionUID = 1L;
 
-        AbortedException(String message) {
-            super(message);
+        @SuppressWarnings("serial") // a record of strings and lists of records, never serialized
+        private final Message words;
+
+        AbortedException(Message words) {
+            super(words.fallback());
+            this.words = words;
         }
 
         @Override
         public String getMessage() {
             return Objects.requireNonNull(super.getMessage());
+        }
+
+        @Override
+        public Message words() {
+            return words;
         }
     }
 
     /** One download from one mirror failed, for {@code reason}; another mirror may do. */
-    private static final class DownloadFailed extends Exception {
+    private static final class DownloadFailed extends Exception implements Worded {
 
         @Serial
         private static final long serialVersionUID = 1L;
 
-        private final String reason;
+        /** The reason, {@code client-install-reason}. */
+        @SuppressWarnings("serial") // a record of strings and lists of records, never serialized
+        private final Message reason;
 
-        DownloadFailed(String message, String reason) {
-            super(message);
+        /** The sentence that names the jar and its URL, {@code client-install-download-failed}. */
+        @SuppressWarnings("serial") // a record of strings and lists of records, never serialized
+        private final Message words;
+
+        DownloadFailed(String jar, URI uri, Arg... reason) {
+            this(jar, uri, Messages.of("client-install-reason", reason));
+        }
+
+        private DownloadFailed(String jar, URI uri, Message reason) {
+            this(
+                    reason,
+                    Messages.embedding(
+                            "client-install-download-failed",
+                            reason,
+                            Arg.text("jar", jar),
+                            Arg.text("uri", uri.toString())));
+        }
+
+        private DownloadFailed(Message reason, Message words) {
+            super(words.fallback());
             this.reason = reason;
+            this.words = words;
         }
 
         @Override
         public String getMessage() {
             return Objects.requireNonNull(super.getMessage());
+        }
+
+        @Override
+        public Message words() {
+            return words;
         }
     }
 
@@ -296,8 +361,21 @@ public final class RuntimeInstall {
         /** Its folder is complete. */
         record Installed() implements Result {}
 
-        /** It failed, for {@code message}. */
-        record Failed(String message) implements Result {}
+        /**
+         * It failed, for {@code message}, with a line each of {@code details}, such as each mirror's
+         * failure when no mirror had a jar.
+         */
+        record Failed(Message message, List<Message> details) implements Result {
+
+            public Failed {
+                details = List.copyOf(details);
+            }
+
+            /** A failure without details. */
+            public Failed(Message message) {
+                this(message, List.of());
+            }
+        }
 
         /** It was cancelled before it was done, or before it began. */
         record Cancelled() implements Result {}
@@ -315,13 +393,13 @@ public final class RuntimeInstall {
             return results.values().stream().allMatch(Result.Installed.class::isInstance) ? 0 : 1;
         }
 
-        /** A line per runtime, such as {@code lucene9: installed}. */
+        /** A line per runtime, such as {@code lucene9: installed}, in English, for the console. */
         public List<String> summary() {
             List<String> lines = new ArrayList<>();
             results.forEach((known, result) -> lines.add(known.folder() + ": "
                     + switch (result) {
                         case Result.Installed _ -> "installed";
-                        case Result.Failed failed -> "failed: " + failed.message();
+                        case Result.Failed failed -> "failed: " + Messages.english(failed.message());
                         case Result.Cancelled _ -> "cancelled";
                     }));
             return lines;
@@ -368,7 +446,7 @@ public final class RuntimeInstall {
         default void mirrorFailed(MirrorChooser.Failure failure) {}
 
         /** A runtime failed, for {@code message}; the others go on. */
-        default void runtimeFailed(String folder, String message) {}
+        default void runtimeFailed(String folder, Message message) {}
 
         /**
          * A line per jar to {@code out}, with the mirror of each download, and a line per failure to
@@ -376,7 +454,7 @@ public final class RuntimeInstall {
          */
         static Listener printing(PrintStream out, PrintStream err) {
             return new Listener() {
-                private String lastFailure = "";
+                private @Nullable Message lastFailure;
 
                 @Override
                 public void jarDone(String folder, String jar, JarDone how, long size) {
@@ -405,15 +483,15 @@ public final class RuntimeInstall {
                 @Override
                 public void mirrorFailed(MirrorChooser.Failure failure) {
                     lastFailure = failure.message();
-                    err.println("leia: " + failure.message() + " ("
+                    err.println("leia: " + Messages.english(failure.message()) + " ("
                             + failure.mirror().name() + ")");
                 }
 
                 @Override
-                public void runtimeFailed(String folder, String message) {
+                public void runtimeFailed(String folder, Message message) {
                     // A runtime that failed on one mirror's download was named just now.
                     if (!message.equals(lastFailure)) {
-                        err.println("leia: " + message);
+                        err.println("leia: " + Messages.english(message));
                     }
                 }
             };
@@ -430,8 +508,8 @@ public final class RuntimeInstall {
                 }
 
                 @Override
-                public void runtimeFailed(String folder, String message) {
-                    log.warning(() -> "Cannot refresh the runtime " + folder + ": " + message);
+                public void runtimeFailed(String folder, Message message) {
+                    log.warning(() -> "Cannot refresh the runtime " + folder + ": " + Messages.english(message));
                 }
             };
         }
@@ -482,7 +560,7 @@ public final class RuntimeInstall {
         List<RuntimePlan> runtimes = plan.runtimes().stream()
                 .filter(runtime -> chosen.contains(runtime.known()))
                 .toList();
-        out.println(source() + ",");
+        out.println(Messages.english(source()) + ",");
         out.println("and checks each against the SHA-256 and size that leia's build recorded:");
         out.println();
         for (RuntimePlan runtime : runtimes) {
@@ -537,16 +615,16 @@ public final class RuntimeInstall {
     }
 
     /** Where the Lucene jars come from, as a sentence without its end. */
-    public String source() {
+    public Message source() {
         Mirror first = mirrors.getFirst();
-        String others = mirrors.size() > 1
-                ? ", or, when a download fails, from " + Units.count(mirrors.size() - 1L, "other mirror")
-                : "";
+        Arg others = Arg.number("others", mirrors.size() - 1L);
         return first.uri().equals(Mirrors.CENTRAL)
-                ? "leia downloads these official Lucene jars from Maven Central (" + Mirrors.CENTRAL + "), unchanged"
-                        + others
-                : "leia downloads these official Lucene jars of Maven Central, unchanged, from " + first.label()
-                        + origin(first) + others;
+                ? Messages.of("client-install-source-central", Arg.text("central", Mirrors.CENTRAL.toString()), others)
+                : Messages.of(
+                        "client-install-source-mirror",
+                        Arg.text("mirror", first.label()),
+                        Mirrors.originArg(MirrorOrigin.valueOf(first.origin().name())),
+                        others);
     }
 
     /**
@@ -615,11 +693,11 @@ public final class RuntimeInstall {
                     install(run, runtime);
                     results.put(runtime.known(), new Result.Installed());
                 } catch (InstallException e) {
-                    results.put(runtime.known(), new Result.Failed(e.getMessage()));
-                    listener.runtimeFailed(runtime.known().folder(), e.getMessage());
+                    results.put(runtime.known(), new Result.Failed(e.words(), e.details()));
+                    listener.runtimeFailed(runtime.known().folder(), e.words());
                 } catch (AbortedException e) {
                     run.aborted = true;
-                    String message = e.getMessage() + "; the download was stopped";
+                    Message message = Messages.embedding("client-install-stopped", e.words());
                     results.put(runtime.known(), new Result.Failed(message));
                     listener.runtimeFailed(runtime.known().folder(), message);
                 } catch (CancelledException _) {
@@ -677,7 +755,7 @@ public final class RuntimeInstall {
         try {
             Files.createDirectories(folder);
         } catch (IOException e) {
-            throw new InstallException("cannot create " + folder + ", so runtimes/ isn't writable: " + e);
+            throw new InstallException("client-install-cannot-create", Arg.text("path", folder.toString()), error(e));
         }
         Set<String> names = new HashSet<>();
         names.add(known.adapterJar());
@@ -732,7 +810,7 @@ public final class RuntimeInstall {
                 writeOwn(folder, known.adapterJar(), adapter, listener);
             } catch (InstallException e) {
                 failed.put(known, e.getMessage());
-                listener.runtimeFailed(known.folder(), e.getMessage());
+                listener.runtimeFailed(known.folder(), e.words());
             }
         }
         return failed;
@@ -749,7 +827,8 @@ public final class RuntimeInstall {
      * @param names the file names: the folder's files, in order, or the file's own name
      * @param reason why it is unused, for the details
      */
-    public record Unused(Path path, String folder, Kind kind, long size, int files, List<String> names, String reason) {
+    public record Unused(
+            Path path, String folder, Kind kind, long size, int files, List<String> names, Message reason) {
 
         /** What it is. */
         public enum Kind {
@@ -800,7 +879,7 @@ public final class RuntimeInstall {
      * @param removed what it removed completely
      * @param failures a line for each file or folder it couldn't remove, and why
      */
-    public record Removed(List<Unused> removed, List<String> failures) {
+    public record Removed(List<Unused> removed, List<Message> failures) {
 
         public Removed {
             removed = List.copyOf(removed);
@@ -886,7 +965,7 @@ public final class RuntimeInstall {
                 LOG.log(Level.FINE, () -> "Cannot read the list of " + adapter + ": " + e);
             }
         }
-        String reason = "not in the list of " + runtime.adapterJar();
+        Message reason = Messages.of("client-install-unlisted", Arg.text("adapter", runtime.adapterJar()));
         List<Path> files = new ArrayList<>();
         try (DirectoryStream<Path> entries = Files.newDirectoryStream(folder)) {
             entries.forEach(files::add);
@@ -910,7 +989,7 @@ public final class RuntimeInstall {
                         sizeOf(file),
                         1,
                         List.of(name),
-                        part ? "an unfinished download" : reason));
+                        part ? Messages.of("client-install-unfinished") : reason));
             }
         }
     }
@@ -956,7 +1035,7 @@ public final class RuntimeInstall {
                 size,
                 names.size(),
                 names,
-                "no runtime of this leia is called " + name);
+                Messages.of("client-install-no-such-runtime", Arg.text("folder", name)));
     }
 
     private static long sizeOf(Path file) {
@@ -976,13 +1055,16 @@ public final class RuntimeInstall {
      */
     public Removed remove(List<Unused> chosen, Listener listener) {
         List<Unused> removed = new ArrayList<>();
-        List<String> failures = new ArrayList<>();
+        List<Message> failures = new ArrayList<>();
         Path root = runtimesDir.toAbsolutePath().normalize();
         for (Unused each : chosen) {
             Path path = each.path().toAbsolutePath().normalize();
             if (!isBelow(root, path, each.kind() == Unused.Kind.FOLDER ? 1 : 2)) {
-                failures.add(each.path() + " isn't " + (each.kind() == Unused.Kind.FOLDER ? "a folder" : "a file")
-                        + " of " + runtimesDir + ", and isn't removed");
+                failures.add(Messages.of(
+                        "client-install-not-below",
+                        Arg.text("path", each.path().toString()),
+                        Arg.text("kind", each.kind() == Unused.Kind.FOLDER ? "folder" : "file"),
+                        Arg.text("dir", runtimesDir.toString())));
                 continue;
             }
             try {
@@ -994,9 +1076,12 @@ public final class RuntimeInstall {
                     removed.add(each);
                 }
             } catch (IOException e) {
-                failures.add("cannot remove " + each.path() + ": " + e);
+                failures.add(Messages.of(
+                        "client-install-cannot-remove",
+                        Arg.text("path", each.path().toString()),
+                        error(e)));
             } catch (NotRemovable e) {
-                failures.add(e.getMessage());
+                failures.add(e.words);
             }
         }
         return new Removed(removed, failures);
@@ -1008,8 +1093,16 @@ public final class RuntimeInstall {
         @Serial
         private static final long serialVersionUID = 1L;
 
-        NotRemovable(String message) {
-            super(message);
+        @SuppressWarnings("serial") // a record of strings and lists of records, never serialized
+        private final Message words;
+
+        NotRemovable(String key, Path path) {
+            this(Messages.of(key, Arg.text("path", path.toString())));
+        }
+
+        private NotRemovable(Message words) {
+            super(words.fallback());
+            this.words = words;
         }
     }
 
@@ -1019,7 +1112,7 @@ public final class RuntimeInstall {
             return false;
         }
         if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
-            throw new NotRemovable(each.path() + " isn't a file any longer, and isn't removed");
+            throw new NotRemovable("client-install-not-a-file", each.path());
         }
         Files.delete(path);
         listener.jarDone(each.folder(), path.getFileName().toString(), JarDone.REMOVED, 0);
@@ -1039,7 +1132,7 @@ public final class RuntimeInstall {
         }
         Unused now = unusedFolder(path);
         if (now == null) {
-            throw new NotRemovable(path + " doesn't hold only a runtime's jars any longer, and isn't removed");
+            throw new NotRemovable("client-install-folder-changed", path);
         }
         for (String name : now.names()) {
             Files.delete(path.resolve(name));
@@ -1054,12 +1147,11 @@ public final class RuntimeInstall {
         String name = RuntimeCatalog.EMBEDDED + folder + "/" + jar;
         try (InputStream in = resourceLoader.getResourceAsStream(name)) {
             if (in == null) {
-                throw new InstallException(
-                        "leia.jar lacks " + name + "; --download-runtimes works only from a complete leia.jar");
+                throw new InstallException("client-install-lacks-resource", Arg.text("name", name));
             }
             return in.readAllBytes();
         } catch (IOException e) {
-            throw new InstallException("cannot read " + name + " from leia.jar: " + e);
+            throw new InstallException("client-install-cannot-read-resource", Arg.text("name", name), error(e));
         }
     }
 
@@ -1073,9 +1165,17 @@ public final class RuntimeInstall {
                 }
             }
         } catch (IOException e) {
-            throw new InstallException("cannot read the list of " + folder + "/" + name + ": " + e.getMessage());
+            throw new InstallException(
+                    "client-install-cannot-read-list",
+                    Arg.text("folder", folder),
+                    Arg.text("name", name),
+                    Arg.text("error", String.valueOf(e.getMessage())));
         }
-        throw new InstallException(folder + "/" + name + " in leia.jar has no " + RuntimeCatalog.LIST);
+        throw new InstallException(
+                "client-install-no-list",
+                Arg.text("folder", folder),
+                Arg.text("name", name),
+                Arg.text("list", RuntimeCatalog.LIST));
     }
 
     /** Writes one of leia's jars, unless it is there already. */
@@ -1093,7 +1193,7 @@ public final class RuntimeInstall {
             move(part, target);
         } catch (IOException e) {
             delete(part);
-            throw new InstallException("cannot write " + target + ": " + e);
+            throw new InstallException("client-install-cannot-write", Arg.text("path", target.toString()), error(e));
         }
         listener.jarDone(folderName, name, JarDone.WRITTEN, content.length);
     }
@@ -1133,7 +1233,10 @@ public final class RuntimeInstall {
         } catch (IOException e) {
             delete(part);
             if (part == null) {
-                throw new InstallException("cannot write " + folder.resolve(jar.name()) + ": " + e);
+                throw new InstallException(
+                        "client-install-cannot-write",
+                        Arg.text("path", folder.resolve(jar.name()).toString()),
+                        error(e));
             }
             LOG.info(() -> "Cannot copy " + local.file() + ": " + e + "; downloading it instead");
             return false;
@@ -1148,7 +1251,7 @@ public final class RuntimeInstall {
             throws InstallException, CancelledException, AbortedException {
         String folderName = folder.getFileName().toString();
         Set<URI> tried = new LinkedHashSet<>();
-        List<String> failures = new ArrayList<>();
+        List<Message> failures = new ArrayList<>();
         while (true) {
             Mirror mirror = run.current;
             try {
@@ -1156,11 +1259,12 @@ public final class RuntimeInstall {
                 return;
             } catch (DownloadFailed e) {
                 MirrorChooser.Failure failure =
-                        new MirrorChooser.Failure(folderName, jar.name(), mirror, e.reason, e.getMessage());
+                        new MirrorChooser.Failure(folderName, jar.name(), mirror, e.reason, e.words);
                 tried.add(mirror.uri());
-                failures.add(mirror.name() + ": " + e.reason);
+                failures.add(Messages.embedding(
+                        "client-install-mirror-failed", e.reason, Arg.text("mirror", mirror.name())));
                 // INFO: --download-runtimes shows its warnings on stderr, where the listener named it.
-                LOG.info(() -> failure.message() + " (" + mirror.label() + ")");
+                LOG.info(() -> Messages.english(failure.message()) + " (" + mirror.label() + ")");
                 run.listener.mirrorFailed(failure);
                 if (run.cancelled.getAsBoolean()) {
                     throw new CancelledException();
@@ -1182,11 +1286,13 @@ public final class RuntimeInstall {
                     case MirrorChooser.Choice.Skip _ ->
                         throw new InstallException(
                                 tried.size() == 1
-                                        ? e.getMessage()
-                                        : "cannot download " + jar.name() + " from any of "
-                                                + Units.count(tried.size(), "mirror") + ": "
-                                                + String.join("; ", failures));
-                    case MirrorChooser.Choice.Abort _ -> throw new AbortedException(e.getMessage());
+                                        ? e.words
+                                        : Messages.of(
+                                                "client-install-all-mirrors-failed",
+                                                Arg.text("jar", jar.name()),
+                                                Arg.number("mirrors", tried.size())),
+                                tried.size() == 1 ? List.of() : failures);
+                    case MirrorChooser.Choice.Abort _ -> throw new AbortedException(e.words);
                 }
             }
         }
@@ -1201,7 +1307,6 @@ public final class RuntimeInstall {
             throws InstallException, CancelledException, DownloadFailed {
         Path target = folder.resolve(jar.name());
         String folderName = folder.getFileName().toString();
-        String from = "cannot download " + jar.name() + " from " + uri + ": ";
         run.listener.jarStarted(folderName, jar.name(), jar.size());
         Path part = null;
         AtomicBoolean idle = new AtomicBoolean();
@@ -1219,7 +1324,11 @@ public final class RuntimeInstall {
             try (InputStream body = new DigestInputStream(raw, digest);
                     OutputStream file = Files.newOutputStream(part)) {
                 if (response.statusCode() != 200) {
-                    throw new DownloadFailed(from + "HTTP " + response.statusCode(), "HTTP " + response.statusCode());
+                    throw new DownloadFailed(
+                            jar.name(),
+                            uri,
+                            Arg.text("reason", "http"),
+                            Arg.text("status", Integer.toString(response.statusCode())));
                 }
                 byte[] buffer = new byte[BUFFER];
                 for (int n = body.read(buffer); n >= 0; n = body.read(buffer)) {
@@ -1234,11 +1343,14 @@ public final class RuntimeInstall {
             }
             String sha256 = HexFormat.of().formatHex(digest.digest());
             if (size != jar.size() || !sha256.equals(jar.sha256())) {
-                String mismatch = size + " bytes with SHA-256 " + sha256 + ", expected " + jar.size()
-                        + " bytes with SHA-256 " + jar.sha256();
                 throw new DownloadFailed(
-                        "the download of " + jar.name() + " from " + uri + " doesn't match: " + mismatch,
-                        "doesn't match: " + mismatch);
+                        jar.name(),
+                        uri,
+                        Arg.text("reason", "mismatch"),
+                        Arg.text("size", Long.toString(size)),
+                        Arg.text("sha256", sha256),
+                        Arg.text("expected-size", Long.toString(jar.size())),
+                        Arg.text("expected-sha256", jar.sha256()));
             }
             move(part, target);
             run.listener.jarDownloaded(folderName, jar.name(), size, mirror);
@@ -1247,27 +1359,41 @@ public final class RuntimeInstall {
             throw e;
         } catch (HttpTimeoutException _) {
             delete(part);
-            String reason = "no answer within " + mirrorTimeout.toSeconds() + " s";
-            throw new DownloadFailed(from + reason, reason);
+            throw new DownloadFailed(
+                    jar.name(), uri, Arg.text("reason", "no-answer"), Arg.number("seconds", mirrorTimeout.toSeconds()));
         } catch (IOException e) {
             delete(part);
             if (idle.get()) {
-                String reason = "no bytes for " + mirrorTimeout.toSeconds() + " s";
-                throw new DownloadFailed(from + reason, reason);
+                throw new DownloadFailed(
+                        jar.name(),
+                        uri,
+                        Arg.text("reason", "no-bytes"),
+                        Arg.number("seconds", mirrorTimeout.toSeconds()));
             }
             if (part == null) {
                 // The folder can't be written: no mirror helps.
                 throw new InstallException(
-                        "cannot download " + jar.name() + " from " + uri + " to " + target + ": " + e);
+                        "client-install-cannot-download-to",
+                        Arg.text("jar", jar.name()),
+                        Arg.text("uri", uri.toString()),
+                        Arg.text("path", target.toString()),
+                        error(e));
             }
-            String reason = e instanceof ConnectException
-                    ? "cannot connect" + (e.getMessage() == null ? "" : ": " + e.getMessage())
-                    : String.valueOf(e);
-            throw new DownloadFailed(from + reason, reason);
+            if (e instanceof ConnectException && e.getMessage() == null) {
+                throw new DownloadFailed(jar.name(), uri, Arg.text("reason", "connect"));
+            }
+            throw new DownloadFailed(
+                    jar.name(),
+                    uri,
+                    Arg.text("reason", e instanceof ConnectException ? "connect-detail" : "other"),
+                    Arg.text(
+                            "detail",
+                            e instanceof ConnectException ? String.valueOf(e.getMessage()) : String.valueOf(e)));
         } catch (InterruptedException _) {
             delete(part);
             Thread.currentThread().interrupt();
-            throw new InstallException("interrupted while downloading " + jar.name() + " from " + uri);
+            throw new InstallException(
+                    "client-install-interrupted", Arg.text("jar", jar.name()), Arg.text("uri", uri.toString()));
         } finally {
             if (watch != null) {
                 watch.cancel(false);
@@ -1314,8 +1440,14 @@ public final class RuntimeInstall {
                         folder.getFileName().toString(), file.getFileName().toString(), JarDone.REMOVED, 0);
             }
         } catch (IOException e) {
-            throw new InstallException("cannot remove the old jars of " + folder + ": " + e);
+            throw new InstallException(
+                    "client-install-cannot-remove-old", Arg.text("path", folder.toString()), error(e));
         }
+    }
+
+    /** The JDK's words for {@code e}, as {@code $error}. */
+    private static Arg error(Exception e) {
+        return Arg.text("error", e.toString());
     }
 
     private static void move(Path part, Path target) throws IOException {
@@ -1342,7 +1474,7 @@ public final class RuntimeInstall {
         try (InputStream in = new DigestInputStream(Files.newInputStream(file), digest)) {
             in.transferTo(OutputStream.nullOutputStream());
         } catch (IOException e) {
-            throw new InstallException("cannot read " + file + ": " + e);
+            throw new InstallException("client-install-cannot-read", Arg.text("path", file.toString()), error(e));
         }
         return HexFormat.of().formatHex(digest.digest());
     }

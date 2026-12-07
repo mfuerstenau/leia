@@ -6,6 +6,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.mfuerstenau.leia.client.documents.DocFilter.Built;
 import io.github.mfuerstenau.leia.client.documents.DocFilter.FilterStep;
 import io.github.mfuerstenau.leia.client.documents.DocFilter.Stepped;
+import io.github.mfuerstenau.leia.client.errors.Errors;
+import io.github.mfuerstenau.leia.protocol.ErrorCode;
+import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.filter.FilterMatch;
 import io.github.mfuerstenau.leia.protocol.filter.FilterResult;
 import io.github.mfuerstenau.leia.protocol.filter.GetFilterResult;
@@ -30,7 +33,7 @@ class DocFilterTest {
         filter.started(7);
         assertThat(filter.jobId()).hasValue(7);
         assertThat(filter.progress(new GetFilterResult(5, Optional.empty()))).isEmpty();
-        assertThat(filter.title(0, 10).text()).isEqualTo("filter red: finding matches… 50%");
+        assertThat(filter.title(0, 10).text().fallback()).isEqualTo("filter red: finding matches… 50%");
 
         assertThat(filter.progress(built(7, 3))).contains(new Built(7, 4, FilterStep.NEAREST));
         assertThat(filter.jobId()).isEmpty();
@@ -38,11 +41,11 @@ class DocFilterTest {
         assertThat(filter.needsLocating(4)).isTrue();
         assertThat(filter.stepped(4, true, FilterStep.NEAREST, found(6, 1))).isEqualTo(new Stepped.Show(6));
         assertThat(filter.needsLocating(6)).isFalse();
-        assertThat(filter.title(6, 10).text()).isEqualTo("filter red: 2 of 3");
+        assertThat(filter.title(6, 10).text().fallback()).isEqualTo("filter red: 2 of 3");
 
         assertThat(filter.stepped(2, true, FilterStep.LOCATE, found(3, 1))).isEqualTo(new Stepped.Nothing());
-        assertThat(filter.title(2, 10).text()).isEqualTo("filter red: not a match, 3 in all");
-        assertThat(filter.title(9, 10).text()).isEqualTo("filter red: 3 matches");
+        assertThat(filter.title(2, 10).text().fallback()).isEqualTo("filter red: not a match, 3 in all");
+        assertThat(filter.title(9, 10).text().fallback()).isEqualTo("filter red: 3 matches");
     }
 
     @Test
@@ -52,9 +55,9 @@ class DocFilterTest {
 
         assertThat(filter.stepped(8, true, FilterStep.NEAREST, null)).isEqualTo(new Stepped.LookBack(8));
         assertThat(filter.stepped(9, true, FilterStep.MOVE, null)).isEqualTo(new Stepped.Nothing());
-        assertThat(filter.title(9, 10).text()).isEqualTo("filter red, deleted too: 1 match · no next match");
+        assertThat(filter.title(9, 10).text().fallback()).isEqualTo("filter red, deleted too: 1 match · no next match");
         filter.clearNote();
-        assertThat(filter.title(9, 10).text()).isEqualTo("filter red, deleted too: 1 match");
+        assertThat(filter.title(9, 10).text().fallback()).isEqualTo("filter red, deleted too: 1 match");
     }
 
     @Test
@@ -68,14 +71,14 @@ class DocFilterTest {
         assertThat(rebuilt.serial()).isEqualTo(2);
         assertThat(rebuilt.toRebuild()).contains(filterParams(true));
         assertThat(rebuilt.filterId()).isEmpty();
-        assertThat(rebuilt.title(0, 10).text()).isEqualTo("filter red, deleted too: finding matches… 0%");
+        assertThat(rebuilt.title(0, 10).text().fallback()).isEqualTo("filter red, deleted too: finding matches… 0%");
         rebuilt.started(8);
         assertThat(rebuilt.toRebuild()).isEmpty();
         assertThat(rebuilt.progress(built(8, 2))).contains(new Built(8, 4, FilterStep.LOCATE));
 
         // A failed filter would fail again.
         DocFilter failed = new DocFilter(3, "red", filterParams(false), 0);
-        failed.failed("Invalid query");
+        failed.failed(Errors.message(new RpcException(ErrorCode.INVALID_PARAMS, "Invalid query")));
         assertThat(failed.rebuild(4)).isSameAs(failed);
         assertThat(failed.rebuild(4).toRebuild()).isEmpty();
     }
@@ -86,7 +89,7 @@ class DocFilterTest {
         filter.progress(new GetFilterResult(
                 10, Optional.of(new FilterResult(3, 2, "body:red", "body:red", 1, OptionalLong.of(4)))));
 
-        assertThat(filter.title(0, 10).text()).isEqualTo("filter /a+b/: 2 matches · 4 values timed out");
+        assertThat(filter.title(0, 10).text().fallback()).isEqualTo("filter /a+b/: 2 matches · 4 values timed out");
     }
 
     @Test
@@ -96,16 +99,18 @@ class DocFilterTest {
 
         assertThat(filter.stepped(3, true, FilterStep.NEAREST, null)).isEqualTo(new Stepped.LookBack(3));
         assertThat(filter.stepped(3, false, FilterStep.MOVE, null)).isEqualTo(new Stepped.Nothing());
-        assertThat(filter.title(3, 10).text()).isEqualTo("filter red: no matches");
+        assertThat(filter.title(3, 10).text().fallback()).isEqualTo("filter red: no matches");
     }
 
     @Test
     void saysWhyItFailed() {
         DocFilter filter = new DocFilter(1, "title:(", filterParams(false), 0);
-        filter.failed("Invalid query");
+        filter.failed(Errors.message(new RpcException(ErrorCode.INVALID_PARAMS, "Invalid query")));
 
         assertThat(filter.jobId()).isEmpty();
         assertThat(filter.filterId()).isEmpty();
-        assertThat(filter.title(0, 10)).isEqualTo(new DocFilter.Title("filter title:(: Invalid query", true));
+        DocFilter.Title title = filter.title(0, 10);
+        assertThat(title.error()).isTrue();
+        assertThat(title.text().fallback()).isEqualTo("filter title:(: Invalid query (INVALID_PARAMS -32602)");
     }
 }

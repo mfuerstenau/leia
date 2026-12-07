@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.protocol.app.search;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.search.StartStoredScanParams;
 import io.github.mfuerstenau.leia.protocol.search.StoredScanHit;
 import io.github.mfuerstenau.leia.protocol.search.StoredScanResult;
@@ -29,7 +30,7 @@ public record SearchScan(
         long scannedDocs,
         long matchedValues,
         Optional<StoredScanResult> result,
-        Optional<String> error,
+        Optional<Message> error,
         long list,
         int offset,
         int size,

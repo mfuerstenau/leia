@@ -8,6 +8,7 @@ import dev.tamboui.tui.event.KeyEvent;
 import io.github.mfuerstenau.leia.client.query.ScoringSettings;
 import io.github.mfuerstenau.leia.client.query.ScoringSettings.SimilarityKind;
 import io.github.mfuerstenau.leia.client.query.ScoringSettings.Target;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
@@ -23,6 +24,7 @@ import io.github.mfuerstenau.leia.protocol.search.SortMissing;
 import io.github.mfuerstenau.leia.protocol.search.SortSelector;
 import io.github.mfuerstenau.leia.protocol.search.SortType;
 import io.github.mfuerstenau.leia.tui.search.ScoringForm.Row;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.widgets.Form;
 import java.util.Arrays;
 import java.util.List;
@@ -94,7 +96,7 @@ class ScoringSettingsTest {
 
     @Test
     void editsBm25InHundredths() {
-        ScoringForm form = new ScoringForm(settings());
+        ScoringForm form = new ScoringForm(Words.english(), settings());
         // k1: 1.20 + 0.05, then typed as 0.9; b: typed 150 stays within 1.00.
         press(form, k(KeyCode.DOWN), k(KeyCode.RIGHT));
         assertThat(form.draft().k1()).isEqualTo(125);
@@ -105,12 +107,12 @@ class ScoringSettingsTest {
         press(form, key('4'));
         ScoringSettings settings = applied(form);
         assertThat(settings.similarity().bm25()).hasValue(new Bm25Similarity(0.9f, 0.04f));
-        assertThat(settings.similarityText()).hasValue("BM25 k1 0.90 b 0.04");
+        assertThat(settings.similarityText().map(Message::fallback)).hasValue("BM25 k1 0.90 b 0.04");
     }
 
     @Test
     void classicAndBooleanHaveNoParameters() {
-        ScoringForm form = new ScoringForm(settings());
+        ScoringForm form = new ScoringForm(Words.english(), settings());
         press(form, key(' '));
         assertThat(form.rows().get(1)).isEqualTo(new Row.TargetRow(0));
         assertThat(form.draft().similarity().classic()).hasValue(new ClassicSimilarity());
@@ -119,12 +121,12 @@ class ScoringSettingsTest {
         press(form, key(' '));
         assertThat(form.draft().kind()).isEqualTo(SimilarityKind.BM25);
         press(form, k(KeyCode.LEFT));
-        assertThat(applied(form).similarityText()).hasValue("boolean");
+        assertThat(applied(form).similarityText().map(Message::fallback)).hasValue("boolean");
     }
 
     @Test
     void sortsByUpToTwoFieldsWithGuessedTypes() {
-        ScoringForm form = new ScoringForm(settings());
+        ScoringForm form = new ScoringForm(Words.english(), settings());
         // Similarity, k1, b, then "Sort by": score, doc, then price, guessed LONG, read as DOUBLE,
         // missing values last, descending.
         press(form, k(KeyCode.DOWN), k(KeyCode.DOWN), k(KeyCode.DOWN));
@@ -152,12 +154,14 @@ class ScoringSettingsTest {
                 .containsExactly(
                         fieldKey(new FieldSort("price", SortType.DOUBLE, true, SortSelector.MIN, SortMissing.LAST)),
                         fieldKey(new FieldSort("tags", SortType.STRING, false, SortSelector.MAX, SortMissing.DEFAULT)));
-        assertThat(settings.sortText()).hasValue("price DOUBLE last ↓ · tags MAX ↑");
+        assertThat(settings.sortText())
+                .extracting(Message::fallback)
+                .containsExactly("price DOUBLE last ↓", "tags MAX ↑");
     }
 
     @Test
     void sortsByTheScoreAndTheDocumentId() {
-        ScoringForm form = new ScoringForm(settings());
+        ScoringForm form = new ScoringForm(Words.english(), settings());
         // Sort by the score, worst first, then by the document id, descending.
         press(
                 form,
@@ -175,12 +179,12 @@ class ScoringSettingsTest {
                 .containsExactly(
                         new SortKey(Optional.empty(), Optional.of(new ScoreSort(true)), Optional.empty()),
                         new SortKey(Optional.empty(), Optional.empty(), Optional.of(new DocSort(true))));
-        assertThat(settings.sortText()).hasValue("score ↑ · doc ↓");
+        assertThat(settings.sortText()).extracting(Message::fallback).containsExactly("score ↑", "doc ↓");
     }
 
     @Test
     void noFirstLevelClearsTheSecond() {
-        ScoringForm form = new ScoringForm(settings());
+        ScoringForm form = new ScoringForm(Words.english(), settings());
         press(form, k(KeyCode.END), k(KeyCode.RIGHT));
         // Then by: tags.
         press(form, k(KeyCode.END), k(KeyCode.RIGHT), k(KeyCode.RIGHT));
@@ -193,7 +197,8 @@ class ScoringSettingsTest {
 
     @Test
     void anIndexWithoutDocValuesSortsByScoreOrId() {
-        ScoringForm form = new ScoringForm(ScoringSettings.of(List.of(field("body", DocValuesType.NONE))));
+        ScoringForm form =
+                new ScoringForm(Words.english(), ScoringSettings.of(List.of(field("body", DocValuesType.NONE))));
         assertThat(form.rows())
                 .containsExactly(new Row.SimilarityRow(), new Row.K1(), new Row.B(), new Row.TargetRow(0));
         // The score, the document id, and back to nothing.

@@ -9,11 +9,9 @@ import dev.tamboui.style.Style;
 import dev.tamboui.text.Line;
 import dev.tamboui.text.Span;
 import dev.tamboui.tui.event.KeyCode;
-import io.github.mfuerstenau.leia.client.values.IndexFormat;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.document.StoredType;
 import io.github.mfuerstenau.leia.protocol.document.StoredValue;
-import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
 import io.github.mfuerstenau.leia.protocol.search.MatchSpan;
 import io.github.mfuerstenau.leia.tui.Osc52;
 import io.github.mfuerstenau.leia.tui.TestScreens;
@@ -25,6 +23,7 @@ import io.github.mfuerstenau.leia.tui.documents.Viewer.Mode;
 import io.github.mfuerstenau.leia.tui.documents.Viewer.Segment;
 import io.github.mfuerstenau.leia.tui.documents.Viewer.Split;
 import io.github.mfuerstenau.leia.tui.documents.Viewer.Value;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import java.util.ArrayList;
 import java.util.List;
@@ -54,7 +53,7 @@ class ViewerTest {
     }
 
     private static Viewer viewer(Value... values) {
-        Viewer viewer = new Viewer(4, "body", List.of(values), Delimiters.DEFAULT);
+        Viewer viewer = new Viewer(Words.english(), 4, "body", List.of(values), Delimiters.DEFAULT);
         assertThat(viewer.fetch()).isEmpty();
         return viewer;
     }
@@ -119,6 +118,7 @@ class ViewerTest {
         int start = longText.indexOf("red");
         int second = longText.lastIndexOf("red");
         Viewer viewer = Viewer.withMatches(
+                Words.english(),
                 4,
                 "body",
                 List.of(Value.stored(0, text("{\"json\": true}")), Value.stored(1, text(longText))),
@@ -223,7 +223,7 @@ class ViewerTest {
                 Value.stored(0, stored(StoredType.BINARY, "ff0041", true)),
                 Value.stored(1, stored(StoredType.INT, "-2", false)),
                 Value.stored(2, stored(StoredType.DOUBLE, "NaN", false)),
-                Value.docValueNumber("sorted numeric", 4612811918334230528L, "2.5"));
+                Value.docValueNumber(Words.english(), "sorted numeric", 4612811918334230528L, "2.5"));
         assertThat(viewer.mode()).isEqualTo(Mode.HEX);
         assertThat(render(viewer, 80, 5)).contains("ff 00 41");
 
@@ -266,12 +266,13 @@ class ViewerTest {
     @Test
     void fetchesACutValueWhole() {
         Viewer viewer = new Viewer(
+                Words.english(),
                 4,
                 "body",
                 List.of(
                         Value.stored(0, text("small")),
                         Value.stored(1, cut("abc", 70_000)),
-                        Value.docValue("sorted set", new BytesValue("a", false))),
+                        Value.docValue(Words.english(), "sorted set", new BytesValue("a", false))),
                 Delimiters.DEFAULT);
         assertThat(viewer.fetch()).isEmpty();
 
@@ -295,7 +296,8 @@ class ViewerTest {
 
     @Test
     void showsWhyACutValueIsNotWhole() {
-        Viewer viewer = new Viewer(1, "f", List.of(Value.stored(0, cut("abc", 70_000))), Delimiters.DEFAULT);
+        Viewer viewer =
+                new Viewer(Words.english(), 1, "f", List.of(Value.stored(0, cut("abc", 70_000))), Delimiters.DEFAULT);
         assertThat(viewer.fetch()).hasValue(new Event.Fetch(1, "f", 0));
 
         viewer.failed(1, "f", 0, "gone");
@@ -382,8 +384,12 @@ class ViewerTest {
 
     @Test
     void opensACutJsonValueAsJson() {
-        Viewer source =
-                new Viewer(1, "_source", List.of(Value.stored(0, cut("{\"id\":7,\"bo", 70_000))), Delimiters.DEFAULT);
+        Viewer source = new Viewer(
+                Words.english(),
+                1,
+                "_source",
+                List.of(Value.stored(0, cut("{\"id\":7,\"bo", 70_000))),
+                Delimiters.DEFAULT);
         assertThat(source.mode()).isEqualTo(Mode.JSON);
         // Text that only starts like JSON stays text.
         assertThat(viewer(Value.stored(0, text("[1] and more"))).mode()).isEqualTo(Mode.TEXT);
@@ -395,22 +401,23 @@ class ViewerTest {
 
     @Test
     void numbersDelimitedItems() {
-        Formatted formatted = Viewer.delimited("a,b\tc,,d", split(",", null));
+        Formatted formatted = Viewer.delimited(Words.english(), "a,b\tc,,d", split(",", null));
         assertThat(formatted.detail()).isEqualTo("4 items");
         assertThat(plain(formatted.lines())).containsExactly("1  a", "2  b\\tc", "3  ", "4  d");
 
         String items = IntStream.rangeClosed(1, 10).mapToObj(Integer::toString).collect(Collectors.joining("\n"));
-        formatted = Viewer.delimited(items, split("\n", null));
+        formatted = Viewer.delimited(Words.english(), items, split("\n", null));
         assertThat(plain(formatted.lines()).getFirst()).isEqualTo(" 1  1");
         assertThat(plain(formatted.lines()).get(9)).isEqualTo("10  10");
-        assertThat(Viewer.delimited("x", split(",", null)).detail()).isEqualTo("1 item");
+        assertThat(Viewer.delimited(Words.english(), "x", split(",", null)).detail())
+                .isEqualTo("1 item");
     }
 
     @Test
     void alignsKeysOfDelimitedItems() {
         String longKey = "k".repeat(Viewer.MAX_KEY_WIDTH + 1);
         String text = "id=7;name=a=b;junk;" + longKey + "=x;tab\t=y";
-        Formatted formatted = Viewer.delimited(text, split(";", "="));
+        Formatted formatted = Viewer.delimited(Words.english(), text, split(";", "="));
         assertThat(plain(formatted.lines()))
                 .containsExactly("id    = 7", "name  = a=b", "junk", longKey + " = x", "tab\\t = y");
         assertThat(formatted.lines().getFirst().get(0))
@@ -482,7 +489,7 @@ class ViewerTest {
 
     @Test
     void docValueTypesNameTheValue() {
-        Value value = Value.docValue(IndexFormat.docValues(DocValuesType.BINARY), new BytesValue("ff", true));
+        Value value = Value.docValue(Words.english(), "binary", new BytesValue("ff", true));
         assertThat(value.kind()).isEqualTo("binary doc value");
         assertThat(value.content().kind()).isEqualTo(Viewer.Content.Kind.BYTES);
         assertThat(value.content().bytes()).containsExactly((byte) 0xff);

@@ -90,8 +90,13 @@ class FieldUnionTest {
                 .isEqualTo(DOCS_AND_FREQS);
         assertThat(plan.changes())
                 .containsExactly(
-                        new Writer.Change("body", "positions and offsets dropped in _0 (only freqs in _1)"),
-                        new Writer.Change("body", "positions dropped in _2 (only freqs in _1)"));
+                        Writer.Change.postings(
+                                "body",
+                                "_0",
+                                "_1",
+                                List.of(Writer.Part.POSITIONS, Writer.Part.OFFSETS),
+                                DOCS_AND_FREQS),
+                        Writer.Change.postings("body", "_2", "_1", List.of(Writer.Part.POSITIONS), DOCS_AND_FREQS));
     }
 
     @Test
@@ -116,7 +121,7 @@ class FieldUnionTest {
                 .singleElement()
                 .extracting(FieldSpec::hasNorms)
                 .isEqualTo(false);
-        assertThat(plan.changes()).containsExactly(new Writer.Change("body", "norms dropped in _0 (omitted in _1)"));
+        assertThat(plan.changes()).containsExactly(Writer.Change.norms("body", "_0", "_1"));
     }
 
     @Test
@@ -140,8 +145,12 @@ class FieldUnionTest {
                 .extracting(FieldSpec::hasPayloads)
                 .isEqualTo(false);
         assertThat(plan.changes())
-                .containsExactly(
-                        new Writer.Change("body", "freqs, positions and payloads dropped in _0 (only docs in _1)"));
+                .containsExactly(Writer.Change.postings(
+                        "body",
+                        "_0",
+                        "_1",
+                        List.of(Writer.Part.FREQS, Writer.Part.POSITIONS, Writer.Part.PAYLOADS),
+                        DOCS));
     }
 
     @Test
@@ -151,7 +160,9 @@ class FieldUnionTest {
                 segment("_1", stored("rank", 0)),
                 segment("_2", docValues("rank", 0, SORTED))));
 
-        assertThat(plan.errors()).containsExactly("rank: doc values NUMERIC in _0 but SORTED in _2");
+        assertThat(plan.errors())
+                .containsExactly(Writer.PlanError.differ(
+                        Writer.PlanErrorKind.DOC_VALUES_DIFFER, "rank", "NUMERIC", "_0", "SORTED", "_2"));
     }
 
     @Test
@@ -159,7 +170,9 @@ class FieldUnionTest {
         Writer.Plan plan =
                 FieldUnion.plan(List.of(segment("_0", point("at", 0, 1, 8)), segment("_1", point("at", 0, 2, 4))));
 
-        assertThat(plan.errors()).containsExactly("at: points 1×8 bytes in _0 but 2×4 bytes in _1");
+        assertThat(plan.errors())
+                .containsExactly(
+                        Writer.PlanError.differ(Writer.PlanErrorKind.POINTS_DIFFER, "at", "1×8", "_0", "2×4", "_1"));
     }
 
     @Test
@@ -169,7 +182,7 @@ class FieldUnionTest {
                 new FieldUnion.Segment("_1", List.of(docValues("id", 0, NUMERIC)), List.of())));
 
         assertThat(plan.indexSort()).containsExactly(BY_ID);
-        assertThat(plan.warnings()).containsExactly("_1 isn't sorted by the index sort and is sorted on write");
+        assertThat(plan.warnings()).containsExactly(new Writer.Warning(Writer.WarningKind.UNSORTED_SEGMENT, "_1"));
         assertThat(plan.errors()).isEmpty();
     }
 
@@ -180,7 +193,8 @@ class FieldUnionTest {
                 new FieldUnion.Segment("_0", List.of(), List.of(BY_ID)),
                 new FieldUnion.Segment("_1", List.of(), List.of(byRank))));
 
-        assertThat(plan.errors()).singleElement().asString().startsWith("index sort");
+        assertThat(plan.errors())
+                .containsExactly(Writer.PlanError.indexSortDiffers("<long: \"id\">", "_0", "<int: \"rank\">!", "_1"));
     }
 
     @Test
@@ -191,6 +205,28 @@ class FieldUnionTest {
                 "b", 0, RuntimeIndex.IndexOptions.NONE, false, false, false, NUMERIC, 0, 0, 0, null, true, false);
         Writer.Plan plan = FieldUnion.plan(List.of(segment("_0", a), segment("_1", b)));
 
-        assertThat(plan.errors()).containsExactly("two soft-deletes fields: a and b");
+        assertThat(plan.errors())
+                .containsExactly(
+                        Writer.PlanError.twoFields(Writer.PlanErrorKind.TWO_SOFT_DELETES_FIELDS, List.of("a", "b")));
+    }
+
+    @Test
+    void pointsIndexingFewerDimensionsSayHowMany() {
+        FieldSpec fewer = new FieldSpec(
+                "at", 0, RuntimeIndex.IndexOptions.NONE, false, false, false, NONE, 2, 1, 4, null, false, false);
+        Writer.Plan plan = FieldUnion.plan(List.of(segment("_0", point("at", 0, 2, 4)), segment("_1", fewer)));
+
+        assertThat(plan.errors())
+                .containsExactly(
+                        Writer.PlanError.differ(Writer.PlanErrorKind.POINTS_DIFFER, "at", "2×4", "_0", "2×4/1", "_1"));
+    }
+
+    @Test
+    void anIndexSortSaysItsSelectorAndMissingValue() {
+        SortSpec byMin = new SortSpec("rank", SortType.LONG, false, Selector.MIN, 7L, false);
+        SortSpec byText = new SortSpec("name", SortType.STRING, true, Selector.NONE, null, true);
+
+        assertThat(FieldUnion.sortText(List.of(byMin, byText)))
+                .isEqualTo("<long: \"rank\"> selector=MIN missing=7,<string: \"name\">! missingLast");
     }
 }

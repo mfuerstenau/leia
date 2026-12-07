@@ -1,7 +1,10 @@
 package io.github.mfuerstenau.leia.client.export;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.values.FieldFlags;
+import io.github.mfuerstenau.leia.i18n.Arg;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.document.DocValues;
 import io.github.mfuerstenau.leia.protocol.document.DocumentField;
 import io.github.mfuerstenau.leia.protocol.document.GetDocumentResult;
@@ -272,19 +275,21 @@ public final class DocumentExport {
      * indexDirs}, not a directory or a symbolic link, and not there yet unless {@code overwrite}.
      * Real paths are compared, so a link into an index directory is caught. Returns why not.
      */
-    public static Optional<String> checkTarget(Path path, boolean overwrite, List<String> indexDirs) {
+    public static Optional<Message> checkTarget(Path path, boolean overwrite, List<String> indexDirs) {
         if (!path.isAbsolute()) {
-            return Optional.of("The path must be absolute: " + path);
+            return Optional.of(Messages.of("client-export-not-absolute", Arg.text("path", path.toString())));
         }
         Path parent = path.getParent();
         if (parent == null || !Files.isDirectory(parent)) {
-            return Optional.of("No such directory: " + (parent == null ? path : parent));
+            return Optional.of(Messages.of(
+                    "client-export-no-directory", Arg.text("path", String.valueOf(parent == null ? path : parent))));
         }
         Path realParent;
         try {
             realParent = parent.toRealPath();
         } catch (IOException e) {
-            return Optional.of("Cannot resolve " + parent + ": " + reason(e));
+            return Optional.of(
+                    Messages.of("client-export-cannot-resolve", Arg.text("path", parent.toString()), reason(e)));
         }
         for (String dir : indexDirs) {
             Path realDir;
@@ -294,7 +299,7 @@ public final class DocumentExport {
                 realDir = Path.of(dir);
             }
             if (realParent.startsWith(realDir)) {
-                return Optional.of("Not writing into the index directory " + dir + ": leia never changes an index");
+                return Optional.of(Messages.of("client-export-index-directory", Arg.text("path", dir)));
             }
         }
         BasicFileAttributes attributes;
@@ -304,20 +309,20 @@ public final class DocumentExport {
             return Optional.empty();
         }
         if (attributes.isSymbolicLink()) {
-            return Optional.of("Not writing through a symbolic link: " + path);
+            return Optional.of(Messages.of("client-export-symbolic-link", Arg.text("path", path.toString())));
         }
         if (attributes.isDirectory()) {
-            return Optional.of("Is a directory: " + path);
+            return Optional.of(Messages.of("client-export-is-directory", Arg.text("path", path.toString())));
         }
-        return overwrite ? Optional.empty() : Optional.of("File exists: " + path);
+        return overwrite ? Optional.empty() : Optional.of(fileExists(path.toString()));
     }
 
     /**
      * Writes {@code text} to {@code path} after {@link #checkTarget}. If writing fails, what was
      * written is deleted. Returns why it wasn't written.
      */
-    public static Optional<String> writeFile(Path path, String text, boolean overwrite, List<String> indexDirs) {
-        Optional<String> refused = checkTarget(path, overwrite, indexDirs);
+    public static Optional<Message> writeFile(Path path, String text, boolean overwrite, List<String> indexDirs) {
+        Optional<Message> refused = checkTarget(path, overwrite, indexDirs);
         if (refused.isPresent()) {
             return refused;
         }
@@ -330,9 +335,10 @@ public final class DocumentExport {
         try {
             channel = FileChannel.open(path, options);
         } catch (FileAlreadyExistsException _) {
-            return Optional.of("File exists: " + path);
+            return Optional.of(fileExists(path.toString()));
         } catch (IOException e) {
-            return Optional.of("Cannot create " + path + ": " + reason(e));
+            return Optional.of(
+                    Messages.of("client-export-cannot-create", Arg.text("path", path.toString()), reason(e)));
         }
         try (channel) {
             ByteBuffer bytes = ByteBuffer.wrap(text.getBytes(StandardCharsets.UTF_8));
@@ -347,21 +353,27 @@ public final class DocumentExport {
             } catch (IOException _) {
                 // What was written stays; the error says the export failed.
             }
-            return Optional.of("Cannot write " + path + ": " + reason(e));
+            return Optional.of(Messages.of("client-export-cannot-write", Arg.text("path", path.toString()), reason(e)));
         }
     }
 
-    /** What went wrong, without the path that the message names anyway. */
-    private static String reason(IOException e) {
+    /** Why {@code path} isn't written: it is there already. */
+    public static Message fileExists(String path) {
+        return Messages.of("client-export-file-exists", Arg.text("path", path));
+    }
+
+    /** What went wrong, without the path that the message names anyway: the OS's words, or leia's. */
+    private static Arg reason(IOException e) {
         if (e instanceof NoSuchFileException) {
-            return "No such file or directory";
+            return Arg.key("reason", "client-export-no-such-file");
         }
         if (e instanceof FileSystemException fs && fs.getReason() != null) {
-            return fs.getReason();
+            return Arg.text("reason", fs.getReason());
         }
         if (e instanceof FileSystemException) {
-            return e.getClass().getSimpleName();
+            return Arg.text("reason", e.getClass().getSimpleName());
         }
-        return e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+        return Arg.text(
+                "reason", e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
     }
 }

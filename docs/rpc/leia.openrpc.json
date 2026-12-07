@@ -1761,6 +1761,44 @@
       "x-leia-side": "client"
     },
     {
+      "name": "getLanguages",
+      "paramStructure": "by-name",
+      "params": [ ],
+      "result": {
+        "name": "GetLanguagesResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetLanguagesResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/GetLanguagesParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "setLanguage",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "code",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "GetLanguagesResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetLanguagesResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SetLanguageParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
       "name": "formatValues",
       "paramStructure": "by-name",
       "params": [
@@ -6476,7 +6514,7 @@
             "$ref": "#/components/schemas/GetAnalysisComponentsResult"
           },
           "error": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           }
         },
         "required": [
@@ -6596,7 +6634,7 @@
             "$ref": "#/components/schemas/AutoStopWords"
           },
           "message": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           }
         },
         "required": [
@@ -6692,7 +6730,7 @@
             "format": "int64"
           },
           "error": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           }
         },
         "required": [
@@ -6748,7 +6786,10 @@
             "$ref": "#/components/schemas/AnalysisAnalyzer"
           },
           "analyzerText": {
-            "type": "string"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Message"
+            }
           },
           "own": {
             "type": "boolean"
@@ -6762,25 +6803,25 @@
             "format": "int32"
           },
           "stopWordsText": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "components": {
             "$ref": "#/components/schemas/AnalysisComponents"
           },
           "stopWordsUnsupported": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "line": {
             "type": "string"
           },
           "origin": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "running": {
             "type": "boolean"
           },
           "error": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "analyzedText": {
             "type": "string"
@@ -6817,7 +6858,6 @@
           "own",
           "fieldStopWords",
           "othersOwn",
-          "stopWordsText",
           "components",
           "line",
           "running",
@@ -7017,6 +7057,34 @@
         "properties": { },
         "additionalProperties": false
       },
+      "BrokenLocaleFile": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/LocaleOrigin"
+          },
+          "line": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "problem": {
+            "$ref": "#/components/schemas/LocaleProblem"
+          }
+        },
+        "required": [
+          "path",
+          "code",
+          "origin",
+          "problem"
+        ],
+        "additionalProperties": false
+      },
       "BytesValue": {
         "type": "object",
         "properties": {
@@ -7099,7 +7167,7 @@
           "problems": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/Message"
             }
           },
           "segments": {
@@ -7126,7 +7194,7 @@
             "format": "int32"
           },
           "name": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           }
         },
         "required": [
@@ -7373,12 +7441,12 @@
             "$ref": "#/components/schemas/IndexCheck"
           },
           "summary": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "problems": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/Message"
             }
           }
         },
@@ -7427,7 +7495,7 @@
             "$ref": "#/components/schemas/CheckListing"
           },
           "listingText": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "indexes": {
             "type": "array",
@@ -7442,7 +7510,7 @@
             "$ref": "#/components/schemas/CheckState"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "tone": {
             "$ref": "#/components/schemas/CheckTone"
@@ -7750,10 +7818,10 @@
             "type": "string"
           },
           "does": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "note": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           }
         },
         "required": [
@@ -7851,7 +7919,7 @@
             "$ref": "#/components/schemas/CommitsFetch"
           },
           "listError": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "commits": {
             "type": "array",
@@ -7876,7 +7944,7 @@
             "$ref": "#/components/schemas/GetCommitResult"
           },
           "commitError": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "segmentRow": {
             "type": "integer",
@@ -7946,15 +8014,101 @@
           "field": {
             "type": "string"
           },
-          "change": {
+          "kind": {
+            "$ref": "#/components/schemas/ConvertChangeKind"
+          },
+          "segment": {
             "type": "string"
+          },
+          "other": {
+            "type": "string"
+          },
+          "dropped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConvertPart"
+            }
+          },
+          "kept": {
+            "$ref": "#/components/schemas/IndexOptions"
           }
         },
         "required": [
           "field",
-          "change"
+          "kind",
+          "segment",
+          "other",
+          "dropped",
+          "kept"
         ],
         "additionalProperties": false
+      },
+      "ConvertChangeKind": {
+        "type": "string",
+        "enum": [
+          "POSTINGS",
+          "NORMS"
+        ]
+      },
+      "ConvertError": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ConvertErrorKind"
+          },
+          "field": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "segment": {
+            "type": "string"
+          },
+          "other": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "otherValue": {
+            "type": "string"
+          },
+          "dimensions": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "max": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "kind",
+          "fields"
+        ],
+        "additionalProperties": false
+      },
+      "ConvertErrorKind": {
+        "type": "string",
+        "enum": [
+          "DOC_VALUES_DIFFER",
+          "POINTS_DIFFER",
+          "VECTORS_DIFFER",
+          "INDEX_SORT_DIFFERS",
+          "TWO_SOFT_DELETES_FIELDS",
+          "TWO_PARENT_FIELDS",
+          "POINTS_UNSUPPORTED",
+          "VECTORS_UNSUPPORTED",
+          "SOFT_DELETES_UNSUPPORTED",
+          "PARENT_UNSUPPORTED",
+          "INDEX_SORT_UNSUPPORTED",
+          "TOO_MANY_POINT_DIMENSIONS",
+          "TOO_MANY_VECTOR_DIMENSIONS"
+        ]
       },
       "ConvertNorms": {
         "type": "string",
@@ -7982,6 +8136,15 @@
           "segments"
         ],
         "additionalProperties": false
+      },
+      "ConvertPart": {
+        "type": "string",
+        "enum": [
+          "FREQS",
+          "POSITIONS",
+          "OFFSETS",
+          "PAYLOADS"
+        ]
       },
       "ConvertPhase": {
         "type": "string",
@@ -8027,13 +8190,13 @@
           "warnings": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/ConvertWarning"
             }
           },
           "errors": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/ConvertError"
             }
           }
         },
@@ -8069,7 +8232,7 @@
           "warnings": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/ConvertWarning"
             }
           }
         },
@@ -8170,25 +8333,37 @@
             "type": "boolean"
           },
           "normsText": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "plan": {
             "$ref": "#/components/schemas/ConvertPlan"
           },
           "planSummary": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "changes": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/Message"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Message"
+            }
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Message"
             }
           },
           "error": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "startError": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "busy": {
             "type": "boolean"
@@ -8200,16 +8375,16 @@
             "$ref": "#/components/schemas/GetConvertResult"
           },
           "progressText": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "result": {
             "$ref": "#/components/schemas/ConvertResult"
           },
           "writtenText": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "stoppedText": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           }
         },
         "required": [
@@ -8224,10 +8399,42 @@
           "normsChoosable",
           "normsText",
           "changes",
+          "warnings",
+          "errors",
           "busy",
           "startable"
         ],
         "additionalProperties": false
+      },
+      "ConvertWarning": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ConvertWarningKind"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      "ConvertWarningKind": {
+        "type": "string",
+        "enum": [
+          "DELETED_DROPPED",
+          "NORMS_RECOMPUTED",
+          "TRIE_NUMERICS",
+          "PER_FIELD_FORMATS",
+          "UNSORTED_SEGMENT",
+          "HNSW_REBUILT"
+        ]
       },
       "ConvertWindowState": {
         "type": "string",
@@ -8524,7 +8731,7 @@
         "type": "object",
         "properties": {
           "title": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "error": {
             "type": "boolean"
@@ -8594,13 +8801,13 @@
             "$ref": "#/components/schemas/DocumentsJumpKind"
           },
           "does": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "unsupported": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "note": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "field": {
             "type": "string"
@@ -8697,7 +8904,7 @@
             "type": "boolean"
           },
           "error": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "fields": {
             "type": "integer",
@@ -8784,7 +8991,7 @@
             }
           },
           "error": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           }
         },
         "required": [
@@ -8810,13 +9017,13 @@
             "format": "int64"
           },
           "summary": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "result": {
             "$ref": "#/components/schemas/ReconstructedField"
           },
           "error": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "tokens": {
             "type": "string"
@@ -9036,7 +9243,7 @@
             }
           },
           "error": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           }
         },
         "required": [
@@ -9114,7 +9321,7 @@
             "type": "boolean"
           },
           "error": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "fields": {
             "type": "integer",
@@ -9145,7 +9352,7 @@
             "format": "int32"
           },
           "note": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "filter": {
             "$ref": "#/components/schemas/DocumentsFilter"
@@ -9429,7 +9636,7 @@
             "type": "boolean"
           },
           "error": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "overwriteQuestion": {
             "type": "boolean"
@@ -9453,13 +9660,13 @@
             "format": "int64"
           },
           "progressText": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "writtenPath": {
             "type": "string"
           },
           "doneText": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "copy": {
             "type": "string"
@@ -10556,6 +10763,47 @@
         ],
         "additionalProperties": false
       },
+      "GetLanguagesParams": {
+        "type": "object",
+        "properties": { },
+        "additionalProperties": false
+      },
+      "GetLanguagesResult": {
+        "type": "object",
+        "properties": {
+          "languages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LanguageInfo"
+            }
+          },
+          "userFiles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserLocaleFile"
+            }
+          },
+          "broken": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrokenLocaleFile"
+            }
+          },
+          "saved": {
+            "type": "string"
+          },
+          "canSave": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "languages",
+          "userFiles",
+          "broken",
+          "canSave"
+        ],
+        "additionalProperties": false
+      },
       "GetPointCellParams": {
         "type": "object",
         "properties": {
@@ -11454,7 +11702,7 @@
           "failures": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/Message"
             }
           }
         },
@@ -11511,10 +11759,10 @@
             "$ref": "#/components/schemas/MirrorInfo"
           },
           "reason": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "message": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "mirrors": {
             "type": "array",
@@ -11560,7 +11808,7 @@
           "failures": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/Message"
             }
           }
         },
@@ -11587,7 +11835,7 @@
             "type": "string"
           },
           "failure": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "jars": {
             "type": "array",
@@ -11612,12 +11860,19 @@
             "$ref": "#/components/schemas/InstallResultKind"
           },
           "message": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Message"
+            }
           }
         },
         "required": [
           "folder",
-          "result"
+          "result",
+          "details"
         ],
         "additionalProperties": false
       },
@@ -11879,7 +12134,7 @@
             "type": "boolean"
           },
           "error": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           }
         },
         "required": [
@@ -12141,6 +12396,29 @@
         },
         "additionalProperties": false
       },
+      "LanguageInfo": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "nativeName": {
+            "type": "string"
+          },
+          "origins": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocaleOrigin"
+            }
+          }
+        },
+        "required": [
+          "code",
+          "nativeName",
+          "origins"
+        ],
+        "additionalProperties": false
+      },
       "LeafPoint": {
         "type": "object",
         "properties": {
@@ -12239,6 +12517,30 @@
           "runtimes"
         ],
         "additionalProperties": false
+      },
+      "LocaleOrigin": {
+        "type": "string",
+        "enum": [
+          "USER",
+          "SYSTEM",
+          "BUNDLED"
+        ]
+      },
+      "LocaleProblem": {
+        "type": "string",
+        "enum": [
+          "SYNTAX",
+          "FUNCTION",
+          "TERM_ARGUMENTS",
+          "TERM_ATTRIBUTE",
+          "SELECTOR",
+          "NO_DEFAULT",
+          "NUMBER_LITERAL",
+          "DUPLICATE",
+          "PLURAL_RULE",
+          "UNREADABLE",
+          "BAD_CODE"
+        ]
       },
       "LogCopy": {
         "type": "object",
@@ -12406,6 +12708,59 @@
           "end"
         ],
         "additionalProperties": false
+      },
+      "Message": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "args": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MessageArg"
+            }
+          },
+          "fallback": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "args",
+          "fallback"
+        ],
+        "additionalProperties": false
+      },
+      "MessageArg": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MessageArgKind"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "MessageArgKind": {
+        "type": "string",
+        "enum": [
+          "TEXT",
+          "NUMBER",
+          "SIZE",
+          "DATE",
+          "KEY"
+        ]
       },
       "MirrorInfo": {
         "type": "object",
@@ -12681,7 +13036,7 @@
             "$ref": "#/components/schemas/OpenWindowState"
           },
           "error": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "errorCode": {
             "$ref": "#/components/schemas/ErrorCode"
@@ -12737,7 +13092,7 @@
             "format": "int64"
           },
           "error": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "needsScan": {
             "type": "boolean"
@@ -12835,7 +13190,7 @@
             "$ref": "#/components/schemas/StoredFields"
           },
           "error": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           }
         },
         "required": [
@@ -13112,7 +13467,7 @@
           "mirrorProblems": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/Message"
             }
           }
         },
@@ -13293,7 +13648,7 @@
             "type": "boolean"
           },
           "error": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           }
         },
         "required": [
@@ -13771,7 +14126,7 @@
             "$ref": "#/components/schemas/RuntimesLineTone"
           },
           "text": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           }
         },
         "required": [
@@ -13853,7 +14208,7 @@
             "$ref": "#/components/schemas/MirrorInfo"
           },
           "reason": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "mirrors": {
             "type": "array",
@@ -13883,7 +14238,7 @@
             "$ref": "#/components/schemas/MirrorInfo"
           },
           "failure": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           }
         },
         "required": [
@@ -13934,7 +14289,7 @@
             }
           },
           "state": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "jars": {
             "type": "integer",
@@ -14076,13 +14431,13 @@
             "$ref": "#/components/schemas/RuntimesWindowState"
           },
           "planError": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "runtimesDir": {
             "type": "string"
           },
           "source": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "mirrors": {
             "type": "array",
@@ -14093,7 +14448,7 @@
           "mirrorProblems": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/Message"
             }
           },
           "downloads": {
@@ -14118,7 +14473,7 @@
             "$ref": "#/components/schemas/RuntimesTotal"
           },
           "hint": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "progress": {
             "$ref": "#/components/schemas/RuntimesProgress"
@@ -14129,17 +14484,14 @@
           "outcome": {
             "$ref": "#/components/schemas/InstallOutcome"
           },
-          "summary": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
           "loadLines": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/RuntimesLine"
             }
+          },
+          "reopen": {
+            "type": "boolean"
           },
           "runtimes": {
             "type": "array",
@@ -14161,8 +14513,8 @@
           "rows",
           "checked",
           "removal",
-          "summary",
           "loadLines",
+          "reopen",
           "runtimes"
         ],
         "additionalProperties": false
@@ -14252,7 +14604,7 @@
             "$ref": "#/components/schemas/Explanation"
           },
           "error": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           }
         },
         "required": [
@@ -14366,7 +14718,7 @@
             "format": "int32"
           },
           "error": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           }
         },
         "required": [
@@ -14414,7 +14766,7 @@
             "type": "string"
           },
           "total": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "tookMillis": {
             "type": "integer",
@@ -14433,7 +14785,7 @@
             "type": "boolean"
           },
           "error": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "list": {
             "type": "integer",
@@ -14778,7 +15130,7 @@
             "$ref": "#/components/schemas/KnnRecallResult"
           },
           "error": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "rows": {
             "type": "integer",
@@ -14901,7 +15253,7 @@
             "$ref": "#/components/schemas/StoredScanResult"
           },
           "error": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "list": {
             "type": "integer",
@@ -15051,29 +15403,41 @@
           "parserChanged": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/Message"
             }
           },
           "points": {
-            "type": "string"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Message"
+            }
           },
           "likeFieldsText": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "likeLimits": {
-            "type": "string"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Message"
+            }
           },
           "similarityText": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "sortText": {
-            "type": "string"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Message"
+            }
           },
           "hitFieldsText": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "analyzer": {
-            "type": "string"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Message"
+            }
           }
         },
         "required": [
@@ -15088,7 +15452,9 @@
           "parserChanged",
           "points",
           "likeFieldsText",
-          "likeLimits"
+          "likeLimits",
+          "sortText",
+          "analyzer"
         ],
         "additionalProperties": false
       },
@@ -15228,7 +15594,7 @@
         "type": "object",
         "properties": {
           "error": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "hits": {
             "$ref": "#/components/schemas/SearchHitList"
@@ -15341,7 +15707,7 @@
             "type": "boolean"
           },
           "lineError": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "operator": {
             "$ref": "#/components/schemas/QueryOperator"
@@ -15641,6 +16007,15 @@
         "required": [
           "session"
         ],
+        "additionalProperties": false
+      },
+      "SetLanguageParams": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          }
+        },
         "additionalProperties": false
       },
       "Shingles": {
@@ -16788,7 +17163,7 @@
             "$ref": "#/components/schemas/GetKnnGraphResult"
           },
           "error": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "list": {
             "type": "integer",
@@ -16831,7 +17206,7 @@
             }
           },
           "nodeError": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           }
         },
         "required": [
@@ -16963,7 +17338,7 @@
             "$ref": "#/components/schemas/GetPointTreeResult"
           },
           "error": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "list": {
             "type": "integer",
@@ -17039,7 +17414,7 @@
             "type": "boolean"
           },
           "error": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "selected": {
             "type": "integer",
@@ -17216,7 +17591,7 @@
             "type": "boolean"
           },
           "error": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "selected": {
             "type": "integer",
@@ -17266,7 +17641,7 @@
             "type": "boolean"
           },
           "note": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "loading": {
             "type": "boolean"
@@ -17489,7 +17864,7 @@
             }
           },
           "reason": {
-            "type": "string"
+            "$ref": "#/components/schemas/Message"
           },
           "proposed": {
             "type": "boolean"
@@ -17543,6 +17918,30 @@
         },
         "required": [
           "mirrors"
+        ],
+        "additionalProperties": false
+      },
+      "UserLocaleFile": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/LocaleOrigin"
+          },
+          "path": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "origin",
+          "path",
+          "text"
         ],
         "additionalProperties": false
       },

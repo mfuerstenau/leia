@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.protocol.app.search;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import java.util.List;
 import java.util.Optional;
 
@@ -15,14 +16,16 @@ import java.util.Optional;
  * @param likeFields the fields More-Like-This can take terms from
  * @param hitFields the stored fields the hits can show
  * @param shownHitFields those of {@code hitFields} they show
- * @param parserChanged the parser's options that differ from Lucene's defaults, for the mode shown
- * @param points the point fields and their types, on one line
+ * @param parserChanged the parser's options that differ from Lucene's defaults, for the mode shown, each a
+ *     part
+ * @param points the point fields and their types, each a part of one line
  * @param likeFieldsText the fields More-Like-This takes terms from, on one line
- * @param likeLimits the More-Like-This limits, on one line
+ * @param likeLimits the More-Like-This limits, each a part of one line
  * @param similarityText the similarity, unless it is Lucene's default
- * @param sortText the sort levels, unless the hits are sorted by score
+ * @param sortText the sort levels, each a part of one line; none if the hits are sorted by score
  * @param hitFieldsText the fields the hits show, unless it is all of them
- * @param analyzer the analyzer of the analysis screen, unless it is the standard one
+ * @param analyzer the analyzer of the analysis screen in parts that a frontend joins with {@code  · };
+ *     none if it is the standard one
  */
 public record SearchSettings(
         SearchParser parser,
@@ -33,11 +36,11 @@ public record SearchSettings(
         List<String> likeFields,
         List<String> hitFields,
         List<String> shownHitFields,
-        List<String> parserChanged,
-        String points,
-        String likeFieldsText,
-        String likeLimits,
-        Optional<String> similarityText,
-        Optional<String> sortText,
-        Optional<String> hitFieldsText,
-        Optional<String> analyzer) {}
+        List<Message> parserChanged,
+        List<Message> points,
+        Message likeFieldsText,
+        List<Message> likeLimits,
+        Optional<Message> similarityText,
+        List<Message> sortText,
+        Optional<Message> hitFieldsText,
+        List<Message> analyzer) {}

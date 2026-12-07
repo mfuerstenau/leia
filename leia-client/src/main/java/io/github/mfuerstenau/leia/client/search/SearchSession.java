@@ -1,6 +1,7 @@
 package io.github.mfuerstenau.leia.client.search;
 
 import io.github.mfuerstenau.leia.client.documents.DocumentsSession;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.jobs.JobPoller;
 import io.github.mfuerstenau.leia.client.jobs.PollCadence;
 import io.github.mfuerstenau.leia.client.query.AnalysisSettings;
@@ -20,6 +21,7 @@ import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.NotificationSink;
 import io.github.mfuerstenau.leia.protocol.RpcException;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchHandOff;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchHandOffKind;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchHighlights;
@@ -55,6 +57,7 @@ import java.util.function.Consumer;
 import java.util.function.LongFunction;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -266,7 +269,11 @@ public final class SearchSession implements ScreenSession {
         ParserSettings current = model.parser();
         if (!pointFields(parser.points()).equals(pointFields(current.toRecord().points()))) {
             throw new RpcException(
-                    ErrorCode.INVALID_PARAMS, "The point fields must be the index's: " + current.pointsText());
+                    ErrorCode.INVALID_PARAMS,
+                    "The point fields must be the index's: "
+                            + current.pointsText().stream()
+                                    .map(Messages::english)
+                                    .collect(Collectors.joining(" · ")));
         }
         model.apply(ParserSettings.of(parser, current.dateFields())).ifPresent(this::perform);
         return answer();
@@ -658,7 +665,7 @@ public final class SearchSession implements ScreenSession {
      * replaced or stopped meanwhile; a job that starts after the close is cancelled.
      */
     private void started(
-            CompletableFuture<JobStarted> call, LongFunction<OptionalLong> started, Consumer<String> failed) {
+            CompletableFuture<JobStarted> call, LongFunction<OptionalLong> started, Consumer<Message> failed) {
         replied(call, (job, error) -> {
             if (closed) {
                 if (job != null) {
@@ -690,8 +697,8 @@ public final class SearchSession implements ScreenSession {
     }
 
     /** How a failure shows in the view. */
-    private static String message(@Nullable Throwable error) {
-        return Failures.message(error, "A search");
+    private static Message message(@Nullable Throwable error) {
+        return Failures.of(error, "A search");
     }
 
     /** The jobs to poll now. */
@@ -791,7 +798,7 @@ public final class SearchSession implements ScreenSession {
         }
     }
 
-    private <R> void polled(Poll poll, CompletableFuture<R> call, Consumer<R> progress, Consumer<String> failed) {
+    private <R> void polled(Poll poll, CompletableFuture<R> call, Consumer<R> progress, Consumer<Message> failed) {
         replied(call, (result, error) -> {
             poller.returned(poll);
             if (closed) {

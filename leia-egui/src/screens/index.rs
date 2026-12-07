@@ -14,9 +14,10 @@ use egui::{
     Stroke, Ui,
 };
 
+use crate::i18n::{Arg, Tr};
 use crate::widgets::button::{Button, MenuItem, Side, Size};
 use crate::{
-    format::{num, tilde},
+    format::{self, tilde},
     icons,
     methods::{CloseIndex, ReopenIndex},
     protocol::{
@@ -66,13 +67,13 @@ impl IndexMenu {
     }
 
     /// Reopens the index, if it can be and no reopen runs.
-    pub fn reopen(&mut self, client: &impl Call, opened: &OpenIndexResult) {
-        if self.reopen.is_some() || why_not(opened).is_some() {
+    pub fn reopen(&mut self, tr: &Tr, client: &impl Call, opened: &OpenIndexResult) {
+        if self.reopen.is_some() || why_not_key(opened).is_some() {
             return;
         }
         self.reopen = Some(client.call::<ReopenIndex>(ReopenIndexParams {}));
         self.outcome = Some(Outcome {
-            text: "Reopening…".to_owned(),
+            text: tr.t("common-reopening"),
             tone: Tone::Neutral,
         });
     }
@@ -90,7 +91,7 @@ impl IndexMenu {
         if ctx.input_mut(|i| i.consume_key(shift, Key::R)) {
             // The menu shows how the reopen went, or why it can't be.
             self.show = true;
-            self.reopen(client, opened);
+            self.reopen(&crate::words::tr(ctx), client, opened);
         }
         if ctx.input_mut(|i| i.consume_key(shift, Key::W)) {
             self.close(client);
@@ -98,10 +99,10 @@ impl IndexMenu {
     }
 
     /// Takes the answers.
-    pub fn poll(&mut self) -> Option<Out> {
+    pub fn poll(&mut self, tr: &Tr) -> Option<Out> {
         if let Some(answer) = self.reopen.as_ref().and_then(Pending::poll) {
             self.reopen = None;
-            self.outcome = Some(outcome(&answer));
+            self.outcome = Some(outcome(tr, &answer));
             if let Ok(result) = answer
                 && result.changed
             {
@@ -115,7 +116,10 @@ impl IndexMenu {
                 Ok(result) => Some(Out::Closed(result.path)),
                 Err(e) => {
                     self.outcome = Some(Outcome {
-                        text: format!("Close failed: {e}"),
+                        text: tr.t_args(
+                            "gui-index-close-failed",
+                            &[Arg::text("error", e.to_string())],
+                        ),
                         tone: Tone::Error,
                     });
                     self.show = true;
@@ -134,9 +138,15 @@ impl IndexMenu {
         opened: &OpenIndexResult,
         brief: bool,
     ) {
-        let (label, tone) = badge(opened);
-        let response = badge_button(ui, &label, tone, brief).on_hover_text(format!(
-            "{label}: Reopen (Ctrl+Shift+R) and Close (Ctrl+Shift+W)"
+        let tr = &crate::words::tr(ui.ctx());
+        let (label, tone) = badge(tr, opened);
+        let response = badge_button(ui, &label, tone, brief).on_hover_text(tr.t_args(
+            "gui-index-tip",
+            &[
+                Arg::text("label", &label),
+                Arg::key("reopen", "Ctrl+Shift+R"),
+                Arg::key("close", "Ctrl+Shift+W"),
+            ],
         ));
         let id = Popup::default_response_id(&response);
         if std::mem::take(&mut self.show) {
@@ -168,17 +178,17 @@ impl IndexMenu {
                     .show(ui, |ui| {
                         ui.spacing_mut().item_spacing.y = 2.0;
                         theme::truncated(ui, tilde(&opened.path), 13.0, c().fg, true);
-                        theme::paragraph(ui, read_by(opened), 12.0, c().muted_fg);
+                        theme::paragraph(ui, read_by(tr, opened), 12.0, c().muted_fg);
                     });
                 theme::rule(ui);
                 ui.add_space(4.0);
-                let why = why_not(opened);
+                let why = why_not(tr, opened);
                 let busy = self.reopen.is_some();
                 if menu_item(
                     ui,
                     icons::ROTATE_CW,
-                    "Reopen",
-                    "Ctrl+Shift+R",
+                    &tr.t("common-feature-reopen"),
+                    &tr.keys("Ctrl+Shift+R"),
                     why.is_none() && !busy,
                 )
                 .clicked()
@@ -188,8 +198,8 @@ impl IndexMenu {
                 if menu_item(
                     ui,
                     icons::FOLDER_X,
-                    "Close",
-                    "Ctrl+Shift+W",
+                    &tr.t("gui-action-close"),
+                    &tr.keys("Ctrl+Shift+W"),
                     self.close.is_none(),
                 )
                 .clicked()
@@ -197,7 +207,7 @@ impl IndexMenu {
                     chosen = Some(false);
                 }
                 if let Some(why) = why {
-                    note(ui, None, why, c().muted_fg);
+                    note(ui, None, &why, c().muted_fg);
                 }
                 if let Some(outcome) = &self.outcome {
                     ui.add_space(4.0);
@@ -211,7 +221,7 @@ impl IndexMenu {
                 }
             });
         match chosen {
-            Some(true) => self.reopen(client, opened),
+            Some(true) => self.reopen(tr, client, opened),
             Some(false) => {
                 Popup::close_id(ui.ctx(), id);
                 self.close(client);
@@ -222,97 +232,121 @@ impl IndexMenu {
 }
 
 /// The badge's words and tone: the Lucene that reads the index, and whether it has no reader.
-pub fn badge(opened: &OpenIndexResult) -> (String, Tone) {
-    let lucene = format!("Lucene {}", opened.lucene_runtime);
+pub fn badge(tr: &Tr, opened: &OpenIndexResult) -> (String, Tone) {
+    let version = [Arg::text("version", &opened.lucene_runtime)];
     if opened.mode == OpenMode::DirectoryOnly {
-        (format!("{lucene} · no reader"), Tone::Warning)
+        (
+            tr.t_args("gui-index-badge-no-reader", &version),
+            Tone::Warning,
+        )
     } else {
-        (lucene, Tone::Success)
+        (tr.t_args("gui-index-badge", &version), Tone::Success)
     }
 }
 
 /// How the index is read, under its path in the menu.
-pub fn read_by(opened: &OpenIndexResult) -> String {
-    let by = opened
-        .server
-        .clone()
-        .unwrap_or_else(|| format!("Lucene {}", opened.lucene_runtime));
+pub fn read_by(tr: &Tr, opened: &OpenIndexResult) -> String {
+    let by = Arg::text(
+        "by",
+        opened.server.clone().unwrap_or_else(|| {
+            tr.t_args(
+                "gui-lucene",
+                &[Arg::text("version", &opened.lucene_runtime)],
+            )
+        }),
+    );
     match opened.mode {
         OpenMode::Reader => {
-            let docs = opened
-                .num_docs
-                .map(|n| format!(", {} documents", num(n)))
-                .unwrap_or_default();
-            format!(
-                "{by}, with a reader: {}{docs}",
-                indexes(opened.indexes.len())
-            )
+            let indexes = Arg::text("indexes", indexes(tr, opened.indexes.len()));
+            match opened.num_docs {
+                Some(n) => tr.t_args(
+                    "gui-index-read-with-reader-docs",
+                    &[
+                        by,
+                        indexes,
+                        Arg::text("docs", format::counted(tr, "gui-count-documents", n)),
+                    ],
+                ),
+                None => tr.t_args("gui-index-read-with-reader", &[by, indexes]),
+            }
         }
-        OpenMode::DirectoryOnly => format!("{by}, without a reader: its commits and the check"),
+        OpenMode::DirectoryOnly => tr.t_args("gui-index-read-without-reader", &[by]),
     }
 }
 
 /// Why Reopen can't be used on the open index, if it can't.
-pub fn why_not(opened: &OpenIndexResult) -> Option<&'static str> {
+pub fn why_not(tr: &Tr, opened: &OpenIndexResult) -> Option<String> {
+    why_not_key(opened).map(|key| tr.t(key))
+}
+
+/// The key of the text that says why Reopen can't be used.
+fn why_not_key(opened: &OpenIndexResult) -> Option<&'static str> {
     if opened.features.contains(&Feature::Reopen) {
         None
     } else if opened.mode == OpenMode::DirectoryOnly {
-        Some("Reopen needs a reader: open the index with one to follow its new commits.")
+        Some("gui-index-why-no-reader")
     } else {
-        Some("This index's runtime can't reopen it.")
+        Some("gui-index-why-no-feature")
     }
 }
 
 /// How a reopen went, as the menu words it.
-pub fn outcome(answer: &Result<ReopenIndexResult, RpcError>) -> Outcome {
+pub fn outcome(tr: &Tr, answer: &Result<ReopenIndexResult, RpcError>) -> Outcome {
     match answer {
         Ok(result) if result.changed => Outcome {
-            text: format!("Reopened: {}.", commits(result)),
+            text: commits(tr, result),
             tone: Tone::Success,
         },
         Ok(result) => Outcome {
             text: match result.indexes.as_slice() {
-                [one] => format!(
-                    "Unchanged: {} is still the latest commit.",
-                    one.reader
-                        .as_ref()
-                        .map_or("the commit", |r| r.segments_file.as_str())
+                [one] => tr.t_args(
+                    "gui-index-unchanged-commit",
+                    &[Arg::text(
+                        "commit",
+                        one.reader.as_ref().map_or_else(
+                            || tr.t("gui-index-the-commit"),
+                            |r| r.segments_file.clone(),
+                        ),
+                    )],
                 ),
-                _ => "Unchanged: no index has a newer commit.".to_owned(),
+                _ => tr.t("gui-index-unchanged"),
             },
             tone: Tone::Neutral,
         },
         Err(e) => Outcome {
-            text: format!("Reopen failed: {e}"),
+            text: tr.t_args("common-reopen-failed", &[Arg::text("error", e.to_string())]),
             tone: Tone::Error,
         },
     }
 }
 
-/// The commits a reopen opened, and the documents they hold.
-fn commits(result: &ReopenIndexResult) -> String {
-    let docs = result
-        .num_docs
-        .map(|n| format!(", {} documents", num(n)))
-        .unwrap_or_default();
-    match result.indexes.as_slice() {
-        [one] => format!(
-            "{}{docs}",
-            one.reader
-                .as_ref()
-                .map_or("a newer commit", |r| r.segments_file.as_str())
+/// How a reopen went: the commits it opened, and the documents they hold.
+fn commits(tr: &Tr, result: &ReopenIndexResult) -> String {
+    let what = Arg::text(
+        "what",
+        match result.indexes.as_slice() {
+            [one] => one.reader.as_ref().map_or_else(
+                || tr.t("gui-index-newer-commit"),
+                |r| r.segments_file.clone(),
+            ),
+            many => indexes(tr, many.len()),
+        },
+    );
+    match result.num_docs {
+        Some(n) => tr.t_args(
+            "gui-index-reopened-docs",
+            &[
+                what,
+                Arg::text("docs", format::counted(tr, "gui-count-documents", n)),
+            ],
         ),
-        many => format!("{}{docs}", indexes(many.len())),
+        None => tr.t_args("gui-index-reopened", &[what]),
     }
 }
 
 /// `1 index`, `3 indexes`.
-fn indexes(n: usize) -> String {
-    if n == 1 {
-        "1 index".to_owned()
-    } else {
-        format!("{} indexes", num(n))
-    }
+fn indexes(tr: &Tr, n: usize) -> String {
+    format::counted(tr, "common-count-indexes", n)
 }
 
 /// Applies a reopen to the open index: what is open and what can be read from it now.
@@ -388,51 +422,55 @@ mod tests {
 
     #[test]
     fn reopen_needs_the_flag_and_says_why_without_it() {
-        assert_eq!(why_not(&opened("READER", &["REOPEN", "TERMS"])), None);
+        let tr = &crate::words::english();
+        assert_eq!(why_not(tr, &opened("READER", &["REOPEN", "TERMS"])), None);
         assert!(
-            why_not(&opened("DIRECTORY_ONLY", &["COMMITS"]))
+            why_not(tr, &opened("DIRECTORY_ONLY", &["COMMITS"]))
                 .is_some_and(|w| w.starts_with("Reopen needs a reader"))
         );
         assert_eq!(
-            why_not(&opened("READER", &["TERMS"])),
+            why_not(tr, &opened("READER", &["TERMS"])).as_deref(),
             Some("This index's runtime can't reopen it.")
         );
     }
 
     #[test]
     fn the_badge_says_the_lucene_and_a_missing_reader() {
+        let tr = &crate::words::english();
         assert_eq!(
-            badge(&opened("READER", &[])),
+            badge(tr, &opened("READER", &[])),
             ("Lucene 10.6.0".to_owned(), Tone::Success)
         );
         assert_eq!(
-            badge(&opened("DIRECTORY_ONLY", &[])),
+            badge(tr, &opened("DIRECTORY_ONLY", &[])),
             ("Lucene 10.6.0 · no reader".to_owned(), Tone::Warning)
         );
         assert_eq!(
-            read_by(&opened("READER", &[])),
+            read_by(tr, &opened("READER", &[])),
             "Lucene 10.6.0, with a reader: 1 index, 487 documents"
         );
     }
 
     #[test]
     fn a_reopen_that_found_nothing_newer_names_the_commit_still_open() {
+        let tr = &crate::words::english();
         let result = reopened();
         assert!(!result.changed);
         assert_eq!(
-            outcome(&Ok(result)).text,
+            outcome(tr, &Ok(result)).text,
             "Unchanged: segments_4 is still the latest commit."
         );
     }
 
     #[test]
     fn a_reopen_that_found_a_newer_commit_names_it_and_updates_the_index() {
+        let tr = &crate::words::english();
         let mut result = reopened();
         result.changed = true;
         result.num_docs = Some(512);
         result.indexes[0].reader.as_mut().unwrap().segments_file = "segments_5".to_owned();
         result.features.retain(|f| *f != Feature::Points);
-        let said = outcome(&Ok(result.clone()));
+        let said = outcome(tr, &Ok(result.clone()));
         assert_eq!(said.text, "Reopened: segments_5, 512 documents.");
         assert_eq!(said.tone, Tone::Success);
 
@@ -445,26 +483,31 @@ mod tests {
 
     #[test]
     fn a_failed_reopen_says_why() {
-        let failed = outcome(&Err(RpcError {
-            message: "No index is open".to_owned(),
-            error: None,
-        }));
+        let tr = &crate::words::english();
+        let failed = outcome(
+            tr,
+            &Err(RpcError {
+                message: "No index is open".to_owned(),
+                error: None,
+            }),
+        );
         assert_eq!(failed.text, "Reopen failed: No index is open");
         assert_eq!(failed.tone, Tone::Error);
     }
 
     #[test]
     fn the_menu_reopens_and_closes_through_leia() {
+        let tr = &crate::words::english();
         let client = crate::rpc::testing::Recorder::default();
         let mut menu = IndexMenu::default();
-        menu.reopen(&client, &opened("DIRECTORY_ONLY", &["COMMITS"]));
+        menu.reopen(tr, &client, &opened("DIRECTORY_ONLY", &["COMMITS"]));
         assert!(client.names().is_empty(), "no reader, no reopen");
         let index = opened("READER", &["REOPEN"]);
-        menu.reopen(&client, &index);
-        menu.reopen(&client, &index);
+        menu.reopen(tr, &client, &index);
+        menu.reopen(tr, &client, &index);
         assert_eq!(client.names(), ["reopenIndex"], "one at a time");
         client.answer(0, serde_json::to_value(reopened()).unwrap());
-        assert!(menu.poll().is_none(), "unchanged changes nothing");
+        assert!(menu.poll(tr).is_none(), "unchanged changes nothing");
         assert!(
             menu.outcome
                 .as_ref()
@@ -473,6 +516,6 @@ mod tests {
 
         menu.close(&client);
         client.answer(1, json!({ "path": "/data/indexes/demo" }));
-        assert!(matches!(menu.poll(), Some(Out::Closed(Some(p))) if p == "/data/indexes/demo"));
+        assert!(matches!(menu.poll(tr), Some(Out::Closed(Some(p))) if p == "/data/indexes/demo"));
     }
 }

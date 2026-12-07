@@ -18,10 +18,12 @@ import io.github.mfuerstenau.leia.protocol.analysis.GetAnalysisComponentsResult;
 import io.github.mfuerstenau.leia.protocol.analysis.GetAutoStopWordsResult;
 import io.github.mfuerstenau.leia.protocol.analysis.StartAutoStopWordsParams;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisView;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.job.CancelJobResult;
 import io.github.mfuerstenau.leia.protocol.job.JobParams;
 import io.github.mfuerstenau.leia.protocol.job.JobStarted;
 import io.github.mfuerstenau.leia.tui.TestScreens;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -37,7 +39,7 @@ final class AnalysisPlay {
     final ScriptedBackend server = new ScriptedBackend();
     final ManualScheduler scheduler = new ManualScheduler();
     final SharedAnalysis shared = new SharedAnalysis();
-    final Analysis screen = new Analysis();
+    final Analysis screen;
     private final AnalysisSession session;
 
     AnalysisPlay() {
@@ -45,7 +47,13 @@ final class AnalysisPlay {
     }
 
     /** The screen with the indexed fields of the open index, and why it can't find auto stop words. */
-    AnalysisPlay(List<String> fields, @Nullable String unsupported) {
+    AnalysisPlay(List<String> fields, @Nullable Message unsupported) {
+        this(Words.english(), fields, unsupported);
+    }
+
+    /** The screen in the language of {@code words}. */
+    AnalysisPlay(Words words, List<String> fields, @Nullable Message unsupported) {
+        screen = new Analysis(words);
         server.answer(Methods.CANCEL_JOB, _ -> new CancelJobResult(true));
         session = new AnalysisSession(
                 1, server, Runnable::run, scheduler, new RecordingSink(), shared, fields, unsupported, Analysis.WINDOW);
@@ -145,7 +153,7 @@ final class AnalysisPlay {
     }
 
     /** Another index, or a reopen, as {@code Sessions} tells the client's analysis and the session. */
-    void indexChanged(List<String> fields, @Nullable String unsupported, boolean reopen) {
+    void indexChanged(List<String> fields, @Nullable Message unsupported, boolean reopen) {
         shared.indexChanged(reopen);
         session.indexChanged(fields, unsupported);
         refresh();

@@ -13,6 +13,7 @@ import io.github.mfuerstenau.leia.protocol.search.StartStoredScanParams;
 import io.github.mfuerstenau.leia.protocol.search.StoredScanHit;
 import io.github.mfuerstenau.leia.protocol.search.StoredScanResult;
 import io.github.mfuerstenau.leia.protocol.search.ValueRef;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -86,7 +87,8 @@ class StoredScanTest {
         assertThat(scan.fromHit()).isEqualTo(2);
         assertThat(scan.job()).isEmpty();
         assertThat(scan.matchedValues()).isEqualTo(3);
-        assertThat(StoredScanPanel.detailLines(view(scan)).stream().map(Line::rawContent))
+        assertThat(StoredScanPanel.detailLines(Words.english(), view(scan)).stream()
+                        .map(Line::rawContent))
                 .contains("  doc 7 · odd[0]");
     }
 
@@ -100,7 +102,7 @@ class StoredScanTest {
 
         assertThat(scan.job()).isEmpty();
         assertThat(scan.hits()).hasSize(1);
-        assertThat(StoredScanPanel.title(view(scan), 100)).contains("so far · stopped");
+        assertThat(StoredScanPanel.title(Words.english(), view(scan), 100)).contains("so far · stopped");
         // A late poll changes nothing.
         scan.progress(poll(List.of(hit(2, "a")), null));
         assertThat(scan.hits()).hasSize(1);

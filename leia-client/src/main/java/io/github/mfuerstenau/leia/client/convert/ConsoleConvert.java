@@ -1,6 +1,7 @@
 package io.github.mfuerstenau.leia.client.convert;
 
 import io.github.mfuerstenau.leia.client.errors.Errors;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.protocol.Backend;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
@@ -11,6 +12,7 @@ import io.github.mfuerstenau.leia.protocol.convert.ConvertPlan;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertResult;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertSegments;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertTarget;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertWarning;
 import io.github.mfuerstenau.leia.protocol.convert.GetConvertResult;
 import io.github.mfuerstenau.leia.protocol.convert.PlanConvertParams;
 import io.github.mfuerstenau.leia.protocol.convert.StartConvertParams;
@@ -81,7 +83,10 @@ public final class ConsoleConvert {
                     .orElseThrow();
             print(plan, request, out);
             if (!plan.errors().isEmpty()) {
-                plan.errors().forEach(error -> err.println("leia: " + error));
+                plan.errors()
+                        .forEach(error -> err.println("leia: "
+                                + Messages.english(
+                                        ConvertText.error(error, plan.target().luceneVersion()))));
                 err.println(
                         "leia: Lucene " + plan.target().luceneVersion() + " can't write a copy of " + request.index());
                 return 2;
@@ -101,7 +106,7 @@ public final class ConsoleConvert {
             Runtime.getRuntime().addShutdownHook(cancel);
             try {
                 ConvertResult result = follow(backend, jobId, out);
-                out.println(ConvertText.written(result));
+                out.println(Messages.english(ConvertText.written(result)));
                 return 0;
             } finally {
                 removeHook(cancel);
@@ -120,13 +125,13 @@ public final class ConsoleConvert {
         ConvertTarget target = plan.target();
         out.println("Copy of " + request.index() + " with Lucene " + target.luceneVersion() + " (" + target.runtime()
                 + ") to " + request.target());
-        out.println("  " + ConvertText.planSummary(plan) + "; norms "
-                + ConvertText.norms(Objects.requireNonNullElse(request.norms(), plan.norms())));
+        out.println("  " + Messages.english(ConvertText.planSummary(plan)) + "; norms "
+                + Messages.english(ConvertText.norms(Objects.requireNonNullElse(request.norms(), plan.norms()))));
         for (ConvertChange change : plan.changes()) {
-            out.println("  change: " + ConvertText.change(change));
+            out.println("  change: " + Messages.english(ConvertText.change(change)));
         }
-        for (String warning : plan.warnings()) {
-            out.println("  warning: " + warning);
+        for (ConvertWarning warning : plan.warnings()) {
+            out.println("  warning: " + Messages.english(ConvertText.warning(warning, target.luceneVersion())));
         }
     }
 
@@ -136,7 +141,7 @@ public final class ConsoleConvert {
         String shown = "";
         while (true) {
             GetConvertResult polled = call(backend.call(Methods.GET_CONVERT, new JobParams(jobId)));
-            Optional<String> phase = ConvertText.segmentPhase(polled);
+            Optional<String> phase = ConvertText.segmentPhase(polled).map(Messages::english);
             if (phase.isPresent()) {
                 String now = "  " + phase.get();
                 if (!now.equals(shown)) {

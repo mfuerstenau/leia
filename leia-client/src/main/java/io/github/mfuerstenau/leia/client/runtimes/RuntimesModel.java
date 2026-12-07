@@ -1,6 +1,9 @@
 package io.github.mfuerstenau.leia.client.runtimes;
 
 import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
+import io.github.mfuerstenau.leia.i18n.Arg;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.jars.LoadRuntimesResult;
 import io.github.mfuerstenau.leia.protocol.jars.RuntimeFolder;
 import io.github.mfuerstenau.leia.protocol.jars.RuntimeState;
@@ -29,13 +32,24 @@ import org.jspecify.annotations.Nullable;
  */
 public final class RuntimesModel {
 
-    /** What Enter says when nothing is checked and nothing needs a download. */
-    public static final String NOTHING_TO_DOWNLOAD = "Nothing to download; Esc closes";
+    /**
+     * What Enter says when nothing is checked and nothing needs a download; a frontend adds the keys
+     * that help on, which it tells by the key.
+     */
+    public static final Message NOTHING_TO_DOWNLOAD = Messages.of("client-runtimes-nothing-to-download");
 
-    public static final String NOTHING_CHECKED = "Nothing checked: Space checks a runtime; Esc closes";
-    public static final String NOTHING_CHECKED_TO_REMOVE = "Nothing checked: Space checks a row; Esc closes";
-    public static final String NOTHING_TO_DOWNLOAD_NOTHING_CHECKED =
-            "Nothing to download, and nothing checked to remove; Space checks a row; Esc closes";
+    /** What Enter says when no runtime to download is checked, and there are no unused files. */
+    public static final Message NOTHING_CHECKED = Messages.of("client-runtimes-nothing-checked");
+
+    /** What Enter says when nothing is checked, and there are unused files. */
+    public static final Message NOTHING_CHECKED_TO_REMOVE = Messages.of("client-runtimes-nothing-checked-to-remove");
+
+    /** What Enter says when nothing needs a download, and no unused file is checked. */
+    public static final Message NOTHING_TO_DOWNLOAD_NOTHING_CHECKED =
+            Messages.of("client-runtimes-nothing-to-download-or-remove");
+
+    /** The reason of a mirror the jar failed from, when its own is no longer known. */
+    private static final Message FAILED = Messages.of("client-install-reason", Arg.text("reason", "failed"));
 
     /** Where the window is. */
     public enum Phase {
@@ -55,13 +69,13 @@ public final class RuntimesModel {
         record Offered(RuntimeInstall.RuntimePlan runtime, boolean checked) implements Row {}
 
         /** @param state how the row names its state, such as {@code loaded} or {@code loads on restart} */
-        record Present(RuntimeInstall.RuntimePlan runtime, String state) implements Row {}
+        record Present(RuntimeInstall.RuntimePlan runtime, Message state) implements Row {}
 
         record Unused(RuntimeInstall.Unused unused, boolean checked) implements Row {}
     }
 
     /** A line of what the backend made of the new runtimes. */
-    public record LoadLine(Kind kind, String text) {
+    public record LoadLine(Kind kind, Message text) {
 
         public enum Kind {
             PLAIN,
@@ -75,7 +89,7 @@ public final class RuntimesModel {
      * A failed download that waits for the mirror to retry from (ADR 0124): the mirrors, and why
      * the jar failed from each it was tried from.
      */
-    public record Retry(MirrorChooser.Failure failure, List<Mirror> mirrors, Map<URI, String> reasons) {}
+    public record Retry(MirrorChooser.Failure failure, List<Mirror> mirrors, Map<URI, Message> reasons) {}
 
     /** How many, and how large. */
     public record Total(int runtimes, int files, long bytes) {}
@@ -89,14 +103,15 @@ public final class RuntimesModel {
     private List<RuntimeInstall.RuntimePlan> present = List.of();
     private List<RuntimeInstall.Unused> unused = List.of();
     private final Set<Path> removing = new LinkedHashSet<>();
-    private List<String> mirrorProblems = List.of();
-    private @Nullable String planError;
-    private @Nullable String hint;
+    private List<Message> mirrorProblems = List.of();
+    private @Nullable Message planError;
+    private @Nullable Message hint;
+    private boolean reopen;
     private @Nullable InstallJob job;
     private RuntimeInstall.@Nullable Outcome outcome;
     private List<LoadLine> loadLines = List.of();
     private @Nullable Retry retry;
-    private final Map<URI, String> jarFailures = new LinkedHashMap<>();
+    private final Map<URI, Message> jarFailures = new LinkedHashMap<>();
 
     /** A window that waits for its plan, with the runtimes' states as {@code getRuntimes} has them. */
     public RuntimesModel(List<RuntimeFolder> runtimes) {
@@ -150,7 +165,7 @@ public final class RuntimesModel {
             RuntimeInstall.Plan plan,
             List<RuntimeInstall.RuntimePlan> present,
             List<RuntimeInstall.Unused> unused,
-            List<String> mirrorProblems) {
+            List<Message> mirrorProblems) {
         this.unused = List.copyOf(unused);
         removing.clear();
         this.unused.stream().filter(RuntimeInstall.Unused::proposed).forEach(each -> removing.add(each.path()));
@@ -163,7 +178,7 @@ public final class RuntimesModel {
     }
 
     /** Why the runtimes couldn't be planned. */
-    public void planFailed(String message) {
+    public void planFailed(Message message) {
         planError = message;
         phase = Phase.PLAN_FAILED;
     }
@@ -172,7 +187,7 @@ public final class RuntimesModel {
         return phase;
     }
 
-    public @Nullable String planError() {
+    public @Nullable Message planError() {
         return planError;
     }
 
@@ -198,7 +213,7 @@ public final class RuntimesModel {
         return unused;
     }
 
-    public List<String> mirrorProblems() {
+    public List<Message> mirrorProblems() {
         return mirrorProblems;
     }
 
@@ -227,7 +242,7 @@ public final class RuntimesModel {
     }
 
     /** What an operation said last, such as that nothing is checked; null once the next one came. */
-    public @Nullable String hint() {
+    public @Nullable Message hint() {
         return hint;
     }
 
@@ -264,7 +279,7 @@ public final class RuntimesModel {
             return;
         }
         String folder = present.get(row - offered.size()).known().folder();
-        hint = folder + " is " + stateWord(folder) + "; there is nothing to download for it";
+        hint = Messages.of("client-runtimes-present", Arg.text("folder", folder), Arg.text("state", stateCode(folder)));
     }
 
     /** Checks, or unchecks, every row of the section of {@code row}: the unused files, or the runtimes to download. */
@@ -282,8 +297,8 @@ public final class RuntimesModel {
         }
     }
 
-    /** How a present runtime's hint names its state. */
-    public String stateWord(String folder) {
+    /** How a present runtime's hint names its state: a code of {@code client-runtimes-state}. */
+    private String stateCode(String folder) {
         RuntimeFolder state = states.get(folder);
         if (state == null) {
             return "complete";
@@ -296,9 +311,10 @@ public final class RuntimesModel {
     }
 
     /** How a present runtime's row names its state: as its hint does, or that it loads on a restart. */
-    private String presentState(String folder) {
+    private Message presentState(String folder) {
         RuntimeFolder state = states.get(folder);
-        return state != null && state.state() == RuntimeState.RESTART ? "loads on restart" : stateWord(folder);
+        String code = state != null && state.state() == RuntimeState.RESTART ? "restart" : stateCode(folder);
+        return Messages.of("client-runtimes-state", Arg.text("state", code));
     }
 
     /** What {@code getRuntimes} said of the runtime in {@code folder}; null if it said nothing. */
@@ -416,8 +432,8 @@ public final class RuntimesModel {
             jarFailures.clear();
         }
         jarFailures.put(failed.mirror().uri(), failed.reason());
-        Map<URI, String> reasons = new LinkedHashMap<>();
-        question.tried().forEach(uri -> reasons.put(uri, jarFailures.getOrDefault(uri, "failed")));
+        Map<URI, Message> reasons = new LinkedHashMap<>();
+        question.tried().forEach(uri -> reasons.put(uri, jarFailures.getOrDefault(uri, FAILED)));
         retry = new Retry(failed, question.mirrors(), reasons);
         phase = Phase.RETRY;
     }
@@ -470,46 +486,55 @@ public final class RuntimesModel {
             boolean taken = Objects.requireNonNull(outcome).results().keySet().stream()
                     .anyMatch(known -> known.folder().equals(runtime.folder()));
             if (fresh && runtime.state() == RuntimeState.LOADED) {
+                Arg folder = Arg.text("folder", runtime.folder());
                 lines.add(new LoadLine(
                         LoadLine.Kind.SUCCESS,
-                        "Loaded " + runtime.folder()
-                                + runtime.luceneVersion()
-                                        .map(v -> " (Lucene " + v + ")")
-                                        .orElse("")));
+                        runtime.luceneVersion()
+                                .map(v -> Messages.of("client-runtimes-loaded-version", folder, Arg.text("version", v)))
+                                .orElseGet(() -> Messages.of("client-runtimes-loaded", folder))));
             } else if (runtime.state() == RuntimeState.RESTART) {
                 lines.add(new LoadLine(
                         LoadLine.Kind.WARNING,
-                        runtime.folder() + ": restart leia to load it, since jars are loaded already"));
+                        Messages.of("client-runtimes-restart", Arg.text("folder", runtime.folder()))));
             } else if (taken && runtime.state() == RuntimeState.REFUSED) {
                 lines.add(new LoadLine(
                         LoadLine.Kind.ERROR,
-                        "Refused " + runtime.folder() + ": " + runtime.problem().orElse("")));
+                        Messages.of(
+                                "client-runtimes-refused",
+                                Arg.text("folder", runtime.folder()),
+                                Arg.text("problem", runtime.problem().orElse("")))));
             } else if (taken && runtime.state() == RuntimeState.INCOMPLETE) {
                 lines.add(new LoadLine(
                         LoadLine.Kind.ERROR,
-                        runtime.folder() + " is still incomplete: "
-                                + runtime.problem().orElse("") + " is missing"));
+                        Messages.of(
+                                "client-runtimes-incomplete",
+                                Arg.text("folder", runtime.folder()),
+                                Arg.text("problem", runtime.problem().orElse("")))));
             }
         }
-        if (!result.loaded().isEmpty()) {
-            lines.add(new LoadLine(LoadLine.Kind.PLAIN, "Open the index again (o) to read it with the new runtime."));
-        }
+        reopen = !result.loaded().isEmpty();
         loadLines = List.copyOf(lines);
         phase = Phase.DONE;
     }
 
-    /** Why the backend couldn't load the new runtimes. */
-    public void loadFailed(String message) {
+    /** Why the backend couldn't load the new runtimes: a {@code client-failure}. */
+    public void loadFailed(Message failure) {
         if (phase != Phase.LOADING) {
             return;
         }
-        loadLines = List.of(new LoadLine(LoadLine.Kind.ERROR, "Cannot load the runtimes: " + message));
+        loadLines =
+                List.of(new LoadLine(LoadLine.Kind.ERROR, Messages.embedding("client-runtimes-load-failed", failure)));
         phase = Phase.DONE;
     }
 
     /** What the backend made of the new runtimes, once it said. */
     public List<LoadLine> loadLines() {
         return loadLines;
+    }
+
+    /** Whether a runtime was loaded anew, which the open index reads with once opened again. */
+    public boolean reopen() {
+        return reopen;
     }
 
     /** Whether the window shows something that moves: a spinner, or the download's progress. */

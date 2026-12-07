@@ -15,6 +15,7 @@ import io.github.mfuerstenau.leia.protocol.NotificationSink;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.app.check.CheckView;
 import io.github.mfuerstenau.leia.protocol.app.check.StartCheckScreenParams;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.check.GetCheckIndexParams;
 import io.github.mfuerstenau.leia.protocol.check.GetCheckTargetsParams;
 import io.github.mfuerstenau.leia.protocol.check.StartCheckIndexParams;
@@ -289,7 +290,7 @@ public final class CheckSession implements ScreenSession {
                     if (result != null) {
                         model.targetsLoaded(result);
                     } else {
-                        model.targetsFailed(Failures.message(error, "The listing of the check's targets"));
+                        model.targetsFailed(Failures.of(error, "The listing of the check's targets"));
                     }
                     changed();
                 });
@@ -333,8 +334,8 @@ public final class CheckSession implements ScreenSession {
     }
 
     /** How a failure of the check shows in the view. */
-    private static String message(@Nullable Throwable error) {
-        return Failures.message(error, "A check");
+    private static Message message(@Nullable Throwable error) {
+        return Failures.of(error, "A check");
     }
 
     /** The check to poll now. */

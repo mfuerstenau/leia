@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.protocol.app.terms;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.knn.GetKnnGraphNodeResult;
 import io.github.mfuerstenau.leia.protocol.knn.GetKnnGraphResult;
 import java.util.List;
@@ -26,7 +27,7 @@ import java.util.Optional;
 public record TermsKnnGraph(
         String field,
         Optional<GetKnnGraphResult> graph,
-        Optional<String> error,
+        Optional<Message> error,
         long list,
         int offset,
         int size,
@@ -36,4 +37,4 @@ public record TermsKnnGraph(
         long shownList,
         int neighbour,
         List<Integer> walk,
-        Optional<String> nodeError) {}
+        Optional<Message> nodeError) {}

@@ -109,7 +109,7 @@ public final class LogModel {
     /** The time, the level and the logger, as the default format writes them before the message. */
     private String head(LogBuffer.Entry entry, String logger) {
         return TIME.format(entry.instant().atZone(zone)) + " "
-                + String.format("%-7s", entry.level().getLocalizedName()) + " [" + logger + "] ";
+                + String.format("%-7s", entry.level().getName()) + " [" + logger + "] ";
     }
 
     private void refresh() {

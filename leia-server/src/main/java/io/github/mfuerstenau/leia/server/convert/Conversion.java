@@ -4,9 +4,16 @@ import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertChange;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertChangeKind;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertError;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertErrorKind;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertPart;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPlan;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertTarget;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertWarning;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertWarningKind;
+import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
 import io.github.mfuerstenau.leia.runtime.Copy;
 import io.github.mfuerstenau.leia.runtime.LuceneRuntime;
 import io.github.mfuerstenau.leia.runtime.RuntimeIndex;
@@ -19,6 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 
 /**
  * What the converter's handlers share (ADR 0134): the open index as source segments, the runtimes
@@ -177,30 +185,61 @@ final class Conversion {
                 source.documents(),
                 source.deletedDocuments(),
                 ConvertNorms.valueOf(norms.name()),
-                plan.changes().stream()
-                        .map(change -> new ConvertChange(change.field(), change.change()))
-                        .toList(),
-                warnings(source, target, plan, norms),
-                plan.errors());
+                plan.changes().stream().map(Conversion::change).toList(),
+                warnings(source, plan, norms),
+                plan.errors().stream().map(Conversion::error).toList());
     }
 
-    /** What isn't carried over: the writer's warnings, and what any copy of the index loses. */
-    static List<String> warnings(Source source, Target target, Writer.Plan plan, Writer.Norms norms) {
-        List<String> warnings = new ArrayList<>();
+    /** A change to a field, as the protocol has it. */
+    static ConvertChange change(Writer.Change change) {
+        return new ConvertChange(
+                change.field(),
+                ConvertChangeKind.valueOf(change.kind().name()),
+                change.segment(),
+                change.other(),
+                change.dropped().stream()
+                        .map(part -> ConvertPart.valueOf(part.name()))
+                        .toList(),
+                IndexOptions.valueOf(change.kept().name()));
+    }
+
+    /** Why a copy can't be written, as the protocol has it. */
+    static ConvertError error(Writer.PlanError error) {
+        return new ConvertError(
+                ConvertErrorKind.valueOf(error.kind().name()),
+                Optional.ofNullable(error.field()),
+                error.fields(),
+                Optional.ofNullable(error.segment()),
+                Optional.ofNullable(error.other()),
+                Optional.ofNullable(error.value()),
+                Optional.ofNullable(error.otherValue()),
+                error.dimensions() > 0 ? OptionalInt.of(error.dimensions()) : OptionalInt.empty(),
+                error.max() > 0 ? OptionalInt.of(error.max()) : OptionalInt.empty());
+    }
+
+    /** What isn't carried over: what any copy of the index loses, and the writer's warnings. */
+    static List<ConvertWarning> warnings(Source source, Writer.Plan plan, Writer.Norms norms) {
+        List<ConvertWarning> warnings = new ArrayList<>();
         if (source.deletedDocuments() > 0) {
-            warnings.add(source.deletedDocuments()
-                    + " deleted documents are dropped, so the documents after them get new numbers");
+            warnings.add(new ConvertWarning(
+                    ConvertWarningKind.DELETED_DROPPED, Optional.empty(), OptionalInt.of(source.deletedDocuments())));
         }
         if (norms == Writer.Norms.RECOMPUTE) {
-            warnings.add("Norms are computed anew from each field's length, as Lucene "
-                    + target.writer().luceneVersion() + " does; index-time boosts in the old norms are lost");
+            warnings.add(new ConvertWarning(ConvertWarningKind.NORMS_RECOMPUTED));
         }
         if (source.createdMajor() < 6) {
-            warnings.add("Numeric fields of Lucene before 6 are trie-encoded terms, and stay terms, not points");
+            warnings.add(new ConvertWarning(ConvertWarningKind.TRIE_NUMERICS));
         }
-        warnings.add("Per-field formats, such as those of completion fields, become Lucene "
-                + target.writer().luceneVersion() + "'s defaults");
-        warnings.addAll(plan.warnings());
+        warnings.add(new ConvertWarning(ConvertWarningKind.PER_FIELD_FORMATS));
+        for (Writer.Warning warning : plan.warnings()) {
+            warnings.add(new ConvertWarning(
+                    switch (warning.kind()) {
+                        case UNSORTED_SEGMENT -> ConvertWarningKind.UNSORTED_SEGMENT;
+                        case HNSW_REBUILT -> ConvertWarningKind.HNSW_REBUILT;
+                    },
+                    Optional.of(warning.subject()),
+                    OptionalInt.empty()));
+        }
         return List.copyOf(warnings);
     }
 }

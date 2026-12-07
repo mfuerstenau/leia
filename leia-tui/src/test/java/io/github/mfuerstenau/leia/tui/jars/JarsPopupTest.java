@@ -10,6 +10,7 @@ import io.github.mfuerstenau.leia.client.platform.RuntimesDirs;
 import io.github.mfuerstenau.leia.protocol.jars.AddJarsResult;
 import io.github.mfuerstenau.leia.protocol.jars.JarComponents;
 import io.github.mfuerstenau.leia.tui.TestScreens;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -35,7 +36,7 @@ class JarsPopupTest {
     }
 
     private static JarsPopup popup() {
-        return new JarsPopup(DefaultJars.none(), RuntimesDirs.none(), null);
+        return new JarsPopup(Words.english(), DefaultJars.none(), RuntimesDirs.none(), null);
     }
 
     private static AddJarsResult result(List<String> jars, List<String> alreadyLoaded) {
@@ -47,8 +48,8 @@ class JarsPopupTest {
         Path home = Path.of("/home/me");
         Path dir = home.resolve(".config/leia/jars");
         Path runtimes = Path.of("/opt/leia/runtimes");
-        JarsPopup popup =
-                new JarsPopup(new DefaultJars(dir, DefaultJars.State.LOADED), RuntimesDirs.of(runtimes), home);
+        JarsPopup popup = new JarsPopup(
+                Words.english(), new DefaultJars(dir, DefaultJars.State.LOADED), RuntimesDirs.of(runtimes), home);
         assertThat(render(popup, 100, 20)).contains("Listing the jars…");
         assertThat(popup.waiting()).isTrue();
 
@@ -73,6 +74,7 @@ class JarsPopupTest {
     @Test
     void saysWhyTheDefaultFolderAndTheRuntimesWereNotLoaded() {
         JarsPopup popup = new JarsPopup(
+                Words.english(),
                 new DefaultJars(Path.of("/cfg/leia/jars"), DefaultJars.State.SKIPPED),
                 RuntimesDirs.of(Path.of("/opt/leia/runtimes")),
                 null);

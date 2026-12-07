@@ -13,6 +13,7 @@ import io.github.mfuerstenau.leia.protocol.app.export.DocumentExportState;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportKind;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportView;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportWindowState;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionChanged;
 import io.github.mfuerstenau.leia.protocol.document.GetDocumentParams;
 import io.github.mfuerstenau.leia.protocol.document.GetDocumentResult;
@@ -164,12 +165,12 @@ class ExportSessionTest {
         assertThat(sink.changes()).hasSize(1);
         ExportView running = session.view();
         assertThat(running.state()).isEqualTo(ExportWindowState.RUNNING);
-        assertThat(running.progressText()).hasValue("Exporting body: 0 terms");
+        assertThat(running.progressText().map(Message::fallback)).hasValue("Exporting body: 0 terms");
 
         scheduler.advance(10);
         assertThat(server.last(Methods.GET_EXPORT_TERMS).params()).isEqualTo(new JobParams(9));
         server.last(Methods.GET_EXPORT_TERMS).complete(new GetExportTermsResult(1, Optional.empty()));
-        assertThat(session.view().progressText()).hasValue("Exporting body: 1 term");
+        assertThat(session.view().progressText().map(Message::fallback)).hasValue("Exporting body: 1 term");
 
         scheduler.advance(10);
         String written = tmp.resolve("out.tsv").toString();
@@ -179,7 +180,7 @@ class ExportSessionTest {
         ExportView done = session.view();
         assertThat(done.state()).isEqualTo(ExportWindowState.DONE);
         assertThat(done.writtenPath()).hasValue(written);
-        assertThat(done.doneText()).hasValue("Exported 1234 terms to out.tsv");
+        assertThat(done.doneText().map(Message::fallback)).hasValue("Exported 1,234 terms to out.tsv");
         assertThat(done.progressText()).isEmpty();
 
         int polls = server.calls(Methods.GET_EXPORT_TERMS).size();
@@ -199,7 +200,7 @@ class ExportSessionTest {
 
         assertThat(asked.state()).isEqualTo(ExportWindowState.FORM);
         assertThat(asked.overwriteQuestion()).isTrue();
-        assertThat(asked.error()).hasValue("File exists: " + tmp.resolve("out.tsv"));
+        assertThat(asked.error().map(Message::fallback)).hasValue("File exists: " + tmp.resolve("out.tsv"));
         assertThat(server.calls()).isEmpty();
 
         session.write("out.tsv");
@@ -217,7 +218,7 @@ class ExportSessionTest {
 
         ExportView view = session.view();
         assertThat(view.state()).isEqualTo(ExportWindowState.FORM);
-        assertThat(view.error()).hasValue("Cannot write out.tsv (OUTPUT_NOT_WRITABLE -32016)");
+        assertThat(view.error().map(Message::fallback)).hasValue("Cannot write out.tsv (OUTPUT_NOT_WRITABLE -32016)");
         assertThat(view.busy()).isFalse();
     }
 
@@ -230,7 +231,7 @@ class ExportSessionTest {
 
         ExportView view = session.view();
         assertThat(view.state()).isEqualTo(ExportWindowState.FAILED);
-        assertThat(view.error()).hasValue("Disk full (OUTPUT_NOT_WRITABLE -32016)");
+        assertThat(view.error().map(Message::fallback)).hasValue("Disk full (OUTPUT_NOT_WRITABLE -32016)");
         scheduler.advance(1000);
         assertThat(server.calls(Methods.GET_EXPORT_TERMS)).hasSize(1);
     }
@@ -247,7 +248,7 @@ class ExportSessionTest {
 
         assertThat(done.state()).isEqualTo(ExportWindowState.DONE);
         assertThat(done.writtenPath()).hasValue(tmp.resolve("doc.json").toString());
-        assertThat(done.doneText()).hasValue("Exported document 3 to doc.json");
+        assertThat(done.doneText().map(Message::fallback)).hasValue("Exported document 3 to doc.json");
         assertThat(done.copy()).isEmpty();
         assertThat(Files.readString(tmp.resolve("doc.json"))).contains("\"docId\"");
     }
@@ -266,7 +267,7 @@ class ExportSessionTest {
         ExportView done = session.view();
         assertThat(done.state()).isEqualTo(ExportWindowState.DONE);
         assertThat(done.copy()).hasValueSatisfying(json -> assertThat(json).contains("\"docId\""));
-        assertThat(done.doneText())
+        assertThat(done.doneText().map(Message::fallback))
                 .hasValueSatisfying(text -> assertThat(text).startsWith("Copied document 3 as JSON, "));
         assertThat(done.writtenPath()).isEmpty();
 
@@ -293,7 +294,7 @@ class ExportSessionTest {
         assertThat(running.documentState()).hasValue(DocumentExportState.REBUILDING);
         assertThat(running.scanned()).isEqualTo(5);
         assertThat(running.total()).hasValue(40);
-        assertThat(running.progressText()).hasValue("Exporting doc 3: 5/40 terms and points");
+        assertThat(running.progressText().map(Message::fallback)).hasValue("Exporting doc 3: 5/40 terms and points");
 
         session.close();
         assertThat(server.last(Methods.CANCEL_JOB).params())
@@ -311,7 +312,7 @@ class ExportSessionTest {
 
         ExportView view = session.view();
         assertThat(view.state()).isEqualTo(ExportWindowState.FORM);
-        assertThat(view.error()).hasValue("No document 3 (DOC_NOT_FOUND -32008)");
+        assertThat(view.error().map(Message::fallback)).hasValue("No document 3 (DOC_NOT_FOUND -32008)");
     }
 
     @Test

@@ -5,13 +5,16 @@ import dev.tamboui.terminal.Frame;
 import dev.tamboui.text.Line;
 import dev.tamboui.tui.event.KeyEvent;
 import io.github.mfuerstenau.leia.client.query.AnalysisSettings;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.analysis.AutoStopWords;
 import io.github.mfuerstenau.leia.protocol.analysis.FieldStopWords;
 import io.github.mfuerstenau.leia.protocol.analysis.StartAutoStopWordsParams;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisStopWords;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.Form;
+import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -30,6 +33,9 @@ import org.jspecify.annotations.Nullable;
 // The rows of the form are in the order Row declares them, from the top
 @SuppressWarnings("EnumOrdinal")
 public final class AutoStopWordsForm {
+
+    /** The words of the app, in its language. */
+    private final Words words;
 
     /** Lucene's default: a term in more than 40 % of the documents. */
     static final int DEFAULT_PERCENT = 40;
@@ -84,7 +90,8 @@ public final class AutoStopWordsForm {
      * The popup for {@code fields}, the indexed fields of the open index, with the search as the view
      * shows it, and why the index can't find auto stop words, null if it can.
      */
-    public AutoStopWordsForm(List<String> fields, AnalysisStopWords search, @Nullable String unsupported) {
+    public AutoStopWordsForm(Words words, List<String> fields, AnalysisStopWords search, @Nullable String unsupported) {
+        this.words = words;
         this.fields = List.copyOf(fields);
         this.chosen = new ArrayList<>(Collections.nCopies(fields.size(), false));
         this.search = search;
@@ -208,23 +215,34 @@ public final class AutoStopWordsForm {
     /** The keys for the footer while the popup is open. */
     public String keys() {
         if (search.running()) {
-            return " Esc stop";
+            return KeyLegend.legend(KeyLegend.entry(words, "Esc", "tui-key-stop"));
         }
-        return " ⏎ find   Esc close   ↑↓ select   Space change   0–9 value   a all   n none   v words   d drop";
+        return KeyLegend.legend(
+                KeyLegend.entry(words, "⏎", "tui-key-find"),
+                KeyLegend.entry(words, "Esc", "tui-key-close"),
+                KeyLegend.entry(words, "↑↓", "tui-key-select"),
+                KeyLegend.entry(words, "Space", "tui-key-change"),
+                KeyLegend.entry(words, "0–9", "tui-key-value"),
+                KeyLegend.entry(words, "a", "tui-key-all"),
+                KeyLegend.entry(words, "n", "tui-key-none"),
+                KeyLegend.entry(words, "v", "tui-key-words"),
+                KeyLegend.entry(words, "d", "tui-key-drop"));
     }
 
     public void render(Frame frame, Rect area) {
         List<Line> lines = new ArrayList<>();
         lines.add(Form.row(
-                "Threshold", percent ? "% of the documents" : "document frequency", selected == Row.KIND.ordinal()));
+                words.t("tui-stop-words-threshold"),
+                words.t(percent ? "common-stop-words-percent" : "tui-stop-words-doc-freq"),
+                selected == Row.KIND.ordinal()));
         lines.add(Form.row(
-                percent ? "More than (%)" : "More than (documents)",
+                words.t(percent ? "tui-stop-words-more-than-percent" : "tui-stop-words-more-than-docs"),
                 Integer.toString(value()),
                 selected == Row.VALUE.ordinal()));
         lines.add(Line.empty());
         boolean none = !chosen.contains(true);
         lines.add(Line.styled(
-                none ? "Fields: none chosen, so every indexed field" : "Fields",
+                words.t(none ? "tui-stop-words-fields-none" : "common-column-fields"),
                 Palette.current().heading()));
         int selectedLine = selected < 2 ? selected : 0;
         for (int i = 0; i < fields.size(); i++) {
@@ -238,19 +256,19 @@ public final class AutoStopWordsForm {
             }
         }
         if (fields.isEmpty()) {
-            lines.add(Line.styled("  No indexed fields: open an index with a reader.", Form.muted()));
+            lines.add(Line.styled("  " + words.t("tui-stop-words-no-fields"), Form.muted()));
         }
         lines.add(Line.empty());
         lines.add(stateLine());
-        String message = unsupported != null
-                ? "Auto stop words: " + unsupported
-                : search.message().orElse(null);
+        // The view's words already say what it is about.
+        String message =
+                unsupported != null ? unsupported : words.text(search.message()).orElse(null);
         if (message != null) {
             for (String line : TextFormat.wrap(message, WIDTH - 2, Integer.MAX_VALUE)) {
                 lines.add(Line.styled(line, Palette.current().error()));
             }
         }
-        Form.renderPopup(frame, area, " Auto stop words ", lines, selectedLine, WIDTH);
+        Form.renderPopup(frame, area, " " + words.t("common-stop-words-title") + " ", lines, selectedLine, WIDTH);
     }
 
     /** Whether field {@code i} is chosen, and how many stop words were found in it. */
@@ -265,7 +283,7 @@ public final class AutoStopWordsForm {
         List<String> fieldWords = words(field);
         String more = fieldWords.size() > SHOWN_WORDS ? ", …" : "";
         String text = fieldWords.isEmpty()
-                ? "no words"
+                ? words.t("tui-stop-words-no-words")
                 : String.join(", ", fieldWords.subList(0, Math.min(fieldWords.size(), SHOWN_WORDS))) + more;
         List<Line> lines = new ArrayList<>();
         for (String line : TextFormat.wrap(TextFormat.escapeControl(text), WIDTH - 6, Integer.MAX_VALUE)) {
@@ -276,13 +294,13 @@ public final class AutoStopWordsForm {
 
     private Line stateLine() {
         if (search.running()) {
-            return Line.from("Finding the stop words: " + search.scanned() + " terms scanned");
+            return Line.from(words.t("tui-stop-words-finding", Arg.number("count", search.scanned())));
         }
         AutoStopWords found = search.found().orElse(null);
         if (found != null) {
-            return Line.from("Found: more than " + found.maxDocFreq() + " documents");
+            return Line.from(words.t("tui-stop-words-found", Arg.number("count", found.maxDocFreq())));
         }
-        return Line.styled("A term in more documents than this is a stop word of its field.", Form.muted());
+        return Line.styled(words.t("tui-stop-words-about"), Form.muted());
     }
 
     private boolean hasField(String field) {
@@ -304,6 +322,6 @@ public final class AutoStopWordsForm {
     }
 
     private String count(String field) {
-        return AnalysisSettings.count(words(field).size(), "word");
+        return words.counted("common-count-words", words(field).size());
     }
 }

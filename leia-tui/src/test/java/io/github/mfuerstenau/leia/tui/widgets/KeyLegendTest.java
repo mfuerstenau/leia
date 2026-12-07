@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.tamboui.style.Modifier;
 import dev.tamboui.text.Line;
 import dev.tamboui.text.Span;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -12,7 +13,9 @@ import org.junit.jupiter.api.Test;
 class KeyLegendTest {
 
     private static List<String> lines(String keys, int width) {
-        return KeyLegend.lines(keys, width).stream().map(Line::rawContent).toList();
+        return KeyLegend.lines(Words.english(), keys, width).stream()
+                .map(Line::rawContent)
+                .toList();
     }
 
     @Test
@@ -43,16 +46,17 @@ class KeyLegendTest {
     void theClearKeyIsKeptOnlyWhereItAddsNoLine() {
         String keys = " ⏎ search   Esc done   Ctrl+U clear";
 
-        assertThat(KeyLegend.fitted(keys, 40)).isEqualTo(keys);
+        assertThat(KeyLegend.fitted(Words.english(), keys, 40)).isEqualTo(keys);
         assertThat(lines(keys, 40)).containsExactly(keys);
 
         // At 30 columns it would start a second line, so it goes.
-        assertThat(KeyLegend.fitted(keys, 30)).isEqualTo(" ⏎ search   Esc done");
+        assertThat(KeyLegend.fitted(Words.english(), keys, 30)).isEqualTo(" ⏎ search   Esc done");
         assertThat(lines(keys, 30)).containsExactly(" ⏎ search   Esc done");
 
         // Without it, or not last, a legend stays as it is.
-        assertThat(KeyLegend.fitted(" ⏎ search   Esc done", 5)).isEqualTo(" ⏎ search   Esc done");
-        assertThat(KeyLegend.fitted(" Ctrl+U clear   Esc done", 5)).isEqualTo(" Ctrl+U clear   Esc done");
+        assertThat(KeyLegend.fitted(Words.english(), " ⏎ search   Esc done", 5)).isEqualTo(" ⏎ search   Esc done");
+        assertThat(KeyLegend.fitted(Words.english(), " Ctrl+U clear   Esc done", 5))
+                .isEqualTo(" Ctrl+U clear   Esc done");
     }
 
     @Test
@@ -64,19 +68,20 @@ class KeyLegendTest {
 
     @Test
     void aPopupHintTakesTheClearKeyOnlyIfItFits() {
-        assertThat(KeyLegend.withClear("Enter open   Esc cancel", 40))
+        assertThat(KeyLegend.withClear(Words.english(), "Enter open   Esc cancel", 40))
                 .isEqualTo("Enter open   Esc cancel   Ctrl+U clear");
-        assertThat(KeyLegend.withClear("Enter open   Esc cancel", 38))
+        assertThat(KeyLegend.withClear(Words.english(), "Enter open   Esc cancel", 38))
                 .isEqualTo("Enter open   Esc cancel   Ctrl+U clear");
-        assertThat(KeyLegend.withClear("Enter open   Esc cancel", 37)).isEqualTo("Enter open   Esc cancel");
+        assertThat(KeyLegend.withClear(Words.english(), "Enter open   Esc cancel", 37))
+                .isEqualTo("Enter open   Esc cancel");
     }
 
-    private static final Keys KEYS = Keys.builder()
-            .key(Keys.Group.MOVE, "←→", "doc")
-            .key(Keys.Group.MOVE, "i", "go to doc")
-            .more(Keys.Group.MOVE, "P", "pin segment")
-            .key(Keys.Group.SORT, "s/S", "sort")
-            .key(Keys.Group.APP, "?", "keys")
+    private static final Keys KEYS = Keys.builder(Words.english())
+            .key(Keys.Group.MOVE, "←→", "tui-key-doc")
+            .key(Keys.Group.MOVE, "i", "tui-key-go-to-doc")
+            .more(Keys.Group.MOVE, "P", "tui-key-pin-segment")
+            .key(Keys.Group.SORT, "s/S", "tui-key-sort")
+            .key(Keys.Group.APP, "?", "tui-key-keys")
             .build();
 
     private static List<String> lines(Keys keys, int width) {
@@ -110,6 +115,16 @@ class KeyLegendTest {
     void aLineThatBreaksAtAGroupStartsWithoutTheBar() {
         assertThat(lines(KEYS, 25)).containsExactly(" ←→ doc   i go to doc", " s/S sort  │  ? keys");
         assertThat(lines(KEYS, 12)).containsExactly(" ←→ doc", " i go to doc", " s/S sort", " ? keys");
+    }
+
+    @Test
+    void aPopupsLegendWrapsBetweenEntriesAndStartsWithTheFirst() {
+        String keys = KeyLegend.joined("Enter open", "Tab complete", "Esc cancel");
+
+        assertThat(KeyLegend.wrapped(keys, 80)).containsExactly("Enter open   Tab complete   Esc cancel");
+        assertThat(KeyLegend.wrapped(keys, 25)).containsExactly("Enter open   Tab complete", "Esc cancel");
+        assertThat(KeyLegend.wrapped(keys, 8)).containsExactly("Enter open", "Tab complete", "Esc cancel");
+        assertThat(KeyLegend.wrapped("", 8)).containsExactly("");
     }
 
     @Test

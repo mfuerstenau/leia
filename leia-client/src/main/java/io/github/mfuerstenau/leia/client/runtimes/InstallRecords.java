@@ -1,8 +1,10 @@
 package io.github.mfuerstenau.leia.client.runtimes;
 
 import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.RpcException;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.InstallJarProgress;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.InstallJarState;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.InstallOutcome;
@@ -47,9 +49,9 @@ public final class InstallRecords {
         if (listed.isPresent()) {
             return listed.get();
         }
-        Optional<String> problem = Mirrors.check(uri);
+        Optional<Message> problem = Mirrors.check(uri);
         if (problem.isPresent()) {
-            throw new RpcException(ErrorCode.INVALID_PARAMS, problem.get());
+            throw new RpcException(ErrorCode.INVALID_PARAMS, Messages.english(problem.get()));
         }
         return Mirror.of(URI.create(normalized), Mirror.Origin.TYPED);
     }
@@ -150,7 +152,10 @@ public final class InstallRecords {
                                 new InstallRuntimeResult(known.folder(), InstallResultKind.INSTALLED, Optional.empty());
                             case RuntimeInstall.Result.Failed failed ->
                                 new InstallRuntimeResult(
-                                        known.folder(), InstallResultKind.FAILED, Optional.of(failed.message()));
+                                        known.folder(),
+                                        InstallResultKind.FAILED,
+                                        Optional.of(failed.message()),
+                                        failed.details());
                             case RuntimeInstall.Result.Cancelled _ ->
                                 new InstallRuntimeResult(known.folder(), InstallResultKind.CANCELLED, Optional.empty());
                         }));

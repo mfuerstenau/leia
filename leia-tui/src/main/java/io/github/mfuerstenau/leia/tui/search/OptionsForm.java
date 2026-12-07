@@ -12,6 +12,7 @@ import io.github.mfuerstenau.leia.protocol.search.DateResolution;
 import io.github.mfuerstenau.leia.protocol.search.PointType;
 import io.github.mfuerstenau.leia.tui.prompt.LineInput;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.widgets.Form;
 import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
 import io.github.mfuerstenau.leia.tui.widgets.Panels;
@@ -24,6 +25,10 @@ import org.jspecify.annotations.Nullable;
 
 /** The parser options popup: a draft of the {@link ParserSettings}, applied with Enter. */
 public final class OptionsForm {
+
+    /** The words of the app, in its language. */
+    @SuppressWarnings("UnusedVariable") // Read once its texts are the language's (ADR 0155), in this lane.
+    private final Words words;
 
     /** The popup's width. */
     private static final int WIDTH = 48;
@@ -83,7 +88,8 @@ public final class OptionsForm {
 
     private @Nullable LineInput input;
 
-    public OptionsForm(ParserSettings settings, boolean classic) {
+    public OptionsForm(Words words, ParserSettings settings, boolean classic) {
+        this.words = words;
         this.draft = settings.copy();
         this.classic = classic;
     }
@@ -312,8 +318,14 @@ public final class OptionsForm {
     /** The keys for the footer while the popup is open. */
     public String keys() {
         return editingRow != null
-                ? " ⏎ take   Esc back   ←→ Ctrl+A/E/K/W edit   " + KeyLegend.CLEAR
-                : " ⏎ apply   Esc cancel   ↑↓ select   ←→ Space change   0-9 number   d default";
+                ? Form.textKeys(words)
+                : KeyLegend.legend(
+                        KeyLegend.entry(words, "⏎", "tui-key-apply"),
+                        KeyLegend.entry(words, "Esc", "tui-key-cancel"),
+                        KeyLegend.entry(words, "↑↓", "tui-key-select"),
+                        KeyLegend.entry(words, "←→ Space", "tui-key-change"),
+                        KeyLegend.entry(words, "0-9", "tui-key-number"),
+                        KeyLegend.entry(words, "d", "tui-key-default"));
     }
 
     public void render(Frame frame, Rect area) {
@@ -328,45 +340,45 @@ public final class OptionsForm {
             String value;
             switch (row) {
                 case LEADING_WILDCARD -> {
-                    label = "Leading wildcard";
+                    label = words.t("common-search-leading-wildcard");
                     value = onOff(draft.allowLeadingWildcard());
                 }
                 case PHRASE_SLOP -> {
-                    label = "Phrase slop";
+                    label = words.t("common-search-phrase-slop");
                     value = Integer.toString(draft.phraseSlop());
                 }
                 case FUZZY_MAX_EDITS -> {
-                    label = "Fuzzy max edits";
+                    label = words.t("tui-search-options-fuzzy-max-edits");
                     value = Integer.toString(draft.fuzzyMaxEdits());
                 }
                 case FUZZY_PREFIX_LENGTH -> {
-                    label = "Fuzzy prefix length";
+                    label = words.t("tui-search-options-fuzzy-prefix-length");
                     value = Integer.toString(draft.fuzzyPrefixLength());
                 }
                 case POSITION_INCREMENTS -> {
-                    label = "Position increments";
+                    label = words.t("common-search-position-increments");
                     value = onOff(draft.enablePositionIncrements());
                 }
                 case SPLIT_ON_WHITESPACE -> {
-                    label = "Split on whitespace";
+                    label = words.t("common-search-split-whitespace");
                     value = onOff(draft.splitOnWhitespace());
                 }
                 case AUTO_PHRASES -> {
-                    label = "Auto phrase queries";
+                    label = words.t("tui-search-options-auto-phrases");
                     value = onOff(draft.autoGeneratePhraseQueries());
                 }
                 case DATE_RESOLUTION -> {
-                    label = "Resolution";
+                    label = words.t("tui-search-options-resolution");
                     value = draft.dateResolution() == null
-                            ? "none: text"
+                            ? words.t("tui-search-options-resolution-none")
                             : draft.dateResolution().name();
                 }
                 case LOCALE -> {
-                    label = "Locale";
+                    label = words.t("common-analyzer-locale");
                     value = textValue(draft.locale());
                 }
                 case TIME_ZONE -> {
-                    label = "Time zone";
+                    label = words.t("tui-search-options-time-zone");
                     value = textValue(draft.timeZone());
                 }
                 case FIELD_DATE -> {
@@ -374,7 +386,7 @@ public final class OptionsForm {
                     label = TextFormat.escapeControl(field);
                     value = Optional.ofNullable(draft.fieldDateResolutions().get(field))
                             .map(Enum::name)
-                            .orElse("default");
+                            .orElse(words.t("tui-search-options-default"));
                 }
                 case POINT -> {
                     PointSetting point = draft.points().get(i - firstPoint());
@@ -390,9 +402,10 @@ public final class OptionsForm {
         }
         if (!classic && draft.points().isEmpty()) {
             lines.add(Line.empty());
-            lines.add(Line.styled("No one-dimensional point fields", Form.muted()));
+            lines.add(Line.styled(words.t("tui-search-options-no-points"), Form.muted()));
         }
-        String title = classic ? " Classic parser options " : " Standard parser options ";
+        String title =
+                " " + words.t(classic ? "tui-search-options-title-classic" : "tui-search-options-title-standard") + " ";
         Form.renderPopup(frame, area, title, lines, selectedLine, WIDTH);
         if (editingRow != null) {
             renderText(frame, area);
@@ -401,12 +414,12 @@ public final class OptionsForm {
 
     /** The heading of the group that row {@code i} starts, if it starts one. */
     private void addHeading(List<Line> lines, Row row, int i) {
-        addHeading(lines, row == Row.DATE_RESOLUTION, "Range bounds as dates");
+        addHeading(lines, row == Row.DATE_RESOLUTION, words.t("tui-search-options-dates"));
         addHeading(
                 lines,
                 i == fixedRows().size() && !draft.dateFields().isEmpty(),
-                "Per field, over the resolution above");
-        addHeading(lines, !classic && i == firstPoint(), "Point types, guessed: the index doesn't say");
+                words.t("tui-search-options-per-field"));
+        addHeading(lines, !classic && i == firstPoint(), words.t("tui-search-options-point-types"));
     }
 
     private static void addHeading(List<Line> lines, boolean starts, String heading) {
@@ -416,19 +429,22 @@ public final class OptionsForm {
         }
     }
 
-    private static String onOff(boolean on) {
-        return on ? "on" : "off";
+    private String onOff(boolean on) {
+        return words.t(on ? "tui-open-on" : "tui-open-off");
     }
 
-    private static String textValue(@Nullable String text) {
-        return text == null ? "server default" : TextFormat.escapeControl(text);
+    private String textValue(@Nullable String text) {
+        return text == null ? words.t("tui-search-options-server-default") : TextFormat.escapeControl(text);
     }
 
     /** The line that the locale or the time zone is typed in, over the popup. */
     private void renderText(Frame frame, Rect area) {
-        String title = editingRow == Row.LOCALE
-                ? " Locale, such as en-US or de-DE (blank for the default) "
-                : " Time zone, such as UTC or Europe/Berlin (blank for the default) ";
+        String title = " "
+                + words.t(
+                        editingRow == Row.LOCALE
+                                ? "tui-search-options-locale-prompt"
+                                : "tui-search-options-time-zone-prompt")
+                + " ";
         int width = Math.min(area.width(), WIDTH + 20);
         int height = Math.min(3, area.height());
         Rect popup =

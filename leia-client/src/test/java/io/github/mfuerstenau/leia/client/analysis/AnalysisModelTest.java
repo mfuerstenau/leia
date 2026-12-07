@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.mfuerstenau.leia.client.analysis.AnalysisModel.Request;
 import io.github.mfuerstenau.leia.client.analysis.AnalysisModel.Step;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.query.AnalysisSettings;
 import io.github.mfuerstenau.leia.client.query.AnalyzerSettings;
 import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeParams;
@@ -19,6 +20,7 @@ import io.github.mfuerstenau.leia.protocol.analysis.Token;
 import io.github.mfuerstenau.leia.protocol.analysis.TokenStage;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
@@ -98,7 +100,7 @@ class AnalysisModelTest {
         AnalysisModel model = new AnalysisModel();
 
         assertThat(model.submit("x".repeat(AnalyzeParams.MAX_TEXT_LENGTH + 1))).isEmpty();
-        assertThat(model.error()).contains("longer than");
+        assertThat(Objects.requireNonNull(model.error()).fallback()).contains("longer than");
     }
 
     @Test
@@ -109,8 +111,8 @@ class AnalysisModelTest {
                 params(model.analyzeValue("doc 3 · body", "y".repeat(AnalyzeParams.MAX_TEXT_LENGTH + 5)));
 
         assertThat(params.text()).hasSize(AnalyzeParams.MAX_TEXT_LENGTH);
-        assertThat(model.origin().label())
-                .isEqualTo("doc 3 · body · first " + AnalyzeParams.MAX_TEXT_LENGTH + " characters");
+        assertThat(Objects.requireNonNull(model.origin()).label().fallback())
+                .isEqualTo("doc 3 · body · first 10,000 characters");
     }
 
     @Test
@@ -125,7 +127,9 @@ class AnalysisModelTest {
         draft.setKind(AnalyzerSettings.Kind.PRESET);
 
         assertThat(params(model.tryAnalyzer(draft)).analyzer()).isEqualTo(draft.analyzer());
-        assertThat(model.analyzeFailed("bad")).as("the form shows it").isTrue();
+        assertThat(model.analyzeFailed(Messages.verbatim("bad")))
+                .as("the form shows it")
+                .isTrue();
         assertThat(model.error()).isNull();
         assertThat(model.shown()).as("the analysis before stays").isNotNull();
         assertThat(model.settings().isStandard()).isTrue();
@@ -142,9 +146,9 @@ class AnalysisModelTest {
         AnalysisModel model = new AnalysisModel();
         model.submit("red");
 
-        assertThat(model.analyzeFailed("no runtime")).isFalse();
+        assertThat(model.analyzeFailed(Messages.verbatim("no runtime"))).isFalse();
 
-        assertThat(model.error()).isEqualTo("no runtime");
+        assertThat(Objects.requireNonNull(model.error()).fallback()).isEqualTo("no runtime");
         assertThat(model.again()).as("an error is analyzed again").isPresent();
     }
 
@@ -226,10 +230,11 @@ class AnalysisModelTest {
         model.autoStopWordsStarted(1, 5);
 
         model.indexChanged(List.of("body"), null);
-        model.autoStopWordsFailed(1, "No job 5");
+        model.autoStopWordsFailed(1, Messages.verbatim("No job 5"));
 
         assertThat(model.stopWordsRunning()).isFalse();
-        assertThat(model.stopWordsMessage()).isEqualTo("Stopped: the index changed.");
+        assertThat(Objects.requireNonNull(model.stopWordsMessage()).fallback())
+                .isEqualTo("Stopped: the index changed.");
         assertThat(model.autoStopWordsJob()).isEmpty();
     }
 
@@ -240,7 +245,8 @@ class AnalysisModelTest {
         assertThat(model.startStopWords(
                         new StartAutoStopWordsParams(List.of(), OptionalInt.empty(), OptionalDouble.of(0.4))))
                 .isEmpty();
-        assertThat(model.stopWordsMessage()).isEqualTo("Auto stop words: " + AnalysisModel.NO_INDEX);
+        assertThat(Objects.requireNonNull(model.stopWordsMessage()).fallback())
+                .isEqualTo("Auto stop words: needs an index opened with a reader");
     }
 
     @Test

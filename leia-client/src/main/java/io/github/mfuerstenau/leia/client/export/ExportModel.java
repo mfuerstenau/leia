@@ -1,7 +1,10 @@
 package io.github.mfuerstenau.leia.client.export;
 
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.platform.PathCompletion;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.app.export.DocumentExportState;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.terms.ExportTermsResult;
 import io.github.mfuerstenau.leia.protocol.terms.GetExportTermsResult;
 import io.github.mfuerstenau.leia.protocol.terms.StartExportTermsParams;
@@ -33,7 +36,7 @@ import org.jspecify.annotations.Nullable;
 public final class ExportModel {
 
     /** Why a running export stopped when the index was reopened. */
-    public static final String REOPENED = "The index was reopened, which stopped the export.";
+    public static final Message REOPENED = Messages.of("client-export-reopened");
 
     private static final DateTimeFormatter FILE_TIME =
             DateTimeFormatter.ofPattern("uuuuMMdd'T'HHmmss'Z'", Locale.ROOT).withZone(ZoneOffset.UTC);
@@ -100,7 +103,7 @@ public final class ExportModel {
     private State state = State.FORM;
 
     /** In the form, why the last export couldn't start, or that the file exists; once failed, why. Or null. */
-    private @Nullable String error;
+    private @Nullable Message error;
 
     /** The file that the form said exists: a submit of it again overwrites it. Or null. */
     private @Nullable String overwrite;
@@ -165,7 +168,7 @@ public final class ExportModel {
         return state;
     }
 
-    public @Nullable String error() {
+    public @Nullable Message error() {
         return error;
     }
 
@@ -281,12 +284,12 @@ public final class ExportModel {
             path = cwd != null && !given.isAbsolute() ? cwd.resolve(given) : given;
         } catch (InvalidPathException e) {
             overwrite = null;
-            error = "Not a path: " + e.getMessage();
+            error = Messages.of("client-path-invalid", Arg.text("reason", String.valueOf(e.getMessage())));
             return Optional.empty();
         }
         String shown = path.toString();
         if (kind instanceof Kind.Document document) {
-            Optional<String> refused = DocumentExport.checkTarget(path, true, document.indexDirs());
+            Optional<Message> refused = DocumentExport.checkTarget(path, true, document.indexDirs());
             if (refused.isPresent()) {
                 overwrite = null;
                 error = refused.get();
@@ -295,7 +298,7 @@ public final class ExportModel {
         }
         boolean exists = Files.exists(path, LinkOption.NOFOLLOW_LINKS);
         if (exists && !shown.equals(overwrite)) {
-            error = "File exists: " + shown;
+            error = DocumentExport.fileExists(shown);
             overwrite = shown;
             return Optional.empty();
         }
@@ -382,7 +385,7 @@ public final class ExportModel {
      * The export failed: before it ran, the form shows why, and can start again; once it ran, it
      * ended.
      */
-    public void failed(String why) {
+    public void failed(Message why) {
         switch (state) {
             case STARTING -> state = State.FORM;
             case RUNNING -> state = State.FAILED;

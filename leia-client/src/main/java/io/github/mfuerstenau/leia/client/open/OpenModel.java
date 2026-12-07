@@ -1,6 +1,7 @@
 package io.github.mfuerstenau.leia.client.open;
 
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.open.OpenWindowState;
 import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
 import io.github.mfuerstenau.leia.protocol.index.OpenIndexResult;
@@ -36,7 +37,7 @@ public final class OpenModel {
     private DirectoryImpl directory = DirectoryImpl.FS;
     private OpenMode mode = OpenMode.READER;
     private OpenWindowState state = OpenWindowState.FORM;
-    private @Nullable String error;
+    private @Nullable Message error;
     private @Nullable ErrorCode errorCode;
     private boolean offerNoReader;
     private boolean indexClosed;
@@ -83,7 +84,7 @@ public final class OpenModel {
     }
 
     /** Why the last open of {@link #path} failed; null if it didn't, or the path changed since. */
-    public @Nullable String error() {
+    public @Nullable Message error() {
         return error;
     }
 
@@ -154,7 +155,7 @@ public final class OpenModel {
      * edited again. If {@code indexClosed}, it opened, but its statistics couldn't be read, so that it
      * was closed again: then a reader wasn't the problem.
      */
-    public void failed(String error, ErrorCode code, boolean indexClosed) {
+    public void failed(Message error, ErrorCode code, boolean indexClosed) {
         state = OpenWindowState.FORM;
         this.error = error;
         this.errorCode = code;

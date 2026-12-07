@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.mfuerstenau.leia.client.export.ExportModel.Request;
 import io.github.mfuerstenau.leia.client.export.ExportModel.State;
 import io.github.mfuerstenau.leia.client.export.ExportModel.Target;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.protocol.app.export.DocumentExportState;
 import io.github.mfuerstenau.leia.protocol.terms.ExportTermsResult;
 import io.github.mfuerstenau.leia.protocol.terms.GetExportTermsResult;
@@ -73,7 +74,7 @@ class ExportModelTest {
         ExportModel model = ExportModel.document(3, List.of(), true, null, tmp);
 
         assertThat(model.submit("doc.json")).isEmpty();
-        assertThat(model.error()).isEqualTo("File exists: " + tmp.resolve("doc.json"));
+        assertThat(model.error().fallback()).isEqualTo("File exists: " + tmp.resolve("doc.json"));
         assertThat(model.asksToOverwrite()).isTrue();
         assertThat(model.state()).isEqualTo(State.FORM);
         assertThat(model.submit("doc.json"))
@@ -190,10 +191,10 @@ class ExportModelTest {
         ExportModel model = ExportModel.document(3, List.of(), true, null, tmp);
         model.submit("doc.json");
 
-        model.failed("No document 3");
+        model.failed(Messages.verbatim("No document 3"));
 
         assertThat(model.state()).isEqualTo(State.FORM);
-        assertThat(model.error()).isEqualTo("No document 3");
+        assertThat(model.error().fallback()).isEqualTo("No document 3");
         assertThat(model.busy()).isFalse();
         assertThat(model.submit("doc.json")).as("can start again").isPresent();
     }
@@ -204,10 +205,10 @@ class ExportModelTest {
         model.submit("out.tsv");
         model.termsStarted(7);
 
-        model.failed("Disk full");
+        model.failed(Messages.verbatim("Disk full"));
 
         assertThat(model.state()).isEqualTo(State.FAILED);
-        assertThat(model.error()).isEqualTo("Disk full");
+        assertThat(model.error().fallback()).isEqualTo("Disk full");
         assertThat(model.termsJob()).isNull();
         assertThat(model.submit("out.tsv")).isEmpty();
     }

@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
 import io.github.mfuerstenau.leia.client.history.History;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.runtimes.FakeRepository;
 import io.github.mfuerstenau.leia.client.runtimes.Mirror;
 import io.github.mfuerstenau.leia.client.runtimes.MirrorSettings;
@@ -17,6 +18,7 @@ import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.RpcMethod;
 import io.github.mfuerstenau.leia.protocol.app.AppMethods;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.AnswerInstallParams;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.GetInstallResult;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.InstallAnswer;
@@ -76,7 +78,7 @@ class InstallHandlerTest {
                         runtimes,
                         List.of(mirror(first, "First"), mirror(second, "Second")),
                         InstallHandlerTest.class.getClassLoader()),
-                new MirrorSettings(List.of("mirrors, line 2: not a URL"), savedMirror)));
+                new MirrorSettings(List.of(Messages.verbatim("mirrors, line 2: not a URL")), savedMirror)));
     }
 
     @AfterEach
@@ -165,7 +167,7 @@ class InstallHandlerTest {
                 .containsExactly(
                         new MirrorInfo(first.base().toString(), "First", MirrorOrigin.OPTION),
                         new MirrorInfo(second.base().toString(), "Second", MirrorOrigin.OPTION));
-        assertThat(plan.mirrorProblems()).containsExactly("mirrors, line 2: not a URL");
+        assertThat(plan.mirrorProblems()).extracting(Message::fallback).containsExactly("mirrors, line 2: not a URL");
         assertThat(runtimes).doesNotExist();
     }
 
@@ -260,7 +262,7 @@ class InstallHandlerTest {
         assertThat(asking.question()).hasValueSatisfying(question -> {
             assertThat(question.folder()).isEqualTo("lucene7");
             assertThat(question.jar()).isEqualTo(missing.name());
-            assertThat(question.reason()).isEqualTo("HTTP 404");
+            assertThat(question.reason().fallback()).isEqualTo("HTTP 404");
             assertThat(question.mirror().name()).isEqualTo("First");
             assertThat(question.mirrors()).extracting(MirrorInfo::name).containsExactly("First", "Second");
             assertThat(question.tried()).containsExactly(first.base().toString());

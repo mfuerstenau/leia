@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.protocol.app.runtimes;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import java.util.List;
 
 /**
@@ -24,6 +25,6 @@ public record UnusedFile(
         long size,
         int files,
         List<String> names,
-        String reason,
+        Message reason,
         boolean proposed,
         String label) {}

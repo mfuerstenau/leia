@@ -11,6 +11,7 @@ import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.NotificationSink;
 import io.github.mfuerstenau.leia.protocol.RpcException;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewSort;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
 import io.github.mfuerstenau.leia.protocol.app.overview.StartOverviewParams;
@@ -266,7 +267,7 @@ public final class OverviewSession implements ScreenSession {
     }
 
     /** Reports the start of a job to the model, on the client's thread; a job that starts after the close is cancelled. */
-    private void started(CompletableFuture<JobStarted> call, Step<Long> started, Step<String> failed) {
+    private void started(CompletableFuture<JobStarted> call, Step<Long> started, Step<Message> failed) {
         replied(call, (job, error) -> {
             if (closed) {
                 if (job != null) {
@@ -296,8 +297,8 @@ public final class OverviewSession implements ScreenSession {
     }
 
     /** How a failure shows in the view. */
-    private static String message(@Nullable Throwable error) {
-        return Failures.message(error, "A scan of the overview");
+    private static Message message(@Nullable Throwable error) {
+        return Failures.of(error, "A scan of the overview");
     }
 
     /** The jobs to poll now. */
@@ -372,7 +373,7 @@ public final class OverviewSession implements ScreenSession {
         }
     }
 
-    private <R> void polled(Poll poll, CompletableFuture<R> call, Step<R> progress, Step<String> failed) {
+    private <R> void polled(Poll poll, CompletableFuture<R> call, Step<R> progress, Step<Message> failed) {
         replied(call, (result, error) -> {
             poller.returned(poll);
             if (closed) {

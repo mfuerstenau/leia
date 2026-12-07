@@ -1,6 +1,7 @@
 package io.github.mfuerstenau.leia.tui.runtimes;
 
 import dev.tamboui.tui.event.KeyEvent;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.runtimes.MirrorSettings;
 import io.github.mfuerstenau.leia.client.runtimes.RunningInstall;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeInstall;
@@ -17,6 +18,7 @@ import io.github.mfuerstenau.leia.protocol.jars.GetRuntimesResult;
 import io.github.mfuerstenau.leia.protocol.jars.LoadRuntimesResult;
 import io.github.mfuerstenau.leia.protocol.jars.RuntimeFolder;
 import io.github.mfuerstenau.leia.tui.TestScreens;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -32,14 +34,22 @@ final class RuntimesPlay implements AutoCloseable {
 
     final ScriptedBackend server = new ScriptedBackend();
     final ManualScheduler scheduler = new ManualScheduler();
-    final RuntimeWindow window = new RuntimeWindow();
+    final RuntimeWindow window;
     private final LinkedBlockingQueue<Runnable> clientThread = new LinkedBlockingQueue<>();
     private final RunningInstall running = new RunningInstall();
     private final RuntimesSession session;
 
     /** The window of a session that installs with {@code install}, the mirrors of {@code problems} left out. */
     RuntimesPlay(RuntimeInstall install, List<String> problems) {
-        RuntimeService service = new RuntimeService(install, new MirrorSettings(problems, null));
+        this(Words.english(), install, problems);
+    }
+
+    /** The window in the language of {@code words}. */
+    RuntimesPlay(Words words, RuntimeInstall install, List<String> problems) {
+        window = new RuntimeWindow(words);
+        RuntimeService service = new RuntimeService(
+                install,
+                new MirrorSettings(problems.stream().map(Messages::verbatim).toList(), null));
         session = new RuntimesSession(
                 1, server, service, clientThread::add, scheduler, new RecordingSink(), running, () -> {});
         window.show(session.start());

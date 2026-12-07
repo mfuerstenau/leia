@@ -11,6 +11,7 @@ import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import java.nio.file.Path;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -26,8 +27,8 @@ final class OpenPlay {
     final PathPrompt prompt;
     private final OpenSession session;
 
-    private OpenPlay(OpenModel model, @Nullable Path home) {
-        prompt = new PathPrompt(home);
+    private OpenPlay(Words words, OpenModel model, @Nullable Path home) {
+        prompt = new PathPrompt(words, home);
         session = new OpenSession(
                 1, server, Runnable::run, new RecordingSink(), model, History.inMemory(), home, _ -> {});
         prompt.show(session.start());
@@ -35,8 +36,15 @@ final class OpenPlay {
 
     /** The prompt on {@code path}, with {@code recent} to step through, {@code directory} and {@code mode}. */
     static OpenPlay of(String path, List<String> recent, DirectoryImpl directory, OpenMode mode) {
+        return of(Words.english(), path, recent, directory, mode);
+    }
+
+    /** The prompt in the language of {@code words}. */
+    static OpenPlay of(Words words, String path, List<String> recent, DirectoryImpl directory, OpenMode mode) {
         return new OpenPlay(
-                new OpenModel(path).withRecent(recent).withDirectory(directory).withMode(mode), null);
+                words,
+                new OpenModel(path).withRecent(recent).withDirectory(directory).withMode(mode),
+                null);
     }
 
     /** The prompt on {@code path}, with {@code recent} to step through. */

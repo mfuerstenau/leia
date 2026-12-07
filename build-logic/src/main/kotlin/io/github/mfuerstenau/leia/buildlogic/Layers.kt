@@ -31,6 +31,7 @@ enum class Layer(val description: String) {
 val LAYERS: Map<String, Layer> = linkedMapOf(
     ":leia-protocol" to Layer.STANDALONE,
     ":leia-catalog" to Layer.STANDALONE,
+    ":leia-i18n" to Layer.STANDALONE,
     ":leia-runtime" to Layer.STANDALONE,
     ":leia-core" to Layer.STANDALONE,
     ":leia-server" to Layer.BACKEND,
@@ -51,7 +52,7 @@ val LAYERS: Map<String, Layer> = linkedMapOf(
  * What of leia the facade's and the frontends' main class paths may hold, also transitively: the
  * facade, and the contracts it exports through its api (ADR 0136). Above all, never leia-server.
  */
-val SEAM: Set<String> = setOf(":leia-client", ":leia-protocol", ":leia-catalog")
+val SEAM: Set<String> = setOf(":leia-client", ":leia-protocol", ":leia-catalog", ":leia-i18n")
 
 /** The group of TamboUI, which nothing below the frontends may depend on. */
 const val TAMBOUI_GROUP = "dev.tamboui"

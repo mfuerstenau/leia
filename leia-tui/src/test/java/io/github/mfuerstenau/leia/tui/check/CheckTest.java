@@ -32,7 +32,7 @@ import org.junit.jupiter.api.Test;
  */
 class CheckTest {
 
-    private static IndexCheck index(String path, boolean clean) {
+    static IndexCheck index(String path, boolean clean) {
         return new IndexCheck(
                 path,
                 false,
@@ -50,7 +50,7 @@ class CheckTest {
                 List.of());
     }
 
-    private static IndexCheck broken(String path) {
+    static IndexCheck broken(String path) {
         return new IndexCheck(
                 path,
                 false,
@@ -69,7 +69,7 @@ class CheckTest {
                 List.of());
     }
 
-    private static IndexCheck unreadable(String path) {
+    static IndexCheck unreadable(String path) {
         return new IndexCheck(
                 path,
                 true,
@@ -87,11 +87,11 @@ class CheckTest {
                 List.of());
     }
 
-    private static List<String> lines(int from, int to) {
+    static List<String> lines(int from, int to) {
         return IntStream.range(from, to).mapToObj(i -> "line " + i).toList();
     }
 
-    private static CheckTargetIndex target(String path, boolean skipped, String... segments) {
+    static CheckTargetIndex target(String path, boolean skipped, String... segments) {
         return new CheckTargetIndex(
                 path,
                 skipped,
@@ -265,7 +265,7 @@ class CheckTest {
         play.render(60, 20);
 
         play.press(key(KeyCode.HOME));
-        assertThat(play.render(60, 20)).contains("line 0", "lines 1–15 of 1000");
+        assertThat(play.render(60, 20)).contains("line 0", "lines 1–15 of 1,000");
         assertThat(play.screen.view().offset()).isZero();
         play.press(key('G'));
         assertThat(play.render(60, 20)).contains("line 999");

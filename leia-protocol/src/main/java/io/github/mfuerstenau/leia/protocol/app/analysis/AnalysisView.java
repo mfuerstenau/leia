@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.protocol.app.analysis;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -15,13 +16,14 @@ import java.util.OptionalInt;
  *     or without a reader
  * @param field the field the text is analyzed for; none for the default analyzer
  * @param analyzer the analyzer of {@code field}, its own or the default one, as the form edits it
- * @param analyzerText the analyzer of {@code field} on one line, such as {@code EnglishAnalyzer}
+ * @param analyzerText the analyzer of {@code field} on one line, in parts that a frontend joins with
+ *     {@code  · }, such as {@code EnglishAnalyzer} and {@code stop words none} (ADR 0155 §6)
  * @param own whether {@code field} has an analyzer of its own, which {@code
  *     dropAnalysisFieldAnalyzer} drops
  * @param fieldStopWords how many auto stop words {@code field} has
  * @param othersOwn how many fields other than {@code field} have an analyzer of their own
- * @param stopWordsText the auto stop words of every field, such as {@code · 14 auto stop words in 2
- *     fields}; blank for none
+ * @param stopWordsText the auto stop words of every field, such as {@code 14 auto stop words in 2
+ *     fields}; none for none
  * @param components what the form chooses analyzers and components from
  * @param stopWordsUnsupported why the open index can't find auto stop words; none if it can
  * @param line the text that is analyzed, as last submitted
@@ -42,17 +44,17 @@ public record AnalysisView(
         List<String> fields,
         Optional<String> field,
         AnalysisAnalyzer analyzer,
-        String analyzerText,
+        List<Message> analyzerText,
         boolean own,
         int fieldStopWords,
         int othersOwn,
-        String stopWordsText,
+        Optional<Message> stopWordsText,
         AnalysisComponents components,
-        Optional<String> stopWordsUnsupported,
+        Optional<Message> stopWordsUnsupported,
         String line,
-        Optional<String> origin,
+        Optional<Message> origin,
         boolean running,
-        Optional<String> error,
+        Optional<Message> error,
         Optional<String> analyzedText,
         List<AnalysisStep> steps,
         OptionalInt step,

@@ -1,6 +1,7 @@
 package io.github.mfuerstenau.leia.protocol.app.analysis;
 
 import io.github.mfuerstenau.leia.protocol.analysis.GetAnalysisComponentsResult;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import java.util.Optional;
 
 /**
@@ -12,4 +13,4 @@ import java.util.Optional;
  * @param error why they could not be fetched, if {@code FAILED}
  */
 public record AnalysisComponents(
-        AnalysisComponentsState state, Optional<GetAnalysisComponentsResult> components, Optional<String> error) {}
+        AnalysisComponentsState state, Optional<GetAnalysisComponentsResult> components, Optional<Message> error) {}

@@ -57,31 +57,37 @@ fn the_start_names_the_field_or_the_document_and_the_line_takes_the_views_file()
 
 #[test]
 fn the_title_says_what_is_exported() {
-    assert_eq!(heading(&view("terms-form")).0, "Export the terms of body");
+    let tr = &crate::words::english();
     assert_eq!(
-        heading(&view("document-form")).0,
+        heading(tr, &view("terms-form")).0,
+        "Export the terms of body"
+    );
+    assert_eq!(
+        heading(tr, &view("document-form")).0,
         "Export document 0 as JSON"
     );
 }
 
 #[test]
 fn the_error_about_the_file_shows_while_the_line_is_that_file() {
+    let tr = &crate::words::english();
     let refused = view("terms-refused");
-    let (error, question) = line_error(&refused, &refused.file).expect("it shows");
+    let (error, question) = line_error(tr, &refused, &refused.file).expect("it shows");
     assert!(error.starts_with("Not writing into the index directory"));
     assert!(!question);
-    assert_eq!(line_error(&refused, "elsewhere.txt"), None);
-    assert_eq!(primary_label(&refused, &refused.file), "Export");
+    assert_eq!(line_error(tr, &refused, "elsewhere.txt"), None);
+    assert_eq!(primary_label(tr, &refused, &refused.file), "Export");
 }
 
 #[test]
 fn a_file_that_exists_asks_and_the_same_file_again_overwrites_it() {
+    let tr = &crate::words::english();
     let overwrite = view("terms-overwrite");
-    let (error, question) = line_error(&overwrite, &overwrite.file).expect("it asks");
+    let (error, question) = line_error(tr, &overwrite, &overwrite.file).expect("it asks");
     assert_eq!(error, "File exists: /data/exports/body.txt");
     assert!(question);
-    assert_eq!(primary_label(&overwrite, &overwrite.file), "Overwrite");
-    assert_eq!(primary_label(&overwrite, "other.txt"), "Export");
+    assert_eq!(primary_label(tr, &overwrite, &overwrite.file), "Overwrite");
+    assert_eq!(primary_label(tr, &overwrite, "other.txt"), "Export");
 
     let calls = Recorder::default();
     let mut window = started(&calls, &Export::Terms("body".into()), "terms-overwrite");
@@ -107,72 +113,83 @@ fn the_options_go_whole_each_time() {
 
 #[test]
 fn the_phases_follow_the_state_and_an_ended_session() {
-    assert_eq!(phase(&view("terms-form"), false), Phase::Form);
-    assert_eq!(phase(&view("terms-started"), false), Phase::Form);
-    assert_eq!(phase(&view("document-running"), false), Phase::Running);
+    let tr = &crate::words::english();
+    assert_eq!(phase(tr, &view("terms-form"), false), Phase::Form);
+    assert_eq!(phase(tr, &view("terms-started"), false), Phase::Form);
+    assert_eq!(phase(tr, &view("document-running"), false), Phase::Running);
     assert_eq!(
-        phase(&view("terms-done"), true),
+        phase(tr, &view("terms-done"), true),
         Phase::Ended {
             ok: true,
-            line: "Exported 2161 terms to exports/body.txt".into()
+            line: "Exported 2,161 terms to exports/body.txt".into()
         }
     );
     assert!(matches!(
-        phase(&view("document-running"), true),
+        phase(tr, &view("document-running"), true),
         Phase::Ended { ok: false, .. }
     ));
 }
 
 #[test]
 fn esc_hides_a_running_export_and_closes_anything_else() {
+    let tr = &crate::words::english();
     assert_eq!(
-        close_or_hide(Some(&view("document-running")), false),
+        close_or_hide(tr, Some(&view("document-running")), false),
         Ask::Hide
     );
-    assert_eq!(close_or_hide(Some(&view("terms-form")), false), Ask::Close);
-    assert_eq!(close_or_hide(Some(&view("terms-done")), true), Ask::Close);
-    assert_eq!(close_or_hide(None, false), Ask::Close);
+    assert_eq!(
+        close_or_hide(tr, Some(&view("terms-form")), false),
+        Ask::Close
+    );
+    assert_eq!(
+        close_or_hide(tr, Some(&view("terms-done")), true),
+        Ask::Close
+    );
+    assert_eq!(close_or_hide(tr, None, false), Ask::Close);
 }
 
 #[test]
 fn hidden_it_runs_on_in_the_jobs_and_blocks_another_export() {
+    let tr = &crate::words::english();
     let calls = Recorder::default();
     let mut window = started(&calls, &Export::Document(0), "document-running");
-    assert!(window.job().is_none(), "its dialog shows it");
+    assert!(window.job(tr).is_none(), "its dialog shows it");
     assert!(window.blocked().is_some());
 
     window.act(&calls, &Ask::Hide);
     assert!(calls.names().is_empty(), "hiding asks leia nothing");
-    let job = window.job().expect("in the jobs");
+    let job = window.job(tr).expect("in the jobs");
     assert_eq!(job.label, "Exporting document 0");
     assert_eq!(job.detail, "Exporting doc 0: 0 terms and points");
     assert_eq!(job.link.as_deref(), Some("Show the export"));
     assert!(!job.done && !job.failed);
 
     window.show_dialog();
-    assert!(window.job().is_none());
+    assert!(window.job(tr).is_none());
 }
 
 #[test]
 fn cancel_closes_the_session_which_cancels_the_export() {
+    let tr = &crate::words::english();
     let calls = Recorder::default();
     let mut window = started(&calls, &Export::Document(0), "document-running");
     window.act(&calls, &Ask::Hide);
     window.dismiss(&calls);
     assert_eq!(calls.names(), ["closeSession"]);
-    assert!(window.job().is_none());
+    assert!(window.job(tr).is_none());
     assert!(window.blocked().is_none());
 }
 
 #[test]
 fn an_export_that_ended_hidden_stays_as_done_until_dismissed() {
+    let tr = &crate::words::english();
     let calls = Recorder::default();
     let mut window = started(&calls, &Export::Terms("body".into()), "terms-form");
     window.act(&calls, &Ask::Hide);
     window.session.set_view_for_test(view("terms-done"));
-    let job = window.job().expect("still in the jobs");
+    let job = window.job(tr).expect("still in the jobs");
     assert!(job.done);
-    assert_eq!(job.detail, "Exported 2161 terms to exports/body.txt");
+    assert_eq!(job.detail, "Exported 2,161 terms to exports/body.txt");
     assert!(window.blocked().is_none(), "another export may start");
 }
 

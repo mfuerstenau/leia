@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.protocol.app.runtimes;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import java.util.List;
 
 /**
@@ -17,6 +18,6 @@ public record RuntimesRetry(
         String folder,
         String jar,
         MirrorInfo mirror,
-        String reason,
+        Message reason,
         List<RuntimesRetryMirror> mirrors,
         int firstUntried) {}

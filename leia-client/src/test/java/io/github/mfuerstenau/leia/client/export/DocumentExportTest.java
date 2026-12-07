@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.github.mfuerstenau.leia.client.export.DocumentExport.DocumentData;
 import io.github.mfuerstenau.leia.client.export.DocumentExport.ExportedDocument;
 import io.github.mfuerstenau.leia.client.export.DocumentExport.ExportedField;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.document.DocValues;
 import io.github.mfuerstenau.leia.protocol.document.DocumentField;
 import io.github.mfuerstenau.leia.protocol.document.GetDocumentResult;
@@ -377,20 +378,24 @@ class DocumentExportTest {
         Path out = dir.resolve("doc-3.json");
 
         assertThat(DocumentExport.checkTarget(out, false, indexes)).isEmpty();
-        assertThat(DocumentExport.checkTarget(Path.of("doc-3.json"), false, indexes))
+        assertThat(DocumentExport.checkTarget(Path.of("doc-3.json"), false, indexes)
+                        .map(Message::fallback))
                 .contains("The path must be absolute: doc-3.json");
         Path missing = dir.resolve("missing").resolve("doc.json");
-        assertThat(DocumentExport.checkTarget(missing, false, indexes))
+        assertThat(DocumentExport.checkTarget(missing, false, indexes).map(Message::fallback))
                 .contains("No such directory: " + dir.resolve("missing"));
         String refused = "Not writing into the index directory " + index + ": leia never changes an index";
         for (Path inside :
                 List.of(index.resolve("doc.json"), index.resolve("sub").resolve("doc.json"))) {
-            assertThat(DocumentExport.checkTarget(inside, true, indexes)).contains(refused);
+            assertThat(DocumentExport.checkTarget(inside, true, indexes).map(Message::fallback))
+                    .contains(refused);
         }
-        assertThat(DocumentExport.checkTarget(index, true, List.of())).contains("Is a directory: " + index);
+        assertThat(DocumentExport.checkTarget(index, true, List.of()).map(Message::fallback))
+                .contains("Is a directory: " + index);
 
         Files.writeString(out, "old");
-        assertThat(DocumentExport.checkTarget(out, false, indexes)).contains("File exists: " + out);
+        assertThat(DocumentExport.checkTarget(out, false, indexes).map(Message::fallback))
+                .contains("File exists: " + out);
         assertThat(DocumentExport.checkTarget(out, true, indexes)).isEmpty();
     }
 
@@ -400,11 +405,12 @@ class DocumentExportTest {
         Path index = Files.createDirectories(dir.resolve("index"));
         List<String> indexes = List.of(index.toString());
         Path intoIndex = Files.createSymbolicLink(dir.resolve("into"), index);
-        assertThat(DocumentExport.checkTarget(intoIndex.resolve("doc.json"), false, indexes))
+        assertThat(DocumentExport.checkTarget(intoIndex.resolve("doc.json"), false, indexes)
+                        .map(Message::fallback))
                 .hasValueSatisfying(error -> assertThat(error).startsWith("Not writing into the index directory"));
 
         Path link = Files.createSymbolicLink(dir.resolve("link.json"), dir.resolve("elsewhere.json"));
-        assertThat(DocumentExport.checkTarget(link, true, indexes))
+        assertThat(DocumentExport.checkTarget(link, true, indexes).map(Message::fallback))
                 .contains("Not writing through a symbolic link: " + link);
     }
 
@@ -414,7 +420,8 @@ class DocumentExportTest {
 
         assertThat(DocumentExport.writeFile(out, "one", false, List.of())).isEmpty();
         assertThat(Files.readString(out)).isEqualTo("one");
-        assertThat(DocumentExport.writeFile(out, "two", false, List.of())).contains("File exists: " + out);
+        assertThat(DocumentExport.writeFile(out, "two", false, List.of()).map(Message::fallback))
+                .contains("File exists: " + out);
         assertThat(DocumentExport.writeFile(out, "2", true, List.of())).isEmpty();
         assertThat(Files.readString(out)).isEqualTo("2");
     }

@@ -5,11 +5,18 @@ import dev.tamboui.tui.TuiConfig;
 import dev.tamboui.tui.TuiRunner;
 import io.github.mfuerstenau.leia.client.app.AppBackend;
 import io.github.mfuerstenau.leia.client.history.History;
+import io.github.mfuerstenau.leia.client.i18n.LanguageStore;
 import io.github.mfuerstenau.leia.client.log.LeiaLog;
 import io.github.mfuerstenau.leia.client.platform.DefaultJars;
 import io.github.mfuerstenau.leia.client.platform.Platform;
 import io.github.mfuerstenau.leia.client.platform.RuntimesDirs;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeService;
+import io.github.mfuerstenau.leia.i18n.BrokenFile;
+import io.github.mfuerstenau.leia.i18n.Lang;
+import io.github.mfuerstenau.leia.i18n.LangChoice;
+import io.github.mfuerstenau.leia.i18n.LocaleLoader;
+import io.github.mfuerstenau.leia.i18n.Locales;
+import io.github.mfuerstenau.leia.i18n.Tr;
 import io.github.mfuerstenau.leia.protocol.Backend;
 import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
@@ -17,6 +24,7 @@ import io.github.mfuerstenau.leia.protocol.version.VersionResult;
 import io.github.mfuerstenau.leia.tui.app.Action;
 import io.github.mfuerstenau.leia.tui.app.App;
 import io.github.mfuerstenau.leia.tui.app.Session;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.theme.Theme;
 import io.github.mfuerstenau.leia.tui.theme.ThemeFile;
@@ -24,6 +32,7 @@ import io.github.mfuerstenau.leia.tui.theme.Themes;
 import java.io.PrintStream;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
@@ -39,12 +48,46 @@ public final class Tui {
     private Tui() {}
 
     /**
+     * The TUI's language, as {@code Main} chose it, and its translator (ADR 0155 §9).
+     *
+     * @param choice the language and what chose it
+     * @param tr the translator into it
+     * @param languages the languages that {@code N} on the start screen cycles, the user's among them
+     * @param leftOut the language files left out, which the start screen names once (ADR 0155 §8)
+     * @param store where the languages come from and {@code N} saves the one chosen
+     */
+    public record Language(
+            LangChoice choice, Tr tr, List<Lang> languages, List<BrokenFile> leftOut, LanguageStore store) {
+
+        public Language {
+            languages = List.copyOf(languages);
+            leftOut = List.copyOf(leftOut);
+        }
+
+        /** The language chosen among {@code locales}, the languages that {@code store} read. */
+        public static Language of(LanguageStore store, Locales locales, LangChoice choice) {
+            return new Language(choice, locales.tr(choice.lang()), locales.languages(), locales.broken(), store);
+        }
+
+        /** English, chosen by nothing, among the bundled languages, with nowhere to save another. */
+        public static Language english() {
+            return new Language(
+                    new LangChoice(Lang.EN, LangChoice.Source.DEFAULT, null),
+                    Words.englishTr(),
+                    LocaleLoader.bundled().languages(),
+                    List.of(),
+                    LanguageStore.none());
+        }
+    }
+
+    /**
      * What the TUI runs with.
      *
      * @param indexPath the index to open once the first frame is on the screen, if any
      * @param mode how to open it
      * @param directory the {@code Directory} the open prompt starts with
      * @param theme the theme of {@code --theme}, among {@code themes}
+     * @param language the language chosen (ADR 0155 §9)
      * @param log the log, which the log window shows (ADR 0087)
      * @param runtimes the install of the window of {@code D}; null if leia doesn't run from {@code
      *     leia.jar} (ADR 0080)
@@ -59,6 +102,7 @@ public final class Tui {
             DefaultJars defaultJars,
             Themes themes,
             @Nullable Theme theme,
+            Language language,
             Backend backend,
             LeiaLog.Opened log,
             @Nullable RuntimeService runtimes,
@@ -114,6 +158,11 @@ public final class Tui {
         App app = new App(version, platform.home())
                 .withDefaultJars(start.defaultJars())
                 .withThemes(start.themes(), themeFile)
+                .withLanguage(
+                        start.language().choice(),
+                        start.language().tr(),
+                        start.language().languages(),
+                        start.language().leftOut())
                 .withRuntimeFolders(start.runtimesDirs())
                 .withLogFile(platform.logFile().orElse(null));
         app.runtimesLoaded(Session.runtimes(backend));
@@ -125,7 +174,8 @@ public final class Tui {
         try (AppBackend client = AppBackend.start(
                 backend,
                 new AppBackend.Services(history, start.runtimes(), start.directory())
-                        .withLog(start.log().buffer()))) {
+                        .withLog(start.log().buffer())
+                        .withLanguages(start.language().store()))) {
             return run(start, out, err, exitAfterFirstFrame, terminal, app, client, log);
         }
     }

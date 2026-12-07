@@ -7,20 +7,28 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.tamboui.tui.event.KeyCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertChange;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertChangeKind;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertError;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertErrorKind;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertPart;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPhase;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPlan;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertResult;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertSegments;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertTarget;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertWarning;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertWarningKind;
 import io.github.mfuerstenau.leia.protocol.convert.GetConvertResult;
 import io.github.mfuerstenau.leia.protocol.convert.StartConvertParams;
+import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
 import io.github.mfuerstenau.leia.protocol.job.JobParams;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -30,19 +38,37 @@ class ConvertWindowTest {
     @TempDir
     Path tmp;
 
-    private static final ConvertTarget LUCENE10 = new ConvertTarget("lucene10", "10.6.0", 10);
-    private static final ConvertTarget LUCENE9 = new ConvertTarget("lucene9", "9.12.3", 9);
-    private static final List<ConvertTarget> TARGETS = List.of(LUCENE10, LUCENE9);
+    static final ConvertTarget LUCENE10 = new ConvertTarget("lucene10", "10.6.0", 10);
+    static final ConvertTarget LUCENE9 = new ConvertTarget("lucene9", "9.12.3", 9);
+    static final List<ConvertTarget> TARGETS = List.of(LUCENE10, LUCENE9);
 
-    private static ConvertPlan plan(ConvertTarget target, List<String> errors) {
+    /** Doc values of two types in field {@code rank}, which no copy can write. */
+    static final ConvertError TWO_TYPES = new ConvertError(
+            ConvertErrorKind.DOC_VALUES_DIFFER,
+            Optional.of("rank"),
+            List.of(),
+            Optional.of("_0"),
+            Optional.of("_1"),
+            Optional.of("NUMERIC"),
+            Optional.of("SORTED"),
+            OptionalInt.empty(),
+            OptionalInt.empty());
+
+    static ConvertPlan plan(ConvertTarget target, List<ConvertError> errors) {
         return new ConvertPlan(
                 target,
                 2,
                 10,
                 1,
                 ConvertNorms.RECOMPUTE,
-                List.of(new ConvertChange("body", "positions dropped in _1 (only freqs in _0)")),
-                List.of("1 deleted documents are dropped"),
+                List.of(new ConvertChange(
+                        "body",
+                        ConvertChangeKind.POSTINGS,
+                        "_1",
+                        "_0",
+                        List.of(ConvertPart.POSITIONS),
+                        IndexOptions.DOCS_AND_FREQS)),
+                List.of(new ConvertWarning(ConvertWarningKind.DELETED_DROPPED, Optional.empty(), OptionalInt.of(1))),
                 errors);
     }
 
@@ -96,9 +122,11 @@ class ConvertWindowTest {
 
         assertThat(play.render()).contains("/data/index-lucene9", "Planning the copy");
         // A plan with errors can't be started.
-        play.planned(plan(LUCENE9, List.of("rank: two types")));
+        play.planned(plan(LUCENE9, List.of(TWO_TYPES)));
         assertThat(play.press(key(KeyCode.ENTER))).isEqualTo(new ConvertWindow.Input.Consumed());
-        assertThat(play.render()).contains("rank: two types").doesNotContain("Enter write");
+        assertThat(play.render())
+                .contains("rank: doc values NUMERIC in _0 but SORTED in _1")
+                .doesNotContain("Enter write");
     }
 
     @Test
@@ -108,7 +136,7 @@ class ConvertWindowTest {
         play.started(7);
 
         play.progress(new GetConvertResult(1, 2, Optional.of(ConvertPhase.POSTINGS), 2048, Optional.empty()));
-        assertThat(play.render()).contains("Copying segment 2 of 2: terms and postings, 2048 items");
+        assertThat(play.render()).contains("Copying segment 2 of 2: terms and postings, 2,048 items");
 
         assertThat(play.press(key(KeyCode.ESCAPE))).isEqualTo(new ConvertWindow.Op.Stop());
         assertThat(play.server.last(Methods.CANCEL_JOB).params()).isEqualTo(new JobParams(7));

@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.protocol.app.search;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import java.util.Optional;
 import java.util.OptionalInt;
 
@@ -13,4 +14,4 @@ import java.util.OptionalInt;
  * @param likeSource the document a More-Like-This query looks for documents like, which its hits mark
  */
 public record SearchSubmitted(
-        Optional<String> error, Optional<SearchHitList> hits, boolean moreLikeThis, OptionalInt likeSource) {}
+        Optional<Message> error, Optional<SearchHitList> hits, boolean moreLikeThis, OptionalInt likeSource) {}

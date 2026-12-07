@@ -13,10 +13,12 @@ import dev.tamboui.widgets.block.Block;
 import dev.tamboui.widgets.block.Title;
 import dev.tamboui.widgets.paragraph.Paragraph;
 import io.github.mfuerstenau.leia.client.platform.PathCompletion;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.app.open.OpenView;
 import io.github.mfuerstenau.leia.protocol.app.open.OpenWindowState;
 import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
 import io.github.mfuerstenau.leia.tui.widgets.Panels;
@@ -35,6 +37,9 @@ import org.jspecify.annotations.Nullable;
  * reader is opened, and why the last open failed, with what can be done about it.
  */
 public final class PathPrompt {
+
+    /** The words of the app, in its language. */
+    private final Words words;
 
     /** The popup is at most this wide, borders included. */
     private static final int MAX_WIDTH = 100;
@@ -79,15 +84,16 @@ public final class PathPrompt {
     private @Nullable CompletionList list;
 
     /** {@code home} is the directory that {@code ~} stands for in a completion. */
-    public PathPrompt(@Nullable Path home) {
-        this(home, "", false);
+    public PathPrompt(Words words, @Nullable Path home) {
+        this(words, home, "", false);
     }
 
     /**
      * A prompt that shows {@code path} until the session's first view; {@code opening} if it is being
      * opened at once, as the command line's path.
      */
-    public PathPrompt(@Nullable Path home, String path, boolean opening) {
+    public PathPrompt(Words words, @Nullable Path home, String path, boolean opening) {
+        this.words = words;
         this.home = home;
         this.input = new LineInput(path);
         this.opening = opening;
@@ -143,12 +149,14 @@ public final class PathPrompt {
         if (shown == null || shown.error().isEmpty() || !input.text().equals(shown.path())) {
             return Optional.empty();
         }
-        StringBuilder error = new StringBuilder(shown.error().get());
+        StringBuilder error = new StringBuilder(words.text(shown.error().get()));
         shown.errorCode()
-                .map(ErrorHints::sentence)
+                .map(code -> ErrorHints.sentence(words, code))
                 .ifPresent(hint -> error.append('\n').append(hint));
         if (shown.offerNoReader()) {
-            error.append("\n^N and Enter open it without a reader.");
+            error.append('\n')
+                    .append(words.t(
+                            "tui-open-without-reader", Arg.text("key", "^N"), Arg.text("enter", words.keys("Enter"))));
         }
         return Optional.of(error.toString());
     }
@@ -249,21 +257,25 @@ public final class PathPrompt {
         int innerWidth = Math.max(width - 2, 1);
         String error = error().orElse(null);
         List<Line> errorLines = error == null ? List.of() : errorLines(error, innerWidth);
+        // The hint is the list's legend, the line's, or what the open is doing; its entries may be
+        // wider than the popup in a language, and wrap between them.
+        boolean scrolls = list != null && list.scrolls(area.height() - (1 + errorLines.size() + 1 + 2));
+        List<String> hintLines = KeyLegend.wrapped(hint(shown, innerWidth, scrolls), innerWidth);
         // Input, error, hint, and the top and bottom border; the list takes the rows that are left.
-        int fixed = 1 + errorLines.size() + 1 + 2;
+        int fixed = 1 + errorLines.size() + hintLines.size() + 2;
         int listRows = list == null ? 0 : list.rows(area.height() - fixed);
         int height = Math.min(fixed + listRows, area.height());
         Rect popup = Panels.centered(area, width, height);
         Panels.clear(frame, popup);
-        Block.Builder box = Panels.box().title(" Open index ");
+        Block.Builder box = Panels.box().title(" " + words.t("common-open-title") + " ");
         if (shown != null) {
             Span reader = shown.mode() == OpenMode.READER
-                    ? Span.raw("on")
-                    : Span.styled("off", Palette.current().warning());
+                    ? Span.raw(words.t("tui-open-on"))
+                    : Span.styled(words.t("tui-open-off"), Palette.current().warning());
             Line bottom = Line.from(
-                    Span.raw(" ^N reader: "),
+                    Span.raw(" ^N " + words.t("tui-open-reader") + " "),
                     reader,
-                    Span.raw("   ^D directory: " + directoryLabel(shown.directory()) + " "));
+                    Span.raw("   ^D " + words.t("tui-open-directory") + " " + directoryLabel(shown.directory()) + " "));
             box = box.titleBottom(Title.from(bottom).right());
         }
         Block block = box.build();
@@ -271,7 +283,11 @@ public final class PathPrompt {
         frame.renderWidget(block, popup);
 
         List<Rect> parts = Layout.vertical()
-                .constraints(Constraint.length(1), Constraint.length(listRows), Constraint.fill(), Constraint.length(1))
+                .constraints(
+                        Constraint.length(1),
+                        Constraint.length(listRows),
+                        Constraint.fill(),
+                        Constraint.length(hintLines.size()))
                 .split(inner);
         Rect inputArea = parts.get(0);
         LineInput.Visible visible = input.visible(inputArea.width());
@@ -286,24 +302,46 @@ public final class PathPrompt {
         if (!errorLines.isEmpty()) {
             frame.renderWidget(Paragraph.from(Text.from(errorLines)), parts.get(2));
         }
-        String hint;
-        if (busy) {
-            hint = shown == null && !opening ? "" : "Opening…";
-        } else if (list != null) {
-            hint = "Enter choose   ↑↓ move   Esc close";
-            if (list.scrolls(area.height() - fixed)) {
-                hint += "   " + list.position();
-            }
-        } else if (shown != null && canBrowse(shown)) {
-            hint = KeyLegend.withClear(
-                    "Enter open   Tab complete   ↑↓ recent   Esc cancel",
-                    parts.get(3).width());
-        } else {
-            hint = KeyLegend.withClear(
-                    "Enter open   Tab complete   Esc cancel", parts.get(3).width());
-        }
         frame.renderWidget(
-                Paragraph.from(Line.from(Span.styled(hint, Palette.current().muted()))), parts.get(3));
+                Paragraph.from(Text.from(hintLines.stream()
+                        .map(line ->
+                                Line.from(Span.styled(line, Palette.current().muted())))
+                        .toList())),
+                parts.get(3));
+    }
+
+    /**
+     * What the prompt's last line says: what the open does, the list's keys with where it is, or the
+     * line's keys, with the one that clears it if they fit {@code width}.
+     */
+    private String hint(@Nullable OpenView shown, int width, boolean scrolls) {
+        if (busy()) {
+            return shown == null && !opening ? "" : words.t("common-opening");
+        }
+        if (list != null) {
+            String keys = KeyLegend.joined(
+                    KeyLegend.entry(words, "Enter", "tui-key-choose"),
+                    KeyLegend.entry(words, "↑↓", "tui-key-move"),
+                    KeyLegend.entry(words, "Esc", "tui-key-close"));
+            return scrolls ? keys + "   " + list.position() : keys;
+        }
+        if (shown != null && canBrowse(shown)) {
+            return KeyLegend.withClear(
+                    words,
+                    KeyLegend.joined(
+                            KeyLegend.entry(words, "Enter", "tui-key-open"),
+                            KeyLegend.entry(words, "Tab", "tui-key-complete"),
+                            KeyLegend.entry(words, "↑↓", "tui-key-recent"),
+                            KeyLegend.entry(words, "Esc", "tui-key-cancel")),
+                    width);
+        }
+        return KeyLegend.withClear(
+                words,
+                KeyLegend.joined(
+                        KeyLegend.entry(words, "Enter", "tui-key-open"),
+                        KeyLegend.entry(words, "Tab", "tui-key-complete"),
+                        KeyLegend.entry(words, "Esc", "tui-key-cancel")),
+                width);
     }
 
     /** The error in red, wrapped at {@code width}. */
@@ -316,10 +354,10 @@ public final class PathPrompt {
     }
 
     /** How the prompt names a {@code Directory}. */
-    private static String directoryLabel(DirectoryImpl directory) {
+    private String directoryLabel(DirectoryImpl directory) {
         return switch (directory) {
-            case FS -> "FS (auto)";
-            case MMAP -> "MMap";
+            case FS -> words.t("tui-open-directory-fs");
+            case MMAP -> "MMap"; // not words: the Directory's name
             case NIO -> "NIO";
         };
     }

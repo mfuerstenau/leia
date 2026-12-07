@@ -4,6 +4,8 @@
 #   design/shots.sh             every shot
 #   design/shots.sh overview    only the shots whose slug starts with one of the words given
 #   design/shots.sh --list      the slugs
+#   design/shots.sh --lang de   the shots in a language, to look for clipped texts, into a new
+#                               temporary folder or the one of --out <dir>; design/ stays as it is
 #
 # Every shot runs leia-gui in a home of its own, /home/ana, so that no path of this machine shows:
 # a user namespace (unshare -rm) mounts a staging folder over /home, which holds leia installed as
@@ -235,7 +237,8 @@ shot() {
     prepare "$slug"
     printf '%s\n' "${history[@]}" > "$HOME/.local/state/leia/history"
     echo "egui-$slug.png" >&2
-    if ! timeout 120 "$HOME/leia/leia-gui" --screenshot "$out/egui-$slug.png" "$@" > "$out/$slug.log" 2>&1; then
+    if ! timeout 120 "$HOME/leia/leia-gui" --screenshot "$out/egui-$slug.png" "$@" \
+        ${SHOT_LANG:+--lang "$SHOT_LANG"} > "$out/$slug.log" 2>&1; then
         echo "  failed, see $out/$slug.log" >&2
         failed+=("$slug")
     fi
@@ -305,6 +308,23 @@ if [[ ${1:-} == --list ]]; then
     exit
 fi
 
+lang=
+dest=
+while [[ ${1:-} == --lang || ${1:-} == --out ]]; do
+    [[ -n ${2:-} ]] || { echo "$1 needs a value" >&2; exit 2; }
+    if [[ $1 == --lang ]]; then lang=$2; else dest=$2; fi
+    shift 2
+done
+if [[ -n $lang ]]; then
+    # A language's shots are to look at, never the ones in design/.
+    dest=${dest:-$(mktemp -d)}
+    export SHOT_LANG=$lang
+else
+    dest=${dest:-$here}
+fi
+mkdir -p "$dest"
+dest=$(cd "$dest" && pwd)
+
 java=${JAVA_HOME:-$HOME/.gradle/jdks/eclipse_adoptium-25-amd64-linux.2}
 [[ -x $java/bin/java ]] || { echo "no Java at $java: set JAVA_HOME to a Java 25" >&2; exit 1; }
 [[ -f $repo/leia-app/build/leia/leia.jar ]] || { echo "run ./gradlew :leia-app:leiaFolder first" >&2; exit 1; }
@@ -317,5 +337,6 @@ rm -rf "$stage/home" "$stage/out"
 stage_home "$stage"
 status=0
 unshare -rm "$here/shots.sh" --inside "$java" "$stage" "$@" || status=$?
-cp "$stage"/out/egui-*.png "$here/" 2>/dev/null || true
+cp "$stage"/out/egui-*.png "$dest/" 2>/dev/null || true
+[[ $dest == "$here" ]] || echo "shots in $dest" >&2
 exit $status

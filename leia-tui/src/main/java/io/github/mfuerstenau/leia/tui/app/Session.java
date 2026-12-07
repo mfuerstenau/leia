@@ -7,6 +7,7 @@ import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.TickEvent;
 import io.github.mfuerstenau.leia.client.app.AppBackend;
 import io.github.mfuerstenau.leia.client.errors.Errors;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.Backend;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
@@ -57,6 +58,7 @@ import io.github.mfuerstenau.leia.protocol.app.documents.StartDocumentsParams;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportOptionsParams;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportView;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportWriteParams;
+import io.github.mfuerstenau.leia.protocol.app.i18n.SetLanguageParams;
 import io.github.mfuerstenau.leia.protocol.app.log.LogLevelParams;
 import io.github.mfuerstenau.leia.protocol.app.log.LogScrollParams;
 import io.github.mfuerstenau.leia.protocol.app.log.LogView;
@@ -132,6 +134,7 @@ import io.github.mfuerstenau.leia.tui.prompt.PathPrompt;
 import io.github.mfuerstenau.leia.tui.runtimes.RuntimeWindow;
 import io.github.mfuerstenau.leia.tui.search.Search;
 import io.github.mfuerstenau.leia.tui.terms.Terms;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import java.io.IOException;
 import java.util.Optional;
 import java.util.concurrent.CompletionStage;
@@ -164,12 +167,16 @@ public final class Session {
     /** The client's methods over the server's (ADR 0137): the overview's screen session among them (ADR 0140). */
     private final AppBackend backend;
 
+    /** The words of the app, in its language. */
+    private final Words words;
+
     /** What made leia quit, if not the user: set on the UI thread. */
     private @Nullable Throwable failure;
 
     public Session(App app, AppBackend backend) {
         this.ui = app;
         this.backend = backend;
+        this.words = app.words();
     }
 
     /**
@@ -399,7 +406,7 @@ public final class Session {
                             }
                             RpcException rpc = rpcException(error, runner);
                             if (rpc != null) {
-                                String message = Errors.describe(rpc);
+                                String message = words.text(Errors.message(rpc));
                                 reply(runner, app -> {
                                     app.analysisStartFailed(message);
                                     return Optional.empty();
@@ -597,6 +604,13 @@ public final class Session {
                         result -> changing(app -> app.jarsLoaded(result.jars())),
                         message -> changing(app -> app.jarsFailed(message)));
             case Action.AddJars add -> addJars(add, runner);
+            case Action.SaveLanguage save ->
+                backend.call(AppMethods.SET_LANGUAGE, new SetLanguageParams(Optional.of(save.code())))
+                        .whenComplete((_, error) -> {
+                            if (error != null) {
+                                LOG.log(Level.WARNING, "Cannot save the language " + save.code(), error);
+                            }
+                        });
             case Action.StartRuntimesWindow _ ->
                 runtimesCall(
                         backend.call(AppMethods.START_RUNTIMES_WINDOW, new StartRuntimesWindowParams()),
@@ -653,7 +667,7 @@ public final class Session {
             }
             RpcException rpc = rpcException(error, runner);
             if (rpc != null) {
-                String message = Errors.describe(rpc);
+                String message = words.text(Errors.message(rpc));
                 reply(runner, app -> {
                     app.addJarsFailed(message);
                     return Optional.empty();
@@ -704,7 +718,7 @@ public final class Session {
             }
             RpcException rpc = rpcException(error, runner);
             if (rpc != null) {
-                deliver.accept(failed.apply(Errors.describe(rpc)));
+                deliver.accept(failed.apply(words.text(Errors.message(rpc))));
             }
         });
     }
@@ -742,7 +756,7 @@ public final class Session {
             }
             RpcException rpc = rpcException(error, runner);
             if (rpc != null) {
-                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : Errors.describe(rpc);
+                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : words.text(Errors.message(rpc));
                 reply(runner, changing(app -> app.overviewFailed(message)));
             }
         });
@@ -760,7 +774,7 @@ public final class Session {
             }
             RpcException rpc = rpcException(error, runner);
             if (rpc != null) {
-                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : Errors.describe(rpc);
+                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : words.text(Errors.message(rpc));
                 reply(runner, app -> app.termsFailed(message));
             }
         });
@@ -778,7 +792,7 @@ public final class Session {
             }
             RpcException rpc = rpcException(error, runner);
             if (rpc != null) {
-                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : Errors.describe(rpc);
+                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : words.text(Errors.message(rpc));
                 reply(runner, app -> app.documentsFailed(message));
             }
         });
@@ -796,7 +810,7 @@ public final class Session {
             }
             RpcException rpc = rpcException(error, runner);
             if (rpc != null) {
-                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : Errors.describe(rpc);
+                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : words.text(Errors.message(rpc));
                 reply(runner, app -> app.searchFailed(message));
             }
         });
@@ -814,7 +828,7 @@ public final class Session {
             }
             RpcException rpc = rpcException(error, runner);
             if (rpc != null) {
-                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : Errors.describe(rpc);
+                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : words.text(Errors.message(rpc));
                 reply(runner, app -> app.analysisFailed(message));
             }
         });
@@ -832,7 +846,7 @@ public final class Session {
             }
             RpcException rpc = rpcException(error, runner);
             if (rpc != null) {
-                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : Errors.describe(rpc);
+                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : words.text(Errors.message(rpc));
                 reply(runner, app -> app.commitsFailed(message));
             }
         });
@@ -954,7 +968,7 @@ public final class Session {
             }
             RpcException rpc = rpcException(error, runner);
             if (rpc != null) {
-                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : Errors.describe(rpc);
+                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : words.text(Errors.message(rpc));
                 reply(runner, app -> app.checkFailed(message));
             }
         });
@@ -995,7 +1009,7 @@ public final class Session {
             }
             RpcException rpc = rpcException(error, runner);
             if (rpc != null) {
-                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : Errors.describe(rpc);
+                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : words.text(Errors.message(rpc));
                 reply(runner, app -> app.exportCallFailed(message));
             }
         });
@@ -1034,7 +1048,7 @@ public final class Session {
             }
             RpcException rpc = rpcException(error, runner);
             if (rpc != null) {
-                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : Errors.describe(rpc);
+                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : words.text(Errors.message(rpc));
                 reply(runner, app -> app.convertFailed(message));
             }
         });
@@ -1056,7 +1070,7 @@ public final class Session {
             }
             RpcException rpc = rpcException(error, runner);
             if (rpc != null) {
-                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : Errors.describe(rpc);
+                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : words.text(Errors.message(rpc));
                 reply(runner, app -> app.runtimesFailed(message));
             }
         });
@@ -1075,7 +1089,7 @@ public final class Session {
             }
             RpcException rpc = rpcException(error, runner);
             if (rpc != null) {
-                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : Errors.describe(rpc);
+                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : words.text(Errors.message(rpc));
                 reply(runner, app -> app.logFailed(message));
             }
         });
@@ -1166,7 +1180,7 @@ public final class Session {
             }
             RpcException rpc = rpcException(error, runner);
             if (rpc != null) {
-                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : Errors.describe(rpc);
+                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : words.text(Errors.message(rpc));
                 reply(runner, app -> app.openCallFailed(message));
             }
         });
@@ -1245,7 +1259,7 @@ public final class Session {
             if (error != null) {
                 RpcException rpc = rpcException(error, runner);
                 if (rpc != null) {
-                    String message = Errors.describe(withJarHint(rpc));
+                    String message = words.text(Errors.message(withJarHint(words, rpc)));
                     reply(runner, app -> {
                         app.reopenFailed(message);
                         return Optional.empty();
@@ -1331,7 +1345,7 @@ public final class Session {
         if (rpc == null) {
             return;
         }
-        String message = "cannot read the index statistics: " + Errors.describe(rpc);
+        String message = words.t("tui-open-stats-failed", Arg.text("error", words.text(Errors.message(rpc))));
         backend.call(Methods.CLOSE_INDEX, new CloseIndexParams()).whenComplete((closed, error) -> {
             if (error != null) {
                 fail(error, runner);
@@ -1371,8 +1385,8 @@ public final class Session {
     }
 
     /** {@code error} with what the user can do about it, as {@link ErrorHints} words it. */
-    static RpcException withJarHint(RpcException error) {
-        String hint = ErrorHints.of(error.code());
+    static RpcException withJarHint(Words words, RpcException error) {
+        String hint = ErrorHints.of(words, error.code());
         return Errors.withHint(error, hint == null ? null : "; " + hint);
     }
 }

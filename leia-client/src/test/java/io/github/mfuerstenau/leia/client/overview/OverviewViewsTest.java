@@ -2,6 +2,8 @@ package io.github.mfuerstenau.leia.client.overview;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.mfuerstenau.leia.client.i18n.Messages;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewRow;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewSort;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewStoredFields;
@@ -186,12 +188,12 @@ class OverviewViewsTest {
     void aFailedScanCarriesItsError() {
         OverviewModel model = model();
         model.requestScans(List.of("id"));
-        model.scanFailed(1, "boom");
+        model.scanFailed(1, Messages.verbatim("boom"));
 
         OverviewRow row = OverviewViews.of(model, 1, 1).rows().get(0);
 
         assertThat(row.scan()).isEqualTo(TermScanState.FAILED);
-        assertThat(row.error()).hasValue("boom");
+        assertThat(row.error().map(Message::fallback)).hasValue("boom");
         assertThat(row.needsScan()).isTrue();
     }
 
@@ -228,11 +230,14 @@ class OverviewViewsTest {
     void aFailedStoredFieldsScanCarriesItsError() {
         OverviewModel model = model();
         model.requestStoredFields();
-        model.storedFieldsFailed(1, "boom");
+        model.storedFieldsFailed(1, Messages.verbatim("boom"));
 
         assertThat(OverviewViews.of(model, 1, 1).storedFields())
                 .hasValue(new OverviewStoredFields(
-                        StoredFieldsScanState.FAILED, OptionalLong.empty(), Optional.empty(), Optional.of("boom")));
+                        StoredFieldsScanState.FAILED,
+                        OptionalLong.empty(),
+                        Optional.empty(),
+                        Optional.of(Messages.verbatim("boom"))));
     }
 
     @Test

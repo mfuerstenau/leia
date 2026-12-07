@@ -34,9 +34,10 @@ fn a_records_level_gives_its_lines_tone() {
 
 #[test]
 fn the_levels_run_from_severe_to_finest_as_the_views_name_them() {
-    assert_eq!(level_name(info().level), "INFO");
-    assert_eq!(level_name(fine().level), "FINE");
-    let names: Vec<&str> = LEVELS.iter().map(|(_, n)| *n).collect();
+    let tr = &crate::words::english();
+    assert_eq!(level_name(tr, info().level), "INFO");
+    assert_eq!(level_name(tr, fine().level), "FINE");
+    let names: Vec<String> = LEVELS.iter().map(|(_, key)| tr.t(key)).collect();
     assert_eq!(
         names,
         [
@@ -47,32 +48,34 @@ fn the_levels_run_from_severe_to_finest_as_the_views_name_them() {
 
 #[test]
 fn only_a_buffer_that_let_records_go_says_so() {
-    assert_eq!(dropped_line(&info()), None);
+    let tr = &crate::words::english();
+    assert_eq!(dropped_line(tr, &info()), None);
     let mut view = info();
     view.dropped = 2318;
     assert_eq!(
-        dropped_line(&view).as_deref(),
-        Some("the oldest 2 318 records dropped")
+        dropped_line(tr, &view).as_deref(),
+        Some("the oldest 2,318 records dropped")
     );
     view.dropped = 1;
     assert_eq!(
-        dropped_line(&view).as_deref(),
+        dropped_line(tr, &view).as_deref(),
         Some("the oldest 1 record dropped")
     );
 }
 
 #[test]
 fn a_copy_is_taken_once_and_says_what_it_copied() {
+    let tr = &crate::words::english();
     let mut screen = LogScreen::default();
     screen.session.set_view_for_test(copy());
-    let text = screen.take_copy().expect("the copy");
+    let text = screen.take_copy(tr).expect("the copy");
     assert!(text.starts_with("19:30:56.014 INFO    [io.github.mfuerstenau.leia.app.Main]"));
-    assert_eq!(screen.take_copy(), None, "the same view copies once");
+    assert_eq!(screen.take_copy(tr), None, "the same view copies once");
     let message = screen.message.clone().expect("a message");
     assert!(message.starts_with("Copied 26 records, "), "{message}");
 
     screen.session.set_view_for_test(fine());
-    assert_eq!(screen.take_copy(), None, "the view after has no copy");
+    assert_eq!(screen.take_copy(tr), None, "the view after has no copy");
 }
 
 #[test]
@@ -103,19 +106,21 @@ fn the_screen_asks_its_session_with_its_id() {
 
 #[test]
 fn a_copy_of_nothing_is_worded_too() {
-    assert_eq!(copied(0, 0), "Copied 0 records, 0 B");
-    assert_eq!(copied(1, 10), "Copied 1 record, 10 B");
+    let tr = &crate::words::english();
+    assert_eq!(copied(tr, 0, 0), "Copied 0 records, 0 B");
+    assert_eq!(copied(tr, 1, 10), "Copied 1 record, 10 B");
 }
 
 #[test]
 fn a_selection_copied_says_whether_it_had_every_line() {
-    assert_eq!(selection_copied(1, 1), "Copied 1 line");
-    assert_eq!(selection_copied(12, 12), "Copied 12 lines");
+    let tr = &crate::words::english();
+    assert_eq!(selection_copied(tr, 1, 1), "Copied 1 line");
+    assert_eq!(selection_copied(tr, 12, 12), "Copied 12 lines");
     assert_eq!(
-        selection_copied(401, 1200),
+        selection_copied(tr, 401, 1200),
         format!(
             "Copied 401 of {} lines; Copy all copies every record",
-            num(1200)
+            crate::format::num(tr, 1200)
         )
     );
 }

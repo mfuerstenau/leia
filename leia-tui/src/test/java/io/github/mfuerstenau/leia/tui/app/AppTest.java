@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.KeyModifiers;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.log.LogBuffer;
 import io.github.mfuerstenau.leia.client.log.LogSession;
 import io.github.mfuerstenau.leia.client.platform.DefaultJars;
@@ -242,6 +243,17 @@ class AppTest {
 
     private static String render(App app) {
         return TestScreens.render(app::render, 100, 20);
+    }
+
+    @Test
+    void theTabsLoseTheirPaddingInsteadOfBeingCutOffOnAnEightyColumnTerminal() {
+        App app = appWithFields();
+
+        String tabs =
+                TestScreens.render(app::render, 80, 24).lines().findFirst().orElseThrow();
+
+        // With a space on both sides of each title the line is 82 columns wide.
+        assertThat(tabs).contains("1 Overview│2 Documents│3 Terms│4 Commits│5 Search│6 Analysis│7 Check");
     }
 
     @Test
@@ -797,7 +809,7 @@ class AppTest {
                 state,
                 Optional.empty(),
                 "/opt/leia/runtimes",
-                "Downloads from Maven Central",
+                Messages.verbatim("Downloads from Maven Central"),
                 List.of(),
                 List.of(),
                 false,
@@ -809,8 +821,8 @@ class AppTest {
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
-                List.of(),
                 loadLines,
+                false,
                 runtimes);
     }
 
@@ -1051,7 +1063,8 @@ class AppTest {
                 2,
                 RuntimesWindowState.DONE,
                 List.of(new RuntimeFolder("lucene9", List.of(8), RuntimeState.LOADED, "9.12.3", null)),
-                List.of(new RuntimesLine(RuntimesLineTone.SUCCESS, "Loaded lucene9 (Lucene 9.12.3)"))));
+                List.of(new RuntimesLine(
+                        RuntimesLineTone.SUCCESS, Messages.verbatim("Loaded lucene9 (Lucene 9.12.3)")))));
         assertThat(TestScreens.render(app::render, 200, 30)).contains("Loaded lucene9 (Lucene 9.12.3)");
 
         assertThat(app.handleKey(key(KeyCode.ENTER))).hasValue(new Action.CloseSession(7));
@@ -1180,9 +1193,11 @@ class AppTest {
                 ConvertSegments.KEEP,
                 ConvertNorms.COPY,
                 true,
-                "copied",
+                Messages.verbatim("copied"),
                 Optional.of(plan),
-                Optional.of("0 documents in 1 segment"),
+                Optional.of(Messages.verbatim("0 documents in 1 segment")),
+                List.of(),
+                List.of(),
                 List.of(),
                 Optional.empty(),
                 Optional.empty(),
@@ -1191,7 +1206,7 @@ class AppTest {
                 Optional.empty(),
                 Optional.empty(),
                 Optional.ofNullable(result),
-                Optional.ofNullable(result).map(written -> "Wrote 0 documents to " + written.path()),
+                Optional.ofNullable(result).map(written -> Messages.verbatim("Wrote 0 documents to " + written.path())),
                 Optional.empty());
     }
 
@@ -2996,7 +3011,7 @@ class AppTest {
         // The details panel at its end.
         app.handleKey(key(KeyCode.TAB));
         app.handleKey(key(KeyCode.END));
-        assertThat(render(app)).contains("Esc stop rebuild", "rebuilding… 1024 of 3000 terms");
+        assertThat(render(app)).contains("Esc stop rebuild", "rebuilding… 1,024 of 3,000 terms");
         assertThat(TestScreens.render(app::render, 260, 20)).contains("E export", "g go to");
 
         // Another document stops it.
@@ -3165,7 +3180,7 @@ class AppTest {
         play.deliver();
 
         // The prompt closes once the rebuild runs, and the tab line follows it.
-        assertThat(wide(app)).contains("Exporting doc 0: 1024/3000 terms", "Esc cancel export");
+        assertThat(wide(app)).contains("Exporting doc 0: 1,024/3,000 terms", "Esc cancel export");
         // One export at a time.
         play.key(key('E'));
         assertThat(wide(app)).contains("An export runs; Esc cancels it").doesNotContain("as JSON");
@@ -3420,7 +3435,7 @@ class AppTest {
         play.scheduler.advance(10);
         assertThat(play.server.last(Methods.GET_EXPORT_TERMS).params()).isEqualTo(new JobParams(9));
         play.answered(Methods.GET_EXPORT_TERMS, new GetExportTermsResult(1024, Optional.empty()));
-        assertThat(wide(app)).contains("Exporting id: 1024 terms", "Esc cancel export");
+        assertThat(wide(app)).contains("Exporting id: 1,024 terms", "Esc cancel export");
         // One export at a time.
         play.key(key('E'));
         assertThat(wide(app)).contains("An export runs; Esc cancels it").doesNotContain("Export the terms");

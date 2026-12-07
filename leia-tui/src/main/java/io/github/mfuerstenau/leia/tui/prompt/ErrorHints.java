@@ -1,6 +1,8 @@
 package io.github.mfuerstenau.leia.tui.prompt;
 
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -15,19 +17,21 @@ public final class ErrorHints {
     private ErrorHints() {}
 
     /** The hint for a failure with {@code code}, lower-case and without a full stop; null if there is none. */
-    public static @Nullable String of(ErrorCode code) {
+    public static @Nullable String of(Words words, ErrorCode code) {
         return switch (code) {
-            case MISSING_CODEC ->
-                "add a jar that has it with X, or start leia with --jar; for an Elasticsearch or OpenSearch"
-                        + " index, start leia with --server and its installation";
-            case MISSING_RUNTIME -> "close the index (c) and press D on the start screen to download it";
+            case MISSING_CODEC -> words.t("tui-hint-missing-codec", Arg.text("key", words.keys("X")));
+            case MISSING_RUNTIME ->
+                words.t(
+                        "tui-hint-missing-runtime",
+                        Arg.text("close", words.keys("c")),
+                        Arg.text("download", words.keys("D")));
             default -> null;
         };
     }
 
     /** The hint for a failure with {@code code} as a sentence of its own; null if there is none. */
-    public static @Nullable String sentence(ErrorCode code) {
-        String hint = of(code);
+    public static @Nullable String sentence(Words words, ErrorCode code) {
+        String hint = of(words, code);
         return hint == null ? null : Character.toUpperCase(hint.charAt(0)) + hint.substring(1) + ".";
     }
 }

@@ -111,6 +111,7 @@ If leia can't start, or ends, the window shows its last lines on stderr and what
 | `--hints` | shows the keyboard hints all the time, for screenshots |
 | `--native-frame` | keeps the window manager's title bar and frame instead of the window's own |
 | `--theme zinc-dark\|zinc-light\|nord` | the colour theme, for this run |
+| `--lang <code>` | the language, for this run and not saved: `en`, `de` or one of the user's that leia's `getLanguages` reports; without it, `LEIA_LANG`, else the language saved, else `en`; an unknown code gives English, says so on stderr and in About |
 | `--zoom <factor>` | the zoom, 0.75 to 2, for this run |
 | `--reduced-motion` | no animations, no smooth scrolling, a still spinner |
 | `--tab <n>` | presses Tab n times at the start, for screenshots of the focus |
@@ -119,11 +120,14 @@ If leia can't start, or ends, the window shows its last lines on stderr and what
 
 The theme, the zoom and reduced motion chosen in the app are kept in
 `$XDG_CONFIG_HOME/leia-egui/settings` (else `~/.config/leia-egui/settings`), as `key = value`
-lines. A flag beats the file and isn't saved. Without a choice of its own, reduced motion follows
+lines. The language chosen there is leia's, saved through `setLanguage` in the `language` file of
+leia's config folder, which the TUI's `N` shares. A flag beats the file and isn't saved. Without a choice of its own, reduced motion follows
 GNOME's `enable-animations`, where `gsettings` is there.
 
 `design/shots.sh` takes every `design/egui-*.png` with these flags, or only those whose names start
-with the words given (`design/shots.sh check terms-points`; `--list` names them). Each shot runs in
+with the words given (`design/shots.sh check terms-points`; `--list` names them). `--lang de`
+takes them in a language, to look for clipped texts, into a new temporary folder or the one of
+`--out <dir>`, leaving `design/` as it is. Each shot runs in
 a home of its own, `/home/ana`, in a user namespace: leia as the zip installs it (`~/leia`), the
 indexes it opens (`~/indexes`), a history of recent paths and empty settings, so that no path of
 the machine shows. It needs a built `leiaFolder`, the demo and test indexes, Lucene's analysis

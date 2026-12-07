@@ -16,6 +16,7 @@ import io.github.mfuerstenau.leia.client.runtimes.Mirrors;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.MirrorInfo;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesRetryMirror;
 import io.github.mfuerstenau.leia.tui.prompt.LineInput;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
 import io.github.mfuerstenau.leia.tui.widgets.Panels;
@@ -35,13 +36,8 @@ import org.jspecify.annotations.Nullable;
  */
 final class MirrorPicker {
 
-    /** The keys while the list shows. */
-    static final String LIST_KEYS = "↑↓ move   ⏎ choose   u own URL";
-
-    /** The keys while a URL is typed. */
-    static final String TYPING_KEYS = "⏎ use   Esc back   " + KeyLegend.CLEAR;
-
-    private static final String OWN_ROW = "Own URL…";
+    /** The words of the app, in its language. */
+    private final Words words;
 
     /** What a key did to the picker. */
     sealed interface Result {}
@@ -66,19 +62,20 @@ final class MirrorPicker {
      * @param failed why the mirrors that failed did, by their URIs
      * @param cursor the row the cursor starts on
      */
-    MirrorPicker(List<MirrorInfo> mirrors, Map<String, String> failed, int cursor) {
+    MirrorPicker(Words words, List<MirrorInfo> mirrors, Map<String, String> failed, int cursor) {
+        this.words = words;
         this.mirrors = List.copyOf(mirrors);
         this.failed = new LinkedHashMap<>(failed);
         this.cursor = Math.clamp(cursor, 0, Math.max(this.mirrors.size() - 1, 0));
     }
 
     /** A picker of the mirrors to retry a download from, with the cursor on {@code first}. */
-    static MirrorPicker afterFailures(List<RuntimesRetryMirror> mirrors, int first) {
+    static MirrorPicker afterFailures(Words words, List<RuntimesRetryMirror> mirrors, int first) {
         Map<String, String> failed = new LinkedHashMap<>();
         mirrors.forEach(each ->
-                each.failure().ifPresent(reason -> failed.put(each.mirror().uri(), reason)));
+                each.failure().ifPresent(reason -> failed.put(each.mirror().uri(), words.text(reason))));
         return new MirrorPicker(
-                mirrors.stream().map(RuntimesRetryMirror::mirror).toList(), failed, first);
+                words, mirrors.stream().map(RuntimesRetryMirror::mirror).toList(), failed, first);
     }
 
     /** Whether a URL is typed now. */
@@ -88,7 +85,17 @@ final class MirrorPicker {
 
     /** The keys for the legend. */
     String keys() {
-        return typing() ? TYPING_KEYS : LIST_KEYS;
+        return typing()
+                ? KeyLegend.legend(
+                                KeyLegend.entry(words, "⏎", "tui-key-use"),
+                                KeyLegend.entry(words, "Esc", "tui-key-back"),
+                                KeyLegend.clear(words))
+                        .strip()
+                : KeyLegend.legend(
+                                KeyLegend.entry(words, "↑↓", "tui-key-move"),
+                                KeyLegend.entry(words, "⏎", "tui-key-choose"),
+                                KeyLegend.entry(words, "u", "tui-key-own-url"))
+                        .strip();
     }
 
     Result handleKey(KeyEvent key) {
@@ -99,7 +106,7 @@ final class MirrorPicker {
             return new Back();
         }
         if (key.isChar('u') || (key.code() == KeyCode.ENTER && cursor == mirrors.size())) {
-            input = new LineInput("https://");
+            input = new LineInput("https://"); // not words: a URL's start
             problem = null;
             return new Nothing();
         }
@@ -125,7 +132,7 @@ final class MirrorPicker {
         }
         if (key.code() == KeyCode.ENTER) {
             String url = typing.text().strip();
-            problem = Mirrors.check(url).orElse(null);
+            problem = Mirrors.check(url).map(words::text).orElse(null);
             if (problem != null) {
                 return new Nothing();
             }
@@ -160,7 +167,7 @@ final class MirrorPicker {
         if (input == null) {
             return;
         }
-        Block inputBlock = Panels.panel(" Mirror URL ", true);
+        Block inputBlock = Panels.panel(" " + words.t("tui-runtimes-mirror-url") + " ", true);
         Rect inputArea = parts.get(1);
         Rect field = new Rect(inputArea.x(), inputArea.y(), inputArea.width(), Math.min(3, inputArea.height()));
         Rect fieldInner = inputBlock.inner(field);
@@ -178,15 +185,16 @@ final class MirrorPicker {
         boolean selected = i == cursor && input == null;
         Style highlight = selected ? Panels.highlight(true) : Style.EMPTY;
         if (i == mirrors.size()) {
-            return Line.from(
-                    Span.styled(OWN_ROW, highlight.patch(Palette.current().muted())));
+            return Line.from(Span.styled(
+                    words.t("tui-runtimes-own-url"),
+                    highlight.patch(Palette.current().muted())));
         }
         MirrorInfo mirror = mirrors.get(i);
         List<Span> spans = new ArrayList<>();
         String reason = failed.get(mirror.uri());
         spans.add(Span.styled((reason != null ? "✗ " : "  ") + mirror.name(), highlight));
         spans.add(Span.styled(
-                " · " + mirror.uri() + Mirrors.origin(mirror.origin()),
+                " · " + mirror.uri() + words.t("common-mirror-origin", Mirrors.originArg(mirror.origin())),
                 Palette.current().muted()));
         if (reason != null) {
             spans.add(Span.styled(" · " + reason, Palette.current().error()));

@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.tamboui.tui.event.KeyCode;
 import io.github.mfuerstenau.leia.client.query.HitFields;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.widgets.Form;
 import java.util.Collections;
 import java.util.List;
@@ -29,33 +31,33 @@ class HitFieldsTest {
         assertThat(all.param()).isEmpty();
         assertThat(all.text()).isEmpty();
 
-        FieldsForm form = new FieldsForm(all);
+        FieldsForm form = new FieldsForm(Words.english(), all);
         form.handleKey(key(KeyCode.DOWN));
         form.handleKey(key(KeyCode.DOWN));
         form.handleKey(key(' '));
         HitFields chosen = applied(form);
         assertThat(chosen.param()).hasValue(List.of("id", "title", "price", "tags"));
-        assertThat(chosen.text()).hasValue("4 of 5");
+        assertThat(chosen.text().map(Message::fallback)).hasValue("4 of 5");
     }
 
     @Test
     void noneAndAll() {
-        FieldsForm form = new FieldsForm(fields("id", "title", "body"));
+        FieldsForm form = new FieldsForm(Words.english(), fields("id", "title", "body"));
         form.handleKey(key('n'));
         form.handleKey(key(KeyCode.END));
         form.handleKey(key(' '));
         HitFields one = applied(form);
         assertThat(one.param()).hasValue(List.of("body"));
-        assertThat(one.text()).hasValue("body");
+        assertThat(one.text().map(Message::fallback)).hasValue("body");
 
-        form = new FieldsForm(one);
+        form = new FieldsForm(Words.english(), one);
         form.handleKey(key('n'));
         assertThat(form.handleKey(key(KeyCode.ESCAPE))).isEqualTo(new Form.Event.Cancel<>());
         form.handleKey(key('n'));
         HitFields none = applied(form);
         assertThat(none.param()).hasValue(List.of());
-        assertThat(none.text()).hasValue("none");
-        form = new FieldsForm(none);
+        assertThat(none.text().map(Message::fallback)).hasValue("none");
+        form = new FieldsForm(Words.english(), none);
         form.handleKey(key('a'));
         assertThat(applied(form).param()).isEmpty();
     }

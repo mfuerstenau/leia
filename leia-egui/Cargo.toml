@@ -22,6 +22,12 @@ rfd = "0.18"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
+# Fluent's own parser, which checks in the tests that the bundled files and the fixture of
+# leia-i18n are valid Fluent, and that leia's subset breaks a file exactly where Fluent finds Junk
+# (ADR 0155 §3).
+[dev-dependencies]
+fluent-syntax = "=0.12.0"
+
 [build-dependencies]
 typify = "0.10"
 prettyplease = "0.3"

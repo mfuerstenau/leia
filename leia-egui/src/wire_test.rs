@@ -108,6 +108,90 @@ fn the_open_window_answers_views_that_decode() {
 }
 
 #[test]
+#[ignore = "needs LEIA, a built leia"]
+fn the_languages_bring_the_users_files_which_this_parser_reads() {
+    let tr = &crate::words::english();
+    use crate::i18n::{Lang, Locales};
+    use crate::methods::{GetLanguages, SetLanguage};
+    use crate::protocol::{GetLanguagesParams, SetLanguageParams};
+
+    // A home of its own, so that the developer's config folders don't count.
+    let home = std::env::temp_dir().join(format!("leia-egui-languages-{}", std::process::id()));
+    let french = home.join("config/leia/locales/fr");
+    std::fs::create_dir_all(&french).unwrap();
+    std::fs::write(
+        french.join("language.ftl"),
+        "language-name = Français\nlanguage-plural-one = i = 0,1\n",
+    )
+    .unwrap();
+    std::fs::write(french.join("keys.ftl"), "key-ctrl = Ctrl-fr\n").unwrap();
+    let config = home.join("config");
+    let none = home.join("none");
+    // HOME alone isn't enough: leia's JVM takes ~ from user.home, which comes from the passwd
+    // entry, so that ~/.config/leia would still be the developer's. (A Linux temp path has no
+    // blanks, at which LEIA_OPTS is split.)
+    let user_home = format!("-Duser.home={}", home.display());
+    let client = Client::spawn_with(
+        &leia(),
+        &[
+            ("LEIA_OPTS", user_home.as_str()),
+            ("HOME", home.to_str().unwrap()),
+            ("XDG_CONFIG_HOME", config.to_str().unwrap()),
+            ("XDG_CONFIG_DIRS", none.to_str().unwrap()),
+        ],
+        || {},
+    )
+    .unwrap();
+
+    let languages = client
+        .call::<GetLanguages>(GetLanguagesParams {})
+        .wait(WAIT)
+        .unwrap();
+    let codes: Vec<(&str, &str)> = languages
+        .languages
+        .iter()
+        .map(|l| (l.code.as_str(), l.native_name.as_str()))
+        .collect();
+    assert_eq!(
+        codes,
+        [("de", "Deutsch"), ("en", "English"), ("fr", "Français")]
+    );
+    assert!(languages.broken.is_empty(), "{:?}", languages.broken);
+    assert_eq!(languages.saved, None);
+    assert!(languages.can_save);
+
+    let files = crate::language::locale_files(languages.user_files.clone());
+    assert_eq!(files.len(), 2);
+    let locales = std::sync::Arc::new(Locales::with_user_files(files));
+    assert!(locales.broken().is_empty(), "{:?}", locales.broken());
+    let fr = locales.tr(Lang("fr".to_owned()));
+    assert_eq!(fr.keys("Ctrl+Shift"), "Ctrl-fr+Shift");
+    assert_eq!(locales.native_name(&Lang("fr".to_owned())), "Français");
+    // As the GUI chooses its language: --lang, over the files leia read.
+    let language = crate::language::Language::resolve(languages, Some("fr-CA"), None);
+    assert_eq!(language.text(tr), "Français (fr, --lang)");
+
+    let saved = client
+        .call::<SetLanguage>(SetLanguageParams {
+            code: Some("fr-CA".to_owned()),
+        })
+        .wait(WAIT)
+        .unwrap();
+    assert_eq!(saved.saved.as_deref(), Some("fr"));
+    assert_eq!(
+        std::fs::read_to_string(config.join("leia/language")).unwrap(),
+        "fr\n"
+    );
+    let cleared = client
+        .call::<SetLanguage>(SetLanguageParams { code: None })
+        .wait(WAIT)
+        .unwrap();
+    assert_eq!(cleared.saved, None);
+    drop(client);
+    std::fs::remove_dir_all(&home).ok();
+}
+
+#[test]
 #[ignore = "needs LEIA, a built leia, and Lucene's jars in a local cache or the network"]
 fn an_install_goes_through_every_state_of_the_runtimes_window() {
     let folder = std::env::temp_dir().join(format!("leia-egui-runtimes-{}", std::process::id()));
@@ -540,6 +624,7 @@ fn documents_settled(s: &Screens) -> Option<&DocumentsView> {
 #[test]
 #[ignore = "needs LEIA, a built leia with its runtimes, and a Lucene 9 index"]
 fn the_documents_step_rebuild_show_a_posting_walk_filter_and_restore_a_mark() {
+    let tr = &crate::words::english();
     let client = Client::spawn(&leia(), || {}).unwrap();
     let mut s = Screens::new(index());
     s.open_index(&client, OpenMode::Reader);
@@ -755,7 +840,7 @@ fn the_documents_step_rebuild_show_a_posting_walk_filter_and_restore_a_mark() {
             documents_settled(s).is_some_and(|v| v.filter.as_ref().is_some_and(|f| f.id.is_some()))
         });
         let filter = s.documents.view().unwrap().filter.clone().unwrap();
-        assert!(!filter.error, "{}", filter.title);
+        assert!(!filter.error, "{}", crate::words::text(tr, &filter.title));
         s.terms.push(client.call::<FilterTerms>(TermsFilterParams {
             session: terms,
             filter: filter.id,
@@ -1058,6 +1143,7 @@ fn custom(view: &AnalysisView, stop_params: &[(&str, &str)]) -> AnalysisAnalyzer
 #[test]
 #[ignore = "needs LEIA, a built leia with its runtimes, and a Lucene 9 index"]
 fn the_analysis_outlives_the_index_tries_scrolls_finds_stop_words_and_analyzes_a_value() {
+    let tr = &crate::words::english();
     let client = Client::spawn(&leia(), || {}).unwrap();
     let mut s = Screens::new(index());
 
@@ -1091,11 +1177,11 @@ fn the_analysis_outlives_the_index_tries_scrolls_finds_stop_words_and_analyzes_a
     });
     let tried = s.analysis.view().unwrap().tried.clone().unwrap();
     assert!(
-        tried.error.as_deref().is_some_and(|e| e.contains("wrong")),
+        crate::words::opt(tr, &tried.error).is_some_and(|e| e.contains("wrong")),
         "{tried:?}"
     );
     assert_eq!(
-        s.analysis.view().unwrap().analyzer_text,
+        crate::words::join(tr, &s.analysis.view().unwrap().analyzer_text, " · "),
         "standard analyzer"
     );
     let good = custom(s.analysis.view().unwrap(), &[("ignoreCase", "true")]);
@@ -1111,8 +1197,8 @@ fn the_analysis_outlives_the_index_tries_scrolls_finds_stop_words_and_analyzes_a
     let view = s.analysis.view().unwrap().clone();
     assert!(view.tried.as_ref().unwrap().error.is_none());
     assert!(
-        view.analyzer_text.starts_with("htmlStrip › standard"),
-        "{}",
+        crate::words::join(tr, &view.analyzer_text, " · ").starts_with("htmlStrip › standard"),
+        "{:?}",
         view.analyzer_text
     );
     assert_eq!(view.steps.len(), 7);
@@ -1218,7 +1304,9 @@ fn the_analysis_outlives_the_index_tries_scrolls_finds_stop_words_and_analyzes_a
             field: Some("no such field".into()),
         }));
     s.settle(&client, |s| {
-        analysis_settled(s).is_some_and(|v| v.origin.as_deref() == Some("doc 0 · stored only"))
+        analysis_settled(s).is_some_and(|v| {
+            crate::words::opt(tr, &v.origin).as_deref() == Some("doc 0 · stored only")
+        })
     });
     assert_eq!(
         s.analysis.view().unwrap().field.as_deref(),
@@ -1236,8 +1324,8 @@ fn the_analysis_outlives_the_index_tries_scrolls_finds_stop_words_and_analyzes_a
     assert!(!s.analysis.closed());
     let view = s.analysis.view().unwrap();
     assert!(
-        view.analyzer_text.starts_with("htmlStrip"),
-        "{}",
+        crate::words::join(tr, &view.analyzer_text, " · ").starts_with("htmlStrip"),
+        "{:?}",
         view.analyzer_text
     );
     assert_eq!(view.field, None);
@@ -1257,6 +1345,7 @@ fn commits_settled(s: &Screens) -> Option<&CommitsView> {
 #[test]
 #[ignore = "needs LEIA, a built leia with its runtimes, and a Lucene 9 index"]
 fn the_commits_lead_to_a_segments_documents_and_back_and_need_no_reader() {
+    let tr = &crate::words::english();
     let client = Client::spawn(&leia(), || {}).unwrap();
     let mut s = Screens::new(index());
     s.open_index(&client, OpenMode::Reader);
@@ -1376,7 +1465,7 @@ fn the_commits_lead_to_a_segments_documents_and_back_and_need_no_reader() {
     assert!(view.commit.is_some(), "the commits whole without a reader");
     let jump = view.documents.clone().expect("why there are no documents");
     assert!(jump.does.is_none());
-    assert!(jump.note.is_some_and(|n| n.contains("without a reader")));
+    assert!(crate::words::opt(tr, &jump.note).is_some_and(|n| n.contains("without a reader")));
     s.commits.close(&client);
 }
 
@@ -1392,6 +1481,7 @@ fn check_settled(s: &Screens) -> Option<&CheckView> {
 #[test]
 #[ignore = "needs LEIA, a built leia with its runtimes, and a Lucene 9 index"]
 fn the_check_runs_on_the_marked_segment_and_its_output_scrolls_without_a_reader() {
+    let tr = &crate::words::english();
     let client = Client::spawn(&leia(), || {}).unwrap();
     let mut s = Screens::new(index());
     s.open_index(&client, OpenMode::DirectoryOnly);
@@ -1431,8 +1521,18 @@ fn the_check_runs_on_the_marked_segment_and_its_output_scrolls_without_a_reader(
         check_settled(s).is_some_and(|v| v.check != CheckState::Idle)
     });
     let done = s.check.view().unwrap().clone();
-    assert_eq!(done.check, CheckState::Done, "{}", done.status);
-    assert_eq!(done.tone, CheckTone::Ok, "{}", done.status);
+    assert_eq!(
+        done.check,
+        CheckState::Done,
+        "{}",
+        crate::words::text(tr, &done.status)
+    );
+    assert_eq!(
+        done.tone,
+        CheckTone::Ok,
+        "{}",
+        crate::words::text(tr, &done.status)
+    );
     let outcome = done.indexes[0].outcome.as_ref().expect("its outcome");
     // Every segment of the index marked: it is checked whole.
     assert!(
@@ -1493,6 +1593,7 @@ fn scratch(name: &str) -> PathBuf {
 #[test]
 #[ignore = "needs LEIA, a built leia with its runtimes, and a Lucene 9 index"]
 fn the_export_writes_a_fields_terms_asks_before_overwriting_and_copies_a_document() {
+    let tr = &crate::words::english();
     let client = Client::spawn(&leia(), || {}).unwrap();
     let mut s = Screens::new(index());
     s.open_index(&client, OpenMode::Reader);
@@ -1539,7 +1640,11 @@ fn the_export_writes_a_fields_terms_asks_before_overwriting_and_copies_a_documen
     s.settle(&client, ended);
     let view = s.export.view().unwrap();
     assert_eq!(view.state, ExportWindowState::Done, "{:?}", view.error);
-    assert!(view.done_text.as_deref().unwrap().starts_with("Exported "));
+    assert!(
+        crate::words::opt(tr, &view.done_text)
+            .unwrap()
+            .starts_with("Exported ")
+    );
     let written = std::fs::read_to_string(&file).unwrap();
     assert_eq!(written.lines().count() as i64, view.terms_written);
     s.export.close(&client);
@@ -1578,6 +1683,7 @@ fn the_export_writes_a_fields_terms_asks_before_overwriting_and_copies_a_documen
 #[test]
 #[ignore = "needs LEIA, a built leia with its runtimes, and a Lucene 9 index"]
 fn the_convert_window_plans_and_writes_a_copy_that_opens() {
+    let tr = &crate::words::english();
     let client = Client::spawn(&leia(), || {}).unwrap();
     let mut s = Screens::new(index());
     s.open_index(&client, OpenMode::Reader);
@@ -1632,7 +1738,11 @@ fn the_convert_window_plans_and_writes_a_copy_that_opens() {
     let view = s.convert.view().unwrap();
     assert_eq!(view.state, ConvertWindowState::Done, "{:?}", view.error);
     let path = view.result.as_ref().expect("where it is").path.clone();
-    assert!(view.written_text.as_deref().unwrap().starts_with("Wrote "));
+    assert!(
+        crate::words::opt(tr, &view.written_text)
+            .unwrap()
+            .starts_with("Wrote ")
+    );
     s.convert.close(&client);
 
     s.path = path;

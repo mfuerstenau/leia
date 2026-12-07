@@ -15,8 +15,10 @@ import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.widgets.block.Block;
 import dev.tamboui.widgets.block.Title;
 import dev.tamboui.widgets.paragraph.Paragraph;
-import io.github.mfuerstenau.leia.client.values.IndexFormat;
+import io.github.mfuerstenau.leia.client.i18n.InvalidInput;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.values.Optionals;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.document.GetDocumentResult;
 import io.github.mfuerstenau.leia.protocol.document.KnnVector;
@@ -27,7 +29,9 @@ import io.github.mfuerstenau.leia.protocol.search.MatchSpan;
 import io.github.mfuerstenau.leia.protocol.search.ValueHighlight;
 import io.github.mfuerstenau.leia.tui.Osc52;
 import io.github.mfuerstenau.leia.tui.prompt.LineInput;
+import io.github.mfuerstenau.leia.tui.text.Structures;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.GoMenu;
 import io.github.mfuerstenau.leia.tui.widgets.Jump;
@@ -57,6 +61,9 @@ import tools.jackson.databind.json.JsonMapper;
  * (ADR 0027).
  */
 public final class Viewer {
+
+    /** The words of the app, in its language. */
+    private final Words words;
 
     /** Spaces a tab is shown as. */
     private static final String TAB = "    ";
@@ -106,13 +113,14 @@ public final class Viewer {
 
     /** How the shown value is shown. */
     public enum Mode {
-        TEXT("text"),
-        HEX("hex"),
+        TEXT("tui-viewer-mode-text"),
+        HEX("tui-viewer-mode-hex"),
         /** Pretty-printed, as text if it is not JSON. */
-        JSON("json"),
+        JSON("tui-viewer-mode-json"),
         /** One item per line, split at the {@link Delimiters}. */
-        DELIMITED("delimited");
+        DELIMITED("tui-viewer-mode-delimited");
 
+        /** The key of the mode's name. */
         private final String name;
 
         Mode(String name) {
@@ -136,17 +144,17 @@ public final class Viewer {
             String items;
             try {
                 items = unescape(this.items);
-            } catch (IllegalArgumentException e) {
-                throw new IllegalArgumentException("Items: " + e.getMessage());
+            } catch (EscapeError e) {
+                throw e.of("common-viewer-items");
             }
             if (items.isEmpty()) {
-                throw new IllegalArgumentException("Items: enter a delimiter.");
+                throw new InvalidInput(Messages.of("common-viewer-items-empty"));
             }
             String keyValue;
             try {
                 keyValue = unescape(this.keyValue);
-            } catch (IllegalArgumentException e) {
-                throw new IllegalArgumentException("Key/value: " + e.getMessage());
+            } catch (EscapeError e) {
+                throw e.of("common-viewer-key-value");
             }
             return new Split(items, keyValue.isEmpty() ? null : keyValue);
         }
@@ -154,6 +162,31 @@ public final class Viewer {
 
     /** {@link Delimiters} with their escapes resolved. */
     record Split(String items, @Nullable String keyValue) {}
+
+    /** What is wrong with an escape: the key of its message, and its arguments but the part it is in. */
+    static final class EscapeError extends IllegalArgumentException {
+
+        private static final long serialVersionUID = 1L;
+
+        private final String key;
+
+        @SuppressWarnings("serial") // never serialized
+        private final List<Arg> args;
+
+        EscapeError(String key, Arg... args) {
+            super(key);
+            this.key = key;
+            this.args = List.of(args);
+        }
+
+        /** The error in the delimiter that {@code part}, a key, names. */
+        InvalidInput of(String part) {
+            List<Arg> all = new ArrayList<>();
+            all.add(Arg.key("part", part));
+            all.addAll(args);
+            return new InvalidInput(Messages.of(key, all), this);
+        }
+    }
 
     /** {@code typed} with its escapes resolved; throws with what is wrong otherwise. */
     static String unescape(String typed) {
@@ -167,7 +200,7 @@ public final class Viewer {
                 continue;
             }
             if (i == chars.length) {
-                throw new IllegalArgumentException("a \\ at the end needs a character after it.");
+                throw new EscapeError("tui-viewer-escape-at-end");
             }
             int escape = chars[i++];
             switch (escape) {
@@ -187,8 +220,7 @@ public final class Viewer {
                     i = close + 1;
                 }
                 default ->
-                    throw new IllegalArgumentException(
-                            "unknown escape \\" + Character.toString(escape) + "; \\\\ is a backslash.");
+                    throw new EscapeError("tui-viewer-escape-unknown", Arg.text("escape", Character.toString(escape)));
             }
         }
         return out.toString();
@@ -198,7 +230,7 @@ public final class Viewer {
     private static char hexEscape(String hex) {
         int value = hex.length() == 2 ? parseHex(hex) : -1;
         if (value < 0 || value > 0x7f) {
-            throw new IllegalArgumentException("\\x takes two hex digits from 00 to 7f.");
+            throw new EscapeError("tui-viewer-escape-x");
         }
         return (char) value;
     }
@@ -221,7 +253,7 @@ public final class Viewer {
         if (value < 0
                 || !Character.isValidCodePoint(value)
                 || (value >= Character.MIN_SURROGATE && value <= Character.MAX_SURROGATE)) {
-            throw new IllegalArgumentException("\\u takes a character code in hex in braces, such as \\u{1f}.");
+            throw new EscapeError("tui-viewer-escape-u");
         }
         return value;
     }
@@ -356,18 +388,26 @@ public final class Viewer {
         }
 
         /** A byte string from doc values of type {@code kind}. */
-        public static Value docValue(String kind, BytesValue value) {
-            return new Value(-1, kind + " doc value", Content.fromWire(value.value(), value.binary()), null);
+        public static Value docValue(Words words, String kind, BytesValue value) {
+            return new Value(
+                    -1,
+                    words.t("tui-viewer-doc-value", Arg.text("type", kind)),
+                    Content.fromWire(value.value(), value.binary()),
+                    null);
         }
 
         /** A number from doc values of type {@code kind}, shown as {@code text}. */
-        public static Value docValueNumber(String kind, long number, String text) {
+        public static Value docValueNumber(Words words, String kind, long number, String text) {
             byte[] bytes = ByteBuffer.allocate(8).putLong(number).array();
-            return new Value(-1, kind + " doc value", new Content(Content.Kind.NUMBER, text, bytes), null);
+            return new Value(
+                    -1,
+                    words.t("tui-viewer-doc-value", Arg.text("type", kind)),
+                    new Content(Content.Kind.NUMBER, text, bytes),
+                    null);
         }
 
         /** A KNN vector: a component to a line, and the bytes of each component, big-endian. */
-        public static Value vector(KnnVector vector) {
+        public static Value vector(Words words, KnnVector vector) {
             String text = String.join("\n", Documents.vectorTexts(vector));
             ByteBuffer bytes = ByteBuffer.allocate(
                     vector.encoding() == VectorEncoding.FLOAT32 ? 4 * vector.dimension() : vector.dimension());
@@ -375,7 +415,9 @@ public final class Viewer {
             vector.bytes().forEach(bytes::put);
             return new Value(
                     -1,
-                    IndexFormat.vectorEncoding(vector.encoding()) + " vector",
+                    words.t(
+                            "tui-viewer-vector",
+                            Arg.text("encoding", Structures.vectorEncoding(words, vector.encoding()))),
                     new Content(Content.Kind.NUMBER, text, bytes.array()),
                     null);
         }
@@ -404,14 +446,16 @@ public final class Viewer {
         }
     }
 
+    /** A stored value's type, as Lucene names it. */
     public static String storedType(StoredType type) {
+        // not words: Lucene's types
         return switch (type) {
-            case STRING -> "string";
-            case BINARY -> "binary";
-            case INT -> "int";
-            case LONG -> "long";
-            case FLOAT -> "float";
-            case DOUBLE -> "double";
+            case STRING -> "string"; // not words: Lucene's type
+            case BINARY -> "binary"; // not words: Lucene's type
+            case INT -> "int"; // not words: Lucene's type
+            case LONG -> "long"; // not words: Lucene's type
+            case FLOAT -> "float"; // not words: Lucene's type
+            case DOUBLE -> "double"; // not words: Lucene's type
         };
     }
 
@@ -611,7 +655,8 @@ public final class Viewer {
      * Views {@code values}, which must not be empty, from the first one on, splitting them at {@code
      * delimiters} in the delimited mode. {@link #fetch} then fetches the first value, if it is cut.
      */
-    public Viewer(int docId, String field, List<Value> values, Delimiters delimiters) {
+    public Viewer(Words words, int docId, String field, List<Value> values, Delimiters delimiters) {
+        this.words = words;
         this.docId = docId;
         this.field = field;
         this.values = values;
@@ -633,6 +678,7 @@ public final class Viewer {
      * also those after {@code spans}. {@link #fetch} then fetches the value, if it is cut.
      */
     public static Viewer withMatches(
+            Words words,
             int docId,
             String field,
             List<Value> values,
@@ -641,7 +687,7 @@ public final class Viewer {
             List<MatchSpan> spans,
             int matchCount) {
         return withMatches(
-                docId, field, values, delimiters, index, List.of(new ValueHighlight(index, matchCount, spans)));
+                words, docId, field, values, delimiters, index, List.of(new ValueHighlight(index, matchCount, spans)));
     }
 
     /**
@@ -650,13 +696,14 @@ public final class Viewer {
      * #fetch} then fetches the value, if it is cut.
      */
     public static Viewer withMatches(
+            Words words,
             int docId,
             String field,
             List<Value> values,
             Delimiters delimiters,
             int index,
             List<ValueHighlight> highlights) {
-        Viewer viewer = new Viewer(docId, field, values, delimiters);
+        Viewer viewer = new Viewer(words, docId, field, values, delimiters);
         for (ValueHighlight highlight : highlights) {
             for (Value value : values) {
                 if (value.stored == highlight.valueIndex()) {
@@ -726,29 +773,34 @@ public final class Viewer {
     /** The keys of the delimiter form while it is open, which takes every key; empty otherwise. */
     public Optional<String> promptKeys() {
         return form != null
-                ? Optional.of(" type a delimiter   Tab/↑↓ other delimiter   ⏎ apply   Esc cancel   " + KeyLegend.CLEAR)
+                ? Optional.of(KeyLegend.legend(
+                        words.t("tui-viewer-type-delimiter"),
+                        KeyLegend.entry(words, "Tab/↑↓", "tui-key-other-delimiter"),
+                        KeyLegend.entry(words, "⏎", "tui-key-apply"),
+                        KeyLegend.entry(words, "Esc", "tui-key-cancel"),
+                        KeyLegend.clear(words)))
                 : Optional.empty();
     }
 
     /** The keys of the viewer (ADR 0120). */
     public Keys keys() {
-        return Keys.builder()
-                .key(MOVE, "←→", "value")
-                .keyIf(!values.get(current).matches.isEmpty(), MOVE, "m/M", "next/previous match")
-                .more(MOVE, "Space", "page")
-                .key(SHOW, "t", "text")
-                .key(SHOW, "h", "hex")
-                .key(SHOW, "J", "json")
-                .key(SHOW, "d", "delimited")
-                .key(DO, "y", "copy")
+        return Keys.builder(words)
+                .key(MOVE, "←→", "tui-key-value")
+                .keyIf(!values.get(current).matches.isEmpty(), MOVE, "m/M", "tui-key-next-previous-match")
+                .more(MOVE, "Space", "tui-key-page")
+                .key(SHOW, "t", "tui-key-text")
+                .key(SHOW, "h", "tui-key-hex")
+                .key(SHOW, "J", "tui-key-json")
+                .key(SHOW, "d", "tui-key-delimited")
+                .key(DO, "y", "tui-key-copy")
                 // Before the app's g and ?, which follow in groups of their own.
-                .key(DO, "Esc", "close")
+                .key(DO, "Esc", "tui-key-close")
                 .build();
     }
 
     /** The jumps of the {@code g} menu: the shown value to the analysis screen. */
     public List<GoMenu.Target> jumps() {
-        return List.of(new GoMenu.Target(Jump.ANALYSIS, "analyze this value"));
+        return List.of(new GoMenu.Target(Jump.ANALYSIS, words.t("tui-viewer-go-analyze")));
     }
 
     /** What {@code jump} does from the viewer: {@code g a} analyzes the shown value. */
@@ -860,7 +912,7 @@ public final class Viewer {
                     delimiters = typed;
                     setMode(Mode.DELIMITED);
                 } catch (IllegalArgumentException e) {
-                    Objects.requireNonNull(form).error = e.getMessage();
+                    Objects.requireNonNull(form).error = words.text(Messages.of(e));
                 }
             }
             case TAB, UP, DOWN -> form.onKeyValue = !form.onKeyValue;
@@ -899,28 +951,32 @@ public final class Viewer {
     private Optional<Event> copy() {
         Value value = values.get(current);
         if (value.fullLength != null) {
-            message = "Not copied: the whole value is not in.";
+            message = words.t("tui-viewer-not-copied");
             return Optional.empty();
         }
         String text = switch (mode) {
             case TEXT -> value.content.text();
             case HEX -> TextFormat.hex(value.content.bytes());
             case JSON, DELIMITED -> {
-                Formatted formatted = format(value.content, mode, delimiters);
+                Formatted formatted = format(words, value.content, mode, delimiters);
                 yield formatted.notice() != null ? value.content.text() : formatted.plain();
             }
         };
         int length = utf8Length(text);
         // The terminal may drop a long escape sequence without a word: tmux takes about 1 MiB.
-        String caveat = length > Osc52.LARGE_COPY ? "; terminals may drop copies this large" : "";
-        message = "Copied " + TextFormat.size(length) + " as " + mode.name + " (OSC 52)" + caveat + ".";
+        message = words.t(
+                "tui-viewer-copied",
+                Arg.size("size", length),
+                Arg.text("mode", words.t(mode.name)),
+                Arg.text("large", length > Osc52.LARGE_COPY ? "yes" : "no")); // not words: variants
         return Optional.of(new Event.Copy(text));
     }
 
     public void render(Frame frame, Rect area) {
         Value value = values.get(current);
-        String title = " " + field + " · " + (current + 1) + " of " + values.size() + " · " + value.kind + " · "
-                + TextFormat.size(value.size()) + " ";
+        String title = " " + field + " · "
+                + words.t("tui-viewer-of", Arg.number("index", current + 1L), Arg.number("count", values.size()))
+                + " · " + value.kind + " · " + words.size(value.size()) + " ";
         Block.Builder block = Panels.box()
                 .title(title)
                 .borderStyle(Palette.current().base().patch(Palette.current().heading()));
@@ -950,8 +1006,15 @@ public final class Viewer {
         }
 
         String status = status(value, shown);
-        String modeLabel = shown != null && shown.detail() != null ? mode.name + " · " + shown.detail() : mode.name;
-        String position = " " + modeLabel + " · rows " + (start + 1) + "–" + end + " of " + rows + " ";
+        String modeName = words.t(mode.name);
+        String modeLabel = shown != null && shown.detail() != null ? modeName + " · " + shown.detail() : modeName;
+        String position = " " + modeLabel + " · "
+                + words.t(
+                        "tui-viewer-rows",
+                        Arg.number("from", start + 1L),
+                        Arg.number("to", end),
+                        Arg.number("rows", rows))
+                + " ";
         block.titleBottom(Title.from(position).right());
         Panels.clear(frame, area);
         frame.renderWidget(
@@ -986,11 +1049,13 @@ public final class Viewer {
             return message;
         }
         if (value.error != null) {
-            return "Cut; cannot fetch it whole: " + value.error;
+            return words.t("tui-viewer-cut-failed", Arg.text("error", value.error));
         }
         if (value.fullLength != null) {
-            return "Cut at " + TextFormat.size(value.content.bytes().length) + " of "
-                    + TextFormat.size(value.fullLength) + "; fetching it whole…";
+            return words.t(
+                    "tui-viewer-cut-fetching",
+                    Arg.size("size", value.content.bytes().length),
+                    Arg.size("full", value.fullLength));
         }
         if (shown != null && shown.notice() != null) {
             return shown.notice();
@@ -999,9 +1064,17 @@ public final class Viewer {
             return "";
         }
         int marked = value.matches.size();
-        String more = value.matchCount > marked ? " (" + marked + " of " + value.matchCount + " marked)" : "";
-        String hidden = mode == Mode.TEXT ? "" : "; t shows them";
-        return "match " + (matchIndex + 1) + " of " + marked + more + hidden;
+        String more = value.matchCount > marked
+                ? " "
+                        + words.t(
+                                "common-viewer-marked",
+                                Arg.number("marked", marked),
+                                Arg.number("count", value.matchCount))
+                : "";
+        String hidden = mode == Mode.TEXT ? "" : "; " + words.t("tui-viewer-matches-hidden", Arg.text("key", "t"));
+        return words.t("tui-viewer-match", Arg.number("index", matchIndex + 1L), Arg.number("count", marked))
+                + more
+                + hidden;
     }
 
     /** The shown value formatted in the mode and wrapped at {@code width}, formatted again only when needed. */
@@ -1010,7 +1083,7 @@ public final class Viewer {
             Value value = values.get(current);
             Formatted formatted = mode == Mode.TEXT && !value.matches.isEmpty()
                     ? Formatted.highlighted(value.content.text(), value.matches)
-                    : format(value.content, mode, delimiters);
+                    : format(words, value.content, mode, delimiters);
             List<Line> lines = new ArrayList<>();
             List<Integer> matchRows = new ArrayList<>();
             for (List<Segment> line : formatted.lines()) {
@@ -1021,7 +1094,7 @@ public final class Viewer {
         return wrapped;
     }
 
-    private static void renderForm(Frame frame, Rect area, DelimiterForm form) {
+    private void renderForm(Frame frame, Rect area, DelimiterForm form) {
         int width = Math.min(area.width(), 56);
         int height = 5;
         Rect popup = new Rect(
@@ -1029,15 +1102,15 @@ public final class Viewer {
                 area.y() + Math.max(area.height() - height, 0) / 2,
                 width,
                 Math.min(height, area.height()));
-        String message = form.error != null ? form.error : "Escapes \\t \\n \\xHH \\u{H…}; no key/value: empty";
+        String message = form.error != null ? form.error : words.t("tui-viewer-escapes");
         Panels.clear(frame, popup);
         frame.renderWidget(
                 Paragraph.builder()
                         .text(Text.from(
-                                formLine("Items", form.items, !form.onKeyValue),
-                                formLine("Key/value", form.keyValue, form.onKeyValue),
+                                formLine(words.t("common-viewer-items"), form.items, !form.onKeyValue),
+                                formLine(words.t("common-viewer-key-value"), form.keyValue, form.onKeyValue),
                                 Line.from(Span.styled(message, muted()))))
-                        .block(Panels.box(" Delimited "))
+                        .block(Panels.box(" " + words.t("common-viewer-delimited") + " "))
                         .build(),
                 popup);
     }
@@ -1051,21 +1124,21 @@ public final class Viewer {
     }
 
     /** {@code content} in {@code mode}, which must not be hex. */
-    static Formatted format(Content content, Mode mode, Delimiters delimiters) {
+    static Formatted format(Words words, Content content, Mode mode, Delimiters delimiters) {
         String text = content.text();
         return switch (mode) {
             case TEXT, HEX -> Formatted.text(text, null);
             case JSON -> {
                 Optional<String> error = jsonError(text);
                 yield error.isPresent()
-                        ? Formatted.text(text, "Not JSON: " + error.get() + ".")
+                        ? Formatted.text(text, words.t("common-viewer-not-json", Arg.text("error", error.get())))
                         : new Formatted(jsonLines(text), null, null);
             }
             case DELIMITED -> {
                 try {
-                    yield delimited(text, delimiters.split());
+                    yield delimited(words, text, delimiters.split());
                 } catch (IllegalArgumentException e) {
-                    yield Formatted.text(text, e.getMessage());
+                    yield Formatted.text(text, words.text(Messages.of(e)));
                 }
             }
         };
@@ -1080,7 +1153,8 @@ public final class Viewer {
             TokenStreamLocation location = e.getLocation();
             String where = location == null || location.getLineNr() < 1
                     ? ""
-                    : " at line " + location.getLineNr() + " column " + location.getColumnNr();
+                    // Jackson's message stays English, and so does where it is.
+                    : " at line " + location.getLineNr() + " column " + location.getColumnNr(); // not words
             return Optional.of(TextFormat.escapeControl(e.getOriginalMessage() + where));
         }
     }
@@ -1209,9 +1283,9 @@ public final class Viewer {
      * {@code text} split at the delimiters, one item per line: numbered, or with aligned keys if
      * items have keys. Control characters in items are escaped, so an item stays on its line.
      */
-    static Formatted delimited(String text, Split split) {
+    static Formatted delimited(Words words, String text, Split split) {
         List<String> items = splitAll(text, split.items());
-        String detail = items.size() == 1 ? "1 item" : items.size() + " items";
+        String detail = words.counted("common-count-items", items.size());
         List<List<Segment>> lines = new ArrayList<>();
         String keyValue = split.keyValue();
         if (keyValue == null) {

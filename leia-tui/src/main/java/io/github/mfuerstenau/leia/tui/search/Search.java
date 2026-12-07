@@ -13,6 +13,7 @@ import dev.tamboui.layout.Constraint;
 import dev.tamboui.layout.Layout;
 import dev.tamboui.layout.Rect;
 import dev.tamboui.terminal.Frame;
+import dev.tamboui.text.CharWidth;
 import dev.tamboui.text.Line;
 import dev.tamboui.text.Span;
 import dev.tamboui.text.Text;
@@ -23,11 +24,12 @@ import dev.tamboui.widgets.paragraph.Paragraph;
 import dev.tamboui.widgets.table.Cell;
 import dev.tamboui.widgets.table.Row;
 import dev.tamboui.widgets.table.Table;
+import io.github.mfuerstenau.leia.client.documents.NumberFormat;
 import io.github.mfuerstenau.leia.client.query.HitFields;
 import io.github.mfuerstenau.leia.client.query.LikeSettings;
 import io.github.mfuerstenau.leia.client.query.ParserSettings;
 import io.github.mfuerstenau.leia.client.query.ScoringSettings;
-import io.github.mfuerstenau.leia.client.values.IndexFormat;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsMatchQuery;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchExplain;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchHandOff;
@@ -63,7 +65,9 @@ import io.github.mfuerstenau.leia.protocol.search.QueryOperator;
 import io.github.mfuerstenau.leia.protocol.search.SortValue;
 import io.github.mfuerstenau.leia.protocol.search.StartSearchParams;
 import io.github.mfuerstenau.leia.tui.prompt.LineInput;
+import io.github.mfuerstenau.leia.tui.text.Structures;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.Form;
 import io.github.mfuerstenau.leia.tui.widgets.GoMenu;
@@ -98,6 +102,9 @@ import org.jspecify.annotations.Nullable;
 // A screen that wires its own forms and popups (ADR 0088)
 @SuppressWarnings("java:S6539")
 public final class Search {
+
+    /** The words of the app, in its language. */
+    private final Words words;
 
     /** How many hits before and after the selected one the session's view carries (ADR 0141). */
     public static final int WINDOW = 100;
@@ -241,7 +248,8 @@ public final class Search {
     private final Scrolls scrolls = new Scrolls();
 
     /** The search screen of an index that can do {@code features}, before its session started. */
-    public Search(Set<Feature> features) {
+    public Search(Words words, Set<Feature> features) {
+        this.words = words;
         this.features = Set.copyOf(features);
     }
 
@@ -307,12 +315,12 @@ public final class Search {
     /** The list a view shows: its hits' id, its scan's or its recall check's, for the focus to start over on a new one. */
     private static String listOf(SearchView shown) {
         if (shown.recall().isPresent()) {
-            return "recall:" + shown.recall().get().params();
+            return "recall:" + shown.recall().get().params(); // not words: an id
         }
         if (shown.scan().isPresent()) {
-            return "scan:" + shown.scan().get().list();
+            return "scan:" + shown.scan().get().list(); // not words: an id
         }
-        return "hits:"
+        return "hits:" // not words: an id
                 + shown.submitted()
                         .flatMap(SearchSubmitted::hits)
                         .map(SearchHitList::list)
@@ -344,25 +352,30 @@ public final class Search {
     private Optional<String> unsupported(KeyEvent key) {
         boolean regex = view != null && view.mode() == SearchMode.REGEX;
         if (key.code() == KeyCode.ENTER) {
-            return need("Open doc", Feature.DOCUMENTS);
+            return need("tui-feature-open-doc", Feature.DOCUMENTS);
         }
         if (key.code() != KeyCode.CHAR) {
             return Optional.empty();
         }
         return switch (key.codePoint()) {
-            case 'm' -> view == null || view.modes().size() > 1 ? Optional.empty() : Optional.of("Other modes");
-            case 'b', 'B' -> need("Browse", Feature.FILTER);
+            case 'm' ->
+                view == null || view.modes().size() > 1
+                        ? Optional.empty()
+                        : Optional.of(words.t("tui-feature-other-modes"));
+            case 'b', 'B' -> need("tui-feature-browse", Feature.FILTER);
             case 's', 'S' ->
-                regex || view == null || view.scores() ? Optional.empty() : Optional.of("Similarity and sort");
-            case 'x' -> regex ? Optional.empty() : need("Explain", Feature.EXPLAIN);
-            case 'H' -> regex ? Optional.empty() : need("Highlight", Feature.HIGHLIGHT);
-            case 'v' -> regex ? Optional.empty() : need("View", Feature.HIGHLIGHT);
+                regex || view == null || view.scores()
+                        ? Optional.empty()
+                        : Optional.of(words.t("common-search-scoring"));
+            case 'x' -> regex ? Optional.empty() : need("common-feature-explain", Feature.EXPLAIN);
+            case 'H' -> regex ? Optional.empty() : need("common-feature-highlight", Feature.HIGHLIGHT);
+            case 'v' -> regex ? Optional.empty() : need("common-view", Feature.HIGHLIGHT);
             default -> Optional.empty();
         };
     }
 
     private Optional<String> need(String what, Feature feature) {
-        return supports(feature) ? Optional.empty() : Optional.of(what);
+        return supports(feature) ? Optional.empty() : Optional.of(words.t(what));
     }
 
     /** Whether the query line or a popup takes the keys, Esc included. */
@@ -570,14 +583,14 @@ public final class Search {
             case 's' -> {
                 SearchSettings settings = shown.settings();
                 form = new ScoringForm(
-                        ScoringSettings.of(settings.scoring(), ScoringSettings.fields(settings.sortable())));
+                        words, ScoringSettings.of(settings.scoring(), ScoringSettings.fields(settings.sortable())));
                 return Optional.of(consumed);
             }
             case 'S' -> {
                 return Optional.of(Optional.of(new Op.ReverseSort()));
             }
             case 'l' -> {
-                form = new FieldsForm(hitFields(shown.settings()));
+                form = new FieldsForm(words, hitFields(shown.settings()));
                 return Optional.of(consumed);
             }
             case 'f', 'F' -> {
@@ -730,10 +743,10 @@ public final class Search {
         SearchMode mode = shown.mode();
         SearchSettings settings = shown.settings();
         if (mode == SearchMode.LIKE || mode == SearchMode.LIKE_TEXT) {
-            form = new LikeForm(LikeSettings.of(settings.like(), settings.likeFields()));
+            form = new LikeForm(words, LikeSettings.of(settings.like(), settings.likeFields()));
         } else if (parses(mode)) {
             form = new OptionsForm(
-                    ParserSettings.of(settings.parser(), settings.dateFields()), mode != SearchMode.STANDARD);
+                    words, ParserSettings.of(settings.parser(), settings.dateFields()), mode != SearchMode.STANDARD);
         }
     }
 
@@ -858,19 +871,27 @@ public final class Search {
             case LikeForm likeForm -> {
                 return Optional.of(likeForm.keys());
             }
-            case ScoringForm _ -> {
-                return Optional.of(ScoringForm.keys());
+            case ScoringForm scoring -> {
+                return Optional.of(scoring.keys());
             }
-            case FieldsForm _ -> {
-                return Optional.of(FieldsForm.keys());
+            case FieldsForm fields -> {
+                return Optional.of(fields.keys());
             }
             case null, default -> {}
         }
         if (editing && editLine == EditLine.K) {
-            return Optional.of(" ⏎ set k and search   Esc cancel   digits only   " + KeyLegend.CLEAR);
+            return Optional.of(KeyLegend.legend(
+                    KeyLegend.entry(words, "⏎", "tui-key-set-k-and-search"),
+                    KeyLegend.entry(words, "Esc", "tui-key-cancel"),
+                    words.t("tui-search-digits-only"),
+                    KeyLegend.clear(words)));
         }
         if (editing) {
-            return Optional.of(" ⏎ search   Esc done   ←→ Ctrl+A/E/K/W edit   " + KeyLegend.CLEAR);
+            return Optional.of(KeyLegend.legend(
+                    KeyLegend.entry(words, "⏎", "tui-key-search"),
+                    KeyLegend.entry(words, "Esc", "tui-key-done"),
+                    KeyLegend.entry(words, "←→ Ctrl+A/E/K/W", "tui-key-edit"),
+                    KeyLegend.clear(words)));
         }
         return Optional.empty();
     }
@@ -880,26 +901,26 @@ public final class Search {
         SearchMode mode = view == null ? SearchMode.CLASSIC : view.mode();
         boolean like = mode == SearchMode.LIKE || mode == SearchMode.LIKE_TEXT;
         boolean knn = mode == SearchMode.KNN;
-        Keys.Builder keys = Keys.builder()
+        Keys.Builder keys = Keys.builder(words)
                 .key(
                         FIND,
                         "/",
                         switch (mode) {
-                            case REGEX -> "pattern";
-                            case LIKE -> "doc id";
-                            case LIKE_TEXT -> "text";
-                            case DOC_VALUES -> "values";
-                            case KNN -> "target";
-                            case TERM -> "term";
-                            default -> "query";
+                            case REGEX -> "tui-key-pattern";
+                            case LIKE -> "tui-key-doc-id";
+                            case LIKE_TEXT -> "tui-key-text";
+                            case DOC_VALUES -> "tui-key-values";
+                            case KNN -> "tui-key-target";
+                            case TERM -> "tui-key-term";
+                            default -> "tui-key-query";
                         })
-                .keyIf(view != null && view.modes().size() > 1, FIND, "m", "mode");
+                .keyIf(view != null && view.modes().size() > 1, FIND, "m", "tui-key-mode");
         if (mode == SearchMode.REGEX) {
-            return keys.more(FIND, "i", "case")
-                    .more(FIND, "d", "deleted")
-                    .keyIf(supports(Feature.DOCUMENTS), SHOW, "⏎", "open doc")
-                    .key(SHOW, "v", "view value")
-                    .more(SHOW, "l", "stored fields")
+            return keys.more(FIND, "i", "tui-key-case")
+                    .more(FIND, "d", "tui-key-deleted")
+                    .keyIf(supports(Feature.DOCUMENTS), SHOW, "⏎", "tui-key-open-doc")
+                    .key(SHOW, "v", "tui-key-view-value")
+                    .more(SHOW, "l", "tui-key-stored-fields")
                     .build();
         }
         boolean highlights = supports(Feature.HIGHLIGHT) && mode != SearchMode.DOC_VALUES && !knn;
@@ -907,25 +928,25 @@ public final class Search {
         boolean sampled = knn
                 && view != null
                 && view.recall().filter(KnnRecallPanel::sampled).isPresent();
-        return keys.moreIf(knn, FIND, "w", "filter")
-                .moreIf(knn, FIND, "k", "k")
-                .moreIf(knn, FIND, "e", "exact")
-                .moreIf(!like, FIND, "f/F", "field")
-                .moreIf(mode == SearchMode.DOC_VALUES, FIND, "n", "number")
-                .moreIf(mode == SearchMode.DOC_VALUES, FIND, "h", "hex")
-                .moreIf(mode == SearchMode.CLASSIC || mode == SearchMode.STANDARD || knn, FIND, "a", "AND/OR")
-                .moreIf(like, FIND, "p", "More Like This settings")
-                .moreIf(parses(mode), FIND, "p", "parser options")
-                .keyIf(sampled, SHOW, "⏎", "nearest")
-                .keyIf(!sampled && supports(Feature.DOCUMENTS), SHOW, "⏎", "open doc")
-                .keyIf(highlights, SHOW, "v", "view")
-                .moreIf(highlights, SHOW, "H", "highlight")
-                .keyIf(supports(Feature.EXPLAIN), SHOW, "x", "explain")
-                .more(SHOW, "t", "count")
-                .more(SHOW, "l", "stored fields")
-                .keyIf(view != null && view.scores(), SORT, "s/S", "sort")
-                .moreIf(knn, DO, "K", "recall")
-                .keyIf(supports(Feature.FILTER), DO, "b/B", "browse")
+        return keys.moreIf(knn, FIND, "w", "tui-key-filter")
+                .moreIf(knn, FIND, "k", "tui-key-k")
+                .moreIf(knn, FIND, "e", "tui-key-exact")
+                .moreIf(!like, FIND, "f/F", "tui-key-field")
+                .moreIf(mode == SearchMode.DOC_VALUES, FIND, "n", "tui-key-number")
+                .moreIf(mode == SearchMode.DOC_VALUES, FIND, "h", "tui-key-hex")
+                .moreIf(mode == SearchMode.CLASSIC || mode == SearchMode.STANDARD || knn, FIND, "a", "tui-key-and-or")
+                .moreIf(like, FIND, "p", "tui-key-more-like-this-settings")
+                .moreIf(parses(mode), FIND, "p", "tui-key-parser-options")
+                .keyIf(sampled, SHOW, "⏎", "tui-key-nearest")
+                .keyIf(!sampled && supports(Feature.DOCUMENTS), SHOW, "⏎", "tui-key-open-doc")
+                .keyIf(highlights, SHOW, "v", "tui-key-view")
+                .moreIf(highlights, SHOW, "H", "tui-key-highlight")
+                .keyIf(supports(Feature.EXPLAIN), SHOW, "x", "tui-key-explain")
+                .more(SHOW, "t", "tui-key-count")
+                .more(SHOW, "l", "tui-key-stored-fields")
+                .keyIf(view != null && view.scores(), SORT, "s/S", "tui-key-sort")
+                .moreIf(knn, DO, "K", "tui-key-recall")
+                .keyIf(supports(Feature.FILTER), DO, "b/B", "tui-key-browse")
                 .build();
     }
 
@@ -933,7 +954,9 @@ public final class Search {
     public List<GoMenu.Target> jumps() {
         OptionalInt doc = view == null ? OptionalInt.empty() : view.document();
         return supports(Feature.DOCUMENTS) && doc.isPresent()
-                ? List.of(new GoMenu.Target(Jump.DOCUMENT, "document " + doc.getAsInt()))
+                ? List.of(new GoMenu.Target(
+                        Jump.DOCUMENT,
+                        words.t("tui-search-go-document", Arg.text("doc", Integer.toString(doc.getAsInt())))))
                 : List.of();
     }
 
@@ -943,7 +966,7 @@ public final class Search {
             return Optional.empty();
         }
         if (!supports(Feature.DOCUMENTS)) {
-            return Optional.of(new Input.Unsupported("Open doc"));
+            return Optional.of(new Input.Unsupported(words.t("tui-feature-open-doc")));
         }
         SearchView shown = view;
         if (shown == null || shown.document().isEmpty()) {
@@ -956,16 +979,16 @@ public final class Search {
     public void render(Frame frame, Rect area) {
         SearchView shown = view;
         if (shown == null) {
-            frame.renderWidget(panel(" Query ", true), area);
+            frame.renderWidget(panel(queryPanelTitle(), true), area);
             return;
         }
         if (!hasFields(shown)) {
             String text = switch (shown.mode()) {
-                case DOC_VALUES -> "No field has doc values, so there is nothing to search. m switches the mode.";
-                case KNN -> "No field has KNN vectors, so there is nothing to search. m switches the mode.";
-                default -> "No field has postings, so there is nothing to search.";
+                case DOC_VALUES -> words.t("tui-search-no-doc-values", Arg.text("key", "m"));
+                case KNN -> words.t("tui-search-no-vectors", Arg.text("key", "m"));
+                default -> words.t("tui-search-no-postings");
             };
-            frame.renderWidget(Panels.wrapped(text, panel(" Query ", true), area), area);
+            frame.renderWidget(Panels.wrapped(text, panel(queryPanelTitle(), true), area), area);
             return;
         }
         List<Rect> parts = Layout.vertical()
@@ -1002,43 +1025,67 @@ public final class Search {
             frame.renderWidget(Paragraph.from(Line.from(visible.text())), inner);
             frame.setCursorPosition(inner.x() + visible.cursorColumn(), inner.y());
         } else if (input.text().isEmpty()) {
-            String hint = switch (shown.mode()) {
-                case LIKE -> "Press / to type a document id, or g m on the documents screen.";
-                case LIKE_TEXT -> "Press / to type a text to find documents like it.";
-                case REGEX -> "Press / to type a regular expression.";
-                case DOC_VALUES -> "Press / to type a value, several values, a range, or a prefix.";
-                case KNN -> "Press / to type a document id or a vector in brackets, or g n on the documents screen.";
-                default -> "Press / to type a query.";
+            String key = switch (shown.mode()) {
+                case LIKE -> "tui-search-hint-like";
+                case LIKE_TEXT -> "tui-search-hint-like-text";
+                case REGEX -> "tui-search-hint-regex";
+                case DOC_VALUES -> "tui-search-hint-doc-values";
+                case KNN -> "tui-search-hint-knn";
+                default -> "tui-search-hint";
             };
-            frame.renderWidget(Paragraph.from(Line.styled(hint, Form.muted())), inner);
+            String hint = words.t(key, Arg.text("key", "/"), Arg.text("like", "g m"), Arg.text("knn", "g n"));
+            // A language's hint may be longer than the line: shortened with …, never cut in a word.
+            frame.renderWidget(
+                    Paragraph.from(Line.styled(Panels.ellipsized(hint, inner.width()), Form.muted())), inner);
         } else {
             frame.renderWidget(Paragraph.from(Line.from(TextFormat.escapeControl(input.text()))), inner);
         }
     }
 
-    private static String queryTitle(SearchView shown, String fieldName) {
-        String count = shown.exactCount() ? "exact count" : "count to 1000";
+    private String queryTitle(SearchView shown, String fieldName) {
+        String count = words.t(shown.exactCount() ? "tui-search-exact-count" : "tui-search-count-to-1000");
         QueryOperator operator = shown.operator();
         SearchSettings settings = shown.settings();
         String highlights = highlightsTitle(shown.highlights());
         return switch (shown.mode()) {
             case CLASSIC ->
-                " Classic query · default field " + fieldName + " · " + operator + " · " + count + highlights + " ";
+                " " + words.t("tui-search-title-classic", Arg.text("field", fieldName)) + " · " + operator + " · "
+                        + count + highlights + " ";
             case STANDARD ->
-                " Standard query · default field " + fieldName + " · " + operator + " · " + count + highlights + " ";
+                " " + words.t("tui-search-title-standard", Arg.text("field", fieldName)) + " · " + operator + " · "
+                        + count + highlights + " ";
             case TERM ->
-                " Term · field " + fieldName + (shown.binary() ? " · hex" : "") + " · " + count + highlights + " ";
-            case LIKE -> " More like this document · " + settings.likeFieldsText() + " · " + count + highlights + " ";
-            case LIKE_TEXT -> " More like this text · " + settings.likeFieldsText() + " · " + count + highlights + " ";
-            case REGEX ->
-                " Regex over stored values · fields " + settings.hitFieldsText().orElse("all") + " · "
-                        + (shown.caseInsensitive() ? "ignore case" : "match case")
-                        + (shown.includeDeleted() ? " · deleted docs too" : "") + " ";
+                " " + words.t("tui-search-title-term", Arg.text("field", fieldName))
+                        + (shown.binary() ? " · " + words.t("tui-search-encoding-hex") : "") + " · " + count
+                        + highlights + " ";
+            case LIKE ->
+                " " + words.t("tui-search-title-like") + " · " + words.text(settings.likeFieldsText()) + " · " + count
+                        + highlights + " ";
+            case LIKE_TEXT ->
+                " " + words.t("tui-search-title-like-text") + " · " + words.text(settings.likeFieldsText()) + " · "
+                        + count + highlights + " ";
+            case REGEX -> regexTitle(shown, settings);
             case DOC_VALUES -> docValuesTitle(shown, count);
             case KNN ->
-                " KNN · " + vectorField(shown).map(Search::vectorText).orElse("") + " · "
-                        + (shown.knnExact() ? "exact" : "k " + shown.k() + " · approximate") + " ";
+                " " + words.t("tui-search-title-knn") + " · "
+                        + vectorField(shown).map(this::vectorText).orElse("") + " · "
+                        + (shown.knnExact()
+                                ? words.t("tui-search-exact")
+                                : "k " + shown.k() + " · " + words.t("tui-search-approximate"))
+                        + " ";
         };
+    }
+
+    /** The title of the regex mode: the fields, the case and whether deleted documents are scanned too. */
+    private String regexTitle(SearchView shown, SearchSettings settings) {
+        String fields = words.text(settings.hitFieldsText()).orElse(words.t("tui-search-all-fields"));
+        List<String> parts = new ArrayList<>();
+        parts.add(words.t("tui-search-title-regex", Arg.text("fields", fields)));
+        parts.add(words.t(shown.caseInsensitive() ? "tui-search-ignore-case" : "tui-search-match-case"));
+        if (shown.includeDeleted()) {
+            parts.add(words.t("tui-search-deleted-too"));
+        }
+        return " " + String.join(" · ", parts) + " ";
     }
 
     private static Optional<IndexField> vectorField(SearchView shown) {
@@ -1053,24 +1100,32 @@ public final class Search {
                 .findFirst();
     }
 
-    private static String docValuesTitle(SearchView shown, String count) {
+    private String docValuesTitle(SearchView shown, String count) {
         Optional<IndexField> field = docValuesField(shown);
         String name = field.map(f -> TextFormat.escapeControl(f.name())).orElse("");
         DocValuesType type = field.map(IndexField::docValuesType).orElse(DocValuesType.NONE);
-        String encoding = shown.hex() ? "hex" : "text";
+        String encoding = words.t(shown.hex() ? "tui-search-encoding-hex" : "tui-search-encoding-text");
         if (shown.numberField()) {
-            encoding = numberLabel(shown.number());
+            encoding = numberLabel(words, shown.number());
         }
-        return " Doc values · field " + name + " (" + (type == DocValuesType.NONE ? "none" : type.name()) + ") · "
-                + encoding + " · " + count + " ";
+        return " "
+                + words.t(
+                        "tui-search-title-doc-values",
+                        Arg.text("field", name),
+                        Arg.text("type", type == DocValuesType.NONE ? words.t("tui-search-type-none") : type.name()))
+                + " · " + encoding + " · " + count + " ";
     }
 
     /** The KNN mode's second line: the filter, or the k while it is typed. */
     private void renderKnnSecondLine(Frame frame, Rect area, String defaultField) {
-        String label = editing && editLine == EditLine.K ? "k      " : "where  ";
+        String where = words.t("tui-search-where");
+        String label = editing && editLine == EditLine.K
+                ? Form.padded("k", Math.max(7, CharWidth.of(where) + 2))
+                : Form.padded(where, Math.max(7, CharWidth.of(where) + 2));
         LineInput line = editing && editLine == EditLine.K ? kInput : knnFilter;
         Span labelSpan = Span.styled(label, Palette.current().label());
-        Rect rest = new Rect(area.x() + label.length(), area.y(), Math.max(area.width() - label.length(), 0), 1);
+        Rect rest =
+                new Rect(area.x() + CharWidth.of(label), area.y(), Math.max(area.width() - CharWidth.of(label), 0), 1);
         if (editing && editLine != EditLine.QUERY) {
             LineInput.Visible visible = line.visible(rest.width());
             frame.renderWidget(Paragraph.from(Line.from(labelSpan, Span.raw(visible.text()))), area);
@@ -1080,7 +1135,10 @@ public final class Search {
                     Paragraph.from(Line.from(
                             labelSpan,
                             Span.styled(
-                                    "w types a filter in classic syntax, default field " + defaultField,
+                                    words.t(
+                                            "tui-search-filter-hint",
+                                            Arg.text("key", "w"),
+                                            Arg.text("field", defaultField)),
                                     Form.muted()))),
                     area);
         } else {
@@ -1090,13 +1148,13 @@ public final class Search {
     }
 
     /** A vector field for a title: {@code embedding (8d float, cosine)}. */
-    private static String vectorText(IndexField field) {
+    private String vectorText(IndexField field) {
         return TextFormat.escapeControl(field.name()) + " (" + field.vectorDimension() + "d"
                 + field.vectorEncoding()
-                        .map(e -> " " + IndexFormat.vectorEncoding(e))
+                        .map(e -> " " + Structures.vectorEncoding(words, e))
                         .orElse("")
                 + field.vectorSimilarity()
-                        .map(s -> ", " + IndexFormat.vectorSimilarity(s))
+                        .map(s -> ", " + Structures.vectorSimilarity(words, s))
                         .orElse("") + ")";
     }
 
@@ -1104,22 +1162,27 @@ public final class Search {
         boolean focused = focus == Focus.HITS && !editing;
         Optional<SearchRecall> recall = shown.recall();
         if (shown.mode() == SearchMode.KNN && recall.isPresent()) {
-            KnnRecallPanel.render(frame, area, focused, recall.get(), scrolls);
+            KnnRecallPanel.render(words, frame, area, focused, recall.get(), scrolls);
             return;
         }
         if (shown.mode() == SearchMode.REGEX) {
             Optional<SearchScan> scan = shown.scan();
             if (scan.isPresent()) {
-                StoredScanPanel.render(frame, area, focused, shown.maxDoc(), scan.get(), scrolls);
+                StoredScanPanel.render(words, frame, area, focused, shown.maxDoc(), scan.get(), scrolls);
             } else {
-                frame.renderWidget(panel(" Hits ", focused), area);
+                frame.renderWidget(panel(hitsPanelTitle(), focused), area);
             }
             return;
         }
         String searching = searchingText(shown);
-        Optional<String> lineError = shown.lineError();
+        Optional<String> lineError = words.text(shown.lineError());
         if (lineError.isPresent()) {
-            String what = shown.mode() == SearchMode.KNN ? " Cannot read the target " : " Cannot read the values ";
+            String what = " "
+                    + words.t(
+                            shown.mode() == SearchMode.KNN
+                                    ? "tui-search-cannot-read-target"
+                                    : "tui-search-cannot-read-values")
+                    + " ";
             message(
                     frame,
                     area,
@@ -1130,15 +1193,15 @@ public final class Search {
         }
         Optional<SearchSubmitted> submitted = shown.submitted();
         if (submitted.isEmpty()) {
-            frame.renderWidget(panel(" Hits ", focused), area);
+            frame.renderWidget(panel(hitsPanelTitle(), focused), area);
             return;
         }
-        Optional<String> error = submitted.get().error();
+        Optional<String> error = words.text(submitted.get().error());
         if (error.isPresent()) {
             message(
                     frame,
                     area,
-                    " Search failed ",
+                    " " + words.t("tui-search-failed") + " ",
                     focused,
                     Line.styled(error.get(), Palette.current().error()));
             return;
@@ -1152,23 +1215,30 @@ public final class Search {
     }
 
     /** How far the running search is, if one runs. */
-    private static @Nullable String searchingText(SearchView shown) {
+    private @Nullable String searchingText(SearchView shown) {
         Optional<SearchRunning> running = shown.running();
         if (running.isEmpty()) {
             return null;
         }
         int maxDoc = shown.maxDoc();
         long percent = maxDoc > 0 ? running.get().docsSearched() * 100 / maxDoc : 0;
-        return "searching… " + percent + "%";
+        return words.t("tui-search-searching", Arg.text("percent", Long.toString(percent)));
     }
 
     /** The title of the hit list; the sort's arrows in the theme's sort marker style (ADR 0130). */
-    private static Line hitsTitle(SearchView shown, SearchHitList list, @Nullable String searching) {
+    private Line hitsTitle(SearchView shown, SearchHitList list, @Nullable String searching) {
         List<Span> spans = new ArrayList<>();
-        spans.add(Span.raw(" " + list.total() + " in " + list.tookMillis() + " ms "));
-        Optional<String> sort = shown.settings().sortText();
+        spans.add(Span.raw(" "
+                + words.t(
+                        "common-search-total-in",
+                        Arg.text("total", words.text(list.total())),
+                        Arg.number("ms", list.tookMillis()))
+                + " "));
+        Optional<String> sort = shown.settings().sortText().isEmpty()
+                ? Optional.empty()
+                : Optional.of(words.join(shown.settings().sortText(), " · "));
         if (sort.isPresent()) {
-            spans.add(Span.raw("· sorted by "));
+            spans.add(Span.raw("· " + words.t("tui-search-sorted-by") + " "));
             spans.addAll(Panels.sortMarked(sort.get()));
             spans.add(Span.raw(" "));
         }
@@ -1177,11 +1247,11 @@ public final class Search {
         if (searching != null) {
             state += "· " + searching + " ";
         } else if (highlighting.isPresent() && highlighting.get().error().isEmpty()) {
-            state += "· finding the matches… ";
+            state += "· " + words.t("common-finding-matches") + " ";
         } else if (list.error().isPresent()) {
-            state += "· cannot read more ";
+            state += "· " + words.t("tui-search-cannot-read-more") + " ";
         } else if (list.capped()) {
-            state += "· first " + StartSearchParams.MAX_WINDOW + " only ";
+            state += "· " + words.t("tui-search-first-only", Arg.number("count", StartSearchParams.MAX_WINDOW)) + " ";
         }
         spans.add(Span.raw(state));
         return Line.from(spans);
@@ -1190,7 +1260,7 @@ public final class Search {
     private void renderHitList(
             Frame frame, Rect area, SearchView shown, SearchHitList list, Line title, boolean focused) {
         if (list.hits().isEmpty()) {
-            message(frame, area, title, focused, Line.from("No document matches."));
+            message(frame, area, title, focused, Line.from(words.t("tui-search-no-match")));
             return;
         }
         int rankWidth = Math.max(Integer.toString(list.size()).length(), 1);
@@ -1219,16 +1289,20 @@ public final class Search {
             rows.add(Row.from(cells.toArray(Cell[]::new)));
         }
         if (list.offset() + list.hits().size() == list.size()) {
-            tailRow(list.more(), list.error().orElse(null)).ifPresent(rows::add);
+            tailRow(words, list.more(), words.text(list.error()).orElse(null)).ifPresent(rows::add);
         }
-        List<Cell> header = new ArrayList<>(List.of(Cell.from("#"), Cell.from("Doc"), Cell.from("    Score")));
+        String score = words.t("common-column-score");
+        List<Cell> header = new ArrayList<>(List.of(
+                Cell.from("#"),
+                Cell.from(words.t("common-column-doc")),
+                Cell.from(" ".repeat(Math.max(9 - CharWidth.of(score), 0)) + score)));
         List<Constraint> widths = new ArrayList<>(
                 List.of(Constraint.length(rankWidth), Constraint.length(docWidth), Constraint.length(9)));
         if (sorted) {
-            header.add(Cell.from("Sorted by"));
+            header.add(Cell.from(words.t("common-column-sorted-by")));
             widths.add(Constraint.length(Math.max(sortWidth, 9)));
         }
-        header.add(Cell.from("Fields"));
+        header.add(Cell.from(words.t("common-column-fields")));
         widths.add(Constraint.fill());
         Table widget = Table.builder()
                 .rows(rows)
@@ -1243,7 +1317,7 @@ public final class Search {
                 .build();
         int selected = Math.clamp(
                 list.selected().orElse(0) - list.offset(), 0, list.hits().size() - 1);
-        scrolls.render(frame, area, widget, "hits:" + list.list(), list.offset(), selected);
+        scrolls.render(frame, area, widget, "hits:" + list.list(), list.offset(), selected); // not words: an id
     }
 
     /** The selected hit of {@code shown}, which its window carries. */
@@ -1294,25 +1368,29 @@ public final class Search {
         List<Line> lines;
         Optional<SearchExplain> explained = shown.explain();
         if (explained.isPresent()) {
-            title = " Explanation of doc " + explained.get().docId() + " ";
+            title = " "
+                    + words.t(
+                            "tui-search-explanation",
+                            Arg.text("doc", Integer.toString(explained.get().docId())))
+                    + " ";
             lines = new ArrayList<>();
-            Optional<String> error = explained.get().error();
+            Optional<String> error = words.text(explained.get().error());
             Optional<Explanation> explanation = explained.get().explanation();
             if (error.isPresent()) {
                 lines.add(Line.styled(error.get(), Palette.current().error()));
             } else if (explanation.isPresent()) {
                 explanationLines(explanation.get(), 0, lines);
             } else {
-                lines.add(Line.styled("Explaining…", Form.muted()));
+                lines.add(Line.styled(words.t("common-search-explaining"), Form.muted()));
             }
         } else if (shown.mode() == SearchMode.REGEX) {
-            title = " Scan ";
+            title = " " + words.t("common-search-scan") + " ";
             lines = scanLines(shown);
         } else if (shown.mode() == SearchMode.KNN && shown.recall().isPresent()) {
-            title = " Recall ";
-            lines = KnnRecallPanel.detailLines(shown.recall().get());
+            title = " " + words.t("common-column-recall") + " ";
+            lines = KnnRecallPanel.detailLines(words, shown.recall().get());
         } else {
-            title = " Query ";
+            title = queryPanelTitle();
             lines = queryLines(shown);
         }
         // TamboUI scrolls no further than to show the last line at the bottom, so the scroll stops
@@ -1330,17 +1408,36 @@ public final class Search {
                 area);
     }
 
+    /** The columns of the details' labels, the widest and a space. */
+    private static final int LABEL_WIDTH = 11;
+
+    /** A label of the details, padded as its others, and its value. */
+    private static Line labelled(String label, String value) {
+        return Line.from(Form.padded(label, Math.max(LABEL_WIDTH, CharWidth.of(label) + 1)) + value);
+    }
+
+    private String queryPanelTitle() {
+        return " " + words.t("common-search-query") + " ";
+    }
+
+    private String hitsPanelTitle() {
+        return " " + words.t("tui-search-hits") + " ";
+    }
+
     /** The regex scan, or how it works. */
-    private static List<Line> scanLines(SearchView shown) {
+    private List<Line> scanLines(SearchView shown) {
         if (shown.scan().isPresent()) {
-            return StoredScanPanel.detailLines(shown.scan().get());
+            return StoredScanPanel.detailLines(words, shown.scan().get());
         }
         return dimmed(List.of(
-                "A Java regular expression, found anywhere in each stored text value and in each",
-                "binary value that is UTF-8, for example:",
-                "  sku\\d{4}  (?i)lamp  \"name\":\\s*\"[^\"]*\"  (?s)begin.*end  ^$",
-                "Every document is read, which is slow on a large index: Esc stops the scan.",
-                "i ignores case · d scans deleted documents too · l chooses the fields"));
+                words.t("tui-search-about-regex"),
+                "  sku\\d{4}  (?i)lamp  \"name\":\\s*\"[^\"]*\"  (?s)begin.*end  ^$", // not words: examples
+                words.t("tui-search-about-regex-slow", Arg.text("key", words.keys("Esc"))),
+                words.t(
+                        "tui-search-about-regex-keys",
+                        Arg.text("case", "i"),
+                        Arg.text("deleted", "d"),
+                        Arg.text("fields", "l"))));
     }
 
     private static List<Line> dimmed(List<String> texts) {
@@ -1357,47 +1454,44 @@ public final class Search {
                     switch (mode) {
                         case CLASSIC ->
                             List.of(
-                                    "Classic syntax, for example:",
-                                    "  fox  title:fox  +fox -dog  fox AND (red OR blue)",
-                                    "  \"quick fox\"  \"quick fox\"~2  qu*  f?x  fox~  /f[ao]x/",
-                                    "  title:[a TO m]  fox^2");
+                                    words.t("tui-search-about-classic"),
+                                    "  fox  title:fox  +fox -dog  fox AND (red OR blue)", // not words: examples
+                                    "  \"quick fox\"  \"quick fox\"~2  qu*  f?x  fox~  /f[ao]x/", // not words: examples
+                                    "  title:[a TO m]  fox^2"); // not words: examples
                         case STANDARD ->
                             List.of(
-                                    "Standard syntax: the classic one, plus point fields, for example:",
-                                    "  price:[10 TO 20]  quantity>=5  rating:{2.5 TO *]  quantity:7",
-                                    "Point fields need the type of their values: p sets it.");
-                        case TERM ->
-                            List.of("The line is one term of the field, as it is: nothing is analyzed or split.");
+                                    words.t("tui-search-about-standard"),
+                                    "  price:[10 TO 20]  quantity>=5  rating:{2.5 TO *]  quantity:7", // not words:
+                                    // examples
+                                    words.t("tui-search-about-standard-points", Arg.text("key", "p")));
+                        case TERM -> List.of(words.t("tui-search-about-term"));
                         case DOC_VALUES ->
                             List.of(
-                                    "Doc values: one value, several values, a range, or a prefix, for example:",
-                                    "  42   -1 0 1   [10 TO 20]   {0 TO *]   \"new york\" boston   kit*",
-                                    "A prefix is for bytes and stands alone; * matches any value, \"kit*\" is a value.",
-                                    "Numbers are read as n says, as the documents screen's x shows them;",
-                                    "h reads bytes as hex. A document matches if any of its values does.",
-                                    "Every value of the field is read, and a BINARY field is scanned: Esc stops it.");
+                                    words.t("tui-search-about-doc-values"),
+                                    "  42   -1 0 1   [10 TO 20]   {0 TO *]   \"new york\" boston   kit*", // not words:
+                                    // examples
+                                    words.t(
+                                            "tui-search-about-doc-values-more",
+                                            Arg.text("number", "n"),
+                                            Arg.text("format", "x"),
+                                            Arg.text("hex", "h"),
+                                            Arg.text("esc", words.keys("Esc"))));
                         case KNN ->
                             List.of(
-                                    "KNN: the documents whose vectors are nearest to a target, for example:",
+                                    words.t("tui-search-about-knn"),
                                     "  42   [0.5, -1, 2.25]   [12 -7 0 3]",
-                                    "A document id takes that document's vector; a vector in brackets has the field's",
-                                    "dimension, floats or bytes from -128 to 127. k sets how many the graph search",
-                                    "finds; e scores every document with a vector instead, exactly, best first.",
-                                    "w filters in classic syntax; p and a set its parser options and operator.",
-                                    "K checks how many of the exact k nearest the graph search finds: for the line's",
-                                    "target, or with a blank line for " + RECALL_SAMPLE
-                                            + " documents spread over the segments.");
+                                    words.t(
+                                            "tui-search-about-knn-more",
+                                            Arg.number("sample", RECALL_SAMPLE),
+                                            Arg.text("k", "k"),
+                                            Arg.text("exact", "e"),
+                                            Arg.text("filter", "w"),
+                                            Arg.text("parser", "p"),
+                                            Arg.text("operator", "a"),
+                                            Arg.text("recall", "K")));
                         case REGEX -> List.of();
-                        case LIKE ->
-                            List.of(
-                                    "More like this: the line is a document id. Its terms come from each",
-                                    "field's term vector, or else from its stored text, analyzed with the",
-                                    "analyzer of the analysis screen (6). p chooses the fields and the limits.");
-                        case LIKE_TEXT ->
-                            List.of(
-                                    "More like this: the line is a text. Each chosen field analyzes it with the",
-                                    "analyzer of the analysis screen (6), and the best terms of all fields make",
-                                    "the query. p chooses the fields and the limits.");
+                        case LIKE -> List.of(words.t("tui-search-about-like", Arg.text("key", "p")));
+                        case LIKE_TEXT -> List.of(words.t("tui-search-about-like-text", Arg.text("key", "p")));
                     });
             lines.addAll(parserLines(shown));
             lines.add(Line.empty());
@@ -1406,8 +1500,8 @@ public final class Search {
         }
         SearchHitList list = found.get();
         List<Line> lines = highlightLines(shown);
-        lines.add(Line.from("Parsed     " + TextFormat.escapeControl(list.query())));
-        lines.add(Line.from("Rewritten  " + TextFormat.escapeControl(list.rewrittenQuery())));
+        lines.add(labelled(words.t("common-search-parsed"), TextFormat.escapeControl(list.query())));
+        lines.add(labelled(words.t("common-search-rewritten"), TextFormat.escapeControl(list.rewrittenQuery())));
         lines.addAll(parserLines(shown));
         lines.add(Line.empty());
         if (shown.submitted().orElseThrow().moreLikeThis()) {
@@ -1417,59 +1511,68 @@ public final class Search {
                 lines.add(Line.empty());
             }
             OptionalInt docId = shown.submitted().orElseThrow().likeSource();
-            if (list.rewrittenQuery().startsWith("MatchNoDocsQuery")) {
+            if (list.rewrittenQuery().startsWith("MatchNoDocsQuery")) { // not words: Lucene's query
                 lines.add(Line.styled(
-                        docId.isPresent()
-                                ? "No term of the document passed the limits (p), or its fields have neither a term "
-                                        + "vector nor stored text."
-                                : "No term of the text passed the limits (p), or none is in the chosen fields.",
+                        words.t(
+                                docId.isPresent() ? "tui-search-like-no-terms-doc" : "tui-search-like-no-terms-text",
+                                Arg.text("key", "p")),
                         Form.muted()));
             } else if (docId.isPresent() && list.hits().stream().anyMatch(hit -> hit.docId() == docId.getAsInt())) {
                 lines.add(Line.styled(
-                        SOURCE_MARK + " marks document " + docId.getAsInt() + ", the source.", Form.muted()));
+                        words.t(
+                                "tui-search-like-source",
+                                Arg.text("mark", SOURCE_MARK),
+                                Arg.text("doc", Integer.toString(docId.getAsInt()))),
+                        Form.muted()));
             }
         }
         if (!list.hits().isEmpty() && supports(Feature.EXPLAIN)) {
-            lines.add(Line.styled("x explains the selected hit.", Form.muted()));
+            lines.add(Line.styled(words.t("tui-search-explain-hint", Arg.text("key", "x")), Form.muted()));
         }
         lines.add(settingsLine(shown));
         return lines;
     }
 
     /** How the hits are highlighted (ADR 0042), for the query line's title: nothing for the default. */
-    private static String highlightsTitle(SearchHighlights highlights) {
+    private String highlightsTitle(SearchHighlights highlights) {
         return switch (highlights) {
             case QUERY_FIELDS -> "";
-            case ANY_FIELD -> " · highlight any field's terms";
-            case OFF -> " · no highlights";
+            case ANY_FIELD -> " · " + words.t("tui-search-highlights-any-field");
+            case OFF -> " · " + words.t("tui-search-highlights-off");
         };
     }
 
     /** How the details name a setting of the highlights. */
-    private static String highlightsText(SearchHighlights highlights) {
-        return switch (highlights) {
-            case QUERY_FIELDS -> "terms of the field";
-            case ANY_FIELD -> "terms of any field";
-            case OFF -> "off";
-        };
+    private String highlightsText(SearchHighlights highlights) {
+        return words.t(
+                switch (highlights) {
+                    case QUERY_FIELDS -> "tui-search-highlights-text-field";
+                    case ANY_FIELD -> "tui-search-highlights-text-any-field";
+                    case OFF -> "tui-search-highlights-text-off";
+                });
     }
 
     /**
      * What the settings popups set, for the footer's {@code p/s/l settings}; {@code s} only if the
      * index has the features for it (ADR 0044).
      */
-    private static Line settingsLine(SearchView shown) {
-        String popups = switch (shown.mode()) {
-            case TERM, DOC_VALUES -> "s similarity and sort · l stored fields per hit";
-            case REGEX -> "l fields to scan";
-            case LIKE, LIKE_TEXT -> "p more like this · s similarity and sort · l stored fields per hit";
-            case CLASSIC, STANDARD -> "p parser options · s similarity and sort · l stored fields per hit";
-            case KNN -> "p filter's parser options · s similarity and sort · l stored fields per hit";
-        };
-        if (!shown.scores()) {
-            popups = popups.replace("s similarity and sort · ", "");
+    private Line settingsLine(SearchView shown) {
+        List<String> popups = new ArrayList<>();
+        switch (shown.mode()) {
+            case LIKE, LIKE_TEXT -> popups.add(KeyLegend.entry(words, "p", "tui-key-more-like-this"));
+            case CLASSIC, STANDARD -> popups.add(KeyLegend.entry(words, "p", "tui-key-parser-options"));
+            case KNN -> popups.add(KeyLegend.entry(words, "p", "tui-key-filter-parser-options"));
+            case TERM, DOC_VALUES, REGEX -> {}
         }
-        return Line.styled(popups, Form.muted());
+        if (shown.mode() == SearchMode.REGEX) {
+            popups.add(KeyLegend.entry(words, "l", "tui-key-fields-to-scan"));
+        } else {
+            if (shown.scores()) {
+                popups.add(KeyLegend.entry(words, "s", "tui-key-similarity-and-sort"));
+            }
+            popups.add(KeyLegend.entry(words, "l", "tui-key-stored-fields-per-hit"));
+        }
+        return Line.styled(String.join(" · ", popups), Form.muted());
     }
 
     /**
@@ -1477,30 +1580,34 @@ public final class Search {
      * the More-Like-This limits, a similarity other than Lucene's default, an analyzer other than the
      * standard one, and the stored fields per hit unless they are all of them.
      */
-    private static List<Line> parserLines(SearchView shown) {
+    private List<Line> parserLines(SearchView shown) {
         List<Line> lines = new ArrayList<>();
         SearchMode mode = shown.mode();
         SearchSettings settings = shown.settings();
-        settings.similarityText().ifPresent(text -> lines.add(Line.from("Similarity " + text)));
-        settings.hitFieldsText().ifPresent(text -> lines.add(Line.from("Fields     " + text)));
+        words.text(settings.similarityText())
+                .ifPresent(text -> lines.add(labelled(words.t("common-search-similarity"), text)));
+        words.text(settings.hitFieldsText())
+                .ifPresent(text -> lines.add(labelled(words.t("common-column-fields"), text)));
         if (mode != SearchMode.TERM && mode != SearchMode.DOC_VALUES) {
-            settings.analyzer().ifPresent(text -> lines.add(Line.from("Analyzer   " + text)));
+            if (!settings.analyzer().isEmpty()) {
+                lines.add(labelled(words.t("common-analyzer"), words.join(settings.analyzer(), " · ")));
+            }
         }
         switch (mode) {
             case TERM, REGEX, DOC_VALUES -> {
                 return lines;
             }
             case LIKE, LIKE_TEXT -> {
-                lines.add(Line.from("Like       " + settings.likeLimits()));
+                lines.add(labelled(words.t("common-search-like"), words.join(settings.likeLimits(), " · ")));
                 return lines;
             }
             default -> {}
         }
         if (!settings.parserChanged().isEmpty()) {
-            lines.add(Line.from("Options    " + String.join(" · ", settings.parserChanged())));
+            lines.add(labelled(words.t("common-search-options"), words.join(settings.parserChanged(), " · ")));
         }
         if (mode == SearchMode.STANDARD) {
-            lines.add(Line.from("Points     " + settings.points()));
+            lines.add(labelled(words.t("common-column-points"), words.join(settings.points(), " · ")));
         }
         return lines;
     }
@@ -1509,7 +1616,7 @@ public final class Search {
      * The passages of the selected hit, per field with the source of its offsets (ADR 0042), and how
      * the search for every match of {@code v} goes.
      */
-    private static List<Line> highlightLines(SearchView shown) {
+    private List<Line> highlightLines(SearchView shown) {
         List<Line> lines = new ArrayList<>();
         Optional<Hit> hit = selectedHit(shown);
         if (hit.isEmpty() || hit.get().highlights().isEmpty()) {
@@ -1517,7 +1624,9 @@ public final class Search {
         }
         lines.add(Line.from(
                 Span.styled(
-                        "Highlights of doc " + hit.get().docId(),
+                        words.t(
+                                "tui-search-highlights-of",
+                                Arg.text("doc", Integer.toString(hit.get().docId()))),
                         Palette.current().heading()),
                 Span.styled(" · " + highlightsText(shown.highlights()), Form.muted())));
         for (HitHighlight highlight : hit.get().highlights()) {
@@ -1525,7 +1634,12 @@ public final class Search {
                     Span.styled(
                             TextFormat.escapeControl(highlight.field()),
                             Palette.current().accent()),
-                    Span.styled(" · offsets from " + offsetSourceText(highlight.offsetSource()), Form.muted())));
+                    Span.styled(
+                            " · "
+                                    + words.t(
+                                            "common-search-offsets-from",
+                                            Arg.text("source", offsetSourceText(words, highlight.offsetSource()))),
+                            Form.muted())));
             for (HighlightPassage passage : highlight.passages()) {
                 List<Span> spans = new ArrayList<>();
                 spans.add(Span.styled("  [" + passage.valueIndex() + "] ", Form.muted()));
@@ -1535,23 +1649,32 @@ public final class Search {
         }
         Optional<SearchHighlighting> highlighting = shown.highlighting();
         if (highlighting.isPresent() && highlighting.get().docId() == hit.get().docId()) {
-            Optional<String> error = highlighting.get().error();
+            Optional<String> error = words.text(highlighting.get().error());
             if (error.isPresent()) {
                 lines.add(Line.styled(
-                        "Cannot view the matches: " + error.get(),
+                        words.t("tui-search-cannot-view-matches", Arg.text("error", error.get())),
                         Palette.current().error()));
             } else {
                 lines.add(Line.styled(
-                        "Finding every match in "
-                                + TextFormat.escapeControl(highlighting.get().field()) + "["
-                                + highlighting.get().valueIndex() + "]…",
+                        words.t(
+                                "tui-search-finding-every-match",
+                                Arg.text(
+                                        "value",
+                                        TextFormat.escapeControl(
+                                                        highlighting.get().field()) + "["
+                                                + highlighting.get().valueIndex() + "]")),
                         Form.muted()));
             }
         } else {
             HitHighlight first = hit.get().highlights().getFirst();
             lines.add(Line.styled(
-                    "v views " + TextFormat.escapeControl(first.field()) + "["
-                            + first.passages().getFirst().valueIndex() + "] with every match marked.",
+                    words.t(
+                            "tui-search-views-value",
+                            Arg.text("key", "v"),
+                            Arg.text(
+                                    "value",
+                                    TextFormat.escapeControl(first.field()) + "["
+                                            + first.passages().getFirst().valueIndex() + "]")),
                     Form.muted()));
         }
         lines.add(Line.empty());
@@ -1570,21 +1693,15 @@ public final class Search {
     }
 
     /** How the title names an encoding, as the documents screen's {@code x} does. */
-    static String numberLabel(DocValuesNumber number) {
-        return switch (number) {
-            case LONG -> "long";
-            case DOUBLE -> "double bits";
-            case SORTABLE_DOUBLE -> "sortable double";
-            case FLOAT -> "float bits";
-            case SORTABLE_FLOAT -> "sortable float";
-        };
+    static String numberLabel(Words words, DocValuesNumber number) {
+        return Structures.number(words, NumberFormat.of(number));
     }
 
     /**
      * The terms a More-Like-This query chose, best first, as a table: score, term frequency in the
      * source, document frequency, field and term (ADR 0028).
      */
-    static List<Line> likeTermLines(List<LikeTerm> terms) {
+    List<Line> likeTermLines(List<LikeTerm> terms) {
         int tfWidth = Selection.numberWidth(terms.stream().mapToLong(LikeTerm::tf));
         int dfWidth = Selection.numberWidth(terms.stream().mapToLong(LikeTerm::docFreq));
         List<String> names = terms.stream()
@@ -1595,12 +1712,21 @@ public final class Search {
                         .mapToInt(name -> name.codePointCount(0, name.length()))
                         .max()
                         .orElse(0),
-                "field".length());
+                CharWidth.of(words.t("tui-search-like-column-field")));
         List<Line> lines = new ArrayList<>();
-        String header = "Terms      %9s  %" + tfWidth + "s  %" + dfWidth + "s  %s  term";
-        String row = "           %9s  %" + tfWidth + "d  %" + dfWidth + "d  %s  %s";
+        String label = Form.padded(words.t("common-column-terms"), LABEL_WIDTH);
+        String header = "%s%9s  %" + tfWidth + "s  %" + dfWidth + "s  %s  %s";
+        String row = " ".repeat(CharWidth.of(label)) + "%9s  %" + tfWidth + "d  %" + dfWidth + "d  %s  %s";
         lines.add(Line.styled(
-                String.format(Locale.ROOT, header, "score", "tf", "df", Form.padded("field", fieldWidth)),
+                String.format(
+                        Locale.ROOT,
+                        header,
+                        label,
+                        words.t("tui-search-like-column-score"),
+                        "tf", // not words: term frequency's abbreviation
+                        "df", // not words: document frequency's abbreviation
+                        Form.padded(words.t("tui-search-like-column-field"), fieldWidth),
+                        words.t("tui-search-like-column-term")),
                 Form.muted()));
         for (int i = 0; i < terms.size(); i++) {
             LikeTerm term = terms.get(i);
@@ -1651,14 +1777,16 @@ public final class Search {
         return -1;
     }
 
-    public static String offsetSourceText(OffsetSource source) {
-        return switch (source) {
-            case POSTINGS -> "the postings";
-            case TERM_VECTORS -> "the term vector";
-            case POSTINGS_WITH_TERM_VECTORS -> "the postings and the term vector";
-            case ANALYSIS -> "analysis";
-            case NONE -> "nowhere: no terms";
-        };
+    /** Where the offsets of a highlight came from, in words. */
+    public static String offsetSourceText(Words words, OffsetSource source) {
+        return words.t(
+                switch (source) {
+                    case POSTINGS -> "common-offsets-postings";
+                    case TERM_VECTORS -> "common-offsets-term-vector";
+                    case POSTINGS_WITH_TERM_VECTORS -> "common-offsets-postings-and-term-vector";
+                    case ANALYSIS -> "common-offsets-analysis";
+                    case NONE -> "common-offsets-none";
+                });
     }
 
     /**

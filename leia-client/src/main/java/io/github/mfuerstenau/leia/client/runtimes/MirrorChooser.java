@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.client.runtimes;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import java.net.URI;
 import java.util.List;
 import java.util.Set;
@@ -18,10 +19,10 @@ public interface MirrorChooser {
      * @param folder the runtime's folder, such as {@code lucene9}
      * @param jar the jar's name
      * @param mirror the mirror it was downloaded from
-     * @param reason why it failed, short, such as {@code HTTP 404}
+     * @param reason why it failed, short, such as {@code HTTP 404}: {@code client-install-reason}
      * @param message why it failed, as a sentence that names the jar and its URL
      */
-    record Failure(String folder, String jar, Mirror mirror, String reason, String message) {}
+    record Failure(String folder, String jar, Mirror mirror, Message reason, Message message) {}
 
     /** What to do after a failure. */
     sealed interface Choice {

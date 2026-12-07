@@ -10,6 +10,7 @@ import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.NotificationSink;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsView;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.commits.GetCommitParams;
 import io.github.mfuerstenau.leia.protocol.commits.GetCommitsParams;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
@@ -279,14 +280,14 @@ public final class CommitsSession implements ScreenSession {
     private <R> void fetch(
             CompletableFuture<R> call,
             Function<R, Optional<Request>> loaded,
-            Function<String, Optional<Request>> failed) {
+            Function<Message, Optional<Request>> failed) {
         replied(call, (result, error) -> {
             if (closed) {
                 return;
             }
             Optional<Request> next = result != null
                     ? loaded.apply(result)
-                    : failed.apply(Failures.message(error, "A fetch of the commits screen"));
+                    : failed.apply(Failures.of(error, "A fetch of the commits screen"));
             next.ifPresent(this::perform);
             changed();
         });

@@ -56,17 +56,18 @@ fn without_lucene_10s_runtime_every_jar_is_one_added() {
 
 #[test]
 fn an_add_says_how_many_jars_it_loaded_and_what_they_added_by_kind() {
-    let (title, lines) = outcome(&added());
+    let tr = &crate::words::english();
+    let (title, lines) = outcome(tr, &added());
     assert_eq!(title, "Loaded 3 jars");
     assert_eq!(
         lines,
         [
             (
-                "Analyzers",
+                "Analyzers".to_owned(),
                 "org.apache.lucene.analysis.pl.PolishAnalyzer".to_owned()
             ),
             (
-                "Token filters",
+                "Token filters".to_owned(),
                 "beiderMorse, daitchMokotoffSoundex, doubleMetaphone, phonetic, stempelPolishStem"
                     .to_owned()
             ),
@@ -76,12 +77,13 @@ fn an_add_says_how_many_jars_it_loaded_and_what_they_added_by_kind() {
 
 #[test]
 fn a_jar_loaded_before_loads_nothing_and_says_which() {
-    let (title, lines) = outcome(&again());
+    let tr = &crate::words::english();
+    let (title, lines) = outcome(tr, &again());
     assert_eq!(title, "Nothing was loaded");
     assert_eq!(
         lines,
         [(
-            "Loaded before",
+            "Loaded before".to_owned(),
             "lucene-analysis-stempel-10.6.0.jar".to_owned()
         )]
     );
@@ -89,23 +91,25 @@ fn a_jar_loaded_before_loads_nothing_and_says_which() {
 
 #[test]
 fn a_jar_without_components_of_its_own_says_so() {
+    let tr = &crate::words::english();
     let mut result = added();
     result.added = again().added;
-    let (title, lines) = outcome(&result);
+    let (title, lines) = outcome(tr, &result);
     assert_eq!(title, "Loaded 3 jars");
     assert_eq!(lines[0].0, "Added");
 }
 
 #[test]
 fn the_note_on_lucene_10s_runtime_shows_until_it_loads() {
-    assert!(chain_note(&[runtime(RuntimeState::Missing)]).is_some());
-    assert!(chain_note(&[runtime(RuntimeState::Incomplete)]).is_some());
+    let tr = &crate::words::english();
+    assert!(chain_note(tr, &[runtime(RuntimeState::Missing)]).is_some());
+    assert!(chain_note(tr, &[runtime(RuntimeState::Incomplete)]).is_some());
     assert_eq!(
-        chain_note(&[runtime(RuntimeState::Restart)]).map(|n| n.0),
-        Some("lucene10 waits for a restart")
+        chain_note(tr, &[runtime(RuntimeState::Restart)]).map(|n| n.0),
+        Some("lucene10 waits for a restart".to_owned())
     );
-    assert!(chain_note(&[runtime(RuntimeState::Loaded)]).is_none());
-    assert!(chain_note(&[]).is_none());
+    assert!(chain_note(tr, &[runtime(RuntimeState::Loaded)]).is_none());
+    assert!(chain_note(tr, &[]).is_none());
 }
 
 #[test]

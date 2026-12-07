@@ -2,14 +2,37 @@ package io.github.mfuerstenau.leia.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.mfuerstenau.leia.client.app.AppBackend;
+import io.github.mfuerstenau.leia.client.history.History;
+import io.github.mfuerstenau.leia.client.i18n.LanguageStore;
 import io.github.mfuerstenau.leia.client.platform.Platform;
+import io.github.mfuerstenau.leia.i18n.BrokenFile;
+import io.github.mfuerstenau.leia.i18n.Lang;
+import io.github.mfuerstenau.leia.i18n.LangChoice;
+import io.github.mfuerstenau.leia.i18n.Locales;
+import io.github.mfuerstenau.leia.i18n.Origin;
+import io.github.mfuerstenau.leia.i18n.Reason;
+import io.github.mfuerstenau.leia.protocol.RpcMethod;
+import io.github.mfuerstenau.leia.protocol.app.AppMethods;
+import io.github.mfuerstenau.leia.protocol.app.i18n.BrokenLocaleFile;
+import io.github.mfuerstenau.leia.protocol.app.i18n.GetLanguagesParams;
+import io.github.mfuerstenau.leia.protocol.app.i18n.GetLanguagesResult;
+import io.github.mfuerstenau.leia.protocol.app.i18n.LanguageInfo;
+import io.github.mfuerstenau.leia.protocol.app.i18n.LocaleOrigin;
+import io.github.mfuerstenau.leia.protocol.app.i18n.LocaleProblem;
+import io.github.mfuerstenau.leia.protocol.app.i18n.UserLocaleFile;
+import io.github.mfuerstenau.leia.tui.Tui;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.logging.LogManager;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -165,6 +188,152 @@ class MainTest {
 
         assertThat(err()).contains("leia: theme broken left out: ").contains("broken.theme: missing error");
         assertThat(err()).doesNotContain("possible values");
+    }
+
+    @Test
+    void saysWhyALanguageNamedByLangWasLeftOut() throws Exception {
+        Path fr = Files.createDirectories(configDir.resolve("leia/locales/fr"));
+        Files.writeString(fr.resolve("common.ftl"), "common-ok = OK\ncommon-n = { NUMBER($n) }\n");
+
+        assertThat(run("--lang", "fr-CA")).isEqualTo(2);
+
+        assertThat(err())
+                .contains("leia: language fr-CA left out: " + fr.resolve("common.ftl") + ":2: FUNCTION", Cli.USAGE);
+        assertThat(out()).isEmpty();
+    }
+
+    @Test
+    void rpcModeIgnoresTheLanguage() throws Exception {
+        Path fr = Files.createDirectories(configDir.resolve("leia/locales/fr"));
+        Files.writeString(fr.resolve("common.ftl"), "common-n = { NUMBER($n) }\n");
+
+        assertThat(runMcpUntilStdinEnds("--rpc", "--lang", "fr")).isZero();
+
+        assertThat(err()).isEmpty();
+    }
+
+    @Test
+    void theLanguageOfLangThenLeiaLangThenTheSavedOne() throws Exception {
+        Files.createDirectories(configDir.resolve("leia"));
+        Files.writeString(configDir.resolve("leia/language"), "de\n");
+        LanguageStore store = LanguageStore.of(platform);
+        Locales locales = store.locales();
+        Platform withEnv = new Platform(
+                Map.of("XDG_CONFIG_HOME", configDir.toString(), "LEIA_LANG", "en-GB")::get, null, false, null);
+
+        assertThat(Main.language(Cli.parse("--lang", "de-AT"), withEnv, locales, store))
+                .isEqualTo(new LangChoice(new Lang("de"), LangChoice.Source.FLAG, null));
+        assertThat(Main.language(Cli.parse(), withEnv, locales, store))
+                .isEqualTo(new LangChoice(Lang.EN, LangChoice.Source.ENV, null));
+        assertThat(Main.language(Cli.parse(), platform, locales, store))
+                .isEqualTo(new LangChoice(new Lang("de"), LangChoice.Source.SAVED, null));
+        assertThat(Main.language(Cli.parse("--lang", "xx"), platform, locales, store))
+                .isEqualTo(new LangChoice(Lang.EN, LangChoice.Source.FLAG, "xx"));
+    }
+
+    @Test
+    void writesTheTemplateOfALanguageOfTheUsersOwn() throws Exception {
+        assertThat(run("--write-language", "fr", "--lang", "de")).isZero();
+
+        Path fr = configDir.resolve("leia/locales/fr");
+        assertThat(out()).contains("Wrote 6 files to " + fr, "common.ftl", "language.ftl", "tui.ftl", "--lang fr");
+        assertThat(err()).isEmpty();
+        assertThat(fr.resolve("language.ftl")).content().contains("language-name = fr\n");
+        assertThat(fr.resolve("tui.ftl")).content().contains("tui-key-quit = quit\n");
+    }
+
+    @Test
+    void refusesTheTemplateOfABundledLanguageOrABadCodeOrAFolderWithFiles() throws Exception {
+        assertThat(run("--write-language", "de")).isEqualTo(2);
+        assertThat(err()).contains("leia: --write-language de: de is one of leia's own languages", "only the messages");
+        err.reset();
+
+        assertThat(run("--write-language", "fr-CA")).isEqualTo(2);
+        assertThat(err()).contains("leia: --write-language fr-CA: not a language code", Cli.USAGE);
+        err.reset();
+
+        assertThat(run("--write-language", "fr")).isZero();
+        assertThat(run("--write-language", "fr")).isEqualTo(2);
+        assertThat(err())
+                .contains("leia: --write-language fr: " + configDir.resolve("leia/locales/fr") + " holds .ftl files");
+        assertThat(configDir.resolve("leia/locales")).isDirectoryContaining(path -> path.endsWith("fr"));
+    }
+
+    @Test
+    void failsWithoutAConfigFolderToWriteTheTemplateInto() throws Exception {
+        Path file = Files.writeString(tmp.resolve("blocked"), "");
+        platform = new Platform(Map.of("XDG_CONFIG_HOME", file.resolve("x").toString())::get, null, false, null);
+
+        assertThat(run("--write-language", "fr")).isEqualTo(1);
+        assertThat(err()).contains("leia: --write-language fr: no config folder can be written");
+    }
+
+    /**
+     * A user's language from its template to the TUI (ADR 0155 §8): written, translated in part,
+     * chosen with {@code --lang}, seen by {@code getLanguages}, with a German message of the user's
+     * and a file left out.
+     */
+    @Test
+    void aUsersLanguageFromItsTemplateToTheTui() throws Exception {
+        platform = new Platform(
+                Map.of(
+                        "XDG_STATE_HOME", tmp.resolve("state").toString(),
+                        "XDG_CONFIG_HOME", configDir.toString(),
+                        "XDG_CONFIG_DIRS", tmp.resolve("etc").toString())::get,
+                null,
+                false,
+                null);
+        assertThat(run("--write-language", "fr")).isZero();
+        Path fr = configDir.resolve("leia/locales/fr");
+        replace(fr.resolve("language.ftl"), "language-name = fr", "language-name = Français");
+        replace(fr.resolve("tui.ftl"), "tui-key-quit = quit", "tui-key-quit = quitter");
+        Path broken = Files.writeString(fr.resolve("broken.ftl"), "tui-key-open = { NUMBER($n) }\n");
+        Path mine =
+                Files.createDirectories(configDir.resolve("leia/locales/de")).resolve("mine.ftl");
+        Files.writeString(mine, "tui-key-quit = schließen\n");
+
+        LanguageStore store = LanguageStore.of(platform);
+        Locales locales = store.locales();
+        LangChoice choice = Main.language(Cli.parse("--lang", "fr-CA"), platform, locales, store);
+        Tui.Language language = Tui.Language.of(store, locales, choice);
+
+        assertThat(choice).isEqualTo(new LangChoice(new Lang("fr"), LangChoice.Source.FLAG, null));
+        assertThat(language.tr().t("tui-key-quit")).isEqualTo("quitter");
+        assertThat(language.tr().t("tui-key-open")).isEqualTo("open");
+        assertThat(language.tr().languageName()).isEqualTo("Français");
+        assertThat(language.tr().withLang(new Lang("de")).t("tui-key-quit")).isEqualTo("schließen");
+        assertThat(language.tr().withLang(new Lang("de")).t("tui-key-open")).isEqualTo("öffnen");
+        assertThat(language.languages()).containsExactly(new Lang("de"), Lang.EN, new Lang("fr"));
+        assertThat(language.leftOut())
+                .containsExactly(new BrokenFile(broken.toString(), "fr", Origin.USER, 1, Reason.FUNCTION));
+
+        try (AppBackend app = AppBackend.start(
+                MainTest::noServer, new AppBackend.Services(History.inMemory()).withLanguages(store))) {
+            GetLanguagesResult result =
+                    app.call(AppMethods.GET_LANGUAGES, new GetLanguagesParams()).get(10, TimeUnit.SECONDS);
+            assertThat(result.languages())
+                    .containsExactly(
+                            new LanguageInfo("de", "Deutsch", List.of(LocaleOrigin.USER, LocaleOrigin.BUNDLED)),
+                            new LanguageInfo("en", "English", List.of(LocaleOrigin.BUNDLED)),
+                            new LanguageInfo("fr", "Français", List.of(LocaleOrigin.USER)));
+            assertThat(result.userFiles())
+                    .extracting(UserLocaleFile::path)
+                    .contains(mine.toString(), fr.resolve("tui.ftl").toString());
+            assertThat(result.broken())
+                    .containsExactly(new BrokenLocaleFile(
+                            broken.toString(), "fr", LocaleOrigin.USER, OptionalInt.of(1), LocaleProblem.FUNCTION));
+        }
+    }
+
+    /** No server: the languages are the client's alone. */
+    private static <P, R> CompletableFuture<R> noServer(RpcMethod<P, R> method, P params) {
+        return CompletableFuture.failedFuture(new AssertionError("No server call: " + method.name()));
+    }
+
+    private static void replace(Path file, String from, String to) throws Exception {
+        String text = Files.readString(file);
+        assertThat(text).contains(from);
+        Files.writeString(file, text.replace(from, to));
     }
 
     @Test

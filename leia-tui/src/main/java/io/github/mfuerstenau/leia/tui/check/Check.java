@@ -16,6 +16,7 @@ import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.widgets.block.Block;
 import dev.tamboui.widgets.paragraph.Paragraph;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.app.check.CheckIndexRow;
 import io.github.mfuerstenau.leia.protocol.app.check.CheckLevel;
 import io.github.mfuerstenau.leia.protocol.app.check.CheckLineTone;
@@ -26,11 +27,12 @@ import io.github.mfuerstenau.leia.protocol.app.check.CheckSegmentRow;
 import io.github.mfuerstenau.leia.protocol.app.check.CheckState;
 import io.github.mfuerstenau.leia.protocol.app.check.CheckUnlisted;
 import io.github.mfuerstenau.leia.protocol.app.check.CheckView;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.check.CheckTargetIndex;
 import io.github.mfuerstenau.leia.protocol.check.CheckTargetSegment;
 import io.github.mfuerstenau.leia.protocol.check.IndexCheck;
 import io.github.mfuerstenau.leia.protocol.check.SegmentCheck;
-import io.github.mfuerstenau.leia.tui.text.TextFormat;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.Keys;
 import io.github.mfuerstenau.leia.tui.widgets.Panels;
@@ -52,6 +54,13 @@ import org.jspecify.annotations.Nullable;
  * §10).
  */
 public final class Check {
+
+    /** The words of the app, in its language. */
+    private final Words words;
+
+    public Check(Words words) {
+        this.words = words;
+    }
 
     /** How many lines of the output the view carries on either side of its anchor: more than a screen shows. */
     public static final int WINDOW = 200;
@@ -221,7 +230,7 @@ public final class Check {
     private Optional<Input> nextLevel(CheckView shown) {
         List<CheckLevel> levels = shown.levels();
         if (levels.isEmpty()) {
-            return Optional.of(new Input.Unsupported("Level"));
+            return Optional.of(new Input.Unsupported(words.t("common-check-level")));
         }
         if (running()) {
             return consumed();
@@ -239,7 +248,7 @@ public final class Check {
     private Optional<Input> nextThreads(CheckView shown) {
         List<Integer> choices = shown.threadChoices();
         if (choices.isEmpty()) {
-            return Optional.of(new Input.Unsupported("Threads"));
+            return Optional.of(new Input.Unsupported(words.t("common-check-threads")));
         }
         if (running()) {
             return consumed();
@@ -392,17 +401,19 @@ public final class Check {
     public Keys keys() {
         CheckView shown = view;
         if (shown == null || running()) {
-            return Keys.builder().more(MOVE, "←→", "scroll the output").build();
+            return Keys.builder(words)
+                    .more(MOVE, "←→", "tui-key-scroll-the-output")
+                    .build();
         }
         // The title says the level and the threads.
-        return Keys.builder()
-                .more(MOVE, "←→", "scroll the output")
-                .key(DO, "⏎", "check " + (shown.marked() ? "marked" : "all"))
-                .key(DO, "Space", "mark")
-                .key(DO, "a", "mark all")
-                .moreIf(!shown.levels().isEmpty(), DO, "l", "level")
-                .moreIf(!shown.threadChoices().isEmpty(), DO, "t", "threads")
-                .key(DO, "r", "list again")
+        return Keys.builder(words)
+                .more(MOVE, "←→", "tui-key-scroll-the-output")
+                .key(DO, "⏎", shown.marked() ? "tui-key-check-marked" : "tui-key-check-all")
+                .key(DO, "Space", "tui-key-mark")
+                .key(DO, "a", "tui-key-mark-all")
+                .moreIf(!shown.levels().isEmpty(), DO, "l", "tui-key-level")
+                .moreIf(!shown.threadChoices().isEmpty(), DO, "t", "tui-key-threads")
+                .key(DO, "r", "tui-key-list-again")
                 .build();
     }
 
@@ -411,8 +422,8 @@ public final class Check {
         if (shown == null) {
             frame.renderWidget(
                     Paragraph.builder()
-                            .text(Text.from(Line.from("Listing the segments…")))
-                            .block(panel(" Check ", true))
+                            .text(Text.from(Line.from(words.t("common-check-listing"))))
+                            .block(panel(" " + words.t("common-place-check") + " ", true))
                             .build(),
                     area);
             return;
@@ -453,7 +464,7 @@ public final class Check {
                 Paragraph.builder()
                         .text(Text.from(wrapped))
                         .scroll(summaryScroll)
-                        .block(panel(" Check" + title(shown) + " ", focus == Focus.TARGETS))
+                        .block(panel(" " + words.t("common-place-check") + title(shown) + " ", focus == Focus.TARGETS))
                         .build(),
                 summaryArea);
 
@@ -463,10 +474,13 @@ public final class Check {
         }
         outputScroll = Math.min(outputScroll, lastOutputScroll(shown));
         int count = shown.lineCount();
-        String title = count == 0
-                ? " Output "
-                : " Output: lines " + (outputScroll + 1) + "–" + Math.min(outputScroll + outputRows, count) + " of "
-                        + count + " ";
+        String title = " "
+                + words.t(
+                        "tui-check-output",
+                        Arg.number("from", outputScroll + 1L),
+                        Arg.number("to", Math.min(outputScroll + outputRows, count)),
+                        Arg.number("lines", count))
+                + " ";
         Block block = panel(title, focus == Focus.OUTPUT);
         int inner = block.inner(outputArea).width();
         // TamboUI's Paragraph doesn't scroll sideways, so the lines are cut here.
@@ -489,19 +503,22 @@ public final class Check {
     }
 
     /** The level and threads of the next check, in the panel's title: {@code (level 2, integrity · 4 threads)}. */
-    private static String title(CheckView shown) {
+    private String title(CheckView shown) {
         List<String> parts = new ArrayList<>();
         shown.levels().stream()
                 .filter(level -> level.level() == shown.level())
                 .findFirst()
-                .ifPresent(level -> parts.add("level " + level.level() + ", " + level.name()));
+                .ifPresent(level -> parts.add(words.t(
+                        "tui-check-level",
+                        Arg.text("level", Integer.toString(level.level())),
+                        Arg.text("name", words.text(level.name())))));
         if (!shown.threadChoices().isEmpty()) {
-            parts.add(TextFormat.count(shown.threads(), "thread"));
+            parts.add(words.counted("common-count-threads", shown.threads()));
         }
         return parts.isEmpty() ? "" : " (" + String.join(" · ", parts) + ")";
     }
 
-    private static List<Entry> summaryEntries(CheckView shown) {
+    private List<Entry> summaryEntries(CheckView shown) {
         List<Entry> entries = new ArrayList<>();
         for (Line line : headlines(shown)) {
             entries.add(new Entry(line, -1));
@@ -509,9 +526,11 @@ public final class Check {
         int r = 0;
         for (CheckIndexRow index : shown.indexes()) {
             entries.add(new Entry(indexRow(index), r));
-            for (String problem : index.problems()) {
+            for (Message problem : index.problems()) {
                 entries.add(new Entry(
-                        Line.styled("    " + problem, Palette.current().error()), r));
+                        Line.styled(
+                                "    " + words.text(problem), Palette.current().error()),
+                        r));
             }
             r++;
             for (CheckSegmentRow segment : index.segments()) {
@@ -542,7 +561,7 @@ public final class Check {
     }
 
     /** The row of an index, with its marks and, once checked, whether it passed. */
-    private static Line indexRow(CheckIndexRow row) {
+    private Line indexRow(CheckIndexRow row) {
         CheckTargetIndex index = row.target();
         List<Span> spans = new ArrayList<>();
         spans.add(Span.raw(box(row.mark()) + " "));
@@ -553,18 +572,20 @@ public final class Check {
                                 : Span.styled("✗ ", Palette.current().error())));
         spans.add(Span.styled(row.name(), Palette.current().heading()));
         if (index.skipped()) {
-            spans.add(Span.raw(" (skipped when opened)"));
+            spans.add(Span.raw(" " + words.t("tui-check-skipped")));
         }
         spans.add(Span.raw(index.error()
                 .map(error -> ": " + error)
                 .orElseGet(() -> index.segmentsFile()
                         .map(file -> "  " + file + ", "
-                                + TextFormat.count(index.segments().size(), "segment"))
+                                + words.counted(
+                                        "common-count-segments",
+                                        index.segments().size()))
                         .orElse(""))));
         return Line.from(spans);
     }
 
-    private static Line segmentRow(CheckSegmentRow row) {
+    private Line segmentRow(CheckSegmentRow row) {
         CheckTargetSegment segment = row.target();
         List<Span> spans = new ArrayList<>();
         spans.add(Span.raw("    " + box(row.marked() ? CheckMark.ALL : CheckMark.NONE) + " "));
@@ -574,18 +595,22 @@ public final class Check {
                                 ? Span.styled("✓ ", Palette.current().success())
                                 : Span.styled("✗ ", Palette.current().error())));
         spans.add(Span.styled(segment.name(), Palette.current().heading()));
-        spans.add(Span.raw("  " + TextFormat.count(segment.maxDoc(), "doc")
+        spans.add(Span.raw("  " + words.counted("common-count-docs", segment.maxDoc())
                 + segment.sizeBytes().stream()
-                        .mapToObj(size -> ", " + TextFormat.size(size))
+                        .mapToObj(size -> ", " + words.size(size))
                         .findFirst()
                         .orElse("")));
         return Line.from(spans);
     }
 
     /** The lines above the list: what the screen does, or how the check went. */
-    private static List<Line> headlines(CheckView view) {
+    private List<Line> headlines(CheckView view) {
         List<Line> shown = new ArrayList<>();
-        String status = view.status();
+        // The client words the status; the key that cancels a running check is this screen's.
+        String status = words.text(view.status())
+                + (view.check() == CheckState.RUNNING
+                        ? " " + words.t("tui-check-cancels", Arg.text("key", words.keys("Esc")))
+                        : "");
         if (view.check() == CheckState.FAILED) {
             shown.add(Line.styled(status, Palette.current().error()));
         } else {
@@ -607,13 +632,15 @@ public final class Check {
                     });
         }
         // The view's words are a frontend's own; the key that tries again is this screen's.
-        view.listingText()
-                .ifPresent(listing -> shown.add(
-                        Line.from(view.listing() == CheckListing.FAILED ? listing + " (r tries again)" : listing)));
+        words.text(view.listingText())
+                .ifPresent(listing -> shown.add(Line.from(
+                        view.listing() == CheckListing.FAILED
+                                ? listing + " " + words.t("tui-check-list-again", Arg.text("key", words.keys("r")))
+                                : listing)));
         return shown;
     }
 
-    private static List<Line> indexLines(CheckUnlisted unlisted) {
+    private List<Line> indexLines(CheckUnlisted unlisted) {
         IndexCheck index = unlisted.check();
         List<Span> head = new ArrayList<>();
         head.add(
@@ -623,21 +650,22 @@ public final class Check {
         if (unlisted.named()) {
             head.add(Span.styled(unlisted.name(), Palette.current().heading()));
             if (index.skipped()) {
-                head.add(Span.raw(" (skipped when opened)"));
+                head.add(Span.raw(" " + words.t("tui-check-skipped")));
             }
             head.add(Span.raw(": "));
         }
-        head.add(Span.raw(unlisted.summary()));
+        head.add(Span.raw(words.text(unlisted.summary())));
         List<Line> shown = new ArrayList<>();
         shown.add(Line.from(head));
-        for (String problem : unlisted.problems()) {
-            shown.add(Line.styled("    " + problem, Palette.current().error()));
+        for (Message problem : unlisted.problems()) {
+            shown.add(
+                    Line.styled("    " + words.text(problem), Palette.current().error()));
         }
         for (SegmentCheck segment : index.segments()) {
             segment.error()
                     .ifPresent(error -> shown.add(Line.styled(
-                            "    " + segment.name() + " (" + TextFormat.count(segment.maxDoc(), "doc") + ", "
-                                    + TextFormat.size(segment.sizeBytes()) + "): " + error,
+                            "    " + segment.name() + " (" + words.counted("common-count-docs", segment.maxDoc()) + ", "
+                                    + words.size(segment.sizeBytes()) + "): " + error,
                             Palette.current().error())));
         }
         return shown;

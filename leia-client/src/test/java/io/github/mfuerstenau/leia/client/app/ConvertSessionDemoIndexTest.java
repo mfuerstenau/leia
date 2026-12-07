@@ -124,7 +124,7 @@ class ConvertSessionDemoIndexTest {
                 .hasValueSatisfying(result ->
                         assertThat(result.path()).isEqualTo(tmp.resolve("copy").toString()));
         assertThat(done.writtenText())
-                .hasValueSatisfying(text -> assertThat(text).startsWith("Wrote "));
+                .hasValueSatisfying(text -> assertThat(text.fallback()).startsWith("Wrote "));
         assertThat(Files.list(tmp.resolve("copy")).toList()).isNotEmpty();
     }
 

@@ -1,5 +1,8 @@
 package io.github.mfuerstenau.leia.client.query;
 
+import io.github.mfuerstenau.leia.client.i18n.InvalidInput;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.search.DocValuesNumber;
 import io.github.mfuerstenau.leia.protocol.search.DocValuesQuery;
@@ -23,8 +26,7 @@ import org.jspecify.annotations.Nullable;
  * <p>Values are separated by whitespace. A value in quotes may hold whitespace, {@code \"} and
  * {@code \\}; an unquoted {@code *} is an open bound. An unquoted value ending in {@code *} is a
  * prefix, which stands alone on the line; a lone {@code *} is the empty prefix, which matches any
- * value. A line that can't be read throws an {@link
- * IllegalArgumentException} with the message to show.
+ * value. A line that can't be read throws an {@link InvalidInput} with the words to show.
  */
 public final class DocValuesSyntax {
 
@@ -74,7 +76,7 @@ public final class DocValuesSyntax {
                         Optional.empty());
             case Parsed.Prefix prefix -> {
                 if (number != null) {
-                    throw new IllegalArgumentException("A prefix is for doc values of bytes; numbers take a range.");
+                    throw new InvalidInput(Messages.of("client-query-prefix-of-numbers"));
                 }
                 yield new DocValuesQuery(
                         field,
@@ -106,23 +108,23 @@ public final class DocValuesSyntax {
             } else if (rest.endsWith("}")) {
                 includeUpper = false;
             } else {
-                throw new IllegalArgumentException("A range ends with ] or }.");
+                throw new InvalidInput(Messages.of("client-query-range-end"));
             }
             List<Token> tokens = tokens(rest.substring(0, rest.length() - 1));
             if (tokens.size() != 3
                     || tokens.get(1).quoted()
                     || !tokens.get(1).text().equals("TO")) {
-                throw new IllegalArgumentException("A range is [lower TO upper], with * for no bound.");
+                throw new InvalidInput(Messages.of("client-query-range-shape"));
             }
             return new Parsed.Range(tokens.get(0).bound(), tokens.get(2).bound(), includeLower, includeUpper);
         }
         List<Token> tokens = tokens(line);
         if (tokens.isEmpty()) {
-            throw new IllegalArgumentException("Type a value, several values, a range, or a prefix.");
+            throw new InvalidInput(Messages.of("client-query-empty-values"));
         }
         if (tokens.stream().anyMatch(Token::prefix)) {
             if (tokens.size() > 1) {
-                throw new IllegalArgumentException("A prefix (ending in *) stands alone on the line.");
+                throw new InvalidInput(Messages.of("client-query-prefix-alone"));
             }
             String text = tokens.getFirst().text();
             return new Parsed.Prefix(text.substring(0, text.length() - 1));
@@ -187,7 +189,7 @@ public final class DocValuesSyntax {
             }
             i = quoted(chars, i + 1, token);
             if (i < chars.length && !isWhitespace(chars[i])) {
-                throw new IllegalArgumentException("A closing quote is followed by a space or the end.");
+                throw new InvalidInput(Messages.of("client-query-after-quote"));
             }
             tokens.add(new Token(token.toString(), true));
         }
@@ -201,7 +203,7 @@ public final class DocValuesSyntax {
     private static int quoted(int[] chars, int i, StringBuilder token) {
         while (true) {
             if (i >= chars.length) {
-                throw new IllegalArgumentException("A quote is not closed.");
+                throw new InvalidInput(Messages.of("client-query-open-quote"));
             }
             int next = chars[i++];
             if (next == '"') {
@@ -212,7 +214,7 @@ public final class DocValuesSyntax {
                     token.appendCodePoint(chars[i++]);
                     continue;
                 }
-                throw new IllegalArgumentException("In quotes, \\ is followed by \" or \\.");
+                throw new InvalidInput(Messages.of("client-query-escape"));
             }
             token.appendCodePoint(next);
         }
@@ -228,7 +230,7 @@ public final class DocValuesSyntax {
                 && text.chars()
                         .allMatch(c -> (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'));
         if (!hex) {
-            throw new IllegalArgumentException("'" + text + "' is not hex: two of 0-9 and a-f per byte.");
+            throw new InvalidInput(Messages.of("client-query-not-hex", Arg.text("text", text)));
         }
     }
 }

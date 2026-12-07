@@ -136,7 +136,7 @@ public final class SearchViews {
                 scoring.similarityText(),
                 scoring.sortText(),
                 hitFields.text(),
-                Optional.ofNullable(model.analyzerText()));
+                model.analyzerText());
     }
 
     private static SearchSubmitted submitted(SearchModel model, Submitted submitted, int window) {

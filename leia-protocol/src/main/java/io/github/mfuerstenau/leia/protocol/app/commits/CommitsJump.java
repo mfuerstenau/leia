@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.protocol.app.commits;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
@@ -13,15 +14,15 @@ import org.jspecify.annotations.Nullable;
  * @param does what the jump does, as the {@code g} menu lists it, if it goes somewhere
  * @param note why it goes nowhere, such as that the index was opened without a reader
  */
-public record CommitsJump(int index, String segment, Optional<String> does, Optional<String> note) {
+public record CommitsJump(int index, String segment, Optional<Message> does, Optional<Message> note) {
 
     /** A jump that shows the segment's documents. */
-    public static CommitsJump to(int index, String segment, String does) {
+    public static CommitsJump to(int index, String segment, Message does) {
         return new CommitsJump(index, segment, Optional.of(does), Optional.empty());
     }
 
     /** A jump that goes nowhere, and {@code note} says why. */
-    public static CommitsJump refused(int index, String segment, @Nullable String note) {
+    public static CommitsJump refused(int index, String segment, @Nullable Message note) {
         return new CommitsJump(index, segment, Optional.empty(), Optional.ofNullable(note));
     }
 }

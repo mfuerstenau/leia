@@ -9,6 +9,7 @@ import dev.tamboui.layout.Constraint;
 import dev.tamboui.layout.Layout;
 import dev.tamboui.layout.Rect;
 import dev.tamboui.terminal.Frame;
+import dev.tamboui.text.CharWidth;
 import dev.tamboui.text.Line;
 import dev.tamboui.text.Span;
 import dev.tamboui.text.Text;
@@ -20,8 +21,8 @@ import dev.tamboui.widgets.table.Cell;
 import dev.tamboui.widgets.table.Row;
 import dev.tamboui.widgets.table.Table;
 import dev.tamboui.widgets.table.TableState;
-import io.github.mfuerstenau.leia.client.query.AnalysisSettings;
 import io.github.mfuerstenau.leia.client.query.AnalyzerSettings;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeParams;
 import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeResult;
 import io.github.mfuerstenau.leia.protocol.analysis.StartAutoStopWordsParams;
@@ -36,6 +37,7 @@ import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisTried;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisView;
 import io.github.mfuerstenau.leia.tui.prompt.LineInput;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.Form;
 import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
@@ -67,6 +69,13 @@ import org.jspecify.annotations.Nullable;
  */
 public final class Analysis {
 
+    /** The words of the app, in its language. */
+    private final Words words;
+
+    public Analysis(Words words) {
+        this.words = words;
+    }
+
     /** How many tokens before and after the selected one a view carries (ADR 0141). */
     public static final int WINDOW = 100;
 
@@ -83,9 +92,6 @@ public final class Analysis {
         TOKENS,
         DETAILS
     }
-
-    /** What the tab and the analyzer form say when no loaded runtime has analysis (ADR 0071). */
-    static final String NO_ANALYSIS = "No loaded runtime has analysis";
 
     /** What a key asks for: nothing more, or an operation of the session. */
     public sealed interface Input {
@@ -195,7 +201,7 @@ public final class Analysis {
             triedSeen = tried.serial();
             if (form != null) {
                 if (tried.error().isPresent()) {
-                    form.setError(tried.error().get());
+                    form.setError(words.text(tried.error().get()));
                 } else {
                     form = null;
                 }
@@ -256,6 +262,7 @@ public final class Analysis {
         if (key.isChar('e')) {
             // A field's first analyzer starts from the default one.
             AnalyzerForm opened = new AnalyzerForm(
+                    words,
                     AnalyzerSettings.of(shown.analyzer()),
                     shown.components().components().orElse(null));
             if (shown.components().state() == AnalysisComponentsState.NO_ANALYSIS) {
@@ -279,9 +286,10 @@ public final class Analysis {
         }
         if (key.isChar('w')) {
             stopWordsForm = new AutoStopWordsForm(
+                    words,
                     shown.fields(),
                     shown.stopWords(),
-                    shown.stopWordsUnsupported().orElse(null));
+                    words.text(shown.stopWordsUnsupported()).orElse(null));
             return consumed();
         }
         if (key.code() == KeyCode.TAB) {
@@ -422,7 +430,11 @@ public final class Analysis {
             return Optional.of(form.keys());
         }
         if (editing) {
-            return Optional.of(" ⏎ analyze   Esc done   ←→ Ctrl+A/E/K/W edit   " + KeyLegend.CLEAR);
+            return Optional.of(KeyLegend.legend(
+                    KeyLegend.entry(words, "⏎", "tui-key-analyze"),
+                    KeyLegend.entry(words, "Esc", "tui-key-done"),
+                    KeyLegend.entry(words, "←→ Ctrl+A/E/K/W", "tui-key-edit"),
+                    KeyLegend.clear(words)));
         }
         return Optional.empty();
     }
@@ -430,13 +442,13 @@ public final class Analysis {
     /** The screen's keys (ADR 0120). */
     public Keys keys() {
         boolean fields = view != null && !view.fields().isEmpty();
-        return Keys.builder()
-                .key(FIND, "/", "text")
-                .keyIf(fields, FIND, "f/F", "field")
-                .key(DO, "e", "analyzer")
-                .keyIf(view != null && view.own(), DO, "D", "default analyzer")
-                .more(DO, "w", "stop words")
-                .key(DO, "r", "again")
+        return Keys.builder(words)
+                .key(FIND, "/", "tui-key-text")
+                .keyIf(fields, FIND, "f/F", "tui-key-field")
+                .key(DO, "e", "tui-key-analyzer")
+                .keyIf(view != null && view.own(), DO, "D", "tui-key-default-analyzer")
+                .more(DO, "w", "tui-key-stop-words")
+                .key(DO, "r", "tui-key-again")
                 .build();
     }
 
@@ -452,28 +464,35 @@ public final class Analysis {
                         Constraint.fill())
                 .split(area);
         frame.renderWidget(
-                Panels.wrapped(analyzerLines, panel(" Analyzer · e edits it ", false), rows.get(0)), rows.get(0));
+                Panels.wrapped(
+                        analyzerLines,
+                        panel(
+                                " " + words.t("tui-analysis-analyzer-title", Arg.text("key", words.keys("e"))) + " ",
+                                false),
+                        rows.get(0)),
+                rows.get(0));
         renderText(frame, rows.get(1));
         Rect body = rows.get(2);
-        String error = shown == null ? null : shown.error().orElse(null);
+        String error = shown == null ? null : words.text(shown.error()).orElse(null);
         if (error != null) {
             frame.renderWidget(
                     Panels.wrapped(
                             List.of(Line.styled(error, Palette.current().error())),
-                            panel(" Analysis failed ", false),
+                            panel(" " + words.t("tui-analysis-failed") + " ", false),
                             body),
                     body);
         } else if (shown == null || shown.steps().isEmpty()) {
             List<Line> hint = List.of(
                     Line.styled(
-                            "Press / to type a text, then Enter to analyze it, or g a on the documents "
-                                    + "screen for a stored value.",
+                            words.t(
+                                    "tui-analysis-hint",
+                                    Arg.text("type", "/"),
+                                    Arg.text("enter", words.keys("Enter")),
+                                    Arg.text("go", "g a")),
                             Form.muted()),
-                    Line.styled(
-                            "Each step shows what the analyzer has made of it so far, and each token "
-                                    + "every attribute.",
-                            Form.muted()));
-            frame.renderWidget(Panels.wrapped(hint, panel(" Analysis ", false), body), body);
+                    Line.styled(words.t("tui-analysis-hint-steps"), Form.muted()));
+            frame.renderWidget(
+                    Panels.wrapped(hint, panel(" " + words.t("common-place-analysis") + " ", false), body), body);
         } else {
             // The names, the counts, the borders and a column to spare.
             List<Rect> columns = Layout.horizontal()
@@ -502,52 +521,67 @@ public final class Analysis {
      * The shown field and its analyzer, the other fields' own analyzers and the auto stop words, and
      * why the component names are missing.
      */
-    private static List<Line> analyzerLines(AnalysisView shown) {
+    private List<Line> analyzerLines(AnalysisView shown) {
         List<Line> lines = new ArrayList<>(fieldLines(shown));
         othersLine(shown).ifPresent(lines::add);
         shown.components()
                 .error()
                 .ifPresent(error -> lines.add(Line.styled(
-                        "Cannot list the components: " + error,
+                        words.t("tui-analysis-cannot-list", Arg.text("error", words.text(error))),
                         Palette.current().error())));
         if (shown.components().state() == AnalysisComponentsState.NO_ANALYSIS) {
-            lines.add(Line.from(NO_ANALYSIS));
+            lines.add(Line.from(words.t("common-analysis-no-runtime")));
         }
         return lines;
     }
 
     /** The analyzer of the chosen field, or the default one for any field. */
-    private static List<Line> fieldLines(AnalysisView shown) {
+    private List<Line> fieldLines(AnalysisView shown) {
         String field = shown.field().orElse(null);
         if (field == null) {
             return List.of(Line.from(
-                    Span.raw(shown.analyzerText()),
-                    Span.styled(shown.fields().isEmpty() ? "" : "   for any field · f picks one", Form.muted())));
+                    Span.raw(words.join(shown.analyzerText(), " · ")),
+                    Span.styled(
+                            shown.fields().isEmpty()
+                                    ? ""
+                                    : "   " + words.t("tui-analysis-any-field", Arg.text("key", words.keys("f"))),
+                            Form.muted())));
         }
         List<Line> lines = new ArrayList<>();
         String name = TextFormat.escapeControl(field);
         lines.add(Line.from(
                 Span.styled(name + ": ", Palette.current().label()),
-                Span.raw(shown.analyzerText()),
-                Span.styled(shown.own() ? "   its own · D drops it" : "   the default one", Form.muted())));
+                Span.raw(words.join(shown.analyzerText(), " · ")),
+                Span.styled(
+                        "   "
+                                + (shown.own()
+                                        ? words.t("tui-analysis-own", Arg.text("key", words.keys("D")))
+                                        : words.t("tui-analysis-default")),
+                        Form.muted())));
         if (shown.fieldStopWords() > 0) {
             lines.add(Line.styled(
-                    AnalysisSettings.count(shown.fieldStopWords(), "auto stop word") + " of " + name, Form.muted()));
+                    words.t(
+                            "tui-analysis-field-stop-words",
+                            Arg.text("words", words.counted("tui-count-auto-stop-words", shown.fieldStopWords())),
+                            Arg.text("field", name)),
+                    Form.muted()));
         }
         return lines;
     }
 
     /** How many other fields have analyzers of their own, and the auto stop words. */
-    private static Optional<Line> othersLine(AnalysisView shown) {
+    private Optional<Line> othersLine(AnalysisView shown) {
         int others = shown.othersOwn();
-        String stopWords = shown.stopWordsText();
+        String stopWords = words.text(shown.stopWordsText()).orElse("");
         if (others == 0 && stopWords.isEmpty()) {
             return Optional.empty();
         }
-        String noun = shown.field().isEmpty() ? "field" : "other field";
-        String text = others > 0 ? AnalysisSettings.count(others, noun) + " with its own" : "";
+        String fields = shown.field().isEmpty()
+                ? words.counted("common-count-fields", others)
+                : words.counted("tui-count-other-fields", others);
+        String text = others > 0 ? words.t("tui-analysis-with-own", Arg.text("fields", fields)) : "";
         if (!stopWords.isEmpty()) {
-            text += text.isEmpty() ? stopWords.substring(3) : stopWords;
+            text += text.isEmpty() ? stopWords : " · " + stopWords;
         }
         return Optional.of(Line.styled(text, Form.muted()));
     }
@@ -556,9 +590,11 @@ public final class Analysis {
         AnalysisView shown = view;
         // Where the text came from, while the line still holds it.
         String origin = shown != null && input.text().equals(shown.line())
-                ? shown.origin().orElse(null)
+                ? words.text(shown.origin()).orElse(null)
                 : null;
-        String title = origin != null ? " Text · " + TextFormat.escapeControl(origin) + " " : " Text ";
+        String title = origin != null
+                ? " " + words.t("tui-analysis-text-from", Arg.text("origin", TextFormat.escapeControl(origin))) + " "
+                : " " + words.t("tui-analysis-text") + " ";
         Block block = panel(title, editing);
         Rect inner = block.inner(area);
         frame.renderWidget(block, area);
@@ -567,12 +603,16 @@ public final class Analysis {
             frame.renderWidget(Paragraph.from(Line.from(visible.text())), inner);
             frame.setCursorPosition(inner.x() + visible.cursorColumn(), inner.y());
         } else if (input.text().isEmpty()) {
-            frame.renderWidget(Paragraph.from(Line.styled("Press / to type a text.", Form.muted())), inner);
+            frame.renderWidget(
+                    Paragraph.from(Line.styled(words.t("tui-analysis-type", Arg.text("key", "/")), Form.muted())),
+                    inner);
         } else {
             Line line = Line.from(Span.raw(TextFormat.escapeControl(input.text())));
             String analyzed = shown == null ? null : shown.analyzedText().orElse(null);
             if (analyzed != null && !analyzed.equals(input.text())) {
-                line = line.append(Span.styled("   (not analyzed yet: Enter)", Form.muted()));
+                line = line.append(Span.styled(
+                        "   " + words.t("tui-analysis-not-analyzed", Arg.text("key", words.keys("Enter"))),
+                        Form.muted()));
             }
             frame.renderWidget(Paragraph.from(line), inner);
         }
@@ -605,8 +645,9 @@ public final class Analysis {
         for (AnalysisStep step : shown.steps()) {
             String name = Form.padded(TextFormat.escapeControl(step.name()), width) + " ";
             if (step.kind() == AnalysisStepKind.CHAR_FILTER) {
-                rows.add(Row.from(
-                        Cell.from(Line.from(Span.raw(name), Span.styled(String.format("%6s", "text"), Form.muted())))));
+                rows.add(Row.from(Cell.from(Line.from(
+                        Span.raw(name),
+                        Span.styled(String.format("%6s", words.t("common-analysis-step-text")), Form.muted())))));
             } else {
                 String count = step.tokens() + (step.truncated() ? "+" : "");
                 rows.add(Row.from(Cell.from(name + String.format("%6s", count))));
@@ -619,7 +660,7 @@ public final class Analysis {
                 .highlightStyle(highlight(focused))
                 .highlightSymbol("")
                 .highlightSpacing(Table.HighlightSpacing.NEVER)
-                .block(panel(" Steps ", focused))
+                .block(panel(" " + words.t("tui-analysis-steps") + " ", focused))
                 .build();
         frame.renderStatefulWidget(table, area, stepTable);
     }
@@ -629,7 +670,7 @@ public final class Analysis {
         boolean focused = focused(Focus.TOKENS);
         AnalysisStep selected = step().orElse(null);
         if (selected == null) {
-            frame.renderWidget(panel(" Tokens ", focused), area);
+            frame.renderWidget(panel(" " + words.t("tui-analysis-tokens") + " ", focused), area);
             return;
         }
         String name = TextFormat.escapeControl(selected.name());
@@ -637,21 +678,23 @@ public final class Analysis {
             frame.renderWidget(
                     Panels.wrapped(
                             TextFormat.escapeControl(shown.charFilterText().orElse("")),
-                            panel(" Text after " + name + " ", focused),
+                            panel(" " + words.t("common-analysis-text-after", Arg.text("step", name)) + " ", focused),
                             area),
                     area);
             return;
         }
         AnalysisTokens tokens = shown.tokens().orElse(new AnalysisTokens(0, 0, 0, 0, List.of()));
-        String title = " Tokens after " + name + " · " + tokens.size() + " ";
+        String title = " "
+                + words.t("tui-analysis-tokens-after", Arg.text("step", name), Arg.number("count", tokens.size()))
+                + " ";
         if (selected.truncated()) {
-            title += "· first " + AnalyzeResult.MAX_TOKENS + " only ";
+            title += "· " + words.t("tui-analysis-first-only", Arg.number("count", AnalyzeResult.MAX_TOKENS)) + " ";
         }
         Block block = panel(title, focused);
         if (tokens.tokens().isEmpty()) {
             frame.renderWidget(
                     Paragraph.builder()
-                            .text(Text.from(Line.styled("No token.", Form.muted())))
+                            .text(Text.from(Line.styled(words.t("tui-analysis-no-token"), Form.muted())))
                             .block(block)
                             .build(),
                     area);
@@ -668,15 +711,23 @@ public final class Analysis {
             rows.add(each.positionIncrement() == 0 ? row.style(Palette.current().secondary()) : row);
         }
         tokenTable.select(tokens.selected() - tokens.offset());
+        String offsetsTitle = words.t("common-column-offsets");
+        String typeTitle = words.t("common-column-type");
         Table table = Table.builder()
                 .rows(rows)
-                .header(Row.from(Cell.from("Pos"), Cell.from("Term"), Cell.from("Offsets"), Cell.from("Type"))
+                .header(Row.from(
+                                Cell.from(words.t("common-column-position")),
+                                Cell.from(words.t("common-column-term")),
+                                Cell.from(offsetsTitle),
+                                Cell.from(typeTitle))
                         .style(Palette.current().heading()))
                 .widths(
                         Constraint.length(width(tokens.tokens(), each -> chars(positionText(each)))),
                         Constraint.fill(),
-                        Constraint.length(Math.max(width(tokens.tokens(), each -> chars(offsets(each))), 7)),
-                        Constraint.length(Math.max(width(tokens.tokens(), each -> chars(each.type())), 4)))
+                        Constraint.length(Math.max(
+                                width(tokens.tokens(), each -> chars(offsets(each))), CharWidth.of(offsetsTitle))),
+                        Constraint.length(
+                                Math.max(width(tokens.tokens(), each -> chars(each.type())), CharWidth.of(typeTitle))))
                 .columnSpacing(COLUMN_SPACING)
                 .highlightStyle(highlight(focused))
                 .highlightSymbol("")
@@ -699,22 +750,23 @@ public final class Analysis {
     private void renderDetails(Frame frame, Rect area) {
         boolean focused = focused(Focus.DETAILS);
         Optional<Token> selected = selectedToken();
-        Block block = panel(" Token ", focused);
+        Block block = panel(" " + words.t("tui-analysis-token") + " ", focused);
         if (selected.isEmpty()) {
             String hint = step().map(AnalysisStep::kind).orElse(null) == AnalysisStepKind.CHAR_FILTER
-                    ? "A char filter changes the text, before any token."
+                    ? words.t("tui-analysis-char-filter")
                     : "";
             frame.renderWidget(Panels.wrapped(List.of(Line.styled(hint, Form.muted())), block, area), area);
             return;
         }
         Token shownToken = selected.get();
         List<Line> lines = new ArrayList<>(List.of(
-                Line.from("term              " + TextFormat.escapeControl(shownToken.term())),
-                Line.from("position          " + shownToken.position()),
-                Line.from("positionIncrement " + shownToken.positionIncrement()),
-                Line.from("positionLength    " + shownToken.positionLength()),
-                Line.from("offsets           " + offsets(shownToken)),
-                Line.from("type              " + TextFormat.escapeControl(shownToken.type()))));
+                // Lucene's names of the attributes, as the attributes below them have theirs.
+                Line.from("term              " + TextFormat.escapeControl(shownToken.term())), // not words
+                Line.from("position          " + shownToken.position()), // not words
+                Line.from("positionIncrement " + shownToken.positionIncrement()), // not words
+                Line.from("positionLength    " + shownToken.positionLength()), // not words
+                Line.from("offsets           " + offsets(shownToken)), // not words
+                Line.from("type              " + TextFormat.escapeControl(shownToken.type())))); // not words
         String attribute = null;
         for (TokenAttribute value : shownToken.attributes()) {
             if (!value.attribute().equals(attribute)) {
@@ -763,6 +815,6 @@ public final class Analysis {
 
     /** Why the last analysis failed, for the tests. */
     Optional<String> error() {
-        return view == null ? Optional.empty() : view.error();
+        return view == null ? Optional.empty() : words.text(view.error());
     }
 }

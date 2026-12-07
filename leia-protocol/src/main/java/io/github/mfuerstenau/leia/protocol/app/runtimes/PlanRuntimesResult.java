@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.protocol.app.runtimes;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import java.util.List;
 
 /**
@@ -19,4 +20,4 @@ public record PlanRuntimesResult(
         List<RuntimePlanInfo> present,
         List<UnusedFile> unused,
         List<MirrorInfo> mirrors,
-        List<String> mirrorProblems) {}
+        List<Message> mirrorProblems) {}

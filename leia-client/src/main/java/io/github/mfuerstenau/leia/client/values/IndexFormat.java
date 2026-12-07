@@ -1,16 +1,13 @@
 package io.github.mfuerstenau.leia.client.values;
 
-import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
-import io.github.mfuerstenau.leia.protocol.index.VectorEncoding;
-import io.github.mfuerstenau.leia.protocol.index.VectorSimilarity;
 import java.nio.file.Path;
 
 /**
- * How a field's index structures, and the paths of an index, are named in any frontend (ADR 0136):
- * the postings, doc values and vectors of a field, as the overview, the documents and the search
- * show them.
+ * How a field's index structures are coded, and the paths of an index named, in any frontend (ADR
+ * 0136): the vectors and the flags of a field as the overview's columns show them. Their words are
+ * each frontend's, from {@code common.ftl} (ADR 0155).
  */
 public final class IndexFormat {
 
@@ -64,52 +61,10 @@ public final class IndexFormat {
         return field.vectorDimension() + "d" + encoding + similarity;
     }
 
-    /** A vector similarity in words, such as {@code cosine}. */
-    public static String vectorSimilarity(VectorSimilarity similarity) {
-        return switch (similarity) {
-            case EUCLIDEAN -> "euclidean";
-            case DOT_PRODUCT -> "dot product";
-            case COSINE -> "cosine";
-            case MAXIMUM_INNER_PRODUCT -> "maximum inner product";
-        };
-    }
-
-    /** A vector encoding in words: {@code float} or {@code byte}. */
-    public static String vectorEncoding(VectorEncoding encoding) {
-        return switch (encoding) {
-            case FLOAT32 -> "float";
-            case BYTE -> "byte";
-        };
-    }
-
-    /** What a field's postings hold, such as {@code positions}; {@code -} if it has none. */
-    public static String postings(IndexOptions options) {
-        return switch (options) {
-            case NONE -> "-";
-            case DOCS -> "docs";
-            case DOCS_AND_FREQS -> "freqs";
-            case DOCS_AND_FREQS_AND_POSITIONS -> "positions";
-            case DOCS_AND_FREQS_AND_POSITIONS_AND_OFFSETS -> "offsets";
-            case DOCS_AND_CUSTOM_FREQS -> "custom freqs";
-        };
-    }
-
     /** {@code N} norms, {@code V} term vectors, {@code P} payloads; {@code -} where absent. */
     public static String flags(IndexField field) {
         return (field.hasNorms() ? "N" : "-")
                 + (field.hasTermVectors() ? "V" : "-")
                 + (field.hasPayloads() ? "P" : "-");
-    }
-
-    /** A field's doc values type, such as {@code sorted set}; {@code -} if it has none. */
-    public static String docValues(DocValuesType type) {
-        return switch (type) {
-            case NONE -> "-";
-            case NUMERIC -> "numeric";
-            case BINARY -> "binary";
-            case SORTED -> "sorted";
-            case SORTED_NUMERIC -> "sorted numeric";
-            case SORTED_SET -> "sorted set";
-        };
     }
 }

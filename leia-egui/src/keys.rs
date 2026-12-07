@@ -127,13 +127,14 @@ pub fn legend(ctx: &Context) {
         return;
     }
     let painter = painter(ctx);
-    let text = "Ctrl + the key shown  ·  Ctrl +/− zoom  ·  F6 next region";
-    let galley = painter.layout_no_wrap(
-        text.into(),
-        FontId::new(12.0, theme::semibold()),
-        theme::c().fg,
+    let tr = crate::words::tr(ctx);
+    let ctrl_name = tr.keys("Ctrl");
+    let text = tr.t_args(
+        "gui-keys-legend",
+        &[crate::i18n::Arg::text("ctrl", &ctrl_name)],
     );
-    let ctrl = theme::kbd_size(&painter, "Ctrl");
+    let galley = painter.layout_no_wrap(text, FontId::new(12.0, theme::semibold()), theme::c().fg);
+    let ctrl = theme::kbd_size(&painter, &ctrl_name);
     let size = vec2(ctrl.x + 8.0 + galley.size().x + 24.0, 32.0);
     let screen = ctx.content_rect();
     let rect = Rect::from_center_size(
@@ -148,7 +149,7 @@ pub fn legend(ctx: &Context) {
         StrokeKind::Inside,
     );
     let ctrl_rect = Rect::from_min_size(pos2(rect.left() + 12.0, rect.center().y - 9.0), ctrl);
-    theme::paint_kbd(&painter, ctrl_rect, "Ctrl", true);
+    theme::paint_kbd(&painter, ctrl_rect, &ctrl_name, true);
     painter.galley(
         pos2(
             ctrl_rect.right() + 8.0,

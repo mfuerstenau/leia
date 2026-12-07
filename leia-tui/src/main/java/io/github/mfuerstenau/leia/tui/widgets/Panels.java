@@ -15,7 +15,9 @@ import dev.tamboui.widgets.block.Title;
 import dev.tamboui.widgets.paragraph.Paragraph;
 import dev.tamboui.widgets.table.Cell;
 import dev.tamboui.widgets.table.Row;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import java.util.ArrayList;
 import java.util.List;
@@ -132,6 +134,23 @@ public final class Panels {
     }
 
     /**
+     * As {@link #labelLine(String, String)} on a panel {@code width} columns wide inside its border:
+     * a value that doesn't fit ends in {@code …}.
+     */
+    public static Line labelLine(String label, String value, int width) {
+        int labelWidth = Math.max(CharWidth.of(label), 10) + 1;
+        return labelLine(label, ellipsized(value, width - labelWidth));
+    }
+
+    /** {@code text} as it is, or cut to {@code width} columns with a {@code …} at its end, if it is wider. */
+    public static String ellipsized(String text, int width) {
+        if (CharWidth.of(text) <= width) {
+            return text;
+        }
+        return CharWidth.substringByWidth(text, Math.max(width - 1, 0)) + "…";
+    }
+
+    /**
      * A cell with {@code text} right-aligned in {@code width} columns. TamboUI's table ignores the
      * alignment of a cell's text, so the text is padded.
      */
@@ -167,10 +186,10 @@ public final class Panels {
      * The row after the last one of a paged list: {@code …} while there are more, or why the next
      * page failed. Empty otherwise.
      */
-    public static Optional<Row> tailRow(boolean more, @Nullable String error) {
+    public static Optional<Row> tailRow(Words words, boolean more, @Nullable String error) {
         String text;
         if (error != null) {
-            text = "Cannot read more: " + error;
+            text = words.t("tui-list-cannot-read-more", Arg.text("error", error));
         } else if (more) {
             text = "…";
         } else {

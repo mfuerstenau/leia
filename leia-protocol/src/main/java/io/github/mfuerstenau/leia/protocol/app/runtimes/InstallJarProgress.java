@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.protocol.app.runtimes;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import java.util.List;
 import java.util.Optional;
 
@@ -21,4 +22,4 @@ public record InstallJarProgress(
         long bytes,
         InstallJarState state,
         Optional<String> source,
-        List<String> failures) {}
+        List<Message> failures) {}

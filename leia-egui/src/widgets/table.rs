@@ -331,7 +331,7 @@ impl<'c> Table<'c> {
                 }
             });
         let scrolls = self.height != Height::Auto && total as f32 * self.row_height > viewport;
-        let widths = widths(self.columns, content_room(width, scrolls));
+        let widths = fitted(ui, self.columns, content_room(width, scrolls));
         // A click lands on a cell's text, above the row: it is the row's click all the same, unless
         // it lands on the scroll bar or on something drawn above the table, such as a menu.
         let pointer = ui.input(|i| i.pointer.interact_pos());
@@ -600,7 +600,8 @@ fn loading_row(ui: &mut Ui, row: Rect) {
     );
     ui.spacing_mut().item_spacing.x = 8.0;
     theme::spinner(&mut ui, 13.0);
-    theme::label(&mut ui, "Loading more…", 12.0, c().muted_fg, false);
+    let loading = crate::words::tr(ui.ctx()).t("gui-table-loading-more");
+    theme::label(&mut ui, loading, 12.0, c().muted_fg, false);
 }
 
 /// A list that scrolls keeps the wheel over it, also at its ends: egui would hand what it can't
@@ -646,6 +647,32 @@ pub(crate) fn style_scroll_bar(ui: &mut Ui) {
     ] {
         w.corner_radius = CornerRadius::same(3);
     }
+}
+
+/// The width a column's title needs: the text, a sort arrow if it sorts, and a gap before the next
+/// title. A language's longer title widens a fixed column rather than being cut by it.
+fn title_room(ui: &Ui, column: &Column<'_>) -> f32 {
+    let title = ui.painter().layout_no_wrap(
+        column.title.to_owned(),
+        egui::FontId::new(12.0, theme::semibold()),
+        c().fg,
+    );
+    title.size().x + if column.sortable { SORT_ARROW } else { 0.0 } + PAD
+}
+
+/// [`widths`], with each fixed column at least as wide as its title.
+pub fn fitted(ui: &Ui, columns: &[Column<'_>], room: f32) -> Vec<f32> {
+    let columns: Vec<Column<'_>> = columns
+        .iter()
+        .map(|column| match column.width {
+            Width::Fixed(w) => Column {
+                width: Width::Fixed(w.max(title_room(ui, column).ceil())),
+                ..*column
+            },
+            Width::Fill(_) => *column,
+        })
+        .collect();
+    widths(&columns, room)
 }
 
 /// The columns' widths in `room`: the fixed ones, and the rest shared by the filling ones.
@@ -800,6 +827,7 @@ pub fn row_text(cells: &[String]) -> String {
 /// whether it stays open: a choice, Esc or a click elsewhere closes it.
 fn copy_menu(ui: &Ui, id: Id, menu: &CopyMenu) -> bool {
     let ctx = ui.ctx();
+    let tr = crate::words::tr(ctx);
     let mut open = true;
     let area = egui::Area::new(id)
         .order(egui::Order::Foreground)
@@ -809,11 +837,11 @@ fn copy_menu(ui: &Ui, id: Id, menu: &CopyMenu) -> bool {
                 .corner_radius(theme::RADIUS)
                 .show(ui, |ui| {
                     ui.set_min_width(120.0);
-                    if super::button::menu_item(ui, "Copy").clicked() {
+                    if super::button::menu_item(ui, &tr.t("gui-action-copy")).clicked() {
                         ctx.copy_text(menu.cell.clone());
                         open = false;
                     }
-                    if super::button::menu_item(ui, "Copy row").clicked() {
+                    if super::button::menu_item(ui, &tr.t("gui-table-copy-row")).clicked() {
                         ctx.copy_text(menu.row.clone());
                         open = false;
                     }
@@ -968,6 +996,25 @@ mod tests {
             Column::right("Docs", Width::Fill(1.0)),
         ];
         assert_eq!(widths(&columns, 356.0), vec![56.0, 200.0, 100.0]);
+    }
+
+    #[test]
+    fn a_fixed_column_is_at_least_as_wide_as_its_title() {
+        let columns = [
+            Column::left("#", Width::Fixed(56.0)),
+            Column::left("Eine sehr lange Überschrift", Width::Fixed(56.0)),
+            Column::right("Term", Width::Fill(1.0)),
+        ];
+        let ctx = egui::Context::default();
+        theme::apply(&ctx, crate::theme::Theme::ZincDark, true);
+        let mut found = Vec::new();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            found = fitted(ui, &columns, 400.0);
+        });
+        output.textures_delta.clear();
+        assert_eq!(found[0], 56.0, "a short title leaves the width");
+        assert!(found[1] > 120.0, "a long one widens it: {}", found[1]);
+        assert!((found[0] + found[1] + found[2] - 400.0).abs() < 0.5);
     }
 }
 

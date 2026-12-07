@@ -4,9 +4,11 @@ import static io.github.mfuerstenau.leia.tui.TestScreens.key;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.tamboui.buffer.Buffer;
+import dev.tamboui.text.Line;
 import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.KeyModifiers;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.overview.FieldTerm;
 import io.github.mfuerstenau.leia.client.overview.OverviewModel;
 import io.github.mfuerstenau.leia.client.overview.OverviewViews;
@@ -26,6 +28,7 @@ import io.github.mfuerstenau.leia.protocol.terms.FieldTerms;
 import io.github.mfuerstenau.leia.protocol.terms.GetFieldTermScanResult;
 import io.github.mfuerstenau.leia.protocol.terms.TopTerm;
 import io.github.mfuerstenau.leia.tui.TestScreens;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import java.util.List;
 import java.util.Map;
@@ -55,7 +58,7 @@ class OverviewTest {
         private Shown(OverviewModel model, @org.jspecify.annotations.Nullable Overview reopenedFrom) {
             this.model = model;
             this.overview = reopenedFrom == null
-                    ? new Overview(OverviewViews.of(model, 1, version))
+                    ? new Overview(Words.english(), OverviewViews.of(model, 1, version))
                     : reopenedFrom.reopened(OverviewViews.of(model, 1, version));
         }
 
@@ -179,6 +182,36 @@ class OverviewTest {
                         Map.of("writer", "test"),
                         List.of(new ReaderSegment("_0", 0, 3, 2)))),
                 fields);
+    }
+
+    @Test
+    void aLineOfTheIndexPanelThatIsWiderThanThePanelEndsInAnEllipsis() {
+        GetIndexStatsResult stats = stats(List.of(field("id", 0)));
+        IndexCommitStats index = stats.indexes().getFirst();
+        IndexCommitStats withUserData = new IndexCommitStats(
+                index.path(),
+                index.docBase(),
+                index.segmentsFile(),
+                index.generation(),
+                index.version(),
+                index.segmentCount(),
+                index.numDocs(),
+                index.maxDoc(),
+                index.createdVersionMajor(),
+                index.commitLuceneVersion(),
+                index.minSegmentLuceneVersion(),
+                Map.of("source", "demo product catalogue", "writer", "a writer with a rather long name"),
+                index.segments());
+        GetIndexStatsResult wide = new GetIndexStatsResult(
+                stats.path(), stats.directoryImpl(), 1, 2, 3, List.of(withUserData), stats.fields());
+
+        List<String> lines = Overview.summaryLines(Words.english(), wide, List.of(), 60).stream()
+                .map(Line::rawContent)
+                .toList();
+
+        assertThat(lines).allSatisfy(line -> assertThat(line.length()).isLessThanOrEqualTo(60));
+        assertThat(lines).anyMatch(line -> line.startsWith("User data") && line.endsWith("…"));
+        assertThat(lines).noneMatch(line -> line.startsWith("Documents") && line.endsWith("…"));
     }
 
     private static Shown overview(List<IndexField> fields, int topN) {
@@ -372,8 +405,8 @@ class OverviewTest {
         assertThat(row(screen, "body")).contains("1234");
         assertThat(screen)
                 .contains(
-                        "Fields (2, 1234 terms)",
-                        "body: 1234 terms, top 3",
+                        "Fields (2, 1,234 terms)",
+                        "body: 1,234 terms, top 3",
                         "#  Docs  Freq  Term",
                         "1     7     8  red",
                         "2     2     3  0xff0041",
@@ -409,7 +442,7 @@ class OverviewTest {
                 50);
         OverviewModel model = overview.model();
         long failed = start(model.requestScans(List.of("failed", "running", "queued")));
-        long running = start(model.scanFailed(failed, "boom"));
+        long running = start(model.scanFailed(failed, Messages.verbatim("boom")));
         model.scanStarted(running, running);
         model.scanProgress(running, new GetFieldTermScanResult(1024, Optional.empty()));
 
@@ -433,9 +466,9 @@ class OverviewTest {
         long scan = start(model.requestScans(List.of("body")));
         model.scanStarted(scan, scan);
         model.scanProgress(scan, new GetFieldTermScanResult(2048, Optional.empty()));
-        assertThat(render(overview, 140, 30)).contains("Scanning… 2048 terms so far.");
+        assertThat(render(overview, 140, 30)).contains("Scanning… 2,048 terms so far.");
 
-        model.scanFailed(scan, "Cannot read");
+        model.scanFailed(scan, Messages.verbatim("Cannot read"));
         assertThat(render(overview, 140, 30)).contains("The scan failed: Cannot read");
 
         overview.handleKey(key(KeyCode.DOWN));
@@ -477,7 +510,7 @@ class OverviewTest {
         done(overview, "c", 0);
         // d failed, then e started.
         OverviewModel model = overview.model();
-        model.scanFailed(start(model.requestScans(List.of("d", "e"))), "boom");
+        model.scanFailed(start(model.requestScans(List.of("d", "e"))), Messages.verbatim("boom"));
 
         assertThat(overview.fieldsToScan()).containsExactly("a", "d");
     }
@@ -559,7 +592,7 @@ class OverviewTest {
         overview.handleKey(key('s'));
         assertThat(names(overview)).containsExactly("body", "id", "tag");
 
-        overview.model().storedFieldsFailed(storedFieldsRunning(overview, 0), "Cannot read");
+        overview.model().storedFieldsFailed(storedFieldsRunning(overview, 0), Messages.verbatim("Cannot read"));
         assertThat(render(overview, 220, 30)).contains("stored fields failed");
     }
 

@@ -1,6 +1,7 @@
 package io.github.mfuerstenau.leia.protocol.app.open;
 
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
 import io.github.mfuerstenau.leia.protocol.index.OpenIndexResult;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
@@ -38,7 +39,7 @@ public record OpenView(
         DirectoryImpl directory,
         OpenMode mode,
         OpenWindowState state,
-        Optional<String> error,
+        Optional<Message> error,
         Optional<ErrorCode> errorCode,
         boolean offerNoReader,
         boolean indexClosed,

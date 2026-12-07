@@ -11,11 +11,13 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -61,13 +63,13 @@ public final class FieldUnion {
         }
         List<FieldSpec> fields = new ArrayList<>();
         List<Writer.Change> changes = new ArrayList<>();
-        List<String> errors = new ArrayList<>();
+        List<Writer.PlanError> errors = new ArrayList<>();
         for (Map.Entry<String, List<Occurrence>> entry : byName.entrySet()) {
             fields.add(union(entry.getKey(), fields.size(), entry.getValue(), changes, errors));
         }
-        single(fields, FieldSpec::softDeletes, "soft-deletes", errors);
-        single(fields, FieldSpec::parent, "parent", errors);
-        List<String> warnings = new ArrayList<>();
+        single(fields, FieldSpec::softDeletes, Writer.PlanErrorKind.TWO_SOFT_DELETES_FIELDS, errors);
+        single(fields, FieldSpec::parent, Writer.PlanErrorKind.TWO_PARENT_FIELDS, errors);
+        List<Writer.Warning> warnings = new ArrayList<>();
         List<SortSpec> indexSort = indexSort(segments, warnings, errors);
         return new Writer.Plan(
                 List.copyOf(fields), indexSort, List.copyOf(changes), List.copyOf(warnings), List.copyOf(errors));
@@ -76,7 +78,11 @@ public final class FieldUnion {
     private record Occurrence(String segment, FieldSpec field) {}
 
     private static FieldSpec union(
-            String name, int number, List<Occurrence> occurrences, List<Writer.Change> changes, List<String> errors) {
+            String name,
+            int number,
+            List<Occurrence> occurrences,
+            List<Writer.Change> changes,
+            List<Writer.PlanError> errors) {
         List<Occurrence> indexed = occurrences.stream()
                 .filter(o -> o.field().indexOptions() != IndexOptions.NONE)
                 .toList();
@@ -87,10 +93,8 @@ public final class FieldUnion {
         boolean positions = options.compareTo(IndexOptions.DOCS_AND_FREQS_AND_POSITIONS) >= 0;
         for (Occurrence o : indexed) {
             if (least != null && o.field().indexOptions().compareTo(options) > 0) {
-                changes.add(new Writer.Change(
-                        name,
-                        dropped(o.field(), options) + " dropped in " + o.segment() + " (only " + what(options) + " in "
-                                + least.segment() + ")"));
+                changes.add(Writer.Change.postings(
+                        name, o.segment(), least.segment(), dropped(o.field(), options), options));
             }
         }
         Occurrence omits =
@@ -99,8 +103,7 @@ public final class FieldUnion {
         if (omits != null) {
             for (Occurrence o : indexed) {
                 if (o.field().hasNorms()) {
-                    changes.add(new Writer.Change(
-                            name, "norms dropped in " + o.segment() + " (omitted in " + omits.segment() + ")"));
+                    changes.add(Writer.Change.norms(name, o.segment(), omits.segment()));
                 }
             }
         }
@@ -111,7 +114,7 @@ public final class FieldUnion {
                 name,
                 occurrences,
                 o -> o.docValuesType() == DocValuesType.NONE ? null : o.docValuesType(),
-                "doc values",
+                Writer.PlanErrorKind.DOC_VALUES_DIFFER,
                 DocValuesType::name,
                 errors);
         PointShape points = agree(
@@ -120,14 +123,14 @@ public final class FieldUnion {
                 o -> o.pointDimensionCount() == 0
                         ? null
                         : new PointShape(o.pointDimensionCount(), o.pointIndexDimensionCount(), o.pointNumBytes()),
-                "points",
+                Writer.PlanErrorKind.POINTS_DIFFER,
                 PointShape::toString,
                 errors);
         VectorFormat vectors = agree(
                 name,
                 occurrences,
                 FieldSpec::vectors,
-                "vectors of",
+                Writer.PlanErrorKind.VECTORS_DIFFER,
                 format -> format.dimension() + " " + format.encoding() + " " + format.similarity(),
                 errors);
         return new FieldSpec(
@@ -147,23 +150,24 @@ public final class FieldUnion {
     }
 
     private record PointShape(int dimensions, int indexDimensions, int bytes) {
+        /** Dimensions × bytes, such as {@code 2×4}, and {@code /1} when fewer are indexed. */
         @Override
         public String toString() {
-            String shape = dimensions + "×" + bytes + " bytes";
-            return indexDimensions == dimensions ? shape : shape + ", " + indexDimensions + " indexed";
+            String shape = dimensions + "×" + bytes;
+            return indexDimensions == dimensions ? shape : shape + "/" + indexDimensions;
         }
     }
 
-    /** What the segments that have a property of the field say of it, the first; an error if two differ. */
+    /** What the segments that have a property of the field say of it, the first; {@code kind} if two differ. */
     private static <T> @Nullable T agree(
             String name,
             List<Occurrence> occurrences,
             Function<FieldSpec, @Nullable T> property,
-            String kind,
+            Writer.PlanErrorKind kind,
             Function<T, String> describe,
-            List<String> errors) {
+            List<Writer.PlanError> errors) {
         T first = null;
-        String firstSegment = null;
+        String firstSegment = "";
         for (Occurrence o : occurrences) {
             T value = property.apply(o.field());
             if (value == null) {
@@ -173,8 +177,8 @@ public final class FieldUnion {
                 first = value;
                 firstSegment = o.segment();
             } else if (!first.equals(value)) {
-                errors.add(name + ": " + kind + " " + describe.apply(first) + " in " + firstSegment + " but "
-                        + describe.apply(value) + " in " + o.segment());
+                errors.add(Writer.PlanError.differ(
+                        kind, name, describe.apply(first), firstSegment, describe.apply(value), o.segment()));
                 break;
             }
         }
@@ -182,54 +186,42 @@ public final class FieldUnion {
     }
 
     /** What a segment that indexes {@code field} loses when its postings hold only {@code options}. */
-    private static String dropped(FieldSpec field, IndexOptions options) {
+    private static List<Writer.Part> dropped(FieldSpec field, IndexOptions options) {
         IndexOptions from = field.indexOptions();
-        List<String> parts = new ArrayList<>();
+        List<Writer.Part> parts = new ArrayList<>();
         if (lost(from, options, IndexOptions.DOCS_AND_FREQS)) {
-            parts.add("freqs");
+            parts.add(Writer.Part.FREQS);
         }
         if (lost(from, options, IndexOptions.DOCS_AND_FREQS_AND_POSITIONS)) {
-            parts.add("positions");
+            parts.add(Writer.Part.POSITIONS);
         }
         if (lost(from, options, IndexOptions.DOCS_AND_FREQS_AND_POSITIONS_AND_OFFSETS)) {
-            parts.add("offsets");
+            parts.add(Writer.Part.OFFSETS);
         }
         if (field.hasPayloads() && lost(from, options, IndexOptions.DOCS_AND_FREQS_AND_POSITIONS)) {
-            parts.add("payloads");
+            parts.add(Writer.Part.PAYLOADS);
         }
-        return words(parts);
+        return parts;
     }
 
     private static boolean lost(IndexOptions from, IndexOptions to, IndexOptions level) {
         return from.compareTo(level) >= 0 && to.compareTo(level) < 0;
     }
 
-    private static String what(IndexOptions options) {
-        return switch (options) {
-            case DOCS -> "docs";
-            case DOCS_AND_FREQS -> "freqs";
-            case DOCS_AND_FREQS_AND_POSITIONS -> "positions";
-            case NONE, DOCS_AND_FREQS_AND_POSITIONS_AND_OFFSETS -> options.name();
-        };
-    }
-
-    /** {@code a}, {@code a and b}, {@code a, b and c}. */
-    private static String words(List<String> parts) {
-        if (parts.size() <= 1) {
-            return String.join("", parts);
-        }
-        return String.join(", ", parts.subList(0, parts.size() - 1)) + " and " + parts.getLast();
-    }
-
-    /** An error if more than one field has {@code flag}. */
-    private static void single(List<FieldSpec> fields, Predicate<FieldSpec> flag, String what, List<String> errors) {
+    /** An error of {@code kind} if more than one field has {@code flag}. */
+    private static void single(
+            List<FieldSpec> fields,
+            Predicate<FieldSpec> flag,
+            Writer.PlanErrorKind kind,
+            List<Writer.PlanError> errors) {
         List<String> names = fields.stream().filter(flag).map(FieldSpec::name).toList();
         if (names.size() > 1) {
-            errors.add("two " + what + " fields: " + words(names));
+            errors.add(Writer.PlanError.twoFields(kind, names));
         }
     }
 
-    private static List<SortSpec> indexSort(List<Segment> segments, List<String> warnings, List<String> errors) {
+    private static List<SortSpec> indexSort(
+            List<Segment> segments, List<Writer.Warning> warnings, List<Writer.PlanError> errors) {
         Segment sorted = segments.stream()
                 .filter(s -> !s.indexSort().isEmpty())
                 .findFirst()
@@ -242,14 +234,45 @@ public final class FieldUnion {
             if (segment.indexSort().isEmpty()) {
                 unsorted.add(segment.name());
             } else if (!Objects.equals(segment.indexSort(), sorted.indexSort())) {
-                errors.add("index sort " + sorted.indexSort() + " in " + sorted.name() + " but " + segment.indexSort()
-                        + " in " + segment.name());
+                errors.add(Writer.PlanError.indexSortDiffers(
+                        sortText(sorted.indexSort()), sorted.name(), sortText(segment.indexSort()), segment.name()));
                 return List.of();
             }
         }
         for (String segment : unsorted) {
-            warnings.add(segment + " isn't sorted by the index sort and is sorted on write");
+            warnings.add(new Writer.Warning(Writer.WarningKind.UNSORTED_SEGMENT, segment));
         }
         return sorted.indexSort();
+    }
+
+    /**
+     * An index sort in Lucene's notation, such as {@code <long: "id">!} for a reverse sort, with its
+     * selector, missing value and {@code missingLast} where they aren't the default; its fields
+     * joined by {@code ,}.
+     */
+    static String sortText(List<SortSpec> sort) {
+        return sort.stream().map(FieldUnion::sortText).collect(Collectors.joining(","));
+    }
+
+    private static String sortText(SortSpec spec) {
+        StringBuilder text = new StringBuilder()
+                .append('<')
+                .append(spec.type().name().toLowerCase(Locale.ROOT))
+                .append(": \"")
+                .append(spec.field())
+                .append("\">");
+        if (spec.reverse()) {
+            text.append('!');
+        }
+        if (spec.selector() != SegmentSource.Selector.NONE) {
+            text.append(" selector=").append(spec.selector().name());
+        }
+        if (spec.missing() != null) {
+            text.append(" missing=").append(spec.missing());
+        }
+        if (spec.missingLast()) {
+            text.append(" missingLast");
+        }
+        return text.toString();
     }
 }

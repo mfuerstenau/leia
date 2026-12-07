@@ -1,8 +1,11 @@
 package io.github.mfuerstenau.leia.client.commits;
 
+import io.github.mfuerstenau.leia.client.i18n.Messages;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsFetch;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsJump;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsView;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.commits.Commit;
 import io.github.mfuerstenau.leia.protocol.commits.GetCommitResult;
 import io.github.mfuerstenau.leia.protocol.commits.Segment;
@@ -15,7 +18,7 @@ import org.jspecify.annotations.Nullable;
 final class CommitsViews {
 
     /** What the documents jump says without a reader. */
-    static final String NO_READER = "opened without a reader: no documents to show";
+    static final Message NO_READER = Messages.of("client-commits-no-reader");
 
     private CommitsViews() {}
 
@@ -34,7 +37,7 @@ final class CommitsViews {
                 model.readerOpen(),
                 model.loading(),
                 fetch(list),
-                list instanceof CommitsModel.Fetched.Failed<List<Commit>>(String error)
+                list instanceof CommitsModel.Fetched.Failed<List<Commit>>(Message error)
                         ? Optional.of(error)
                         : Optional.empty(),
                 model.commits().orElse(List.of()),
@@ -42,7 +45,7 @@ final class CommitsViews {
                 model.commitRow(),
                 fetch(details),
                 model.selectedResult(),
-                details instanceof CommitsModel.Fetched.Failed<GetCommitResult>(String error)
+                details instanceof CommitsModel.Fetched.Failed<GetCommitResult>(Message error)
                         ? Optional.of(error)
                         : Optional.empty(),
                 model.segmentRow(),
@@ -65,8 +68,9 @@ final class CommitsViews {
         }
         // A segment of an older commit, merged away since.
         if (index >= readerSegments.size() || !readerSegments.get(index).contains(name)) {
-            return CommitsJump.refused(index, name, name + " isn't in the opened commit");
+            return CommitsJump.refused(
+                    index, name, Messages.of("client-commits-not-in-commit", Arg.text("segment", name)));
         }
-        return CommitsJump.to(index, name, "documents of " + name);
+        return CommitsJump.to(index, name, Messages.of("client-commits-documents", Arg.text("segment", name)));
     }
 }

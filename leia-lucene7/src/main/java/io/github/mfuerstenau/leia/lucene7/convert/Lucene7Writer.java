@@ -48,19 +48,21 @@ public final class Lucene7Writer implements Writer {
     @Override
     public Plan plan(List<SegmentSource> sources) {
         Plan union = FieldUnion.planSources(sources);
-        List<String> warnings = new ArrayList<>(union.warnings());
-        List<String> errors = new ArrayList<>(union.errors());
+        List<Warning> warnings = new ArrayList<>(union.warnings());
+        List<PlanError> errors = new ArrayList<>(union.errors());
         for (FieldSpec field : union.fields()) {
             if (field.vectors() != null) {
-                errors.add(field.name() + ": KNN vectors, which Lucene " + luceneVersion() + " doesn't have");
+                errors.add(PlanError.unsupported(PlanErrorKind.VECTORS_UNSUPPORTED, field.name()));
             }
             if (field.parent()) {
-                errors.add(field.name() + ": a parent field of document blocks, which Lucene " + luceneVersion()
-                        + " doesn't record");
+                errors.add(PlanError.unsupported(PlanErrorKind.PARENT_UNSUPPORTED, field.name()));
             }
             if (field.pointDimensionCount() > MAX_DIMENSIONS) {
-                errors.add(field.name() + ": points of " + field.pointDimensionCount()
-                        + " dimensions, more than Lucene " + luceneVersion() + "'s " + MAX_DIMENSIONS);
+                errors.add(PlanError.tooManyDimensions(
+                        PlanErrorKind.TOO_MANY_POINT_DIMENSIONS,
+                        field.name(),
+                        field.pointDimensionCount(),
+                        MAX_DIMENSIONS));
             }
         }
         return new Plan(union.fields(), union.indexSort(), union.changes(), List.copyOf(warnings), List.copyOf(errors));
@@ -71,7 +73,7 @@ public final class Lucene7Writer implements Writer {
             throws IOException {
         Plan plan = plan(sources);
         if (!plan.errors().isEmpty()) {
-            throw new IllegalArgumentException(String.join("; ", plan.errors()));
+            throw new IllegalArgumentException("The plan has errors: " + plan.errors());
         }
         requireEmpty(target);
         Files.createDirectories(target);

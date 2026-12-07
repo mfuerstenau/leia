@@ -1,6 +1,7 @@
 package io.github.mfuerstenau.leia.client.runtimes;
 
 import io.github.mfuerstenau.leia.client.errors.Errors;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.jobs.PollCadence;
 import io.github.mfuerstenau.leia.client.session.Failures;
 import io.github.mfuerstenau.leia.client.session.Scheduler;
@@ -102,7 +103,7 @@ public final class RuntimesSession implements ScreenSession {
                 return;
             }
             if (result == null) {
-                model.planFailed(Failures.message(error, "The runtimes' states"));
+                model.planFailed(Failures.of(error, "The runtimes' states"));
                 changed();
                 return;
             }
@@ -123,7 +124,7 @@ public final class RuntimesSession implements ScreenSession {
         } else {
             Throwable cause = Errors.cause(Objects.requireNonNull(error));
             LOG.log(Level.WARNING, "Cannot plan the runtimes' download", cause);
-            model.planFailed(cause.getMessage() != null ? cause.getMessage() : cause.toString());
+            model.planFailed(cause.getMessage() != null ? Messages.of(cause) : Messages.verbatim(cause.toString()));
         }
         changed();
     }
@@ -230,7 +231,7 @@ public final class RuntimesSession implements ScreenSession {
                 if (result != null) {
                     model.loaded(result);
                 } else {
-                    model.loadFailed(Failures.message(failure, "The load of the runtimes"));
+                    model.loadFailed(Failures.of(failure, "The load of the runtimes"));
                 }
                 changed();
             });

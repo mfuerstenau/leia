@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
 import io.github.mfuerstenau.leia.client.query.ParserSettings;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
@@ -13,6 +14,7 @@ import io.github.mfuerstenau.leia.protocol.search.DateResolution;
 import io.github.mfuerstenau.leia.protocol.search.FieldDateResolution;
 import io.github.mfuerstenau.leia.protocol.search.PointField;
 import io.github.mfuerstenau.leia.protocol.search.PointType;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.widgets.Form;
 import java.util.List;
 import java.util.Optional;
@@ -78,13 +80,13 @@ class ParserSettingsTest {
         ParserSettings settings = settings();
         assertThat(settings.pointFields())
                 .containsExactly(new PointField("quantity", PointType.INT), new PointField("price", PointType.LONG));
-        assertThat(settings.pointsText()).isEqualTo("quantity INT · price LONG");
+        assertThat(settings.pointsText()).extracting(Message::fallback).containsExactly("quantity INT", "price LONG");
         assertThat(settings.changed(true)).isEmpty();
     }
 
     @Test
     void cyclesAPointTypeThroughItsWidth() {
-        OptionsForm form = new OptionsForm(settings(), false);
+        OptionsForm form = new OptionsForm(Words.english(), settings(), false);
         // Leading wildcard, slop, prefix, increments, then quantity and price.
         press(form, key(KeyCode.END), key(' '));
         assertThat(form.draft().points().get(1).pointType()).isEqualTo(PointType.DOUBLE);
@@ -94,12 +96,12 @@ class ParserSettingsTest {
         assertThat(form.draft().points().get(0).pointType()).isNull();
         ParserSettings settings = applied(form);
         assertThat(settings.pointFields()).isEmpty();
-        assertThat(settings.pointsText()).isEqualTo("quantity text · price text");
+        assertThat(settings.pointsText()).extracting(Message::fallback).containsExactly("quantity text", "price text");
     }
 
     @Test
     void editsNumbersWithinTheirRange() {
-        OptionsForm form = new OptionsForm(settings(), true);
+        OptionsForm form = new OptionsForm(Words.english(), settings(), true);
         // Phrase slop: digits append, Backspace drops the last one, ← stops at 0.
         press(form, key(KeyCode.DOWN), key('1'), key('2'), key('3'), key('4'), key(KeyCode.BACKSPACE));
         assertThat(form.draft().phraseSlop()).isEqualTo(0);
@@ -111,14 +113,16 @@ class ParserSettingsTest {
         press(form, key('1'), key(KeyCode.LEFT), key(KeyCode.LEFT));
         assertThat(form.draft().fuzzyMaxEdits()).isEqualTo(0);
         ParserSettings settings = applied(form);
-        assertThat(settings.changed(true)).containsExactly("phrase slop 12", "fuzzy max edits 0");
+        assertThat(settings.changed(true))
+                .extracting(Message::fallback)
+                .containsExactly("phrase slop 12", "fuzzy max edits 0");
         // The standard parser has no fuzzy max edits.
-        assertThat(settings.changed(false)).containsExactly("phrase slop 12");
+        assertThat(settings.changed(false)).extracting(Message::fallback).containsExactly("phrase slop 12");
     }
 
     @Test
     void autoPhrasesNeedWhitespaceSplitting() {
-        OptionsForm form = new OptionsForm(settings(), true);
+        OptionsForm form = new OptionsForm(Words.english(), settings(), true);
         // The last rows are the dates': resolution, locale and time zone.
         press(form, key(KeyCode.END), key(KeyCode.UP), key(KeyCode.UP), key(KeyCode.UP), key(' '));
         assertThat(form.draft().autoGeneratePhraseQueries()).isTrue();
@@ -130,14 +134,14 @@ class ParserSettingsTest {
 
     @Test
     void cancellingKeepsNothing() {
-        OptionsForm form = new OptionsForm(settings(), true);
+        OptionsForm form = new OptionsForm(Words.english(), settings(), true);
         press(form, key(' '));
         assertThat(form.handleKey(key(KeyCode.ESCAPE))).isEqualTo(new Form.Event.Cancel<>());
     }
 
     @Test
     void cyclesTheDateResolution() {
-        OptionsForm form = new OptionsForm(settings(), true);
+        OptionsForm form = new OptionsForm(Words.english(), settings(), true);
         // Leading wildcard, slop, fuzzy max edits, prefix, increments, split, auto phrases.
         press(form, KeyCode.DOWN, 7);
         press(form, key(KeyCode.RIGHT));
@@ -149,13 +153,13 @@ class ParserSettingsTest {
         press(form, key('+'), key('+'), key('+'));
         ParserSettings settings = applied(form);
         assertThat(settings.options().dateResolution()).hasValue(DateResolution.DAY);
-        assertThat(settings.changed(true)).containsExactly("dates DAY");
-        assertThat(settings.changed(false)).containsExactly("dates DAY");
+        assertThat(settings.changed(true)).extracting(Message::fallback).containsExactly("dates DAY");
+        assertThat(settings.changed(false)).extracting(Message::fallback).containsExactly("dates DAY");
     }
 
     @Test
     void typesTheLocaleAndTheTimeZone() {
-        OptionsForm form = new OptionsForm(settings(), false);
+        OptionsForm form = new OptionsForm(Words.english(), settings(), false);
         // Leading wildcard, slop, prefix, increments, resolution, then locale and time zone.
         press(form, KeyCode.DOWN, 5);
         press(form, key(' '));
@@ -172,7 +176,9 @@ class ParserSettingsTest {
         typeText(form, "UTC");
         press(form, key(KeyCode.ESCAPE));
         assertThat(form.draft().timeZone()).isEqualTo("Europe/Berlin");
-        assertThat(applied(form).changed(false)).containsExactly("locale de-DE", "zone Europe/Berlin");
+        assertThat(applied(form).changed(false))
+                .extracting(Message::fallback)
+                .containsExactly("locale de-DE", "zone Europe/Berlin");
     }
 
     @Test
@@ -180,7 +186,7 @@ class ParserSettingsTest {
         ParserSettings settings = settings();
         settings.setLocale("de-DE");
         settings.setTimeZone("UTC");
-        OptionsForm form = new OptionsForm(settings, false);
+        OptionsForm form = new OptionsForm(Words.english(), settings, false);
         press(form, KeyCode.DOWN, 5);
         press(form, key('d'), key(KeyCode.DOWN));
         // A blank text is the backend's default too.
@@ -202,7 +208,7 @@ class ParserSettingsTest {
                 field("quantity", 1, 4),
                 field("updated", IndexOptions.DOCS, 0, 0)));
         assertThat(settings.dateFields()).containsExactly("published", "updated");
-        OptionsForm form = new OptionsForm(settings, false);
+        OptionsForm form = new OptionsForm(Words.english(), settings, false);
         // The 7 rows of the standard parser, then published and updated.
         press(form, KeyCode.DOWN, 8);
         press(form, key(KeyCode.RIGHT), key(KeyCode.RIGHT), key(KeyCode.RIGHT), key(KeyCode.RIGHT));
@@ -218,9 +224,11 @@ class ParserSettingsTest {
                 .containsExactly(
                         new FieldDateResolution("published", DateResolution.MILLISECOND),
                         new FieldDateResolution("updated", DateResolution.HOUR));
-        assertThat(applied.changed(true)).containsExactly("dates published:MILLISECOND", "dates updated:HOUR");
+        assertThat(applied.changed(true))
+                .extracting(Message::fallback)
+                .containsExactly("dates published:MILLISECOND", "dates updated:HOUR");
 
-        OptionsForm classic = new OptionsForm(applied, true);
+        OptionsForm classic = new OptionsForm(Words.english(), applied, true);
         // The 10 rows of the classic parser, then published: d sets it back to the default.
         press(classic, KeyCode.DOWN, 10);
         press(classic, key('d'));

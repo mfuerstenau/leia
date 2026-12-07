@@ -17,8 +17,12 @@ mod appearance;
 mod failure;
 mod format;
 mod history;
+mod i18n;
+#[cfg(test)]
+mod i18n_keys_test;
 mod icons;
 mod keys;
+mod language;
 mod marks;
 mod rpc;
 mod screens;
@@ -31,6 +35,7 @@ mod widgets;
 mod window;
 #[cfg(test)]
 mod wire_test;
+mod words;
 
 #[allow(dead_code, clippy::all, clippy::pedantic)]
 mod protocol {
@@ -57,10 +62,12 @@ use egui::{Frame, Key, Margin, Modifiers, Panel, Ui};
 
 use crate::{
     history::History,
-    methods::GetRuntimes,
+    language::Language,
+    methods::{GetLanguages, GetRuntimes, SetLanguage},
     protocol::{
-        DocumentsWalk, GetRuntimesParams, GetRuntimesResult, OpenIndexResult, OpenMode,
-        RuntimeFolder, ServerRuntimeInfo,
+        DocumentsWalk, GetLanguagesParams, GetLanguagesResult, GetRuntimesParams,
+        GetRuntimesResult, OpenIndexResult, OpenMode, RuntimeFolder, ServerRuntimeInfo,
+        SetLanguageParams,
     },
     rpc::{Call, Client, Pending},
     screens::{
@@ -100,6 +107,8 @@ struct Args {
     hints: bool,
     native_frame: bool,
     theme: Option<Theme>,
+    /// `--lang`, for this run, not saved (leia's ADR 0155 §9).
+    lang: Option<String>,
     zoom: Option<f32>,
     reduced_motion: bool,
     tabs: u32,
@@ -154,6 +163,7 @@ fn args() -> anyhow::Result<Args> {
         hints: false,
         native_frame: false,
         theme: None,
+        lang: None,
         zoom: None,
         reduced_motion: false,
         tabs: 0,
@@ -167,14 +177,14 @@ fn args() -> anyhow::Result<Args> {
             "--screen" => {
                 let name = value()?;
                 let places = Nav::INDEX.iter().chain(&Nav::TOOLS).chain(&[Nav::Patterns]);
-                let slug = |p: &Nav| p.title().to_lowercase();
+                let slug = |p: &Nav| p.slug();
                 args.screen = places
                     .clone()
                     .copied()
                     .find(|p| slug(p) == name)
                     .with_context(|| {
                         let all: Vec<_> = places.map(slug).collect();
-                        format!("no screen {name}: {}", all.join(", "))
+                        format!("no screen {name}: {}", all.join(", ")) // not words: the command line's error, English
                     })?;
             }
             "--pattern" => {
@@ -206,6 +216,7 @@ fn args() -> anyhow::Result<Args> {
                         .with_context(|| format!("no theme {name}: {}", slugs.join(", ")))?,
                 );
             }
+            "--lang" => args.lang = Some(value()?),
             "--zoom" => args.zoom = Some(settings::clamp_zoom(value()?.parse()?)),
             "--reduced-motion" => args.reduced_motion = true,
             "--tab" => args.tabs = value()?.parse()?,
@@ -224,10 +235,10 @@ fn main() -> anyhow::Result<()> {
     let args = args()?;
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("leia")
+            .with_title("leia") // not words: the product's name
             // leia's own icon, which the dialogs it parents, such as the file picker, show too.
             .with_icon(std::sync::Arc::new(app_icon::app_icon()))
-            .with_app_id("leia")
+            .with_app_id("leia") // not words: the app's id
             .with_inner_size(args.size)
             .with_min_inner_size([560.0, 420.0])
             // The window's own title bar, unless --native-frame keeps the window manager's.
@@ -235,7 +246,7 @@ fn main() -> anyhow::Result<()> {
         ..Default::default()
     };
     eframe::run_native(
-        "leia",
+        "leia", // not words: the product's name
         options,
         Box::new(move |cc| {
             // A flag beats the saved settings, without being saved itself.
@@ -254,6 +265,11 @@ fn main() -> anyhow::Result<()> {
                 Ok(client) => Ok(Box::new(App::new(client, args, settings))),
                 Err(e) => Ok(Box::new(failure::FailedApp {
                     failure: failure::Failure::not_started(&args.leia, &e),
+                    tr: Language::early(
+                        args.lang.as_deref(),
+                        std::env::var("LEIA_LANG").ok().as_deref(),
+                    )
+                    .tr,
                     frameless: !args.native_frame,
                 })),
             }
@@ -265,7 +281,7 @@ fn main() -> anyhow::Result<()> {
 /// leia's script: the one beside leia-gui, as the release has it, else the one a build of leia in
 /// this repository has.
 fn default_leia() -> PathBuf {
-    let script = if cfg!(windows) { "leia.cmd" } else { "leia" };
+    let script = if cfg!(windows) { "leia.cmd" } else { "leia" }; // not words: the script's name
     let beside = std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(|dir| dir.join(script)));
@@ -322,6 +338,13 @@ struct App {
     /// The servers of `--server`, as `getRuntimes` answered.
     runtime_servers: Vec<ServerRuntimeInfo>,
     runtimes_call: Option<Pending<GetRuntimesResult>>,
+    /// The language chosen: what `--lang` or `LEIA_LANG` names among the bundled ones until
+    /// `getLanguages` answers (leia's ADR 0155 §9).
+    language: Language,
+    /// `getLanguages`, asked once at startup, and `--lang`, which its answer is resolved with.
+    languages_call: Option<(Pending<GetLanguagesResult>, Option<String>)>,
+    /// `setLanguage`, for the language chosen in the Appearance popup (SH-9).
+    language_save: Option<Pending<GetLanguagesResult>>,
     open_on_start: Option<String>,
     screenshot: Option<Screenshot>,
     /// The sidebar collapsed or not, as the user chose; `None` follows the window's width.
@@ -351,6 +374,15 @@ impl App {
     fn new(client: Client, args: Args, settings: Settings) -> Self {
         let mut app = Self {
             runtimes_call: Some(client.call::<GetRuntimes>(GetRuntimesParams {})),
+            language: Language::early(
+                args.lang.as_deref(),
+                std::env::var("LEIA_LANG").ok().as_deref(),
+            ),
+            language_save: None,
+            languages_call: Some((
+                client.call::<GetLanguages>(GetLanguagesParams {}),
+                args.lang.clone(),
+            )),
             place: args.screen,
             open: OpenScreen::default(),
             overview: OverviewScreen::default(),
@@ -402,13 +434,14 @@ impl App {
     }
 
     fn poll(&mut self) {
+        let tr = &self.language.tr.clone();
         self.patterns.poll();
         let changes = self.client.notifications();
-        if let Some(opened) = self.open.poll(&self.client, &changes) {
+        if let Some(opened) = self.open.poll(tr, &self.client, &changes) {
             self.opened = Some(opened);
             self.index_changed();
         }
-        match self.index_menu.poll() {
+        match self.index_menu.poll(tr) {
             Some(index::Out::Reopened(result)) => {
                 if let Some(opened) = &mut self.opened {
                     index::apply(opened, result);
@@ -446,7 +479,7 @@ impl App {
                 self.documents.show(show);
             }
         }
-        self.analysis.poll(&self.client, &changes);
+        self.analysis.poll(tr, &self.client, &changes);
         self.export.poll(&self.client, &changes);
         self.convert.poll(&self.client, &changes);
         self.follow_walk();
@@ -467,6 +500,31 @@ impl App {
             if let Ok(result) = answer {
                 self.runtime_states = result.runtimes;
                 self.runtime_servers = result.servers;
+            }
+        }
+        if let Some((call, _)) = &self.languages_call
+            && let Some(answer) = call.poll()
+            && let Some((_, flag)) = self.languages_call.take()
+        {
+            match answer {
+                Ok(result) => {
+                    let env = std::env::var("LEIA_LANG").ok();
+                    self.language = Language::resolve(result, flag.as_deref(), env.as_deref());
+                    if let Some(warning) = self.language.warning(&words::english()) {
+                        eprintln!("leia-gui: {warning}");
+                    }
+                }
+                Err(e) => eprintln!("leia-gui: the languages can't be read, so English: {e}"),
+            }
+        }
+        if let Some(call) = &self.language_save
+            && let Some(answer) = call.poll()
+        {
+            self.language_save = None;
+            if let Err(e) = answer {
+                // The language holds for this run: the popup says it isn't saved.
+                self.language.this_run = true;
+                eprintln!("leia-gui: the language can't be saved: {e}");
             }
         }
         if self.open.session().is_some() && self.open_on_start.take().is_some() {
@@ -517,7 +575,8 @@ impl App {
     /// Starts the shown index screen's session once it can be used, and again once leia ended it
     /// for another index.
     fn start_shown(&mut self) {
-        if shell::blocked(self.place, self.facts()).is_some() {
+        let tr = &self.language.tr.clone();
+        if shell::blocked(tr, self.place, self.facts()).is_some() {
             return;
         }
         match self.place {
@@ -650,37 +709,38 @@ impl App {
     }
 
     fn busy(&self) -> bool {
+        let tr = &self.language.tr;
         self.ended.is_none()
             && (self.open.busy()
                 || self.runtimes.busy()
                 || (self.place == Nav::Overview
                     && (self.overview.busy()
                         || (self.overview.waiting()
-                            && shell::blocked(self.place, self.facts()).is_none())))
+                            && shell::blocked(tr, self.place, self.facts()).is_none())))
                 || (self.place == Nav::Terms
                     && (self.terms.busy()
                         || (self.terms.waiting()
-                            && shell::blocked(self.place, self.facts()).is_none())))
+                            && shell::blocked(tr, self.place, self.facts()).is_none())))
                 || (self.place == Nav::Documents
                     && (self.documents.busy()
                         || (self.documents.waiting()
-                            && shell::blocked(self.place, self.facts()).is_none())))
+                            && shell::blocked(tr, self.place, self.facts()).is_none())))
                 || (self.place == Nav::Search
                     && (self.search.busy()
                         || (self.search.waiting()
-                            && shell::blocked(self.place, self.facts()).is_none())))
+                            && shell::blocked(tr, self.place, self.facts()).is_none())))
                 || (self.place == Nav::Commits
                     && (self.commits.busy()
                         || (self.commits.waiting()
-                            && shell::blocked(self.place, self.facts()).is_none())))
+                            && shell::blocked(tr, self.place, self.facts()).is_none())))
                 || (self.place == Nav::Check
                     && (self.check.busy()
                         || (self.check.waiting()
-                            && shell::blocked(self.place, self.facts()).is_none())))
+                            && shell::blocked(tr, self.place, self.facts()).is_none())))
                 || (self.place == Nav::Analysis
                     && (self.analysis.busy()
                         || (self.analysis.waiting()
-                            && shell::blocked(self.place, self.facts()).is_none())))
+                            && shell::blocked(tr, self.place, self.facts()).is_none())))
                 || (self.place == Nav::Log && (self.log.busy() || self.log.waiting()))
                 || (self.place == Nav::Jars && (self.jars.busy() || self.jars.waiting()))
                 || self.about.busy()
@@ -690,8 +750,9 @@ impl App {
                 || (self.place == Nav::Convert
                     && (self.convert.busy()
                         || (self.convert.waiting()
-                            && shell::blocked(self.place, self.facts()).is_none())))
+                            && shell::blocked(tr, self.place, self.facts()).is_none())))
                 || self.runtimes_call.is_some()
+                || self.languages_call.is_some()
                 || (self.place == Nav::Patterns && self.patterns.busy())
                 || self.open_on_start.is_some())
     }
@@ -703,6 +764,18 @@ impl App {
         ctx.set_zoom_factor(self.settings.zoom);
         self.zoom_pending = Some(self.settings.zoom);
         self.settings.save();
+    }
+
+    /// The language chosen in the Appearance popup, shown from the next frame on and saved by leia,
+    /// which the TUI reads too; where leia can't save it, it holds for this run (SH-9).
+    fn choose_language(&mut self, lang: crate::i18n::Lang) {
+        let can_save = self.language.can_save;
+        if can_save {
+            self.language_save = Some(self.client.call::<SetLanguage>(SetLanguageParams {
+                code: Some(lang.0.clone()),
+            }));
+        }
+        self.language.choose(lang, can_save);
     }
 
     /// Ctrl+T cycles the themes; Ctrl +/−/0 (eframe's) zoom, kept within the limits and saved.
@@ -746,7 +819,8 @@ impl App {
     }
 
     fn content(&mut self, ui: &mut Ui) -> Option<Nav> {
-        if let Some(blocked) = shell::blocked(self.place, self.facts()) {
+        let tr = &crate::words::tr(ui.ctx());
+        if let Some(blocked) = shell::blocked(tr, self.place, self.facts()) {
             return self.blocked(ui, &blocked);
         }
         match self.place {
@@ -754,7 +828,7 @@ impl App {
                 let current = self.opened.clone();
                 let nav = self.open.ui(ui, &self.client, current.as_ref());
                 match (self.open.take_index_ask(), &self.opened) {
-                    (Some(true), Some(opened)) => self.index_menu.reopen(&self.client, opened),
+                    (Some(true), Some(opened)) => self.index_menu.reopen(tr, &self.client, opened),
                     (Some(false), Some(_)) => self.index_menu.close(&self.client),
                     _ => {}
                 }
@@ -842,7 +916,7 @@ impl App {
         let buttons: Vec<states::Action<'_>> = blocked
             .actions
             .iter()
-            .map(|(label, variant, _)| (*label, *variant))
+            .map(|(label, variant, _)| (label.as_str(), *variant))
             .collect();
         let clicked =
             states::empty_state(ui, blocked.glyph, &blocked.title, &blocked.body, &buttons)?;
@@ -930,6 +1004,8 @@ impl eframe::App for App {
     }
 
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
+        // The language's translator, for this frame's widgets (leia's ADR 0155 §4).
+        words::install(ui.ctx(), &self.language.tr);
         // leia's window, which the file dialogs are parented to.
         widgets::picker::set_parent(ui.ctx(), frame);
         if self.ended.is_none()
@@ -948,6 +1024,9 @@ impl eframe::App for App {
             return;
         }
         self.poll();
+        // getLanguages may have answered.
+        words::install(ui.ctx(), &self.language.tr);
+        let tr = &self.language.tr.clone();
         let ctx = ui.ctx().clone();
         self.hints.update(&ctx);
         keys::begin_frame(&ctx);
@@ -965,6 +1044,7 @@ impl eframe::App for App {
                     servers: &self.runtime_servers,
                     opened,
                     missing_runtime: missing,
+                    language: &self.language,
                 },
             )
         };
@@ -995,7 +1075,7 @@ impl eframe::App for App {
         }
 
         keys::region(&ctx, keys::Region::Sidebar);
-        Panel::left("sidebar")
+        Panel::left("sidebar") // not words: a panel's id
             .exact_size(sidebar)
             .resizable(false)
             .frame(Frame::new().fill(theme::c().bg))
@@ -1007,21 +1087,22 @@ impl eframe::App for App {
                 }
             });
         keys::region(&ctx, keys::Region::TitleBar);
-        let mut appearance = false;
+        let mut appearance = appearance::Changed::default();
         let mut going_back = ctx.input_mut(|i| i.consume_key(Modifiers::ALT, Key::ArrowLeft));
         let mut export_document = None;
         let mut jobs_action = jobs::JobsAction::default();
         let mut about_opened = false;
-        Panel::top("titlebar")
+        Panel::top("titlebar") // not words: a panel's id
             .exact_size(window::BAR)
             .resizable(false)
             .frame(Frame::new().fill(theme::c().bg))
             .show(ui, |ui| {
                 let place = self.place;
                 let opened = self.opened.clone();
-                let blocked = shell::blocked(place, self.facts()).is_some();
+                let blocked = shell::blocked(tr, place, self.facts()).is_some();
                 let settings = &mut self.settings;
                 let reduced_by_flag = self.reduced_by_flag;
+                let language = &self.language;
                 let runtimes = &mut self.runtimes;
                 let overview = &mut self.overview;
                 let documents = &self.documents;
@@ -1065,7 +1146,13 @@ impl eframe::App for App {
                                     );
                                 }
                             } else if !compact {
-                                theme::label(ui, "No index open", 12.0, theme::c().faint_fg, false);
+                                theme::label(
+                                    ui,
+                                    tr.t("gui-shell-no-index"),
+                                    12.0,
+                                    theme::c().faint_fg,
+                                    false,
+                                );
                             }
                         }
                     }
@@ -1081,19 +1168,22 @@ impl eframe::App for App {
                     // The jobs (SH-6): the export hidden, whose dialog its link shows again, and
                     // the Converter's copy, whose link leads to it.
                     let running: Vec<jobs::Job> =
-                        export.job().into_iter().chain(convert.job()).collect();
+                        export.job(tr).into_iter().chain(convert.job(tr)).collect();
                     jobs_action = jobs::jobs_indicator(ui, &running, false);
                     about_opened = about.button(ui);
                     // Left to right: the appearance last, nearest the window's buttons.
-                    appearance = appearance::button(ui, settings, reduced_by_flag);
+                    appearance = appearance::button(ui, settings, reduced_by_flag, language);
                 });
                 if bar.toggle_sidebar {
                     self.sidebar = Some(!collapsed);
                 }
                 going_back |= bar.back;
             });
-        if appearance {
+        if appearance.look {
             self.appearance_changed(&ctx);
+        }
+        if let Some(lang) = appearance.language {
+            self.choose_language(lang);
         }
         if about_opened {
             self.read_runtimes();
@@ -1105,7 +1195,7 @@ impl eframe::App for App {
             self.export.show_dialog();
         }
         // The export's job comes first, when there is one.
-        let export_jobs = usize::from(self.export.job().is_some());
+        let export_jobs = usize::from(self.export.job(tr).is_some());
         match jobs_action.cancel {
             Some(i) if i < export_jobs => self.export.dismiss(&self.client),
             Some(_) => self.convert.stop(&self.client),

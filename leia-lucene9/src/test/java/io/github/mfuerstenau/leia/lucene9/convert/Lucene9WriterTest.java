@@ -294,7 +294,8 @@ class Lucene9WriterTest {
                 .build();
         Writer.Plan plan = new Lucene9Writer().plan(List.of(positions, freqs));
         assertThat(plan.changes())
-                .containsExactly(new Writer.Change("body", "positions dropped in _0 (only freqs in _1)"));
+                .containsExactly(Writer.Change.postings(
+                        "body", "_0", "_1", List.of(Writer.Part.POSITIONS), IndexOptions.DOCS_AND_FREQS));
 
         write(List.of(positions, freqs), keep());
 
@@ -387,7 +388,7 @@ class Lucene9WriterTest {
 
         assertThatThrownBy(() -> write(List.of(numeric, sorted), keep()))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("rank: doc values NUMERIC in _0 but SORTED in _1");
+                .hasMessageContaining("DOC_VALUES_DIFFER");
         assertThat(temp.resolve("out")).doesNotExist();
     }
 

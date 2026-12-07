@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.protocol.app.search;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.search.Explanation;
 import java.util.Optional;
 
@@ -11,4 +12,4 @@ import java.util.Optional;
  * @param explanation the explanation, once it is in
  * @param error why it could not be explained
  */
-public record SearchExplain(int docId, Optional<Explanation> explanation, Optional<String> error) {}
+public record SearchExplain(int docId, Optional<Explanation> explanation, Optional<Message> error) {}

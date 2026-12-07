@@ -4,6 +4,9 @@ import io.github.mfuerstenau.leia.catalog.RuntimesDir;
 import io.github.mfuerstenau.leia.client.app.AppBackend;
 import io.github.mfuerstenau.leia.client.convert.ConsoleConvert;
 import io.github.mfuerstenau.leia.client.history.History;
+import io.github.mfuerstenau.leia.client.i18n.LanguageStore;
+import io.github.mfuerstenau.leia.client.i18n.LanguageTemplate;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.log.LeiaLog;
 import io.github.mfuerstenau.leia.client.platform.DefaultJars;
 import io.github.mfuerstenau.leia.client.platform.Platform;
@@ -16,6 +19,9 @@ import io.github.mfuerstenau.leia.client.runtimes.Mirrors;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeDownload;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeInstall;
 import io.github.mfuerstenau.leia.client.runtimes.RuntimeService;
+import io.github.mfuerstenau.leia.i18n.BrokenFile;
+import io.github.mfuerstenau.leia.i18n.LangChoice;
+import io.github.mfuerstenau.leia.i18n.Locales;
 import io.github.mfuerstenau.leia.mcp.McpServer;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.RpcException;
@@ -109,6 +115,10 @@ public final class Main {
         if (cli.downloadRuntimes()) {
             return downloadRuntimes(platform, cli, out, err);
         }
+        String template = cli.writeLanguage();
+        if (template != null) {
+            return writeLanguage(platform, template, out, err);
+        }
         for (Path jar : cli.jars()) {
             if (!Files.exists(jar)) {
                 err.println("leia: --jar " + jar + ": no such jar or directory");
@@ -176,6 +186,24 @@ public final class Main {
                 }
                 theme = found.get();
             }
+            // In the TUI alone: --mcp and --rpc take --lang and ignore it (ADR 0155 §9).
+            LanguageStore languages = LanguageStore.of(platform);
+            Locales locales = languages.locales();
+            LangChoice language = language(cli, platform, locales, languages);
+            List<BrokenFile> broken = language.broken(locales);
+            if (language.source() == LangChoice.Source.FLAG && !broken.isEmpty()) {
+                BrokenFile first = broken.getFirst();
+                err.println("leia: language " + language.unknown() + " left out: " + first.path() + ":" + first.line()
+                        + ": " + first.reason());
+                err.println(Cli.USAGE);
+                err.println("For more information, try '--help'.");
+                return 2;
+            }
+            if (language.unknown() != null) {
+                // The TUI says so on its start screen; stderr would be under its screen.
+                LOG.warning(() -> "Language " + language.unknown() + " of " + language.source()
+                        + " is no language's; English instead");
+            }
             refreshOwnJars(platform);
             Optional<LeiaBackend> backend = startBackend(cli, platform, defaultJars, jars, err);
             if (backend.isEmpty()) {
@@ -183,9 +211,82 @@ public final class Main {
             }
             try (LeiaBackend running = backend.get()) {
                 return runTui(
-                        cli, platform, runtimeFolders, defaultJars, themes, theme, running, log, out, err, started);
+                        cli,
+                        platform,
+                        runtimeFolders,
+                        defaultJars,
+                        themes,
+                        theme,
+                        Tui.Language.of(languages, locales, language),
+                        running,
+                        log,
+                        out,
+                        err,
+                        started);
             }
         }
+    }
+
+    /**
+     * {@code --write-language}: the template of a language of the user's own, English's files in
+     * {@code locales/<code>/} of the config folder (ADR 0155 §8). Exit 2 for a code that takes none
+     * or a folder that has files, 1 if nothing can be written.
+     */
+    private static int writeLanguage(Platform platform, String code, PrintStream out, PrintStream err) {
+        String prefix = "leia: --write-language " + code + ": ";
+        return switch (LanguageTemplate.write(platform.configWriteDir().orElse(null), code)) {
+            case LanguageTemplate.Outcome.Written written -> {
+                out.println("Wrote " + written.files().size() + " files to " + written.folder() + ":");
+                out.println("  "
+                        + String.join(
+                                " ",
+                                written.files().stream()
+                                        .map(file -> String.valueOf(file.getFileName()))
+                                        .toList()));
+                out.println("Translate them, and set language-name and the plural rule in language.ftl;");
+                out.println("then start leia with --lang " + code + ", or press N on its start screen.");
+                yield 0;
+            }
+            case LanguageTemplate.Outcome.Refused refused ->
+                switch (refused.problem()) {
+                    case BAD_CODE -> {
+                        err.println(prefix + "not a language code: 2 or 3 lower-case letters, such as fr");
+                        err.println(Cli.USAGE);
+                        err.println("For more information, try '--help'.");
+                        yield 2;
+                    }
+                    case BUNDLED -> {
+                        err.println(prefix + code + " is one of leia's own languages; to change some of its"
+                                + " words, put a file with only the messages you change into locales/" + code
+                                + " of the config folder");
+                        yield 2;
+                    }
+                    case NOT_EMPTY -> {
+                        err.println(prefix + refused.detail() + " holds .ftl files; leia leaves them as they are");
+                        yield 2;
+                    }
+                    case NO_FOLDER -> {
+                        err.println(prefix + "no config folder can be written");
+                        yield 1;
+                    }
+                    case FAILED -> {
+                        err.println(prefix + refused.detail());
+                        yield 1;
+                    }
+                };
+        };
+    }
+
+    /**
+     * The TUI's language (ADR 0155 §9): {@code --lang}, then {@code LEIA_LANG}, then the one saved,
+     * then English; an unknown code gives English and stops there.
+     */
+    static LangChoice language(Cli cli, Platform platform, Locales locales, LanguageStore store) {
+        return LangChoice.resolve(
+                locales,
+                cli.lang(),
+                platform.env().apply("LEIA_LANG"),
+                store.saved().orElse(null));
     }
 
     /**
@@ -338,7 +439,8 @@ public final class Main {
                     AppBackend app = AppBackend.start(
                             started,
                             new AppBackend.Services(History.of(platform), runtimeService(platform))
-                                    .withLog(log.buffer()))) {
+                                    .withLog(log.buffer())
+                                    .withLanguages(LanguageStore.of(platform)))) {
                 LOG.info("RPC mode: serving on stdin and stdout");
                 RpcServer rpc = new RpcServer(app);
                 // The screen sessions' notifications go out as JSON-RPC notifications (ADR 0140).
@@ -358,7 +460,7 @@ public final class Main {
      */
     private static @Nullable RuntimeService runtimeService(Platform platform) {
         Mirrors.Loaded mirrors = mirrors(platform, List.of());
-        mirrors.problems().forEach(problem -> LOG.warning(() -> "Mirror left out: " + problem));
+        mirrors.problems().forEach(problem -> LOG.warning(() -> "Mirror left out: " + Messages.english(problem)));
         MirrorSettings mirrorSettings = new MirrorSettings(
                 mirrors.problems(), platform.mirrorWriteFile().orElse(null));
         return platform.runtimesInstallDir()
@@ -421,7 +523,7 @@ public final class Main {
         // A bad mirror is a wrong command line, or as good as one (ADR 0124).
         Mirrors.Loaded mirrors = mirrors(platform, cli.downloadUrls());
         if (!mirrors.problems().isEmpty()) {
-            mirrors.problems().forEach(problem -> err.println("leia: " + problem));
+            mirrors.problems().forEach(problem -> err.println("leia: " + Messages.english(problem)));
             return 2;
         }
         Optional<Path> runtimesDir = platform.runtimesInstallDir();
@@ -479,6 +581,7 @@ public final class Main {
      * {@code D}, if leia runs from {@code leia.jar} (ADR 0080, ADR 0126).
      *
      * @param theme the theme of {@code --theme}, among {@code themes}, or null without it
+     * @param language the language chosen, with its translator (ADR 0155 §9)
      * @return the exit status: 1 if something unexpected ended it
      */
     // Separate options (ADR 0088)
@@ -490,6 +593,7 @@ public final class Main {
             DefaultJars defaultJars,
             Themes themes,
             @Nullable Theme theme,
+            Tui.Language language,
             LeiaBackend backend,
             LeiaLog.Opened leiaLog,
             PrintStream out,
@@ -507,6 +611,7 @@ public final class Main {
                         defaultJars,
                         themes,
                         theme,
+                        language,
                         backend,
                         leiaLog,
                         runtimes,

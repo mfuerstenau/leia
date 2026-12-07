@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.protocol.app.runtimes;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import java.util.List;
 
 /**
@@ -18,7 +19,7 @@ public record InstallQuestion(
         String folder,
         String jar,
         MirrorInfo mirror,
-        String reason,
-        String message,
+        Message reason,
+        Message message,
         List<MirrorInfo> mirrors,
         List<String> tried) {}

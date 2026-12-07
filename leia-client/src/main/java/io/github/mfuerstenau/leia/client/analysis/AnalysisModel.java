@@ -1,7 +1,9 @@
 package io.github.mfuerstenau.leia.client.analysis;
 
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.query.AnalysisSettings;
 import io.github.mfuerstenau.leia.client.query.AnalyzerSettings;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeParams;
 import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeResult;
 import io.github.mfuerstenau.leia.protocol.analysis.AutoStopWords;
@@ -9,6 +11,8 @@ import io.github.mfuerstenau.leia.protocol.analysis.GetAnalysisComponentsResult;
 import io.github.mfuerstenau.leia.protocol.analysis.GetAutoStopWordsResult;
 import io.github.mfuerstenau.leia.protocol.analysis.StartAutoStopWordsParams;
 import io.github.mfuerstenau.leia.protocol.analysis.Token;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -32,7 +36,14 @@ import org.jspecify.annotations.Nullable;
 public final class AnalysisModel {
 
     /** Why auto stop words can't be found without an index. */
-    public static final String NO_INDEX = "needs an index opened with a reader";
+    public static final Message NO_INDEX = unsupported("no-index");
+
+    /** Why auto stop words can't be found: a {@code reason} of {@code client-analysis-unsupported}. */
+    public static Message unsupported(String reason, Arg... args) {
+        List<Arg> all = new ArrayList<>(List.of(Arg.text("reason", reason)));
+        all.addAll(List.of(args));
+        return Messages.of("client-analysis-unsupported", all);
+    }
 
     /** What the session has to fetch for the analysis screen. */
     public sealed interface Request {
@@ -56,8 +67,12 @@ public final class AnalysisModel {
     /** What an analysis showed, and the text that was analyzed. */
     public record Shown(String text, AnalyzeResult result) {}
 
-    /** Where the text came from, such as a stored value. */
-    public record Origin(String text, String label) {}
+    /**
+     * Where the text came from, such as a stored value.
+     *
+     * @param label a {@code client-analysis-origin}
+     */
+    public record Origin(String text, Message label) {}
 
     /** A step of the analysis: the text after a char filter, or the tokens after a stage. */
     public sealed interface Step {
@@ -75,7 +90,7 @@ public final class AnalysisModel {
     private List<String> fields = List.of();
 
     /** Why the open index can't find auto stop words; null if it can. */
-    private @Nullable String unsupported = NO_INDEX;
+    private @Nullable Message unsupported = NO_INDEX;
 
     /** The field the text is analyzed for; null for the default analyzer. */
     private @Nullable String field;
@@ -90,7 +105,7 @@ public final class AnalysisModel {
     private @Nullable GetAnalysisComponentsResult components;
 
     /** Why the components could not be fetched; null otherwise. */
-    private @Nullable String componentsError;
+    private @Nullable Message componentsError;
 
     /** Whether no loaded runtime has analysis (ADR 0071): then there are no components to list. */
     private boolean noAnalysis;
@@ -107,7 +122,7 @@ public final class AnalysisModel {
     private @Nullable Shown shown;
 
     /** Why the last analysis failed; null otherwise. */
-    private @Nullable String error;
+    private @Nullable Message error;
 
     private int step = -1;
 
@@ -139,7 +154,7 @@ public final class AnalysisModel {
     }
 
     /** Why the open index can't find auto stop words; null if it can. */
-    public @Nullable String unsupported() {
+    public @Nullable Message unsupported() {
         return unsupported;
     }
 
@@ -149,7 +164,7 @@ public final class AnalysisModel {
      * dropped the auto stop words already; the backend stopped the job of a search. A field that is
      * gone is no longer the shown one.
      */
-    public void indexChanged(List<String> indexedFields, @Nullable String unsupported) {
+    public void indexChanged(List<String> indexedFields, @Nullable Message unsupported) {
         this.fields = List.copyOf(indexedFields);
         this.unsupported = unsupported;
         if (field != null && !fields.contains(field)) {
@@ -217,7 +232,7 @@ public final class AnalysisModel {
     }
 
     /** Why the search for auto stop words failed, stopped or can't run; or null. */
-    public @Nullable String stopWordsMessage() {
+    public @Nullable Message stopWordsMessage() {
         return stopWords.message();
     }
 
@@ -283,7 +298,7 @@ public final class AnalysisModel {
     }
 
     /** Search {@code id} failed; one that no longer runs keeps why it stopped. */
-    public void autoStopWordsFailed(long id, String error) {
+    public void autoStopWordsFailed(long id, Message error) {
         if (id == stopWordsId && stopWords.running()) {
             stopWords.failed(error);
         }
@@ -305,7 +320,7 @@ public final class AnalysisModel {
     }
 
     /** Why the components could not be fetched; null otherwise. */
-    public @Nullable String componentsError() {
+    public @Nullable Message componentsError() {
         return componentsError;
     }
 
@@ -320,7 +335,7 @@ public final class AnalysisModel {
         noAnalysis = false;
     }
 
-    public void componentsFailed(String error) {
+    public void componentsFailed(Message error) {
         components = null;
         componentsError = error;
         noAnalysis = false;
@@ -360,7 +375,7 @@ public final class AnalysisModel {
      *
      * @return whether it was one tried
      */
-    public boolean analyzeFailed(String error) {
+    public boolean analyzeFailed(Message error) {
         boolean tried = trying != null;
         trying = null;
         if (!tried) {
@@ -389,7 +404,13 @@ public final class AnalysisModel {
         String text = withinLimit(value);
         boolean cut = text.length() < value.length();
         line = text;
-        origin = new Origin(text, cut ? label + " · first " + AnalyzeParams.MAX_TEXT_LENGTH + " characters" : label);
+        origin = new Origin(
+                text,
+                Messages.of(
+                        "client-analysis-origin",
+                        Arg.text("label", label),
+                        Arg.text("cut", cut ? "yes" : "no"),
+                        Arg.number("max", AnalyzeParams.MAX_TEXT_LENGTH)));
         return analyze(settings(), field);
     }
 
@@ -408,7 +429,7 @@ public final class AnalysisModel {
         line = text;
         if (line.length() > AnalyzeParams.MAX_TEXT_LENGTH) {
             shown = null;
-            error = "The text is longer than " + AnalyzeParams.MAX_TEXT_LENGTH + " characters.";
+            error = Messages.of("client-analysis-too-long", Arg.number("max", AnalyzeParams.MAX_TEXT_LENGTH));
             return Optional.empty();
         }
         return analyze(settings(), field);
@@ -437,7 +458,7 @@ public final class AnalysisModel {
     }
 
     /** Why the last analysis failed; null otherwise. */
-    public @Nullable String error() {
+    public @Nullable Message error() {
         return error;
     }
 

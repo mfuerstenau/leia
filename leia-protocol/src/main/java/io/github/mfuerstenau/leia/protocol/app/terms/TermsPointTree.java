@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.protocol.app.terms;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.points.GetPointTreeResult;
 import java.util.List;
 import java.util.Optional;
@@ -22,7 +23,7 @@ import java.util.Optional;
 public record TermsPointTree(
         String field,
         Optional<GetPointTreeResult> tree,
-        Optional<String> error,
+        Optional<Message> error,
         long list,
         int offset,
         int size,

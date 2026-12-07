@@ -4,9 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.mfuerstenau.leia.client.app.AppBackend;
 import io.github.mfuerstenau.leia.client.history.History;
+import io.github.mfuerstenau.leia.client.i18n.LanguageStore;
+import io.github.mfuerstenau.leia.i18n.ConfigFolder;
+import io.github.mfuerstenau.leia.i18n.Origin;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.app.AppMethods;
 import io.github.mfuerstenau.leia.server.LeiaBackend;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.function.Predicate;
@@ -53,7 +58,13 @@ class RpcBackendTest {
 
     @BeforeEach
     void serve() throws Exception {
-        app = AppBackend.start(server, new AppBackend.Services(History.load(tmp.resolve("history"))));
+        app = AppBackend.start(
+                server,
+                new AppBackend.Services(History.load(tmp.resolve("history")))
+                        .withLanguages(new LanguageStore(
+                                List.of(new ConfigFolder(tmp.resolve("config"), Origin.USER)),
+                                List.of(tmp.resolve("config/language")),
+                                tmp.resolve("config/language"))));
         RpcServer server = new RpcServer(app);
         app.listen(server);
         rpc = new RpcClient(server);
@@ -219,6 +230,31 @@ class RpcBackendTest {
 
         assertThat(result("getHistory", "{}")).isEqualTo(history);
         assertThat(history.path("paths").get(0).asString()).isEqualTo("/data/two");
+    }
+
+    @Test
+    void listsTheLanguagesWithTheUsersFilesAndSavesOne() throws Exception {
+        Path french = tmp.resolve("config/locales/fr/language.ftl");
+        Files.createDirectories(french.getParent());
+        Files.writeString(french, "language-name = Français\n", StandardCharsets.UTF_8);
+
+        JsonNode languages = result("getLanguages", "{}");
+
+        assertThat(StreamSupport.stream(languages.path("languages").spliterator(), false)
+                        .map(language -> language.path("code").asString() + " "
+                                + language.path("nativeName").asString())
+                        .toList())
+                .containsExactly("de Deutsch", "en English", "fr Français");
+        assertThat(languages.path("userFiles").get(0).path("text").asString()).isEqualTo("language-name = Français\n");
+        assertThat(languages.path("userFiles").get(0).path("origin").asString()).isEqualTo("USER");
+        assertThat(languages.has("saved")).as("none saved").isFalse();
+        assertThat(languages.path("canSave").asBoolean()).isTrue();
+
+        assertThat(result("setLanguage", "{\"code\":\"fr-CA\"}").path("saved").asString())
+                .isEqualTo("fr");
+        assertThat(result("setLanguage", "{}").has("saved")).isFalse();
+        JsonNode refused = rpc.error(++ids, "setLanguage", "{\"code\":\"xx\"}");
+        assertThat(refused.path("code").asInt()).isEqualTo(-32602);
     }
 
     @Test

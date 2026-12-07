@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.protocol.app.search;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.knn.KnnRecallResult;
 import io.github.mfuerstenau.leia.protocol.knn.StartKnnRecallParams;
 import java.util.Optional;
@@ -21,6 +22,6 @@ public record SearchRecall(
         boolean running,
         long checked,
         Optional<KnnRecallResult> result,
-        Optional<String> error,
+        Optional<Message> error,
         int rows,
         int selected) {}

@@ -15,25 +15,6 @@ import org.junit.jupiter.api.Test;
 class IndexFormatTest {
 
     @Test
-    void namesThePostingsAndTheDocValues() {
-        assertThat(IndexFormat.postings(IndexOptions.NONE)).isEqualTo("-");
-        assertThat(IndexFormat.postings(IndexOptions.DOCS_AND_FREQS_AND_POSITIONS))
-                .isEqualTo("positions");
-        assertThat(IndexFormat.postings(IndexOptions.DOCS_AND_CUSTOM_FREQS)).isEqualTo("custom freqs");
-        assertThat(IndexFormat.docValues(DocValuesType.NONE)).isEqualTo("-");
-        assertThat(IndexFormat.docValues(DocValuesType.SORTED_NUMERIC)).isEqualTo("sorted numeric");
-    }
-
-    @Test
-    void namesTheVectorsInWords() {
-        assertThat(IndexFormat.vectorEncoding(VectorEncoding.FLOAT32)).isEqualTo("float");
-        assertThat(IndexFormat.vectorEncoding(VectorEncoding.BYTE)).isEqualTo("byte");
-        assertThat(IndexFormat.vectorSimilarity(VectorSimilarity.COSINE)).isEqualTo("cosine");
-        assertThat(IndexFormat.vectorSimilarity(VectorSimilarity.MAXIMUM_INNER_PRODUCT))
-                .isEqualTo("maximum inner product");
-    }
-
-    @Test
     void showsAPathBelowItsRoot() {
         String root = File.separator + "data" + File.separator + "idx";
         String below = root + File.separator + "a" + File.separator + "b";

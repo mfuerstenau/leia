@@ -1,0 +1,1108 @@
+### The texts of the GUI (leia-egui).
+
+### How the keys are named: gui-<area>-<what>, kebab-case; the rules of tui.ftl hold here too, but
+### for the footer's width: a GUI's text has no columns to fit, and its widths come from the texts.
+
+## A count with its noun ($count), as format::counted writes it
+
+gui-count-commits = { $count ->
+    [one] { $count } commit
+   *[other] { $count } commits
+}
+
+## The title bar's Appearance popup (SH-9); $key is a key, as the language names it
+
+gui-appearance-title = Appearance
+gui-appearance-theme = Theme
+gui-appearance-reduce-motion = Reduce motion
+gui-appearance-zoom = Zoom
+gui-appearance-smaller = Smaller ({ $key })
+gui-appearance-zoom-reset = Back to 100 % ({ $key })
+gui-appearance-larger = Larger ({ $key })
+gui-appearance-language-not-saved = For this run: leia can't save the language.
+gui-theme-zinc-dark = Zinc dark
+gui-theme-zinc-light = Zinc light
+gui-theme-nord = Nord
+
+## The language chosen (SH-9): $name is its name in itself, $code its code, $source what chose it,
+## --lang, LEIA_LANG or one of the sources below; $file a file left out, as path:line: PROBLEM
+
+gui-language-source-saved = the language saved
+gui-language-source-this-run = chosen for this run
+gui-language-source-default = the default
+gui-language-unknown-left-out = Language { $code } of { $source } unknown: English instead; left out: { $file }
+
+## The pill of the Ctrl hints, beside the cap of $ctrl, the language's name of Ctrl
+
+gui-keys-legend = { $ctrl } + the key shown  ·  { $ctrl } +/− zoom  ·  F6 next region
+
+## The verbs of the buttons and menus that many places have
+
+gui-action-copy = Copy
+
+## The verbs of the buttons and menus that many places have (more of them as the screens convert)
+
+gui-action-close = Close
+gui-action-cancel = Cancel
+gui-action-apply = Apply
+gui-action-dismiss = Dismiss
+gui-action-install-runtimes = Install runtimes
+
+## The sidebar: its sections, the footer's status and the tooltips of its toggle and Back
+
+gui-shell-section-index = INDEX
+gui-shell-section-tools = TOOLS
+gui-shell-runtimes-reading = Reading the runtimes…
+gui-shell-runtimes-loaded = { $count ->
+    [one] { $count } runtime loaded
+   *[other] { $count } runtimes loaded
+}
+gui-shell-runtimes-none = No runtime loaded
+gui-shell-runtimes-some = { $loaded } of { $count ->
+    [one] { $count } runtime loaded
+   *[other] { $count } runtimes loaded
+}
+gui-shell-runtimes-open = Open the runtimes
+gui-shell-no-index = No index open
+gui-shell-no-index-open = Open an index
+gui-shell-no-index-hint = to browse and search it.
+gui-shell-reader = Lucene { $version }, with a reader
+gui-shell-no-reader = Lucene { $version }, without a reader
+gui-shell-sidebar-expand = Expand the sidebar
+gui-shell-sidebar-collapse = Collapse the sidebar
+gui-shell-back = Back to { $place } ({ $key })
+
+## The window's own buttons
+
+gui-window-minimize = Minimize
+gui-window-maximize = Maximize
+gui-window-restore = Restore
+
+## Why a place can't be used (SH-2): the page's title, its text, the sidebar's tooltip and its buttons.
+## $place is the place's title, $name the index's folder, $lucene such as "Lucene 9.12.3", $what a
+## feature, as gui-feature-* names it, $runtime such as runtimes/lucene9, $reason what
+## leia said, $works what still works.
+
+gui-blocked-no-index-title = No index open
+gui-blocked-no-index-body = Open one to see its terms, documents and search.
+gui-blocked-no-index-tip = Needs an open index
+gui-blocked-no-index-action = Open an index
+gui-blocked-no-runtime-title = No runtime loaded
+gui-blocked-no-runtime-body = The analysis takes its components from a loaded runtime, and none is loaded.
+gui-blocked-no-runtime-tip = Needs a loaded runtime
+gui-blocked-needs-reader-one = { $place } needs a reader
+gui-blocked-needs-reader-many = { $place } need a reader
+gui-blocked-needs-reader-works = It opened without a reader: its commits and the check work.
+gui-blocked-needs-reader-missing-body = { $reason }. { gui-blocked-needs-reader-works }
+gui-blocked-needs-reader-missing-tip = Needs a reader: { $runtime } isn't loaded, so { $name } opened without one
+gui-blocked-needs-reader-missing-its-runtime = its runtime
+gui-blocked-needs-reader-chosen-body = { $name } opened without one: its commits and the check work.
+gui-blocked-needs-reader-chosen-tip = Needs a reader: { $name } opened without one
+gui-blocked-open-with-reader = Open with a reader
+gui-blocked-lacks-title = Not with { $lucene }
+gui-blocked-lacks-body = { $name } is read by the runtime of { $lucene }, which doesn't have this feature: { $what }.
+gui-blocked-lacks-tip = Not in { $lucene }: { $what }
+gui-lucene = Lucene { $version }
+
+## A feature of the open index's runtime, as a badge and in "doesn't have this feature"
+
+gui-feature-index-stats = Index stats
+gui-feature-documents = Documents
+gui-feature-stored-values = Stored values
+gui-feature-term-vectors = Term vectors
+gui-feature-positions = Positions
+gui-feature-reconstruct = Reconstruct
+gui-feature-knn-vectors = KNN vectors
+gui-feature-knn-graph = KNN graph
+gui-feature-commits = Commits
+gui-feature-classic-search = Classic search
+gui-feature-term-search = Term search
+gui-feature-scoring = Scoring
+gui-feature-doc-values-search = Doc values search
+gui-feature-standard-search = Standard search
+gui-feature-stored-scan = Stored scan
+gui-feature-check-index = Check index
+gui-feature-check-levels = Check levels
+gui-feature-check-threads = Check threads
+gui-feature-export-terms = Export terms
+
+## The window shown when leia can't start or ends (its own stderr's lines stay English)
+
+gui-failure-not-started = leia didn't start
+gui-failure-ended = leia ended
+gui-failure-ended-status = leia ended: { $status }
+gui-failure-intro = leia-gui shows indexes through leia, which it starts with `leia --rpc`. Without it, it can't go on.
+gui-failure-script = Script
+gui-failure-helps = What helps
+gui-failure-help-java = leia needs Java 25: set JAVA_HOME to it, or put its java on PATH.
+gui-failure-help-script = leia-gui runs the leia script beside it; --leia <script> names another.
+gui-failure-help-log = leia writes what went wrong to leia.log, in its state folder (~/.local/state/leia, or %LOCALAPPDATA%\leia).
+gui-failure-quit = Quit
+
+## The shared widgets: the dialog's close, the title bar's jobs, the split, the tables, the output
+## pane and the path line with its system dialog. $key is a key's name, $keys several.
+
+gui-dialog-close = Close ({ $key })
+gui-count-jobs = { $count ->
+    [one] { $count } job
+   *[other] { $count } jobs
+}
+gui-jobs-running = { $count ->
+    [one] { $count } job running
+   *[other] { $count } jobs running
+}
+gui-jobs-ended = { $count ->
+    [one] { $count } job ended
+   *[other] { $count } jobs ended
+}
+gui-jobs-heading-running = RUNNING
+gui-jobs-heading-ended = ENDED
+gui-split-drag = Drag, or { $keys }, to move the split
+gui-table-loading-more = Loading more…
+gui-table-copy-row = Copy row
+gui-output-nothing-yet = Nothing yet
+gui-output-follow = Follow
+gui-output-follow-stop = Stop at the lines shown
+gui-output-follow-start = Show the end as lines come
+gui-output-copy-line = Copy line
+gui-output-copy-loaded = Copy the lines loaded
+gui-output-shown-none = nothing yet
+gui-output-shown = lines { $first }–{ $last } of { $count }
+gui-path-system-dialog = { $title }, in the system's dialog
+gui-path-dialog-open = The dialog is open
+gui-path-folder = A folder
+gui-path-file = A file
+gui-picker-no-dialog = No file dialog on this desktop: install xdg-desktop-portal (with a backend such as xdg-desktop-portal-gtk) or zenity
+
+## A count with its noun that the GUI shows (the shared ones are common-count-*)
+
+gui-count-documents = { $count ->
+    [one] { $count } document
+   *[other] { $count } documents
+}
+
+## A runtime's state, as the badge of About and of the Runtimes place, and where it came from or why
+## it isn't loaded. $jar is a file's name, $problem what leia says about a refused runtime.
+
+gui-runtime-state-loaded = Loaded
+gui-runtime-state-missing = Missing
+gui-runtime-state-incomplete = Incomplete
+gui-runtime-state-refused = Refused
+gui-runtime-state-restart = Restart
+gui-runtime-from-jars = the jars
+gui-runtime-from-missing = Not installed: { common-place-runtimes } downloads it.
+gui-runtime-from-incomplete = A jar is missing: { common-place-runtimes } downloads it.
+gui-runtime-from-incomplete-jar = { $jar } is missing.
+gui-runtime-from-refused = leia refuses it.
+gui-runtime-from-restart = Installed after jars were loaded: it loads when leia starts again.
+
+## About (SH-1). $key is a key's name.
+
+gui-about-button = About leia ({ $key })
+gui-about-title = About leia
+gui-about-tab-notices = Notices
+gui-about-tagline = A read-only Lucene index inspector · build { $commit }, { $when }
+gui-about-open-link = Open in the browser
+gui-about-language-left-out = Left out: { $file }, { $problem }
+gui-about-copy-link = Copy link
+gui-about-copied = Copied
+gui-about-java = Java
+gui-about-runtimes = Runtimes
+gui-about-runtimes-runtime = Runtime
+gui-about-runtimes-reads = Reads
+gui-about-runtimes-state = State
+gui-about-runtimes-from = From, or why not
+gui-about-server = { $name } at { $home }: Lucene { $version }, reads { $majors } first
+gui-about-server-default = A server
+gui-about-open-index = Open index
+gui-about-no-index = No index open.
+gui-about-read-by = Read by
+gui-about-read-by-nothing = nothing: opened without a reader, so only its commits and the check work
+gui-about-read-by-reader = { $by }, with a reader
+gui-about-read-by-reader-docs = { $by }, with a reader: { $docs }
+gui-about-opened-without-reader = It was opened without one.
+
+## The open index's badge and menu in the title bar (OP-4, OP-5). $by is Lucene's version or the
+## server, $indexes and $docs counts, $reopen and $close keys' names.
+
+gui-index-badge = Lucene { $version }
+gui-index-badge-no-reader = Lucene { $version } · no reader
+gui-index-tip = { $label }: Reopen ({ $reopen }) and Close ({ $close })
+gui-index-read-with-reader = { $by }, with a reader: { $indexes }
+gui-index-read-with-reader-docs = { $by }, with a reader: { $indexes }, { $docs }
+gui-index-read-without-reader = { $by }, without a reader: its commits and the check
+gui-index-why-no-reader = Reopen needs a reader: open the index with one to follow its new commits.
+gui-index-why-no-feature = This index's runtime can't reopen it.
+gui-index-close-failed = Close failed: { $error }
+gui-index-reopened = Reopened: { $what }.
+gui-index-reopened-docs = Reopened: { $what }, { $docs }.
+gui-index-unchanged-commit = Unchanged: { $commit } is still the latest commit.
+gui-index-unchanged = Unchanged: no index has a newer commit.
+gui-index-the-commit = the commit
+gui-index-newer-commit = a newer commit
+
+## The open window (OP-1 to OP-5). $path is a path, $by Lucene's version or the server.
+
+gui-action-clear = Clear
+gui-open-title = Open an index
+gui-open-subtitle = Read-only: leia never writes to an index.
+gui-open-the-index = The index
+gui-open-closed-badge = Closed
+gui-open-closed = { $path }: its screens and jobs ended.
+gui-open-not-started = The open window didn't start
+gui-open-path-example = ~/indexes/…
+gui-open-hint = A folder with an index, or with indexes below it.
+gui-open-directory-hint = How Lucene reads the files.
+gui-open-reader = Read documents
+gui-open-reader-switch = Open a reader
+gui-open-reader-hint = Without one, only the commits and the check work.
+gui-open-recent = Recent
+gui-open-recent-clear-tip = Forget the recent paths
+gui-open-recent-tip = Click to choose, double-click to open
+gui-open-failed-title = The index didn't open
+gui-open-without-reader = Open without a reader
+gui-open-opened-badge = Opened
+gui-open-mode-reader = with a reader
+gui-open-mode-no-reader = without a reader: only its commits and the check
+gui-open-counts-docs = { $indexes } · { $docs }
+gui-open-read-by = Read by { $by }, { $mode }. { $counts }.
+gui-open-skipped = Skipped { $path }: { $message }
+gui-open-works-on-it = What works on it
+gui-open-reopen-tip = Open the latest commit, if it changed
+gui-open-close-tip = Close the index and stop its jobs
+gui-open-another = Open another index
+
+## The verbs and sentences that several places share
+
+gui-action-read-again = Read again
+gui-action-try-again = Try again
+gui-action-done = Done
+gui-error-didnt-work = That didn't work
+
+## The runtimes window (RT-1 to RT-6). $dir is a folder, $mirror a mirror's name, $folder a runtime's.
+
+gui-runtimes-intro = leia reads each Lucene version with a runtime of its own.
+gui-runtimes-intro-dir = leia reads each Lucene version with a runtime of its own, downloaded into { $dir }.
+gui-runtimes-not-started = The runtimes window didn't start
+gui-runtimes-col-runtime = Runtime
+gui-runtimes-col-majors = Reads indexes of
+gui-runtimes-col-state = State
+gui-runtimes-col-download = Download
+gui-runtimes-cancel-install = Cancel install
+gui-runtimes-checking = Checking the jars that are there…
+gui-runtimes-plan-failed = The plan failed.
+gui-runtimes-plan-failed-title = leia can't plan an install
+gui-runtimes-loading = Loading the runtimes…
+gui-runtimes-unused = Unused files
+gui-runtimes-unused-hint = Removed with the install, unless unchecked.
+gui-runtimes-mirror = Download from
+gui-runtimes-mirror-hint = Tried first; the others follow if it fails.
+gui-runtimes-remove-unused = Remove unused files
+gui-runtimes-install = Install
+gui-runtimes-install-count = { $count ->
+    [one] Install { $count } runtime
+   *[other] Install { $count } runtimes
+}
+gui-runtimes-local-copy = Local copy
+gui-runtimes-uncheck-all = Uncheck all
+gui-runtimes-check-all = Check all to download
+gui-runtimes-cancelling = { $count ->
+    [one] Cancelling { $count } runtime
+   *[other] Cancelling { $count } runtimes
+}
+gui-runtimes-installing = { $count ->
+    [one] Installing { $count } runtime
+   *[other] Installing { $count } runtimes
+}
+gui-runtimes-jar-waiting = waiting
+gui-runtimes-jar-cancelled = cancelled
+gui-runtimes-retry = Retry
+gui-runtimes-retry-from = Retry from { $mirror }
+gui-runtimes-skip = Skip { $folder }
+gui-runtimes-stop-install = Stop install
+gui-runtimes-retry-title = Download failed
+gui-runtimes-retry-body = { $jar } could not be downloaded from { $mirror }: { $reason }. Retry from another mirror, skip { $folder }, or stop.
+gui-runtimes-reopen = Reopen the index to read it with the new runtime.
+gui-runtimes-totals-download = { $runtimes } · { $jars } · { $size } to download
+gui-runtimes-totals-remove = { $files } to remove
+gui-runtimes-totals-nothing = Nothing checked
+
+## The jars (EX-1, EX-2). $folder is a runtime's folder or a path, $jars a count, $key a key's name.
+
+gui-action-list-again = List again
+gui-jars-description = Jars with analysis components, codecs or formats of their own, loaded as --jar loads them at startup. They stay loaded until leia ends.
+gui-jars-filter = Jars
+gui-jars-chain-missing-title = Install { $folder } first
+gui-jars-chain-missing-body = Once jars are loaded, a runtime of Lucene 10 installed after them loads only when leia starts again.
+gui-jars-chain-restart-title = { $folder } waits for a restart
+gui-jars-chain-restart-body = It was installed after jars were loaded: it loads when leia starts again.
+gui-jars-list-failed = The jars can't be listed
+gui-jars-add = Add jars
+gui-jars-adding = Adding…
+gui-jars-add-button = Add
+gui-jars-path-example = ~/leia-jars/…
+gui-jars-pick-title = Add a jar
+gui-jars-hint = A jar, or a folder of jars; { $key } completes it.
+gui-jars-chain-title = Lucene 10's runtime
+gui-jars-chain-summary = { $jars } from { $folder }, first in the chain
+gui-jars-added = Added
+gui-jars-added-summary = { $jars }, in the order loaded
+gui-jars-none-title = No jars added
+gui-jars-none-body = Jars added here, with --jar or from the jars folder of leia's config show here, after those of Lucene 10's runtime.
+gui-jars-col-jar = Jar
+gui-jars-col-folder = Folder
+gui-jars-nothing-loaded = Nothing was loaded
+gui-jars-loaded = { $count ->
+    [one] Loaded { $count } jar
+   *[other] Loaded { $count } jars
+}
+gui-jars-loaded-before = Loaded before
+gui-jars-nothing-own = no analysis component, codec or format of its own
+gui-jars-kind-analyzers = Analyzers
+gui-jars-kind-tokenizers = Tokenizers
+gui-jars-kind-codecs = Codecs
+gui-jars-kind-postings-formats = Postings formats
+gui-jars-kind-doc-values-formats = Doc values formats
+gui-jars-kind-vectors-formats = Vectors formats
+
+## The log (SH-5). $level is a level's name, $size a size, the counts numbers.
+
+gui-log-description = leia's log records, from the level shown on, as they come. Choosing a level also sets the one leia logs at; the next start logs at INFO again.
+gui-log-not-started = The log didn't start
+gui-log-records = Records
+gui-log-empty-title = No record at this level
+gui-log-empty-body = Records show here as leia writes them. A more verbose level shows more.
+gui-log-logs-at = leia logs at { $level }
+gui-log-copy-all = Copy all
+gui-log-copy-tip = The records shown, as leia.log has them
+gui-log-dropped = { $count ->
+    [one] the oldest { $count } record dropped
+   *[other] the oldest { $count } records dropped
+}
+gui-log-copied-lines = { $count ->
+    [one] Copied { $count } line
+   *[other] Copied { $count } lines
+}
+gui-log-copied-of = Copied { $lines } of { $selected ->
+    [one] { $selected } line
+   *[other] { $selected } lines
+}; Copy all copies every record
+gui-log-copied-records = { $records ->
+    [one] Copied { $records } record, { $size }
+   *[other] Copied { $records } records, { $size }
+}
+
+## The export dialog (XC-1 to XC-3). $key and $tab are keys' names, $error leia's words about the file.
+
+gui-action-export = Export
+gui-action-hide = Hide
+gui-export-running = An export is running: its dialog is in the title bar's jobs ({ $key }).
+gui-export-not-started = The export didn't start
+gui-export-running-hint = Hide leaves it running in the title bar's jobs; Cancel stops it.
+gui-export-file-example = A file on this machine
+gui-export-pick = Export to
+gui-export-overwrite-title = Overwrite it?
+gui-export-overwrite-body = { $error }. Overwrite replaces it.
+gui-export-overwrite = Overwrite
+gui-export-file-hint = A path on this machine; { $key } completes it. Never in an index's folder.
+gui-export-copy-json = Copy JSON
+gui-export-copy-json-tip = The same JSON, to the clipboard ({ $key })
+gui-export-open-tip = To a file, with { $tab } completing its path ({ $key })
+gui-export-terms-body = Each term of the field on a line of its own, from the first on.
+gui-export-document-body = Every stored value whole and its term vectors, with the field's structure.
+gui-export-done = Exported.
+gui-export-failed = The export failed.
+gui-export-closed = The index was closed, which ended the export.
+gui-export-job-terms = Exporting the terms of { $field }
+gui-export-job-document = Exporting document { $doc }
+gui-export-show = Show the export
+gui-export-delimiter = Delimiter
+gui-export-format = Format
+gui-export-format-hint = { common-export-format-luke.title }: the term and its document frequency. { common-export-format-full.title }: the total term frequency too, and whether the term is text or hex.
+gui-export-indexed = Indexed terms and points
+gui-export-rebuilds = Rebuilt from the postings and the points, which takes longer on a large index.
+gui-export-no-rebuild = The runtime of this index can't rebuild them.
+
+## The Converter (XC-4). $index is the index's name, $key a key's name.
+
+gui-action-start-again = Start again
+gui-action-stop = Stop
+gui-action-back = Back
+gui-convert-index-fallback = the open index
+gui-convert-intro = A copy of { $index } in a newer Lucene, into a new, empty folder, written by the runtime chosen. The index itself is only read.
+gui-convert-not-started = The Converter didn't start
+gui-convert-closed = The index was closed, which ended this copy.
+gui-convert-no-writer-message = No runtime can write a copy of this index
+gui-convert-no-writer-title = No runtime can write a copy
+gui-convert-no-writer-help = { $message }. Install the runtimes you need, then start again.
+gui-convert-running-hint = Stop ({ $key }) stops the copy, and nothing of it is left. It goes on while other places are shown; closing the index stops it too.
+gui-convert-written = The copy is written.
+gui-convert-write-another = Write another
+gui-convert-open-copy = Open the copy
+gui-convert-stopped = Stopped: nothing of the copy is left.
+gui-convert-folder-example = A new or empty folder
+gui-convert-pick = The copy's folder
+gui-convert-folder-hint = A new or empty folder, outside every index folder; { $key } completes it.
+gui-convert-write = Write copy
+gui-convert-job = Writing the copy
+gui-convert-job-with = Writing the copy with Lucene { $version }
+gui-convert-job-starting = Starting the copy…
+gui-convert-segments-keep = One for each, in order
+gui-convert-segments-one = Merged into one
+gui-convert-norms-copy = Copied
+gui-convert-norms-recompute = Computed anew
+gui-convert-norms-fixed = The target leaves no choice: they are copied.
+gui-convert-plan = Plan
+gui-convert-plan-failed = The plan failed
+gui-convert-plan-errors = The copy can't be written
+gui-convert-summary = { $segments } · norms { $norms }
+gui-convert-summary-keep = segments kept
+gui-convert-summary-one = one segment
+
+## The check (CH-1 to CH-3). $key is a key's name.
+
+gui-check-description = Lucene's CheckIndex reports what is broken; it writes nothing, and works without a reader.
+gui-check-col-target = Index or segment
+gui-check-list-again-tip = List the indexes and the segments of their latest commits again
+gui-check-not-started = The check didn't start
+gui-check-list-failed = The segments can't be listed
+gui-check-output = Output
+gui-check-empty-title = No check yet
+gui-check-empty-body = Its report shows here as it comes, and follows its end until you scroll up.
+gui-check-no-levels = This Lucene's CheckIndex has no levels
+gui-check-one-thread = This Lucene's CheckIndex runs on one thread
+gui-check-clear-marks = Clear marks
+gui-check-mark-all = Mark all
+gui-check-marked = Check marked
+gui-check-all = Check all
+gui-check-marked-tip = Check the marked indexes and segments ({ $enter })
+gui-check-all-tip = Check every index ({ $enter }); { $space } marks a row to check it alone
+gui-check-level-of = level { $level }
+gui-check-skipped = { $text } · skipped when opened
+gui-check-mark-none = Mark to check it alone
+gui-check-mark-some = Some of its segments are marked
+gui-check-mark-all-marked = Marked
+
+## The commits (CO-1 to CO-3). $file is a segments_N, $segment a segment's name; generations,
+## versions and document ids are data.
+
+gui-commits-description = The commits of the index and their segments.
+gui-commits-read-again-tip = Read the commits of this index directory again
+gui-commits-not-started = The commits didn't start
+gui-commits-list-failed = The commits can't be listed
+gui-commits-none-title = No commits
+gui-commits-none-body = This index directory has no segments_N file.
+gui-commits-index-directories = { $count ->
+    [one] { $count } index directory
+   *[other] { $count } index directories
+}
+gui-commits-no-reader = without a reader
+gui-commits-file-opened = { $file } opened
+gui-commits-opened-commit = The opened commit
+gui-commits-badge-opened = opened
+gui-commits-no-segments-title = No segments
+gui-commits-no-segments-body = This commit can't be read: the details say why.
+gui-commits-segments-span = { $count } · documents 0–{ $last }
+gui-commits-the-commit = The commit
+gui-commits-cannot-read = { $file } can't be read
+gui-commits-docs-deleted = { $docs } · { $deleted } deleted
+gui-commits-reader-opened = the opened commit
+gui-commits-reader-not-opened = not the opened commit: its documents aren't on the other screens
+gui-commits-files = Files
+gui-commits-lucene-codec-min = Lucene { $version } (parts from { $min }) · codec { $codec }
+gui-commits-documents-of = Documents of { $segment }
+gui-commits-compound = Compound
+gui-commits-blocks = Blocks
+gui-commits-generations = Generations
+gui-commits-generations-value = deletes { $deletes } · field infos { $field-infos } · doc values { $doc-values }
+gui-commits-overlays = Overlays
+gui-commits-id = Id
+gui-commits-files-size-unknown = { $count } · size unknown
+
+## The overview (OV-1 to OV-4). $field is a field's name, $term a term, the counts numbers; a
+## generation and a version are data.
+
+gui-action-export-dialog = Export…
+gui-overview-count = Count
+gui-overview-count-all = Count all
+gui-overview-all-counted = Every field with postings is counted.
+gui-overview-no-count = This index's runtime doesn't count terms.
+gui-overview-scanning-stored-now = The stored fields are being scanned.
+gui-overview-no-stored-scan = This index's runtime doesn't scan stored fields.
+gui-overview-top = Top
+gui-overview-fewer = Fewer top terms
+gui-overview-more = More top terms
+gui-overview-not-started = The overview didn't start
+gui-overview-scanning-stored = Scanning the stored fields
+gui-overview-docs-of = { $done } of { $count ->
+    [one] { $count } document
+   *[other] { $count } documents
+}
+gui-overview-scan-failed = Scanning the stored fields failed
+gui-overview-scan-failed-body = The scan failed.
+gui-overview-scan-again = Scan again
+gui-overview-points-vector = Points, vector
+gui-overview-a-field = a field
+gui-overview-queued-count = { $count } queued
+gui-overview-counting-of = Counting the terms of { $field }
+gui-overview-subtitle = { $path } · { $directory } · read by Lucene { $runtime }
+gui-overview-subtitle-server = { $path } · { $directory } · read by Lucene { $runtime } of { $server }
+gui-overview-deleted-of = { $deleted } deleted · { $count } in all
+gui-overview-deleted-indexes = { $deleted } deleted · { $indexes }
+gui-overview-merged = fully merged · { $file }
+gui-overview-generation = { $file } · generation { $generation }
+gui-overview-in-commits = { $count ->
+    [one] in { $count } commit
+   *[other] in { $count } commits
+}
+gui-overview-created-by = created by { $major }
+gui-overview-oldest-segment = oldest segment { $version }
+gui-overview-fields-with-postings = { $count ->
+    [one] in { $count } field with postings
+   *[other] in { $count } fields with postings
+}
+gui-overview-count-to-know = Count all to know
+gui-overview-skipped = { $path } was skipped
+gui-overview-stored-of = stored fields of { $segments } segments, { $cached } from the cache
+gui-overview-no-field-title = No field selected
+gui-overview-no-field-body = Select a field to see it in full and its top terms.
+gui-overview-count-terms = Count terms
+gui-overview-no-terms = No terms
+gui-overview-no-postings = { $field } has no postings, so it has no terms.
+gui-overview-count-failed = Counting failed
+gui-overview-count-again = Count again
+gui-overview-count-body = Counting the terms of { $field } reads its postings and keeps the { $n } most frequent. { $key } on the field counts it too.
+gui-overview-not-counted = Not counted yet
+gui-overview-queued = Queued
+gui-overview-queued-body = { $field } is counted once the fields before it are.
+gui-overview-counting = Counting
+gui-overview-counting-body = { $count ->
+    [one] { $count } term so far. The fields queued behind it are counted one at a time.
+   *[other] { $count } terms so far. The fields queued behind it are counted one at a time.
+}
+gui-overview-export-tip = The terms of { $field } to a file
+gui-overview-analyze-for = Analyze for { $field }
+gui-overview-analyze-tip = A text analyzed with this field's analyzer, on the analysis
+gui-overview-not-indexed = { $field } isn't indexed: it has no analyzer.
+gui-overview-storing = Documents storing { $field }
+gui-overview-stored-in-none = The stored fields scan found { $field } in no document.
+gui-overview-no-stored-filter = This index's runtime can't filter the documents by a stored field.
+gui-overview-storing-tip = The documents with a value stored in it, on the documents
+gui-overview-on-terms = { $kind } of { $field } on the terms
+gui-overview-no-document = no document
+gui-overview-stored-in = Stored in
+gui-overview-top-of = Top { $shown } of { $count ->
+    [one] { $count } term
+   *[other] { $count } terms
+}
+gui-overview-count-top = Count top { $n }
+gui-overview-search-tip = The documents with “{ $term }” in { $field }
+gui-overview-no-live = No live document has a term in { $field }.
+
+## The terms screen's kinds of row, which the overview's hand-off names too
+
+gui-terms-point-tree = Point tree
+
+## The terms (TE-1 to TE-7). $term is a term, $field a field's name; a document's id is a number the
+## language groups, an ordinal, a level and a segment's number are data.
+
+gui-terms-description = The terms, points and graphs of the fields.
+gui-terms-not-started = The terms didn't start
+gui-terms-fields-with = { $count ->
+    [one] { $count } field with postings, points or vectors
+   *[other] { $count } fields with postings, points or vectors
+}
+gui-terms-no-fields-title = No field has postings, points or vectors
+gui-terms-no-fields-body = This index stores values only: its documents and commits show what it holds.
+gui-terms-search-tip = The documents with “{ $term }” in { $field }, on the search
+gui-terms-open-document = Open document { $doc }
+gui-terms-open-document-tip = On the documents ({ $key })
+gui-terms-with-positions = with the positions of “{ $term }”
+gui-terms-of = { $shown } of { $count }
+gui-terms-of-loaded-more = { $shown } of { $count } loaded, more below
+gui-terms-filter-fields = Filter fields…
+gui-terms-no-match-title = No field matches
+gui-terms-no-match-body = No field's name has what the filter says.
+gui-terms-no-field-body = Select a field to see its terms, points or graphs.
+gui-terms-seek = Seek a term…
+gui-terms-come-once-selected = Its terms come once it is selected.
+gui-terms-read-failed = Reading the terms failed
+gui-terms-none-from = No term of { $field } sorts at or after “{ $term }”.
+gui-terms-loaded-more = { $count } loaded, more below
+gui-terms-from = { $count } from “{ $term }” on
+gui-terms-from-sought = { $count } from the term sought on
+gui-terms-postings-body = The documents of the selected term.
+gui-terms-documents-filter = The documents' filter
+gui-terms-only-tip = Only the postings the filter matches ({ $key })
+gui-terms-only = Only these
+gui-terms-no-term = No term selected
+gui-terms-no-term-body = Select a term to see its documents.
+gui-terms-postings-failed = Reading the postings failed
+gui-terms-in-filter = in the filter
+gui-terms-document-at = Document { $doc }
+gui-terms-column-cell = Cell
+gui-terms-tree-sub = { $dimensions }d × { $bytes } B · { $points } in { $docs } · { $segments }
+gui-terms-shown-as = Shown as
+gui-terms-no-tree = No point tree
+gui-terms-cells-come = Its cells come once it is selected.
+gui-terms-tree-failed = Reading the point tree failed
+gui-terms-tree-hint = { $key } opens a cell, or a leaf's points
+gui-terms-leaf-body = The points of a leaf cell.
+gui-terms-no-leaf = No leaf open
+gui-terms-no-leaf-body = { $key } on a leaf cell shows its points, with their documents.
+gui-terms-segment = segment { $segment }
+gui-terms-leaf-of = Leaf of { $segment }
+gui-terms-leaf-sub = { $points } · cell { $cell }
+gui-terms-points-of = { $shown } of { $count ->
+    [one] { $count } point
+   *[other] { $count } points
+}
+gui-terms-cut-short = cut short
+gui-terms-column-graph = Graph
+gui-terms-graph-sub = { $dimensions } dimensions · { $encoding } · { $similarity }
+gui-terms-no-graphs = No graphs
+gui-terms-no-graphs-runtime = This index's runtime doesn't read HNSW graphs.
+gui-terms-graphs-come = Its graphs come once it is selected.
+gui-terms-graphs-failed = Reading the graphs failed
+gui-terms-graph-hint = { $key } expands a segment or level, or shows a node
+gui-terms-node-doc = { $ord } → doc { $doc }
+gui-terms-entry-node = entry { $node }
+gui-terms-level = Level { $level }
+gui-terms-more = { $count } more
+gui-terms-neighbours-body = A node's neighbours, level by level.
+gui-terms-node-failed = Reading the node failed
+gui-terms-no-node = No node shown
+gui-terms-no-node-body = { $key } on a node, or on a segment's entry, shows its neighbours with their scores.
+gui-terms-on-level = on level { $level } only
+gui-terms-on-levels = on { $count } levels
+gui-terms-node-title = Node { $ord } · document { $doc }
+gui-terms-walk-back = The node before on the walk ({ $key })
+gui-terms-walk-first = The walk's first node
+gui-terms-walk = Walk
+gui-terms-walk-hint = { $key } walks on to the selected neighbour
+
+## The documents (DO-1 to DO-8). $doc and $norm as data, the counts and $last numbers.
+
+gui-action-previous = Previous
+gui-action-next = Next
+gui-documents-description = A document's fields and values.
+gui-documents-not-started = The documents didn't start
+gui-documents-no-reading = This index's runtime doesn't read documents.
+gui-documents-none-shown = No document is shown.
+gui-documents-none-title = No documents
+gui-documents-none-body = This index has no documents: its commits show what it holds.
+gui-documents-cannot-read = Document { $doc } can't be read
+gui-documents-in-segment = segment { $segment }, { $doc } of 0–{ $last }
+gui-documents-in-segment-pinned = segment { $segment } pinned, { $doc } of 0–{ $last }
+gui-documents-before = The document before ({ $key })
+gui-documents-next = The next document ({ $key })
+gui-documents-filter-before = The filter's match before ({ $key })
+gui-documents-filter-next = The filter's next match ({ $key })
+gui-documents-go-to = Go to
+gui-documents-go-to-tip = A document by its number ({ $key })
+gui-documents-segment-before = The segment before ({ $key })
+gui-documents-segment-next = The next segment ({ $key })
+gui-documents-pin = Pin the segment: the steps stay in it ({ $key })
+gui-documents-unpin = Unpin the segment: the steps leave it again ({ $key })
+gui-documents-matches-failed = can't find the matches
+gui-documents-matches-in = { $count ->
+    [one] matches in { $count } field
+   *[other] matches in { $count } fields
+}
+gui-documents-no-matches = without matches to mark
+gui-documents-search-hit = A search hit
+gui-documents-hit = document { $index } of { $count } with the term
+gui-documents-hit-other = the term's document { $index } of { $count } is { $doc }; this is another
+gui-documents-building = building…
+gui-documents-filter-steps = { $previous } and { $next } step through its matches
+gui-documents-doc-values-as = Doc values as
+gui-documents-hide-empty = Hide empty
+gui-documents-hide-empty-tip = Hide the fields the document has nothing in ({ $key })
+gui-documents-seek = Seek a field…
+gui-documents-seek-tip = Selects the first field from what is typed on ({ $key })
+gui-documents-empty-hidden = { $fields }, the empty hidden
+gui-documents-empty-count = { $fields } · { $count } empty
+gui-documents-more = { $text } (+{ $count } more)
+gui-documents-dv = dv: { $values }
+gui-documents-norm-length = { $norm } → length { $low }
+gui-documents-norm-lengths = { $norm } → length { $low }–{ $high }
+gui-documents-at-boost = at boost 1
+gui-documents-no-field-body = Select a field to see what the document has in it.
+gui-documents-vector-length = { $dimensions }d, length { $length }
+gui-documents-graph-node = Graph node
+gui-documents-search-values = Search these doc values
+gui-documents-like = Documents like this one
+gui-documents-analyze = Analyze this value
+gui-documents-commit-of = Commit of segment { $segment }
+gui-documents-nearest = Documents nearest to this vector
+gui-documents-cannot-find = Can't find them: { $error }
+gui-documents-matches-detail = { $count } in { $values } · offsets from { $source }
+gui-documents-first-only = the first ones only
+gui-documents-term = Term “{ $term }”
+gui-documents-positions-failed = Can't read the positions: { $error }
+gui-documents-no-positions = No positions indexed.
+gui-documents-cut = cut, { $size } in all
+gui-documents-view-tip = The value whole, as text, hex, JSON or items ({ $key })
+gui-documents-no-view = This index's runtime can't read a value whole.
+gui-documents-load = Load
+gui-documents-load-tip = Its terms, with their positions ({ $key })
+gui-documents-no-term-vectors = This index's runtime can't read term vectors.
+gui-documents-term-vector-failed = Can't read the term vector
+gui-documents-rebuild-terms = Rebuilds the terms it was indexed with ({ $key })
+gui-documents-rebuild-points = Rebuilds the points it was indexed with ({ $key })
+gui-documents-rebuild-terms-points = Rebuilds the terms and points it was indexed with ({ $key })
+gui-documents-rebuilding = Rebuilding { $field }
+gui-documents-rebuild-failed = The rebuild failed
+gui-documents-again = Again
+gui-documents-position-order = In position order
+
+## The value viewer (DO-3). $why is what is wrong, $escapes the escapes' own spelling.
+
+gui-viewer-doc-value = { $kind } doc value
+gui-viewer-float32-vector = float32 vector
+gui-viewer-byte-vector = byte vector
+gui-viewer-text = Text
+gui-viewer-hex = Hex
+gui-viewer-copied-text = text
+gui-viewer-copied-hex = hex
+gui-viewer-copied-items = items
+gui-viewer-items-wrong = Items: { $why }
+gui-viewer-key-value-wrong = Key/value: { $why }
+gui-viewer-escape-end = a \ at the end needs a character after it.
+gui-viewer-escape-hex = \x takes two hex digits from 00 to 7f.
+gui-viewer-escape-unicode = \u takes a character code in hex in braces, such as \u{ "{" }1f{ "}" }.
+gui-viewer-escape-unknown = unknown escape \{ $char }; \\ is a backslash.
+gui-viewer-cut-failed = Cut; can't fetch it whole: { $error }
+gui-viewer-cut-fetching = Cut at { $at } of { $size }; fetching it whole…
+gui-viewer-match = Match { $index } of { $count }
+gui-viewer-text-shows = Text shows them
+gui-viewer-not-copied = Not copied: the whole value isn't in.
+gui-viewer-copied = Copied { $size } as { $as }.
+gui-viewer-detail = document { $doc } · { $kind } · { $size }
+gui-viewer-cut = cut
+gui-viewer-copy-tip = Copy the value as it is shown ({ $key })
+gui-viewer-delimiters = Delimiters
+gui-viewer-delimiters-body = Where the value splits into items, and an item into its key and value. Escapes: { $escapes }
+gui-viewer-value-of = value { $index } of { $count }
+gui-viewer-next = The next value ({ $key })
+gui-viewer-previous = The value before ({ $key })
+
+## The analysis (AN-1 to AN-6). $step is a component's name, $why leia's words.
+
+gui-count-tokens = { $count ->
+    [one] { $count } token
+   *[other] { $count } tokens
+}
+gui-analysis-description = What an analyzer makes of a text, step by step.
+gui-analysis-not-started = The analysis didn't start
+gui-analysis-no-analysis-body = Install a runtime to analyze: the standard analyzer and the components come with it.
+gui-analysis-no-reason = for no reason given
+gui-analysis-list-failed = Can't list the components
+gui-analysis-cannot-analyze = Can't analyze
+gui-analysis-empty-title = Analyze a text
+gui-analysis-empty-body = Type a text and Analyze: each step of the analyzer, with the tokens it made.
+gui-analysis-for = For
+gui-analysis-any-field = Any field
+gui-analysis-no-fields = No index open, or one without a reader: any field
+gui-analysis-auto-unsupported = Auto stop words: { $why }
+gui-analysis-stop-words-tip = The terms of most documents, as stop words
+gui-analysis-analyzer-tip = Edit the analyzer and try it
+gui-analysis-components-loading = The components are still loading
+gui-analysis-drop = Drop
+gui-analysis-drop-tip = Drop the field's own analyzer: it has the default one again
+gui-analysis-text-example = A text to analyze, such as The Quick Brown Foxes
+gui-analysis-stale = not analyzed yet
+gui-analysis-analyze = Analyze
+gui-analysis-analyze-tip = Analyze the text ({ $key })
+gui-analysis-subtitle = { $name } · the search analyzes its queries with this analysis
+gui-analysis-subtitle-no-index = No index open: any field, the default analyzer; the search will analyze with it
+gui-analysis-own = its own
+gui-analysis-default = the default
+gui-analysis-step-text-tip = The text after this char filter ({ $keys })
+gui-analysis-step-tokens-tip = The tokens after this step ({ $keys })
+gui-analysis-text-after-detail = a char filter changes the text, before any token
+gui-analysis-first-only = the first only
+gui-analysis-stacked = { $count } stacked
+gui-analysis-tokens-after = Tokens after { $step }
+gui-analysis-no-tokens = No tokens
+gui-analysis-no-token-left = { $step } left no token of the text.
+gui-analysis-stacked-on = stacked on the token before it
+gui-analysis-position = position { $position }
+gui-analysis-attr-position = position
+gui-analysis-attr-increment = increment
+gui-analysis-attr-length = length
+gui-analysis-attr-offsets = offsets
+gui-analysis-attr-type = type
+
+## The auto stop words dialog (AN-5)
+
+gui-stop-words-percentage = Write a percentage from 0 to 100.
+gui-stop-words-number = Write a number of documents, 0 or more.
+gui-stop-words-finding = Finding the stop words
+gui-stop-words-scanned = { $count ->
+    [one] { $count } term scanned
+   *[other] { $count } terms scanned
+}
+gui-stop-words-find = Find
+gui-stop-words-body = Terms in more documents than the threshold, as Lucene's QueryAutoStopWordAnalyzer finds them; the analysis leaves them out.
+gui-stop-words-more-than = More than
+gui-stop-words-documents = documents
+gui-stop-words-none-chosen = none chosen: every indexed field
+gui-stop-words-none = None
+gui-stop-words-all = All
+gui-stop-words-found = Found
+gui-stop-words-found-summary = { $words } in { $fields } · more than { $max } documents
+gui-stop-words-clear-tip = Analyze without them
+
+## The analyzer's dialog (AN-2, AN-3). $target is a field's name or the default analyzer, $name a
+## component, $what a number's meaning; $min and $max are data.
+
+gui-analyzer-add-char-filter = + Char filter
+gui-analyzer-add-token-filter = + Token filter
+gui-analyzer-the-default = the default analyzer
+gui-analyzer-the-token-length = The token length
+gui-analyzer-the-smallest-shingle = The smallest shingle
+gui-analyzer-the-largest-shingle = The largest shingle
+gui-analyzer-shingle-order = The smallest shingle can't be larger than the largest.
+gui-analyzer-the-token-limit = The token limit
+gui-analyzer-at-least = { $what }: write a whole number of at least { $min }.
+gui-analyzer-from-to = { $what }: write a whole number from { $min } to { $max }.
+gui-analyzer-try = Try
+gui-analyzer-try-tip = Analyze with it; leia keeps it if it can ({ $key })
+gui-analyzer-trying = Trying…
+gui-analyzer-for = For { $target }; the search analyzes its queries with it too.
+gui-analyzer-standard = Standard
+gui-analyzer-preset = Preset
+gui-analyzer-custom = Custom
+gui-analyzer-words-required = words, - or @file; this one needs some
+gui-analyzer-words-note = words, - for none, or @file
+gui-analyzer-kept = kept as they are
+gui-analyzer-longest = the longest token
+gui-analyzer-default-255 = default: 255
+gui-analyzer-overrides-note = word=stem, - or @file
+gui-analyzer-lacks-token-length = token length
+gui-analyzer-lacks-stem-override = stem override
+gui-analyzer-lacks-japanese = Japanese
+gui-analyzer-lacks-korean = Korean
+gui-analyzer-lacks-collation = collation
+gui-analyzer-takes-no = { $name } takes no { $what }.
+gui-analyzer-or = { $first } or { $last }
+gui-analyzer-locale-note = a BCP 47 tag, such as de-u-co-phonebk
+gui-analyzer-collators-own = the collator's own
+gui-analyzer-compounds = Compounds
+gui-analyzer-as-unigrams = as unigrams
+gui-analyzer-completion = Completion
+gui-analyzer-before-tokenizer = before the tokenizer
+gui-analyzer-exactly-one = exactly one
+gui-analyzer-in-order = in order
+gui-analyzer-config-folder = Config folder
+gui-analyzer-config-folder-note = for files the parameters name
+gui-analyzer-config-folder-none = none: resources from the classpath
+gui-analyzer-remove = Remove { $name }
+gui-analyzer-param-name = name
+gui-analyzer-param-value = value
+gui-analyzer-add-param = + Parameter
+gui-analyzer-later = Later in the chain
+gui-analyzer-earlier = Earlier in the chain
+gui-analyzer-off = off
+gui-analyzer-shingle-summary = { $min }–{ $max } · unigrams { $unigrams }
+gui-analyzer-tokens-per-shingle = tokens per shingle
+gui-analyzer-to = to
+gui-analyzer-separator = Separator
+gui-analyzer-unigrams = Unigrams
+gui-analyzer-always = always
+gui-analyzer-never = never
+gui-analyzer-without-shingles = without shingles
+gui-analyzer-filler = Filler
+gui-analyzer-filler-note = for a removed token
+gui-analyzer-tokens = tokens
+gui-analyzer-at-most = At most
+gui-analyzer-consume-all = Consume all
+gui-analyzer-consume-all-note = read the rest of the stream
+gui-analyzer-standard-note = Lucene's StandardAnalyzer: the standard tokenizer, then lowercase. A preset is one of Lucene's analyzers, such as EnglishAnalyzer; a custom analyzer is a chain of your own.
+gui-analyzer-on-off = { $what } on or off
+gui-analyzer-a-file = a file
+gui-analyzer-filter = filter
+gui-analyzer-narrow = { $shown } of { $count }; type to narrow them
+gui-analyzer-no-match = No match; { $key } takes { $typed } as it is
+
+## The search (SE-1 to SE-13). $example is query syntax, which no language changes; $query, $field,
+## $pattern and a document's number as data.
+
+gui-search-mode-classic = Classic
+gui-search-mode-standard = Standard
+gui-search-mode-knn = Nearest vectors
+gui-search-mode-like = More like document
+gui-search-mode-like-text = More like text
+gui-search-mode-regex = Regex over stored values
+gui-search-hint-classic = A query: { $example }
+gui-search-hint-standard = A query, points too: { $example }
+gui-search-hint-term = One term, as it is: nothing is analyzed or split
+gui-search-hint-doc-values = A value, several, a range or a prefix: { $example }
+gui-search-hint-knn = A document id, or a vector in brackets: { $example }
+gui-search-hint-like = A document id
+gui-search-hint-like-text = A text to find documents like
+gui-search-hint-regex = A Java regular expression: { $example }
+gui-search-help-classic = Classic syntax: { $example }. The field chosen is the default one.
+gui-search-help-standard = The classic syntax, plus the point fields: { $example }. A point field needs the type of its values, which the parser sets.
+gui-search-help-term = One term of the field, as it is: nothing is analyzed or split.
+gui-search-help-doc-values = One value, several, a range or a prefix: { $example }. A document matches if any of its values does; every value of the field is read.
+gui-search-help-knn = The documents whose vectors are nearest to a target: a document's id takes its vector, a vector in brackets has the field's dimension. k is how many the graph finds; Exact scores every document instead. Check recall compares the two.
+gui-search-help-like = Documents like one: its terms come from each field's term vector, or else its stored text, analyzed with the analysis screen's analyzer. The settings choose the fields and the limits.
+gui-search-help-like-text = Documents like a text: each chosen field analyzes it with the analysis screen's analyzer, and the best terms of all fields make the query.
+gui-search-help-regex = Found anywhere in each stored text value, and in each binary value that is UTF-8: { $example }. Every document is read; { $key } stops the scan.
+gui-search-highlights-field = The field's terms
+gui-search-highlights-any = Any field's terms
+gui-search-highlights-off = Off
+gui-search-description = A query in one of the index's modes, and its hits.
+gui-search-not-started = The search didn't start
+gui-search-exact = Exact
+gui-search-knn-filter = A filter in classic syntax, optional: { $example }
+gui-search-check-recall = Check recall
+gui-search-check-recall-tip = How many of the exact k nearest the graph finds: for the line's target, or with a blank line for 100 documents ({ $key })
+gui-search-parser = Parser
+gui-search-parser-filter = How the filter is read, in classic syntax.
+gui-search-parser-line = How the query line is read.
+gui-search-like-body = The fields the terms come from, and which of them count.
+gui-search-scoring-body = How the hits are scored, and in what order.
+gui-search-fields-scan = Fields to scan
+gui-search-fields-scan-body = The stored fields the regex is looked for in.
+gui-search-fields-per-hit-body = What a hit shows when nothing of it is highlighted.
+gui-search-all-fields = All fields
+gui-search-fields-per-hit-count = { $count ->
+    [one] { $count } field per hit
+   *[other] { $count } fields per hit
+}
+gui-search-default-field = Default field
+gui-search-analyzed-with = analyzed with { $analyzer }
+gui-search-ignore-case = Ignore case
+gui-search-deleted-too = Deleted too
+gui-search-exact-count = Exact count
+gui-search-highlights = Highlights
+gui-search-fetching = Fetching more hits
+gui-search-searching = Searching
+gui-search-docs-searched = { $count ->
+    [one] { $count } document searched
+   *[other] { $count } documents searched
+}
+gui-search-scanning = Scanning the stored values
+gui-search-scan-progress = { $done } of { $count } documents · { $values } values
+gui-search-empty-title = Search the index
+gui-search-failed = The search failed
+gui-search-no-match = No document matches
+gui-search-no-match-body = { $query }: { $total } in { $ms } ms.
+gui-search-first = the first { $count }
+gui-search-fetched-more = { $count } fetched, more at the end
+gui-search-cannot-read-more = can't read more: { $error }
+gui-search-all-fetched = all fetched
+gui-search-scan-empty = Scan the stored values
+gui-search-scan-failed = The scan failed
+gui-search-no-value = No value matches
+gui-search-no-value-body = { $pattern } in { $count ->
+    [one] { $count } document.
+   *[other] { $count } documents.
+}
+gui-search-scan-done = { $values } values in { $docs } documents in { $ms } ms
+gui-search-values-so-far = { $count } values so far
+gui-search-all-read = every document read
+gui-search-recall-failed = The recall check failed
+gui-search-nothing-missed = Nothing missed
+gui-search-column-target = Target
+gui-search-recall-worst = Worst first; { $key } searches a target's nearest
+gui-search-recall-missed = Missed by the approximate search; { $key } opens one
+gui-search-hit = hit { $rank } of { $count } · score { $score }
+gui-search-view-matches = View matches
+gui-search-view-passage-tip = The value of the first passage whole, with every match marked ({ $key })
+gui-search-view-value-tip = The value whole, with every match marked ({ $key })
+gui-search-only-highlighted = Only a highlighted hit has matches to view.
+gui-search-explain-tip = How the hit's score is computed ({ $key })
+gui-search-matches = matches
+gui-search-matches-not = no match
+gui-search-explanation = Explanation
+gui-search-cannot-view = Can't view the matches: { $error }
+gui-search-finding-matches = Finding every match in { $field }[{ $index }]…
+gui-search-of-document = of document { $doc }, best first
+gui-search-of-text = of the text, best first
+gui-search-sort = Sort
+gui-search-open-tip = The document, with the hit's matches ({ $key })
+gui-search-values-as-filter = The values as the documents' filter
+gui-search-hits-as-filter = The hits as the documents' filter
+gui-search-no-filter = This index's runtime can't filter the documents.
+gui-search-filter-deleted = The same, the deleted documents too
+gui-search-documents-like = Documents like { $doc }
+gui-search-no-like = This index's runtime has no More-Like-This.
+gui-search-documents-nearest = Documents nearest to { $doc }
+gui-search-match = Match
+gui-search-read = Read
+gui-search-matched = Matched
+gui-search-took = Took
+gui-search-ms = { $ms } ms
+gui-search-timed-out = Timed out
+gui-search-too-slow = { $count ->
+    [one] { $count } value, too slow to match
+   *[other] { $count } values, too slow to match
+}
+gui-search-all = all
+gui-search-recall-sample = k { $k } · { $count } targets
+gui-search-recall-line = k { $k } · the line's target
+gui-search-recall-check = Recall check
+gui-search-targets-of = { $done } of { $count } targets
+gui-search-recall-stopped = Stopped.
+gui-search-missed = { $count ->
+    [0] none of the exact nearest missed
+    [one] { $count } of the exact nearest missed
+   *[other] { $count } of the exact nearest missed
+}
+gui-search-drift = Score drift
+gui-search-drift-value = { $mean } mean, { $most } most
+gui-search-recall-note = It compares the approximate search, through the graph, with the exact one, which scores every document.
+
+## The search's settings (SE-2 to SE-4, SE-7)
+
+gui-search-column-missing = Missing
+gui-search-form-year = Year
+gui-search-form-month = Month
+gui-search-form-day = Day
+gui-search-form-hour = Hour
+gui-search-form-minute = Minute
+gui-search-form-second = Second
+gui-search-form-millisecond = Millisecond
+gui-search-form-fuzzy-edits = Fuzzy edits
+gui-search-form-fuzzy-prefix = Fuzzy prefix
+gui-search-form-phrases = Phrases from terms
+gui-search-form-date-resolution = Date resolution
+gui-search-form-locale-zone = Locale, time zone
+gui-search-form-remove = Remove
+gui-search-form-fields-own = A field's own
+gui-search-form-add-field = Add a field
+gui-search-form-point-fields = The point fields, read as the type of their values:
+gui-search-form-point-bytes = { $field } · { $bytes } bytes
+gui-search-form-guessed = Guessed
+gui-search-form-max-doc-freq = Max doc freq (0: none)
+gui-search-form-word-length = Word length (0: any)
+gui-search-form-min = Min
+gui-search-form-max = Max
+gui-search-form-middle-min = Middle min
+gui-search-form-middle-max = Middle max
+gui-search-form-missing-default = Lucene's
+gui-search-form-first = First
+gui-search-form-last = Last
+gui-search-form-add-level = Add a level
+gui-search-form-sort-note = Two levels at most; without one, the hits come by score. A field sorts by its doc values.
+gui-search-form-reversed = Reversed
+gui-search-form-read-as = Read as
+
+## The counts after "in", which German writes in another case
+
+gui-count-fields-in = { $count ->
+    [one] { $count } field
+   *[other] { $count } fields
+}
+gui-count-documents-in = { $count ->
+    [one] { $count } document
+   *[other] { $count } documents
+}
+gui-count-values-in = { $count ->
+    [one] { $count } value
+   *[other] { $count } values
+}

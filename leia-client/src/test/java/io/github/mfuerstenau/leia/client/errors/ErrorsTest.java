@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.RpcException;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
+import io.github.mfuerstenau.leia.protocol.app.i18n.MessageArg;
+import io.github.mfuerstenau.leia.protocol.app.i18n.MessageArgKind;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 import org.junit.jupiter.api.Test;
@@ -12,9 +15,23 @@ import org.junit.jupiter.api.Test;
 class ErrorsTest {
 
     @Test
-    void describesTheMessageThenTheCode() {
-        assertThat(Errors.describe(new RpcException(ErrorCode.CORRUPT_INDEX, "Corrupt index: x")))
-                .isEqualTo("Corrupt index: x (CORRUPT_INDEX -32003)");
+    void anExpectedFailureIsAMessageWithItsCodesHeadlineAndTheServersText() {
+        Message message = Errors.message(new RpcException(ErrorCode.CORRUPT_INDEX, "Corrupt index: x"));
+
+        assertThat(message.fallback()).isEqualTo("Corrupt index: x (CORRUPT_INDEX -32003)");
+        assertThat(message.args())
+                .containsExactly(
+                        new MessageArg("failure", MessageArgKind.TEXT, "expected"),
+                        new MessageArg("headline", MessageArgKind.KEY, "client-error-corrupt-index"),
+                        new MessageArg("detail", MessageArgKind.TEXT, "Corrupt index: x"),
+                        new MessageArg("code", MessageArgKind.TEXT, "CORRUPT_INDEX"),
+                        new MessageArg("number", MessageArgKind.TEXT, "-32003"));
+    }
+
+    @Test
+    void eachCodeHasAHeadline() {
+        assertThat(Errors.headlineKey(ErrorCode.UNSUPPORTED_INDEX_FORMAT))
+                .isEqualTo("client-error-unsupported-index-format");
     }
 
     @Test

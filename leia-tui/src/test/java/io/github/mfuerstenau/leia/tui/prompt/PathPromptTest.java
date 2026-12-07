@@ -15,6 +15,7 @@ import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
 import io.github.mfuerstenau.leia.protocol.index.OpenIndexParams;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
 import io.github.mfuerstenau.leia.tui.TestScreens;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -459,10 +460,10 @@ class PathPromptTest {
 
     @Test
     void theCommandLinesPathShowsBeingOpenedBeforeTheFirstView() {
-        PathPrompt prompt = new PathPrompt(null, "/cli/index", true);
+        PathPrompt prompt = new PathPrompt(Words.english(), null, "/cli/index", true);
 
         assertThat(prompt.busy()).isTrue();
         assertThat(render(prompt, 60, 8)).contains("/cli/index", "Opening…");
-        assertThat(render(new PathPrompt(null), 60, 8)).doesNotContain("Opening…");
+        assertThat(render(new PathPrompt(Words.english(), null), 60, 8)).doesNotContain("Opening…");
     }
 }

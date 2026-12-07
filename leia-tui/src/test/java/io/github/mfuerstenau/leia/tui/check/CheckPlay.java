@@ -15,6 +15,7 @@ import io.github.mfuerstenau.leia.protocol.check.StartCheckIndexParams;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
 import io.github.mfuerstenau.leia.protocol.job.JobStarted;
 import io.github.mfuerstenau.leia.tui.TestScreens;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -29,11 +30,17 @@ final class CheckPlay {
 
     final ScriptedBackend server = new ScriptedBackend();
     final ManualScheduler scheduler = new ManualScheduler();
-    final Check screen = new Check();
+    final Check screen;
     private final CheckSession session;
 
     /** The check screen of {@code /data}, with levels and threads as asked, in a JVM with {@code processors}. */
     CheckPlay(boolean levels, boolean threads, int processors) {
+        this(Words.english(), levels, threads, processors);
+    }
+
+    /** The screen in the language of {@code words}. */
+    CheckPlay(Words words, boolean levels, boolean threads, int processors) {
+        screen = new Check(words);
         session = new CheckSession(
                 1,
                 server,

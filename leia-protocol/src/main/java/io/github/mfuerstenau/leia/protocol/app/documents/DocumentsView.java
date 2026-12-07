@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.protocol.app.documents;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsHit;
 import io.github.mfuerstenau.leia.protocol.search.DocValuesNumber;
 import java.util.List;
@@ -59,7 +60,7 @@ public record DocumentsView(
         long shown,
         boolean loaded,
         boolean deleted,
-        Optional<String> error,
+        Optional<Message> error,
         int fields,
         boolean loading,
         Optional<String> index,
@@ -67,7 +68,7 @@ public record DocumentsView(
         List<DocumentsSegment> segments,
         OptionalInt segment,
         OptionalInt pinned,
-        Optional<String> note,
+        Optional<Message> note,
         Optional<DocumentsFilter> filter,
         Optional<DocumentsWalk> walk,
         List<DocumentsRow> rows,

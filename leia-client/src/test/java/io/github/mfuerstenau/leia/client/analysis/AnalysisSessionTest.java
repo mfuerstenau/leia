@@ -28,10 +28,12 @@ import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisStep;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisStepKind;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisTokens;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisView;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.job.JobParams;
 import io.github.mfuerstenau.leia.protocol.job.JobStarted;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
@@ -66,7 +68,7 @@ class AnalysisSessionTest {
         return last.view();
     }
 
-    private AnalysisSession session(List<String> fields, @Nullable String unsupported, int window) {
+    private AnalysisSession session(List<String> fields, @Nullable Message unsupported, int window) {
         return new AnalysisSession(3, server, Runnable::run, scheduler, sink, shared, fields, unsupported, window);
     }
 
@@ -118,9 +120,9 @@ class AnalysisSessionTest {
         assertThat(view.fields()).isEmpty();
         assertThat(view.field()).isEmpty();
         assertThat(view.analyzer().kind()).isEqualTo(AnalysisAnalyzerKind.STANDARD);
-        assertThat(view.analyzerText()).isEqualTo("standard analyzer");
+        assertThat(view.analyzerText().stream().map(Message::fallback)).containsExactly("standard analyzer");
         assertThat(view.components().state()).isEqualTo(AnalysisComponentsState.LOADING);
-        assertThat(view.stopWordsUnsupported()).hasValue(AnalysisModel.NO_INDEX);
+        assertThat(view.stopWordsUnsupported().map(Message::fallback)).hasValue(AnalysisModel.NO_INDEX.fallback());
         assertThat(view.steps()).isEmpty();
         assertThat(view.running()).isFalse();
         assertThat(server.names()).containsExactly("getAnalysisComponents");
@@ -156,6 +158,7 @@ class AnalysisSessionTest {
 
         assertThat(sessionView().components().state()).isEqualTo(AnalysisComponentsState.FAILED);
         assertThat(sessionView().components().error())
+                .map(Message::fallback)
                 .hasValueSatisfying(error -> assertThat(error).contains("broken jar"));
     }
 
@@ -205,7 +208,9 @@ class AnalysisSessionTest {
 
         AnalysisView view = last.submit("x".repeat(AnalyzeParams.MAX_TEXT_LENGTH + 1));
 
-        assertThat(view.error()).hasValueSatisfying(error -> assertThat(error).contains("longer than"));
+        assertThat(view.error())
+                .map(Message::fallback)
+                .hasValueSatisfying(error -> assertThat(error).contains("longer than"));
         assertThat(view.steps()).isEmpty();
         assertThat(server.calls()).isEmpty();
     }
@@ -217,7 +222,7 @@ class AnalysisSessionTest {
         AnalysisView view = last.analyzeValue("doc 3 · body", "blue sky");
 
         assertThat(view.line()).isEqualTo("blue sky");
-        assertThat(view.origin()).hasValue("doc 3 · body");
+        assertThat(view.origin().map(Message::fallback)).hasValue("doc 3 · body");
         assertThat(((AnalyzeParams) server.last(Methods.ANALYZE).params()).text())
                 .isEqualTo("blue sky");
         assertThat(last.submit("typed").origin()).isEmpty();
@@ -298,7 +303,7 @@ class AnalysisSessionTest {
         AnalysisView view = last.analyzeValue("doc 3 · body", "blue sky", "body");
 
         assertThat(view.field()).hasValue("body");
-        assertThat(view.origin()).hasValue("doc 3 · body");
+        assertThat(view.origin().map(Message::fallback)).hasValue("doc 3 · body");
         AnalyzeParams params = (AnalyzeParams) server.last(Methods.ANALYZE).params();
         assertThat(params.text()).isEqualTo("blue sky");
         assertThat(params.field()).hasValue("body");
@@ -317,8 +322,9 @@ class AnalysisSessionTest {
         assertThat(((AnalyzeParams) server.last(Methods.ANALYZE).params()).field())
                 .hasValue("title");
         String long_ = "a".repeat(AnalyzeParams.MAX_TEXT_LENGTH + 1);
-        assertThat(last.analyzeValue("doc 4 · body", long_, "body").origin())
-                .hasValue("doc 4 · body · first " + AnalyzeParams.MAX_TEXT_LENGTH + " characters");
+        assertThat(last.analyzeValue("doc 4 · body", long_, "body").origin().map(Message::fallback))
+                .hasValue("doc 4 · body · first " + String.format(Locale.ROOT, "%,d", AnalyzeParams.MAX_TEXT_LENGTH)
+                        + " characters");
     }
 
     @Test
@@ -349,6 +355,7 @@ class AnalysisSessionTest {
         assertThat(refused.tried()).hasValueSatisfying(tried -> {
             assertThat(tried.serial()).isEqualTo(1);
             assertThat(tried.error())
+                    .map(Message::fallback)
                     .hasValueSatisfying(error -> assertThat(error).contains("no such preset"));
         });
         assertThat(refused.error()).as("the form says why").isEmpty();
@@ -364,7 +371,7 @@ class AnalysisSessionTest {
             assertThat(tried.error()).isEmpty();
         });
         assertThat(taken.analyzer().kind()).isEqualTo(AnalysisAnalyzerKind.PRESET);
-        assertThat(taken.analyzerText()).isEqualTo("EnglishAnalyzer");
+        assertThat(taken.analyzerText().stream().map(Message::fallback)).containsExactly("EnglishAnalyzer");
         assertThat(shared.settings().defaultAnalyzer()).isEqualTo(english);
         assertThat(changes).hasSize(1);
     }
@@ -404,13 +411,13 @@ class AnalysisSessionTest {
         last.setField("body");
         sink.clear();
 
-        last.indexChanged(List.of("title"), "needs a reader");
+        last.indexChanged(List.of("title"), AnalysisModel.unsupported("needs-reader"));
 
         assertThat(sink.changes()).hasSize(1);
         AnalysisView view = last.view();
         assertThat(view.fields()).containsExactly("title");
         assertThat(view.field()).isEmpty();
-        assertThat(view.stopWordsUnsupported()).hasValue("needs a reader");
+        assertThat(view.stopWordsUnsupported().map(Message::fallback)).hasValue("needs a reader");
     }
 
     @Test
@@ -441,7 +448,7 @@ class AnalysisSessionTest {
         AnalysisView done = last.view();
         assertThat(done.stopWords().running()).isFalse();
         assertThat(done.stopWords().found()).hasValue(found);
-        assertThat(done.stopWordsText()).contains("1 auto stop word in 1 field");
+        assertThat(done.stopWordsText().map(Message::fallback)).hasValue("1 auto stop word in 1 field");
         assertThat(((AnalyzeParams) server.last(Methods.ANALYZE).params())
                         .analyzer()
                         .autoStopWords())
@@ -473,7 +480,7 @@ class AnalysisSessionTest {
 
         AnalysisView stopped = last.stopStopWords();
         assertThat(stopped.stopWords().running()).isFalse();
-        assertThat(stopped.stopWords().message()).hasValue("Stopped.");
+        assertThat(stopped.stopWords().message().map(Message::fallback)).hasValue("Stopped.");
         assertThat(server.last(Methods.CANCEL_JOB).params()).isEqualTo(new JobParams(8));
 
         last.startStopWords(List.of(), 3, null);
@@ -494,7 +501,7 @@ class AnalysisSessionTest {
         assertThat(sink.changes()).hasSize(1);
         AnalysisView view = last.view();
         assertThat(view.running()).isTrue();
-        assertThat(view.analyzerText()).isEqualTo("EnglishAnalyzer");
+        assertThat(view.analyzerText().stream().map(Message::fallback)).containsExactly("EnglishAnalyzer");
         assertThat(((AnalyzeParams) server.last(Methods.ANALYZE).params()).analyzer())
                 .isEqualTo(english.analyzer());
     }

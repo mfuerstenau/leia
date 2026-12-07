@@ -11,12 +11,11 @@ import io.github.mfuerstenau.leia.client.session.ScriptedBackend;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.RpcException;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.InstallAnswer;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.InstallResultKind;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.InstallRuntimeResult;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimeJar;
-import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesLine;
-import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesLineTone;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesRow;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesRowKind;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesView;
@@ -160,7 +159,7 @@ class RuntimesSessionTest {
                         assertThat(jar.url()).startsWith(repository.base().toString()));
         assertThat(offered.ownJars()).contains(known("lucene7").adapterJar());
         RuntimesRow restart = chosen.rows().get(3);
-        assertThat(restart.state()).hasValue("loads on restart");
+        assertThat(restart.state().map(Message::fallback)).hasValue("loads on restart");
         assertThat(restart.runtime())
                 .hasValueSatisfying(state -> assertThat(state.state()).isEqualTo(RuntimeState.RESTART));
         assertThat(restart.listed())
@@ -178,7 +177,7 @@ class RuntimesSessionTest {
 
         RuntimesView failed = until(session, view -> view.state() == RuntimesWindowState.PLAN_FAILED);
         assertThat(failed.planError())
-                .hasValueSatisfying(error -> assertThat(error).contains("broken"));
+                .hasValueSatisfying(error -> assertThat(error.fallback()).contains("broken"));
     }
 
     @Test
@@ -201,7 +200,8 @@ class RuntimesSessionTest {
 
         RuntimesView hinted = session.toggle(1);
 
-        assertThat(hinted.hint()).hasValue("lucene10 is loaded; there is nothing to download for it");
+        assertThat(hinted.hint().map(Message::fallback))
+                .hasValue("lucene10 is loaded; there is nothing to download for it");
         assertThat(session.toggle(0).hint()).isEmpty();
     }
 
@@ -266,7 +266,6 @@ class RuntimesSessionTest {
                 .hasValueSatisfying(outcome -> assertThat(outcome.runtimes())
                         .containsExactly(new InstallRuntimeResult(
                                 "lucene7", InstallResultKind.INSTALLED, java.util.Optional.empty())));
-        assertThat(loading.summary()).isNotEmpty();
         assertThat(server.last(Methods.LOAD_RUNTIMES).params()).isEqualTo(new LoadRuntimesParams());
         sink.clear();
 
@@ -277,10 +276,9 @@ class RuntimesSessionTest {
 
         RuntimesView done = until(session, view -> view.state() == RuntimesWindowState.DONE);
         assertThat(done.loadLines())
-                .containsExactly(
-                        new RuntimesLine(RuntimesLineTone.SUCCESS, "Loaded lucene7 (Lucene 7.7.3)"),
-                        new RuntimesLine(
-                                RuntimesLineTone.PLAIN, "Open the index again (o) to read it with the new runtime."));
+                .extracting(line -> line.tone() + " " + line.text().fallback())
+                .containsExactly("SUCCESS Loaded lucene7 (Lucene 7.7.3)");
+        assertThat(done.reopen()).isTrue();
         assertThat(done.runtimes()).extracting(RuntimeFolder::folder).contains("lucene7");
         assertThat(done.runtimes())
                 .filteredOn(state -> state.folder().equals("lucene7"))

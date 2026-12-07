@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.protocol.app.terms;
 
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.knn.KnnGraphNode;
 import io.github.mfuerstenau.leia.protocol.knn.KnnGraphSegment;
 import java.util.Optional;
@@ -29,4 +30,4 @@ public record KnnGraphRow(
         int fetched,
         Optional<KnnGraphNode> node,
         boolean loading,
-        Optional<String> error) {}
+        Optional<Message> error) {}

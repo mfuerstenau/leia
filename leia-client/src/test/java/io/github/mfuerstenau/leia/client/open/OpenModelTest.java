@@ -2,12 +2,14 @@ package io.github.mfuerstenau.leia.client.open;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.app.open.OpenWindowState;
 import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
 import io.github.mfuerstenau.leia.protocol.index.OpenIndexResult;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
@@ -123,10 +125,11 @@ class OpenModelTest {
         OpenModel model = new OpenModel("");
         model.open("/data");
 
-        model.failed("no segments* file (CORRUPT_INDEX -32003)", ErrorCode.CORRUPT_INDEX, false);
+        model.failed(Messages.verbatim("no segments* file (CORRUPT_INDEX -32003)"), ErrorCode.CORRUPT_INDEX, false);
 
         assertThat(model.state()).isEqualTo(OpenWindowState.FORM);
-        assertThat(model.error()).isEqualTo("no segments* file (CORRUPT_INDEX -32003)");
+        assertThat(Objects.requireNonNull(model.error()).fallback())
+                .isEqualTo("no segments* file (CORRUPT_INDEX -32003)");
         assertThat(model.errorCode()).isEqualTo(ErrorCode.CORRUPT_INDEX);
         assertThat(model.offerNoReader()).isTrue();
         assertThat(model.indexClosed()).isFalse();
@@ -136,17 +139,17 @@ class OpenModelTest {
     void offersNoReaderOnlyWhereItHelps() {
         OpenModel other = new OpenModel("");
         other.open("/data");
-        other.failed("not found", ErrorCode.INDEX_NOT_FOUND, false);
+        other.failed(Messages.verbatim("not found"), ErrorCode.INDEX_NOT_FOUND, false);
         assertThat(other.offerNoReader()).isFalse();
 
         OpenModel without = new OpenModel("").withMode(OpenMode.DIRECTORY_ONLY);
         without.open("/data");
-        without.failed("unreadable", ErrorCode.CORRUPT_INDEX, false);
+        without.failed(Messages.verbatim("unreadable"), ErrorCode.CORRUPT_INDEX, false);
         assertThat(without.offerNoReader()).isFalse();
 
         OpenModel closed = new OpenModel("");
         closed.open("/data");
-        closed.failed("cannot read the index statistics: …", ErrorCode.MISSING_CODEC, true);
+        closed.failed(Messages.verbatim("cannot read the index statistics: …"), ErrorCode.MISSING_CODEC, true);
         assertThat(closed.offerNoReader()).isFalse();
         assertThat(closed.indexClosed()).isTrue();
     }
@@ -155,7 +158,7 @@ class OpenModelTest {
     void anotherPathClearsTheErrorAndTheNextOpenTheClosedIndex() {
         OpenModel model = new OpenModel("").withRecent(List.of("/a"));
         model.open("/data");
-        model.failed("unreadable", ErrorCode.CORRUPT_INDEX, true);
+        model.failed(Messages.verbatim("unreadable"), ErrorCode.CORRUPT_INDEX, true);
 
         model.browse(true, "/data");
         assertThat(model.error()).isNull();
@@ -172,11 +175,11 @@ class OpenModelTest {
     void theSamePathAgainKeepsTheError() {
         OpenModel model = new OpenModel("");
         model.open("/data");
-        model.failed("unreadable", ErrorCode.CORRUPT_INDEX, false);
+        model.failed(Messages.verbatim("unreadable"), ErrorCode.CORRUPT_INDEX, false);
 
         model.browse(true, "/data");
 
-        assertThat(model.error()).isEqualTo("unreadable");
+        assertThat(Objects.requireNonNull(model.error()).fallback()).isEqualTo("unreadable");
     }
 
     @Test

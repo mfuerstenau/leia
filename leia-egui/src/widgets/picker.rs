@@ -26,7 +26,7 @@ use crate::format;
 pub enum Pick {
     /// A folder, such as an index's or a copy's.
     Folder,
-    /// A file to read, of these extensions.
+    /// A file to read, of these extensions, under the filter's name: the key of its words.
     File {
         name: &'static str,
         extensions: &'static [&'static str],
@@ -36,8 +36,7 @@ pub enum Pick {
 }
 
 /// Why the button can't open a dialog, on a desktop without one.
-pub const NO_DIALOG: &str = "No file dialog on this desktop: install xdg-desktop-portal (with a \
-                             backend such as xdg-desktop-portal-gtk) or zenity";
+pub const NO_DIALOG: &str = "gui-picker-no-dialog";
 
 /// A dialog that answers sooner than this didn't open: nothing could show it.
 const TOO_SOON: Duration = Duration::from_millis(300);
@@ -120,8 +119,8 @@ fn data_dirs() -> Vec<PathBuf> {
 fn has_backend(data_dirs: &[PathBuf], path: &[PathBuf], exists: impl Fn(&Path) -> bool) -> bool {
     let portal = data_dirs
         .iter()
-        .any(|d| exists(&d.join("dbus-1/services/org.freedesktop.portal.Desktop.service")));
-    portal || path.iter().any(|d| exists(&d.join("zenity")))
+        .any(|d| exists(&d.join("dbus-1/services/org.freedesktop.portal.Desktop.service"))); // not words: the portal's service file
+    portal || path.iter().any(|d| exists(&d.join("zenity"))) // not words: the program's name
 }
 
 /// Where a dialog starts: the folder it shows, and for a file to write, the name it proposes.
@@ -202,9 +201,11 @@ impl Picker {
         }
         let future: Dialog = match pick {
             Pick::Folder => Box::pin(dialog.pick_folder()),
-            Pick::File { name, extensions } => {
-                Box::pin(dialog.add_filter(name, extensions).pick_file())
-            }
+            Pick::File { name, extensions } => Box::pin(
+                dialog
+                    .add_filter(crate::words::tr(ctx).t(name), extensions)
+                    .pick_file(),
+            ),
             Pick::Save => Box::pin(dialog.save_file()),
         };
         let (tx, rx) = mpsc::channel();

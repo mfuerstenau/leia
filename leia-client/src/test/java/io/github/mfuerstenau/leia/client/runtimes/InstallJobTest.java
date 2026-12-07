@@ -6,11 +6,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.runtimes.InstallJob.JarProgress;
 import io.github.mfuerstenau.leia.client.runtimes.InstallJob.JarState;
 import io.github.mfuerstenau.leia.client.runtimes.InstallJob.RuntimeProgress;
 import io.github.mfuerstenau.leia.client.runtimes.InstallJob.Snapshot;
 import io.github.mfuerstenau.leia.client.runtimes.InstallJob.State;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -136,12 +138,14 @@ class InstallJobTest {
         assertThat(asking.question()).satisfies(question -> {
             assertThat(question.failure().folder()).isEqualTo("lucene7");
             assertThat(question.failure().jar()).isEqualTo(missing.name());
-            assertThat(question.failure().reason()).isEqualTo("HTTP 404");
+            assertThat(question.failure().reason().fallback()).isEqualTo("HTTP 404");
             assertThat(question.mirrors()).extracting(Mirror::name).containsExactly("First", "Second");
             assertThat(question.tried()).containsExactly(first.base());
         });
         assertThat(jar(asking, missing.name()).state()).isEqualTo(JarState.FAILED);
-        assertThat(jar(asking, missing.name()).failures()).containsExactly("First: HTTP 404");
+        assertThat(jar(asking, missing.name()).failures())
+                .extracting(Message::fallback)
+                .containsExactly("First: HTTP 404");
 
         job.choose(new MirrorChooser.Choice.Retry(chosen));
         assertThat(job.snapshot().question()).isNull();
@@ -169,7 +173,7 @@ class InstallJobTest {
         String jar = Objects.requireNonNull(asking.question()).failure().jar();
         // The bytes of the failed try count until the jar starts over.
         assertThat(asking.done()).isPositive();
-        assertThat(jar(asking, jar).failures()).containsExactly("Slow: no bytes for 1 s");
+        assertThat(jar(asking, jar).failures()).extracting(Message::fallback).containsExactly("Slow: no bytes for 1 s");
 
         job.choose(new MirrorChooser.Choice.Retry(chosen));
         first.release();
@@ -297,7 +301,8 @@ class InstallJobTest {
         RuntimeInstall.Outcome outcome = job.start().await();
 
         assertThat(outcome.results())
-                .containsExactly(Map.entry(known("lucene7"), new RuntimeInstall.Result.Failed(broken.toString())));
+                .containsExactly(Map.entry(
+                        known("lucene7"), new RuntimeInstall.Result.Failed(Messages.verbatim(broken.toString()))));
         assertThat(outcome.status()).isNotZero();
         assertThat(job.snapshot().state()).isEqualTo(State.DONE);
     }
@@ -332,7 +337,7 @@ class InstallJobTest {
         RuntimeInstall.Listener listener = new RuntimeInstall.Listener() {
             @Override
             public void mirrorFailed(MirrorChooser.Failure failure) {
-                failed.set(failure.mirror().name() + ": " + failure.reason());
+                failed.set(failure.mirror().name() + ": " + failure.reason().fallback());
             }
         };
 

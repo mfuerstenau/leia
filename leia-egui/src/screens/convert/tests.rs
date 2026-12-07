@@ -94,12 +94,13 @@ fn write_copy_needs_a_startable_plan_and_a_folder() {
 
 #[test]
 fn a_refused_folder_shows_while_the_line_is_that_folder() {
+    let tr = &crate::words::english();
     let refused = view("refused");
     assert_eq!(
-        start_error(&refused, &refused.folder),
-        Some("The folder isn't empty: /data/exports (OUTPUT_NOT_WRITABLE -32016)")
+        start_error(tr, &refused, &refused.folder),
+        Some("The folder isn't empty: /data/exports (OUTPUT_NOT_WRITABLE -32016)".to_owned())
     );
-    assert_eq!(start_error(&refused, "/data/exports/new"), None);
+    assert_eq!(start_error(tr, &refused, "/data/exports/new"), None);
 }
 
 #[test]
@@ -152,15 +153,16 @@ fn another_copy_closes_the_session_and_starts_one_anew() {
 
 #[test]
 fn a_running_copy_is_a_job_that_leads_here_and_stops_from_there() {
+    let tr = &crate::words::english();
     let calls = Recorder::default();
     let mut window = started(&calls, "running");
-    assert_eq!(window.job().and_then(|j| j.place), Some(Nav::Convert));
+    assert_eq!(window.job(tr).and_then(|j| j.place), Some(Nav::Convert));
     window.stop(&calls);
     assert_eq!(calls.names(), ["stopConvertCopy"]);
 
     let calls = Recorder::default();
     let mut window = started(&calls, "done");
-    assert!(window.job().is_none());
+    assert!(window.job(tr).is_none());
     window.stop(&calls);
     assert!(calls.names().is_empty());
 }
@@ -176,8 +178,9 @@ fn stop_and_back_are_the_sessions() {
 
 #[test]
 fn the_job_says_with_what_and_how_far() {
+    let tr = &crate::words::english();
     let running = view("running");
-    let job = job(&running);
+    let job = job(tr, &running);
     assert_eq!(job.label, "Writing the copy with Lucene 10.6.0");
     assert_eq!(job.detail, "Starting the copy…");
     assert_eq!(job.fraction, None, "before its first phase");
@@ -194,8 +197,13 @@ fn the_job_says_with_what_and_how_far() {
 
 #[test]
 fn a_target_is_named_by_its_lucene_and_its_folder() {
+    let tr = &crate::words::english();
     let lucene5 = view("lucene5");
-    let labels: Vec<String> = lucene5.targets.iter().map(target_label).collect();
+    let labels: Vec<String> = lucene5
+        .targets
+        .iter()
+        .map(|t| target_label(tr, t))
+        .collect();
     assert_eq!(
         labels,
         [
@@ -209,10 +217,11 @@ fn a_target_is_named_by_its_lucene_and_its_folder() {
 
 #[test]
 fn done_it_says_where_the_copy_is() {
+    let tr = &crate::words::english();
     let done = view("done");
     assert_eq!(done.state, ConvertWindowState::Done);
     assert_eq!(
-        done.written_text.as_deref(),
+        crate::words::opt(tr, &done.written_text).as_deref(),
         Some("Wrote 6 documents in 1 segment with Lucene 10.6.0 to /data/exports/copy5")
     );
     assert_eq!(

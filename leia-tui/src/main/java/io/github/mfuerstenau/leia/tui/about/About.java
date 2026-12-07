@@ -19,7 +19,7 @@ public final class About {
     /** The NOTICE file, which {@code processResources} puts at a path of leia's own, not {@code META-INF/NOTICE}. */
     static final String NOTICE_RESOURCE = "NOTICE";
 
-    static final String NOTICE_MISSING = "NOTICE not found";
+    static final String NOTICE_MISSING = "NOTICE not found"; // not words: only where leia.jar has none, as in a test
 
     private static final Pattern COPYRIGHT = Pattern.compile("(?m)^Copyright \\d{4}(?:-\\d{4})? (.+)$");
 

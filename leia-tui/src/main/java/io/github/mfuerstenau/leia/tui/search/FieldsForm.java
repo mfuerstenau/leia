@@ -6,7 +6,9 @@ import dev.tamboui.text.Line;
 import dev.tamboui.tui.event.KeyEvent;
 import io.github.mfuerstenau.leia.client.query.HitFields;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.widgets.Form;
+import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -14,11 +16,15 @@ import java.util.List;
 /** The popup that chooses the {@link HitFields}: a draft of the choice, applied with Enter. */
 public final class FieldsForm {
 
+    /** The words of the app, in its language. */
+    private final Words words;
+
     private final List<String> names;
     private final List<Boolean> shown;
     private int selected;
 
-    public FieldsForm(HitFields fields) {
+    public FieldsForm(Words words, HitFields fields) {
+        this.words = words;
         this.names = fields.names();
         this.shown = new ArrayList<>(fields.shown());
     }
@@ -68,10 +74,14 @@ public final class FieldsForm {
     }
 
     /** The keys for the footer while the popup is open. */
-    // Matches the keys() of the other forms (ADR 0088)
-    @SuppressWarnings("java:S3400")
-    public static String keys() {
-        return " ⏎ apply   Esc cancel   ↑↓ select   Space show/hide   a all   n none";
+    public String keys() {
+        return KeyLegend.legend(
+                KeyLegend.entry(words, "⏎", "tui-key-apply"),
+                KeyLegend.entry(words, "Esc", "tui-key-cancel"),
+                KeyLegend.entry(words, "↑↓", "tui-key-select"),
+                KeyLegend.entry(words, "Space", "tui-key-show-hide"),
+                KeyLegend.entry(words, "a", "tui-key-all"),
+                KeyLegend.entry(words, "n", "tui-key-none"));
     }
 
     public void render(Frame frame, Rect area) {
@@ -82,6 +92,6 @@ public final class FieldsForm {
                     shown.get(i).booleanValue() ? "[x]" : "[ ]",
                     i == selected));
         }
-        Form.renderPopup(frame, area, " Stored fields per hit ", lines, selected, 40);
+        Form.renderPopup(frame, area, " " + words.t("common-search-fields-per-hit") + " ", lines, selected, 40);
     }
 }

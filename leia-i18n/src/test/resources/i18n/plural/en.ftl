@@ -1,0 +1,3 @@
+# CLDR 41, as Babel 2.10.3 carries it, in the syntax of CLDR's chart.
+language-plural-one = i = 1 and v = 0 @integer 1
+language-plural-other = @integer 0, 2~16, 100, 1000, 10000, 100000, 1000000, …

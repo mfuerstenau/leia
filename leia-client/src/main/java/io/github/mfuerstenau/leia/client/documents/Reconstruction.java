@@ -1,9 +1,11 @@
 package io.github.mfuerstenau.leia.client.documents;
 
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.values.PositionedTokens;
 import io.github.mfuerstenau.leia.client.values.PositionedTokens.Token;
 import io.github.mfuerstenau.leia.client.values.Texts;
-import io.github.mfuerstenau.leia.client.values.Units;
+import io.github.mfuerstenau.leia.i18n.Arg;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.document.ReconstructSource;
 import io.github.mfuerstenau.leia.protocol.document.ReconstructedField;
 import io.github.mfuerstenau.leia.protocol.document.TermVectorTerm;
@@ -30,7 +32,8 @@ public sealed interface Reconstruction {
 
     record Done(ReconstructedField field) implements Reconstruction {}
 
-    record Failed(String error) implements Reconstruction {}
+    /** @param error a {@code client-failure}, {@code client-rebuild-nothing} or {@code client-verbatim} */
+    record Failed(Message error) implements Reconstruction {}
 
     /** Whether the rebuild is asked for or running. */
     default boolean active() {
@@ -44,33 +47,43 @@ public sealed interface Reconstruction {
 
     /**
      * One line on where the rebuild stands, or what it found, for a field with postings ({@code
-     * terms}), points, or both.
+     * terms}), points, or both; without the key that stops a running rebuild, which a frontend adds.
      */
-    default String summary(boolean hasTerms, boolean points) {
+    default Message summary(boolean hasTerms, boolean points) {
         boolean terms = hasTerms || !points;
-        String unit = "terms";
-        if (points) {
-            unit = terms ? "terms and points" : "points";
-        }
+        String what = points ? (terms ? "both" : "points") : "terms";
+        Arg unit = Arg.text("unit", what);
         return switch (this) {
-            case Starting _ -> "rebuilding…";
+            case Starting _ -> Messages.of("client-rebuild-starting");
             case Running running
             when running.total() != null ->
-                "rebuilding… " + running.scanned() + " of " + running.total() + " " + unit + ", Esc stops";
-            case Running running -> "rebuilding… " + running.scanned() + " " + unit + ", Esc stops";
-            case Done done -> {
-                List<String> parts = new ArrayList<>();
-                if (terms) {
-                    String source =
-                            done.field().source() == ReconstructSource.TERM_VECTOR ? "the term vector" : "the postings";
-                    parts.add(Units.count(done.field().terms().size(), "term") + ", from " + source);
-                }
-                if (points) {
-                    parts.add(Units.count(done.field().points().size(), "point"));
-                }
-                yield String.join(" · ", parts);
-            }
-            case Failed failed -> "cannot rebuild it: " + failed.error();
+                Messages.of(
+                        "client-rebuild-running-of",
+                        Arg.number("scanned", running.scanned()),
+                        Arg.number("total", running.total()),
+                        unit);
+            case Running running ->
+                Messages.of("client-rebuild-running", Arg.number("scanned", running.scanned()), unit);
+            case Done done ->
+                Messages.of(
+                        "client-rebuild-done",
+                        Arg.text("what", what),
+                        Arg.number("terms", done.field().terms().size()),
+                        Arg.text(
+                                "source",
+                                done.field().source() == ReconstructSource.TERM_VECTOR ? "term-vector" : "postings"),
+                        Arg.number("points", done.field().points().size()));
+            case Failed failed ->
+                Messages.embedding(
+                        "client-rebuild-failed",
+                        failed.error(),
+                        Arg.text(
+                                "reason",
+                                switch (failed.error().key()) {
+                                    case "client-failure" -> "failure";
+                                    case "client-rebuild-nothing" -> "nothing";
+                                    default -> "text";
+                                }));
         };
     }
 

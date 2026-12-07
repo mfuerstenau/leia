@@ -1,6 +1,8 @@
 package io.github.mfuerstenau.leia.client.search;
 
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.values.Optionals;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.search.GetStoredScanResult;
 import io.github.mfuerstenau.leia.protocol.search.StartStoredScanParams;
 import io.github.mfuerstenau.leia.protocol.search.StoredScanHit;
@@ -35,7 +37,7 @@ public final class StoredScan {
     private @Nullable StoredScanResult result;
 
     /** Why the scan could not start, failed, or was stopped; or null. */
-    private @Nullable String error;
+    private @Nullable Message error;
 
     private int selected = -1;
 
@@ -78,7 +80,7 @@ public final class StoredScan {
     }
 
     /** Why the scan could not start, failed, or was stopped; or null. */
-    public @Nullable String error() {
+    public @Nullable Message error() {
         return error;
     }
 
@@ -111,7 +113,7 @@ public final class StoredScan {
     }
 
     /** Shows why the scan could not start or failed; the hits that are in stay. */
-    public void failed(String error) {
+    public void failed(Message error) {
         running = false;
         this.error = error;
     }
@@ -119,7 +121,7 @@ public final class StoredScan {
     /** Marks a running scan as stopped; the hits that are in stay. */
     public void cancelled() {
         if (running) {
-            failed("Stopped.");
+            failed(Messages.of("client-search-stopped"));
         }
     }
 

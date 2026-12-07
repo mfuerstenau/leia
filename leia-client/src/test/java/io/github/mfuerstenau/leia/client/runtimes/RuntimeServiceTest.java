@@ -3,6 +3,8 @@ package io.github.mfuerstenau.leia.client.runtimes;
 import static io.github.mfuerstenau.leia.client.runtimes.FakeRepository.known;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.mfuerstenau.leia.client.i18n.Messages;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URL;
@@ -109,9 +111,11 @@ class RuntimeServiceTest {
         RuntimeService service = new RuntimeService(
                 new RuntimeInstall(
                         tmp.resolve("runtimes"), repository.base(), RuntimeServiceTest.class.getClassLoader()),
-                new MirrorSettings(List.of("mirrors, line 2: not a URL"), null));
+                new MirrorSettings(List.of(Messages.verbatim("mirrors, line 2: not a URL")), null));
 
-        assertThat(service.mirrorProblems()).containsExactly("mirrors, line 2: not a URL");
+        assertThat(service.mirrorProblems())
+                .extracting(Message::fallback)
+                .containsExactly("mirrors, line 2: not a URL");
     }
 
     private RuntimeService service(ClassLoader resources, @Nullable Path saveFile) {

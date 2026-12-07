@@ -5,6 +5,7 @@ import dev.tamboui.layout.Layout;
 import dev.tamboui.layout.Rect;
 import dev.tamboui.style.Style;
 import dev.tamboui.terminal.Frame;
+import dev.tamboui.text.CharWidth;
 import dev.tamboui.text.Line;
 import dev.tamboui.text.Span;
 import dev.tamboui.text.Text;
@@ -14,11 +15,12 @@ import dev.tamboui.widgets.paragraph.Paragraph;
 import io.github.mfuerstenau.leia.client.platform.DefaultJars;
 import io.github.mfuerstenau.leia.client.platform.PathCompletion;
 import io.github.mfuerstenau.leia.client.platform.RuntimesDirs;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.jars.AddJarsResult;
 import io.github.mfuerstenau.leia.protocol.jars.JarComponents;
 import io.github.mfuerstenau.leia.tui.prompt.CompletionList;
 import io.github.mfuerstenau.leia.tui.prompt.LineInput;
-import io.github.mfuerstenau.leia.tui.text.TextFormat;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
 import io.github.mfuerstenau.leia.tui.widgets.Panels;
@@ -37,11 +39,11 @@ import org.jspecify.annotations.Nullable;
  */
 public final class JarsPopup {
 
+    /** The words of the app, in its language. */
+    private final Words words;
+
     /** The popup is at most this wide, borders included. */
     private static final int MAX_WIDTH = 100;
-
-    /** What the input line starts with. */
-    private static final String INPUT_LABEL = "Add: ";
 
     /** What a key did to the popup. */
     public sealed interface Event {}
@@ -90,7 +92,8 @@ public final class JarsPopup {
     /** How many jars the list showed when it was last drawn. */
     private int page = 1;
 
-    public JarsPopup(DefaultJars defaultJars, RuntimesDirs runtimeFolders, @Nullable Path home) {
+    public JarsPopup(Words words, DefaultJars defaultJars, RuntimesDirs runtimeFolders, @Nullable Path home) {
+        this.words = words;
         this.defaultJars = defaultJars;
         this.runtimeFolders = runtimeFolders;
         this.home = home;
@@ -239,7 +242,7 @@ public final class JarsPopup {
         int listHeight = Math.clamp((long) height - fixed, 0, jarLines.size());
         Rect popup = Panels.centered(area, width, height);
         Panels.clear(frame, popup);
-        Block block = Panels.box(" Jars ");
+        Block block = Panels.box(" " + words.t("common-place-jars") + " ");
         Rect inner = block.inner(popup);
         frame.renderWidget(block, popup);
 
@@ -264,9 +267,10 @@ public final class JarsPopup {
         frame.renderWidget(Paragraph.builder().text(Text.from(shown)).build(), parts.get(3));
 
         Rect inputRow = parts.get(4);
-        int label = Math.min(INPUT_LABEL.length(), inputRow.width());
+        String inputLabel = words.t("tui-jars-add") + " ";
+        int label = Math.min(CharWidth.of(inputLabel), inputRow.width());
         Rect inputArea = new Rect(inputRow.x() + label, inputRow.y(), inputRow.width() - label, 1);
-        frame.renderWidget(Paragraph.from(Line.from(INPUT_LABEL)), inputRow);
+        frame.renderWidget(Paragraph.from(Line.from(inputLabel)), inputRow);
         LineInput.Visible visible = input.visible(inputArea.width());
         frame.renderWidget(Paragraph.from(Line.from(visible.text())), inputArea);
         if (!busy) {
@@ -280,19 +284,32 @@ public final class JarsPopup {
         }
         String hint;
         if (busy) {
-            hint = "Loading…";
+            hint = words.t("tui-jars-loading");
         } else if (list != null) {
-            hint = "Enter choose   ↑↓ move   Esc close";
+            hint = KeyLegend.joined(
+                    KeyLegend.entry(words, "Enter", "tui-key-choose"),
+                    KeyLegend.entry(words, "↑↓", "tui-key-move"),
+                    KeyLegend.entry(words, "Esc", "tui-key-close"));
             if (list.scrolls(area.height() - fixedWithoutList)) {
                 hint += "   " + list.position();
             }
         } else if (maxScroll > 0) {
             hint = KeyLegend.withClear(
-                    "Enter add   Tab complete   ↑↓ scroll   Esc close",
+                    words,
+                    KeyLegend.joined(
+                            KeyLegend.entry(words, "Enter", "tui-key-add"),
+                            KeyLegend.entry(words, "Tab", "tui-key-complete"),
+                            KeyLegend.entry(words, "↑↓", "tui-key-scroll"),
+                            KeyLegend.entry(words, "Esc", "tui-key-close")),
                     parts.get(7).width());
         } else {
             hint = KeyLegend.withClear(
-                    "Enter add   Tab complete   Esc close", parts.get(7).width());
+                    words,
+                    KeyLegend.joined(
+                            KeyLegend.entry(words, "Enter", "tui-key-add"),
+                            KeyLegend.entry(words, "Tab", "tui-key-complete"),
+                            KeyLegend.entry(words, "Esc", "tui-key-close")),
+                    parts.get(7).width());
         }
         frame.renderWidget(
                 Paragraph.from(Line.from(Span.styled(hint, Palette.current().muted()))), parts.get(7));
@@ -302,16 +319,18 @@ public final class JarsPopup {
         Path dir = defaultJars.dir();
         if (dir == null) {
             return Line.from(
-                    Span.raw("Default folder: "),
-                    Span.styled("none (no home directory)", Palette.current().muted()));
+                    Span.raw(words.t("tui-jars-default-folder") + " "),
+                    Span.styled(
+                            words.t("tui-jars-default-folder-none"),
+                            Palette.current().muted()));
         }
         String note = switch (defaultJars.state()) {
             case LOADED -> "";
-            case NO_JARS -> "  (no jars in it)";
-            case SKIPPED -> "  (left out: --no-default-jars)";
+            case NO_JARS -> "  " + words.t("tui-jars-default-folder-empty");
+            case SKIPPED -> "  " + words.t("tui-jars-default-folder-skipped");
         };
         return Line.from(
-                Span.raw("Default folder: "),
+                Span.raw(words.t("tui-jars-default-folder") + " "),
                 Span.raw(shorten(dir)),
                 Span.styled(note, Palette.current().muted()));
     }
@@ -320,13 +339,13 @@ public final class JarsPopup {
         Optional<Path> dir = runtimeFolders.dir();
         if (dir.isEmpty()) {
             return Line.from(
-                    Span.raw("Runtimes: "),
+                    Span.raw(words.t("tui-jars-runtimes") + " "),
                     Span.styled(
-                            "none (not run from leia.jar)", Palette.current().muted()));
+                            words.t("tui-jars-runtimes-none"), Palette.current().muted()));
         }
-        String note = runtimeFolders.exists() ? "" : "  (missing)";
+        String note = runtimeFolders.exists() ? "" : "  " + words.t("tui-jars-runtimes-missing");
         return Line.from(
-                Span.raw("Runtimes: "),
+                Span.raw(words.t("tui-jars-runtimes") + " "),
                 Span.raw(shorten(dir.get())),
                 Span.styled(note, Palette.current().muted()));
     }
@@ -335,15 +354,16 @@ public final class JarsPopup {
     private Line header() {
         if (jarsError != null) {
             return Line.styled(
-                    "Cannot list the jars: " + jarsError, Palette.current().error());
+                    words.t("tui-jars-cannot-list", Arg.text("error", jarsError)),
+                    Palette.current().error());
         }
         if (jars == null) {
-            return Line.from("Listing the jars…");
+            return Line.from(words.t("tui-jars-listing"));
         }
         if (jars.isEmpty()) {
-            return Line.from("No jars loaded");
+            return Line.from(words.t("tui-jars-none"));
         }
-        return Line.from("Loaded: " + TextFormat.count(jars.size(), "jar"));
+        return Line.from(words.t("tui-jars-loaded", Arg.text("jars", words.counted("common-count-jars", jars.size()))));
     }
 
     /** A line for each jar: its file name, then where it is. */
@@ -367,7 +387,7 @@ public final class JarsPopup {
                     place = runtime.get();
                 } else if (parent != null) {
                     place = defaultDir.isPresent() && defaultDir.get().equals(parent)
-                            ? "default folder"
+                            ? words.t("tui-jars-default-folder-place")
                             : shorten(parent);
                 }
             } catch (InvalidPathException _) {
@@ -394,48 +414,47 @@ public final class JarsPopup {
         if (addError != null) {
             return Panels.wrap(List.of(Line.styled(addError, Palette.current().error())), width);
         }
-        return added != null ? Panels.wrap(outcomeLines(added), width) : List.of();
+        return added != null ? Panels.wrap(outcomeLines(words, added), width) : List.of();
     }
 
     /** What an addition did: how many jars were loaded, then the names they added by kind. */
-    static List<Line> outcomeLines(AddJarsResult result) {
+    static List<Line> outcomeLines(Words words, AddJarsResult result) {
         int already = result.alreadyLoaded().size();
         Style warning = Palette.current().warning();
         if (result.jars().isEmpty()) {
-            String text = already == 1
-                    ? "The jar is already loaded; nothing was loaded"
-                    : "All " + already + " jars are already loaded; nothing was loaded";
+            String text = words.t("tui-jars-all-loaded-already", Arg.number("count", already));
             return List.of(Line.styled(text, warning));
         }
-        String summary = "Loaded " + TextFormat.count(result.jars().size(), "jar");
-        if (already > 0) {
-            summary += " (" + already + " already loaded)";
-        }
+        String summary = words.t(
+                "tui-jars-added",
+                Arg.text(
+                        "jars", words.counted("common-count-jars", result.jars().size())),
+                Arg.number("already", already));
         JarComponents components = result.added();
         List<String> presets = components.analyzers().stream()
                 .map(className -> className.substring(className.lastIndexOf('.') + 1))
                 .toList();
         List<Map.Entry<String, List<String>>> kinds = List.of(
-                Map.entry("preset", presets),
-                Map.entry("char filter", components.charFilters()),
-                Map.entry("tokenizer", components.tokenizers()),
-                Map.entry("token filter", components.tokenFilters()),
-                Map.entry("codec", components.codecs()),
-                Map.entry("postings format", components.postingsFormats()),
-                Map.entry("doc values format", components.docValuesFormats()),
-                Map.entry("KNN vectors format", components.knnVectorsFormats()));
+                Map.entry("tui-count-presets", presets),
+                Map.entry("tui-count-char-filters", components.charFilters()),
+                Map.entry("tui-count-tokenizers", components.tokenizers()),
+                Map.entry("tui-count-token-filters", components.tokenFilters()),
+                Map.entry("tui-count-codecs", components.codecs()),
+                Map.entry("tui-count-postings-formats", components.postingsFormats()),
+                Map.entry("tui-count-doc-values-formats", components.docValuesFormats()),
+                Map.entry("tui-count-knn-vectors-formats", components.knnVectorsFormats()));
         List<Line> details = new ArrayList<>();
         for (Map.Entry<String, List<String>> kind : kinds) {
             List<String> names = kind.getValue();
             if (!names.isEmpty()) {
-                details.add(Line.from(
-                        "  " + TextFormat.count(names.size(), kind.getKey()) + ": " + String.join(", ", names)));
+                details.add(
+                        Line.from("  " + words.counted(kind.getKey(), names.size()) + ": " + String.join(", ", names)));
             }
         }
         if (details.isEmpty()) {
-            summary += result.jars().size() == 1
-                    ? ", which adds nothing new: each of its names was taken"
-                    : ", which add nothing new: each of their names was taken";
+            summary += words.t(
+                    "tui-jars-added-nothing-new",
+                    Arg.number("count", result.jars().size()));
             return List.of(Line.styled(summary, warning));
         }
         List<Line> lines = new ArrayList<>();

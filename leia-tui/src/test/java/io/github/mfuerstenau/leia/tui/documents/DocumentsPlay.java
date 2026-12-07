@@ -12,6 +12,7 @@ import io.github.mfuerstenau.leia.client.documents.DocumentsModel.SegmentStart;
 import io.github.mfuerstenau.leia.client.documents.DocumentsModel.Walk;
 import io.github.mfuerstenau.leia.client.documents.DocumentsViews;
 import io.github.mfuerstenau.leia.client.documents.NumberFormat;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.terms.TermHit;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsJump;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsSeek;
@@ -33,6 +34,7 @@ import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.search.GetHighlightResult;
 import io.github.mfuerstenau.leia.protocol.search.MatchSpan;
 import io.github.mfuerstenau.leia.tui.points.PointFormats;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.widgets.GoMenu;
 import io.github.mfuerstenau.leia.tui.widgets.Jump;
 import io.github.mfuerstenau.leia.tui.widgets.Keys;
@@ -55,6 +57,7 @@ final class DocumentsPlay {
 
     final DocumentsModel model;
     final Documents documents;
+    private final Words words;
 
     /** The format of each point field, which a reopened screen keeps. */
     private PointFormats formats = new PointFormats();
@@ -69,13 +72,19 @@ final class DocumentsPlay {
     private Optional<Documents.Input> opened = Optional.empty();
 
     DocumentsPlay(List<IndexField> fields, int maxDoc) {
-        this(new DocumentsModel(fields, maxDoc), new PointFormats());
+        this(Words.english(), fields, maxDoc);
     }
 
-    private DocumentsPlay(DocumentsModel model, PointFormats formats) {
+    /** The screen in the language of {@code words}. */
+    DocumentsPlay(Words words, List<IndexField> fields, int maxDoc) {
+        this(words, new DocumentsModel(fields, maxDoc), new PointFormats());
+    }
+
+    private DocumentsPlay(Words words, DocumentsModel model, PointFormats formats) {
+        this.words = words;
         this.model = model;
         this.formats = formats;
-        this.documents = new Documents(model.features()).withPointFormats(formats);
+        this.documents = new Documents(words, model.features()).withPointFormats(formats);
         refresh();
     }
 
@@ -112,7 +121,7 @@ final class DocumentsPlay {
 
     /** The screen for the reopened index, with a screen of its own that shares the point formats. */
     DocumentsPlay reopened(List<IndexField> fields, int maxDoc, List<SegmentStart> segments) {
-        return new DocumentsPlay(model.reopened(fields, maxDoc, segments), formats);
+        return new DocumentsPlay(words, model.reopened(fields, maxDoc, segments), formats);
     }
 
     /** What a key asks for: an operation's as the model's request, the rest as the screen's input. */
@@ -239,7 +248,7 @@ final class DocumentsPlay {
     }
 
     void failed(int docId, String error) {
-        if (model.failed(docId, error)) {
+        if (model.failed(docId, Messages.verbatim(error))) {
             shown++;
             valueToOpen = null;
         }
@@ -355,7 +364,7 @@ final class DocumentsPlay {
     }
 
     void filterFailed(long serial, String error) {
-        model.filterFailed(serial, error);
+        model.filterFailed(serial, Messages.verbatim(error));
         refresh();
     }
 
@@ -388,7 +397,7 @@ final class DocumentsPlay {
     }
 
     void positionsFailed(int docId, String field, BytesValue term, String error) {
-        model.positionsFailed(docId, field, term, error);
+        model.positionsFailed(docId, field, term, Messages.verbatim(error));
         refresh();
     }
 
@@ -398,7 +407,7 @@ final class DocumentsPlay {
     }
 
     void termVectorFailed(int docId, String field, String error) {
-        model.termVectorFailed(docId, field, error);
+        model.termVectorFailed(docId, field, Messages.verbatim(error));
         refresh();
     }
 
@@ -423,7 +432,7 @@ final class DocumentsPlay {
     }
 
     void reconstructStartFailed(int docId, String field, String error) {
-        model.reconstructStartFailed(docId, field, error);
+        model.reconstructStartFailed(docId, field, Messages.verbatim(error));
         refresh();
     }
 
@@ -433,7 +442,7 @@ final class DocumentsPlay {
     }
 
     void reconstructFailed(long jobId, String error) {
-        model.reconstructFailed(jobId, error);
+        model.reconstructFailed(jobId, Messages.verbatim(error));
         refresh();
     }
 

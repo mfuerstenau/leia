@@ -4,15 +4,27 @@
  "levels": [
   {
    "level": 1,
-   "name": "checksums"
+   "name": {
+    "key": "client-check-level-checksums",
+    "args": [],
+    "fallback": "checksums"
+   }
   },
   {
    "level": 2,
-   "name": "integrity"
+   "name": {
+    "key": "client-check-level-integrity",
+    "args": [],
+    "fallback": "integrity"
+   }
   },
   {
    "level": 3,
-   "name": "slow"
+   "name": {
+    "key": "client-check-level-slow",
+    "args": [],
+    "fallback": "slow"
+   }
   }
  ],
  "level": 1,
@@ -50,7 +62,11 @@
     "segmentsNotFound": []
    },
    "problems": [
-    "A commit can't be read: see the output for why."
+    {
+     "key": "client-check-missing-segments",
+     "args": [],
+     "fallback": "A commit can't be read: see the output for why."
+    }
    ],
    "segments": []
   },
@@ -373,7 +389,32 @@
  ],
  "marked": false,
  "check": "DONE",
- "status": "BAD: problems in 2 of 5 indexes (took 0.1 s)",
+ "status": {
+  "key": "client-check-bad",
+  "args": [
+   {
+    "name": "bad",
+    "kind": "NUMBER",
+    "value": "2"
+   },
+   {
+    "name": "indexes",
+    "kind": "NUMBER",
+    "value": "5"
+   },
+   {
+    "name": "seconds",
+    "kind": "NUMBER",
+    "value": "0"
+   },
+   {
+    "name": "tenths",
+    "kind": "NUMBER",
+    "value": "1"
+   }
+  ],
+  "fallback": "BAD: problems in 2 of 5 indexes (took 0.1 s)"
+ },
  "tone": "BAD",
  "unlisted": [],
  "lineCount": 146,

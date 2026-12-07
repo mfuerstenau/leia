@@ -1,6 +1,9 @@
 package io.github.mfuerstenau.leia.client.convert;
 
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.platform.PathCompletion;
+import io.github.mfuerstenau.leia.i18n.Arg;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPlan;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertResult;
@@ -31,18 +34,18 @@ public final class ConvertModel {
      * Why there is nothing to write a copy with. A frontend says how to install the runtimes, with its own
      * keys or buttons.
      */
-    public static final String NO_TARGET = "No runtime that writes is loaded and new enough for this index";
+    public static final Message NO_TARGET = Messages.of("client-convert-no-target");
 
     /** Why the copy stopped, when the frontend stopped it. */
-    public static final String STOPPED = "Stopped: nothing of the copy is left.";
+    public static final Message STOPPED = Messages.of("client-convert-stopped");
 
     /** Why a stop changed nothing: the copy at {@code path} was written before it came. */
-    public static String finishedBeforeStop(String path) {
-        return "The copy was written before it could be stopped: it is in " + path + ".";
+    public static Message finishedBeforeStop(String path) {
+        return Messages.of("client-convert-written-before-stop", Arg.text("path", path));
     }
 
     /** Why the copy stopped, when the index was reopened. */
-    public static final String REOPENED = "The index was reopened, which stopped the copy: nothing of it is left.";
+    public static final Message REOPENED = Messages.of("client-convert-reopened");
 
     /** What the session has to do for the window. */
     public sealed interface Request {
@@ -83,12 +86,12 @@ public final class ConvertModel {
     /** The norms chosen; null for the plan's default. */
     private @Nullable ConvertNorms norms;
 
-    private @Nullable String error;
-    private @Nullable String startError;
+    private @Nullable Message error;
+    private @Nullable Message startError;
     private @Nullable Long jobId;
     private @Nullable GetConvertResult progress;
     private @Nullable ConvertResult result;
-    private @Nullable String stopped;
+    private @Nullable Message stopped;
 
     /** The folder of the copy asked for last, resolved. */
     private @Nullable String path;
@@ -160,12 +163,12 @@ public final class ConvertModel {
     }
 
     /** Why there is nothing to write with, the plan can't be had, or the copy failed; null otherwise. */
-    public @Nullable String error() {
+    public @Nullable Message error() {
         return error;
     }
 
     /** Why the copy didn't start into {@link #folder}; null otherwise. */
-    public @Nullable String startError() {
+    public @Nullable Message startError() {
         return startError;
     }
 
@@ -180,7 +183,7 @@ public final class ConvertModel {
     }
 
     /** Why the copy stopped; null unless it did. */
-    public @Nullable String stopped() {
+    public @Nullable Message stopped() {
         return stopped;
     }
 
@@ -231,7 +234,7 @@ public final class ConvertModel {
     }
 
     /** Asking for the targets or a plan failed. */
-    public void planFailed(String message) {
+    public void planFailed(Message message) {
         if (state == State.LOADING || state == State.FORM) {
             state = State.FORM;
             error = message;
@@ -287,7 +290,7 @@ public final class ConvertModel {
             Path typed = Path.of(PathCompletion.expandHome(folder.strip(), home));
             path = cwd != null && !typed.isAbsolute() ? cwd.resolve(typed) : typed;
         } catch (InvalidPathException e) {
-            startError = "Not a path: " + e.getMessage();
+            startError = Messages.of("client-path-invalid", Arg.text("reason", String.valueOf(e.getMessage())));
             return Optional.empty();
         }
         state = State.STARTING;
@@ -309,7 +312,7 @@ public final class ConvertModel {
     }
 
     /** The copy didn't start: back to the form, which says why. */
-    public void startFailed(String message) {
+    public void startFailed(Message message) {
         if (state == State.STARTING) {
             state = State.FORM;
             startError = message;
@@ -329,7 +332,7 @@ public final class ConvertModel {
     }
 
     /** The copy of job {@code jobId} failed. */
-    public void copyFailed(long jobId, String message) {
+    public void copyFailed(long jobId, Message message) {
         if (running(jobId)) {
             state = State.FAILED;
             error = message;

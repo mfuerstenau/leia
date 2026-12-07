@@ -1,6 +1,8 @@
 package io.github.mfuerstenau.leia.client.platform;
 
 import io.github.mfuerstenau.leia.catalog.RuntimesDir;
+import io.github.mfuerstenau.leia.i18n.ConfigFolder;
+import io.github.mfuerstenau.leia.i18n.Origin;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.file.FileSystemNotFoundException;
@@ -231,6 +233,34 @@ public record Platform(
     /** Where the theme is written: {@code theme} in the {@linkplain #configWriteDir() config folder}. */
     public Optional<Path> themeWriteFile() {
         return configWriteDir().map(dir -> dir.resolve("theme"));
+    }
+
+    /**
+     * The folders that may hold languages in {@code locales/} (ADR 0155 §8): each user config folder,
+     * then each system one, so that an administrator can add a language or a company's words.
+     */
+    public List<ConfigFolder> localeFolders() {
+        return concat(
+                configDirs().stream()
+                        .map(dir -> new ConfigFolder(dir, Origin.USER))
+                        .toList(),
+                systemConfigDirs().stream()
+                        .map(dir -> new ConfigFolder(dir, Origin.SYSTEM))
+                        .toList());
+    }
+
+    /**
+     * Where the language saved last may be (ADR 0155 §9), {@code language} in each config folder, the
+     * user's before the system's, so that an administrator can set a default; the first that exists
+     * holds.
+     */
+    public List<Path> languageFiles() {
+        return configReadDirs().stream().map(dir -> dir.resolve("language")).toList();
+    }
+
+    /** Where the language is saved: {@code language} in the {@linkplain #configWriteDir() config folder}. */
+    public Optional<Path> languageWriteFile() {
+        return configWriteDir().map(dir -> dir.resolve("language"));
     }
 
     /**

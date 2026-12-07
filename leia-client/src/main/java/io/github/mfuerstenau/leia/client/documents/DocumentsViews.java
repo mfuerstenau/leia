@@ -2,9 +2,11 @@ package io.github.mfuerstenau.leia.client.documents;
 
 import io.github.mfuerstenau.leia.client.documents.DocumentsModel.Request;
 import io.github.mfuerstenau.leia.client.documents.DocumentsModel.SegmentStart;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.terms.TermHit;
 import io.github.mfuerstenau.leia.client.values.ControlChars;
 import io.github.mfuerstenau.leia.client.values.FieldFlags;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsFilter;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsJump;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsJumpKind;
@@ -21,6 +23,7 @@ import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsTermVector;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsValueOpen;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsView;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsWalk;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsHit;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowKind;
 import io.github.mfuerstenau.leia.protocol.document.DocumentField;
@@ -231,7 +234,7 @@ public final class DocumentsViews {
         Optional<IndexField> indexed = model.field(field);
         boolean terms = indexed.map(f -> f.indexOptions() != IndexOptions.NONE).orElse(false);
         boolean points = indexed.map(f -> f.pointDimensionCount() > 0).orElse(false);
-        String summary = rebuild.summary(terms, points);
+        Message summary = rebuild.summary(terms, points);
         return switch (rebuild) {
             case Reconstruction.Starting _ ->
                 new DocumentsRebuild(
@@ -287,16 +290,22 @@ public final class DocumentsViews {
      */
     static List<DocumentsJump> jumps(DocumentsModel model) {
         List<DocumentsJump> jumps = new ArrayList<>();
-        Optional<String> name = model.selectedField().map(DocumentField::name).map(ControlChars::escape);
+        Arg field = Arg.text(
+                "field",
+                model.selectedField()
+                        .map(DocumentField::name)
+                        .map(ControlChars::escape)
+                        .orElse(""));
         termsJump(model).ifPresent(jumps::add);
         if (!model.searchesValues()) {
-            jumps.add(DocumentsJump.refused(DocumentsJumpKind.SEARCH, "Search value", null));
+            jumps.add(
+                    DocumentsJump.refused(DocumentsJumpKind.SEARCH, Messages.of("client-feature-search-value"), null));
         } else {
             model.searchDocValues()
                     .map(Request.SearchDocValues.class::cast)
                     .map(search -> target(
                             DocumentsJumpKind.SEARCH,
-                            "search the doc values of " + name.orElse(""),
+                            Messages.of("client-documents-jump-search", field),
                             search.field(),
                             null,
                             null,
@@ -311,7 +320,7 @@ public final class DocumentsViews {
                 .map(Request.Analyze.class::cast)
                 .map(analyze -> target(
                         DocumentsJumpKind.ANALYSIS,
-                        "analyze " + name.orElse(""),
+                        Messages.of("client-documents-jump-analyze", field),
                         analyze.field(),
                         null,
                         null,
@@ -322,13 +331,13 @@ public final class DocumentsViews {
                         null))
                 .ifPresent(jumps::add);
         if (!model.supports(Feature.COMMITS)) {
-            jumps.add(DocumentsJump.refused(DocumentsJumpKind.COMMIT, "Commits", null));
+            jumps.add(DocumentsJump.refused(DocumentsJumpKind.COMMIT, Messages.of("client-feature-commits"), null));
         } else {
             model.showCommit()
                     .map(Request.ShowCommit.class::cast)
                     .map(commit -> target(
                             DocumentsJumpKind.COMMIT,
-                            "commit of segment " + commit.segment(),
+                            Messages.of("client-documents-jump-commit", Arg.text("segment", commit.segment())),
                             null,
                             null,
                             null,
@@ -340,13 +349,13 @@ public final class DocumentsViews {
                     .ifPresent(jumps::add);
         }
         if (!model.findsSimilar()) {
-            jumps.add(DocumentsJump.refused(DocumentsJumpKind.SIMILAR, "Similar", null));
+            jumps.add(DocumentsJump.refused(DocumentsJumpKind.SIMILAR, Messages.of("client-feature-similar"), null));
         } else {
             model.moreLikeThis()
                     .map(Request.MoreLikeThis.class::cast)
                     .map(like -> target(
                             DocumentsJumpKind.SIMILAR,
-                            "documents like this one",
+                            Messages.of("client-documents-jump-similar"),
                             null,
                             null,
                             null,
@@ -358,13 +367,13 @@ public final class DocumentsViews {
                     .ifPresent(jumps::add);
         }
         if (!model.nearest()) {
-            jumps.add(DocumentsJump.refused(DocumentsJumpKind.NEAREST, "Nearest", null));
+            jumps.add(DocumentsJump.refused(DocumentsJumpKind.NEAREST, Messages.of("client-feature-nearest"), null));
         } else {
             model.searchKnn()
                     .map(Request.SearchKnn.class::cast)
                     .map(knn -> target(
                             DocumentsJumpKind.NEAREST,
-                            "nearest to the vector of " + name.orElse(""),
+                            Messages.of("client-documents-jump-nearest", field),
                             knn.field(),
                             null,
                             null,
@@ -381,7 +390,8 @@ public final class DocumentsViews {
     /** The selected field on the terms screen: its terms, its BKD tree or its graph node, or why not. */
     private static Optional<DocumentsJump> termsJump(DocumentsModel model) {
         if (!model.supports(Feature.TERMS)) {
-            return Optional.of(DocumentsJump.refused(DocumentsJumpKind.TERMS, "Terms", null));
+            return Optional.of(
+                    DocumentsJump.refused(DocumentsJumpKind.TERMS, Messages.of("client-feature-terms"), null));
         }
         return model.browse().map(browse -> switch (browse) {
             case DocumentsModel.Browse.Note note -> DocumentsJump.refused(DocumentsJumpKind.TERMS, null, note.note());
@@ -390,7 +400,9 @@ public final class DocumentsViews {
                     case Request.BrowseTerms terms ->
                         target(
                                 DocumentsJumpKind.TERMS,
-                                (terms.points() ? "points of " : "terms of ") + ControlChars.escape(terms.field()),
+                                Messages.of(
+                                        terms.points() ? "client-documents-jump-points" : "client-documents-jump-terms",
+                                        Arg.text("field", ControlChars.escape(terms.field()))),
                                 terms.field(),
                                 terms.points() ? TermsRowKind.POINTS : TermsRowKind.TERMS,
                                 terms.term(),
@@ -402,7 +414,9 @@ public final class DocumentsViews {
                     case Request.BrowseGraph graph ->
                         target(
                                 DocumentsJumpKind.TERMS,
-                                "graph node of " + ControlChars.escape(graph.field()),
+                                Messages.of(
+                                        "client-documents-jump-graph",
+                                        Arg.text("field", ControlChars.escape(graph.field()))),
                                 graph.field(),
                                 TermsRowKind.GRAPH,
                                 null,
@@ -420,7 +434,7 @@ public final class DocumentsViews {
     @SuppressWarnings("java:S107")
     private static DocumentsJump target(
             DocumentsJumpKind kind,
-            String does,
+            Message does,
             @Nullable String field,
             @Nullable TermsRowKind row,
             io.github.mfuerstenau.leia.protocol.document.@Nullable BytesValue term,

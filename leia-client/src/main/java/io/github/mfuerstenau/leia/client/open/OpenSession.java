@@ -2,6 +2,7 @@ package io.github.mfuerstenau.leia.client.open;
 
 import io.github.mfuerstenau.leia.client.errors.Errors;
 import io.github.mfuerstenau.leia.client.history.History;
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.platform.PathCompletion;
 import io.github.mfuerstenau.leia.client.session.Failures;
 import io.github.mfuerstenau.leia.client.session.ScreenSession;
@@ -11,6 +12,7 @@ import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.NotificationSink;
 import io.github.mfuerstenau.leia.protocol.RpcException;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.open.OpenView;
 import io.github.mfuerstenau.leia.protocol.app.open.OpenWindowState;
 import io.github.mfuerstenau.leia.protocol.index.CloseIndexParams;
@@ -151,7 +153,7 @@ public final class OpenSession implements ScreenSession {
         OpenIndexParams params = new OpenIndexParams(path, Optional.of(model.directory()), Optional.of(model.mode()));
         replied(server.call(Methods.OPEN_INDEX, params), (result, error) -> {
             if (result == null) {
-                model.failed(Failures.message(error, "An open"), code(error), false);
+                model.failed(Failures.of(error, "An open"), code(error), false);
                 changed();
             } else if (result.mode() == OpenMode.DIRECTORY_ONLY) {
                 opened(result);
@@ -169,7 +171,7 @@ public final class OpenSession implements ScreenSession {
                 opened(result);
                 return;
             }
-            String message = "cannot read the index statistics: " + Failures.message(error, "The statistics");
+            Message message = Messages.embedding("client-open-stats-failed", Failures.of(error, "The statistics"));
             ErrorCode code = code(error);
             replied(server.call(Methods.CLOSE_INDEX, new CloseIndexParams()), (_, closeError) -> {
                 if (closeError != null) {

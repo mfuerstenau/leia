@@ -24,6 +24,7 @@ import dev.tamboui.widgets.table.Table;
 import dev.tamboui.widgets.table.TableState;
 import io.github.mfuerstenau.leia.client.commits.CommitText;
 import io.github.mfuerstenau.leia.client.values.Optionals;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsFetch;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsJump;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsView;
@@ -34,6 +35,7 @@ import io.github.mfuerstenau.leia.protocol.commits.GetCommitResult;
 import io.github.mfuerstenau.leia.protocol.commits.Segment;
 import io.github.mfuerstenau.leia.protocol.commits.UnreadableCommit;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.GoMenu;
 import io.github.mfuerstenau.leia.tui.widgets.Jump;
@@ -42,6 +44,7 @@ import io.github.mfuerstenau.leia.tui.widgets.Panels;
 import io.github.mfuerstenau.leia.tui.widgets.Selection;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -64,7 +67,12 @@ import org.jspecify.annotations.Nullable;
  */
 public final class Commits {
 
-    private static final String SEGMENTS_TITLE = " Segments ";
+    /** The words of the app, in its language. */
+    private final Words words;
+
+    public Commits(Words words) {
+        this.words = words;
+    }
 
     /** The commits panel shows at most this many rows before it scrolls. */
     private static final int COMMIT_ROWS = 6;
@@ -321,15 +329,15 @@ public final class Commits {
 
     /** The screen's keys (ADR 0120). */
     public Keys keys() {
-        String enter = "segments";
+        String enter = "tui-key-segments";
         if (focus == Focus.SEGMENTS) {
-            enter = view != null && view.readerOpen() ? "documents" : null;
+            enter = view != null && view.readerOpen() ? "tui-key-documents" : null;
         }
-        Keys.Builder keys = Keys.builder();
+        Keys.Builder keys = Keys.builder(words);
         if (enter != null) {
             keys.key(SHOW, "⏎", enter);
         }
-        return keys.key(DO, "r", "read again").build();
+        return keys.key(DO, "r", "tui-key-read-again").build();
     }
 
     /** The jumps of the {@code g} menu (ADR 0120): the selected segment's documents, if a reader is open. */
@@ -339,7 +347,8 @@ public final class Commits {
             return List.of();
         }
         return shown.documents()
-                .map(jump -> List.of(new GoMenu.Target(Jump.DOCUMENT, "documents of " + jump.segment())))
+                .map(jump -> List.of(new GoMenu.Target(
+                        Jump.DOCUMENT, words.t("tui-commits-go-documents", Arg.text("segment", jump.segment())))))
                 .orElse(List.of());
     }
 
@@ -393,7 +402,7 @@ public final class Commits {
     public void render(Frame frame, Rect area) {
         CommitsView shown = view;
         if (shown == null) {
-            message(frame, area, " Commits ", true, "Reading the commits…");
+            message(frame, area, commitsTitle(), true, words.t("common-commits-reading"));
             return;
         }
         syncScroll();
@@ -425,7 +434,10 @@ public final class Commits {
 
     private void renderIndexes(Frame frame, Rect area, CommitsView shown) {
         boolean focused = focus == Focus.INDEXES;
-        String title = " Indexes (" + shown.indexes().size() + ") ";
+        String title = " "
+                + words.t(
+                        "tui-commits-indexes",
+                        Arg.number("count", shown.indexes().size())) + " ";
         indexTable.select(shown.indexRow());
         Table table = table(
                         shown.indexes().stream()
@@ -442,16 +454,18 @@ public final class Commits {
         boolean focused = focus == Focus.COMMITS;
         switch (shown.list()) {
             case NOT_LOADED -> {
-                message(frame, area, " Commits ", focused, "Reading the commits…");
+                message(frame, area, commitsTitle(), focused, words.t("common-commits-reading"));
                 return;
             }
             case FAILED -> {
                 message(
                         frame,
                         area,
-                        " Commits ",
+                        commitsTitle(),
                         focused,
-                        "Cannot list the commits: " + shown.listError().orElse(""));
+                        words.t(
+                                "tui-commits-cannot-list",
+                                Arg.text("error", words.text(shown.listError()).orElse(""))));
                 return;
             }
             case LOADED -> {
@@ -460,38 +474,49 @@ public final class Commits {
         }
         List<Commit> commits = shown.commits();
         List<UnreadableCommit> unreadableCommits = shown.unreadable();
-        String legend = shown.readerOpen() ? "● opened, r reads again" : "r reads again";
-        String title = unreadableCommits.isEmpty()
-                ? " Commits (" + commits.size() + "; " + legend + ") "
-                : " Commits (" + commits.size() + ", " + unreadableCommits.size() + " unreadable; " + legend + ") ";
+        String title = " "
+                + words.t(
+                        "tui-commits-title",
+                        Arg.number("count", commits.size()),
+                        Arg.number("unreadable", unreadableCommits.size()),
+                        Arg.text("opened", shown.readerOpen() ? "yes" : "no"), // not words: variants
+                        Arg.text("key", words.keys("r")))
+                + " ";
         if (commits.isEmpty() && unreadableCommits.isEmpty()) {
-            message(frame, area, title, focused, "No readable commit.");
+            message(frame, area, title, focused, words.t("tui-commits-none-readable"));
             return;
         }
+        String gen = words.t("common-column-generation");
+        String segs = words.t("tui-commits-column-segs");
+        String deleted = words.t("common-column-deleted");
+        String lucene = words.t("common-column-lucene");
         int genWidth = Math.max(
                 commits.stream()
                         .mapToInt(c -> Long.toString(c.generation()).length())
                         .max()
                         .orElse(0),
-                3);
+                CharWidth.of(gen));
         int fileWidth = IntStream.concat(
                         commits.stream().mapToInt(c -> c.segmentsFile().length()),
                         unreadableCommits.stream()
                                 .mapToInt(c -> c.segmentsFile().length()))
                 .max()
                 .orElse(0);
-        int docsWidth = Selection.numberWidth(commits.stream().mapToLong(Commit::maxDoc));
+        String docs = words.t("common-column-docs");
+        int docsWidth = Math.max(Selection.numberWidth(commits.stream().mapToLong(Commit::maxDoc)), CharWidth.of(docs));
+        int segsWidth = Math.max(4, CharWidth.of(segs));
+        int deletedWidth = Math.max(7, CharWidth.of(deleted));
         int luceneWidth = Math.max(
-                commits.stream().mapToInt(c -> c.luceneVersion().length()).max().orElse(0), 6);
+                commits.stream().mapToInt(c -> c.luceneVersion().length()).max().orElse(0), CharWidth.of(lucene));
         Row header = Row.from(
                         Cell.from(""),
-                        right("Gen", genWidth),
-                        Cell.from("File"),
-                        right("Segs", 4),
-                        right("Docs", docsWidth),
-                        right("Deleted", 7),
-                        Cell.from("Lucene"),
-                        Cell.from("User data"))
+                        right(gen, genWidth),
+                        Cell.from(words.t("common-column-file")),
+                        right(segs, segsWidth),
+                        right(docs, docsWidth),
+                        right(deleted, deletedWidth),
+                        Cell.from(lucene),
+                        Cell.from(words.t("common-column-user-data")))
                 .style(Palette.current().heading());
         List<Row> rows = new ArrayList<>();
         for (Commit commit : commits) {
@@ -499,9 +524,9 @@ public final class Commits {
                     Cell.from(commit.current() ? "●" : ""),
                     right(Long.toString(commit.generation()), genWidth),
                     Cell.from(commit.segmentsFile()),
-                    right(Integer.toString(commit.segmentCount()), 4),
+                    right(Integer.toString(commit.segmentCount()), segsWidth),
                     right(Integer.toString(commit.maxDoc()), docsWidth),
-                    right(Integer.toString(commit.delCount()), 7),
+                    right(Integer.toString(commit.delCount()), deletedWidth),
                     Cell.from(commit.luceneVersion()),
                     Cell.from(CommitText.userData(commit.userData()))));
         }
@@ -515,7 +540,9 @@ public final class Commits {
                             Cell.from(""),
                             Cell.from(""),
                             Cell.from(""),
-                            Cell.from("unreadable: " + TextFormat.escapeControl(commit.message())))
+                            Cell.from(words.t(
+                                    "tui-commits-unreadable",
+                                    Arg.text("error", TextFormat.escapeControl(commit.message())))))
                     .style(Palette.current().error()));
         }
         commitTable.select(shown.commitRow());
@@ -524,9 +551,9 @@ public final class Commits {
                         Constraint.length(1),
                         Constraint.length(genWidth),
                         Constraint.length(fileWidth),
-                        Constraint.length(4),
+                        Constraint.length(segsWidth),
                         Constraint.length(docsWidth),
-                        Constraint.length(7),
+                        Constraint.length(deletedWidth),
                         Constraint.length(luceneWidth),
                         Constraint.fill())
                 .header(header)
@@ -559,17 +586,19 @@ public final class Commits {
             message(
                     frame,
                     area,
-                    SEGMENTS_TITLE,
+                    segmentsTitle(),
                     focused,
-                    unreadableCommit.get().segmentsFile() + " could not be read.");
+                    words.t(
+                            "tui-commits-could-not-read",
+                            Arg.text("file", unreadableCommit.get().segmentsFile())));
             return;
         }
         if (shown.details() == CommitsFetch.NOT_LOADED) {
             if (shown.list() == CommitsFetch.LOADED
                     && shown.commitRow() < shown.commits().size()) {
-                message(frame, area, SEGMENTS_TITLE, focused, "Reading the commit…");
+                message(frame, area, segmentsTitle(), focused, words.t("common-commits-reading-commit"));
             } else {
-                frame.renderWidget(panel(SEGMENTS_TITLE, focused), area);
+                frame.renderWidget(panel(segmentsTitle(), focused), area);
             }
             return;
         }
@@ -577,36 +606,53 @@ public final class Commits {
             message(
                     frame,
                     area,
-                    SEGMENTS_TITLE,
+                    segmentsTitle(),
                     focused,
-                    "Cannot read the commit: " + shown.commitError().orElse(""));
+                    words.t(
+                            "tui-commits-cannot-read",
+                            Arg.text("error", words.text(shown.commitError()).orElse(""))));
             return;
         }
         GetCommitResult result = shown.commit().orElseThrow();
         List<Segment> segments = result.segments();
-        String title = " Segments of " + result.commit().segmentsFile() + " (" + segments.size() + ") ";
+        String title = " "
+                + words.t(
+                        "tui-commits-segments-of",
+                        Arg.text("file", result.commit().segmentsFile()),
+                        Arg.number("count", segments.size()))
+                + " ";
         if (segments.isEmpty()) {
-            message(frame, area, title, focused, "No segments.");
+            message(frame, area, title, focused, words.t("tui-commits-no-segments"));
             return;
         }
+        String[] titles = {
+            words.t("common-column-name"),
+            words.t("common-column-docs"),
+            words.t("common-column-base"),
+            words.t("common-column-deleted"),
+            words.t("common-column-size"),
+            words.t("common-column-lucene"),
+            words.t("common-column-codec"),
+            "CFS" // not words: the compound file format's name
+        };
         int[] widths = {
-            textWidth(segments, Segment::name, 4),
-            Selection.numberWidth(segments.stream().mapToLong(Segment::maxDoc)),
-            Selection.numberWidth(segments.stream().mapToLong(Segment::docBase)),
-            7,
-            textWidth(segments, segment -> sizeOr(Optionals.orNull(segment.sizeInBytes()), "?"), 4),
-            textWidth(segments, Segment::luceneVersion, 6),
-            textWidth(segments, segment -> segment.codec().orElse(CommitText.NONE), 5),
-            3
+            textWidth(segments, Segment::name, CharWidth.of(titles[0])),
+            Math.max(Selection.numberWidth(segments.stream().mapToLong(Segment::maxDoc)), CharWidth.of(titles[1])),
+            Math.max(Selection.numberWidth(segments.stream().mapToLong(Segment::docBase)), CharWidth.of(titles[2])),
+            Math.max(7, CharWidth.of(titles[3])),
+            textWidth(
+                    segments,
+                    segment -> sizeOr(words, Optionals.orNull(segment.sizeInBytes()), "?"),
+                    CharWidth.of(titles[4])),
+            textWidth(segments, Segment::luceneVersion, CharWidth.of(titles[5])),
+            textWidth(segments, segment -> segment.codec().orElse(CommitText.NONE), CharWidth.of(titles[6])),
+            Math.max(3, Math.max(CharWidth.of(words.t("common-yes")), CharWidth.of(words.t("common-no"))))
         };
         // The columns on the right are also in the details, so they go first when the table is too wide.
         Block block = panel(Objects.requireNonNull(title), focused);
         int shownColumns =
                 Panels.shownColumns(widths, COLUMN_SPACING, block.inner(area).width(), 1);
-        Row header = segmentCells(
-                        new String[] {"Name", "Docs", "Base", "Deleted", "Size", "Lucene", "Codec", "CFS"},
-                        widths,
-                        shownColumns)
+        Row header = segmentCells(titles, widths, shownColumns)
                 .style(Palette.current().heading());
         List<Row> rows = segments.stream()
                 .map(segment -> segmentCells(
@@ -615,10 +661,10 @@ public final class Commits {
                             Integer.toString(segment.maxDoc()),
                             Integer.toString(segment.docBase()),
                             Integer.toString(segment.delCount()),
-                            sizeOr(Optionals.orNull(segment.sizeInBytes()), "?"),
+                            sizeOr(words, Optionals.orNull(segment.sizeInBytes()), "?"),
                             segment.luceneVersion(),
                             segment.codec().orElse(CommitText.NONE),
-                            segment.compound() ? "yes" : "no"
+                            yesNo(words, segment.compound())
                         },
                         widths,
                         shownColumns))
@@ -639,26 +685,30 @@ public final class Commits {
         String title = null;
         List<Line> lines = null;
         // The borders don't depend on the title, so the inner width is known before it.
-        int width = panel(" Details ", focused).inner(area).width();
+        String details = " " + words.t("tui-commits-details") + " ";
+        int width = panel(details, focused).inner(area).width();
         Optional<GetCommitResult> result = shown.commit();
         if (result.isPresent() && segmentDetails) {
             Optional<Segment> segment = selectedSegment(shown);
             if (segment.isPresent()) {
-                title = " Segment " + segment.get().name() + " ";
-                lines = segmentLines(segment.get(), result.get(), width);
+                title = " "
+                        + words.t(
+                                "tui-commits-segment",
+                                Arg.text("segment", segment.get().name())) + " ";
+                lines = segmentLines(words, segment.get(), result.get(), width);
             }
         } else if (result.isPresent()) {
             title = " " + result.get().commit().segmentsFile() + " ";
-            lines = commitLines(result.get(), shown.readerOpen(), width);
+            lines = commitLines(words, result.get(), shown.readerOpen(), width);
         } else {
             Optional<UnreadableCommit> commit = selectedUnreadable(shown);
             if (commit.isPresent()) {
                 title = " " + commit.get().segmentsFile() + " ";
-                lines = unreadableLines(commit.get());
+                lines = unreadableLines(words, commit.get());
             }
         }
         if (lines == null) {
-            frame.renderWidget(panel(" Details ", focused), area);
+            frame.renderWidget(panel(details, focused), area);
             return;
         }
         // TamboUI scrolls no further than to show the last line at the bottom (ratatui scrolled on
@@ -711,36 +761,46 @@ public final class Commits {
                 min);
     }
 
-    private static String sizeOr(@Nullable Long bytes, String unknown) {
-        return bytes != null ? TextFormat.size(bytes) : unknown;
+    private static String sizeOr(Words words, @Nullable Long bytes, String unknown) {
+        return bytes != null ? words.size(bytes) : unknown;
+    }
+
+    private String commitsTitle() {
+        return " " + words.t("common-place-commits") + " ";
+    }
+
+    private String segmentsTitle() {
+        return " " + words.t("common-column-segments") + " ";
     }
 
     /**
      * The details of a commit: what it is, where it stands to the opened one if {@code readerOpen},
      * its user data and all of its files, laid out within {@code width}, the panel's inner width.
      */
-    static List<Line> commitLines(GetCommitResult details, boolean readerOpen, int width) {
+    static List<Line> commitLines(Words words, GetCommitResult details, boolean readerOpen, int width) {
         Commit commit = details.commit();
         List<Line> lines = new ArrayList<>();
-        lines.add(Line.from("Generation " + commit.generation() + " · version " + commit.version() + " · Lucene "
-                + commit.luceneVersion()));
-        lines.add(Line.from(TextFormat.count(commit.segmentCount(), "segment") + " · "
-                + TextFormat.count(commit.maxDoc(), "doc") + " · " + commit.delCount() + " deleted"));
+        lines.add(Line.from(words.t(
+                "common-commits-generation",
+                Arg.text("generation", Long.toString(commit.generation())),
+                Arg.text("version", Long.toString(commit.version())),
+                Arg.text("lucene", commit.luceneVersion()))));
+        lines.add(Line.from(words.counted("common-count-segments", commit.segmentCount()) + " · "
+                + words.counted("common-count-docs", commit.maxDoc()) + " · "
+                + words.t("common-commits-deleted", Arg.number("count", commit.delCount()))));
         if (readerOpen) {
-            lines.add(Line.from(
-                    commit.current()
-                            ? "The opened commit."
-                            : "Not the opened commit: its documents are not shown on the other screens."));
+            lines.add(Line.from(words.t(commit.current() ? "tui-commits-opened" : "tui-commits-not-opened")));
         }
-        section(lines, "User data", new TreeMap<>(commit.userData()));
-        fileSection(lines, details.files(), true, width);
+        section(words, lines, words.t("common-column-user-data"), new TreeMap<>(commit.userData()));
+        fileSection(words, lines, details.files(), true, width);
         return lines;
     }
 
     /** The details of an unreadable commit: why it could not be read, its line breaks kept. */
-    static List<Line> unreadableLines(UnreadableCommit commit) {
+    static List<Line> unreadableLines(Words words, UnreadableCommit commit) {
         List<Line> lines = new ArrayList<>();
-        lines.add(Line.styled("Could not be read:", Palette.current().error()));
+        lines.add(Line.styled(
+                words.t("common-commits-could-not-read"), Palette.current().error()));
         lines.add(Line.empty());
         commit.message()
                 .lines()
@@ -749,68 +809,126 @@ public final class Commits {
         return lines;
     }
 
+    /** The documents of a segment that starts at {@code docBase}: {@code Documents 400–499}. */
+    private static String documents(Words words, int docBase, int maxDoc) {
+        return words.t(
+                "common-commits-documents",
+                Arg.number("count", maxDoc),
+                Arg.text("first", Integer.toString(docBase)),
+                Arg.text("last", Integer.toString(docBase + maxDoc - 1)));
+    }
+
+    /** The doc values overlays of a segment (ADR 0132), such as {@code 2 fields, 4 layers}; a dash without. */
+    private static String overlays(Words words, int fields, int layers) {
+        if (fields == 0) {
+            return CommitText.NONE;
+        }
+        return words.t("common-commits-overlays", Arg.number("fields", fields), Arg.number("layers", layers));
+    }
+
+    /** A diagnostic's value; Lucene's {@code timestamp} in milliseconds also as a time in UTC. */
+    private static String diagnostic(Words words, String key, String value) {
+        if (!key.equals("timestamp")) { // not words: Lucene's diagnostic
+            return value;
+        }
+        try {
+            return words.t(
+                    "common-commits-timestamp", Arg.text("value", value), Arg.date("time", Long.parseLong(value)));
+        } catch (NumberFormatException _) {
+            return value;
+        }
+    }
+
+    private static String yesNo(Words words, boolean yes) {
+        return words.t(yes ? "common-yes" : "common-no");
+    }
+
     /**
      * The details of a segment: its documents and versions, then its diagnostics, attributes, codec
      * formats, the formats its fields use (ADR 0037) and its files. {@code width} is the panel's
      * inner width, which the fields of a format wrap to.
      */
-    static List<Line> segmentLines(Segment segment, GetCommitResult details, int width) {
-        String docs = CommitText.documents(segment.docBase(), segment.maxDoc());
+    static List<Line> segmentLines(Words words, Segment segment, GetCommitResult details, int width) {
+        String docs = documents(words, segment.docBase(), segment.maxDoc());
         String minVersion = segment.minLuceneVersion()
                 .filter(min -> !min.equals(segment.luceneVersion()))
-                .map(min -> " (parts from " + min + ")")
+                .map(min -> " " + words.t("tui-commits-parts-from", Arg.text("version", min)))
                 .orElse("");
         String version = segment.luceneVersion();
         List<Line> lines = new ArrayList<>();
         // Soft deletes came with Lucene 7.4, index sorting with 6.2, and blocks with 9.10 (9.0–9.9 wrote none).
-        lines.add(Line.from(docs + " · " + segment.delCount() + " deleted"
-                + (CommitText.atLeast(version, 7, 4) ? " · " + segment.softDelCount() + " soft-deleted" : "")));
-        lines.add(Line.from(
-                "Lucene " + version + minVersion + " · codec " + segment.codec().orElse(CommitText.NONE)));
-        String blocks = segment.hasBlocks() ? "yes" : "no";
-        lines.add(Line.from("Compound file " + (segment.compound() ? "yes" : "no")
-                + (CommitText.atLeast(version, 9, 10) ? " · blocks " + blocks : "")
-                + " · size " + sizeOr(Optionals.orNull(segment.sizeInBytes()), "unknown")));
+        lines.add(Line.from(docs + " · " + words.t("common-commits-deleted", Arg.number("count", segment.delCount()))
+                + (CommitText.atLeast(version, 7, 4)
+                        ? " · " + words.t("common-commits-soft-deleted", Arg.number("count", segment.softDelCount()))
+                        : "")));
+        lines.add(Line.from(words.t(
+                "common-commits-lucene-codec",
+                Arg.text("version", version + minVersion),
+                Arg.text("codec", segment.codec().orElse(CommitText.NONE)))));
+        String blocks = yesNo(words, segment.hasBlocks());
+        lines.add(Line.from(words.t("tui-commits-compound", Arg.text("value", yesNo(words, segment.compound())))
+                + (CommitText.atLeast(version, 9, 10)
+                        ? " · " + words.t("tui-commits-blocks", Arg.text("value", blocks))
+                        : "")
+                + " · "
+                + words.t(
+                        "tui-commits-size",
+                        Arg.text(
+                                "size",
+                                sizeOr(words, Optionals.orNull(segment.sizeInBytes()), words.t("common-unknown"))))));
         if (CommitText.atLeast(version, 6, 2)) {
-            lines.add(Line.from("Sorted by " + segment.indexSort().orElse("document id (no index sort)")));
+            lines.add(Line.from(words.t(
+                    "tui-commits-sorted-by",
+                    Arg.text("sort", segment.indexSort().orElse(words.t("common-commits-no-index-sort"))))));
         }
-        lines.add(Line.from("Generations: deletes " + generation(Optionals.orNull(segment.delGen())) + " · field infos "
-                + generation(Optionals.orNull(segment.fieldInfosGen())) + " · doc values "
-                + generation(Optionals.orNull(segment.docValuesGen()))
+        lines.add(Line.from(words.t(
+                        "tui-commits-generations",
+                        Arg.text("deletes", generation(Optionals.orNull(segment.delGen()))),
+                        Arg.text("field-infos", generation(Optionals.orNull(segment.fieldInfosGen()))),
+                        Arg.text("doc-values", generation(Optionals.orNull(segment.docValuesGen()))))
                 // Lucene 10.6 writes doc values overlays if its writer is set to (ADR 0132).
                 + (CommitText.atLeast(version, 10, 6)
-                        ? " · overlays " + CommitText.overlays(segment.overlayFields(), segment.overlayLayers())
+                        ? " · "
+                                + words.t(
+                                        "tui-commits-overlays",
+                                        Arg.text(
+                                                "overlays",
+                                                overlays(words, segment.overlayFields(), segment.overlayLayers())))
                         : "")));
-        lines.add(Line.from("Id " + segment.id().orElse(CommitText.NONE)));
+        lines.add(Line.from(
+                words.t("tui-commits-id", Arg.text("id", segment.id().orElse(CommitText.NONE)))));
         Map<String, String> diagnostics = new TreeMap<>();
-        segment.diagnostics().forEach((key, value) -> diagnostics.put(key, CommitText.diagnostic(key, value)));
-        section(lines, "Diagnostics", diagnostics);
-        section(lines, "Attributes", new TreeMap<>(segment.attributes()));
+        segment.diagnostics().forEach((key, value) -> diagnostics.put(key, diagnostic(words, key, value)));
+        section(words, lines, words.t("common-commits-diagnostics"), diagnostics);
+        section(words, lines, words.t("common-commits-attributes"), new TreeMap<>(segment.attributes()));
         // An index before Lucene 4 has no codec, and its segments' doc store is in the attributes (ADR 0045).
-        segment.formats().ifPresent(formats -> formatSection(lines, formats));
-        fieldFormatSection(lines, segment, width);
+        segment.formats().ifPresent(formats -> formatSection(words, lines, formats));
+        fieldFormatSection(words, lines, segment, width);
         List<CommitFile> files = details.files().stream()
                 .filter(file -> file.segment().filter(segment.name()::equals).isPresent())
                 .toList();
-        fileSection(lines, files, false, width);
+        fileSection(words, lines, files, false, width);
         return lines;
     }
 
-    private static void formatSection(List<Line> lines, CodecFormats formats) {
+    private static void formatSection(Words words, List<Line> lines, CodecFormats formats) {
         Map<String, String> formatPairs = new LinkedHashMap<>();
-        formatPairs.put("postings", formats.postings());
-        formatPairs.put("doc values", formats.docValues());
-        formatPairs.put("stored fields", formats.storedFields());
-        formatPairs.put("term vectors", formats.termVectors());
-        formatPairs.put("norms", formats.norms());
+        formatPairs.put(words.t("common-commits-format-postings"), formats.postings());
+        formatPairs.put(words.t("common-commits-format-doc-values"), formats.docValues());
+        formatPairs.put(words.t("common-commits-format-stored-fields"), formats.storedFields());
+        formatPairs.put(words.t("common-commits-format-term-vectors"), formats.termVectors());
+        formatPairs.put(words.t("common-commits-format-norms"), formats.norms());
         // Absent before the Lucene that brought them (ADR 0046).
-        formatPairs.put("points", formats.points().orElse("–"));
-        formatPairs.put("KNN vectors", formats.knnVectors().orElse("–"));
-        formatPairs.put("field infos", formats.fieldInfos());
-        formatPairs.put("segment info", formats.segmentInfo());
-        formatPairs.put("live docs", formats.liveDocs());
-        formatPairs.put("compound", formats.compound());
-        section(lines, "Codec formats", formatPairs);
+        formatPairs.put(
+                words.t("common-commits-format-points"), formats.points().orElse("–"));
+        formatPairs.put(
+                words.t("common-commits-format-knn-vectors"),
+                formats.knnVectors().orElse("–"));
+        formatPairs.put(words.t("common-commits-format-field-infos"), formats.fieldInfos());
+        formatPairs.put(words.t("common-commits-format-segment-info"), formats.segmentInfo());
+        formatPairs.put(words.t("common-commits-format-live-docs"), formats.liveDocs());
+        formatPairs.put(words.t("common-commits-format-compound"), formats.compound());
+        section(words, lines, words.t("common-commits-codec-formats"), formatPairs);
     }
 
     private static String generation(@Nullable Long generation) {
@@ -821,11 +939,11 @@ public final class Commits {
      * A blank line, the bold heading, and the pairs with their keys aligned; "none" if there are
      * none. The pairs are shown in the map's order.
      */
-    private static void section(List<Line> lines, String heading, Map<String, String> pairs) {
+    private static void section(Words words, List<Line> lines, String heading, Map<String, String> pairs) {
         lines.add(Line.empty());
         lines.add(Line.styled(heading, Palette.current().heading()));
         if (pairs.isEmpty()) {
-            lines.add(Line.styled("none", Palette.current().muted()));
+            lines.add(Line.styled(words.t("common-none"), Palette.current().muted()));
             return;
         }
         int width = Math.min(
@@ -850,27 +968,33 @@ public final class Commits {
      * indented by 2 and wrapped to {@code width} under that indent; "none" if no field uses one, and
      * why in red if the field infos can't be read.
      */
-    private static void fieldFormatSection(List<Line> lines, Segment segment, int width) {
+    private static void fieldFormatSection(Words words, List<Line> lines, Segment segment, int width) {
         lines.add(Line.empty());
-        lines.add(Line.styled("Field formats", Palette.current().heading()));
+        lines.add(Line.styled(
+                words.t("common-commits-field-formats"), Palette.current().heading()));
         Optional<String> fieldInfosError = segment.fieldInfosError();
         if (fieldInfosError.isPresent()) {
             lines.add(Line.styled(
-                    "Could not be read: " + TextFormat.escapeControl(fieldInfosError.get()),
+                    words.t(
+                            "common-commits-unreadable",
+                            Arg.text("error", TextFormat.escapeControl(fieldInfosError.get()))),
                     Palette.current().error()));
             return;
         }
         Map<String, Map<String, List<String>>> formatsOfKind = CommitText.fieldFormats(segment.fieldFormats());
         if (formatsOfKind.isEmpty()) {
-            lines.add(Line.styled("none", Palette.current().muted()));
+            lines.add(Line.styled(words.t("common-none"), Palette.current().muted()));
             return;
         }
+        Map<String, String> kindNames = new HashMap<>();
+        formatsOfKind.keySet().forEach(kind -> kindNames.put(kind, words.t("common-commits-format-" + kind)));
         int kindWidth =
-                formatsOfKind.keySet().stream().mapToInt(String::length).max().orElse(0);
+                kindNames.values().stream().mapToInt(CharWidth::of).max().orElse(0);
         formatsOfKind.forEach((kind, fieldsOfFormat) -> fieldsOfFormat.forEach((format, fields) -> {
+            String name = kindNames.get(kind);
             lines.add(Line.from(
-                    Span.styled(kind, Palette.current().heading()),
-                    Span.raw(" ".repeat(kindWidth - kind.length()) + "  "),
+                    Span.styled(name, Palette.current().heading()),
+                    Span.raw(" ".repeat(kindWidth - CharWidth.of(name)) + "  "),
                     Span.styled(
                             TextFormat.escapeControl(format), Palette.current().accent())));
             String names = fields.stream().map(TextFormat::escapeControl).collect(Collectors.joining(", "));
@@ -885,24 +1009,28 @@ public final class Commits {
      * the segment it belongs to; all within {@code width}. The segment column goes first when a row
      * doesn't fit, and then a name too long for its column wraps inside it.
      */
-    private static void fileSection(List<Line> lines, List<CommitFile> files, boolean withSegment, int width) {
+    private static void fileSection(
+            Words words, List<Line> lines, List<CommitFile> files, boolean withSegment, int width) {
         Long total = CommitText.totalSize(files);
         lines.add(Line.empty());
         lines.add(Line.styled(
-                "Files (" + files.size() + ", " + sizeOr(total, "size unknown") + ")",
+                words.t(
+                        "tui-commits-files",
+                        Arg.number("count", files.size()),
+                        Arg.text("size", sizeOr(words, total, words.t("tui-commits-files-size-unknown")))),
                 Palette.current().heading()));
         if (files.isEmpty()) {
-            lines.add(Line.styled("none", Palette.current().muted()));
+            lines.add(Line.styled(words.t("common-none"), Palette.current().muted()));
             return;
         }
         List<String> names = files.stream()
                 .map(file -> TextFormat.escapeControl(file.name()))
                 .toList();
         List<String> sizes = files.stream()
-                .map(file -> sizeOr(Optionals.orNull(file.size()), "missing"))
+                .map(file -> sizeOr(words, Optionals.orNull(file.size()), words.t("common-commits-file-missing")))
                 .toList();
         int nameWidth = names.stream().mapToInt(CharWidth::of).max().orElse(0);
-        int sizeWidth = sizes.stream().mapToInt(String::length).max().orElse(0);
+        int sizeWidth = sizes.stream().mapToInt(CharWidth::of).max().orElse(0);
         int segmentWidth = files.stream()
                 .mapToInt(file -> file.segment().map(CharWidth::of).orElse(0))
                 .max()
@@ -913,7 +1041,7 @@ public final class Commits {
             List<String> parts = TextFormat.wrap(names.get(i), column, Integer.MAX_VALUE);
             String size = sizes.get(i);
             StringBuilder row = new StringBuilder(parts.getFirst())
-                    .append(" ".repeat(column - CharWidth.of(parts.getFirst()) + 2 + sizeWidth - size.length()))
+                    .append(" ".repeat(column - CharWidth.of(parts.getFirst()) + 2 + sizeWidth - CharWidth.of(size)))
                     .append(size);
             if (segments) {
                 files.get(i).segment().ifPresent(segment -> row.append("  ").append(segment));

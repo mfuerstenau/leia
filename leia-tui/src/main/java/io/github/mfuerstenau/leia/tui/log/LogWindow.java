@@ -11,12 +11,15 @@ import dev.tamboui.text.Text;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.widgets.block.Block;
 import dev.tamboui.widgets.paragraph.Paragraph;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.app.log.LogCopy;
 import io.github.mfuerstenau.leia.protocol.app.log.LogLevel;
 import io.github.mfuerstenau.leia.protocol.app.log.LogLine;
 import io.github.mfuerstenau.leia.protocol.app.log.LogView;
 import io.github.mfuerstenau.leia.tui.Osc52;
+import io.github.mfuerstenau.leia.tui.text.Structures;
 import io.github.mfuerstenau.leia.tui.text.TextFormat;
+import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
 import io.github.mfuerstenau.leia.tui.widgets.KeyLegend;
 import io.github.mfuerstenau.leia.tui.widgets.Panels;
@@ -33,13 +36,18 @@ import org.jspecify.annotations.Nullable;
  */
 public final class LogWindow {
 
+    /** The words of the app, in its language. */
+    private final Words words;
+
+    public LogWindow(Words words) {
+        this.words = words;
+    }
+
     /** How many lines the view carries on either side of its anchor: more than a screen shows. */
     public static final int WINDOW = 200;
 
     /** How far ← and → scroll sideways. */
     private static final int COLUMN_STEP = 20;
-
-    private static final String KEYS = "↑↓←→ scroll   g/G start/end   -/+ level   y copy   Esc close";
 
     /** The levels, least verbose first, which {@code -} and {@code +} step through. */
     private static final List<LogLevel> LEVELS = List.of(LogLevel.values());
@@ -105,17 +113,19 @@ public final class LogWindow {
             return;
         }
         view = next;
-        next.copy().ifPresent(copy -> message = copied(copy));
+        next.copy().ifPresent(copy -> message = copied(words, copy));
     }
 
-    private static String copied(LogCopy copy) {
+    private static String copied(Words words, LogCopy copy) {
         if (copy.records() == 0) {
-            return "Nothing to copy.";
+            return words.t("tui-log-nothing-to-copy");
         }
         int length = TextFormat.utf8Length(copy.text());
-        String caveat = length > Osc52.LARGE_COPY ? "; terminals may drop copies this large" : "";
-        return "Copied " + TextFormat.count(copy.records(), "record") + ", " + TextFormat.size(length) + " (OSC 52)"
-                + caveat + ".";
+        return words.t(
+                "tui-log-copied",
+                Arg.number("records", copy.records()),
+                Arg.size("size", length),
+                Arg.text("large", length > Osc52.LARGE_COPY ? "yes" : "no")); // not words: variants
     }
 
     public Input handleKey(KeyEvent key) {
@@ -146,7 +156,7 @@ public final class LogWindow {
                     }
                     case 'y' -> {
                         if (shown.lineCount() == 0) {
-                            message = "Nothing to copy.";
+                            message = words.t("tui-log-nothing-to-copy");
                             return new Input.Consumed();
                         }
                         return new Op.Copy();
@@ -212,27 +222,33 @@ public final class LogWindow {
     }
 
     /** The window's title, for the lines that the last frame showed. */
-    static String title(LogView shown, int scroll, int rows) {
-        StringBuilder title = new StringBuilder(" Log: " + shown.level() + " and above");
-        if (shown.lineCount() == 0) {
-            title.append(", no records");
-        } else {
-            title.append(", lines ")
-                    .append(scroll + 1)
-                    .append('–')
-                    .append(Math.min(scroll + rows, shown.lineCount()))
-                    .append(" of ")
-                    .append(shown.lineCount());
-        }
-        if (shown.dropped() > 0) {
-            title.append(" (")
-                    .append(TextFormat.count(shown.dropped(), "older record"))
-                    .append(" dropped)");
-        }
-        if (shown.logged() != shown.level()) {
-            title.append(", logging at ").append(shown.logged());
-        }
-        return title.append(' ').toString();
+    static String title(Words words, LogView shown, int scroll, int rows) {
+        return " "
+                + words.t(
+                        "tui-log-title-level",
+                        Arg.key("level", levelKey(shown.level())),
+                        Arg.number("lines", shown.lineCount()),
+                        Arg.number("from", scroll + 1L),
+                        Arg.number("to", Math.min(scroll + rows, shown.lineCount())),
+                        Arg.number("dropped", shown.dropped()),
+                        Arg.text("logging", shown.logged() != shown.level() ? "yes" : "no"), // not words: variants
+                        Arg.key("logged", levelKey(shown.logged())))
+                + " ";
+    }
+
+    /** The level's {@code common-log-level-*} key. */
+    private static String levelKey(LogLevel level) {
+        return "common-log-level-" + Structures.name(level);
+    }
+
+    /** The keys of the footer. */
+    private String keys() {
+        return KeyLegend.legend(
+                KeyLegend.entry(words, "↑↓←→", "tui-key-scroll"),
+                KeyLegend.entry(words, "g/G", "tui-key-start-end"),
+                KeyLegend.entry(words, "-/+", "tui-key-level"),
+                KeyLegend.entry(words, "y", "tui-key-copy"),
+                KeyLegend.entry(words, "Esc", "tui-key-close"));
     }
 
     /** Draws the window over most of {@code area}. */
@@ -251,7 +267,7 @@ public final class LogWindow {
         Optional.ofNullable(message)
                 .ifPresent(text -> footer.add(
                         Line.from(Span.styled(" " + text, Palette.current().muted()))));
-        footer.addAll(KeyLegend.lines(KEYS, inner.width()));
+        footer.addAll(KeyLegend.lines(words, keys(), inner.width()));
         int footerCap = Math.max(inner.height() / 3, 1);
         int footerHeight = Math.min(footer.size(), footerCap);
         List<Rect> parts = Layout.vertical()
@@ -262,19 +278,19 @@ public final class LogWindow {
 
         LogView shown = view;
         List<Line> lines = new ArrayList<>();
-        String title = " Log ";
+        String title = " " + words.t("common-place-log") + " ";
         if (shown == null) {
-            lines.add(
-                    Line.from(Span.styled("Reading the log…", Palette.current().muted())));
+            lines.add(Line.from(
+                    Span.styled(words.t("tui-log-reading"), Palette.current().muted())));
         } else {
             int last = lastScroll(shown);
             scroll = follow ? last : Math.min(scroll, last);
             // TamboUI's Paragraph doesn't scroll sideways, so the lines are cut here.
             column = Math.clamp(column, 0, Math.max(shown.widest() - list.width(), 0));
-            title = title(shown, scroll, rows);
+            title = title(words, shown, scroll, rows);
             if (shown.lineCount() == 0) {
                 lines.add(Line.from(Span.styled(
-                        "No records at " + shown.level() + " and above yet",
+                        words.t("tui-log-empty", Arg.key("level", levelKey(shown.level()))),
                         Palette.current().muted())));
             }
             for (int at = scroll; at < Math.min(scroll + rows, shown.lineCount()); at++) {

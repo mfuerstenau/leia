@@ -2,6 +2,7 @@ package io.github.mfuerstenau.leia.client.terms;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.terms.TermsModel.Request;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsColumn;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowKind;
@@ -19,6 +20,7 @@ import io.github.mfuerstenau.leia.protocol.terms.Posting;
 import io.github.mfuerstenau.leia.protocol.terms.PostingsFilter;
 import io.github.mfuerstenau.leia.protocol.terms.TermEntry;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
@@ -211,8 +213,9 @@ class TermsModelTest {
         TermsModel model = loaded();
         model.selectTerm(2);
 
-        assertThat(model.termsFailed(terms("id", "d", true), "boom")).hasValue(postingsOf("id", "c", 0, false));
-        assertThat(model.terms().error()).isEqualTo("boom");
+        assertThat(model.termsFailed(terms("id", "d", true), Messages.verbatim("boom")))
+                .hasValue(postingsOf("id", "c", 0, false));
+        assertThat(Objects.requireNonNull(model.terms().error()).fallback()).isEqualTo("boom");
         model.postingsLoaded(postingsOf("id", "c", 0, false), postings(List.of(3), null));
         assertThat(model.selectTerm(2)).isEmpty();
     }

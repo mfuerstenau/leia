@@ -8,6 +8,7 @@ import io.github.mfuerstenau.leia.client.session.ScriptedBackend;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.RpcException;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionChanged;
 import io.github.mfuerstenau.leia.protocol.app.terms.KnnGraphRowKind;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsColumn;
@@ -303,7 +304,7 @@ class TermsSessionTest {
 
         assertThat(session.walkBack().graph().orElseThrow().walk()).containsExactly(0);
         view = session.walkBack();
-        assertThat(view.note()).hasValue("the walk's first node");
+        assertThat(view.note().map(Message::fallback)).hasValue("the walk's first node");
         assertThat(session.focus(TermsColumn.TERMS).note()).isEmpty();
     }
 

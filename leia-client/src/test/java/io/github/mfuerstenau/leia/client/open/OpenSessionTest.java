@@ -9,6 +9,7 @@ import io.github.mfuerstenau.leia.client.session.ScriptedBackend;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.RpcException;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.open.OpenView;
 import io.github.mfuerstenau.leia.protocol.app.open.OpenWindowState;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionChanged;
@@ -140,7 +141,7 @@ class OpenSessionTest {
         assertThat(sink.changes()).containsExactly(new SessionChanged(7, 3, false));
         OpenView view = session.view();
         assertThat(view.state()).isEqualTo(OpenWindowState.FORM);
-        assertThat(view.error()).hasValue("no segments* file (CORRUPT_INDEX -32003)");
+        assertThat(view.error().map(Message::fallback)).hasValue("no segments* file (CORRUPT_INDEX -32003)");
         assertThat(view.errorCode()).hasValue(ErrorCode.CORRUPT_INDEX);
         assertThat(view.offerNoReader()).isTrue();
         assertThat(view.indexClosed()).isFalse();
@@ -171,7 +172,8 @@ class OpenSessionTest {
 
         OpenView view = session.view();
         assertThat(view.state()).isEqualTo(OpenWindowState.FORM);
-        assertThat(view.error()).hasValue("cannot read the index statistics: no codec Foo (MISSING_CODEC -32014)");
+        assertThat(view.error().map(Message::fallback))
+                .hasValue("cannot read the index statistics: no codec Foo (MISSING_CODEC -32014)");
         assertThat(view.errorCode()).hasValue(ErrorCode.MISSING_CODEC);
         assertThat(view.offerNoReader()).isFalse();
         assertThat(view.indexClosed()).isTrue();

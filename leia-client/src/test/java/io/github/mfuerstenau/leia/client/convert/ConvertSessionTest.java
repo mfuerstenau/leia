@@ -15,6 +15,7 @@ import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.app.convert.ConvertView;
 import io.github.mfuerstenau.leia.protocol.app.convert.ConvertWindowState;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionChanged;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPhase;
@@ -113,10 +114,13 @@ class ConvertSessionTest {
 
         ConvertView ready = session.view();
         assertThat(ready.plan()).hasValue(plan(LUCENE10, List.of()));
-        assertThat(ready.planSummary()).hasValue("10 documents in 2 segments; 1 deleted one dropped");
-        assertThat(ready.changes()).containsExactly("body: positions dropped");
+        assertThat(ready.planSummary().map(Message::fallback))
+                .hasValue("10 documents in 2 segments; 1 deleted one dropped");
+        assertThat(ready.changes())
+                .extracting(Message::fallback)
+                .containsExactly("body: positions dropped in _0 (only freqs in _1)");
         assertThat(ready.norms()).isEqualTo(ConvertNorms.RECOMPUTE);
-        assertThat(ready.normsText()).isEqualTo("computed anew");
+        assertThat(ready.normsText().fallback()).isEqualTo("computed anew");
         assertThat(ready.normsChoosable()).isTrue();
         assertThat(ready.busy()).isFalse();
         assertThat(ready.startable()).isTrue();
@@ -135,7 +139,7 @@ class ConvertSessionTest {
         assertThat(view.target()).isEmpty();
         assertThat(view.error()).hasValue(ConvertModel.NO_TARGET);
         // A frontend's keys aren't the view's: each says how it installs the runtimes.
-        assertThat(view.error().orElseThrow()).doesNotContain("D on the start screen");
+        assertThat(view.error().orElseThrow().fallback()).doesNotContain("D on the start screen");
         assertThat(view.busy()).isFalse();
         assertThat(server.calls(Methods.PLAN_CONVERT)).hasSize(1);
     }
@@ -149,7 +153,8 @@ class ConvertSessionTest {
 
         ConvertView view = session.view();
         assertThat(view.state()).isEqualTo(ConvertWindowState.FORM);
-        assertThat(view.error()).hasValueSatisfying(error -> assertThat(error).contains("no reader"));
+        assertThat(view.error())
+                .hasValueSatisfying(error -> assertThat(error.fallback()).contains("no reader"));
         assertThat(view.busy()).isFalse();
     }
 
@@ -190,7 +195,7 @@ class ConvertSessionTest {
         ConvertView one = session.setOptions(ConvertSegments.ONE, ConvertNorms.COPY);
         assertThat(one.segments()).isEqualTo(ConvertSegments.ONE);
         assertThat(one.norms()).isEqualTo(ConvertNorms.COPY);
-        assertThat(one.normsText()).isEqualTo("copied");
+        assertThat(one.normsText().fallback()).isEqualTo("copied");
 
         ConvertView back = session.setOptions(ConvertSegments.KEEP, null);
         assertThat(back.segments()).isEqualTo(ConvertSegments.KEEP);
@@ -218,7 +223,7 @@ class ConvertSessionTest {
 
         ConvertView running = session.view();
         assertThat(running.state()).isEqualTo(ConvertWindowState.RUNNING);
-        assertThat(running.progressText()).hasValue("Starting the copy…");
+        assertThat(running.progressText().map(Message::fallback)).hasValue("Starting the copy…");
 
         scheduler.advance(10);
         assertThat(server.last(Methods.GET_CONVERT).params()).isEqualTo(new JobParams(9));
@@ -226,7 +231,8 @@ class ConvertSessionTest {
                 .complete(new GetConvertResult(0, 2, Optional.of(ConvertPhase.POSTINGS), 2048, Optional.empty()));
         ConvertView progress = session.view();
         assertThat(progress.progress()).isPresent();
-        assertThat(progress.progressText()).hasValue("Copying segment 1 of 2: terms and postings, 2048 items");
+        assertThat(progress.progressText().map(Message::fallback))
+                .hasValue("Copying segment 1 of 2: terms and postings, 2,048 items");
 
         ConvertResult written = new ConvertResult("/home/u/copy", "10.6.0", 1, 10, List.of());
         scheduler.advance(10);
@@ -236,7 +242,8 @@ class ConvertSessionTest {
         ConvertView done = session.view();
         assertThat(done.state()).isEqualTo(ConvertWindowState.DONE);
         assertThat(done.result()).hasValue(written);
-        assertThat(done.writtenText()).hasValue("Wrote 10 documents in 1 segment with Lucene 10.6.0 to /home/u/copy");
+        assertThat(done.writtenText().map(Message::fallback))
+                .hasValue("Wrote 10 documents in 1 segment with Lucene 10.6.0 to /home/u/copy");
         assertThat(done.progressText()).isEmpty();
         assertThat(done.busy()).isFalse();
 
@@ -267,7 +274,7 @@ class ConvertSessionTest {
         assertThat(refused.state()).isEqualTo(ConvertWindowState.FORM);
         assertThat(refused.folder()).isEqualTo("/data/full");
         assertThat(refused.startError())
-                .hasValueSatisfying(error -> assertThat(error).contains("isn't empty"));
+                .hasValueSatisfying(error -> assertThat(error.fallback()).contains("isn't empty"));
         assertThat(refused.error()).isEmpty();
 
         assertThat(session.write("/data/empty").startError()).isEmpty();
@@ -291,12 +298,16 @@ class ConvertSessionTest {
         session.start();
         server.last(Methods.PLAN_CONVERT).complete(new PlanConvertResult(TARGETS, Optional.empty()));
         server.last(Methods.PLAN_CONVERT)
-                .complete(new PlanConvertResult(TARGETS, Optional.of(plan(LUCENE10, List.of("rank: two types")))));
+                .complete(new PlanConvertResult(
+                        TARGETS, Optional.of(plan(LUCENE10, List.of(ConvertModelTest.TWO_TYPES)))));
 
         ConvertView view = session.write("/data/x");
 
         assertThat(view.startable()).isFalse();
-        assertThat(view.plan().orElseThrow().errors()).containsExactly("rank: two types");
+        assertThat(view.plan().orElseThrow().errors()).containsExactly(ConvertModelTest.TWO_TYPES);
+        assertThat(view.errors())
+                .extracting(Message::fallback)
+                .containsExactly("rank: doc values NUMERIC in _0 but SORTED in _1");
         assertThat(server.calls(Methods.START_CONVERT)).isEmpty();
     }
 
@@ -356,7 +367,8 @@ class ConvertSessionTest {
 
         ConvertView failed = session.view();
         assertThat(failed.state()).isEqualTo(ConvertWindowState.FAILED);
-        assertThat(failed.error()).hasValueSatisfying(error -> assertThat(error).contains("disk full"));
+        assertThat(failed.error())
+                .hasValueSatisfying(error -> assertThat(error.fallback()).contains("disk full"));
         ConvertView back = session.back();
         assertThat(back.state()).isEqualTo(ConvertWindowState.FORM);
         assertThat(back.error()).isEmpty();

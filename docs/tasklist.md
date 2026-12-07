@@ -2,6 +2,12 @@
 
 The work queue for leia. Check items off (`[x]`) as they land. Finished items move to `docs/tasklist-done.md`.
 
+## Languages (i18n)
+
+The lane is done (ADR 0155): English and German in the TUI and the GUI from one set of Fluent files, and the user's own languages and overrides from `locales/` in the config folders. Left to do by hand:
+- [ ] `leia --lang fr` over a template with a broken file (the start screen's notice), `leia-gui --lang fr`'s About, and the GUI's live switch in Appearance.
+- [ ] The user's read of the newest German (`design/shots.sh --lang de`) and the glossary's drift ("Indizes", "Abfrage", "Punkte").
+
 ## SonarQube quality gate
 
 Goal: the quality gate passes on new code. The fix of 2026-10-18 (`88ea82a`, `8b696a4`) skipped rules by choice and left false positives open, and nothing is recorded in SonarQube, so each scan in a fresh docker container counts them again.
