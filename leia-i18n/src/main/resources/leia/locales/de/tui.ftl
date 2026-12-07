@@ -177,9 +177,9 @@ tui-key-write-a-copy = Kopie schreiben
 
 ## Von den Ansichten geteilt
 
-tui-list-cannot-read-more = Weitere können nicht gelesen werden: { $error }
+tui-list-cannot-read-more = Weitere nicht lesbar: { $error }
 tui-about-build = Build { $commit }
-tui-open-stats-failed = die Statistik des Index kann nicht gelesen werden: { $error }
+tui-open-stats-failed = Statistik des Index nicht lesbar: { $error }
 
 tui-key-clear = leeren
 tui-key-done = fertig
@@ -216,7 +216,7 @@ tui-reopened-indexes = { $changed } von { $count ->
 tui-reopened-export-stopped = { $reopened }; Export gestoppt
 tui-reopened-rebuilding-filter = { $reopened }; Filter wird neu aufgebaut
 tui-directory-fs = FSDirectory.open (Lucenes Wahl)
-tui-opened-no-reader = keiner: ohne Reader geöffnet, daher gehen nur Commits (4) und Prüfung (7)
+tui-opened-no-reader = keiner: ohne Reader geöffnet, nur Commits (4) und Prüfung (7)
 tui-opened-indexes = Indizes
 
 ## Ziele des Go-Menüs, der Export, die Analyse eines Werts
@@ -224,12 +224,12 @@ tui-opened-indexes = Indizes
 tui-go-term-docs = Dok. des Terms
 tui-go-search-term = Term suchen
 tui-export-done = Exportiert
-tui-export-failed = der Export ist fehlgeschlagen
-tui-notice-no-runtimes-folder = leia läuft nicht aus leia.jar und hat daher keinen runtimes-Ordner
+tui-export-failed = Export fehlgeschlagen
+tui-notice-no-runtimes-folder = Kein runtimes-Ordner: leia läuft nicht aus leia.jar
 
 ## Der Startbildschirm, ohne Index
 
-tui-start-hint = Kein Index geöffnet. Drücken Sie o, um einen zu öffnen, 6, um einen Analyzer zu testen, X, um Jars hinzuzufügen, oder D, um Runtimes herunterzuladen.
+tui-start-hint = Kein Index geöffnet. o öffnet einen, 6 testet einen Analyzer, X fügt Jars hinzu, D lädt Runtimes herunter.
 tui-start-log = L zeigt das Log.
 tui-start-log-file = L zeigt das Log, das auch nach { $file } geschrieben wird.
 
@@ -239,7 +239,7 @@ tui-notice-unchanged = Unverändert: { $file }
 tui-notice-reopened = Neu geöffnet: { $text }
 tui-notice-not-supported = { $what }: { $reason }
 tui-notice-export-failed = Export fehlgeschlagen: { $error }
-tui-notice-export-running = Ein Export läuft; { $key } bricht ihn ab
+tui-notice-export-running = Export läuft; { $key } bricht ihn ab
 tui-notice-cannot-download = Runtimes können nicht heruntergeladen werden: { $reason }
 tui-notice-theme = Thema: { $theme }
 tui-notice-themes-left-out = Thema ausgelassen: { $reason }{ $more ->
@@ -283,10 +283,10 @@ tui-search-scan-deleted = Gelöschte
 tui-search-scan-deleted-too = mit durchsucht
 tui-search-scan-scanned = Durchsucht
 tui-search-scan-scanned-docs = { tui-search-scan-docs } in { $ms } ms
-tui-search-scan-truncated = Nur die ersten { $count } Werte sind aufgeführt; die Zahlen gelten für alle.
+tui-search-scan-truncated = Nur die ersten { $count } Werte aufgeführt; Zahlen gelten für alle.
 tui-search-scan-timed-out = { $count ->
-    [one] { $count } Wert brauchte zu lange und wurde übersprungen:
-   *[other] { $count } Werte brauchten zu lange und wurden übersprungen:
+    [one] { $count } Wert übersprungen, Zeitüberschreitung:
+   *[other] { $count } Werte übersprungen, Zeitüberschreitung:
 }
 tui-search-scan-timed-out-value = Dok. { $doc } · { $value }
 tui-search-scan-timed-out-more = und { $count } weitere
@@ -333,8 +333,8 @@ tui-open-without-reader = { $key } und { $enter } öffnen ihn ohne Reader.
 ## Was sich bei einem Index tun lässt, der nicht gelesen werden kann, klein und ohne Punkt; $key,
 ## $close und $download sind Namen von Tasten.
 
-tui-hint-missing-codec = fügen Sie mit { $key } ein Jar hinzu, das ihn enthält, oder starten Sie leia mit --jar; für einen Elasticsearch- oder OpenSearch-Index starten Sie leia mit --server und dessen Installation
-tui-hint-missing-runtime = schließen Sie den Index ({ $close }) und drücken Sie { $download } auf dem Startbildschirm, um die Runtime herunterzuladen
+tui-hint-missing-codec = mit { $key } ein Jar hinzufügen, das ihn enthält, oder leia mit --jar starten; für Elasticsearch- oder OpenSearch-Indexe leia mit --server und deren Installation starten
+tui-hint-missing-runtime = Index schließen ({ $close }) und { $download } auf dem Startbildschirm drücken, um die Runtime herunterzuladen
 
 ## Der Export-Dialog (E)
 
@@ -359,12 +359,12 @@ tui-about-server = Server: Lucene { $version } ({ $majors }), in { $home }
 tui-about-server-labelled = Server: { $label }, Lucene { $version } ({ $majors }), in { $home }
 tui-about-runtimes-missing = Es fehlen { $runtimes }: { $where }
 tui-about-runtime-missing = { $folder } (Lucene { $majors })
-tui-about-runtimes-download = drücken Sie { $key }, um sie nach { $dir } herunterzuladen
+tui-about-runtimes-download = { $key } lädt sie nach { $dir } herunter
 tui-about-runtimes-no-folder = (nicht aus leia.jar gestartet)
-tui-about-runtime-incomplete = runtimes/{ $folder } ist unvollständig: { $problem } fehlt; drücken Sie { $key }, um es herunterzuladen
+tui-about-runtime-incomplete = runtimes/{ $folder } unvollständig: { $problem } fehlt; { $key } lädt es herunter
 tui-about-runtime-refused = runtimes/{ $folder } abgelehnt: { $problem }
-tui-about-runtime-restart = runtimes/{ $folder } ist installiert; starten Sie leia neu, um es zu laden
-tui-about-runtimes-without = Ohne Runtimes öffnen sich Indexe nur ohne Reader, und der Analyse-Tab ist aus.
+tui-about-runtime-restart = runtimes/{ $folder } installiert; leia neu starten, um es zu laden
+tui-about-runtimes-without = Ohne Runtimes: Indexe nur ohne Reader, Analyse-Tab aus.
 
 ## Eine Anzahl mit ihrem Nomen ($count), die Words.counted schreibt
 
@@ -413,32 +413,32 @@ tui-jars-default-folder-place = Standardordner
 tui-jars-runtimes = Runtimes:
 tui-jars-runtimes-none = keiner (nicht aus leia.jar gestartet)
 tui-jars-runtimes-missing = (fehlt)
-tui-jars-cannot-list = Die Jars können nicht aufgelistet werden: { $error }
+tui-jars-cannot-list = Jars können nicht aufgelistet werden: { $error }
 tui-jars-listing = Jars werden aufgelistet…
 tui-jars-none = Keine Jars geladen
 tui-jars-loaded = Geladen: { $jars }
 tui-jars-all-loaded-already = { $count ->
-    [one] Das Jar ist bereits geladen; nichts wurde geladen
-   *[other] Alle { $count } Jars sind bereits geladen; nichts wurde geladen
+    [one] Jar bereits geladen; nichts geladen
+   *[other] Alle { $count } Jars bereits geladen; nichts geladen
 }
 tui-jars-added = { $jars } geladen{ $already ->
     [0] { "" }
    *[other] { " " }({ $already } bereits geladen)
 }
 tui-jars-added-nothing-new = { $count ->
-    [one] , das nichts Neues hinzufügt: jeder seiner Namen war vergeben
-   *[other] , die nichts Neues hinzufügen: jeder ihrer Namen war vergeben
+    [one] , nichts Neues: alle Namen schon vergeben
+   *[other] , nichts Neues: alle Namen schon vergeben
 }
 
 ## Das Konverter-Fenster (W). $key ist der Name einer Taste.
 
-tui-convert-title = Eine Kopie in einem neueren Lucene schreiben
+tui-convert-title = Kopie in neuerem Lucene schreiben
 tui-convert-next-target = { $key } nächste von { $count }
 tui-convert-segments-keep = je eines, in Reihenfolge
 tui-convert-segments-one = zu einem zusammengeführt
 tui-convert-no-targets = { $error }: { $key } auf dem Startbildschirm installiert sie
 tui-convert-type-folder = Ordner eingeben
-tui-convert-stop-hint = { $key } bricht ab, und nichts von der Kopie bleibt zurück
+tui-convert-stop-hint = { $key } bricht ab und entfernt die Kopie
 tui-convert-stopped = Abgebrochen.
 
 ## Der Check-Bildschirm (7). $key ist der Name einer Taste; der Titel der Ausgabe sagt, welche ihrer
@@ -509,7 +509,7 @@ tui-search-like-words-left-out = Ausgelassene Wörter, nach der Analyse
 tui-search-like-min-word-length = Min. Wortlänge
 tui-search-like-max-word-length = Max. Wortlänge
 tui-search-like-no-limit = keine Grenze
-tui-search-like-no-field = Wählen Sie mindestens ein Feld
+tui-search-like-no-field = Mindestens ein Feld wählen
 tui-search-like-terms = Terms: der Term Vector eines Dokuments oder sein
 tui-search-like-terms-more = analysierter gespeicherter Text, oder der Text, analysiert
 tui-search-like-stop-words-prompt = Stoppwörter, als analysierte Terms: a the with
@@ -517,7 +517,7 @@ tui-search-like-stop-words-prompt = Stoppwörter, als analysierte Terms: a the w
 ## Die Recall-Prüfung des KNN-Modus. $key ist der Name einer Taste; $mean, $lowest und $most sind
 ## Dezimalzahlen.
 
-tui-search-recall-comparing = Die approximative Suche wird mit der exakten verglichen…
+tui-search-recall-comparing = Approximative Suche wird mit exakter verglichen…
 tui-search-recall-title = Recall · k { $k }
 tui-search-recall-checking-sampled = wird geprüft… { $checked } von { $targets } Zielen
 tui-search-recall-sampled = { $targets } · Mittel { $mean } · schlechteste zuerst
@@ -528,19 +528,19 @@ tui-search-recall-drift-label = Drift
 tui-search-recall-drift = { $mean } im Mittel, { $most } höchstens: approximativer gegen exakten Score der Dokumente, die beide fanden
 tui-search-recall-search-nearest = { $key } sucht die nächsten zu Dok. { $doc }
 tui-search-recall-open-doc = { $key } öffnet Dok. { $doc }
-tui-search-recall-sampled-about = Jedes von { $sampled } ist ein Ziel, aus seiner eigenen Rangfolge ausgelassen; die approximativen Top k werden mit den exakten Top k verglichen.
-tui-search-recall-single-about = Die approximativen Top k des Ziels der Zeile werden mit den exakten Top k verglichen.
+tui-search-recall-sampled-about = Jedes von { $sampled } ist ein Ziel, aus seiner eigenen Rangfolge ausgelassen; approximative Top k verglichen mit exakten Top k.
+tui-search-recall-single-about = Approximative Top k des Ziels der Zeile, verglichen mit den exakten Top k.
 
 # Die Zeilen des Fensters. $key, $esc und $space sind Namen von Tasten; $files, $jars und $runtimes
 # Anzahlen mit ihren Nomen; $size, $done und $total Größen.
 tui-runtimes-title = Runtimes herunterladen
 tui-runtimes-reading = runtimes/ wird gelesen…
-tui-runtimes-cannot-plan = Der Download kann nicht geplant werden: { $error }
-tui-runtimes-nothing-to-download = Jede Runtime ist geladen oder vollständig; es gibt nichts herunterzuladen.
+tui-runtimes-cannot-plan = Download nicht planbar: { $error }
+tui-runtimes-nothing-to-download = Jede Runtime geladen oder vollständig; nichts herunterzuladen.
 tui-runtimes-to-remove = Zu entfernen: { $files }
-tui-runtimes-source = { $source }, und prüft jedes gegen SHA-256 und Größe, die der Build von leia festgehalten hat.
+tui-runtimes-source = { $source }; jedes geprüft gegen SHA-256 und Größe, die der Build von leia festhält.
 tui-runtimes-mirror-left-out = Mirror ausgelassen: { $problem }
-tui-runtimes-refreshed = Brauchen keinen Download und werden mit ihnen aus leia.jar installiert: { $runtimes }
+tui-runtimes-refreshed = Kein Download nötig, mit installiert aus leia.jar: { $runtimes }
 tui-runtimes-checked = Ausgewählt: { $runtimes }, { $jars }, { $size }
 tui-runtimes-checked-and-to-remove = { $checked }; zu entfernen: { $files }
 tui-runtimes-help-close = ; { $esc } schließt
@@ -550,24 +550,24 @@ tui-runtimes-help-check-row-more = ; { $space } wählt eine Zeile aus; { $esc } 
 tui-runtimes-list-and-unused = Runtimes und ungenutzte Dateien
 tui-runtimes-indexes-of = Indexe von { $majors }
 tui-runtimes-and = { $first } und { $last }
-tui-runtimes-unused-newer = Nicht ausgewählt: wohl die Runtime eines neueren leia, das sie wieder bräuchte.
+tui-runtimes-unused-newer = Nicht ausgewählt: vermutlich Runtime eines neueren leia, das sie noch braucht.
 tui-runtimes-unused-files = Dateien:
 tui-runtimes-copied-heading = Aus lokalen Caches kopiert, nicht heruntergeladen:
 tui-runtimes-jar-from = { $jar }, { $size }, aus { $cache }
 tui-runtimes-download-heading = Herunterzuladen nach runtimes/{ $folder }:
 tui-runtimes-kept-heading = Schon vorhanden und passend:
-tui-runtimes-present-loaded = Geladen{ $version }{ $from }. Ihre Jars sind offen, daher lässt der Download runtimes/{ $folder } unberührt.
+tui-runtimes-present-loaded = Geladen{ $version }{ $from }. Jars offen; Download lässt runtimes/{ $folder } unberührt.
 tui-runtimes-present-lucene = (Lucene { $version })
 tui-runtimes-present-from = aus { $path }
 tui-runtimes-present-refused = Abgelehnt: { $problem }.
-tui-runtimes-present-restart = Vollständig; starten Sie leia neu, um sie zu laden.
+tui-runtimes-present-restart = Vollständig; leia neu starten, um sie zu laden.
 tui-runtimes-present-jars = Lucene-Jars in runtimes/{ $folder }:
-tui-runtimes-present-mismatched = Nicht vorhanden oder passt nicht zur Liste; der Loader prüft nur, dass es vorhanden ist
+tui-runtimes-present-mismatched = Fehlt oder passt nicht zur Liste; Loader prüft nur das Vorhandensein
 tui-runtimes-own-jars-heading = Aus leia.jar:
 tui-runtimes-mirror-title = Mirror für den Download
 tui-runtimes-retry-title = { $jar } erneut versuchen von
 tui-runtimes-retry-failed = { $jar } von { $mirror } fehlgeschlagen: { $reason }
-tui-runtimes-retry-choose = Wählen Sie einen Mirror, um es erneut zu versuchen und damit fortzufahren; { $key } bricht den Download ab.
+tui-runtimes-retry-choose = Mirror für neuen Versuch wählen; { $key } bricht den Download ab.
 tui-runtimes-downloading = { $jars } werden nach { $dir } heruntergeladen
 tui-runtimes-removing = { $files } werden aus { $dir } entfernt
 tui-runtimes-cancelling = Wird abgebrochen…
@@ -577,8 +577,8 @@ tui-runtimes-jar-copied = { $size } kopiert aus { $source }
 tui-runtimes-jar-kept = { $size } behalten
 tui-runtimes-jar-cancelled = { $done } / { $size } abgebrochen
 tui-runtimes-done = Fertig: { $dir }
-tui-runtimes-loading = Die neuen Runtimes werden geladen…
-tui-runtimes-reopen = Öffnen Sie den Index erneut ({ $key }), um ihn mit der neuen Runtime zu lesen.
+tui-runtimes-loading = Neue Runtimes werden geladen…
+tui-runtimes-reopen = Index erneut öffnen ({ $key }), um ihn mit der neuen Runtime zu lesen.
 
 ## Die Übersicht (1)
 
@@ -589,15 +589,15 @@ tui-overview-stored-failed = Stored Fields fehlgeschlagen
 tui-overview-terms-of = Terms: { $field }
 tui-overview-top-terms = { $field }: { $terms }, die häufigsten { $top }
 tui-overview-top-again = ({ $key } häufigste { $top })
-tui-overview-no-terms = Das Feld hat keine Terms.
+tui-overview-no-terms = Feld ohne Terms.
 tui-overview-scanning = Wird durchsucht… bisher { $count } Terms.
-tui-overview-queued = Wartet auf den laufenden Scan.
+tui-overview-queued = Wartet auf laufenden Scan.
 tui-overview-esc-cancels = { $key } bricht ab.
-tui-overview-scan-failed = Der Scan ist fehlgeschlagen: { $error }
+tui-overview-scan-failed = Scan fehlgeschlagen: { $error }
 tui-overview-enter-again = { $key } versucht es erneut.
 tui-overview-enter-counts = { $key } zählt die Terms und findet die häufigsten { $top }.
 tui-overview-a-counts-all = { $key } tut das für jedes Feld.
-tui-overview-no-postings = Keine Postings: das Feld ist nicht indiziert.
+tui-overview-no-postings = Keine Postings: Feld nicht indiziert.
 tui-overview-commit = Commit
 tui-overview-commit-file = { $file } (Generation { $generation }, Version { $version })
 tui-overview-segments = { $count }{ $merged ->
@@ -617,7 +617,7 @@ tui-overview-more-skipped = … und { $count } weitere übersprungen
 ## Der Commits-Bildschirm (4). $key ist der Name einer Taste.
 
 tui-commits-go-documents = Dokumente von { $segment }
-tui-commits-cannot-list = Die Commits können nicht aufgelistet werden: { $error }
+tui-commits-cannot-list = Commits können nicht aufgelistet werden: { $error }
 tui-commits-indexes = Indexe ({ $count })
 tui-commits-title = Commits ({ $count }{ $unreadable ->
     [0] { "" }
@@ -631,12 +631,12 @@ tui-commits-column-segs = Segm.
 tui-commits-unreadable = unlesbar: { $error }
 tui-commits-segments-of = Segmente von { $file } ({ $count })
 tui-commits-no-segments = Keine Segmente.
-tui-commits-could-not-read = { $file } konnte nicht gelesen werden.
-tui-commits-cannot-read = Der Commit kann nicht gelesen werden: { $error }
+tui-commits-could-not-read = { $file } nicht lesbar.
+tui-commits-cannot-read = Commit nicht lesbar: { $error }
 tui-commits-details = Details
 tui-commits-segment = Segment { $segment }
-tui-commits-opened = Der geöffnete Commit.
-tui-commits-not-opened = Nicht der geöffnete Commit: seine Dokumente werden auf den anderen Bildschirmen nicht gezeigt.
+tui-commits-opened = Geöffneter Commit.
+tui-commits-not-opened = Nicht der geöffnete Commit: Dokumente erscheinen nicht auf den anderen Bildschirmen.
 tui-commits-parts-from = (Teile von { $version })
 tui-commits-compound = Compound-Datei { $value }
 tui-commits-blocks = Blöcke { $value }
@@ -661,18 +661,18 @@ tui-count-other-fields = { $count ->
 
 tui-prompt-type-to-filter = tippen zum Filtern
 tui-analysis-analyzer-title = Analyzer · { $key } bearbeitet ihn
-tui-analysis-cannot-list = Die Komponenten können nicht aufgelistet werden: { $error }
+tui-analysis-cannot-list = Komponenten können nicht aufgelistet werden: { $error }
 tui-analysis-any-field = für jedes Feld · { $key } wählt eines
 tui-analysis-own = sein eigener · { $key } verwirft ihn
 tui-analysis-default = der Standard
 tui-analysis-field-stop-words = { $words } von { $field }
 tui-analysis-with-own = { $fields } mit eigenem
 tui-analysis-failed = Analyse fehlgeschlagen
-tui-analysis-hint = Drücken Sie { $type }, um einen Text einzugeben, dann { $enter }, um ihn zu analysieren, oder { $go } auf dem Dokumente-Bildschirm für einen gespeicherten Wert.
-tui-analysis-hint-steps = Jeder Schritt zeigt, was der Analyzer bis dahin daraus gemacht hat, und jedes Token jedes Attribut.
+tui-analysis-hint = { $type } gibt einen Text ein, { $enter } analysiert ihn; oder { $go } auf dem Dokumente-Bildschirm für einen gespeicherten Wert.
+tui-analysis-hint-steps = Jeder Schritt zeigt, was der Analyzer bis dahin gemacht hat, jedes Token alle Attribute.
 tui-analysis-text = Text
 tui-analysis-text-from = Text · { $origin }
-tui-analysis-type = Drücken Sie { $key }, um einen Text einzugeben.
+tui-analysis-type = { $key } gibt einen Text ein.
 tui-analysis-not-analyzed = (noch nicht analysiert: { $key })
 tui-analysis-steps = Schritte
 tui-analysis-tokens = Tokens
@@ -705,19 +705,19 @@ tui-analyzer-config-dir-none = keines: Ressourcen aus dem Classpath
 tui-analyzer-char-filter = Char-Filter
 tui-analyzer-tokenizer = Tokenizer
 tui-analyzer-token-filter = Token-Filter
-tui-analyzer-note-standard = Lucenes StandardAnalyzer: der Standard-Tokenizer, dann Kleinschreibung.
-tui-analyzer-note-standard-switch = { $key } wechselt zu einem Preset-Analyzer, etwa EnglishAnalyzer, oder zu einem eigenen Analyzer Ihrer Kette.
-tui-analyzer-note-preset = Einer von Lucenes Analyzern, nach Klassenname, mit seinen Standardeinstellungen.
-tui-analyzer-note-word-sets = Stoppwörter und Stem-Ausnahmen, für einen Analyzer, der sie nimmt: Wörter durch Leerzeichen oder Kommas getrennt, - für keine Wörter, oder @ und eine Wortlistendatei (UTF-8, ein Wort je Zeile, # für Kommentare).
+tui-analyzer-note-standard = StandardAnalyzer von Lucene: Standard-Tokenizer, dann Kleinschreibung.
+tui-analyzer-note-standard-switch = { $key } wechselt zu einem Preset-Analyzer, etwa EnglishAnalyzer, oder zu einer eigenen Kette.
+tui-analyzer-note-preset = Ein Analyzer von Lucene, nach Klassenname, mit Standardeinstellungen.
+tui-analyzer-note-word-sets = Stoppwörter und Stem-Ausnahmen, für Analyzer, die sie nehmen: Wörter durch Leerzeichen oder Kommas getrennt, - für keine, oder @ und eine Wortlistendatei (UTF-8, ein Wort je Zeile, # für Kommentare).
 tui-analyzer-note-stem-overrides = Stem-Overrides: Paare wort=stamm, - für keine, oder @ und eine Datei mit Zeilen wort<TAB>stamm.
 tui-analyzer-note-locale = Locale: ein BCP-47-Sprach-Tag; die Collators von ICU lesen auch seine -u-Schlüsselwörter, etwa de-u-co-phonebk. Quaternäre Stärke gibt es nur bei ICU, volle Zerlegung nur beim JDK.
 tui-analyzer-note-stop-tags = Stopp-Tags wie Stoppwörter. Ein Benutzerwörterbuch ist eine Datei im eigenen Format von Kuromoji oder Nori.
 tui-analyzer-note-user-dictionary = Ein Benutzerwörterbuch ist eine Datei im eigenen Format von Kuromoji.
-tui-analyzer-param-format = Schreiben Sie den Parameter als name=wert.
+tui-analyzer-param-format = Parameter als name=wert angeben.
 tui-analyzer-filter = Filter:
 tui-analyzer-typed-class-name = Klassennamen
 tui-analyzer-typed-name = Namen
-tui-analyzer-not-loaded = Die Komponenten sind nicht geladen; { $key } nimmt den eingegebenen { $typed }.
+tui-analyzer-not-loaded = Komponenten nicht geladen; { $key } nimmt den eingegebenen { $typed }.
 tui-analyzer-no-match = Kein Treffer; { $key } nimmt den eingegebenen { $typed }.
 tui-analyzer-pick-preset = Einen Preset-Analyzer wählen
 tui-analyzer-pick = { $what } wählen
@@ -742,7 +742,7 @@ tui-stop-words-doc-freq = Dokumentfrequenz
 tui-stop-words-more-than-percent = Mehr als (%)
 tui-stop-words-more-than-docs = Mehr als (Dokumente)
 tui-stop-words-fields-none = Felder: keine gewählt, also jedes indizierte Feld
-tui-stop-words-no-fields = Keine indizierten Felder: öffnen Sie einen Index mit Reader.
+tui-stop-words-no-fields = Keine indizierten Felder: Index mit Reader öffnen.
 tui-stop-words-no-words = keine Wörter
 tui-stop-words-finding = Stoppwörter werden gesucht: { $count } Terms durchsucht
 tui-stop-words-found = Gefunden: mehr als { $count } Dokumente
@@ -768,28 +768,28 @@ tui-terms-field-points = pt { $dimensions }×{ $bytes }
 tui-terms-field-graph = hnsw { $dimension }d
 tui-terms-from = { $field } ab { $from }
 tui-terms-seeks = ({ $key } springt)
-tui-terms-cannot-read = Die Terms können nicht gelesen werden: { $error }
+tui-terms-cannot-read = Terms nicht lesbar: { $error }
 tui-terms-none-from = Kein Term ab dort.
-tui-terms-none = Das Feld hat keine Terms.
+tui-terms-none = Feld ohne Terms.
 tui-terms-postings-title = Postings ({ $count }){ $filter ->
     [only] { " " }· nur Filter
     [marked] { " " }· • Filter
    *[none] { "" }
 }
-tui-terms-cannot-read-postings = Die Postings können nicht gelesen werden: { $error }
+tui-terms-cannot-read-postings = Postings nicht lesbar: { $error }
 tui-terms-no-postings = Keine Postings.
 tui-terms-no-postings-in-filter = Keine Postings im Filter.
-tui-terms-cannot-read-points = Die Points können nicht gelesen werden: { $error }
+tui-terms-cannot-read-points = Points nicht lesbar: { $error }
 tui-terms-in-docs = { $what } in { $docs }
-tui-terms-no-points = Das Feld hat keine Points.
+tui-terms-no-points = Feld ohne Points.
 tui-terms-node-points = { $count } Pts.
 tui-terms-cannot-read-it = nicht lesbar: { $error }
 tui-terms-leaf-hint = { $key } auf einem Blatt (•) zeigt seine Points.
 tui-terms-points-count = Points ({ $count })
 tui-terms-points-cut = Points ({ $count } von { $cell })
-tui-terms-no-graphs = Die Runtime, die diesen Index liest, liest keine HNSW-Graphen.
-tui-terms-cannot-read-graphs = Die Graphen können nicht gelesen werden: { $error }
-tui-terms-no-vectors = Kein Segment hat Vektoren im Feld.
+tui-terms-no-graphs = Runtime dieses Index liest keine HNSW-Graphen.
+tui-terms-cannot-read-graphs = Graphen nicht lesbar: { $error }
+tui-terms-no-vectors = Kein Segment mit Vektoren in diesem Feld.
 tui-terms-no-graph = kein Graph
 tui-terms-more = { $key } mehr ({ $fetched } von { $total })
 tui-terms-node = ord { $ord } · Dok. { $doc }{ $deleted ->
@@ -797,7 +797,7 @@ tui-terms-node = ord { $ord } · Dok. { $doc }{ $deleted ->
    *[no] { "" }
 }
 tui-terms-node-hint = { $key } auf einem Knoten zeigt seine Nachbarn.
-tui-terms-cannot-read-node = Der Knoten kann nicht gelesen werden: { $error }
+tui-terms-cannot-read-node = Knoten nicht lesbar: { $error }
 tui-terms-cannot-read-node-title = Knoten nicht lesbar: { $error }
 tui-terms-self = Knoten
 tui-terms-none-neighbours = keine
@@ -806,7 +806,7 @@ tui-terms-walk = ord { $ords }
 ## Der Dokumente-Bildschirm (3). $key, $keys, $enter und $esc sind Namen von Tasten.
 
 tui-documents-pinned-segment = Segment { $segment }
-tui-documents-no-documents = Der Index hat keine Dokumente.
+tui-documents-no-documents = Index ohne Dokumente.
 tui-documents-cannot-read = Nicht lesbar: { $error }
 tui-documents-hit-of = { $index } von { $count }  { $keys } blättern
 tui-documents-fields-shown = { $shown } von { $count }, { $key } zeigt alle
@@ -826,7 +826,7 @@ tui-documents-matches-line = { $count } in { $values }, Offsets aus { $source },
 tui-documents-cannot-find-them = nicht auffindbar: { $error }
 tui-documents-cut-at = (gekürzt bei { $size })
 tui-documents-hit-doc = Dok. { $index } von { $count } ({ $keys })
-tui-documents-cannot-read-positions = die Positionen sind nicht lesbar: { $error }
+tui-documents-cannot-read-positions = Positionen nicht lesbar: { $error }
 tui-documents-no-positions = keine Positionen indiziert
 tui-documents-value-cut = gekürzt bei { $cut } von { $size }, { $key } zeigt ihn ganz
 tui-documents-views-whole = { $key } zeigt ihn ganz
@@ -854,7 +854,7 @@ tui-viewer-rows = Zeilen { $from }–{ $to } von { $rows }
 tui-viewer-doc-value = Doc Value { $type }
 tui-viewer-vector = Vektor { $encoding }
 tui-viewer-go-analyze = diesen Wert analysieren
-tui-viewer-not-copied = Nicht kopiert: der ganze Wert ist nicht da.
+tui-viewer-not-copied = Nicht kopiert: Wert nicht vollständig geladen.
 tui-viewer-copied = { $size } als { $mode } kopiert (OSC 52){ $large ->
     [yes] ; Terminals verwerfen so große Kopien eventuell
    *[no] { "" }
@@ -865,7 +865,7 @@ tui-viewer-match = Treffer { $index } von { $count }
 tui-viewer-matches-hidden = { $key } zeigt sie
 tui-viewer-type-delimiter = Trennzeichen eingeben
 tui-viewer-escapes = Escapes \t \n \xHH \u{ "{" }H…{ "}" }; kein Schlüssel/Wert: leer
-tui-viewer-escape-at-end = { $part }: ein \ am Ende braucht ein Zeichen danach.
+tui-viewer-escape-at-end = { $part }: \ am Ende braucht ein Zeichen danach.
 tui-viewer-escape-unknown = { $part }: unbekanntes Escape \{ $escape }; \\ ist ein Backslash.
 tui-viewer-escape-x = { $part }: \x nimmt zwei Hex-Ziffern von 00 bis 7f.
 tui-viewer-escape-u = { $part }: \u nimmt einen Zeichencode hexadezimal in Klammern, etwa \u{ "{" }1f{ "}" }.
@@ -878,13 +878,13 @@ tui-feature-browse = Blättern
 tui-search-digits-only = nur Ziffern
 tui-search-go-document = Dokument { $doc }
 tui-search-hits = Treffer
-tui-search-no-doc-values = Kein Feld hat Doc Values, es gibt also nichts zu suchen. { $key } wechselt den Modus.
-tui-search-no-vectors = Kein Feld hat KNN-Vektoren, es gibt also nichts zu suchen. { $key } wechselt den Modus.
-tui-search-no-postings = Kein Feld hat Postings, es gibt also nichts zu suchen.
-tui-search-hint = Drücken Sie { $key }, um eine Query einzugeben.
+tui-search-no-doc-values = Kein Feld mit Doc Values, nichts zu suchen. { $key } wechselt den Modus.
+tui-search-no-vectors = Kein Feld mit KNN-Vektoren, nichts zu suchen. { $key } wechselt den Modus.
+tui-search-no-postings = Kein Feld mit Postings, nichts zu suchen.
+tui-search-hint = { $key } gibt eine Query ein.
 tui-search-hint-like = Mit { $key } eine Dokument-ID eingeben, oder { $like } auf dem Dokumente-Bildschirm.
 tui-search-hint-like-text = Mit { $key } einen Text eingeben, zu dem ähnliche Dokumente gesucht werden.
-tui-search-hint-regex = Drücken Sie { $key }, um einen regulären Ausdruck einzugeben.
+tui-search-hint-regex = { $key } gibt einen regulären Ausdruck ein.
 tui-search-hint-doc-values = Mit { $key } einen Wert, mehrere Werte, einen Bereich oder ein Präfix eingeben.
 tui-search-hint-knn = Mit { $key } eine Dokument-ID oder [Vektor] eingeben, oder { $knn } bei den Dokumenten.
 tui-search-exact-count = exakte Anzahl
@@ -908,8 +908,8 @@ tui-search-encoding-hex = Hex
 tui-search-encoding-text = Text
 tui-search-where = wo
 tui-search-filter-hint = { $key } gibt einen Filter in Classic-Syntax ein, Standardfeld { $field }
-tui-search-cannot-read-target = Das Ziel kann nicht gelesen werden
-tui-search-cannot-read-values = Die Werte können nicht gelesen werden
+tui-search-cannot-read-target = Ziel nicht lesbar
+tui-search-cannot-read-values = Werte nicht lesbar
 tui-search-failed = Suche fehlgeschlagen
 tui-search-searching = wird gesucht… { $percent } %
 tui-search-sorted-by = sortiert nach
@@ -917,13 +917,13 @@ tui-search-cannot-read-more = mehr nicht lesbar
 tui-search-first-only = nur die ersten { $count }
 tui-search-no-match = Kein Dokument passt.
 tui-search-explanation = Erklärung von Dok. { $doc }
-tui-search-about-regex = Ein regulärer Ausdruck von Java, irgendwo in jedem gespeicherten Textwert und in jedem Binärwert gefunden, der UTF-8 ist, zum Beispiel:
-tui-search-about-regex-slow = Jedes Dokument wird gelesen, was bei einem großen Index langsam ist: { $key } bricht den Scan ab.
+tui-search-about-regex = Regulärer Ausdruck von Java, gefunden irgendwo in jedem gespeicherten Textwert und jedem UTF-8-Binärwert, zum Beispiel:
+tui-search-about-regex-slow = Liest jedes Dokument, bei großem Index langsam: { $key } bricht den Scan ab.
 tui-search-about-regex-keys = { $case } ignoriert Groß/Klein · { $deleted } durchsucht auch gelöschte Dokumente · { $fields } wählt die Felder
 tui-search-about-classic = Classic-Syntax, zum Beispiel:
 tui-search-about-standard = Standard-Syntax: die klassische, plus Point-Felder, zum Beispiel:
 tui-search-about-standard-points = Point-Felder brauchen den Typ ihrer Werte: { $key } setzt ihn.
-tui-search-about-term = Die Zeile ist ein Term des Felds, wie er ist: nichts wird analysiert oder geteilt.
+tui-search-about-term = Zeile ist ein Term des Felds, wie er ist: nichts analysiert oder geteilt.
 tui-search-about-doc-values = Doc Values: ein Wert, mehrere Werte, ein Bereich oder ein Präfix, zum Beispiel:
 tui-search-about-doc-values-more = Ein Präfix ist für Bytes und steht allein; * passt auf jeden Wert, "kit*" ist ein Wert. Zahlen werden gelesen, wie { $number } sagt, wie { $format } auf dem Dokumente-Bildschirm sie zeigt; { $hex } liest Bytes als Hex. Ein Dokument passt, wenn einer seiner Werte passt. Jeder Wert des Felds wird gelesen, und ein BINARY-Feld wird durchsucht: { $esc } bricht ab.
 tui-search-about-knn = KNN: die Dokumente, deren Vektoren einem Ziel am nächsten sind, zum Beispiel:
@@ -943,6 +943,6 @@ tui-search-highlights-text-field = Terms des Felds
 tui-search-highlights-text-any-field = Terms jedes Felds
 tui-search-highlights-text-off = aus
 tui-search-highlights-of = Hervorhebungen von Dok. { $doc }
-tui-search-cannot-view-matches = Die Treffer können nicht angezeigt werden: { $error }
+tui-search-cannot-view-matches = Treffer nicht anzeigbar: { $error }
 tui-search-finding-every-match = Jeder Treffer in { $value } wird gesucht…
 tui-search-views-value = { $key } zeigt { $value } mit jedem Treffer markiert.

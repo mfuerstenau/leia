@@ -14,41 +14,41 @@ client-failure =
     }
 
 ## Die Überschrift jedes Fehlercodes.
-client-error-invalid-params = Die Anfrage ist ungültig
-client-error-internal-error = Interner Fehler in leia
-client-error-index-not-found = Unter diesem Pfad ist nichts
-client-error-not-an-index = Das ist kein Index
-client-error-unsupported-index-format = leia kann das Format dieses Index nicht lesen
-client-error-corrupt-index = Der Index ist beschädigt
-client-error-no-index-open = Es ist kein Index geöffnet
-client-error-index-not-readable = Der Index kann nicht gelesen werden
-client-error-field-not-found = Der Index hat kein solches Feld
-client-error-job-not-found = Den Auftrag gibt es nicht mehr
-client-error-doc-not-found = Der Index hat kein solches Dokument
-client-error-term-not-found = Diesen Term gibt es nicht
-client-error-value-not-found = Das Dokument hat keinen solchen Wert
-client-error-commit-not-found = Diesen Commit gibt es nicht
-client-error-invalid-query = Die Abfrage kann nicht ausgeführt werden
-client-error-invalid-analyzer = Der Analyzer kann nicht erstellt werden
-client-error-missing-codec = Ein Codec dieses Index ist nicht geladen
-client-error-no-reader = Der Index wurde ohne Reader geöffnet
-client-error-output-not-writable = Die Datei kann nicht geschrieben werden
-client-error-invalid-jar = Die JARs können nicht hinzugefügt werden
-client-error-filter-not-found = Den Filter gibt es nicht mehr
-client-error-not-supported = Die Runtime dieses Index kann das nicht
+client-error-invalid-params = Ungültige Anfrage
+client-error-internal-error = Interner Fehler
+client-error-index-not-found = Nichts unter diesem Pfad
+client-error-not-an-index = Kein Index
+client-error-unsupported-index-format = Index-Format nicht unterstützt
+client-error-corrupt-index = Index beschädigt
+client-error-no-index-open = Kein Index geöffnet
+client-error-index-not-readable = Index nicht lesbar
+client-error-field-not-found = Feld nicht gefunden
+client-error-job-not-found = Job nicht mehr vorhanden
+client-error-doc-not-found = Dokument nicht gefunden
+client-error-term-not-found = Term nicht gefunden
+client-error-value-not-found = Wert nicht gefunden
+client-error-commit-not-found = Commit nicht gefunden
+client-error-invalid-query = Abfrage nicht ausführbar
+client-error-invalid-analyzer = Analyzer kann nicht erstellt werden
+client-error-missing-codec = Codec dieses Index nicht geladen
+client-error-no-reader = Index ohne Reader geöffnet
+client-error-output-not-writable = Datei nicht schreibbar
+client-error-invalid-jar = JARs können nicht hinzugefügt werden
+client-error-filter-not-found = Filter nicht mehr vorhanden
+client-error-not-supported = Mit der Runtime dieses Index nicht möglich
 client-error-missing-runtime = Keine Runtime liest diesen Index
-client-error-cannot-install = Die Runtimes können nicht installiert werden
-client-error-session-not-found = Die Sitzung des Bildschirms gibt es nicht mehr
+client-error-cannot-install = Runtimes können nicht installiert werden
+client-error-session-not-found = Sitzung des Bildschirms nicht mehr vorhanden
 
 ## Ein eingegebener Pfad, der keiner ist; $reason ist der Text des JDK.
 client-path-invalid = Kein Pfad: { $reason }
 
 ## Die Kopie eines Index (ADR 0134), im Fenster des Konverters und mit --convert.
-client-convert-starting = Die Kopie beginnt…
-client-convert-no-target = Keine geladene Runtime schreibt Indexe und ist neu genug für diesen Index
-client-convert-stopped = Angehalten: Von der Kopie ist nichts übrig.
-client-convert-written-before-stop = Die Kopie war geschrieben, bevor sie angehalten werden konnte: Sie liegt in { $path }.
-client-convert-reopened = Der Index wurde neu geöffnet, was die Kopie angehalten hat: Von ihr ist nichts übrig.
+client-convert-starting = Kopie beginnt…
+client-convert-no-target = Keine geladene Runtime kann diesen Index schreiben
+client-convert-stopped = Angehalten, Kopie entfernt.
+client-convert-written-before-stop = Kopie schon vor dem Anhalten geschrieben: { $path }.
+client-convert-reopened = Index neu geöffnet, Kopie angehalten und entfernt.
 client-convert-plan-summary =
     { $documents ->
         [one] { $documents } Dokument
@@ -91,28 +91,28 @@ client-convert-change-norms = { $field }: Norms entfallen in { $segment } (ausge
 ## Was eine Kopie nicht übernimmt; $lucene ist die Version des Lucene der Kopie.
 client-convert-warning-deleted-dropped =
     { $count ->
-        [one] { $count } gelöschtes Dokument entfällt, daher erhalten die Dokumente danach neue Nummern
-       *[other] { $count } gelöschte Dokumente entfallen, daher erhalten die Dokumente danach neue Nummern
+        [one] { $count } gelöschtes Dokument entfällt, folgende Dokumente neu nummeriert
+       *[other] { $count } gelöschte Dokumente entfallen, folgende Dokumente neu nummeriert
     }
-client-convert-warning-norms-recomputed = Norms werden aus der Länge jedes Felds neu berechnet, wie Lucene { $lucene } es tut; Boosts zur Indexzeit in den alten Norms gehen verloren
-client-convert-warning-trie-numerics = Numerische Felder von Lucene vor 6 sind Trie-codierte Terms und bleiben Terms, keine Points
-client-convert-warning-per-field-formats = Formate pro Feld, etwa die von Completion-Feldern, werden zu den Standards von Lucene { $lucene }
-client-convert-warning-unsorted-segment = { $segment } ist nicht nach der Indexsortierung sortiert und wird beim Schreiben sortiert
-client-convert-warning-hnsw-rebuilt = { $field }: Der HNSW-Graph wird neu aufgebaut, mit den Standardparametern von Lucene { $lucene } und ohne Quantisierung
+client-convert-warning-norms-recomputed = Norms werden aus Feldlängen neu berechnet, wie in Lucene { $lucene }; Indexzeit-Boosts der alten Norms gehen verloren
+client-convert-warning-trie-numerics = Numerische Felder vor Lucene 6 sind Trie-codierte Terms und bleiben Terms, keine Points
+client-convert-warning-per-field-formats = Formate pro Feld, etwa von Completion-Feldern, werden zum Standard von Lucene { $lucene }
+client-convert-warning-unsorted-segment = { $segment } nicht nach Index-Sortierung sortiert; wird beim Schreiben sortiert
+client-convert-warning-hnsw-rebuilt = { $field }: HNSW-Graph wird neu aufgebaut, mit Standardparametern von Lucene { $lucene }, ohne Quantisierung
 ## Eine Phase der Kopie eines Segments.
 client-convert-error-doc-values-differ = { $field }: Doc Values { $value } in { $segment }, aber { $other-value } in { $other }
 client-convert-error-points-differ = { $field }: Points mit { $value } in { $segment }, aber { $other-value } in { $other } (Dimensionen×Bytes/indizierte Dimensionen)
 client-convert-error-vectors-differ = { $field }: Vektoren mit { $value } in { $segment }, aber { $other-value } in { $other }
 client-convert-error-index-sort-differs = Index-Sortierung { $value } in { $segment }, aber { $other-value } in { $other }
-client-convert-error-two-soft-deletes-fields = zwei Felder für Soft Deletes: { $fields }
+client-convert-error-two-soft-deletes-fields = zwei Soft-Deletes-Felder: { $fields }
 client-convert-error-two-parent-fields = zwei Parent-Felder: { $fields }
-client-convert-error-points-unsupported = { $field }: Points, die Lucene { $lucene } nicht kennt
-client-convert-error-vectors-unsupported = { $field }: KNN-Vektoren, die Lucene { $lucene } nicht kennt
-client-convert-error-soft-deletes-unsupported = { $field }: Soft Deletes, die Lucene { $lucene } nicht kennt
-client-convert-error-parent-unsupported = { $field }: ein Parent-Feld von Dokumentblöcken, das Lucene { $lucene } nicht festhält
-client-convert-error-index-sort-unsupported = eine Index-Sortierung, die Lucene { $lucene } nicht kennt
-client-convert-error-too-many-point-dimensions = { $field }: Points mit { $dimensions } Dimensionen, mehr als die { $max } von Lucene { $lucene }
-client-convert-error-too-many-vector-dimensions = { $field }: Vektoren mit { $dimensions } Dimensionen, mehr als die { $max } von Lucene { $lucene }
+client-convert-error-points-unsupported = { $field }: Points, in Lucene { $lucene } nicht unterstützt
+client-convert-error-vectors-unsupported = { $field }: KNN-Vektoren, in Lucene { $lucene } nicht unterstützt
+client-convert-error-soft-deletes-unsupported = { $field }: Soft Deletes, in Lucene { $lucene } nicht unterstützt
+client-convert-error-parent-unsupported = { $field }: Parent-Feld für Dokumentblöcke, in Lucene { $lucene } nicht unterstützt
+client-convert-error-index-sort-unsupported = Index-Sortierung, in Lucene { $lucene } nicht unterstützt
+client-convert-error-too-many-point-dimensions = { $field }: Points mit { $dimensions } Dimensionen, Lucene { $lucene } erlaubt max. { $max }
+client-convert-error-too-many-vector-dimensions = { $field }: Vektoren mit { $dimensions } Dimensionen, Lucene { $lucene } erlaubt max. { $max }
 client-convert-phase-norms = Norms
 client-convert-phase-postings = Terms und Postings
 client-convert-phase-doc-values = Doc Values
@@ -139,8 +139,8 @@ client-convert-written =
     } mit Lucene { $lucene } nach { $path } geschrieben
 
 ## Der Export der Terms eines Felds oder eines Dokuments (ADR 0149). $doc ist die Nummer eines Dokuments.
-client-export-reopened = Der Index wurde neu geöffnet, was den Export angehalten hat.
-client-export-failed = Der Export ist fehlgeschlagen
+client-export-reopened = Index neu geöffnet, Export angehalten.
+client-export-failed = Export fehlgeschlagen
 client-export-terms-running =
     Exportiere { $field }: { $terms ->
         [one] { $terms } Term
@@ -157,87 +157,87 @@ client-export-document-writing = Exportiere Dokument { $doc }: schreibe…
 client-export-document-copied = Dokument { $doc } als JSON kopiert, { $size }
 client-export-document-exported = Dokument { $doc } nach { $path } exportiert
 ## Warum eine Datei nicht geschrieben werden kann; $reason ist der Text des Betriebssystems oder die Nachricht unten.
-client-export-file-exists = Die Datei gibt es schon: { $path }
-client-export-not-absolute = Der Pfad muss absolut sein: { $path }
-client-export-no-directory = Dieses Verzeichnis gibt es nicht: { $path }
-client-export-cannot-resolve = { $path } kann nicht aufgelöst werden: { $reason }
-client-export-index-directory = Schreibt nicht in das Indexverzeichnis { $path }: leia ändert nie einen Index
-client-export-symbolic-link = Schreibt nicht über einen symbolischen Link: { $path }
-client-export-is-directory = Das ist ein Verzeichnis: { $path }
+client-export-file-exists = Datei existiert bereits: { $path }
+client-export-not-absolute = Pfad nicht absolut: { $path }
+client-export-no-directory = Verzeichnis existiert nicht: { $path }
+client-export-cannot-resolve = { $path } nicht auflösbar: { $reason }
+client-export-index-directory = Nicht ins Indexverzeichnis { $path }: leia ändert nie einen Index
+client-export-symbolic-link = Kein Schreiben über symbolische Links: { $path }
+client-export-is-directory = Ist ein Verzeichnis: { $path }
 client-export-cannot-create = { $path } kann nicht angelegt werden: { $reason }
 client-export-cannot-write = { $path } kann nicht geschrieben werden: { $reason }
-client-export-no-such-file = Diese Datei oder dieses Verzeichnis gibt es nicht
+client-export-no-such-file = Datei oder Verzeichnis existiert nicht
 
 ## Die Installation der Runtimes (ADR 0080, ADR 0124, ADR 0133, ADR 0148). $folder ist der Ordner
 ## einer Runtime, etwa lucene9; $error ist der Text des JDK.
 client-install-source-central =
-    leia lädt diese offiziellen Lucene-Jars unverändert von Maven Central ({ $central }){ client-install-source-others }
+    Offizielle Lucene-Jars, unverändert von Maven Central ({ $central }){ client-install-source-others }
 client-install-source-mirror =
-    leia lädt diese offiziellen Lucene-Jars von Maven Central unverändert von { $mirror }{ common-mirror-origin }{ client-install-source-others }
+    Offizielle Lucene-Jars von Maven Central, unverändert von { $mirror }{ common-mirror-origin }{ client-install-source-others }
 client-install-source-others =
     { $others ->
         [0] { "" }
-        [one] , oder, wenn ein Download fehlschlägt, von { $others } anderen Mirror
-       *[other] , oder, wenn ein Download fehlschlägt, von { $others } anderen Mirrors
+        [one] , bei Fehlschlag von { $others } anderem Mirror
+       *[other] , bei Fehlschlag von { $others } anderen Mirrors
     }
 ## Warum ein Download von einem Mirror fehlschlug, in wenigen Worten. $size und $expected-size sind Bytes, als Daten.
 client-install-reason =
     { $reason ->
         [http] HTTP { $status }
-        [no-answer] keine Antwort innerhalb von { $seconds } s
+        [no-answer] keine Antwort nach { $seconds } s
         [no-bytes] keine Bytes seit { $seconds } s
         [failed] fehlgeschlagen
         [connect] keine Verbindung
         [connect-detail] keine Verbindung: { $detail }
-        [mismatch] stimmt nicht überein: { $size } Bytes mit SHA-256 { $sha256 }, erwartet { $expected-size } Bytes mit SHA-256 { $expected-sha256 }
+        [mismatch] abweichend: { $size } Bytes, SHA-256 { $sha256 }; erwartet { $expected-size } Bytes, SHA-256 { $expected-sha256 }
        *[other] { $detail }
     }
 client-install-download-failed =
     { $reason ->
-        [mismatch] der Download von { $jar } von { $uri } { client-install-reason }
+        [mismatch] Download von { $jar } aus { $uri } { client-install-reason }
        *[other] { $jar } kann nicht von { $uri } heruntergeladen werden: { client-install-reason }
     }
 client-install-mirror-failed = { $mirror }: { client-install-reason }
-client-install-stopped = { client-install-download-failed }; der Download wurde angehalten
+client-install-stopped = { client-install-download-failed }; Download angehalten
 ## Jeder Fehlschlag eines Mirrors folgt als eigene Zeile, client-install-mirror-failed.
 client-install-all-mirrors-failed =
     { $jar } kann von keinem der { $mirrors ->
         [one] { $mirrors } Mirror
        *[other] { $mirrors } Mirrors
     } heruntergeladen werden
-client-install-cannot-create = { $path } kann nicht angelegt werden, also ist runtimes/ nicht beschreibbar: { $error }
-client-install-lacks-resource = leia.jar fehlt { $name }; --download-runtimes geht nur aus einer vollständigen leia.jar
+client-install-cannot-create = { $path } kann nicht angelegt werden, runtimes/ nicht beschreibbar: { $error }
+client-install-lacks-resource = { $name } fehlt in leia.jar; --download-runtimes braucht eine vollständige leia.jar
 client-install-cannot-read-resource = { $name } kann nicht aus leia.jar gelesen werden: { $error }
-client-install-cannot-read-list = Die Liste von { $folder }/{ $name } kann nicht gelesen werden: { $error }
+client-install-cannot-read-list = Liste { $folder }/{ $name } nicht lesbar: { $error }
 client-install-no-list = { $folder }/{ $name } in leia.jar hat kein { $list }
 client-install-cannot-write = { $path } kann nicht geschrieben werden: { $error }
 client-install-cannot-download-to = { $jar } kann nicht von { $uri } nach { $path } heruntergeladen werden: { $error }
-client-install-interrupted = unterbrochen beim Download von { $jar } von { $uri }
-client-install-cannot-remove-old = Die alten Jars von { $path } können nicht entfernt werden: { $error }
-client-install-cannot-read = { $path } kann nicht gelesen werden: { $error }
+client-install-interrupted = Download von { $jar } aus { $uri } unterbrochen
+client-install-cannot-remove-old = Alte Jars in { $path } können nicht entfernt werden: { $error }
+client-install-cannot-read = { $path } nicht lesbar: { $error }
 ## Warum eine Datei in runtimes/ ungenutzt ist (ADR 0133).
 client-install-unlisted = nicht in der Liste von { $adapter }
-client-install-unfinished = ein unvollständiger Download
-client-install-no-such-runtime = keine Runtime dieses leia heißt { $folder }
+client-install-unfinished = unvollständiger Download
+client-install-no-such-runtime = Runtime { $folder } in dieser leia-Version unbekannt
 ## Warum eine ungenutzte Datei nicht entfernt wurde.
 client-install-not-below =
-    { $path } ist { $kind ->
+    { $path }: { $kind ->
         [folder] kein Ordner
        *[file] keine Datei
-    } von { $dir } und wird nicht entfernt
+    } in { $dir }, nicht entfernt
 client-install-cannot-remove = { $path } kann nicht entfernt werden: { $error }
-client-install-cannot-remove-any = kann nicht entfernen: { $error }
-client-install-not-a-file = { $path } ist keine Datei mehr und wird nicht entfernt
-client-install-folder-changed = { $path } enthält nicht mehr nur die Jars einer Runtime und wird nicht entfernt
+client-install-cannot-remove-any = Entfernen nicht möglich: { $error }
+client-install-not-a-file = { $path } keine Datei mehr, nicht entfernt
+client-install-folder-changed = { $path } enthält nicht mehr nur Jars einer Runtime, nicht entfernt
 
 ## Ein abgelehnter Mirror (ADR 0124): warum $url keiner sein kann.
 client-mirror-problem =
     { $problem ->
         [not-url] '{ $url }' ist keine URL: { $reason }
-        [not-absolute] '{ $url }' ist keine absolute URL mit Host, wie etwa { $central }
-        [http] '{ $url }' ist http, was ein Proxy umschreiben kann; nehmen Sie https, oder starten Sie leia mit -D{ $property }=true
-        [credentials] '{ $url }' enthält Zugangsdaten, die leia ausgeben würde; nehmen Sie einen Mirror ohne
-        [query] '{ $url }' hat eine Query oder ein Fragment, dem ein Maven-Pfad nicht folgen kann
+        [not-absolute] '{ $url }' ist keine absolute URL mit Host, etwa { $central }
+        [http] '{ $url }' ist http, das ein Proxy umschreiben kann; https verwenden oder leia mit -D{ $property }=true starten
+        [credentials] '{ $url }' enthält Zugangsdaten, die leia ausgeben würde; Mirror ohne Zugangsdaten verwenden
+        [query] '{ $url }' hat eine Query oder ein Fragment; kein Maven-Pfad möglich
        *[not-https] '{ $url }' muss https sein
     }
 client-mirror-line = Zeile { $line }: { client-mirror-problem }
@@ -254,8 +254,8 @@ client-mirror-left-out =
 client-runtimes-nothing-to-download = Nichts herunterzuladen
 client-runtimes-nothing-checked = Nichts ausgewählt
 client-runtimes-nothing-checked-to-remove = Nichts ausgewählt
-client-runtimes-nothing-to-download-or-remove = Nichts herunterzuladen, und nichts zum Entfernen ausgewählt
-client-runtimes-present = { $folder } ist { client-runtimes-state }; dafür gibt es nichts herunterzuladen
+client-runtimes-nothing-to-download-or-remove = Nichts herunterzuladen, nichts zum Entfernen ausgewählt
+client-runtimes-present = { $folder } ist { client-runtimes-state }; nichts herunterzuladen
 client-runtimes-state =
     { $state ->
         [loaded] geladen
@@ -265,41 +265,41 @@ client-runtimes-state =
     }
 client-runtimes-loaded = { $folder } geladen
 client-runtimes-loaded-version = { $folder } geladen (Lucene { $version })
-client-runtimes-restart = { $folder }: starten Sie leia neu, um es zu laden, da schon Jars geladen sind
+client-runtimes-restart = { $folder }: leia neu starten, um es zu laden; Jars bereits geladen
 client-runtimes-refused = { $folder } abgelehnt: { $problem }
-client-runtimes-incomplete = { $folder } ist noch unvollständig: { $problem } fehlt
-client-runtimes-load-failed = Die Runtimes können nicht geladen werden: { client-failure }
+client-runtimes-incomplete = { $folder } unvollständig: { $problem } fehlt
+client-runtimes-load-failed = Runtimes können nicht geladen werden: { client-failure }
 
 ## Der Bildschirm der Prüfung (ADR 0146). $seconds und $tenths ergeben eine Dauer, etwa 2,5 s.
-client-check-listing = Liste die Segmente auf…
-client-check-listing-failed = Die Segmente können nicht aufgelistet werden: { client-failure }
+client-check-listing = Segmente werden aufgelistet…
+client-check-listing-failed = Segmente können nicht aufgelistet werden: { client-failure }
 client-check-idle =
-    Lucenes CheckIndex meldet, was kaputt ist; es schreibt nichts und geht ohne Reader. { $levels ->
+    CheckIndex von Lucene meldet Schäden, schreibt nichts, braucht keinen Reader. { $levels ->
         [yes] Stufen: 1 Prüfsummen, 2 Integrität, 3 langsam.
-       *[no] Dieses Lucene hat keine Stufen.
+       *[no] Keine Stufen in diesem Lucene.
     }
 client-check-running =
-    Prüfe… { $lines ->
+    Prüfung läuft… { $lines ->
         [one] { $lines } Zeile
        *[other] { $lines } Zeilen
     } bisher.
-client-check-failed = Die Prüfung ist fehlgeschlagen: { client-failure }
+client-check-failed = Prüfung fehlgeschlagen: { client-failure }
 client-check-cancelled = Abgebrochen.
-client-check-stopped-by-reopen = Angehalten: der Index wurde neu geöffnet.
+client-check-stopped-by-reopen = Angehalten: Index neu geöffnet.
 client-check-indexes =
     { $indexes ->
         [one] { $indexes } Index
        *[other] { $indexes } Indizes
     }
-client-check-ok = OK: keine Probleme in { client-check-indexes } gefunden (dauerte { $seconds },{ $tenths } s)
-client-check-bad = BAD: Probleme in { $bad } von { client-check-indexes } (dauerte { $seconds },{ $tenths } s)
+client-check-ok = OK: keine Probleme in { client-check-indexes } ({ $seconds },{ $tenths } s)
+client-check-bad = BAD: Probleme in { $bad } von { client-check-indexes } ({ $seconds },{ $tenths } s)
 client-check-segments =
     { $segments ->
         [one] { $segments } Segment
        *[other] { $segments } Segmente
     }
 ## Ein geprüfter Index in einer Zeile; $file ist die Segmentdatei seines Commits.
-client-check-unreadable = konnte nicht geprüft werden
+client-check-unreadable = nicht prüfbar
 client-check-no-commit = kein lesbarer Commit
 client-check-summary-broken =
     { $file }, { $broken } von { $segments ->
@@ -311,9 +311,9 @@ client-check-summary-broken =
     } verloren
 client-check-summary-clean = { $file }, { client-check-segments }, keine Probleme
 client-check-summary = { $file }, { client-check-segments }
-client-check-missing-segments = Ein Commit kann nicht gelesen werden: warum, steht in der Ausgabe.
-client-check-too-new = Der Index wurde von einem neueren Lucene als dem von leia geschrieben.
-client-check-counter = Der Zähler des Commits für Segmentnamen liegt nicht über jedem Segmentnamen.
+client-check-missing-segments = Commit nicht lesbar: Grund in der Ausgabe.
+client-check-too-new = Index von einem neueren Lucene geschrieben als dem von leia.
+client-check-counter = Segmentzähler des Commits liegt nicht über jedem Segmentnamen.
 ## $segments nennt die Namen der Segmente.
 client-check-not-found = Nicht im neuesten Commit: { $segments }
 ## Was eine Stufe prüft.
@@ -324,14 +324,14 @@ client-check-level-slow = langsam
 ## Der Bildschirm der Commits (ADR 0145): wo die Dokumente eines Segments sind, wie das Menü der Sprünge es nennt, oder warum nirgends.
 client-commits-documents = Dokumente von { $segment }
 client-commits-no-reader = ohne Reader geöffnet: keine Dokumente zu zeigen
-client-commits-not-in-commit = { $segment } ist nicht im geöffneten Commit
+client-commits-not-in-commit = { $segment } nicht im geöffneten Commit
 
 ## Das Fenster zum Öffnen (ADR 0150).
-client-open-stats-failed = die Statistiken des Index können nicht gelesen werden: { client-failure }
+client-open-stats-failed = Statistiken des Index nicht lesbar: { client-failure }
 
 ## Der Bildschirm der Dokumente (ADR 0142). $segment ist der Name eines Segments, $field der eines Felds.
 client-documents-left-segment = Segment { $segment } verlassen
-client-documents-segment-gone = Segment { $segment } gibt es nicht mehr
+client-documents-segment-gone = Segment { $segment } nicht mehr vorhanden
 client-documents-first-of-segment = erstes Dokument von { $segment }
 client-documents-last-of-segment = letztes Dokument von { $segment }
 client-documents-no-next-segment = kein nächstes Segment
@@ -340,11 +340,11 @@ client-documents-no-hnsw = HNSW-Graph nicht unterstützt
 client-documents-no-vector = kein Vektor in { $field }
 client-documents-no-terms = { $field } hat keine Terms
 ## Ein Sprung vom Bildschirm der Dokumente, wie das Menü der Sprünge ihn nennt (ADR 0120).
-client-documents-jump-search = die Doc Values von { $field } suchen
+client-documents-jump-search = Doc Values von { $field } suchen
 client-documents-jump-analyze = { $field } analysieren
 client-documents-jump-commit = Commit von Segment { $segment }
 client-documents-jump-similar = Dokumente wie dieses
-client-documents-jump-nearest = am nächsten am Vektor von { $field }
+client-documents-jump-nearest = Nächste zum Vektor von { $field }
 client-documents-jump-terms = Terms von { $field }
 client-documents-jump-points = Points von { $field }
 client-documents-jump-graph = Graphknoten von { $field }
@@ -418,30 +418,30 @@ client-rebuild-points =
        *[other] { $points } Points
     }
 client-rebuild-failed =
-    kann es nicht wiederherstellen: { $reason ->
+    nicht wiederherstellbar: { $reason ->
         [nothing] { client-rebuild-nothing }
         [text] { $text }
        *[failure] { client-failure }
     }
-client-rebuild-nothing = der Server hat kein Feld wiederhergestellt
+client-rebuild-nothing = kein Feld vom Server wiederhergestellt
 
 ## Die Suchzeile der Doc Values (ADR 0074): $text ist das Eingegebene.
-client-query-prefix-of-numbers = Ein Präfix ist für Doc Values aus Bytes; Zahlen nehmen einen Bereich.
-client-query-range-end = Ein Bereich endet mit ] oder { "}" }.
-client-query-range-shape = Ein Bereich ist [unten TO oben], mit * für keine Grenze.
-client-query-empty-values = Geben Sie einen Wert, mehrere Werte, einen Bereich oder ein Präfix ein.
-client-query-prefix-alone = Ein Präfix (endet auf *) steht allein in der Zeile.
-client-query-after-quote = Auf ein schließendes Anführungszeichen folgt ein Leerzeichen oder das Ende.
-client-query-open-quote = Ein Anführungszeichen ist nicht geschlossen.
-client-query-escape = In Anführungszeichen folgt auf \ ein " oder \.
-client-query-not-hex = '{ $text }' ist kein Hex: zwei aus 0-9 und a-f je Byte.
+client-query-prefix-of-numbers = Präfix nur für Doc Values aus Bytes; Zahlen nehmen einen Bereich.
+client-query-range-end = Bereich endet mit ] oder { "}" }.
+client-query-range-shape = Bereich: [unten TO oben], * für offen.
+client-query-empty-values = Wert, Werte, Bereich oder Präfix eingeben.
+client-query-prefix-alone = Präfix (endet auf *) steht allein.
+client-query-after-quote = Nach schließendem Anführungszeichen: Leerzeichen oder Ende.
+client-query-open-quote = Anführungszeichen nicht geschlossen.
+client-query-escape = In Anführungszeichen folgt auf \ nur " oder \.
+client-query-not-hex = '{ $text }' ist kein Hex: je Byte zwei aus 0-9 und a-f.
 ## Die Suchzeile der nächsten Vektoren (ADR 0063).
-client-query-vector-end = Ein Vektor endet mit ].
-client-query-doc-too-large = '{ $text }' ist zu groß für eine Dokument-ID.
-client-query-empty-knn = Geben Sie eine Dokument-ID ein oder einen Vektor in Klammern wie { $example }.
-client-query-no-components = Der Vektor hat keine Komponenten.
+client-query-vector-end = Vektor endet mit ].
+client-query-doc-too-large = '{ $text }' zu groß für eine Dokument-ID.
+client-query-empty-knn = Dokument-ID oder Vektor in Klammern eingeben, etwa { $example }.
+client-query-no-components = Vektor ohne Komponenten.
 client-query-not-decimal = '{ $text }' ist keine endliche Dezimalzahl.
-client-query-not-byte = '{ $text }' ist kein Byte: ein Vektor aus Bytes nimmt ganze Zahlen von -128 bis 127.
+client-query-not-byte = '{ $text }' ist kein Byte: Byte-Vektoren nehmen ganze Zahlen von -128 bis 127.
 
 ## Der Bildschirm der Suche (ADR 0143).
 client-search-cancelled = Abgebrochen.
@@ -520,7 +520,7 @@ client-analysis-unsupported =
         [lucene] nicht für Lucene { $major }.x
        *[this-index] nicht für diesen Index
     }
-client-analysis-too-long = Der Text ist länger als { $max } Zeichen.
+client-analysis-too-long = Text länger als { $max } Zeichen.
 ## Woher der Text kam: $label ist das des Frontends, etwa doc 3 · title.
 client-analysis-origin =
     { $label }{ $cut ->
@@ -539,12 +539,12 @@ client-analysis-stop-words =
        *[no] { "" }
     }
 client-stop-words-unsupported = Automatische Stoppwörter: { client-analysis-unsupported }
-client-stop-words-index-changed = Angehalten: der Index hat sich geändert.
+client-stop-words-index-changed = Angehalten: Index geändert.
 client-stop-words-stopped = Angehalten.
 
 ## Der Bildschirm der Terms (ADR 0141).
 client-terms-no-graph = kein Graph in diesem Segment
-client-terms-walk-start = der erste Knoten des Wegs
+client-terms-walk-start = erster Knoten des Wegs
 
 ## Der Analyzer auf einer Zeile, jeder Teil eine Nachricht, und die Werte des Formulars
 
@@ -558,9 +558,9 @@ client-analyzer-word-set = { $set ->
    *[words] { $words }
 }
 client-analyzer-stop-words = Stoppwörter { client-analyzer-word-set }
-client-analyzer-stem-exclusions = Stamm-Ausnahmen { client-analyzer-word-set }
+client-analyzer-stem-exclusions = Stem-Ausnahmen { client-analyzer-word-set }
 client-analyzer-stop-tags = Stopp-Tags { client-analyzer-word-set }
-client-analyzer-stem-overrides = Stamm-Vorgaben { client-analyzer-word-set }
+client-analyzer-stem-overrides = Stem-Overrides { client-analyzer-word-set }
 client-analyzer-token-length = Token-Länge { $length }
 client-analyzer-user-dictionary = Benutzerwörterbuch { $path }
 client-analyzer-mode = Modus { $mode }
@@ -597,8 +597,8 @@ client-analysis-fields-own = { $count ->
 }
 
 ## Was an einem Wert im Formular des Analyzers falsch ist
-client-analyzer-input-word-file = Schreiben Sie den Pfad der Wortlisten-Datei nach @.
-client-analyzer-input-stem-file = Schreiben Sie den Pfad der Wörterbuch-Datei nach @.
-client-analyzer-input-stem-pair = Schreiben Sie jede Ersetzung als Wort=Stamm.
-client-analyzer-input-whole-number = Schreiben Sie eine ganze Zahl von { $min } bis { $max }.
-client-analyzer-input-shingle-size = Schreiben Sie die Größe als min-max, etwa 2-3, beide mindestens 2.
+client-analyzer-input-word-file = Pfad der Wortlisten-Datei nach @ angeben.
+client-analyzer-input-stem-file = Pfad der Wörterbuch-Datei nach @ angeben.
+client-analyzer-input-stem-pair = Jede Ersetzung als Wort=Stamm angeben.
+client-analyzer-input-whole-number = Ganze Zahl von { $min } bis { $max } angeben.
+client-analyzer-input-shingle-size = Größe als min-max angeben, etwa 2-3, beide mindestens 2.
