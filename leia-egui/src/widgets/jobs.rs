@@ -185,6 +185,7 @@ struct Item {
 }
 
 fn popover_item(ui: &mut Ui, index: usize, job: &Job) -> Item {
+    let tr = &crate::words::tr(ui.ctx());
     let mut item = Item {
         go: false,
         cancel: false,
@@ -201,7 +202,7 @@ fn popover_item(ui: &mut Ui, index: usize, job: &Job) -> Item {
                     labels(ui, job, 13.0);
                     bar(ui, job, width);
                     if let Some(place) = job.place {
-                        item.go = place_link(ui, index, &place.title());
+                        item.go = place_link(ui, index, &place.title(tr));
                     } else if let Some(link) = &job.link {
                         item.go = place_link(ui, index, link);
                     }

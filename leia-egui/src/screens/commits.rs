@@ -16,7 +16,7 @@ use crate::i18n::Arg;
 use egui::{Align, Key, Layout, Modifiers, ScrollArea, Ui, vec2};
 
 use crate::{
-    format::{count, num, size},
+    format::{num, size},
     icons, keys,
     methods::{
         MarkCommits, ReadCommitsAgain, RestoreCommits, SelectCommit, SelectCommitSegment,
@@ -222,6 +222,7 @@ impl CommitsScreen {
         client: &Client,
         opened: &OpenIndexResult,
     ) -> Option<HandOff> {
+        let tr = &crate::words::tr(ui.ctx());
         let Some(view) = self.session.view().cloned() else {
             theme::page_header(
                 ui,
@@ -258,7 +259,7 @@ impl CommitsScreen {
                 });
             }
             CommitsFetch::Failed => {
-                let error = words::opt(&view.list_error).unwrap_or_default();
+                let error = words::opt(tr, &view.list_error).unwrap_or_default();
                 if alert(
                     ui,
                     Kind::Error,
@@ -360,6 +361,7 @@ fn segments_table_id() -> egui::Id {
 /// The title, what is shown, and the picker of the index directories when there are several;
 /// answers the one picked.
 fn header(ui: &mut Ui, view: &CommitsView, opened: &OpenIndexResult) -> Option<i32> {
+    let tr = &crate::words::tr(ui.ctx());
     let mut picked = None;
     theme::row(ui, 52.0, |ui| {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -378,7 +380,7 @@ fn header(ui: &mut Ui, view: &CommitsView, opened: &OpenIndexResult) -> Option<i
             ui.with_layout(Layout::top_down(Align::Min), |ui| {
                 ui.spacing_mut().item_spacing.y = 6.0;
                 theme::label(ui, "Commits", 20.0, c().fg, true);
-                theme::truncated(ui, subtitle(view, opened), 13.0, c().muted_fg, false);
+                theme::truncated(ui, subtitle(tr, view, opened), 13.0, c().muted_fg, false);
             });
         });
     });
@@ -386,12 +388,16 @@ fn header(ui: &mut Ui, view: &CommitsView, opened: &OpenIndexResult) -> Option<i
 }
 
 /// What is shown: the open path, its index directories or commits, and the opened commit.
-fn subtitle(view: &CommitsView, opened: &OpenIndexResult) -> String {
+fn subtitle(tr: &crate::i18n::Tr, view: &CommitsView, opened: &OpenIndexResult) -> String {
     let mut parts = vec![shell::file_name(&opened.path).to_owned()];
     if view.indexes.len() > 1 {
         parts.push(format!("{} index directories", view.indexes.len()));
     } else if view.list == CommitsFetch::Loaded {
-        parts.push(count(view.commits.len(), "commit"));
+        parts.push(crate::format::counted(
+            tr,
+            "gui-count-commits",
+            view.commits.len(),
+        ));
     }
     if !view.reader_open {
         parts.push("without a reader".to_owned());
@@ -487,6 +493,7 @@ fn commits_table(ui: &mut Ui, view: &CommitsView) -> crate::widgets::table::Tabl
 }
 
 fn commit_cell(ui: &mut Ui, commit: &Commit, column: usize) {
+    let tr = &crate::words::tr(ui.ctx());
     let (fg, muted, faint) = (c().fg, c().muted_fg, c().faint_fg);
     match column {
         0 if commit.current => {
@@ -499,14 +506,14 @@ fn commit_cell(ui: &mut Ui, commit: &Commit, column: usize) {
             theme::truncated(ui, &commit.segments_file, 13.0, fg, commit.current);
         }
         4 => {
-            theme::label(ui, num(commit.segment_count), 12.0, fg, false);
+            theme::label(ui, num(tr, commit.segment_count), 12.0, fg, false);
         }
         5 => {
-            theme::label(ui, num(commit.max_doc), 12.0, fg, false);
+            theme::label(ui, num(tr, commit.max_doc), 12.0, fg, false);
         }
         6 => {
             let color = if commit.del_count > 0 { fg } else { muted };
-            theme::label(ui, num(commit.del_count), 12.0, color, false);
+            theme::label(ui, num(tr, commit.del_count), 12.0, color, false);
         }
         8 => {
             theme::truncated(ui, &commit.lucene_version, 12.0, muted, false);
@@ -541,6 +548,7 @@ fn segments_pane(
     view: &CommitsView,
     height: f32,
 ) -> crate::widgets::table::TableResponse {
+    let tr = &crate::words::tr(ui.ctx());
     ui.spacing_mut().item_spacing.y = 8.0;
     let unreadable = selected_unreadable(view).is_some();
     let segments = view
@@ -599,35 +607,36 @@ fn segments_pane(
                     s.max_doc.to_string(),
                     s.doc_base.to_string(),
                     s.del_count.to_string(),
-                    s.size_in_bytes.map_or_else(String::new, size),
+                    s.size_in_bytes.map_or_else(String::new, |b| size(tr, b)),
                     String::new(),
                     s.lucene_version.clone(),
                     s.codec.clone().unwrap_or_default(),
-                    yes_no(s.compound),
+                    yes_no(tr, s.compound),
                 ]
             },
         )
 }
 
 fn segment_cell(ui: &mut Ui, s: &Segment, column: usize) {
+    let tr = &crate::words::tr(ui.ctx());
     let (fg, muted, faint) = (c().fg, c().muted_fg, c().faint_fg);
     match column {
         0 => {
             theme::truncated(ui, &s.name, 13.0, fg, true);
         }
         1 => {
-            theme::label(ui, num(s.max_doc), 12.0, fg, false);
+            theme::label(ui, num(tr, s.max_doc), 12.0, fg, false);
         }
         2 => {
-            theme::label(ui, num(s.doc_base), 12.0, muted, false);
+            theme::label(ui, num(tr, s.doc_base), 12.0, muted, false);
         }
         3 => {
             let color = if s.del_count > 0 { fg } else { muted };
-            theme::label(ui, num(s.del_count), 12.0, color, false);
+            theme::label(ui, num(tr, s.del_count), 12.0, color, false);
         }
         4 => match s.size_in_bytes {
             Some(bytes) => {
-                theme::label(ui, size(bytes), 12.0, fg, false);
+                theme::label(ui, size(tr, bytes), 12.0, fg, false);
             }
             None => {
                 theme::label(ui, "?", 12.0, faint, false);
@@ -640,7 +649,7 @@ fn segment_cell(ui: &mut Ui, s: &Segment, column: usize) {
             theme::truncated(ui, s.codec.as_deref().unwrap_or(NONE), 12.0, muted, false);
         }
         8 => {
-            theme::label(ui, yes_no(s.compound), 12.0, muted, false);
+            theme::label(ui, yes_no(tr, s.compound), 12.0, muted, false);
         }
         _ => {}
     }
@@ -671,6 +680,7 @@ struct DetailsAnswer {
 
 /// The details of the commit, or of its segment: whichever was chosen last.
 fn details_pane(ui: &mut Ui, view: &CommitsView, subject: Subject, height: f32) -> DetailsAnswer {
+    let tr = &crate::words::tr(ui.ctx());
     let mut answer = DetailsAnswer::default();
     if let Some(unreadable) = selected_unreadable(view) {
         theme::label(ui, &unreadable.segments_file, 16.0, c().fg, true);
@@ -697,7 +707,7 @@ fn details_pane(ui: &mut Ui, view: &CommitsView, subject: Subject, height: f32) 
                 ui,
                 Kind::Error,
                 &format!("{file} can't be read"),
-                &words::opt(&view.commit_error).unwrap_or_default(),
+                &words::opt(tr, &view.commit_error).unwrap_or_default(),
                 &[("Read again", Variant::Outline)],
             )
             .is_some();
@@ -735,6 +745,7 @@ fn details_pane(ui: &mut Ui, view: &CommitsView, subject: Subject, height: f32) 
 
 /// A commit whole: what it is, where it stands to the opened one, its user data and its files.
 fn commit_details(ui: &mut Ui, details: &GetCommitResult, reader_open: bool) {
+    let tr = &crate::words::tr(ui.ctx());
     let commit = &details.commit;
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = 4.0;
@@ -757,14 +768,14 @@ fn commit_details(ui: &mut Ui, details: &GetCommitResult, reader_open: bool) {
     });
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = 4.0;
-        pair(ui, "Segments", &num(commit.segment_count), 92.0, false);
+        pair(ui, "Segments", &num(tr, commit.segment_count), 92.0, false);
         pair(
             ui,
             "Documents",
             &format!(
                 "{} · {} deleted",
-                num(commit.max_doc),
-                num(commit.del_count)
+                num(tr, commit.max_doc),
+                num(tr, commit.del_count)
             ),
             92.0,
             false,
@@ -782,7 +793,7 @@ fn commit_details(ui: &mut Ui, details: &GetCommitResult, reader_open: bool) {
     section(ui, "User data", "");
     pairs(ui, &sorted(&commit.user_data), 80.0);
     theme::rule(ui);
-    section(ui, "Files", &files_detail(&details.files));
+    section(ui, "Files", &files_detail(tr, &details.files));
     files(ui, &details.files, true);
 }
 
@@ -794,6 +805,7 @@ fn segment_details(
     details: &GetCommitResult,
     documents: Option<&CommitsJump>,
 ) -> bool {
+    let tr = &crate::words::tr(ui.ctx());
     let version = segment.lucene_version.as_str();
     let mut jump = false;
     ui.vertical(|ui| {
@@ -803,7 +815,7 @@ fn segment_details(
             theme::label(ui, &segment.name, 16.0, c().fg, true);
             theme::truncated(
                 ui,
-                documents_span(segment.doc_base, segment.max_doc),
+                documents_span(tr, segment.doc_base, segment.max_doc),
                 12.0,
                 c().muted_fg,
                 false,
@@ -839,35 +851,37 @@ fn segment_details(
                 .inner;
             keys::cap(&button, "⏎");
             let button = match &documents.does {
-                Some(does) => button.on_hover_text(capitalized(&words::text(does))),
-                None => {
-                    button.on_disabled_hover_text(words::opt(&documents.note).unwrap_or_default())
-                }
+                Some(does) => button.on_hover_text(capitalized(&words::text(tr, does))),
+                None => button
+                    .on_disabled_hover_text(words::opt(tr, &documents.note).unwrap_or_default()),
             };
             jump = button.clicked();
             if let Some(note) = &documents.note {
-                theme::paragraph(ui, words::text(note), 12.0, c().muted_fg);
+                theme::paragraph(ui, words::text(tr, note), 12.0, c().muted_fg);
             }
         });
     }
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = 4.0;
-        let mut deleted = format!("{} deleted", num(segment.del_count));
+        let mut deleted = format!("{} deleted", num(tr, segment.del_count));
         // Soft deletes came with Lucene 7.4, index sorting with 6.2, blocks with 9.10.
         if at_least(version, 7, 4) {
-            deleted.push_str(&format!(" · {} soft-deleted", num(segment.soft_del_count)));
+            deleted.push_str(&format!(
+                " · {} soft-deleted",
+                num(tr, segment.soft_del_count)
+            ));
         }
         pair(ui, "Deleted", &deleted, 92.0, false);
-        pair(ui, "Compound", &yes_no(segment.compound), 92.0, false);
+        pair(ui, "Compound", &yes_no(tr, segment.compound), 92.0, false);
         if at_least(version, 9, 10) {
-            pair(ui, "Blocks", &yes_no(segment.has_blocks), 92.0, false);
+            pair(ui, "Blocks", &yes_no(tr, segment.has_blocks), 92.0, false);
         }
         pair(
             ui,
             "Size",
             &segment
                 .size_in_bytes
-                .map_or_else(|| "unknown".to_owned(), size),
+                .map_or_else(|| "unknown".to_owned(), |b| size(tr, b)),
             92.0,
             false,
         );
@@ -900,7 +914,7 @@ fn segment_details(
             pair(
                 ui,
                 "Overlays",
-                &overlays(segment.overlay_fields, segment.overlay_layers),
+                &overlays(tr, segment.overlay_fields, segment.overlay_layers),
                 92.0,
                 false,
             );
@@ -912,7 +926,7 @@ fn segment_details(
     let diagnostics: Vec<(String, String)> = sorted(&segment.diagnostics)
         .into_iter()
         .map(|(k, v)| {
-            let v = diagnostic(&k, &v);
+            let v = diagnostic(tr, &k, &v);
             (k, v)
         })
         .collect();
@@ -952,7 +966,7 @@ fn segment_details(
     if let Some(error) = &segment.field_infos_error {
         theme::paragraph(ui, format!("Could not be read: {error}"), 12.0, c().red);
     } else {
-        let kinds = field_formats(&segment.field_formats);
+        let kinds = field_formats(tr, &segment.field_formats);
         if kinds.is_empty() {
             theme::label(ui, "none", 12.0, c().faint_fg, false);
         }
@@ -977,7 +991,7 @@ fn segment_details(
         .cloned()
         .collect();
     theme::rule(ui);
-    section(ui, "Files", &files_detail(&files_of));
+    section(ui, "Files", &files_detail(tr, &files_of));
     files(ui, &files_of, false);
     jump
 }
@@ -1027,6 +1041,7 @@ fn pairs(ui: &mut Ui, items: &[(String, String)], width: f32) {
 /// The files, each with its size, and with `with_segment` the segment it belongs to: the name on
 /// one line, in what the size and the segment leave.
 fn files(ui: &mut Ui, files: &[CommitFile], with_segment: bool) {
+    let tr = &crate::words::tr(ui.ctx());
     if files.is_empty() {
         theme::label(ui, "none", 12.0, c().faint_fg, false);
         return;
@@ -1041,7 +1056,7 @@ fn files(ui: &mut Ui, files: &[CommitFile], with_segment: bool) {
                     mono_truncated(ui, &file.name, c().fg);
                 });
                 fixed(ui, size_w, Align::Max, |ui| match file.size {
-                    Some(bytes) => theme::label(ui, size(bytes), 12.0, c().muted_fg, false),
+                    Some(bytes) => theme::label(ui, size(tr, bytes), 12.0, c().muted_fg, false),
                     None => theme::label(ui, "missing", 12.0, c().red, false),
                 });
                 if with_segment {
@@ -1113,8 +1128,8 @@ fn mono(ui: &mut Ui, text: &str, color: egui::Color32) {
 
 // --- The words, those the TUI shows too (`common.ftl`'s `common-commits-*`, leia's ADR 0155) -------
 
-fn yes_no(b: bool) -> String {
-    words::t(if b { "common-yes" } else { "common-no" })
+fn yes_no(tr: &crate::i18n::Tr, b: bool) -> String {
+    tr.t(if b { "common-yes" } else { "common-no" })
 }
 
 fn capitalized(s: &str) -> String {
@@ -1148,18 +1163,18 @@ fn user_data(map: &HashMap<String, String>) -> String {
 
 /// A size in bytes, as leia-client's `Units.size`: `351 B`, `524.6 KiB`, `1.0 MiB`.
 /// The files' count and their size: `42 files · 1.0 MiB`; the size unknown if one's is.
-fn files_detail(files: &[CommitFile]) -> String {
+fn files_detail(tr: &crate::i18n::Tr, files: &[CommitFile]) -> String {
     let total: Option<i64> = files.iter().map(|f| f.size).sum();
-    let count = count(files.len(), "file");
+    let count = crate::format::counted(tr, "common-count-files", files.len());
     match total {
-        Some(total) => format!("{count} · {}", size(total)),
+        Some(total) => format!("{count} · {}", size(tr, total)),
         None => format!("{count} · size unknown"),
     }
 }
 
 /// The documents of a segment that starts at `base`: `Documents 400–499`.
-fn documents_span(base: i32, max_doc: i32) -> String {
-    words::t_args(
+fn documents_span(tr: &crate::i18n::Tr, base: i32, max_doc: i32) -> String {
+    tr.t_args(
         "common-commits-documents",
         &[
             Arg::number("count", i64::from(max_doc)),
@@ -1174,11 +1189,11 @@ fn generation(generation: Option<i64>) -> String {
 }
 
 /// The doc values overlays of a segment (leia's ADR 0132): `2 fields, 4 layers`; a dash without.
-fn overlays(fields: i32, layers: i32) -> String {
+fn overlays(tr: &crate::i18n::Tr, fields: i32, layers: i32) -> String {
     if fields == 0 {
         return NONE.to_owned();
     }
-    words::t_args(
+    tr.t_args(
         "common-commits-overlays",
         &[
             Arg::number("fields", i64::from(fields)),
@@ -1206,9 +1221,9 @@ fn at_least(version: &str, major: u32, minor: u32) -> bool {
 }
 
 /// A diagnostic's value; Lucene's `timestamp` in milliseconds also as a UTC time.
-fn diagnostic(key: &str, value: &str) -> String {
+fn diagnostic(tr: &crate::i18n::Tr, key: &str, value: &str) -> String {
     match value.parse::<i64>() {
-        Ok(millis) if key == "timestamp" => words::t_args(
+        Ok(millis) if key == "timestamp" => tr.t_args(
             "common-commits-timestamp",
             &[Arg::text("value", value), Arg::date("time", millis)],
         ),
@@ -1222,7 +1237,10 @@ type FormatOf = fn(&FieldFormats) -> Option<&String>;
 /// The formats the fields of a segment use (leia's ADR 0037): for postings, doc values and KNN
 /// vectors, in that order, each format by name with the fields that use it; a kind no field uses
 /// is left out. Each kind in words.
-fn field_formats(fields: &[FieldFormats]) -> Vec<(String, BTreeMap<String, Vec<String>>)> {
+fn field_formats(
+    tr: &crate::i18n::Tr,
+    fields: &[FieldFormats],
+) -> Vec<(String, BTreeMap<String, Vec<String>>)> {
     let kinds: [(&'static str, FormatOf); 3] = [
         ("common-commits-format-postings", |f| f.postings.as_ref()),
         ("common-commits-format-doc-values", |f| {
@@ -1244,7 +1262,7 @@ fn field_formats(fields: &[FieldFormats]) -> Vec<(String, BTreeMap<String, Vec<S
                         .push(field.field.clone());
                 }
             }
-            (!of_format.is_empty()).then(|| (words::t(kind), of_format))
+            (!of_format.is_empty()).then(|| (tr.t(kind), of_format))
         })
         .collect()
 }

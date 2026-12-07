@@ -265,7 +265,11 @@ pub fn stored_type(t: StoredType) -> &'static str {
 
 /// A field's stored values, doc values and vector, as the viewer shows them; `number` is a doc
 /// values' number's text in the format chosen.
-pub fn values_of(field: &DocumentField, number: impl Fn(i64) -> String) -> Vec<Value> {
+pub fn values_of(
+    tr: &crate::i18n::Tr,
+    field: &DocumentField,
+    number: impl Fn(i64) -> String,
+) -> Vec<Value> {
     let mut values: Vec<Value> = field
         .stored
         .iter()
@@ -273,7 +277,7 @@ pub fn values_of(field: &DocumentField, number: impl Fn(i64) -> String) -> Vec<V
         .map(|(v, i)| Value::stored(i, v))
         .collect();
     if let Some(dv) = &field.doc_values {
-        let kind = crate::format::doc_values(dv.type_);
+        let kind = crate::format::doc_values(tr, dv.type_);
         for n in &dv.numbers {
             values.push(Value::doc_value_number(&kind, *n, &number(*n)));
         }

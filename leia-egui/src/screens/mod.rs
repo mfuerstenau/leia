@@ -96,25 +96,25 @@ impl Nav {
     /// Its name, the English one, as `--screen` takes it and as the widgets' ids hold it.
     pub fn slug(self) -> &'static str {
         match self {
-            Nav::Open => "open",
-            Nav::Overview => "overview",
-            Nav::Terms => "terms",
-            Nav::Documents => "documents",
-            Nav::Search => "search",
-            Nav::Commits => "commits",
-            Nav::Check => "check",
-            Nav::Analysis => "analysis",
-            Nav::Convert => "converter",
-            Nav::Runtimes => "runtimes",
-            Nav::Jars => "jars",
-            Nav::Log => "log",
-            Nav::Patterns => "patterns",
+            Nav::Open => "open",           // not words: a slug of --screen
+            Nav::Overview => "overview",   // not words: a slug of --screen
+            Nav::Terms => "terms",         // not words: a slug of --screen
+            Nav::Documents => "documents", // not words: a slug of --screen
+            Nav::Search => "search",       // not words: a slug of --screen
+            Nav::Commits => "commits",     // not words: a slug of --screen
+            Nav::Check => "check",         // not words: a slug of --screen
+            Nav::Analysis => "analysis",   // not words: a slug of --screen
+            Nav::Convert => "converter",   // not words: a slug of --screen
+            Nav::Runtimes => "runtimes",   // not words: a slug of --screen
+            Nav::Jars => "jars",           // not words: a slug of --screen
+            Nav::Log => "log",             // not words: a slug of --screen
+            Nav::Patterns => "patterns",   // not words: a slug of --screen
         }
     }
 
     /// Its title, the name the TUI gives its screen or window too (`common.ftl`, leia's ADR 0155);
     /// the widgets' test screen, in no sidebar, stays English.
-    pub fn title(self) -> String {
+    pub fn title(self, tr: &crate::i18n::Tr) -> String {
         let key = match self {
             Nav::Open => "common-place-open",
             Nav::Overview => "common-place-overview",
@@ -128,9 +128,9 @@ impl Nav {
             Nav::Runtimes => "common-place-runtimes",
             Nav::Jars => "common-place-jars",
             Nav::Log => "common-place-log",
-            Nav::Patterns => return "Patterns".into(),
+            Nav::Patterns => return "Patterns".into(), // not words: the widgets' test screen stays English
         };
-        crate::words::t(key)
+        tr.t(key)
     }
 
     /// The key the TUI has for it, shown as the sidebar's key cap; the Converter, whose `W` the

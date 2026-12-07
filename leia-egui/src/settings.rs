@@ -55,9 +55,9 @@ impl Settings {
     }
 
     pub fn render(&self) -> String {
-        let mut text = format!("theme = {}\nzoom = {}\n", self.theme.slug(), self.zoom);
+        let mut text = format!("theme = {}\nzoom = {}\n", self.theme.slug(), self.zoom); // not words: the file's lines
         if let Some(reduced) = self.reduced_motion {
-            text.push_str(&format!("reduced-motion = {reduced}\n"));
+            text.push_str(&format!("reduced-motion = {reduced}\n")); // not words: the file's line
         }
         text
     }
@@ -100,20 +100,20 @@ fn path() -> Option<PathBuf> {
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))?;
-    Some(config.join("leia-egui").join("settings"))
+    Some(config.join("leia-egui").join("settings")) // not words: a file name
 }
 
 /// GNOME's "enable-animations", where `gsettings` is there; read once.
 fn desktop_reduces_motion() -> bool {
     static REDUCES: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *REDUCES.get_or_init(|| {
-        std::process::Command::new("gsettings")
-            .args(["get", "org.gnome.desktop.interface", "enable-animations"])
+        std::process::Command::new("gsettings") // not words: a command
+            .args(["get", "org.gnome.desktop.interface", "enable-animations"]) // not words: its arguments
             .stderr(std::process::Stdio::null())
             .output()
             .ok()
             .filter(|o| o.status.success())
-            .is_some_and(|o| String::from_utf8_lossy(&o.stdout).trim() == "false")
+            .is_some_and(|o| String::from_utf8_lossy(&o.stdout).trim() == "false") // not words: its answer
     })
 }
 

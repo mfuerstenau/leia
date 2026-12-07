@@ -98,10 +98,10 @@ impl IndexMenu {
     }
 
     /// Takes the answers.
-    pub fn poll(&mut self) -> Option<Out> {
+    pub fn poll(&mut self, tr: &crate::i18n::Tr) -> Option<Out> {
         if let Some(answer) = self.reopen.as_ref().and_then(Pending::poll) {
             self.reopen = None;
-            self.outcome = Some(outcome(&answer));
+            self.outcome = Some(outcome(tr, &answer));
             if let Ok(result) = answer
                 && result.changed
             {
@@ -134,6 +134,7 @@ impl IndexMenu {
         opened: &OpenIndexResult,
         brief: bool,
     ) {
+        let tr = &crate::words::tr(ui.ctx());
         let (label, tone) = badge(opened);
         let response = badge_button(ui, &label, tone, brief).on_hover_text(format!(
             "{label}: Reopen (Ctrl+Shift+R) and Close (Ctrl+Shift+W)"
@@ -168,7 +169,7 @@ impl IndexMenu {
                     .show(ui, |ui| {
                         ui.spacing_mut().item_spacing.y = 2.0;
                         theme::truncated(ui, tilde(&opened.path), 13.0, c().fg, true);
-                        theme::paragraph(ui, read_by(opened), 12.0, c().muted_fg);
+                        theme::paragraph(ui, read_by(tr, opened), 12.0, c().muted_fg);
                     });
                 theme::rule(ui);
                 ui.add_space(4.0);
@@ -232,7 +233,7 @@ pub fn badge(opened: &OpenIndexResult) -> (String, Tone) {
 }
 
 /// How the index is read, under its path in the menu.
-pub fn read_by(opened: &OpenIndexResult) -> String {
+pub fn read_by(tr: &crate::i18n::Tr, opened: &OpenIndexResult) -> String {
     let by = opened
         .server
         .clone()
@@ -241,11 +242,11 @@ pub fn read_by(opened: &OpenIndexResult) -> String {
         OpenMode::Reader => {
             let docs = opened
                 .num_docs
-                .map(|n| format!(", {} documents", num(n)))
+                .map(|n| format!(", {} documents", num(tr, n)))
                 .unwrap_or_default();
             format!(
                 "{by}, with a reader: {}{docs}",
-                indexes(opened.indexes.len())
+                indexes(tr, opened.indexes.len())
             )
         }
         OpenMode::DirectoryOnly => format!("{by}, without a reader: its commits and the check"),
@@ -264,10 +265,10 @@ pub fn why_not(opened: &OpenIndexResult) -> Option<&'static str> {
 }
 
 /// How a reopen went, as the menu words it.
-pub fn outcome(answer: &Result<ReopenIndexResult, RpcError>) -> Outcome {
+pub fn outcome(tr: &crate::i18n::Tr, answer: &Result<ReopenIndexResult, RpcError>) -> Outcome {
     match answer {
         Ok(result) if result.changed => Outcome {
-            text: format!("Reopened: {}.", commits(result)),
+            text: format!("Reopened: {}.", commits(tr, result)),
             tone: Tone::Success,
         },
         Ok(result) => Outcome {
@@ -290,10 +291,10 @@ pub fn outcome(answer: &Result<ReopenIndexResult, RpcError>) -> Outcome {
 }
 
 /// The commits a reopen opened, and the documents they hold.
-fn commits(result: &ReopenIndexResult) -> String {
+fn commits(tr: &crate::i18n::Tr, result: &ReopenIndexResult) -> String {
     let docs = result
         .num_docs
-        .map(|n| format!(", {} documents", num(n)))
+        .map(|n| format!(", {} documents", num(tr, n)))
         .unwrap_or_default();
     match result.indexes.as_slice() {
         [one] => format!(
@@ -302,16 +303,16 @@ fn commits(result: &ReopenIndexResult) -> String {
                 .as_ref()
                 .map_or("a newer commit", |r| r.segments_file.as_str())
         ),
-        many => format!("{}{docs}", indexes(many.len())),
+        many => format!("{}{docs}", indexes(tr, many.len())),
     }
 }
 
 /// `1 index`, `3 indexes`.
-fn indexes(n: usize) -> String {
+fn indexes(tr: &crate::i18n::Tr, n: usize) -> String {
     if n == 1 {
         "1 index".to_owned()
     } else {
-        format!("{} indexes", num(n))
+        format!("{} indexes", num(tr, n))
     }
 }
 
@@ -401,6 +402,7 @@ mod tests {
 
     #[test]
     fn the_badge_says_the_lucene_and_a_missing_reader() {
+        let tr = &crate::words::english();
         assert_eq!(
             badge(&opened("READER", &[])),
             ("Lucene 10.6.0".to_owned(), Tone::Success)
@@ -410,29 +412,31 @@ mod tests {
             ("Lucene 10.6.0 · no reader".to_owned(), Tone::Warning)
         );
         assert_eq!(
-            read_by(&opened("READER", &[])),
+            read_by(tr, &opened("READER", &[])),
             "Lucene 10.6.0, with a reader: 1 index, 487 documents"
         );
     }
 
     #[test]
     fn a_reopen_that_found_nothing_newer_names_the_commit_still_open() {
+        let tr = &crate::words::english();
         let result = reopened();
         assert!(!result.changed);
         assert_eq!(
-            outcome(&Ok(result)).text,
+            outcome(tr, &Ok(result)).text,
             "Unchanged: segments_4 is still the latest commit."
         );
     }
 
     #[test]
     fn a_reopen_that_found_a_newer_commit_names_it_and_updates_the_index() {
+        let tr = &crate::words::english();
         let mut result = reopened();
         result.changed = true;
         result.num_docs = Some(512);
         result.indexes[0].reader.as_mut().unwrap().segments_file = "segments_5".to_owned();
         result.features.retain(|f| *f != Feature::Points);
-        let said = outcome(&Ok(result.clone()));
+        let said = outcome(tr, &Ok(result.clone()));
         assert_eq!(said.text, "Reopened: segments_5, 512 documents.");
         assert_eq!(said.tone, Tone::Success);
 
@@ -445,16 +449,21 @@ mod tests {
 
     #[test]
     fn a_failed_reopen_says_why() {
-        let failed = outcome(&Err(RpcError {
-            message: "No index is open".to_owned(),
-            error: None,
-        }));
+        let tr = &crate::words::english();
+        let failed = outcome(
+            tr,
+            &Err(RpcError {
+                message: "No index is open".to_owned(),
+                error: None,
+            }),
+        );
         assert_eq!(failed.text, "Reopen failed: No index is open");
         assert_eq!(failed.tone, Tone::Error);
     }
 
     #[test]
     fn the_menu_reopens_and_closes_through_leia() {
+        let tr = &crate::words::english();
         let client = crate::rpc::testing::Recorder::default();
         let mut menu = IndexMenu::default();
         menu.reopen(&client, &opened("DIRECTORY_ONLY", &["COMMITS"]));
@@ -464,7 +473,7 @@ mod tests {
         menu.reopen(&client, &index);
         assert_eq!(client.names(), ["reopenIndex"], "one at a time");
         client.answer(0, serde_json::to_value(reopened()).unwrap());
-        assert!(menu.poll().is_none(), "unchanged changes nothing");
+        assert!(menu.poll(tr).is_none(), "unchanged changes nothing");
         assert!(
             menu.outcome
                 .as_ref()
@@ -473,6 +482,6 @@ mod tests {
 
         menu.close(&client);
         client.answer(1, json!({ "path": "/data/indexes/demo" }));
-        assert!(matches!(menu.poll(), Some(Out::Closed(Some(p))) if p == "/data/indexes/demo"));
+        assert!(matches!(menu.poll(tr), Some(Out::Closed(Some(p))) if p == "/data/indexes/demo"));
     }
 }

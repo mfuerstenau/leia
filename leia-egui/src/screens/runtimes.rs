@@ -133,6 +133,7 @@ impl RuntimesScreen {
 
     /// Draws the window; `known` are the runtimes' states the app read, for rows without their own.
     pub fn ui(&mut self, ui: &mut Ui, client: &Client, known: &[RuntimeFolder]) {
+        let tr = &crate::words::tr(ui.ctx());
         let Some(view) = self.session.view().cloned() else {
             theme::page_header(
                 ui,
@@ -173,7 +174,7 @@ impl RuntimesScreen {
             }
             RuntimesWindowState::PlanFailed => {
                 let error =
-                    words::opt(&view.plan_error).unwrap_or_else(|| "The plan failed.".into());
+                    words::opt(tr, &view.plan_error).unwrap_or_else(|| "The plan failed.".into());
                 let again = alert(
                     ui,
                     Kind::Error,
@@ -217,6 +218,7 @@ impl RuntimesScreen {
         view: &RuntimesView,
         known: &[RuntimeFolder],
     ) {
+        let tr = &crate::words::tr(ui.ctx());
         self.table(ui, client, view, known, true);
         let unused: Vec<(usize, &RuntimesRow)> = view
             .rows
@@ -238,7 +240,7 @@ impl RuntimesScreen {
             });
         }
         for problem in &view.mirror_problems {
-            theme::paragraph(ui, words::text(problem), 12.0, theme::c().amber);
+            theme::paragraph(ui, words::text(tr, problem), 12.0, theme::c().amber);
         }
         theme::rule(ui);
         let compact = theme::compact(ui);
@@ -269,7 +271,7 @@ impl RuntimesScreen {
                 });
             });
         }
-        let summary = outcome_summary(view).unwrap_or_else(|| totals(view));
+        let summary = outcome_summary(tr, view).unwrap_or_else(|| totals(view));
         if compact {
             theme::paragraph(ui, &summary, 13.0, theme::c().muted_fg);
         }
@@ -301,7 +303,7 @@ impl RuntimesScreen {
             });
         });
         if let Some(hint) = &view.hint {
-            theme::paragraph(ui, words::text(hint), 12.0, theme::c().muted_fg);
+            theme::paragraph(ui, words::text(tr, hint), 12.0, theme::c().muted_fg);
         }
     }
 
@@ -313,6 +315,7 @@ impl RuntimesScreen {
         known: &[RuntimeFolder],
         editable: bool,
     ) {
+        let tr = &crate::words::tr(ui.ctx());
         let kinds = columns(ui.available_width() - 24.0);
         let wide = kinds.iter().any(|(col, _)| *col == Col::Majors);
         let titles: Vec<Column<'static>> = kinds.iter().map(|(_, c)| *c).collect();
@@ -369,7 +372,7 @@ impl RuntimesScreen {
                         );
                     }
                     Col::State => {
-                        let (state, tone) = state(row, states);
+                        let (state, tone) = state(tr, row, states);
                         theme::badge(ui, &state, tone).on_hover_text(
                             row.runtime
                                 .as_ref()
@@ -437,6 +440,7 @@ impl RuntimesScreen {
         index: usize,
         row: &RuntimesRow,
     ) {
+        let tr = &crate::words::tr(ui.ctx());
         let Some(unused) = &row.unused else { return };
         let clicked = Frame::new()
             .stroke(Stroke::new(1.0, theme::c().border))
@@ -452,7 +456,7 @@ impl RuntimesScreen {
                         theme::label(ui, &unused.label, 13.0, theme::c().fg, true);
                         theme::label(
                             ui,
-                            words::text(&unused.reason),
+                            words::text(tr, &unused.reason),
                             12.0,
                             theme::c().muted_fg,
                             false,
@@ -502,6 +506,7 @@ impl RuntimesScreen {
     }
 
     fn progress(&mut self, ui: &mut Ui, view: &RuntimesView) {
+        let tr = &crate::words::tr(ui.ctx());
         let Some(progress) = &view.progress else {
             return;
         };
@@ -530,7 +535,7 @@ impl RuntimesScreen {
                     ui.spacing_mut().item_spacing.y = 10.0;
                     theme::label(ui, &runtime.folder, 12.0, theme::c().muted_fg, true);
                     if let Some(failure) = &runtime.failure {
-                        theme::paragraph(ui, words::text(failure), 12.0, theme::c().red);
+                        theme::paragraph(ui, words::text(tr, failure), 12.0, theme::c().red);
                     }
                     for jar in &runtime.jars {
                         theme::row(ui, 20.0, |ui| {
@@ -558,6 +563,7 @@ impl RuntimesScreen {
     }
 
     fn retry(&mut self, ui: &mut Ui, client: &Client, view: &RuntimesView, retry: &RuntimesRetry) {
+        let tr = &crate::words::tr(ui.ctx());
         let key = format!("{}/{}", retry.folder, retry.jar);
         let choice = match &self.retry_choice {
             Some((k, choice)) if *k == key => *choice,
@@ -572,7 +578,7 @@ impl RuntimesScreen {
             "{} could not be downloaded from {}: {}. Retry from another mirror, skip {}, or stop.",
             retry.jar,
             mirror_name(&retry.mirror),
-            words::text(&retry.reason),
+            words::text(tr, &retry.reason),
             retry.folder
         );
         let actions = [
@@ -617,6 +623,7 @@ impl RuntimesScreen {
     }
 
     fn done(&mut self, ui: &mut Ui, client: &Client, view: &RuntimesView) {
+        let tr = &crate::words::tr(ui.ctx());
         theme::card(ui, |ui| {
             theme::label(ui, "Done", 14.0, theme::c().fg, true);
             if let Some(outcome) = &view.outcome {
@@ -629,12 +636,16 @@ impl RuntimesScreen {
                                 InstallResultKind::Failed => Tone::Error,
                                 InstallResultKind::Cancelled => Tone::Warning,
                             };
-                            theme::badge(ui, &format::install_result_title(runtime.result), tone);
+                            theme::badge(
+                                ui,
+                                &format::install_result_title(tr, runtime.result),
+                                tone,
+                            );
                             theme::label(ui, &runtime.folder, 13.0, theme::c().fg, true);
                             if let Some(message) = &runtime.message {
                                 theme::label(
                                     ui,
-                                    words::text(message),
+                                    words::text(tr, message),
                                     12.0,
                                     theme::c().muted_fg,
                                     false,
@@ -647,7 +658,7 @@ impl RuntimesScreen {
                     {
                         theme::label(
                             ui,
-                            words::t_args(
+                            tr.t_args(
                                 "common-install-removed",
                                 &[
                                     Arg::number("files", i64::from(removed.files)),
@@ -672,7 +683,7 @@ impl RuntimesScreen {
                             RuntimesLineTone::Warning => theme::c().amber,
                             RuntimesLineTone::Error => theme::c().red,
                         };
-                        theme::paragraph(ui, words::text(&line.text), 13.0, color);
+                        theme::paragraph(ui, words::text(tr, &line.text), 13.0, color);
                     }
                     if view.reopen {
                         theme::paragraph(
@@ -701,6 +712,7 @@ impl RuntimesScreen {
 
 /// A mirror to retry from, as a row with a radio; the radio is its focus stop, the row clicks too.
 fn mirror_option(ui: &mut Ui, on: bool, option: &RuntimesRetryMirror) -> bool {
+    let tr = &crate::words::tr(ui.ctx());
     let response = Frame::new()
         .stroke(Stroke::new(
             1.0,
@@ -722,7 +734,7 @@ fn mirror_option(ui: &mut Ui, on: bool, option: &RuntimesRetryMirror) -> bool {
                     theme::label(ui, mirror_name(&option.mirror), 13.0, theme::c().fg, true);
                     match &option.failure {
                         Some(failure) => {
-                            theme::label(ui, words::text(failure), 12.0, theme::c().red, false)
+                            theme::label(ui, words::text(tr, failure), 12.0, theme::c().red, false)
                         }
                         None => theme::label(
                             ui,
@@ -740,7 +752,7 @@ fn mirror_option(ui: &mut Ui, on: bool, option: &RuntimesRetryMirror) -> bool {
     response.inner || response.response.interact(egui::Sense::CLICK).clicked()
 }
 
-fn state(row: &RuntimesRow, known: &[RuntimeFolder]) -> (String, Tone) {
+fn state(tr: &crate::i18n::Tr, row: &RuntimesRow, known: &[RuntimeFolder]) -> (String, Tone) {
     let runtime = row
         .runtime
         .as_ref()
@@ -751,7 +763,7 @@ fn state(row: &RuntimesRow, known: &[RuntimeFolder]) -> (String, Tone) {
             (label.into(), tone)
         }
         None => (
-            words::opt(&row.state).unwrap_or_else(|| "—".into()),
+            words::opt(tr, &row.state).unwrap_or_else(|| "—".into()),
             Tone::Neutral,
         ),
     }
@@ -791,7 +803,7 @@ fn majors(majors: &[i32]) -> String {
 }
 
 /// What came of the install, a part per runtime, such as `lucene9: installed`; none before it ended.
-fn outcome_summary(view: &RuntimesView) -> Option<String> {
+fn outcome_summary(tr: &crate::i18n::Tr, view: &RuntimesView) -> Option<String> {
     let outcome = view.outcome.as_ref()?;
     if outcome.runtimes.is_empty() {
         return None;
@@ -800,14 +812,17 @@ fn outcome_summary(view: &RuntimesView) -> Option<String> {
         .runtimes
         .iter()
         .map(|runtime| match runtime.result {
-            InstallResultKind::Failed => words::t_args(
+            InstallResultKind::Failed => tr.t_args(
                 "common-install-runtime-failed",
                 &[
                     Arg::text("folder", runtime.folder.as_str()),
-                    Arg::text("reason", words::opt(&runtime.message).unwrap_or_default()),
+                    Arg::text(
+                        "reason",
+                        words::opt(tr, &runtime.message).unwrap_or_default(),
+                    ),
                 ],
             ),
-            result => words::t_args(
+            result => tr.t_args(
                 "common-install-runtime",
                 &[
                     Arg::text("folder", runtime.folder.as_str()),

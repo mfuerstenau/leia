@@ -75,6 +75,7 @@ fn a_runtime_not_loaded_says_why() {
 
 #[test]
 fn an_index_without_a_reader_says_why_as_its_open_failed() {
+    let tr = &crate::words::english();
     let missing = "It was written by Lucene 8.11, which the runtime lucene9 reads, and lucene9 \
                    isn't installed: /data/indexes/products-2019";
     let index = opened("DIRECTORY_ONLY");
@@ -88,7 +89,7 @@ fn an_index_without_a_reader_says_why_as_its_open_failed() {
     assert_eq!(no_reader(&index, None), Some("It was opened without one."));
     assert_eq!(no_reader(&opened("READER"), Some(missing)), None);
     assert_eq!(
-        read_by(&opened("READER")),
+        read_by(tr, &opened("READER")),
         "Lucene 10.6.0, with a reader: 487 documents"
     );
 }

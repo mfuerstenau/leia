@@ -322,6 +322,6 @@ public final class AutoStopWordsForm {
     }
 
     private String count(String field) {
-        return words.counted("tui-count-words", words(field).size());
+        return words.counted("common-count-words", words(field).size());
     }
 }

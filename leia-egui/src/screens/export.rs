@@ -180,13 +180,13 @@ impl ExportWindow {
 
     /// The export in the title bar's jobs, while its dialog is hidden: running, or ended and not
     /// seen yet.
-    pub fn job(&self) -> Option<Job> {
+    pub fn job(&self, tr: &crate::i18n::Tr) -> Option<Job> {
         if self.shown {
             return None;
         }
         self.session
             .view()
-            .map(|view| job(view, self.session.closed()))
+            .map(|view| job(tr, view, self.session.closed()))
     }
 
     /// The indicator's link: the dialog again.
@@ -249,6 +249,7 @@ impl ExportWindow {
 
     /// Draws the dialog while it shows, and puts the JSON copied on the clipboard.
     pub fn ui(&mut self, ctx: &egui::Context, client: &impl Call) {
+        let tr = &crate::words::tr(ctx);
         if let Some(copy) = self.take_clipboard() {
             ctx.copy_text(copy);
         }
@@ -276,10 +277,10 @@ impl ExportWindow {
             Some(view) => self.body(ui, client, view, closed, error.as_deref(), &mut asks),
         });
         if x {
-            asks.push(close_or_hide(view.as_ref(), closed));
+            asks.push(close_or_hide(tr, view.as_ref(), closed));
         }
         if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-            asks.push(close_or_hide(view.as_ref(), closed));
+            asks.push(close_or_hide(tr, view.as_ref(), closed));
         }
         for ask in asks {
             self.act(client, &ask);
@@ -295,7 +296,8 @@ impl ExportWindow {
         error: Option<&str>,
         asks: &mut Vec<Ask>,
     ) {
-        match phase(view, closed) {
+        let tr = &crate::words::tr(ui.ctx());
+        match phase(tr, view, closed) {
             Phase::Form => {
                 self.form(ui, client, view, asks);
                 if let Some(error) = error {
@@ -303,7 +305,7 @@ impl ExportWindow {
                 }
             }
             Phase::Running => {
-                job_row(ui, &job(view, closed), &[]);
+                job_row(ui, &job(tr, view, closed), &[]);
                 theme::paragraph(
                     ui,
                     "Hide leaves it running in the title bar's jobs; Cancel stops it.",
@@ -329,11 +331,12 @@ impl ExportWindow {
     }
 
     fn form(&mut self, ui: &mut Ui, client: &impl Call, view: &ExportView, asks: &mut Vec<Ask>) {
+        let tr = &crate::words::tr(ui.ctx());
         let starting = view.state == ExportWindowState::Starting;
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 8.0;
             theme::label(ui, "File", 13.0, c().fg, true);
-            let shown_error = line_error(view, &self.file.text);
+            let shown_error = line_error(tr, view, &self.file.text);
             let look = PathLook {
                 hint: "A file on this machine",
                 lead: Some(icons::FILE_DOWN),
@@ -375,7 +378,7 @@ impl ExportWindow {
         }
         let document = view.kind == ExportKind::Document;
         let blank = self.file.text.trim().is_empty();
-        let primary = primary_label(view, &self.file.text);
+        let primary = primary_label(tr, view, &self.file.text);
         theme::row(ui, 36.0, |ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
@@ -463,17 +466,17 @@ enum Phase {
     Ended { ok: bool, line: String },
 }
 
-fn phase(view: &ExportView, closed: bool) -> Phase {
+fn phase(tr: &crate::i18n::Tr, view: &ExportView, closed: bool) -> Phase {
     match view.state {
         ExportWindowState::Form | ExportWindowState::Starting if !closed => Phase::Form,
         ExportWindowState::Running if !closed => Phase::Running,
         ExportWindowState::Done => Phase::Ended {
             ok: true,
-            line: words::opt(&view.done_text).unwrap_or_else(|| "Exported.".into()),
+            line: words::opt(tr, &view.done_text).unwrap_or_else(|| "Exported.".into()),
         },
         ExportWindowState::Failed => Phase::Ended {
             ok: false,
-            line: words::opt(&view.error).unwrap_or_else(|| "The export failed.".into()),
+            line: words::opt(tr, &view.error).unwrap_or_else(|| "The export failed.".into()),
         },
         // leia ended the session for another index, or none.
         _ => Phase::Ended {
@@ -485,15 +488,15 @@ fn phase(view: &ExportView, closed: bool) -> Phase {
 
 /// The view's error about the file, while the line is the file it was about, and whether it asks
 /// to overwrite (ADR 0149 §3).
-fn line_error(view: &ExportView, line: &str) -> Option<(String, bool)> {
-    let error = words::opt(&view.error)?;
+fn line_error(tr: &crate::i18n::Tr, view: &ExportView, line: &str) -> Option<(String, bool)> {
+    let error = words::opt(tr, &view.error)?;
     (view.state == ExportWindowState::Form && line.trim() == view.file)
         .then_some((error, view.overwrite_question))
 }
 
 /// Export, or Overwrite once leia asked and the line is still the file.
-fn primary_label(view: &ExportView, line: &str) -> &'static str {
-    if line_error(view, line).is_some_and(|(_, question)| question) {
+fn primary_label(tr: &crate::i18n::Tr, view: &ExportView, line: &str) -> &'static str {
+    if line_error(tr, view, line).is_some_and(|(_, question)| question) {
         "Overwrite"
     } else {
         "Export"
@@ -501,15 +504,15 @@ fn primary_label(view: &ExportView, line: &str) -> &'static str {
 }
 
 /// Esc and ✕: a running export runs on out of sight; anything else closes.
-fn close_or_hide(view: Option<&ExportView>, closed: bool) -> Ask {
-    match view.map(|v| phase(v, closed)) {
+fn close_or_hide(tr: &crate::i18n::Tr, view: Option<&ExportView>, closed: bool) -> Ask {
+    match view.map(|v| phase(tr, v, closed)) {
         Some(Phase::Running) => Ask::Hide,
         _ => Ask::Close,
     }
 }
 
 /// The export as a job: in its dialog, or in the title bar's jobs.
-fn job(view: &ExportView, closed: bool) -> Job {
+fn job(tr: &crate::i18n::Tr, view: &ExportView, closed: bool) -> Job {
     let label = match view.kind {
         ExportKind::Terms => format!(
             "Exporting the terms of {}",
@@ -521,10 +524,10 @@ fn job(view: &ExportView, closed: bool) -> Job {
                 .map_or_else(|| "?".to_owned(), |d| d.to_string())
         ),
     };
-    let (detail, failed, done) = match phase(view, closed) {
+    let (detail, failed, done) = match phase(tr, view, closed) {
         Phase::Ended { ok, line } => (line, !ok, ok),
         _ => (
-            words::opt(&view.progress_text).unwrap_or_else(|| "Starting…".into()),
+            words::opt(tr, &view.progress_text).unwrap_or_else(|| "Starting…".into()),
             false,
             false,
         ),

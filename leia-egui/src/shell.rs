@@ -59,6 +59,7 @@ pub fn sidebar(
     frameless: bool,
     facts: Facts<'_>,
 ) -> Option<Nav> {
+    let tr = &crate::words::tr(ui.ctx());
     let opened = facts.opened;
     let runtimes = facts.runtimes;
     let mut clicked = None;
@@ -96,7 +97,7 @@ pub fn sidebar(
                         ui.add_space(4.0);
                     }
                     for place in places {
-                        let blocked = blocked(*place, facts).map(|b| b.tip);
+                        let blocked = blocked(tr, *place, facts).map(|b| b.tip);
                         let hit = if collapsed {
                             rail_item(ui, *place, *place == active, blocked.as_deref())
                         } else {
@@ -234,7 +235,7 @@ fn brand(ui: &mut Ui, collapsed: bool) {
 }
 
 /// Why a place can't be used, if it can't. A blocked place can still be entered: it shows why.
-pub fn blocked(place: Nav, facts: Facts<'_>) -> Option<Blocked> {
+pub fn blocked(tr: &crate::i18n::Tr, place: Nav, facts: Facts<'_>) -> Option<Blocked> {
     match place.needs() {
         Needs::Nothing => None,
         Needs::Runtime => no_runtime(facts.runtimes),
@@ -251,9 +252,9 @@ pub fn blocked(place: Nav, facts: Facts<'_>) -> Option<Blocked> {
             if features.is_empty() || features.iter().any(|f| opened.features.contains(f)) {
                 None
             } else if opened.mode == OpenMode::DirectoryOnly {
-                Some(needs_reader(place, opened, facts.missing_runtime))
+                Some(needs_reader(tr, place, opened, facts.missing_runtime))
             } else {
-                Some(lacks(place, opened, features))
+                Some(lacks(tr, place, opened, features))
             }
         }
     }
@@ -272,10 +273,15 @@ fn no_runtime(runtimes: &[RuntimeFolder]) -> Option<Blocked> {
     })
 }
 
-fn needs_reader(place: Nav, opened: &OpenIndexResult, missing: Option<&str>) -> Blocked {
+fn needs_reader(
+    tr: &crate::i18n::Tr,
+    place: Nav,
+    opened: &OpenIndexResult,
+    missing: Option<&str>,
+) -> Blocked {
     let name = file_name(&opened.path);
     let verb = if place.plural() { "need" } else { "needs" };
-    let title = format!("{} {verb} a reader", place.title());
+    let title = format!("{} {verb} a reader", place.title(tr));
     let works = "It opened without a reader: its commits and the check work.";
     match missing {
         Some(message) => Blocked {
@@ -301,10 +307,15 @@ fn needs_reader(place: Nav, opened: &OpenIndexResult, missing: Option<&str>) -> 
     }
 }
 
-fn lacks(place: Nav, opened: &OpenIndexResult, features: &[Feature]) -> Blocked {
+fn lacks(
+    tr: &crate::i18n::Tr,
+    place: Nav,
+    opened: &OpenIndexResult,
+    features: &[Feature],
+) -> Blocked {
     let what = match features {
         [feature] => feature_name(*feature).to_lowercase(),
-        _ => place.title().to_lowercase(),
+        _ => place.title(tr).to_lowercase(),
     };
     let lucene = format!("Lucene {}", opened.lucene_runtime);
     Blocked {
@@ -346,6 +357,7 @@ fn colors(active: bool, blocked: Option<&str>) -> Color32 {
 }
 
 fn item(ui: &mut Ui, place: Nav, active: bool, blocked: Option<&str>) -> bool {
+    let tr = &crate::words::tr(ui.ctx());
     let response = Frame::new()
         .fill(if active {
             theme::c().muted
@@ -360,7 +372,7 @@ fn item(ui: &mut Ui, place: Nav, active: bool, blocked: Option<&str>) -> bool {
                 let color = colors(active, blocked);
                 ui.spacing_mut().item_spacing.x = 10.0;
                 theme::icon(ui, place.icon(), 15.0, color);
-                theme::label(ui, place.title(), 13.0, color, active);
+                theme::label(ui, place.title(tr), 13.0, color, active);
                 if keys::shown(ui.ctx()) {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         theme::kbd(ui, place.key())
@@ -380,6 +392,7 @@ fn item(ui: &mut Ui, place: Nav, active: bool, blocked: Option<&str>) -> bool {
 }
 
 fn rail_item(ui: &mut Ui, place: Nav, active: bool, blocked: Option<&str>) -> bool {
+    let tr = &crate::words::tr(ui.ctx());
     let width = ui.available_width();
     let (rect, response) = ui.allocate_exact_size(vec2(width, 36.0), Sense::click());
     if active {
@@ -404,7 +417,7 @@ fn rail_item(ui: &mut Ui, place: Nav, active: bool, blocked: Option<&str>) -> bo
         );
         theme::paint_kbd(ui.painter(), cap, place.key(), false);
     }
-    finish(ui, response, active, blocked, Some(&place.title()))
+    finish(ui, response, active, blocked, Some(&place.title(tr)))
 }
 
 /// Hover, tooltip and click of a place, expanded or in the rail. A blocked place is a focus stop
@@ -456,6 +469,7 @@ pub fn titlebar(
     back: Option<Nav>,
     actions: impl FnOnce(&mut Ui),
 ) -> TitleBar {
+    let tr = &crate::words::tr(ui.ctx());
     let mut bar = TitleBar::default();
     if frameless {
         window::drag_area(ui, ui.max_rect(), "titlebar-drag");
@@ -477,8 +491,8 @@ pub fn titlebar(
         bar.toggle_sidebar = toggle.clicked();
         ui.add_space(4.0);
         if let Some(back) = back {
-            bar.back = back_button(ui, &back.title())
-                .on_hover_text(format!("Back to {} (Alt+←)", back.title()))
+            bar.back = back_button(ui, &back.title(tr))
+                .on_hover_text(format!("Back to {} (Alt+←)", back.title(tr)))
                 .clicked();
             ui.add_space(4.0);
         }
@@ -486,7 +500,7 @@ pub fn titlebar(
             theme::label(ui, "leia", 13.0, theme::c().muted_fg, false);
             theme::label(ui, "/", 13.0, theme::c().faint_fg, false);
         }
-        theme::label(ui, place.title(), 13.0, theme::c().fg, true);
+        theme::label(ui, place.title(tr), 13.0, theme::c().fg, true);
         // The right side is laid out left to right, so that Tab visits it in the order it is seen,
         // and pushed right by its width in the last frame; a change of that width draws again.
         let id = egui::Id::unique("titlebar-right");
@@ -581,18 +595,20 @@ mod tests {
 
     #[test]
     fn without_an_index_the_index_places_lead_to_open() {
+        let tr = &crate::words::english();
         for place in [Nav::Overview, Nav::Terms, Nav::Commits, Nav::Check] {
-            let blocked = blocked(place, facts(None)).unwrap();
+            let blocked = blocked(tr, place, facts(None)).unwrap();
             assert_eq!(blocked.title, "No index open");
             assert_eq!(helps(&blocked), [Help::Open]);
         }
         for place in [Nav::Open, Nav::Analysis, Nav::Runtimes, Nav::Log] {
-            assert_eq!(blocked(place, facts(None)), None);
+            assert_eq!(blocked(tr, place, facts(None)), None);
         }
     }
 
     #[test]
     fn an_index_with_a_reader_enables_what_its_runtime_has() {
+        let tr = &crate::words::english();
         let opened = index(
             OpenMode::Reader,
             &[
@@ -603,40 +619,43 @@ mod tests {
             ],
         );
         for place in [Nav::Overview, Nav::Terms, Nav::Commits, Nav::Check] {
-            assert_eq!(blocked(place, facts(Some(&opened))), None);
+            assert_eq!(blocked(tr, place, facts(Some(&opened))), None);
         }
-        let documents = blocked(Nav::Documents, facts(Some(&opened))).unwrap();
+        let documents = blocked(tr, Nav::Documents, facts(Some(&opened))).unwrap();
         assert_eq!(documents.title, "Not with Lucene 9.12.3");
         assert_eq!(documents.tip, "Lucene 9.12.3 has no documents");
         assert!(documents.actions.is_empty());
-        let search = blocked(Nav::Search, facts(Some(&opened))).unwrap();
+        let search = blocked(tr, Nav::Search, facts(Some(&opened))).unwrap();
         assert_eq!(search.tip, "Lucene 9.12.3 has no search");
     }
 
     #[test]
     fn the_search_takes_any_of_its_modes() {
+        let tr = &crate::words::english();
         let opened = index(OpenMode::Reader, &[Feature::StandardSearch]);
-        assert_eq!(blocked(Nav::Search, facts(Some(&opened))), None);
+        assert_eq!(blocked(tr, Nav::Search, facts(Some(&opened))), None);
     }
 
     #[test]
     fn without_a_reader_by_choice_open_with_one_helps() {
+        let tr = &crate::words::english();
         let opened = index(
             OpenMode::DirectoryOnly,
             &[Feature::Commits, Feature::CheckIndex],
         );
-        assert_eq!(blocked(Nav::Commits, facts(Some(&opened))), None);
-        assert_eq!(blocked(Nav::Check, facts(Some(&opened))), None);
-        let terms = blocked(Nav::Terms, facts(Some(&opened))).unwrap();
+        assert_eq!(blocked(tr, Nav::Commits, facts(Some(&opened))), None);
+        assert_eq!(blocked(tr, Nav::Check, facts(Some(&opened))), None);
+        let terms = blocked(tr, Nav::Terms, facts(Some(&opened))).unwrap();
         assert_eq!(terms.title, "Terms need a reader");
         assert_eq!(terms.tip, "Needs a reader: demo opened without one");
         assert_eq!(helps(&terms), [Help::OpenWithReader]);
-        let overview = blocked(Nav::Overview, facts(Some(&opened))).unwrap();
+        let overview = blocked(tr, Nav::Overview, facts(Some(&opened))).unwrap();
         assert_eq!(overview.title, "Overview needs a reader");
     }
 
     #[test]
     fn without_a_reader_for_want_of_a_runtime_it_names_the_runtime() {
+        let tr = &crate::words::english();
         let opened = index(
             OpenMode::DirectoryOnly,
             &[Feature::Commits, Feature::CheckIndex],
@@ -646,7 +665,7 @@ mod tests {
             missing_runtime: Some(MISSING),
             ..Facts::default()
         };
-        let terms = blocked(Nav::Terms, facts).unwrap();
+        let terms = blocked(tr, Nav::Terms, facts).unwrap();
         assert_eq!(
             terms.body,
             "The index was written by Lucene 8.11.0; reading it needs the runtime \
@@ -662,6 +681,7 @@ mod tests {
 
     #[test]
     fn the_analysis_needs_a_loaded_runtime_once_leia_said_which() {
+        let tr = &crate::words::english();
         let none = [
             runtime(RuntimeState::Missing),
             runtime(RuntimeState::Refused),
@@ -674,11 +694,11 @@ mod tests {
             runtimes,
             ..Facts::default()
         };
-        let blocked_ = blocked(Nav::Analysis, with(&none)).unwrap();
+        let blocked_ = blocked(tr, Nav::Analysis, with(&none)).unwrap();
         assert_eq!(blocked_.title, "No runtime loaded");
         assert_eq!(helps(&blocked_), [Help::Runtimes]);
-        assert_eq!(blocked(Nav::Analysis, with(&one)), None);
-        assert_eq!(blocked(Nav::Analysis, with(&[])), None);
+        assert_eq!(blocked(tr, Nav::Analysis, with(&one)), None);
+        assert_eq!(blocked(tr, Nav::Analysis, with(&[])), None);
     }
 
     #[test]

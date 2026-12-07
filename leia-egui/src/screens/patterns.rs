@@ -443,7 +443,7 @@ fn running_jobs() -> Vec<Job> {
         job(
             "Exporting the terms of body",
             None,
-            "1 204 553 terms",
+            "1,204,553 terms",
             Nav::Terms,
         ),
         job(
@@ -601,6 +601,7 @@ impl PatternsScreen {
     }
 
     fn table_page(&mut self, ui: &mut Ui) {
+        let tr = &crate::words::tr(ui.ctx());
         theme::page_header(
             ui,
             "Terms",
@@ -630,8 +631,8 @@ impl PatternsScreen {
                     ui,
                     &format!(
                         "Row {} · {} loaded · {more}",
-                        num(w.selected.unwrap_or(0)),
-                        num(w.size)
+                        num(tr, w.selected.unwrap_or(0)),
+                        num(tr, w.size)
                     ),
                 );
             });
@@ -709,6 +710,7 @@ impl PatternsScreen {
 
     // --- Split ---------------------------------------------------------------------------------
     fn split_page(&mut self, ui: &mut Ui) {
+        let tr = &crate::words::tr(ui.ctx());
         if !theme::compact(ui) {
             theme::page_header(
                 ui,
@@ -760,8 +762,8 @@ impl PatternsScreen {
                             ui,
                             format!(
                                 "body · {} documents · {} occurrences",
-                                num(selected.docs as usize),
-                                num(selected.freq as usize)
+                                num(tr, selected.docs as usize),
+                                num(tr, selected.freq as usize)
                             ),
                             12.0,
                             c().muted_fg,
@@ -1138,19 +1140,20 @@ fn term_color(state: RowState, normal: egui::Color32) -> egui::Color32 {
 }
 
 fn term_cell(ui: &mut Ui, term: &Term, column: usize, state: RowState) {
+    let tr = &crate::words::tr(ui.ctx());
     match column {
-        0 => theme::label(ui, num(term.row), 12.0, c().faint_fg, false),
+        0 => theme::label(ui, num(tr, term.row), 12.0, c().faint_fg, false),
         1 => theme::label(ui, &term.term, 13.0, c().fg, false),
         2 => theme::label(
             ui,
-            num(term.docs as usize),
+            num(tr, term.docs as usize),
             13.0,
             term_color(state, c().muted_fg),
             false,
         ),
         3 => theme::label(
             ui,
-            num(term.freq as usize),
+            num(tr, term.freq as usize),
             13.0,
             term_color(state, c().muted_fg),
             false,
@@ -1232,9 +1235,10 @@ const POSTING_COLUMNS: [Column<'static>; 4] = [
 ];
 
 fn posting_cell(ui: &mut Ui, posting: &Posting, column: usize, state: RowState) {
+    let tr = &crate::words::tr(ui.ctx());
     match column {
         0 => {
-            theme::label(ui, num(posting.doc), 13.0, c().fg, false);
+            theme::label(ui, num(tr, posting.doc), 13.0, c().fg, false);
             if posting.doc == 58 {
                 theme::badge(ui, "deleted", Tone::Warning);
             }
@@ -1373,8 +1377,9 @@ const HIT_COLUMNS: [Column<'static>; 4] = [
 ];
 
 fn hit_cell(ui: &mut Ui, hit: &Hit, column: usize, _: RowState) {
+    let tr = &crate::words::tr(ui.ctx());
     match column {
-        0 => theme::label(ui, num(hit.doc), 13.0, c().fg, false),
+        0 => theme::label(ui, num(tr, hit.doc), 13.0, c().fg, false),
         1 => theme::label(ui, format!("{:.2}", hit.score), 13.0, c().muted_fg, false),
         3 => theme::label(ui, hit.title, 13.0, c().muted_fg, false),
         _ => return,

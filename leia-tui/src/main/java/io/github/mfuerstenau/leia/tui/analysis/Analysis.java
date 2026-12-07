@@ -577,7 +577,7 @@ public final class Analysis {
             return Optional.empty();
         }
         String fields = shown.field().isEmpty()
-                ? words.counted("tui-count-fields", others)
+                ? words.counted("common-count-fields", others)
                 : words.counted("tui-count-other-fields", others);
         String text = others > 0 ? words.t("tui-analysis-with-own", Arg.text("fields", fields)) : "";
         if (!stopWords.isEmpty()) {

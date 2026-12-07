@@ -489,6 +489,7 @@ impl SearchScreen {
 
     /// Draws the search of `opened`.
     pub fn ui(&mut self, ui: &mut Ui, client: &Client, opened: &OpenIndexResult) {
+        let tr = &crate::words::tr(ui.ctx());
         let Some(view) = self.session.view().cloned() else {
             theme::page_header(
                 ui,
@@ -512,20 +513,20 @@ impl SearchScreen {
         let features = &opened.features;
         let mut asks: Vec<Ask> = Vec::new();
 
-        theme::page_header(ui, "Search", &subtitle(&view, opened));
+        theme::page_header(ui, "Search", &subtitle(tr, &view, opened));
         if let Some(error) = &self.session.error {
             alert(ui, Kind::Error, "That didn't work", &error.to_string(), &[]);
         }
         let line = self.query_bar(ui, &view, &mut asks);
         self.options_bar(ui, &view, &mut asks);
-        if let Some(error) = words::opt(&view.line_error) {
+        if let Some(error) = words::opt(tr, &view.line_error) {
             theme::row(ui, 18.0, |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 theme::icon(ui, icons::ALERT_CIRCLE, 13.0, c().red);
                 theme::truncated(ui, &error, 12.0, c().red, false);
             });
         }
-        if let Some(job) = running_job(&view)
+        if let Some(job) = running_job(tr, &view)
             && job_row(ui, &job, &[("Cancel", Variant::Ghost)]).is_some()
         {
             asks.push(Ask::Cancel);
@@ -670,6 +671,7 @@ impl SearchScreen {
         open: bool,
         asks: &mut Vec<Ask>,
     ) {
+        let tr = &crate::words::tr(ui.ctx());
         let (label, key, title, description) = match form {
             Form::Parser => (
                 "Parser".to_owned(),
@@ -682,19 +684,19 @@ impl SearchScreen {
                 },
             ),
             Form::Like => (
-                words::join(&view.settings.like_limits, " · "),
+                words::join(tr, &view.settings.like_limits, " · "),
                 "P",
                 "More like this",
                 "The fields the terms come from, and which of them count.",
             ),
             Form::Scoring => (
-                scoring_label(view),
+                scoring_label(tr, view),
                 "S",
                 "Similarity and sort",
                 "How the hits are scored, and in what order.",
             ),
             Form::Fields => (
-                fields_label(view),
+                fields_label(tr, view),
                 "H",
                 if view.mode == SearchMode::Regex {
                     "Fields to scan"
@@ -939,21 +941,22 @@ fn forms_of(view: &SearchView) -> Vec<Form> {
 }
 
 /// The scoring's button: the similarity, and the sort if there is one.
-fn scoring_label(view: &SearchView) -> String {
-    let similarity = words::opt(&view.settings.similarity_text).unwrap_or_else(|| "BM25".into());
+fn scoring_label(tr: &crate::i18n::Tr, view: &SearchView) -> String {
+    let similarity =
+        words::opt(tr, &view.settings.similarity_text).unwrap_or_else(|| "BM25".into());
     if view.settings.sort_text.is_empty() {
         similarity
     } else {
         format!(
             "{similarity} · {}",
-            words::join(&view.settings.sort_text, " · ")
+            words::join(tr, &view.settings.sort_text, " · ")
         )
     }
 }
 
-fn fields_label(view: &SearchView) -> String {
+fn fields_label(tr: &crate::i18n::Tr, view: &SearchView) -> String {
     match &view.settings.hit_fields_text {
-        Some(text) => words::text(text),
+        Some(text) => words::text(tr, text),
         None if view.mode == SearchMode::Regex => "All fields".into(),
         None => format!("{} fields per hit", view.settings.hit_fields.len()),
     }
@@ -982,15 +985,15 @@ fn mode_fields(view: &SearchView) -> (&'static str, Vec<String>, Option<String>)
     }
 }
 
-fn subtitle(view: &SearchView, opened: &OpenIndexResult) -> String {
+fn subtitle(tr: &crate::i18n::Tr, view: &SearchView, opened: &OpenIndexResult) -> String {
     let name = std::path::Path::new(&opened.path)
         .file_name()
         .map_or_else(|| opened.path.clone(), |n| n.to_string_lossy().into_owned());
-    let mut sub = format!("{name} · {} documents", num(view.max_doc));
+    let mut sub = format!("{name} · {} documents", num(tr, view.max_doc));
     if !view.settings.analyzer.is_empty()
         && !matches!(view.mode, SearchMode::Term | SearchMode::DocValues)
     {
-        let analyzer = words::join(&view.settings.analyzer, " · ");
+        let analyzer = words::join(tr, &view.settings.analyzer, " · ");
         sub.push_str(&format!(" · analyzed with {analyzer}"));
     }
     sub
@@ -1071,7 +1074,7 @@ fn toggles(ui: &mut Ui, view: &SearchView, asks: &mut Vec<Ask>) {
 }
 
 /// The search or the scan that runs, with how far it is.
-fn running_job(view: &SearchView) -> Option<Job> {
+fn running_job(tr: &crate::i18n::Tr, view: &SearchView) -> Option<Job> {
     let max = f64::from(view.max_doc.max(1));
     let fraction = |done: i64| Some((done as f64 / max).clamp(0.0, 1.0) as f32);
     if let Some(running) = &view.running {
@@ -1083,7 +1086,7 @@ fn running_job(view: &SearchView) -> Option<Job> {
         return Some(Job {
             label: label.into(),
             fraction: fraction(running.docs_searched),
-            detail: format!("{} documents searched", num(running.docs_searched)),
+            detail: format!("{} documents searched", num(tr, running.docs_searched)),
             place: None,
             failed: false,
             link: None,
@@ -1096,9 +1099,9 @@ fn running_job(view: &SearchView) -> Option<Job> {
         fraction: fraction(scan.scanned_docs),
         detail: format!(
             "{} of {} documents · {} values",
-            num(scan.scanned_docs),
-            num(view.max_doc),
-            num(scan.matched_values)
+            num(tr, scan.scanned_docs),
+            num(tr, view.max_doc),
+            num(tr, scan.matched_values)
         ),
         place: None,
         failed: false,
@@ -1185,6 +1188,7 @@ const SORTED_COLUMNS: [Column<'static>; 6] = [
 ];
 
 fn hit_list(ui: &mut Ui, view: &SearchView, height: f32) -> Vec<Ask> {
+    let tr = &crate::words::tr(ui.ctx());
     let table_height = height - CAPTION;
     let Some(submitted) = &view.submitted else {
         if view.running.is_some() {
@@ -1205,7 +1209,7 @@ fn hit_list(ui: &mut Ui, view: &SearchView, height: f32) -> Vec<Ask> {
             ui,
             Kind::Error,
             "The search failed",
-            &words::text(error),
+            &words::text(tr, error),
             &[],
         );
         return Vec::new();
@@ -1218,7 +1222,7 @@ fn hit_list(ui: &mut Ui, view: &SearchView, height: f32) -> Vec<Ask> {
         let body = format!(
             "{}: {} in {} ms.",
             list.query,
-            words::text(&list.total),
+            words::text(tr, &list.total),
             list.took_millis
         );
         states::empty_state(ui, icons::INBOX, "No document matches", &body, &[]);
@@ -1258,10 +1262,10 @@ fn hit_list(ui: &mut Ui, view: &SearchView, height: f32) -> Vec<Ask> {
                 let at = column + usize::from(!sorted && column >= 4);
                 match at {
                     0 => {
-                        theme::label(ui, num(rank(hit)), 12.0, c().faint_fg, false);
+                        theme::label(ui, num(tr, rank(hit)), 12.0, c().faint_fg, false);
                     }
                     1 => {
-                        theme::label(ui, num(hit.doc_id), 13.0, c().fg, false);
+                        theme::label(ui, num(tr, hit.doc_id), 13.0, c().fg, false);
                     }
                     2 => {
                         theme::label(ui, score_text(&hit.score), 12.0, c().muted_fg, false);
@@ -1295,17 +1299,21 @@ fn hit_list(ui: &mut Ui, view: &SearchView, height: f32) -> Vec<Ask> {
             },
         );
     let right = if list.capped {
-        format!("the first {}", num(list.size))
+        format!("the first {}", num(tr, list.size))
     } else if list.more {
-        format!("{} fetched, more at the end", num(list.size))
+        format!("{} fetched, more at the end", num(tr, list.size))
     } else if let Some(error) = &list.error {
-        format!("can't read more: {}", words::text(error))
+        format!("can't read more: {}", words::text(tr, error))
     } else {
         "all fetched".into()
     };
     caption(
         ui,
-        &format!("{} in {} ms", words::text(&list.total), list.took_millis),
+        &format!(
+            "{} in {} ms",
+            words::text(tr, &list.total),
+            list.took_millis
+        ),
         &right,
     );
     asks_of(SearchList::Hits, &response)
@@ -1429,6 +1437,7 @@ const SCAN_COLUMNS: [Column<'static>; 4] = [
 ];
 
 fn scan_list(ui: &mut Ui, view: &SearchView, height: f32) -> Vec<Ask> {
+    let tr = &crate::words::tr(ui.ctx());
     let Some(scan) = &view.scan else {
         ui.add_space(24.0);
         states::empty_state(
@@ -1441,14 +1450,20 @@ fn scan_list(ui: &mut Ui, view: &SearchView, height: f32) -> Vec<Ask> {
         return Vec::new();
     };
     if let Some(error) = &scan.error {
-        alert(ui, Kind::Error, "The scan failed", &words::text(error), &[]);
+        alert(
+            ui,
+            Kind::Error,
+            "The scan failed",
+            &words::text(tr, error),
+            &[],
+        );
     }
     if scan.hits.is_empty() && !scan.running {
         ui.add_space(24.0);
         let body = format!(
             "{} in {} documents.",
             scan.params.pattern,
-            num(scan.scanned_docs)
+            num(tr, scan.scanned_docs)
         );
         states::empty_state(ui, icons::INBOX, "No value matches", &body, &[]);
         return Vec::new();
@@ -1469,7 +1484,7 @@ fn scan_list(ui: &mut Ui, view: &SearchView, height: f32) -> Vec<Ask> {
             |ui, hit: &StoredScanHit, column, _| match column {
                 0 => {
                     let color = if hit.deleted { c().red } else { c().fg };
-                    theme::label(ui, num(hit.doc_id), 13.0, color, false);
+                    theme::label(ui, num(tr, hit.doc_id), 13.0, color, false);
                 }
                 1 => {}
                 2 => {
@@ -1498,14 +1513,14 @@ fn scan_list(ui: &mut Ui, view: &SearchView, height: f32) -> Vec<Ask> {
     let left = match &scan.result {
         Some(result) => format!(
             "{} values in {} documents in {} ms",
-            num(result.matched_values),
-            num(result.matched_docs),
+            num(tr, result.matched_values),
+            num(tr, result.matched_docs),
             result.took_millis
         ),
-        None => format!("{} values so far", num(scan.matched_values)),
+        None => format!("{} values so far", num(tr, scan.matched_values)),
     };
     let right = match &scan.result {
-        Some(result) if result.hits_truncated => format!("the first {}", num(scan.size)),
+        Some(result) if result.hits_truncated => format!("the first {}", num(tr, scan.size)),
         Some(_) => "every document read".into(),
         None if scan.running => String::new(),
         None => "stopped".into(),
@@ -1542,6 +1557,7 @@ const MISS_COLUMNS: [Column<'static>; 4] = [
 ];
 
 fn recall_list(ui: &mut Ui, view: &SearchView, height: f32) -> Vec<Ask> {
+    let tr = &crate::words::tr(ui.ctx());
     let Some(recall) = &view.recall else {
         return Vec::new();
     };
@@ -1550,7 +1566,7 @@ fn recall_list(ui: &mut Ui, view: &SearchView, height: f32) -> Vec<Ask> {
             ui,
             Kind::Error,
             "The recall check failed",
-            &words::text(error),
+            &words::text(tr, error),
             &[],
         );
         return Vec::new();
@@ -1584,7 +1600,7 @@ fn recall_list(ui: &mut Ui, view: &SearchView, height: f32) -> Vec<Ask> {
                 &window,
                 |ui, target: &KnnRecallTarget, column, _| match column {
                     0 => {
-                        let doc = target.doc_id.map_or_else(|| NONE.into(), num);
+                        let doc = target.doc_id.map_or_else(|| NONE.into(), |n| num(tr, n));
                         theme::label(ui, doc, 13.0, c().fg, false);
                     }
                     2 => {}
@@ -1622,7 +1638,7 @@ fn recall_list(ui: &mut Ui, view: &SearchView, height: f32) -> Vec<Ask> {
             .show(ui, &window, |ui, miss: &KnnRecallMiss, column, _| {
                 match column {
                     0 => theme::label(ui, format!("#{}", miss.rank), 12.0, c().muted_fg, false),
-                    1 => theme::label(ui, num(miss.doc_id), 13.0, c().fg, false),
+                    1 => theme::label(ui, num(tr, miss.doc_id), 13.0, c().fg, false),
                     2 => return,
                     _ => theme::label(ui, score_text(&miss.score), 12.0, c().muted_fg, false),
                 };
@@ -1703,6 +1719,7 @@ fn hit_details(
     open_go_to: bool,
     asks: &mut Vec<Ask>,
 ) {
+    let tr = &crate::words::tr(ui.ctx());
     let Some((list, hit)) = selected_hit(view) else {
         if view.submitted.is_none() {
             section(ui, mode_title(view.mode), "");
@@ -1714,8 +1731,8 @@ fn hit_details(
     let rank = list.selected.unwrap_or(0) + 1;
     let words = format!(
         "hit {} of {} · score {}",
-        num(rank),
-        num(list.size),
+        num(tr, rank),
+        num(tr, list.size),
         score_text(&hit.score)
     );
     head(ui, view, features, hit.doc_id, &words, open_go_to, asks);
@@ -1757,7 +1774,7 @@ fn hit_details(
             .unwrap_or_default();
         section(ui, "Explanation", &detail);
         match (&explain.error, &explain.explanation) {
-            (Some(error), _) => theme::paragraph(ui, words::text(error), 12.0, c().red),
+            (Some(error), _) => theme::paragraph(ui, words::text(tr, error), 12.0, c().red),
             (None, Some(explanation)) => explanation_tree(ui, explanation, 0),
             (None, None) => {
                 theme::row(ui, 20.0, |ui| {
@@ -1814,7 +1831,7 @@ fn hit_details(
             .filter(|h| h.doc_id == hit.doc_id)
         {
             let text = match &h.error {
-                Some(error) => format!("Can't view the matches: {}", words::text(error)),
+                Some(error) => format!("Can't view the matches: {}", words::text(tr, error)),
                 None => format!("Finding every match in {}[{}]…", h.field, h.value_index),
             };
             let color = if h.error.is_some() {
@@ -1829,7 +1846,7 @@ fn hit_details(
         section(
             ui,
             "Stored",
-            &words::opt(&view.settings.hit_fields_text).unwrap_or_default(),
+            &words::opt(tr, &view.settings.hit_fields_text).unwrap_or_default(),
         );
         for field in &hit.fields {
             let values: Vec<String> = field.values.iter().map(stored_text).collect();
@@ -1863,7 +1880,7 @@ fn hit_details(
                         0 => theme::truncated(ui, &term.term, 12.0, c().fg, false),
                         1 => theme::truncated(ui, &term.field, 12.0, c().muted_fg, false),
                         2 => theme::label(ui, term.tf.to_string(), 12.0, c().muted_fg, false),
-                        3 => theme::label(ui, num(term.doc_freq), 12.0, c().muted_fg, false),
+                        3 => theme::label(ui, num(tr, term.doc_freq), 12.0, c().muted_fg, false),
                         _ => theme::label(ui, score_text(&term.score), 12.0, c().muted_fg, false),
                     };
                 },
@@ -1881,29 +1898,30 @@ const LIKE_COLUMNS: [Column<'static>; 5] = [
 
 /// The settings that differ from Lucene's defaults, as the view words them.
 fn settings_props(ui: &mut Ui, view: &SearchView) {
+    let tr = &crate::words::tr(ui.ctx());
     let s = &view.settings;
-    if let Some(text) = words::opt(&s.similarity_text) {
+    if let Some(text) = words::opt(tr, &s.similarity_text) {
         prop(ui, "Similarity", &text);
     }
     if !s.sort_text.is_empty() {
-        prop(ui, "Sort", &words::join(&s.sort_text, " · "));
+        prop(ui, "Sort", &words::join(tr, &s.sort_text, " · "));
     }
-    if let Some(text) = words::opt(&s.hit_fields_text) {
+    if let Some(text) = words::opt(tr, &s.hit_fields_text) {
         prop(ui, "Fields", &text);
     }
     if !s.analyzer.is_empty() && !matches!(view.mode, SearchMode::Term | SearchMode::DocValues) {
-        prop(ui, "Analyzer", &words::join(&s.analyzer, " · "));
+        prop(ui, "Analyzer", &words::join(tr, &s.analyzer, " · "));
     }
     match view.mode {
         SearchMode::Like | SearchMode::LikeText => {
-            prop(ui, "Like", &words::join(&s.like_limits, " · "))
+            prop(ui, "Like", &words::join(tr, &s.like_limits, " · "))
         }
         SearchMode::Classic | SearchMode::Standard | SearchMode::Knn => {
             if !s.parser_changed.is_empty() {
-                prop(ui, "Options", &words::join(&s.parser_changed, " · "));
+                prop(ui, "Options", &words::join(tr, &s.parser_changed, " · "));
             }
             if view.mode == SearchMode::Standard {
-                prop(ui, "Points", &words::join(&s.points, " · "));
+                prop(ui, "Points", &words::join(tr, &s.points, " · "));
             }
         }
         _ => {}
@@ -1921,6 +1939,7 @@ fn head(
     open_go_to: bool,
     asks: &mut Vec<Ask>,
 ) {
+    let tr = &crate::words::tr(ui.ctx());
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = 4.0;
         theme::row(ui, 32.0, |ui| {
@@ -1941,7 +1960,13 @@ fn head(
                     asks.push(Ask::Open);
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    theme::truncated(ui, format!("Document {}", num(doc_id)), 16.0, c().fg, true);
+                    theme::truncated(
+                        ui,
+                        format!("Document {}", num(tr, doc_id)),
+                        16.0,
+                        c().fg,
+                        true,
+                    );
                 });
             });
         });
@@ -2039,6 +2064,7 @@ fn explanation_tree(ui: &mut Ui, explanation: &Explanation, depth: usize) {
 }
 
 fn scan_details(ui: &mut Ui, view: &SearchView, asks: &mut Vec<Ask>) {
+    let tr = &crate::words::tr(ui.ctx());
     let Some(scan) = &view.scan else {
         section(ui, mode_title(view.mode), "");
         theme::paragraph(ui, mode_help(view.mode), 12.0, c().muted_fg);
@@ -2053,7 +2079,7 @@ fn scan_details(ui: &mut Ui, view: &SearchView, asks: &mut Vec<Ask>) {
             if hit.match_count == 1 {
                 "1 match".to_owned()
             } else {
-                format!("{} matches", num(hit.match_count))
+                format!("{} matches", num(tr, hit.match_count))
             }
         );
         head(
@@ -2082,30 +2108,37 @@ fn scan_details(ui: &mut Ui, view: &SearchView, asks: &mut Vec<Ask>) {
     }
     theme::rule(ui);
     section(ui, "Scan", &scan.params.pattern);
-    prop(ui, "Read", &format!("{} documents", num(scan.scanned_docs)));
+    prop(
+        ui,
+        "Read",
+        &format!("{} documents", num(tr, scan.scanned_docs)),
+    );
     if let Some(result) = &scan.result {
         prop(
             ui,
             "Matched",
             &format!(
                 "{} documents, {} values",
-                num(result.matched_docs),
-                num(result.matched_values)
+                num(tr, result.matched_docs),
+                num(tr, result.matched_values)
             ),
         );
-        prop(ui, "Took", &format!("{} ms", num(result.took_millis)));
+        prop(ui, "Took", &format!("{} ms", num(tr, result.took_millis)));
         if result.timed_out_values > 0 {
             prop(
                 ui,
                 "Timed out",
-                &format!("{} values, too slow to match", num(result.timed_out_values)),
+                &format!(
+                    "{} values, too slow to match",
+                    num(tr, result.timed_out_values)
+                ),
             );
         }
     }
     prop(
         ui,
         "Fields",
-        &words::opt(&view.settings.hit_fields_text).unwrap_or_else(|| "all".into()),
+        &words::opt(tr, &view.settings.hit_fields_text).unwrap_or_else(|| "all".into()),
     );
 }
 
@@ -2115,6 +2148,7 @@ fn selected_scan_hit(scan: &SearchScan) -> Option<&StoredScanHit> {
 }
 
 fn recall_details(ui: &mut Ui, view: &SearchView) {
+    let tr = &crate::words::tr(ui.ctx());
     let Some(recall) = &view.recall else {
         return;
     };
@@ -2129,7 +2163,7 @@ fn recall_details(ui: &mut Ui, view: &SearchView) {
             ui.spacing_mut().item_spacing.x = 8.0;
             theme::spinner(ui, 13.0);
             let done = match recall.params.sample {
-                Some(n) => format!("{} of {} targets", num(recall.checked), num(n)),
+                Some(n) => format!("{} of {} targets", num(tr, recall.checked), num(tr, n)),
                 None => "checking…".into(),
             };
             theme::label(ui, done, 12.0, c().muted_fg, false);
@@ -2149,15 +2183,15 @@ fn recall_details(ui: &mut Ui, view: &SearchView) {
             "Perfect",
             &format!(
                 "{} of {} targets",
-                num(result.perfect_targets),
-                num(result.targets)
+                num(tr, result.perfect_targets),
+                num(tr, result.targets)
             ),
         );
     } else {
         let words = match missed(recall).len() {
             0 => "none of the exact nearest missed".to_owned(),
             1 => "1 of the exact nearest missed".to_owned(),
-            n => format!("{} of the exact nearest missed", num(n)),
+            n => format!("{} of the exact nearest missed", num(tr, n)),
         };
         prop(ui, "Recall", &format!("{mean:.3} · {words}"));
     }

@@ -96,9 +96,22 @@ Tasks:
     - Left as they are: a long help text that a panel's height clips (English too), and the terms screen's narrow term column.
     - A manual `--lang de` run at 80×24 over the demo index (overview, documents, terms, search and its forms, analysis, commits, check, the converter) found one more cut, the index panel's Lucene line, now fixed.
     - Docs: ADR 0155 (§1 `common.ftl` and `.title`, §9 `N`, the fit rule in Consequences), `AGENTS.md`, `docs/ui/features.md` SH-9, and the user README (`N`, `language`).
-- [ ] GUI: `Tr` held in the app state, all labels, menus, tooltips, dialogs, the jobs indicator, the shortcuts and Ctrl hints (`keys.rs` through `keys`) and `format.rs` numbers. A Language section in the settings switches live through `setLanguage`. Texts already shown, such as a toast, keep their language. `design/shots.sh` takes the screenshots under `de` too, to check for clipped buttons and labels. A test checks that every key literal used in `src/` exists in `en`. `words.rs` renders through the app's `Tr`, and the open window's titles come from `client-error-*`. The common verbs of its buttons (Open, Close, Reopen, Cancel, Export…, Copy, Retry) go in `common.ftl`.
+- [ ] GUI: `Tr` held in the app state, all labels, menus, tooltips, dialogs, the jobs indicator, the shortcuts and Ctrl hints (`keys.rs` through `keys`) and `format.rs` numbers. A Language section in the settings switches live through `setLanguage`. Texts already shown, such as a toast, keep their language. `design/shots.sh` takes the screenshots under `de` too, to check for clipped buttons and labels. A test checks that every key literal used in `src/` exists in `en`. `words.rs` renders through the app's `Tr`, and the open window's titles come from `client-error-*`. The common verbs of its buttons (Open, Close, Reopen, Cancel, Export…, Copy, Retry) go in `gui.ftl` as `gui-action-*`, since only the GUI shows them (ADR 0155 §1).
+
+  Progress:
+  - [x] Stage 1, the mechanics:
+    - The `Tr` of the language chosen sits in each frame's `egui::Context`, which belongs to one window (`words::install`, `words::tr`). A pure function takes `&Tr`. `words::english()` serves the tests and stderr.
+    - `Language::early` takes `--lang` or `LEIA_LANG` among the bundled languages before leia answers. `Language::choose` serves the Language section of the Appearance popup, which saves through `setLanguage`, or holds for the run where leia can't save.
+    - `format::num`, `size` and `counted` write in the language (`1,204`, `1.204`), with the plurals in `common-count-*`, moved there from `tui-count-*` (docs, segments, threads, jars, files, fields, words, stop words).
+    - The Ctrl legend uses the language's key names.
+    - `i18n_keys_test.rs`: every key that `src/` names is in `en` and `de`; no `gui-*` key of `en` is dead; the literal rule, with its `PENDING` files and `// not words`.
+  - [ ] Stage 2, the shell and the shared widgets (`shell.rs`, `window.rs`, `rpc.rs`, `failure.rs`, `widgets/*`, About, the index menu, `screens/mod.rs`).
+  - [ ] Stage 3, the screens.
+  - [ ] Stage 4, the German shots (`shots.sh --lang de`, into a scratch folder), the fixed widths, and the docs.
 - [ ] The server's remaining words as codes (ADR 0155 §7): the converter's plan errors (`ConvertPlan.errors`), and the list of the mirrors' failures as messages.
 - [ ] German texts: `de/*.ftl` and `GLOSSARY.md`, with formal address ("Sie"), buttons and menu items as infinitives, "…" for actions that open a dialog, and Lucene's own terms kept where German users know them (Index, Segment, Commit, Term, Posting, Doc Values, Norms, Stored Fields, Analyzer, Tokenizer, Hit). Every German term is a proposal until the user reviews it.
+  - [x] `de/tui.ftl` reviewed (2026-12-07), the five keys shortened for 80×24 included.
+  - [ ] `de/gui.ftl`, drafted with the GUI item, and `GLOSSARY.md`.
 - [ ] User languages, end to end: a test with a temporary config folder holding `fr/` (a new language) and `de/` (one overridden message), seen in `getLanguages`, chosen through `--lang fr`, the override shown in the TUI, and a broken file named. Document it in the user README (`leia-app/src/dist/README.md`): where the folders go, copying `en` as a template (a command or menu item that writes the bundled `en/*.ftl` into the user folder, to translate from), and how overrides merge.
 - [ ] Docs: `docs/ui/features.md` (the language switch on both frontends), the README's options, `AGENTS.md`'s commands and contracts, and the session summary.
 

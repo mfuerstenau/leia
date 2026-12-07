@@ -145,3 +145,38 @@ common-install-removed = { $files ->
     [one] { $files } Datei
    *[other] { $files } Dateien
 } entfernt, { $size }
+
+## Eine Anzahl mit ihrem Substantiv ($count)
+
+common-count-docs = { $count ->
+    [one] { $count } Dok.
+   *[other] { $count } Dok.
+}
+common-count-segments = { $count ->
+    [one] { $count } Segment
+   *[other] { $count } Segmente
+}
+common-count-threads = { $count ->
+    [one] { $count } Thread
+   *[other] { $count } Threads
+}
+common-count-jars = { $count ->
+    [one] { $count } Jar
+   *[other] { $count } Jars
+}
+common-count-files = { $count ->
+    [one] { $count } Datei
+   *[other] { $count } Dateien
+}
+common-count-fields = { $count ->
+    [one] { $count } Feld
+   *[other] { $count } Felder
+}
+common-count-words = { $count ->
+    [one] { $count } Wort
+   *[other] { $count } Wörter
+}
+common-count-stop-words = { $count ->
+    [one] { $count } Stoppwort
+   *[other] { $count } Stoppwörter
+}

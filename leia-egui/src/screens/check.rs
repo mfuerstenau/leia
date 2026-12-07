@@ -13,7 +13,7 @@ use egui::{CornerRadius, Key, Modifiers, Sense, Stroke, Ui, pos2, vec2};
 
 use crate::widgets::{button::Size, field::Select};
 use crate::{
-    format::{count, num, size},
+    format::{num, size},
     icons, keys,
     methods::{
         CancelCheck, ListCheckTargetsAgain, RunCheck, ScrollCheckOutput, SetCheckLevel,
@@ -186,6 +186,7 @@ impl CheckScreen {
 
     /// Draws the check.
     pub fn ui(&mut self, ui: &mut Ui, client: &Client) {
+        let tr = &crate::words::tr(ui.ctx());
         let Some(view) = self.session.view().cloned() else {
             theme::page_header(ui, "Check", DESCRIPTION);
             if let Some(error) = &self.session.error {
@@ -220,13 +221,13 @@ impl CheckScreen {
                 theme::row(ui, 20.0, |ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
                     theme::spinner(ui, 14.0);
-                    let text = words::opt(&view.listing_text)
+                    let text = words::opt(tr, &view.listing_text)
                         .unwrap_or_else(|| "Listing the segments…".to_owned());
                     theme::label(ui, text, 13.0, c().muted_fg, false);
                 });
             }
             CheckListing::Failed => {
-                let text = words::opt(&view.listing_text).unwrap_or_default();
+                let text = words::opt(tr, &view.listing_text).unwrap_or_default();
                 if alert(
                     ui,
                     Kind::Error,
@@ -348,6 +349,7 @@ pub fn level_text(level: i32, name: &str) -> String {
 
 /// The level and the threads, Mark all, and the check of the marked or of everything.
 fn toolbar(ui: &mut Ui, view: &CheckView, asks: &mut Vec<Ask>) {
+    let tr = &crate::words::tr(ui.ctx());
     let running = view.check == CheckState::Running;
     let compact = theme::compact(ui);
     theme::row(ui, 34.0, |ui| {
@@ -355,7 +357,7 @@ fn toolbar(ui: &mut Ui, view: &CheckView, asks: &mut Vec<Ask>) {
         let levels: Vec<String> = view
             .levels
             .iter()
-            .map(|l| level_text(l.level, &words::text(&l.name)))
+            .map(|l| level_text(l.level, &words::text(tr, &l.name)))
             .collect();
         let current = view
             .levels
@@ -363,7 +365,7 @@ fn toolbar(ui: &mut Ui, view: &CheckView, asks: &mut Vec<Ask>) {
             .find(|l| l.level == view.level)
             .map_or_else(
                 || "–".to_owned(),
-                |l| level_text(l.level, &words::text(&l.name)),
+                |l| level_text(l.level, &words::text(tr, &l.name)),
             );
         let has_levels = !levels.is_empty();
         let level = ui.add_enabled_ui(has_levels && !running, |ui| {
@@ -456,14 +458,15 @@ fn toolbar(ui: &mut Ui, view: &CheckView, asks: &mut Vec<Ask>) {
 
 /// The check's state: the job while it runs, else how it went. Answers whether Cancel was clicked.
 fn status(ui: &mut Ui, view: &CheckView) -> bool {
-    let status = words::text(&view.status);
+    let tr = &crate::words::tr(ui.ctx());
+    let status = words::text(tr, &view.status);
     match view.check {
         CheckState::Idle => false,
         CheckState::Running => {
             let job = Job {
                 label: status,
                 fraction: None,
-                detail: run_detail(view),
+                detail: run_detail(tr, view),
                 place: None,
                 link: None,
                 failed: false,
@@ -472,7 +475,7 @@ fn status(ui: &mut Ui, view: &CheckView) -> bool {
             job_row(ui, &job, &[("Cancel", Variant::Ghost)]).is_some()
         }
         CheckState::Done if view.tone == CheckTone::Bad => {
-            let found = problems(view);
+            let found = problems(tr, view);
             if found.is_empty() {
                 status_line(ui, &status, CheckTone::Bad);
             } else {
@@ -492,16 +495,20 @@ fn status(ui: &mut Ui, view: &CheckView) -> bool {
 }
 
 /// The level and the threads of a running check, beside its status.
-fn run_detail(view: &CheckView) -> String {
+fn run_detail(tr: &crate::i18n::Tr, view: &CheckView) -> String {
     let mut parts = Vec::new();
     if let Some(l) = view.levels.iter().find(|l| l.level == view.level) {
         parts.push(format!(
             "level {}",
-            level_text(l.level, &words::text(&l.name))
+            level_text(l.level, &words::text(tr, &l.name))
         ));
     }
     if !view.thread_choices.is_empty() {
-        parts.push(count(usize::try_from(view.threads).unwrap_or(0), "thread"));
+        parts.push(crate::format::counted(
+            tr,
+            "common-count-threads",
+            view.threads,
+        ));
     }
     parts.join(" · ")
 }
@@ -522,30 +529,30 @@ fn status_line(ui: &mut Ui, text: &str, tone: CheckTone) {
 
 /// What a BAD check found, a line each: an index's problems, its segments' errors and what it found
 /// of indexes no longer listed.
-pub fn problems(view: &CheckView) -> Vec<String> {
+pub fn problems(tr: &crate::i18n::Tr, view: &CheckView) -> Vec<String> {
     let mut found = Vec::new();
     for index in &view.indexes {
         let name = display_name(index);
         for problem in &index.problems {
-            found.push(format!("{name}: {}", words::text(problem)));
+            found.push(format!("{name}: {}", words::text(tr, problem)));
         }
         for segment in &index.segments {
             if let Some(error) = segment.outcome.as_ref().and_then(|o| o.error.as_deref()) {
                 found.push(format!(
                     "{name}: {} ({}{}): {}",
                     segment.target.name,
-                    count(usize::try_from(segment.target.max_doc).unwrap_or(0), "doc"),
+                    crate::format::counted(tr, "common-count-docs", segment.target.max_doc),
                     segment
                         .target
                         .size_bytes
-                        .map_or_else(String::new, |s| format!(", {}", size(s))),
+                        .map_or_else(String::new, |s| format!(", {}", size(tr, s))),
                     first_line(error)
                 ));
             }
         }
     }
     for unlisted in &view.unlisted {
-        let summary = words::text(&unlisted.summary);
+        let summary = words::text(tr, &unlisted.summary);
         let head = if unlisted.named {
             format!("{}: {summary}", unlisted.name)
         } else {
@@ -553,7 +560,7 @@ pub fn problems(view: &CheckView) -> Vec<String> {
         };
         found.push(head);
         for problem in &unlisted.problems {
-            found.push(format!("{}: {}", unlisted.name, words::text(problem)));
+            found.push(format!("{}: {}", unlisted.name, words::text(tr, problem)));
         }
     }
     found
@@ -602,6 +609,7 @@ fn targets(
     height: Height,
     running: bool,
 ) -> (egui::Id, TargetsAnswer) {
+    let tr = &crate::words::tr(ui.ctx());
     let items: Vec<(usize, Target<'_>)> = rows
         .iter()
         .enumerate()
@@ -656,16 +664,16 @@ fn targets(
             }
             (_, 3) => {
                 if let Some(docs) = docs(target) {
-                    theme::label(ui, num(docs), 12.0, c().fg, false);
+                    theme::label(ui, num(tr, docs), 12.0, c().fg, false);
                 }
             }
             (Target::Segment(segment), 4) => {
                 if let Some(bytes) = segment.target.size_bytes {
-                    theme::label(ui, size(bytes), 12.0, c().muted_fg, false);
+                    theme::label(ui, size(tr, bytes), 12.0, c().muted_fg, false);
                 }
             }
             (target, 6) => {
-                let (text, error) = detail(target);
+                let (text, error) = detail(tr, target);
                 let color = if error { c().red } else { c().muted_fg };
                 theme::truncated(ui, &text, 12.0, color, false);
             }
@@ -677,7 +685,7 @@ fn targets(
                 Target::Segment(segment) => segment.target.name.clone(),
             };
             let bytes = match target {
-                Target::Segment(segment) => segment.target.size_bytes.map(size),
+                Target::Segment(segment) => segment.target.size_bytes.map(|b| size(tr, b)),
                 Target::Index(_) => None,
             };
             let mut texts = vec![
@@ -689,7 +697,7 @@ fn targets(
             ];
             if !compact {
                 texts.push(String::new());
-                texts.push(detail(target).0);
+                texts.push(detail(tr, target).0);
             }
             texts
         },
@@ -722,7 +730,7 @@ fn docs(target: &Target<'_>) -> Option<i64> {
 
 /// The detail of a row and whether it is an error: an index's commit, or why it can't be read; a
 /// segment's error once checked.
-fn detail(target: &Target<'_>) -> (String, bool) {
+fn detail(tr: &crate::i18n::Tr, target: &Target<'_>) -> (String, bool) {
     match target {
         Target::Index(index) => {
             if let Some(error) = &index.target.error {
@@ -733,7 +741,14 @@ fn detail(target: &Target<'_>) -> (String, bool) {
                 .segments_file
                 .clone()
                 .map_or_else(String::new, |f| {
-                    format!("{f} · {}", count(index.target.segments.len(), "segment"))
+                    format!(
+                        "{f} · {}",
+                        crate::format::counted(
+                            tr,
+                            "common-count-segments",
+                            index.target.segments.len()
+                        )
+                    )
                 });
             if index.target.skipped {
                 text.push_str(" · skipped when opened");

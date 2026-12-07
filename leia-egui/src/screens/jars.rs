@@ -280,6 +280,7 @@ impl JarsScreen {
 
     /// Lucene 10's runtime's jars, folded until asked for.
     fn chain_list(&mut self, ui: &mut Ui, jars: &[Jar], folder: &str) {
+        let tr = &crate::words::tr(ui.ctx());
         let head = ui
             .horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
@@ -294,7 +295,7 @@ impl JarsScreen {
                     ui,
                     format!(
                         "{} from {}, first in the chain",
-                        crate::format::count(jars.len(), "jar"),
+                        crate::format::counted(tr, "common-count-jars", jars.len()),
                         tilde(folder)
                     ),
                     12.0,
@@ -342,6 +343,7 @@ pub fn split(jars: &[String], chain: Option<&str>) -> (Vec<Jar>, Vec<Jar>) {
 
 /// The jars added, or what shows there before any is.
 fn added_list(ui: &mut Ui, jars: &[Jar]) {
+    let tr = &crate::words::tr(ui.ctx());
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 10.0;
         theme::label(ui, "Added", 14.0, c().fg, true);
@@ -350,7 +352,7 @@ fn added_list(ui: &mut Ui, jars: &[Jar]) {
                 ui,
                 format!(
                     "{}, in the order loaded",
-                    crate::format::count(jars.len(), "jar")
+                    crate::format::counted(tr, "common-count-jars", jars.len())
                 ),
                 12.0,
                 c().muted_fg,
@@ -409,7 +411,8 @@ fn jar_table(ui: &mut Ui, id: &str, jars: &[Jar], height: Height) {
 
 /// How the last add went: the jars loaded and what they added, or that nothing was.
 fn outcome_card(ui: &mut Ui, result: &AddJarsResult) {
-    let (title, lines) = outcome(result);
+    let tr = &crate::words::tr(ui.ctx());
+    let (title, lines) = outcome(tr, result);
     let loaded = !result.jars.is_empty();
     theme::card(ui, |ui| {
         ui.horizontal_top(|ui| {
@@ -438,7 +441,10 @@ fn outcome_card(ui: &mut Ui, result: &AddJarsResult) {
 }
 
 /// The outcome's title, and its lines: what the jars added by kind, and those loaded before.
-pub fn outcome(result: &AddJarsResult) -> (String, Vec<(&'static str, String)>) {
+pub fn outcome(
+    tr: &crate::i18n::Tr,
+    result: &AddJarsResult,
+) -> (String, Vec<(&'static str, String)>) {
     let mut lines: Vec<(&'static str, String)> = components(&result.added)
         .into_iter()
         .filter(|(_, names)| !names.is_empty())
@@ -457,7 +463,7 @@ pub fn outcome(result: &AddJarsResult) -> (String, Vec<(&'static str, String)>) 
         "Nothing was loaded".to_owned()
     } else {
         let n = result.jars.len();
-        format!("Loaded {} jar{}", num(n), if n == 1 { "" } else { "s" })
+        format!("Loaded {} jar{}", num(tr, n), if n == 1 { "" } else { "s" })
     };
     if !before.is_empty() {
         lines.push(("Loaded before", before.join(", ")));

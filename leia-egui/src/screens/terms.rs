@@ -293,6 +293,7 @@ impl TermsScreen {
         opened: &OpenIndexResult,
         export_blocked: Option<&str>,
     ) -> Option<documents::Show> {
+        let tr = &crate::words::tr(ui.ctx());
         let Some(view) = self.session.view().cloned() else {
             theme::page_header(ui, "Terms", "The terms, points and graphs of the fields.");
             if let Some(error) = &self.session.error {
@@ -321,7 +322,7 @@ impl TermsScreen {
         if let Some(error) = &self.session.error {
             alert(ui, Kind::Error, "That didn't work", &error.to_string(), &[]);
         }
-        if let Some(note) = words::opt(&view.note) {
+        if let Some(note) = words::opt(tr, &view.note) {
             theme::row(ui, 18.0, |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 theme::icon(ui, icons::INFO, 13.0, c().muted_fg);
@@ -576,6 +577,7 @@ fn open_document_or_search(
 }
 
 fn open_document_row(ui: &mut Ui, view: &TermsView, postings: bool) -> Option<documents::Show> {
+    let tr = &crate::words::tr(ui.ctx());
     {
         let show = pane_document(view, postings)?;
         let doc_id = match &show {
@@ -585,7 +587,7 @@ fn open_document_row(ui: &mut Ui, view: &TermsView, postings: bool) -> Option<do
         };
         let button = theme::small_button(
             ui,
-            &format!("Open document {}", num(doc_id)),
+            &format!("Open document {}", num(tr, doc_id)),
             Variant::Outline,
         )
         .on_hover_text("On the documents (Enter)");
@@ -810,9 +812,9 @@ fn kind_glyph(kind: TermsRowKind) -> &'static str {
 }
 
 /// What a field's row holds, in the fields' list: its postings, points or vectors.
-fn holds(row: &TermsFieldRow) -> String {
+fn holds(tr: &crate::i18n::Tr, row: &TermsFieldRow) -> String {
     match row.kind {
-        TermsRowKind::Terms => format::postings(row.field.index_options),
+        TermsRowKind::Terms => format::postings(tr, row.field.index_options),
         TermsRowKind::Points => format::points(&row.field).unwrap_or_else(|| NONE.into()),
         TermsRowKind::Graph => format::vector(&row.field).unwrap_or_else(|| NONE.into()),
     }
@@ -827,14 +829,15 @@ const FIELD_COLUMNS: [Column<'static>; 2] = [
 
 /// The fields with their head and the filter line above them, in the bands of the panes beside.
 fn fields_column(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>, filter: &mut String) -> Pane {
+    let tr = &crate::words::tr(ui.ctx());
     let shown = filtered_fields(&view.rows, filter);
     let sub = if filter.trim().is_empty() {
-        count(view.rows.len(), "field")
+        crate::format::counted(tr, "common-count-fields", view.rows.len())
     } else {
         format!(
             "{} of {}",
-            num(shown.len()),
-            count(view.rows.len(), "field")
+            num(tr, shown.len()),
+            crate::format::counted(tr, "common-count-fields", view.rows.len())
         )
     };
     let ((), mut pane, ()) = pane(
@@ -887,17 +890,9 @@ fn filtered_fields(rows: &[TermsFieldRow], filter: &str) -> Vec<usize> {
         .collect()
 }
 
-/// `n` and the noun, in the plural unless `n` is 1.
-fn count(n: usize, noun: &str) -> String {
-    if n == 1 {
-        format!("1 {noun}")
-    } else {
-        format!("{} {noun}s", num(n))
-    }
-}
-
 /// The fields `shown`, by their index in the view's rows.
 fn fields_table(ui: &mut Ui, view: &TermsView, shown: &[usize], height: f32) -> Pane {
+    let tr = &crate::words::tr(ui.ctx());
     let rows: Vec<&TermsFieldRow> = shown.iter().map(|i| &view.rows[*i]).collect();
     let selected = view
         .selected_row
@@ -918,22 +913,23 @@ fn fields_table(ui: &mut Ui, view: &TermsView, shown: &[usize], height: f32) -> 
                     theme::icon(ui, kind_glyph(row.kind), 13.0, c().faint_fg);
                     theme::truncated(ui, &row.field.name, 13.0, c().fg, false);
                 } else {
-                    theme::label(ui, holds(row), 12.0, c().muted_fg, false);
+                    theme::label(ui, holds(tr, row), 12.0, c().muted_fg, false);
                 }
             },
-            |row: &&TermsFieldRow| vec![row.field.name.clone(), holds(row)],
+            |row: &&TermsFieldRow| vec![row.field.name.clone(), holds(tr, row)],
         )
         .into()
 }
 
 /// The field as a select, where the width has no room for the list of fields.
 fn field_select(ui: &mut Ui, view: &TermsView) -> Option<usize> {
+    let tr = &crate::words::tr(ui.ctx());
     let names: Vec<String> = view
         .rows
         .iter()
         .map(|row| match row.kind {
             TermsRowKind::Terms => row.field.name.clone(),
-            _ => format!("{} · {}", row.field.name, holds(row)),
+            _ => format!("{} · {}", row.field.name, holds(tr, row)),
         })
         .collect();
     let options: Vec<&str> = names.iter().map(String::as_str).collect();
@@ -947,7 +943,7 @@ fn field_select(ui: &mut Ui, view: &TermsView) -> Option<usize> {
         theme::label(ui, "Field", 13.0, c().muted_fg, false);
         let chosen = select(ui, "terms-field", 260.0, shown, &options);
         if let Some(row) = selected_row(view) {
-            theme::badge(ui, &holds(row), Tone::Neutral);
+            theme::badge(ui, &holds(tr, row), Tone::Neutral);
         }
         chosen
     })
@@ -1095,9 +1091,10 @@ fn terms_pane(
     ctx: &PaneCtx<'_>,
     seek: &mut String,
 ) -> Pane {
-    let mut sub = format::postings(row.field.index_options);
+    let tr = &crate::words::tr(ui.ctx());
+    let mut sub = format::postings(tr, row.field.index_options);
     if let Some(terms) = &row.field.terms {
-        sub.push_str(&format!(" · {} documents", num(terms.doc_count)));
+        sub.push_str(&format!(" · {} documents", num(tr, terms.doc_count)));
     }
     let (export, mut pane, ()) = pane(
         ui,
@@ -1121,7 +1118,7 @@ fn terms_pane(
         |ui, height| terms_list(ui, view, height),
         |ui| {
             if let Some(terms) = view.terms.as_ref().filter(|t| listed(t)) {
-                caption(ui, terms_caption(terms));
+                caption(ui, terms_caption(tr, terms));
             }
         },
     );
@@ -1151,6 +1148,7 @@ fn listed(terms: &TermsTermList) -> bool {
 
 /// The terms, `height` high, or what stands in their place.
 fn terms_list(ui: &mut Ui, view: &TermsView, height: f32) -> Pane {
+    let tr = &crate::words::tr(ui.ctx());
     let Some(terms) = &view.terms else {
         return before_list(
             ui,
@@ -1170,7 +1168,7 @@ fn terms_list(ui: &mut Ui, view: &TermsView, height: f32) -> Pane {
             ui,
             Kind::Error,
             "Reading the terms failed",
-            &words::text(error),
+            &words::text(tr, error),
             &[],
         );
         return Pane::default();
@@ -1199,12 +1197,12 @@ fn terms_list(ui: &mut Ui, view: &TermsView, height: f32) -> Pane {
                     theme::truncated(ui, &entry.term, 13.0, color, false);
                 }
                 1 => {
-                    theme::label(ui, num(entry.doc_freq), 13.0, c().muted_fg, false);
+                    theme::label(ui, num(tr, entry.doc_freq), 13.0, c().muted_fg, false);
                 }
                 _ => {
                     theme::label(
                         ui,
-                        freq_text(entry.total_term_freq),
+                        freq_text(tr, entry.total_term_freq),
                         13.0,
                         c().muted_fg,
                         false,
@@ -1238,17 +1236,17 @@ fn terms_window(terms: &TermsTermList) -> Window<'_, TermEntry> {
 }
 
 /// A term's occurrences; a field without freqs has none (-1).
-fn freq_text(freq: i64) -> String {
-    if freq < 0 { NONE.into() } else { num(freq) }
+fn freq_text(tr: &crate::i18n::Tr, freq: i64) -> String {
+    if freq < 0 { NONE.into() } else { num(tr, freq) }
 }
 
-fn terms_caption(terms: &TermsTermList) -> String {
+fn terms_caption(tr: &crate::i18n::Tr, terms: &TermsTermList) -> String {
     let count = if terms.more {
-        format!("{} loaded, more below", num(terms.size))
+        format!("{} loaded, more below", num(tr, terms.size))
     } else if terms.size == 1 {
         "1 term".into()
     } else {
-        format!("{} terms", num(terms.size))
+        format!("{} terms", num(tr, terms.size))
     };
     match &terms.from {
         Some(from) if !from.binary => format!("{count} from “{}” on", from.value),
@@ -1270,6 +1268,7 @@ const FILTERED_COLUMNS: [Column<'static>; 4] = [
 ];
 
 fn postings_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
+    let tr = &crate::words::tr(ui.ctx());
     let filtered = view.filter.is_some();
     let columns: &[Column<'_>] = if filtered {
         &FILTERED_COLUMNS
@@ -1286,7 +1285,7 @@ fn postings_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
                 pane_head(ui, "Postings", "The documents of the selected term.");
                 return None;
             };
-            pane_head(ui, &postings.term.value, &postings_sub(postings));
+            pane_head(ui, &postings.term.value, &postings_sub(tr, postings));
             let filter = view.filter?;
             let mut only = None;
             theme::row(ui, 26.0, |ui| {
@@ -1324,7 +1323,7 @@ fn postings_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
                     ui,
                     Kind::Error,
                     "Reading the postings failed",
-                    &words::text(error),
+                    &words::text(tr, error),
                     &[],
                 );
                 return Pane::default();
@@ -1337,7 +1336,7 @@ fn postings_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
             };
             let can_search = ctx.features.contains(&Feature::TermSearch);
             let asked = open_document_or_search(ui, view, true, can_search);
-            caption(ui, postings_caption(postings, view.stepping));
+            caption(ui, postings_caption(tr, postings, view.stepping));
             asked
         },
     );
@@ -1357,6 +1356,7 @@ fn postings_table(
     filtered: bool,
     height: f32,
 ) -> TableResponse {
+    let tr = &crate::words::tr(ui.ctx());
     let window = window(
         postings.list,
         postings.offset,
@@ -1385,10 +1385,10 @@ fn postings_table(
                         } else {
                             c().fg
                         };
-                        theme::label(ui, num(posting.doc_id), 13.0, color, false);
+                        theme::label(ui, num(tr, posting.doc_id), 13.0, color, false);
                     }
                     1 => {
-                        let freq = posting.freq.map_or_else(|| NONE.into(), num);
+                        let freq = posting.freq.map_or_else(|| NONE.into(), |n| num(tr, n));
                         theme::label(ui, freq, 13.0, c().muted_fg, false);
                     }
                     _ => {
@@ -1417,28 +1417,32 @@ fn postings_table(
         )
 }
 
-fn postings_sub(postings: &TermsPostingList) -> String {
+fn postings_sub(tr: &crate::i18n::Tr, postings: &TermsPostingList) -> String {
     let docs = match postings.doc_freq {
         1 => "1 document".to_owned(),
-        n => format!("{} documents", num(n)),
+        n => format!("{} documents", num(tr, n)),
     };
     format!("{} · {docs}", postings.field)
 }
 
-fn postings_caption(postings: &TermsPostingList, stepping: bool) -> String {
+fn postings_caption(tr: &crate::i18n::Tr, postings: &TermsPostingList, stepping: bool) -> String {
     let at = usize::try_from(postings.selected - postings.offset)
         .ok()
         .and_then(|i| postings.postings.get(i))
-        .map(|p| format!("Document {} · ", num(p.doc_id)))
+        .map(|p| format!("Document {} · ", num(tr, p.doc_id)))
         .unwrap_or_default();
     let loaded = if postings.more || stepping {
         format!(
             "{} of {} loaded, more below",
-            num(postings.size),
-            num(postings.doc_freq)
+            num(tr, postings.size),
+            num(tr, postings.doc_freq)
         )
     } else {
-        format!("{} of {}", num(postings.size), num(postings.doc_freq))
+        format!(
+            "{} of {}",
+            num(tr, postings.size),
+            num(tr, postings.doc_freq)
+        )
     };
     format!("{at}{loaded}")
 }
@@ -1451,6 +1455,7 @@ const TREE_COLUMNS: [Column<'static>; 2] = [
 ];
 
 fn point_tree_pane(ui: &mut Ui, view: &TermsView, row: &TermsFieldRow, ctx: &PaneCtx<'_>) -> Pane {
+    let tr = &crate::words::tr(ui.ctx());
     let field = &row.field.name;
     let tree = view.point_tree.as_ref();
     let sub = tree
@@ -1460,12 +1465,12 @@ fn point_tree_pane(ui: &mut Ui, view: &TermsView, row: &TermsFieldRow, ctx: &Pan
                 "{}d × {} B · {} points in {} documents · {} segments",
                 t.dimensions,
                 t.bytes_per_dimension,
-                num(t.size),
-                num(t.doc_count),
+                num(tr, t.size),
+                num(tr, t.doc_count),
                 t.segments.len()
             )
         })
-        .unwrap_or_else(|| holds(row));
+        .unwrap_or_else(|| holds(tr, row));
     let sample = tree.and_then(|t| t.rows.first()).map(|r| &r.min);
     let listed = tree.is_some_and(|t| t.error.is_none());
     let (encoding, table, ()) = pane(
@@ -1483,14 +1488,14 @@ fn point_tree_pane(ui: &mut Ui, view: &TermsView, row: &TermsFieldRow, ctx: &Pan
                     let names: Vec<String> = formatted
                         .encodings
                         .iter()
-                        .map(|e| format::point_title(*e))
+                        .map(|e| format::point_title(tr, *e))
                         .collect();
                     let names: Vec<&str> = names.iter().map(String::as_str).collect();
                     if let Some(i) = select(
                         ui,
                         "terms-point-format",
                         120.0,
-                        &format::point_title(formatted.encoding),
+                        &format::point_title(tr, formatted.encoding),
                         &names,
                     ) {
                         encoding = Some((field.clone(), formatted.encodings[i]));
@@ -1519,7 +1524,7 @@ fn point_tree_pane(ui: &mut Ui, view: &TermsView, row: &TermsFieldRow, ctx: &Pan
                     ui,
                     Kind::Error,
                     "Reading the point tree failed",
-                    &words::text(error),
+                    &words::text(tr, error),
                     &[],
                 );
                 return Pane::default();
@@ -1543,6 +1548,7 @@ fn tree_table(
     ctx: &PaneCtx<'_>,
     height: f32,
 ) -> TableResponse {
+    let tr = &crate::words::tr(ui.ctx());
     let window = tree_window(tree);
     Table::new("terms-middle", &TREE_COLUMNS)
         .height(Height::Fixed(height))
@@ -1566,9 +1572,9 @@ fn tree_table(
                     theme::spinner(ui, 12.0);
                 } else if let Some(error) = &cell.error {
                     theme::label(ui, "failed", 12.0, c().red, false)
-                        .on_hover_text(words::text(error));
+                        .on_hover_text(words::text(tr, error));
                 } else {
-                    theme::label(ui, num(cell.size), 13.0, c().muted_fg, false);
+                    theme::label(ui, num(tr, cell.size), 13.0, c().muted_fg, false);
                 }
             },
             |cell: &PointTreeRow| {
@@ -1609,6 +1615,7 @@ fn cell_glyph(cell: &PointTreeRow) -> &'static str {
 }
 
 fn leaf_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
+    let tr = &crate::words::tr(ui.ctx());
     let Some(tree) = &view.point_tree else {
         return Pane::default();
     };
@@ -1644,7 +1651,11 @@ fn leaf_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
             pane_head(
                 ui,
                 &format!("Leaf of {segment}"),
-                &format!("{} points · cell {}", num(leaf.cell_size), path.join(" › ")),
+                &format!(
+                    "{} points · cell {}",
+                    num(tr, leaf.cell_size),
+                    path.join(" › ")
+                ),
             );
         },
         |ui, height| {
@@ -1664,7 +1675,7 @@ fn leaf_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
                     |ui, point: &LeafPoint, column, _| match column {
                         0 => {
                             let color = if point.deleted { c().faint_fg } else { c().fg };
-                            theme::label(ui, num(point.doc_id), 13.0, color, false);
+                            theme::label(ui, num(tr, point.doc_id), 13.0, color, false);
                         }
                         1 => {
                             theme::truncated(
@@ -1691,7 +1702,11 @@ fn leaf_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
                 )
         },
         |ui| {
-            let mut text = format!("{} of {} points", num(leaf.size), num(leaf.cell_size));
+            let mut text = format!(
+                "{} of {} points",
+                num(tr, leaf.size),
+                num(tr, leaf.cell_size)
+            );
             if leaf.points_cut {
                 text.push_str(" · cut short");
             }
@@ -1714,6 +1729,7 @@ const GRAPH_COLUMNS: [Column<'static>; 2] = [
 ];
 
 fn graph_pane(ui: &mut Ui, view: &TermsView, row: &TermsFieldRow, ctx: &PaneCtx<'_>) -> Pane {
+    let tr = &crate::words::tr(ui.ctx());
     let graph = view.graph.as_ref();
     let sub = graph
         .and_then(|g| g.graph.as_ref())
@@ -1725,7 +1741,7 @@ fn graph_pane(ui: &mut Ui, view: &TermsView, row: &TermsFieldRow, ctx: &PaneCtx<
                 similarity_word(g.similarity)
             )
         })
-        .unwrap_or_else(|| holds(row));
+        .unwrap_or_else(|| holds(tr, row));
     let listed =
         ctx.features.contains(&Feature::KnnGraph) && graph.is_some_and(|g| g.error.is_none());
     let ((), table, ()) = pane(
@@ -1762,7 +1778,7 @@ fn graph_pane(ui: &mut Ui, view: &TermsView, row: &TermsFieldRow, ctx: &PaneCtx<
                     ui,
                     Kind::Error,
                     "Reading the graphs failed",
-                    &words::text(error),
+                    &words::text(tr, error),
                     &[],
                 );
                 return Pane::default();
@@ -1780,6 +1796,7 @@ fn graph_pane(ui: &mut Ui, view: &TermsView, row: &TermsFieldRow, ctx: &PaneCtx<
 
 /// The graphs as a tree: the segments, their entries and levels, and the levels' nodes.
 fn graph_table(ui: &mut Ui, graph: &TermsKnnGraph, height: f32) -> TableResponse {
+    let tr = &crate::words::tr(ui.ctx());
     let window = graph_window(graph);
     Table::new("terms-middle", &GRAPH_COLUMNS)
         .height(Height::Fixed(height))
@@ -1787,7 +1804,7 @@ fn graph_table(ui: &mut Ui, graph: &TermsKnnGraph, height: f32) -> TableResponse
             ui,
             &window,
             |ui, item: &KnnGraphRow, column, _| {
-                let (depth, glyph, label, strong, right) = graph_row(graph, item);
+                let (depth, glyph, label, strong, right) = graph_row(tr, graph, item);
                 if column == 0 {
                     ui.add_space(16.0 * depth as f32);
                     theme::icon(ui, glyph, 13.0, c().muted_fg);
@@ -1801,13 +1818,13 @@ fn graph_table(ui: &mut Ui, graph: &TermsKnnGraph, height: f32) -> TableResponse
                     theme::spinner(ui, 12.0);
                 } else if let Some(error) = &item.error {
                     theme::label(ui, "failed", 12.0, c().red, false)
-                        .on_hover_text(words::text(error));
+                        .on_hover_text(words::text(tr, error));
                 } else {
                     theme::label(ui, right, 12.0, c().muted_fg, false);
                 }
             },
             |item: &KnnGraphRow| {
-                let (_, _, label, _, right) = graph_row(graph, item);
+                let (_, _, label, _, right) = graph_row(tr, graph, item);
                 vec![label, right]
             },
         )
@@ -1827,6 +1844,7 @@ fn graph_window(graph: &TermsKnnGraph) -> Window<'_, KnnGraphRow> {
 /// A graph's row as the tree shows it: its depth, mark, label, whether strong, and what is right
 /// of it.
 fn graph_row(
+    tr: &crate::i18n::Tr,
     graph: &TermsKnnGraph,
     row: &KnnGraphRow,
 ) -> (usize, &'static str, String, bool, String) {
@@ -1835,7 +1853,7 @@ fn graph_row(
     } else {
         icons::CHEVRON_RIGHT
     };
-    let node = |n: &crate::protocol::KnnGraphNode| format!("{} → doc {}", n.ord, num(n.doc_id));
+    let node = |n: &crate::protocol::KnnGraphNode| format!("{} → doc {}", n.ord, num(tr, n.doc_id));
     match row.kind {
         KnnGraphRowKind::Segment => {
             let name = row
@@ -1847,7 +1865,7 @@ fn graph_row(
             let vectors = row
                 .info
                 .as_ref()
-                .map(|i| vectors_text(i.vectors))
+                .map(|i| vectors_text(tr, i.vectors))
                 .unwrap_or_default();
             let glyph = if row.info.as_ref().is_some_and(|i| i.shape.is_none()) {
                 icons::BAN
@@ -1872,7 +1890,7 @@ fn graph_row(
             let level = row.level.unwrap_or(0);
             let nodes = match row.total {
                 1 => "1 node".into(),
-                n => format!("{} nodes", num(n)),
+                n => format!("{} nodes", num(tr, n)),
             };
             (1, chevron, format!("Level {level}"), false, nodes)
         }
@@ -1888,9 +1906,9 @@ fn graph_row(
         KnnGraphRowKind::More => (
             2,
             icons::ELLIPSIS,
-            format!("{} more", num(row.total - row.fetched)),
+            format!("{} more", num(tr, row.total - row.fetched)),
             false,
-            format!("{} of {}", num(row.fetched), num(row.total)),
+            format!("{} of {}", num(tr, row.fetched), num(tr, row.total)),
         ),
     }
 }
@@ -1911,10 +1929,10 @@ fn similarity_word(similarity: VectorSimilarity) -> &'static str {
     }
 }
 
-fn vectors_text(vectors: i32) -> String {
+fn vectors_text(tr: &crate::i18n::Tr, vectors: i32) -> String {
     match vectors {
         1 => "1 vector".into(),
-        n => format!("{} vectors", num(n)),
+        n => format!("{} vectors", num(tr, n)),
     }
 }
 
@@ -1959,6 +1977,7 @@ fn neighbours(shown: &crate::protocol::GetKnnGraphNodeResult) -> Vec<Neighbour<'
 }
 
 fn node_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
+    let tr = &crate::words::tr(ui.ctx());
     let Some(graph) = &view.graph else {
         return Pane::default();
     };
@@ -1968,7 +1987,7 @@ fn node_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
             ui,
             Kind::Error,
             "Reading the node failed",
-            &words::text(error),
+            &words::text(tr, error),
             &[],
         );
         return Pane::default();
@@ -1999,7 +2018,7 @@ fn node_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
     let title = format!(
         "Node {} · document {}",
         shown.node.ord,
-        num(shown.node.doc_id)
+        num(tr, shown.node.doc_id)
     );
     let rows = neighbours(shown);
     let (walk_back, table, document) = pane(
@@ -2052,6 +2071,7 @@ fn node_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
 
 /// A node's neighbours, level by level, with their scores.
 fn neighbours_table(ui: &mut Ui, window: &Window<'_, Neighbour<'_>>, height: f32) -> TableResponse {
+    let tr = &crate::words::tr(ui.ctx());
     Table::new("terms-details", &NEIGHBOUR_COLUMNS)
         .height(Height::Fixed(height))
         .show_copyable(
@@ -2068,7 +2088,7 @@ fn neighbours_table(ui: &mut Ui, window: &Window<'_, Neighbour<'_>>, height: f32
                         theme::label(ui, node.ord.to_string(), 13.0, color, false);
                     }
                     2 => {
-                        theme::label(ui, num(node.doc_id), 13.0, color, false);
+                        theme::label(ui, num(tr, node.doc_id), 13.0, color, false);
                     }
                     3 => {
                         theme::label(
@@ -2318,6 +2338,7 @@ mod tests {
 
     #[test]
     fn the_rows_say_what_they_hold() {
+        let tr = &crate::words::english();
         let body = TermsFieldRow {
             field: field(
                 "body",
@@ -2331,8 +2352,8 @@ mod tests {
             field: field("price", IndexOptions::None, 1, 0),
             kind: TermsRowKind::Points,
         };
-        assert_eq!(holds(&body), "offsets");
-        assert_eq!(holds(&price), "1d × 8 B");
+        assert_eq!(holds(tr, &body), "offsets");
+        assert_eq!(holds(tr, &price), "1d × 8 B");
         assert_eq!(
             fields_caption(22),
             "22 fields with postings, points or vectors"
@@ -2343,24 +2364,26 @@ mod tests {
 
     #[test]
     fn the_terms_caption_says_where_they_start_and_whether_more_come() {
+        let tr = &crate::words::english();
         let mut terms = term_list(&[("the", 484)], 0, 22, 0, false);
         terms.from = Some(BytesValue {
             value: "the".into(),
             binary: false,
         });
-        assert_eq!(terms_caption(&terms), "22 terms from “the” on");
+        assert_eq!(terms_caption(tr, &terms), "22 terms from “the” on");
         terms.more = true;
         terms.size = 100;
         assert_eq!(
-            terms_caption(&terms),
+            terms_caption(tr, &terms),
             "100 loaded, more below from “the” on"
         );
-        assert_eq!(freq_text(-1), NONE);
-        assert_eq!(freq_text(4697), "4 697");
+        assert_eq!(freq_text(tr, -1), NONE);
+        assert_eq!(freq_text(tr, 4697), "4,697");
     }
 
     #[test]
     fn the_postings_caption_names_the_selected_document() {
+        let tr = &crate::words::english();
         let postings = TermsPostingList {
             field: "body".into(),
             term: BytesValue {
@@ -2384,10 +2407,10 @@ mod tests {
             selected: 0,
         };
         assert_eq!(
-            postings_caption(&postings, false),
+            postings_caption(tr, &postings, false),
             "Document 1 · 100 of 484 loaded, more below"
         );
-        assert_eq!(postings_sub(&postings), "body · 484 documents");
+        assert_eq!(postings_sub(tr, &postings), "body · 484 documents");
     }
 
     #[test]
@@ -2417,6 +2440,7 @@ mod tests {
 
     #[test]
     fn the_graph_rows_nest_segments_levels_and_nodes() {
+        let tr = &crate::words::english();
         let graph = TermsKnnGraph {
             field: "embedding".into(),
             graph: None,
@@ -2445,18 +2469,19 @@ mod tests {
             error: None,
         };
         let (depth, glyph, label, strong, _) =
-            graph_row(&graph, &row(KnnGraphRowKind::Segment, None, None));
+            graph_row(tr, &graph, &row(KnnGraphRowKind::Segment, None, None));
         assert_eq!(
             (depth, glyph, label.as_str(), strong),
             (0, icons::CHEVRON_DOWN, "segment 0", true)
         );
         let (depth, _, label, _, right) =
-            graph_row(&graph, &row(KnnGraphRowKind::Level, Some(1), None));
+            graph_row(tr, &graph, &row(KnnGraphRowKind::Level, Some(1), None));
         assert_eq!(
             (depth, label.as_str(), right.as_str()),
             (1, "Level 1", "14 nodes")
         );
         let (depth, glyph, label, ..) = graph_row(
+            tr,
             &graph,
             &row(KnnGraphRowKind::Node, Some(1), Some(node(4, 5, false))),
         );
@@ -2465,7 +2490,7 @@ mod tests {
             (2, icons::CIRCLE_DOT, "4 → doc 5")
         );
         let (_, glyph, label, _, right) =
-            graph_row(&graph, &row(KnnGraphRowKind::More, Some(0), None));
+            graph_row(tr, &graph, &row(KnnGraphRowKind::More, Some(0), None));
         assert_eq!(
             (glyph, label.as_str(), right.as_str()),
             (icons::ELLIPSIS, "4 more", "10 of 14")

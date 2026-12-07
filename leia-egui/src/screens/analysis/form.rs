@@ -25,7 +25,6 @@ use crate::{
     shell,
     theme::{self, Variant, c},
     widgets::field::{TextField, select},
-    words,
 };
 
 /// The dialog's size until the window is smaller.
@@ -143,13 +142,13 @@ impl AnalyzerForm {
     }
 
     /// The draft as leia takes it, with the typed texts parsed in; or why they can't be.
-    pub fn analyzer(&self) -> Result<AnalysisAnalyzer, String> {
+    pub fn analyzer(&self, tr: &crate::i18n::Tr) -> Result<AnalysisAnalyzer, String> {
         let mut analyzer = self.draft.clone();
         let t = &self.texts;
         let preset = &mut analyzer.preset;
-        preset.stopwords = parse_word_set(&t.stopwords)?;
-        preset.stem_exclusion = parse_word_set(&t.stem_exclusion)?;
-        preset.stem_override = parse_stem(&t.stem_override)?;
+        preset.stopwords = parse_word_set(tr, &t.stopwords)?;
+        preset.stem_exclusion = parse_word_set(tr, &t.stem_exclusion)?;
+        preset.stem_override = parse_stem(tr, &t.stem_override)?;
         preset.max_token_length =
             parse_number(&t.max_token_length, 1, 1_048_576, "The token length")?;
         if let Some(shingles) = &mut analyzer.shingles {
@@ -178,6 +177,7 @@ impl AnalyzerForm {
         components: Option<&GetAnalysisComponentsResult>,
         tried_serial: Option<i64>,
     ) -> Answer {
+        let tr = &crate::words::tr(ctx);
         let mut answer = Answer::default();
         let content = ctx.content_rect();
         let width = WIDTH.min(content.width() - 96.0);
@@ -256,7 +256,7 @@ impl AnalyzerForm {
             try_it = true;
         }
         if try_it && !self.trying() {
-            match self.analyzer() {
+            match self.analyzer(tr) {
                 Ok(analyzer) => {
                     self.sent = Some(tried_serial.unwrap_or(0));
                     answer.tried = Some(analyzer);
@@ -1088,7 +1088,7 @@ pub fn word_set_text(set: Option<&WordSet>) -> String {
 }
 
 /// A word set from its text; none for a blank one.
-pub fn parse_word_set(typed: &str) -> Result<Option<WordSet>, String> {
+pub fn parse_word_set(tr: &crate::i18n::Tr, typed: &str) -> Result<Option<WordSet>, String> {
     let text = typed.trim();
     if text.is_empty() {
         return Ok(None);
@@ -1102,7 +1102,7 @@ pub fn parse_word_set(typed: &str) -> Result<Option<WordSet>, String> {
     if let Some(path) = text.strip_prefix('@') {
         let path = path.trim();
         if path.is_empty() {
-            return Err(words::t("client-analyzer-input-word-file"));
+            return Err(tr.t("client-analyzer-input-word-file"));
         }
         return Ok(Some(WordSet {
             words: None,
@@ -1139,7 +1139,7 @@ pub fn stem_text(dictionary: Option<&StemDictionary>) -> String {
 }
 
 /// Stem overrides from their text; none for a blank one.
-pub fn parse_stem(typed: &str) -> Result<Option<StemDictionary>, String> {
+pub fn parse_stem(tr: &crate::i18n::Tr, typed: &str) -> Result<Option<StemDictionary>, String> {
     let text = typed.trim();
     if text.is_empty() {
         return Ok(None);
@@ -1153,7 +1153,7 @@ pub fn parse_stem(typed: &str) -> Result<Option<StemDictionary>, String> {
     if let Some(path) = text.strip_prefix('@') {
         let path = path.trim();
         if path.is_empty() {
-            return Err(words::t("client-analyzer-input-stem-file"));
+            return Err(tr.t("client-analyzer-input-stem-file"));
         }
         return Ok(Some(StemDictionary {
             entries: None,
@@ -1166,7 +1166,7 @@ pub fn parse_stem(typed: &str) -> Result<Option<StemDictionary>, String> {
             Some((word, stem)) if !word.is_empty() && !stem.is_empty() => {
                 entries.insert(word.to_owned(), stem.to_owned());
             }
-            _ => return Err(words::t("client-analyzer-input-stem-pair")),
+            _ => return Err(tr.t("client-analyzer-input-stem-pair")),
         }
     }
     Ok(Some(StemDictionary {

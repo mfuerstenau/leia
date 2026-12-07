@@ -56,7 +56,8 @@ fn without_lucene_10s_runtime_every_jar_is_one_added() {
 
 #[test]
 fn an_add_says_how_many_jars_it_loaded_and_what_they_added_by_kind() {
-    let (title, lines) = outcome(&added());
+    let tr = &crate::words::english();
+    let (title, lines) = outcome(tr, &added());
     assert_eq!(title, "Loaded 3 jars");
     assert_eq!(
         lines,
@@ -76,7 +77,8 @@ fn an_add_says_how_many_jars_it_loaded_and_what_they_added_by_kind() {
 
 #[test]
 fn a_jar_loaded_before_loads_nothing_and_says_which() {
-    let (title, lines) = outcome(&again());
+    let tr = &crate::words::english();
+    let (title, lines) = outcome(tr, &again());
     assert_eq!(title, "Nothing was loaded");
     assert_eq!(
         lines,
@@ -89,9 +91,10 @@ fn a_jar_loaded_before_loads_nothing_and_says_which() {
 
 #[test]
 fn a_jar_without_components_of_its_own_says_so() {
+    let tr = &crate::words::english();
     let mut result = added();
     result.added = again().added;
-    let (title, lines) = outcome(&result);
+    let (title, lines) = outcome(tr, &result);
     assert_eq!(title, "Loaded 3 jars");
     assert_eq!(lines[0].0, "Added");
 }

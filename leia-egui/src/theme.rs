@@ -146,12 +146,12 @@ pub enum Theme {
 impl Theme {
     pub const ALL: [Theme; 3] = [Theme::ZincDark, Theme::ZincLight, Theme::Nord];
 
-    pub fn name(self) -> &'static str {
-        match self {
-            Theme::ZincDark => "Zinc dark",
-            Theme::ZincLight => "Zinc light",
-            Theme::Nord => "Nord",
-        }
+    pub fn name(self, tr: &crate::i18n::Tr) -> String {
+        tr.t(match self {
+            Theme::ZincDark => "gui-theme-zinc-dark",
+            Theme::ZincLight => "gui-theme-zinc-light",
+            Theme::Nord => "gui-theme-nord",
+        })
     }
 
     /// Its name in the settings and on the command line.
@@ -159,7 +159,7 @@ impl Theme {
         match self {
             Theme::ZincDark => "zinc-dark",
             Theme::ZincLight => "zinc-light",
-            Theme::Nord => "nord",
+            Theme::Nord => "nord", // not words: a slug
         }
     }
 
@@ -209,43 +209,43 @@ pub fn reduced_motion() -> bool {
 }
 
 pub const RADIUS: u8 = 6;
-const SEMIBOLD: &str = "semibold";
-const ICONS: &str = "icons";
+const SEMIBOLD: &str = "semibold"; // not words: a font's name
+const ICONS: &str = "icons"; // not words: a font's name
 
 /// Sets the fonts, then the theme's style.
 pub fn apply(ctx: &egui::Context, theme: Theme, reduced_motion: bool) {
     let mut fonts = FontDefinitions::default();
     fonts.font_data.insert(
-        "inter".into(),
+        "inter".into(), // not words: a font's name
         Arc::new(FontData::from_static(include_bytes!(
-            "../assets/fonts/Inter-Regular.ttf"
+            "../assets/fonts/Inter-Regular.ttf" // not words: a file
         ))),
     );
     fonts.font_data.insert(
         "inter-semibold".into(),
         Arc::new(FontData::from_static(include_bytes!(
-            "../assets/fonts/Inter-SemiBold.ttf"
+            "../assets/fonts/Inter-SemiBold.ttf" // not words: a file
         ))),
     );
     fonts
         .families
         .get_mut(&FontFamily::Proportional)
         .unwrap()
-        .insert(0, "inter".into());
+        .insert(0, "inter".into()); // not words: a font's name
     fonts.families.insert(
         FontFamily::Name(SEMIBOLD.into()),
-        vec!["inter-semibold".into(), "inter".into()],
+        vec!["inter-semibold".into(), "inter".into()], // not words: a font's name
     );
     // Lucide, shadcn/ui's icons (ISC, assets/fonts/Lucide-LICENSE.txt), in a family of its own.
     fonts.font_data.insert(
-        "lucide".into(),
+        "lucide".into(), // not words: a font's name
         Arc::new(FontData::from_static(include_bytes!(
             "../assets/fonts/lucide.ttf"
         ))),
     );
     fonts
         .families
-        .insert(FontFamily::Name(ICONS.into()), vec!["lucide".into()]);
+        .insert(FontFamily::Name(ICONS.into()), vec!["lucide".into()]); // not words: a font's name
     ctx.set_fonts(fonts);
     set(ctx, theme, reduced_motion);
 }
@@ -451,7 +451,8 @@ pub fn copy_menu(ui: &Ui, response: &Response, s: String) {
         return;
     }
     response.context_menu(|ui| {
-        if crate::widgets::button::menu_item(ui, "Copy").clicked() {
+        let copy = crate::words::tr(ui.ctx()).t("gui-action-copy");
+        if crate::widgets::button::menu_item(ui, &copy).clicked() {
             ui.ctx().copy_text(s);
             ui.close();
         }

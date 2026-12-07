@@ -412,22 +412,6 @@ tui-about-runtimes-without = Ohne Runtimes öffnen sich Indexe nur ohne Reader, 
 
 ## Eine Anzahl mit ihrem Nomen ($count), die Words.counted schreibt
 
-tui-count-docs = { $count ->
-    [one] { $count } Dok.
-   *[other] { $count } Dok.
-}
-tui-count-segments = { $count ->
-    [one] { $count } Segment
-   *[other] { $count } Segmente
-}
-tui-count-threads = { $count ->
-    [one] { $count } Thread
-   *[other] { $count } Threads
-}
-tui-count-jars = { $count ->
-    [one] { $count } Jar
-   *[other] { $count } Jars
-}
 tui-count-presets = { $count ->
     [one] { $count } Preset
    *[other] { $count } Presets
@@ -525,10 +509,6 @@ tui-check-output = Ausgabe{ $lines ->
    *[other] : Zeilen { $from }–{ $to } von { $lines }
 }
 
-tui-count-stop-words = { $count ->
-    [one] { $count } Stoppwort
-   *[other] { $count } Stoppwörter
-}
 tui-count-targets = { $count ->
     [one] { $count } Ziel
    *[other] { $count } Ziele
@@ -687,10 +667,6 @@ tui-runtimes-done = Fertig: { $dir }
 tui-runtimes-loading = Die neuen Runtimes werden geladen…
 tui-runtimes-reopen = Öffnen Sie den Index erneut ({ $key }), um ihn mit der neuen Runtime zu lesen.
 
-tui-count-files = { $count ->
-    [one] { $count } Datei
-   *[other] { $count } Dateien
-}
 tui-count-runtimes = { $count ->
     [one] { $count } Runtime
    *[other] { $count } Runtimes
@@ -824,17 +800,9 @@ tui-commits-files = Dateien ({ $count }, { $size })
 tui-commits-files-size-unknown = Größe unbekannt
 tui-commits-file-missing = fehlt
 
-tui-count-words = { $count ->
-    [one] { $count } Wort
-   *[other] { $count } Wörter
-}
 tui-count-auto-stop-words = { $count ->
     [one] { $count } automatisches Stoppwort
    *[other] { $count } automatische Stoppwörter
-}
-tui-count-fields = { $count ->
-    [one] { $count } Feld
-   *[other] { $count } Felder
 }
 tui-count-other-fields = { $count ->
     [one] { $count } anderes Feld

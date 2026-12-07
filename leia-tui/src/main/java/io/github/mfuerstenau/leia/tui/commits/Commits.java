@@ -785,8 +785,8 @@ public final class Commits {
                 Arg.text("generation", Long.toString(commit.generation())),
                 Arg.text("version", Long.toString(commit.version())),
                 Arg.text("lucene", commit.luceneVersion()))));
-        lines.add(Line.from(words.counted("tui-count-segments", commit.segmentCount()) + " · "
-                + words.counted("tui-count-docs", commit.maxDoc()) + " · "
+        lines.add(Line.from(words.counted("common-count-segments", commit.segmentCount()) + " · "
+                + words.counted("common-count-docs", commit.maxDoc()) + " · "
                 + words.t("tui-commits-deleted", Arg.number("count", commit.delCount()))));
         if (readerOpen) {
             lines.add(Line.from(words.t(commit.current() ? "tui-commits-opened" : "tui-commits-not-opened")));

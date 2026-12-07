@@ -1,40 +1,61 @@
-//! leia's words in a view, as the GUI shows them (ADR 0155 §6): each message rendered by a
-//! translator. For now that is the bundled English; the language chosen comes with the GUI's
-//! translation.
+//! leia's words as the GUI shows them (ADR 0155 §4, §6): the translator of the language chosen,
+//! which the app puts into each frame's `egui::Context`, and leia's messages rendered by it.
+//!
+//! The translator is passed explicitly, never kept in a global: the context belongs to one window,
+//! as `keys.rs` keeps its focus state there, and a test makes a context or a `Tr` of its own. A pure
+//! function takes a `&Tr`; a widget takes it from its `Ui` with [`tr`].
 
 use std::sync::{Arc, LazyLock};
+
+use egui::{Context, Id};
 
 use crate::i18n::{Arg, ArgKind, Lang, Locales, Tr};
 use crate::protocol::{Message, MessageArg, MessageArgKind};
 
-static ENGLISH: LazyLock<Tr> = LazyLock::new(|| Arc::new(Locales::bundled()).tr(Lang::en()));
+/// The bundled languages, parsed once: the files that `build.rs` embeds, not a language chosen.
+static BUNDLED: LazyLock<Arc<Locales>> = LazyLock::new(|| Arc::new(Locales::bundled()));
 
-/// The text of a key of the GUI's or of `common.ftl`, in the bundled English for now.
-pub fn t(key: &str) -> String {
-    ENGLISH.t(key)
+/// Where a context keeps its translator.
+const TR: &str = "leia-tr";
+
+/// The bundled languages.
+pub fn bundled() -> Arc<Locales> {
+    Arc::clone(&BUNDLED)
 }
 
-/// The text of a key with its arguments, in the bundled English for now.
-pub fn t_args(key: &str, args: &[Arg]) -> String {
-    ENGLISH.t_args(key, args)
+/// The bundled English, for the tests, for what a context holds no translator for, and for the
+/// texts that stay English (stderr).
+pub fn english() -> Tr {
+    BUNDLED.tr(Lang::en())
+}
+
+/// Puts the translator into the context, for this frame's widgets.
+pub fn install(ctx: &Context, tr: &Tr) {
+    ctx.data_mut(|d| d.insert_temp(Id::unique(TR), tr.clone()));
+}
+
+/// The context's translator, English where none was put in.
+pub fn tr(ctx: &Context) -> Tr {
+    ctx.data(|d| d.get_temp::<Tr>(Id::unique(TR)))
+        .unwrap_or_else(english)
 }
 
 /// `message` as text.
-pub fn text(message: &Message) -> String {
+pub fn text(tr: &Tr, message: &Message) -> String {
     let args: Vec<Arg> = message.args.iter().map(arg).collect();
-    ENGLISH.notice(&message.key, &args, &message.fallback)
+    tr.notice(&message.key, &args, &message.fallback)
 }
 
 /// `message` as text, if there is one.
-pub fn opt(message: &Option<Message>) -> Option<String> {
-    message.as_ref().map(text)
+pub fn opt(tr: &Tr, message: &Option<Message>) -> Option<String> {
+    message.as_ref().map(|m| text(tr, m))
 }
 
 /// `messages` as text, joined by `separator`.
-pub fn join(messages: &[Message], separator: &str) -> String {
+pub fn join(tr: &Tr, messages: &[Message], separator: &str) -> String {
     messages
         .iter()
-        .map(text)
+        .map(|m| text(tr, m))
         .collect::<Vec<_>>()
         .join(separator)
 }
@@ -50,12 +71,12 @@ pub fn arg_value<'a>(message: &'a Message, name: &str) -> Option<&'a str> {
 
 /// The body of a failure under a title of its own: an expected failure's detail, without the code
 /// that the title says, or else the whole text.
-pub fn failure_body(message: &Message) -> String {
+pub fn failure_body(tr: &Tr, message: &Message) -> String {
     match (message.key.as_str(), arg_value(message, "failure")) {
         ("client-failure", Some("expected")) => arg_value(message, "detail")
             .map(str::to_owned)
-            .unwrap_or_else(|| text(message)),
-        _ => text(message),
+            .unwrap_or_else(|| text(tr, message)),
+        _ => text(tr, message),
     }
 }
 
@@ -65,7 +86,7 @@ pub fn verbatim(text: &str) -> Message {
     Message {
         key: "client-verbatim".into(),
         args: vec![MessageArg {
-            name: "text".into(),
+            name: "text".into(), // not words: an argument's name
             kind: MessageArgKind::Text,
             value: text.into(),
         }],
@@ -118,9 +139,9 @@ mod tests {
             ],
             "no segments* file (CORRUPT_INDEX -32003)",
         );
-        assert_eq!(failure_body(&expected), "no segments* file");
+        assert_eq!(failure_body(&english(), &expected), "no segments* file");
         assert_eq!(arg_value(&expected, "code"), Some("CORRUPT_INDEX"));
-        assert_eq!(failure_body(&verbatim("broken")), "broken");
+        assert_eq!(failure_body(&english(), &verbatim("broken")), "broken");
     }
 
     #[test]
@@ -141,14 +162,14 @@ mod tests {
             ],
             "Internal error: boom",
         );
-        assert_eq!(text(&failure), "Internal error: boom");
+        assert_eq!(text(&english(), &failure), "Internal error: boom");
     }
 
     #[test]
     fn a_key_that_no_language_has_renders_as_its_fallback() {
         let newer = message("client-from-a-newer-leia", vec![], "Something new");
-        assert_eq!(text(&newer), "Something new");
-        assert_eq!(opt(&None), None);
+        assert_eq!(text(&english(), &newer), "Something new");
+        assert_eq!(opt(&english(), &None), None);
     }
 
     /// Every message in the screens' fixtures renders as its fallback, so that a fixture edited by
@@ -167,7 +188,12 @@ mod tests {
             visit(&json, &mut |value| {
                 if let Ok(message) = serde_json::from_value::<Message>(value.clone()) {
                     found += 1;
-                    assert_eq!(text(&message), message.fallback, "in {}", file.display());
+                    assert_eq!(
+                        text(&english(), &message),
+                        message.fallback,
+                        "in {}",
+                        file.display()
+                    );
                 }
             });
         }

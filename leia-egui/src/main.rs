@@ -18,6 +18,8 @@ mod failure;
 mod format;
 mod history;
 mod i18n;
+#[cfg(test)]
+mod i18n_keys_test;
 mod icons;
 mod keys;
 mod language;
@@ -61,10 +63,11 @@ use egui::{Frame, Key, Margin, Modifiers, Panel, Ui};
 use crate::{
     history::History,
     language::Language,
-    methods::{GetLanguages, GetRuntimes},
+    methods::{GetLanguages, GetRuntimes, SetLanguage},
     protocol::{
         DocumentsWalk, GetLanguagesParams, GetLanguagesResult, GetRuntimesParams,
         GetRuntimesResult, OpenIndexResult, OpenMode, RuntimeFolder, ServerRuntimeInfo,
+        SetLanguageParams,
     },
     rpc::{Call, Client, Pending},
     screens::{
@@ -330,10 +333,13 @@ struct App {
     /// The servers of `--server`, as `getRuntimes` answered.
     runtime_servers: Vec<ServerRuntimeInfo>,
     runtimes_call: Option<Pending<GetRuntimesResult>>,
-    /// The language chosen, English until `getLanguages` answers (leia's ADR 0155 §9).
+    /// The language chosen: what `--lang` or `LEIA_LANG` names among the bundled ones until
+    /// `getLanguages` answers (leia's ADR 0155 §9).
     language: Language,
     /// `getLanguages`, asked once at startup, and `--lang`, which its answer is resolved with.
     languages_call: Option<(Pending<GetLanguagesResult>, Option<String>)>,
+    /// `setLanguage`, for the language chosen in the Appearance popup (SH-9).
+    language_save: Option<Pending<GetLanguagesResult>>,
     open_on_start: Option<String>,
     screenshot: Option<Screenshot>,
     /// The sidebar collapsed or not, as the user chose; `None` follows the window's width.
@@ -363,7 +369,11 @@ impl App {
     fn new(client: Client, args: Args, settings: Settings) -> Self {
         let mut app = Self {
             runtimes_call: Some(client.call::<GetRuntimes>(GetRuntimesParams {})),
-            language: Language::english(),
+            language: Language::early(
+                args.lang.as_deref(),
+                std::env::var("LEIA_LANG").ok().as_deref(),
+            ),
+            language_save: None,
             languages_call: Some((
                 client.call::<GetLanguages>(GetLanguagesParams {}),
                 args.lang.clone(),
@@ -419,13 +429,14 @@ impl App {
     }
 
     fn poll(&mut self) {
+        let tr = &self.language.tr.clone();
         self.patterns.poll();
         let changes = self.client.notifications();
-        if let Some(opened) = self.open.poll(&self.client, &changes) {
+        if let Some(opened) = self.open.poll(tr, &self.client, &changes) {
             self.opened = Some(opened);
             self.index_changed();
         }
-        match self.index_menu.poll() {
+        match self.index_menu.poll(tr) {
             Some(index::Out::Reopened(result)) => {
                 if let Some(opened) = &mut self.opened {
                     index::apply(opened, result);
@@ -463,7 +474,7 @@ impl App {
                 self.documents.show(show);
             }
         }
-        self.analysis.poll(&self.client, &changes);
+        self.analysis.poll(tr, &self.client, &changes);
         self.export.poll(&self.client, &changes);
         self.convert.poll(&self.client, &changes);
         self.follow_walk();
@@ -494,11 +505,21 @@ impl App {
                 Ok(result) => {
                     let env = std::env::var("LEIA_LANG").ok();
                     self.language = Language::resolve(result, flag.as_deref(), env.as_deref());
-                    if let Some(warning) = self.language.warning() {
+                    if let Some(warning) = self.language.warning(&words::english()) {
                         eprintln!("leia-gui: {warning}");
                     }
                 }
                 Err(e) => eprintln!("leia-gui: the languages can't be read, so English: {e}"),
+            }
+        }
+        if let Some(call) = &self.language_save
+            && let Some(answer) = call.poll()
+        {
+            self.language_save = None;
+            if let Err(e) = answer {
+                // The language holds for this run: the popup says it isn't saved.
+                self.language.this_run = true;
+                eprintln!("leia-gui: the language can't be saved: {e}");
             }
         }
         if self.open.session().is_some() && self.open_on_start.take().is_some() {
@@ -549,7 +570,8 @@ impl App {
     /// Starts the shown index screen's session once it can be used, and again once leia ended it
     /// for another index.
     fn start_shown(&mut self) {
-        if shell::blocked(self.place, self.facts()).is_some() {
+        let tr = &self.language.tr.clone();
+        if shell::blocked(tr, self.place, self.facts()).is_some() {
             return;
         }
         match self.place {
@@ -682,37 +704,38 @@ impl App {
     }
 
     fn busy(&self) -> bool {
+        let tr = &self.language.tr;
         self.ended.is_none()
             && (self.open.busy()
                 || self.runtimes.busy()
                 || (self.place == Nav::Overview
                     && (self.overview.busy()
                         || (self.overview.waiting()
-                            && shell::blocked(self.place, self.facts()).is_none())))
+                            && shell::blocked(tr, self.place, self.facts()).is_none())))
                 || (self.place == Nav::Terms
                     && (self.terms.busy()
                         || (self.terms.waiting()
-                            && shell::blocked(self.place, self.facts()).is_none())))
+                            && shell::blocked(tr, self.place, self.facts()).is_none())))
                 || (self.place == Nav::Documents
                     && (self.documents.busy()
                         || (self.documents.waiting()
-                            && shell::blocked(self.place, self.facts()).is_none())))
+                            && shell::blocked(tr, self.place, self.facts()).is_none())))
                 || (self.place == Nav::Search
                     && (self.search.busy()
                         || (self.search.waiting()
-                            && shell::blocked(self.place, self.facts()).is_none())))
+                            && shell::blocked(tr, self.place, self.facts()).is_none())))
                 || (self.place == Nav::Commits
                     && (self.commits.busy()
                         || (self.commits.waiting()
-                            && shell::blocked(self.place, self.facts()).is_none())))
+                            && shell::blocked(tr, self.place, self.facts()).is_none())))
                 || (self.place == Nav::Check
                     && (self.check.busy()
                         || (self.check.waiting()
-                            && shell::blocked(self.place, self.facts()).is_none())))
+                            && shell::blocked(tr, self.place, self.facts()).is_none())))
                 || (self.place == Nav::Analysis
                     && (self.analysis.busy()
                         || (self.analysis.waiting()
-                            && shell::blocked(self.place, self.facts()).is_none())))
+                            && shell::blocked(tr, self.place, self.facts()).is_none())))
                 || (self.place == Nav::Log && (self.log.busy() || self.log.waiting()))
                 || (self.place == Nav::Jars && (self.jars.busy() || self.jars.waiting()))
                 || self.about.busy()
@@ -722,7 +745,7 @@ impl App {
                 || (self.place == Nav::Convert
                     && (self.convert.busy()
                         || (self.convert.waiting()
-                            && shell::blocked(self.place, self.facts()).is_none())))
+                            && shell::blocked(tr, self.place, self.facts()).is_none())))
                 || self.runtimes_call.is_some()
                 || self.languages_call.is_some()
                 || (self.place == Nav::Patterns && self.patterns.busy())
@@ -736,6 +759,18 @@ impl App {
         ctx.set_zoom_factor(self.settings.zoom);
         self.zoom_pending = Some(self.settings.zoom);
         self.settings.save();
+    }
+
+    /// The language chosen in the Appearance popup, shown from the next frame on and saved by leia,
+    /// which the TUI reads too; where leia can't save it, it holds for this run (SH-9).
+    fn choose_language(&mut self, lang: crate::i18n::Lang) {
+        let can_save = self.language.can_save;
+        if can_save {
+            self.language_save = Some(self.client.call::<SetLanguage>(SetLanguageParams {
+                code: Some(lang.0.clone()),
+            }));
+        }
+        self.language.choose(lang, can_save);
     }
 
     /// Ctrl+T cycles the themes; Ctrl +/−/0 (eframe's) zoom, kept within the limits and saved.
@@ -779,7 +814,8 @@ impl App {
     }
 
     fn content(&mut self, ui: &mut Ui) -> Option<Nav> {
-        if let Some(blocked) = shell::blocked(self.place, self.facts()) {
+        let tr = &crate::words::tr(ui.ctx());
+        if let Some(blocked) = shell::blocked(tr, self.place, self.facts()) {
             return self.blocked(ui, &blocked);
         }
         match self.place {
@@ -963,6 +999,8 @@ impl eframe::App for App {
     }
 
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
+        // The language's translator, for this frame's widgets (leia's ADR 0155 §4).
+        words::install(ui.ctx(), &self.language.tr);
         // leia's window, which the file dialogs are parented to.
         widgets::picker::set_parent(ui.ctx(), frame);
         if self.ended.is_none()
@@ -981,6 +1019,9 @@ impl eframe::App for App {
             return;
         }
         self.poll();
+        // getLanguages may have answered.
+        words::install(ui.ctx(), &self.language.tr);
+        let tr = &self.language.tr.clone();
         let ctx = ui.ctx().clone();
         self.hints.update(&ctx);
         keys::begin_frame(&ctx);
@@ -1041,7 +1082,7 @@ impl eframe::App for App {
                 }
             });
         keys::region(&ctx, keys::Region::TitleBar);
-        let mut appearance = false;
+        let mut appearance = appearance::Changed::default();
         let mut going_back = ctx.input_mut(|i| i.consume_key(Modifiers::ALT, Key::ArrowLeft));
         let mut export_document = None;
         let mut jobs_action = jobs::JobsAction::default();
@@ -1053,9 +1094,10 @@ impl eframe::App for App {
             .show(ui, |ui| {
                 let place = self.place;
                 let opened = self.opened.clone();
-                let blocked = shell::blocked(place, self.facts()).is_some();
+                let blocked = shell::blocked(tr, place, self.facts()).is_some();
                 let settings = &mut self.settings;
                 let reduced_by_flag = self.reduced_by_flag;
+                let language = &self.language;
                 let runtimes = &mut self.runtimes;
                 let overview = &mut self.overview;
                 let documents = &self.documents;
@@ -1115,19 +1157,22 @@ impl eframe::App for App {
                     // The jobs (SH-6): the export hidden, whose dialog its link shows again, and
                     // the Converter's copy, whose link leads to it.
                     let running: Vec<jobs::Job> =
-                        export.job().into_iter().chain(convert.job()).collect();
+                        export.job(tr).into_iter().chain(convert.job(tr)).collect();
                     jobs_action = jobs::jobs_indicator(ui, &running, false);
                     about_opened = about.button(ui);
                     // Left to right: the appearance last, nearest the window's buttons.
-                    appearance = appearance::button(ui, settings, reduced_by_flag);
+                    appearance = appearance::button(ui, settings, reduced_by_flag, language);
                 });
                 if bar.toggle_sidebar {
                     self.sidebar = Some(!collapsed);
                 }
                 going_back |= bar.back;
             });
-        if appearance {
+        if appearance.look {
             self.appearance_changed(&ctx);
+        }
+        if let Some(lang) = appearance.language {
+            self.choose_language(lang);
         }
         if about_opened {
             self.read_runtimes();
@@ -1139,7 +1184,7 @@ impl eframe::App for App {
             self.export.show_dialog();
         }
         // The export's job comes first, when there is one.
-        let export_jobs = usize::from(self.export.job().is_some());
+        let export_jobs = usize::from(self.export.job(tr).is_some());
         match jobs_action.cancel {
             Some(i) if i < export_jobs => self.export.dismiss(&self.client),
             Some(_) => self.convert.stop(&self.client),

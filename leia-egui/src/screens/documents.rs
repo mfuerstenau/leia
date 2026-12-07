@@ -342,7 +342,7 @@ impl DocumentsScreen {
         }
     }
 
-    fn act(&mut self, client: &impl Call, view: &DocumentsView, ask: Ask) {
+    fn act(&mut self, tr: &crate::i18n::Tr, client: &impl Call, view: &DocumentsView, ask: Ask) {
         match ask {
             Ask::Show(doc_id) => {
                 self.call::<ShowDocument>(client, |session| DocumentsDocParams { session, doc_id });
@@ -403,16 +403,16 @@ impl DocumentsScreen {
             Ask::ClearFilter => {
                 self.call::<ClearDocumentsFilter>(client, |session| SessionParams { session });
             }
-            Ask::View(index) => self.open_viewer(view, index),
+            Ask::View(index) => self.open_viewer(tr, view, index),
         }
     }
 
     /// Opens the viewer on the selected field's values, from the one at `index` on.
-    fn open_viewer(&mut self, view: &DocumentsView, index: usize) {
+    fn open_viewer(&mut self, tr: &crate::i18n::Tr, view: &DocumentsView, index: usize) {
         let Some(row) = selected_row(view) else {
             return;
         };
-        let values = viewer::values_of(&row.field, |n| self.values.number(n, view.numbers));
+        let values = viewer::values_of(tr, &row.field, |n| self.values.number(n, view.numbers));
         if values.is_empty() {
             return;
         }
@@ -450,7 +450,7 @@ impl DocumentsScreen {
     }
 
     /// A new document shown drops the viewer; a value the view asks to open opens it, once.
-    fn follow(&mut self, view: &DocumentsView) {
+    fn follow(&mut self, tr: &crate::i18n::Tr, view: &DocumentsView) {
         if view.shown != self.shown {
             self.shown = view.shown;
             self.viewer = None;
@@ -465,7 +465,8 @@ impl DocumentsScreen {
         {
             self.opened_serial = open.serial;
             if let Some(row) = view.rows.iter().find(|r| r.field.name == open.field) {
-                let values = viewer::values_of(&row.field, |n| self.values.number(n, view.numbers));
+                let values =
+                    viewer::values_of(tr, &row.field, |n| self.values.number(n, view.numbers));
                 if !values.is_empty() {
                     let spans = open
                         .spans
@@ -494,6 +495,7 @@ impl DocumentsScreen {
 
     /// Draws the documents of `opened`; answers what it asks of the other screens.
     pub fn ui(&mut self, ui: &mut Ui, client: &Client, opened: &OpenIndexResult) -> Option<Out> {
+        let tr = &crate::words::tr(ui.ctx());
         let Some(view) = self.session.view().cloned() else {
             theme::page_header(ui, "Documents", "A document's fields and values.");
             if let Some(error) = &self.session.error {
@@ -509,7 +511,7 @@ impl DocumentsScreen {
             }
             return None;
         };
-        self.follow(&view);
+        self.follow(tr, &view);
         self.ask_values(client, &view);
         let features = &opened.features;
         let mut asks: Vec<Ask> = Vec::new();
@@ -519,7 +521,7 @@ impl DocumentsScreen {
         if let Some(error) = &self.session.error {
             alert(ui, Kind::Error, "That didn't work", &error.to_string(), &[]);
         }
-        if let Some(note) = words::opt(&view.note) {
+        if let Some(note) = words::opt(tr, &view.note) {
             theme::row(ui, 18.0, |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 theme::icon(ui, icons::INFO, 13.0, c().muted_fg);
@@ -548,7 +550,7 @@ impl DocumentsScreen {
                 ui,
                 Kind::Error,
                 &format!("Document {} can't be read", view.doc_id),
-                &words::text(error),
+                &words::text(tr, error),
                 &[],
             );
         }
@@ -585,7 +587,7 @@ impl DocumentsScreen {
             keys_of(ui, &view, features, &mut asks, &mut out);
         }
         for ask in asks {
-            self.act(client, &view, ask);
+            self.act(tr, client, &view, ask);
         }
         if let Some(viewer) = &mut self.viewer {
             let answer = viewer.show_modal(ui.ctx(), client);
@@ -836,8 +838,8 @@ fn outline_icon(ui: &mut Ui, glyph: &str, on: bool, enabled: bool) -> egui::Resp
 }
 
 /// Where the document is: `of 0–499 · segment _0, 1 of 0–199`, pinned or not, in which index.
-fn position(view: &DocumentsView) -> String {
-    let mut out = format!("of 0–{}", num(view.max_doc - 1));
+fn position(tr: &crate::i18n::Tr, view: &DocumentsView) -> String {
+    let mut out = format!("of 0–{}", num(tr, view.max_doc - 1));
     if let Some(segment) = view
         .segment
         .and_then(|s| view.segments.get(usize::try_from(s).ok()?))
@@ -847,8 +849,8 @@ fn position(view: &DocumentsView) -> String {
             " · segment {}{}, {} of 0–{}",
             segment.name,
             if pinned { " pinned" } else { "" },
-            num(view.doc_id - segment.doc_base),
-            num(segment.max_doc - 1)
+            num(tr, view.doc_id - segment.doc_base),
+            num(tr, segment.max_doc - 1)
         ));
     }
     if let Some(index) = &view.index {
@@ -865,6 +867,7 @@ fn header(
     go_to_error: &mut Option<String>,
     asks: &mut Vec<Ask>,
 ) {
+    let tr = &crate::words::tr(ui.ctx());
     let compact = theme::compact(ui);
     let segments = !view.segments.is_empty();
     let mut items = vec![Step::Previous, Step::Next, Step::Gap, Step::GoTo];
@@ -895,7 +898,7 @@ fn header(
                 ui.spacing_mut().item_spacing.x = 10.0;
                 theme::label(
                     ui,
-                    format!("Document {}", num(view.doc_id)),
+                    format!("Document {}", num(tr, view.doc_id)),
                     20.0,
                     c().fg,
                     true,
@@ -907,7 +910,7 @@ fn header(
                     theme::spinner(ui, 14.0);
                 }
             });
-            theme::truncated(ui, position(view), 13.0, c().muted_fg, false);
+            theme::truncated(ui, position(tr, view), 13.0, c().muted_fg, false);
         });
     };
     if compact {
@@ -1035,6 +1038,7 @@ fn go_to_line(
     go_to_error: &mut Option<String>,
     asks: &mut Vec<Ask>,
 ) {
+    let tr = &crate::words::tr(ui.ctx());
     let line = TextField::new("documents-go-to", go_to)
         .size(Size::Small)
         .width(78.0)
@@ -1049,7 +1053,7 @@ fn go_to_line(
         line.request_focus();
     }
     if line.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
-        match go_to_ask(go_to, view.max_doc) {
+        match go_to_ask(tr, go_to, view.max_doc) {
             Ok(ask) => {
                 *go_to_error = None;
                 asks.push(ask);
@@ -1060,10 +1064,13 @@ fn go_to_line(
 }
 
 /// What the Go to line asks for, or why not.
-fn go_to_ask(typed: &str, max_doc: i32) -> Result<Ask, String> {
+fn go_to_ask(tr: &crate::i18n::Tr, typed: &str, max_doc: i32) -> Result<Ask, String> {
     match typed.trim().parse::<i32>() {
         Ok(doc) if (0..max_doc).contains(&doc) => Ok(Ask::Show(doc)),
-        _ => Err(format!("Enter a number from 0 to {}.", num(max_doc - 1))),
+        _ => Err(format!(
+            "Enter a number from 0 to {}.",
+            num(tr, max_doc - 1)
+        )),
     }
 }
 
@@ -1107,12 +1114,13 @@ fn strip(ui: &mut Ui, glyph: &str, label: &str, detail: &str, actions: &[&str]) 
 /// walk to the next or previous; or the search hit, with the fields its matches are in. Answers
 /// the walk asked for.
 fn hit_strip(ui: &mut Ui, view: &DocumentsView) -> Option<bool> {
+    let tr = &crate::words::tr(ui.ctx());
     if view.walk == Some(DocumentsWalk::SearchHits) {
         let detail = match &view.matches {
             Some(m) if m.error.is_some() => "can't find the matches".to_owned(),
             Some(m) if m.finding => "finding the matches…".to_owned(),
             Some(m) if m.fields == 1 => "matches in 1 field".to_owned(),
-            Some(m) => format!("matches in {} fields", num(m.fields)),
+            Some(m) => format!("matches in {} fields", num(tr, m.fields)),
             None => "without matches to mark".to_owned(),
         };
         return strip(
@@ -1129,15 +1137,15 @@ fn hit_strip(ui: &mut Ui, view: &DocumentsView) -> Option<bool> {
     let detail = if view.hit_shown {
         format!(
             "document {} of {} with the term",
-            num(hit.index + 1),
-            num(hit.doc_freq)
+            num(tr, hit.index + 1),
+            num(tr, hit.doc_freq)
         )
     } else {
         format!(
             "the term's document {} of {} is {}; this is another",
-            num(hit.index + 1),
-            num(hit.doc_freq),
-            num(hit.doc_id)
+            num(tr, hit.index + 1),
+            num(tr, hit.doc_freq),
+            num(tr, hit.doc_id)
         )
     };
     let walk = view.walk == Some(DocumentsWalk::TermDocs);
@@ -1147,6 +1155,7 @@ fn hit_strip(ui: &mut Ui, view: &DocumentsView) -> Option<bool> {
 
 /// The filter the steps go through: its title, while it is built, and Clear; answers Clear.
 fn filter_strip(ui: &mut Ui, view: &DocumentsView) -> bool {
+    let tr = &crate::words::tr(ui.ctx());
     let Some(filter) = &view.filter else {
         return false;
     };
@@ -1160,7 +1169,7 @@ fn filter_strip(ui: &mut Ui, view: &DocumentsView) -> bool {
     strip(
         ui,
         icons::LIST_FILTER,
-        &words::text(&filter.title),
+        &words::text(tr, &filter.title),
         detail,
         &["Clear"],
     )
@@ -1331,12 +1340,16 @@ fn fields_table(
 /// Below the fields: the field seek, hide empty and the number format, a row or two, and the
 /// caption.
 fn fields_footer(ui: &mut Ui, view: &DocumentsView, seek: &mut String, narrow: bool) -> Vec<Ask> {
+    let tr = &crate::words::tr(ui.ctx());
     let mut asks = Vec::new();
     let controls = |ui: &mut Ui, asks: &mut Vec<Ask>| {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            let shown = format::number_title(view.numbers);
-            let titles: Vec<String> = NUMBERS.iter().map(|n| format::number_title(*n)).collect();
+            let shown = format::number_title(tr, view.numbers);
+            let titles: Vec<String> = NUMBERS
+                .iter()
+                .map(|n| format::number_title(tr, *n))
+                .collect();
             let titles: Vec<&str> = titles.iter().map(String::as_str).collect();
             if let Some(chosen) = select(ui, "documents-numbers", 136.0, &shown, &titles) {
                 asks.push(Ask::Arrange {
@@ -1388,7 +1401,7 @@ fn fields_footer(ui: &mut Ui, view: &DocumentsView, seek: &mut String, narrow: b
     let empty = view.rows.iter().filter(|r| r.empty).count();
     theme::truncated(
         ui,
-        fields_caption(view.fields, empty, view.hide_empty),
+        fields_caption(tr, view.fields, empty, view.hide_empty),
         12.0,
         c().faint_fg,
         false,
@@ -1396,10 +1409,10 @@ fn fields_footer(ui: &mut Ui, view: &DocumentsView, seek: &mut String, narrow: b
     asks
 }
 
-fn fields_caption(fields: i32, empty_shown: usize, hidden: bool) -> String {
+fn fields_caption(tr: &crate::i18n::Tr, fields: i32, empty_shown: usize, hidden: bool) -> String {
     let fields = match fields {
         1 => "1 field".to_owned(),
-        n => format!("{} fields", num(n)),
+        n => format!("{} fields", num(tr, n)),
     };
     if hidden {
         format!("{fields}, the empty hidden")
@@ -1514,18 +1527,18 @@ fn flag_words(flags: &str) -> String {
 }
 
 /// The norm, and the field lengths it stands for, as the view says (leia's ADR 0154).
-fn norm_text(norm: i64, length: Option<&DocumentsNormLength>) -> String {
+fn norm_text(tr: &crate::i18n::Tr, norm: i64, length: Option<&DocumentsNormLength>) -> String {
     let Some(length) = length else {
         return norm.to_string();
     };
     let boost = if length.at_boost { " at boost 1" } else { "" };
     if length.low == length.high {
-        format!("{norm} → length {}{boost}", num(length.low))
+        format!("{norm} → length {}{boost}", num(tr, length.low))
     } else {
         format!(
             "{norm} → length {}–{}{boost}",
-            num(length.low),
-            num(length.high)
+            num(tr, length.low),
+            num(tr, length.high)
         )
     }
 }
@@ -1546,11 +1559,11 @@ fn position_text(p: &TermPosition) -> String {
 }
 
 /// How the field is indexed, and what else it has.
-fn schema_props(field: &IndexField) -> Vec<(&'static str, String)> {
+fn schema_props(tr: &crate::i18n::Tr, field: &IndexField) -> Vec<(&'static str, String)> {
     let mut indexed = vec![if field.index_options == IndexOptions::None {
         "not indexed".to_owned()
     } else {
-        format::postings(field.index_options).to_owned()
+        format::postings(tr, field.index_options).to_owned()
     }];
     if field.has_payloads {
         indexed.push("payloads".into());
@@ -1565,7 +1578,7 @@ fn schema_props(field: &IndexField) -> Vec<(&'static str, String)> {
     if field.doc_values_type != crate::protocol::DocValuesType::None {
         other.push(format!(
             "{} doc values",
-            format::doc_values(field.doc_values_type)
+            format::doc_values(tr, field.doc_values_type)
         ));
     }
     if field.point_dimension_count > 0 {
@@ -1635,6 +1648,7 @@ fn details(
     values: &ValueTexts,
     height: f32,
 ) -> Option<DetailsAsk> {
+    let tr = &crate::words::tr(ui.ctx());
     let Some(row) = selected_row(view) else {
         ui.add_space(24.0);
         states::empty_state(
@@ -1676,9 +1690,9 @@ fn details(
             }
             if let Some(dv) = &row.field.doc_values {
                 theme::rule(ui);
-                let mut detail = format::doc_values(dv.type_).to_owned();
+                let mut detail = format::doc_values(tr, dv.type_).to_owned();
                 if !dv.numbers.is_empty() {
-                    detail.push_str(&format!(", as {}", format::number(view.numbers)));
+                    detail.push_str(&format!(", as {}", format::number(tr, view.numbers)));
                 }
                 section(ui, "Doc values", &detail);
                 for n in &dv.numbers {
@@ -1736,6 +1750,7 @@ fn mono(ui: &mut Ui, text: &str) {
 
 /// The field's name, its flags in words and how it is indexed; its jump to the terms.
 fn field_head(ui: &mut Ui, view: &DocumentsView, row: &DocumentsRow) -> Option<DetailsAsk> {
+    let tr = &crate::words::tr(ui.ctx());
     let mut ask = None;
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = 4.0;
@@ -1764,9 +1779,9 @@ fn field_head(ui: &mut Ui, view: &DocumentsView, row: &DocumentsRow) -> Option<D
                         .unsupported
                         .as_ref()
                         .or(jump.note.as_ref())
-                        .map(words::text)
+                        .map(|m| words::text(tr, m))
                         .unwrap_or_default();
-                    let button = match words::opt(&jump.does) {
+                    let button = match words::opt(tr, &jump.does) {
                         Some(does) => button.on_hover_text(capitalized(&does)),
                         None => button.on_disabled_hover_text(why),
                     };
@@ -1792,13 +1807,13 @@ fn field_head(ui: &mut Ui, view: &DocumentsView, row: &DocumentsRow) -> Option<D
             );
         });
         if let Some(indexed) = &row.indexed {
-            for (label, value) in schema_props(indexed) {
+            for (label, value) in schema_props(tr, indexed) {
                 prop(ui, label, &value);
             }
         }
         let norm = row.field.norm.map_or_else(
             || NONE.to_owned(),
-            |n| norm_text(n, row.norm_length.as_ref()),
+            |n| norm_text(tr, n, row.norm_length.as_ref()),
         );
         prop(ui, "Norm", &norm);
     });
@@ -1816,6 +1831,7 @@ fn capitalized(s: &str) -> String {
 /// this one, the nearest to its vector, the field's value analyzed, the document's segment in the
 /// opened commit; each says what it does, or why it can't. Answers the one chosen.
 fn go_to_menu(ui: &mut Ui, view: &DocumentsView) -> Option<DocumentsJump> {
+    let tr = &crate::words::tr(ui.ctx());
     let jumps: Vec<&DocumentsJump> = view
         .jumps
         .iter()
@@ -1860,13 +1876,13 @@ fn go_to_menu(ui: &mut Ui, view: &DocumentsView) -> Option<DocumentsJump> {
                 .unsupported
                 .as_ref()
                 .or(jump.note.as_ref())
-                .map(words::text)
+                .map(|m| words::text(tr, m))
                 .unwrap_or_default();
             let item = ui
                 .add_enabled_ui(jump.does.is_some(), |ui| menu_item(ui, title))
                 .inner;
             let item = match &jump.does {
-                Some(does) => item.on_hover_text(capitalized(&words::text(does))),
+                Some(does) => item.on_hover_text(capitalized(&words::text(tr, does))),
                 None => item.on_disabled_hover_text(why),
             };
             if item.clicked() {
@@ -1880,13 +1896,14 @@ fn go_to_menu(ui: &mut Ui, view: &DocumentsView) -> Option<DocumentsJump> {
 /// The search hit's matches in the selected field: how many, in how many values, and where their
 /// offsets came from; or why they couldn't be found.
 fn matches_section(ui: &mut Ui, view: &DocumentsView, field: &str) {
+    let tr = &crate::words::tr(ui.ctx());
     let Some(matches) = &view.matches else {
         return;
     };
     if let Some(error) = &matches.error {
         theme::rule(ui);
         section(ui, "Matches", "");
-        let error = words::text(error);
+        let error = words::text(tr, error);
         theme::paragraph(ui, format!("Can't find them: {error}"), 12.0, c().red);
         return;
     }
@@ -1897,11 +1914,11 @@ fn matches_section(ui: &mut Ui, view: &DocumentsView, field: &str) {
     let values = found.values.len();
     let mut detail = format!(
         "{} in {} · offsets from {}",
-        num(count),
+        num(tr, count),
         if values == 1 {
             "1 value".to_owned()
         } else {
-            format!("{} values", num(values))
+            format!("{} values", num(tr, values))
         },
         search::offset_source(found.offset_source)
     );
@@ -1914,11 +1931,16 @@ fn matches_section(ui: &mut Ui, view: &DocumentsView, field: &str) {
 
 /// The posting's term in the field: how often, its place among the term's documents, and where.
 fn hit_section(ui: &mut Ui, view: &DocumentsView, hit: &TermsHit) {
+    let tr = &crate::words::tr(ui.ctx());
     let mut detail = String::new();
     if let Some(freq) = hit.freq {
         detail.push_str(&format!("×{freq} · "));
     }
-    detail.push_str(&format!("{} of {}", num(hit.index + 1), num(hit.doc_freq)));
+    detail.push_str(&format!(
+        "{} of {}",
+        num(tr, hit.index + 1),
+        num(tr, hit.doc_freq)
+    ));
     section(
         ui,
         &format!("Term “{}”", texts(&hit.term.value, hit.term.binary)),
@@ -1929,7 +1951,7 @@ fn hit_section(ui: &mut Ui, view: &DocumentsView, hit: &TermsHit) {
             ui,
             format!(
                 "Can't read the positions: {}",
-                words::opt(&p.error).unwrap_or_default()
+                words::opt(tr, &p.error).unwrap_or_default()
             ),
             12.0,
             c().red,
@@ -2028,6 +2050,7 @@ fn term_vector_section(
     field: &str,
     features: &[Feature],
 ) -> Option<DetailsAsk> {
+    let tr = &crate::words::tr(ui.ctx());
     let vector = view.term_vector.as_ref().filter(|t| t.field == field);
     match vector {
         None => {
@@ -2053,7 +2076,7 @@ fn term_vector_section(
                 ui,
                 Kind::Error,
                 "Can't read the term vector",
-                &words::opt(&tv.error).unwrap_or_default(),
+                &words::opt(tr, &tv.error).unwrap_or_default(),
                 &[],
             );
             None
@@ -2061,7 +2084,7 @@ fn term_vector_section(
         Some(tv) => {
             let detail = match tv.terms.len() {
                 1 => "1 term".to_owned(),
-                n => format!("{} terms", num(n)),
+                n => format!("{} terms", num(tr, n)),
             };
             section(ui, "Term vector", &detail);
             term_table(ui, "documents-term-vector", &tv.terms, true);
@@ -2126,6 +2149,7 @@ fn rebuild_section(
     row: &DocumentsRow,
     values: &ValueTexts,
 ) -> Option<DetailsAsk> {
+    let tr = &crate::words::tr(ui.ctx());
     let field = row.indexed.as_ref()?;
     let terms = field.index_options != IndexOptions::None;
     let points = field.point_dimension_count > 0;
@@ -2158,7 +2182,7 @@ fn rebuild_section(
             let job = Job {
                 label: format!("Rebuilding {}", rebuild.field),
                 fraction,
-                detail: words::text(&rebuild.summary),
+                detail: words::text(tr, &rebuild.summary),
                 place: None,
                 failed: false,
                 link: None,
@@ -2173,7 +2197,8 @@ fn rebuild_section(
                 ui,
                 Kind::Error,
                 "The rebuild failed",
-                &words::opt(&rebuild.error).unwrap_or_else(|| words::text(&rebuild.summary)),
+                &words::opt(tr, &rebuild.error)
+                    .unwrap_or_else(|| words::text(tr, &rebuild.summary)),
                 &[("Again", Variant::Outline)],
             );
             again.map(|_| DetailsAsk::Ask(Ask::Rebuild))
@@ -2182,7 +2207,13 @@ fn rebuild_section(
             let again = theme::row(ui, 28.0, |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 theme::label(ui, "Rebuilt", 13.0, c().fg, true);
-                theme::truncated(ui, words::text(&rebuild.summary), 12.0, c().muted_fg, false);
+                theme::truncated(
+                    ui,
+                    words::text(tr, &rebuild.summary),
+                    12.0,
+                    c().muted_fg,
+                    false,
+                );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     theme::small_button(ui, "Again", Variant::Ghost).clicked()
                 })
@@ -2252,19 +2283,23 @@ mod tests {
 
     #[test]
     fn a_norm_says_the_lengths_it_stands_for() {
+        let tr = &crate::words::english();
         let exact = DocumentsNormLength {
             at_boost: false,
             high: 5,
             low: 5,
         };
-        assert_eq!(norm_text(5, Some(&exact)), "5 → length 5");
+        assert_eq!(norm_text(tr, 5, Some(&exact)), "5 → length 5");
         let range = DocumentsNormLength {
             at_boost: true,
             high: 7,
             low: 6,
         };
-        assert_eq!(norm_text(118, Some(&range)), "118 → length 6–7 at boost 1");
-        assert_eq!(norm_text(1000, None), "1000");
+        assert_eq!(
+            norm_text(tr, 118, Some(&range)),
+            "118 → length 6–7 at boost 1"
+        );
+        assert_eq!(norm_text(tr, 1000, None), "1000");
     }
 
     #[test]
@@ -2401,21 +2436,26 @@ mod tests {
 
     #[test]
     fn go_to_shows_a_document_in_range_or_says_which_there_are() {
-        assert_eq!(go_to_ask(" 42 ", 500), Ok(Ask::Show(42)));
+        let tr = &crate::words::english();
+        assert_eq!(go_to_ask(tr, " 42 ", 500), Ok(Ask::Show(42)));
         assert_eq!(
-            go_to_ask("500", 500),
+            go_to_ask(tr, "500", 500),
             Err("Enter a number from 0 to 499.".into())
         );
         assert_eq!(
-            go_to_ask("x", 1000),
+            go_to_ask(tr, "x", 1000),
             Err("Enter a number from 0 to 999.".into())
         );
     }
 
     #[test]
     fn the_fields_caption_counts_the_empty_ones() {
-        assert_eq!(fields_caption(36, 5, false), "36 fields · 5 empty");
-        assert_eq!(fields_caption(36, 0, true), "36 fields, the empty hidden");
-        assert_eq!(fields_caption(1, 0, false), "1 field");
+        let tr = &crate::words::english();
+        assert_eq!(fields_caption(tr, 36, 5, false), "36 fields · 5 empty");
+        assert_eq!(
+            fields_caption(tr, 36, 0, true),
+            "36 fields, the empty hidden"
+        );
+        assert_eq!(fields_caption(tr, 1, 0, false), "1 field");
     }
 }

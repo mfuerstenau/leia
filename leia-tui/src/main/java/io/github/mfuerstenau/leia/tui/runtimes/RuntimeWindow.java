@@ -401,7 +401,7 @@ public final class RuntimeWindow {
         }
         return words.t(
                 "tui-runtimes-downloading",
-                Arg.text("jars", words.counted("tui-count-jars", progress == null ? 0 : progress.jarCount())),
+                Arg.text("jars", words.counted("common-count-jars", progress == null ? 0 : progress.jarCount())),
                 Arg.text("dir", shown.runtimesDir()));
     }
 
@@ -571,7 +571,7 @@ public final class RuntimeWindow {
 
     /** The files and bytes of the checked unused files, such as {@code 2 files, 5 B}. */
     private String removalTotal(RuntimesTotal total) {
-        return words.counted("tui-count-files", total.files()) + ", " + words.size(total.bytes());
+        return words.counted("common-count-files", total.files()) + ", " + words.size(total.bytes());
     }
 
     /** The jars and bytes of the checked runtimes. */
@@ -579,7 +579,7 @@ public final class RuntimeWindow {
         return words.t(
                 "tui-runtimes-checked",
                 Arg.text("runtimes", words.counted("tui-count-runtimes", total.runtimes())),
-                Arg.text("jars", words.counted("tui-count-jars", total.files())),
+                Arg.text("jars", words.counted("common-count-jars", total.files())),
                 Arg.size("size", total.bytes()));
     }
 
@@ -616,14 +616,14 @@ public final class RuntimeWindow {
                     switch (row.kind()) {
                         case OFFERED ->
                             check + row.name() + " · " + indexesOf(row.indexMajors()) + " · "
-                                    + words.counted("tui-count-jars", row.jars()) + ", " + words.size(row.size());
+                                    + words.counted("common-count-jars", row.jars()) + ", " + words.size(row.size());
                         case PRESENT ->
                             check + row.name() + " · " + indexesOf(row.indexMajors()) + " · "
                                     + words.text(row.state()).orElse("");
                         case UNUSED ->
                             check + row.name() + " · "
                                     + (row.unused().map(UnusedFile::kind).orElse(UnusedKind.JAR) == UnusedKind.FOLDER
-                                            ? words.counted("tui-count-files", row.jars()) + ", "
+                                            ? words.counted("common-count-files", row.jars()) + ", "
                                             : "")
                                     + words.size(row.size());
                     });
@@ -695,7 +695,7 @@ public final class RuntimeWindow {
     private List<Line> unusedDetails(UnusedFile each) {
         List<Line> lines = new ArrayList<>();
         lines.add(Line.from(each.path()));
-        lines.add(Line.from(words.counted("tui-count-files", each.files()) + ", " + words.size(each.size())));
+        lines.add(Line.from(words.counted("common-count-files", each.files()) + ", " + words.size(each.size())));
         lines.add(Line.from(words.text(each.reason()) + "."));
         if (!each.proposed()) {
             lines.add(Line.styled(

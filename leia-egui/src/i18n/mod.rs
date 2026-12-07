@@ -3,10 +3,6 @@
 //! keeps the two alike. The user's own files come from leia through `getLanguages`, so the search
 //! paths of ADR 0122 are written once, and the bundled ones are here even when leia can't start.
 
-// Until the GUI's texts and leia's `getLanguages` go through it, the tasks "Protocol" and "GUI" of
-// the i18n lane in docs/tasklist.md.
-#![allow(dead_code)]
-
 mod format;
 mod parse;
 mod plural;
@@ -119,7 +115,15 @@ pub enum Reason {
     NumberLiteral,
     Duplicate,
     PluralRule,
+    #[allow(
+        dead_code,
+        reason = "leia-i18n's loader reads the folders; the GUI gets their files"
+    )]
     Unreadable,
+    #[allow(
+        dead_code,
+        reason = "leia-i18n's loader reads the folders; the GUI gets their files"
+    )]
     BadCode,
 }
 
@@ -240,6 +244,25 @@ impl Locales {
             .unwrap_or_else(|| lang.0.clone())
     }
 
+    #[cfg(test)]
+    /// The keys of a language's own files: `id` for a message's value, `id.attribute` for each of
+    /// its attributes, without English's.
+    pub fn keys(&self, lang: &Lang) -> std::collections::BTreeSet<String> {
+        let Some(language) = self.languages.get(&lang.0) else {
+            return std::collections::BTreeSet::new();
+        };
+        let mut keys = std::collections::BTreeSet::new();
+        for message in language.messages.values() {
+            if message.value.is_some() {
+                keys.insert(message.id.clone());
+            }
+            for (name, _) in &message.attributes {
+                keys.insert(format!("{}.{name}", message.id));
+            }
+        }
+        keys
+    }
+
     /// The files left out, the user's first, then the system's, then the bundled ones, by path.
     pub fn broken(&self) -> &[BrokenFile] {
         &self.broken
@@ -299,11 +322,19 @@ pub struct Tr {
 }
 
 impl Tr {
+    #[allow(
+        dead_code,
+        reason = "the API of leia's ADR 0155 §4, as Java's Tr has it"
+    )]
     pub fn lang(&self) -> &Lang {
         &self.lang
     }
 
     /// The translator into another language, over the same languages loaded.
+    #[allow(
+        dead_code,
+        reason = "the API of leia's ADR 0155 §4, as Java's Tr has it"
+    )]
     pub fn with_lang(&self, lang: Lang) -> Tr {
         self.locales.tr(lang)
     }
@@ -322,6 +353,10 @@ impl Tr {
     }
 
     /// Whether the language or English has the key.
+    #[allow(
+        dead_code,
+        reason = "the API of leia's ADR 0155 §4, as Java's Tr has it"
+    )]
     pub fn has(&self, key: &str) -> bool {
         self.render(key, &[]).is_some()
     }
@@ -344,6 +379,10 @@ impl Tr {
     }
 
     /// A time, in milliseconds since the epoch, in UTC by the language's date pattern.
+    #[allow(
+        dead_code,
+        reason = "the API of leia's ADR 0155 §4, as Java's Tr has it"
+    )]
     pub fn date(&self, millis: i64) -> String {
         self.format.date(millis)
     }

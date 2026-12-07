@@ -105,14 +105,19 @@ impl OpenScreen {
     }
 
     /// Takes the answers and notifications; answers what an open opened, once.
-    pub fn poll(&mut self, client: &Client, changes: &[SessionChanged]) -> Option<OpenIndexResult> {
+    pub fn poll(
+        &mut self,
+        tr: &crate::i18n::Tr,
+        client: &Client,
+        changes: &[SessionChanged],
+    ) -> Option<OpenIndexResult> {
         self.session.update(client, changes);
         self.path.poll();
         let view = self.session.view()?;
         if view.error_code == Some(ErrorCode::MissingRuntime)
             && let Some(error) = &view.error
         {
-            self.missing_runtime = Some((view.path.clone(), words::text(error)));
+            self.missing_runtime = Some((view.path.clone(), words::text(tr, error)));
         }
         if self.view_path.as_deref() != Some(view.path.as_str()) {
             self.view_path = Some(view.path.clone());
@@ -422,6 +427,7 @@ impl OpenScreen {
         view: &OpenView,
         error: &Message,
     ) -> Option<Nav> {
+        let tr = &crate::words::tr(ui.ctx());
         let mut nav = None;
         let title = match view.error_code {
             Some(ErrorCode::MissingRuntime) => "No runtime reads this index",
@@ -435,9 +441,9 @@ impl OpenScreen {
         };
         // The title says the error code, which the failure's words end with in brackets.
         let error = if view.error_code.is_some() {
-            words::failure_body(error)
+            words::failure_body(tr, error)
         } else {
-            words::text(error)
+            words::text(tr, error)
         };
         let missing = view.error_code == Some(ErrorCode::MissingRuntime);
         const NO_READER: Action<'static> = ("Open without a reader", Variant::Outline);

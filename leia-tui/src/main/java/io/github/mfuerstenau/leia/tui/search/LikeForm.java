@@ -339,7 +339,7 @@ public final class LikeForm {
         }
         return stopWords.size() <= SHOWN_STOP_WORDS
                 ? stopWords.stream().map(TextFormat::escapeControl).collect(Collectors.joining(" "))
-                : words.counted("tui-count-stop-words", stopWords.size());
+                : words.counted("common-count-stop-words", stopWords.size());
     }
 
     /** The line that the stop words are typed in, over the popup. */

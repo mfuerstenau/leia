@@ -4,26 +4,40 @@
 
 use std::sync::Arc;
 
-use crate::i18n::{Lang, LangChoice, LangSource, LocaleFile, Locales, Origin};
+use crate::i18n::{Arg, Lang, LangChoice, LangSource, LocaleFile, Locales, Origin, Tr};
 use crate::protocol::{GetLanguagesResult, LocaleOrigin, UserLocaleFile};
 
-/// The languages loaded and the one chosen, with what chose it.
+/// The languages loaded and the one chosen, with what chose it, and its translator.
 pub struct Language {
     pub locales: Arc<Locales>,
     pub choice: LangChoice,
+    /// The translator into the language chosen, which the app puts into each frame's context.
+    pub tr: Tr,
     /// Why the code that named no language is none: the files of it that were left out, as
     /// `path:line: PROBLEM`, leia's first, then those this parser refused.
     pub left_out: Vec<String>,
+    /// Whether leia can save a language chosen; not before `getLanguages` answers.
+    pub can_save: bool,
+    /// Chosen in the GUI for this run, without being saved.
+    pub this_run: bool,
 }
 
 impl Language {
-    /// English, chosen by nothing, until `getLanguages` answers.
+    /// The language that `flag` (`--lang`) or `env` (`LEIA_LANG`) names among the bundled ones,
+    /// until `getLanguages` answers, so that the first frames and the window of a leia that can't
+    /// start are in it too (ADR 0155 §8); a user's language is English until then.
+    pub fn early(flag: Option<&str>, env: Option<&str>) -> Language {
+        let locales = crate::words::bundled();
+        let mut choice = LangChoice::resolve(&locales, flag, env, None);
+        // A user's language isn't known yet: no warning until leia says it is none.
+        choice.unknown = None;
+        Language::of(locales, choice, Vec::new(), false)
+    }
+
+    /// English, chosen by nothing.
+    #[cfg(test)]
     pub fn english() -> Language {
-        Language {
-            locales: Arc::new(Locales::bundled()),
-            choice: LangChoice::resolve(&Locales::bundled(), None, None, None),
-            left_out: Vec::new(),
-        }
+        Language::early(None, None)
     }
 
     /// The language that `flag` (`--lang`), `env` (`LEIA_LANG`) or the language saved names,
@@ -55,42 +69,91 @@ impl Language {
                     .map(|file| format!("{}:{}: {:?}", file.path, file.line, file.reason)),
             );
         }
+        Language::of(locales, choice, left_out, result.can_save)
+    }
+
+    fn of(
+        locales: Arc<Locales>,
+        choice: LangChoice,
+        left_out: Vec<String>,
+        can_save: bool,
+    ) -> Language {
+        let tr = locales.tr(choice.lang.clone());
         Language {
             locales,
             choice,
+            tr,
             left_out,
+            can_save,
+            this_run: false,
         }
     }
 
+    /// The languages to choose from, each with its name in itself, by code.
+    pub fn languages(&self) -> Vec<(Lang, String)> {
+        self.locales
+            .languages()
+            .into_iter()
+            .map(|lang| {
+                let name = self.locales.native_name(&lang);
+                (lang, name)
+            })
+            .collect()
+    }
+
+    /// The language chosen in the GUI: saved, if leia saved it, else for this run.
+    pub fn choose(&mut self, lang: Lang, saved: bool) {
+        self.tr = self.locales.tr(lang.clone());
+        self.choice = LangChoice {
+            lang,
+            source: LangSource::Saved,
+            unknown: None,
+        };
+        self.left_out.clear();
+        self.this_run = !saved;
+    }
+
     /// The language's name in itself and its code, with what chose it: `Deutsch (de, --lang)`.
-    pub fn text(&self) -> String {
+    pub fn text(&self, tr: &Tr) -> String {
         let lang = &self.choice.lang;
-        let named = format!("{} ({}", self.locales.native_name(lang), lang.0);
-        match source_name(self.choice.source) {
-            Some(source) if self.choice.unknown.is_none() => format!("{named}, {source})"),
-            _ => format!("{named})"),
+        let name = Arg::text("name", self.locales.native_name(lang));
+        let code = Arg::text("code", &lang.0);
+        match self.source(tr) {
+            Some(source) if self.choice.unknown.is_none() => tr.t_args(
+                "gui-language-chosen-by",
+                &[name, code, Arg::text("source", source)],
+            ),
+            _ => tr.t_args("gui-language-chosen", &[name, code]),
         }
     }
 
     /// The warning about a code that named no language, with why, if the files say.
-    pub fn warning(&self) -> Option<String> {
+    pub fn warning(&self, tr: &Tr) -> Option<String> {
         let unknown = self.choice.unknown.as_ref()?;
-        let source = source_name(self.choice.source).unwrap_or("the default");
-        let mut text = format!("Language {unknown} of {source} unknown: English instead");
-        if let Some(first) = self.left_out.first() {
-            text.push_str(&format!("; left out: {first}"));
-        }
-        Some(text)
+        let source = self
+            .source(tr)
+            .unwrap_or_else(|| tr.t("gui-language-source-default"));
+        let args = [Arg::text("code", unknown), Arg::text("source", source)];
+        Some(match self.left_out.first() {
+            Some(first) => tr.t_args(
+                "gui-language-unknown-left-out",
+                &[args[0].clone(), args[1].clone(), Arg::text("file", first)],
+            ),
+            None => tr.t_args("gui-language-unknown", &args),
+        })
     }
-}
 
-/// What chose the language, as the GUI names it; nothing for the default.
-fn source_name(source: LangSource) -> Option<&'static str> {
-    match source {
-        LangSource::Flag => Some("--lang"),
-        LangSource::Env => Some("LEIA_LANG"),
-        LangSource::Saved => Some("the language saved"),
-        LangSource::Default => None,
+    /// What chose the language, as the GUI names it; nothing for the default.
+    fn source(&self, tr: &Tr) -> Option<String> {
+        if self.this_run {
+            return Some(tr.t("gui-language-source-this-run"));
+        }
+        match self.choice.source {
+            LangSource::Flag => Some("--lang".into()),
+            LangSource::Env => Some("LEIA_LANG".into()),
+            LangSource::Saved => Some(tr.t("gui-language-source-saved")),
+            LangSource::Default => None,
+        }
     }
 }
 
@@ -116,6 +179,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::words::english;
 
     fn answer(value: serde_json::Value) -> GetLanguagesResult {
         serde_json::from_value(value).unwrap()
@@ -138,24 +202,24 @@ mod tests {
     #[test]
     fn the_flag_then_the_environment_then_the_language_saved() {
         let flag = Language::resolve(languages(Some("de")), Some("fr-CA"), Some("de"));
-        assert_eq!(flag.text(), "Français (fr, --lang)");
+        assert_eq!(flag.text(&english()), "Français (fr, --lang)");
         let env = Language::resolve(languages(Some("fr")), None, Some("de-AT"));
-        assert_eq!(env.text(), "Deutsch (de, LEIA_LANG)");
+        assert_eq!(env.text(&english()), "Deutsch (de, LEIA_LANG)");
         let saved = Language::resolve(languages(Some("de")), None, None);
-        assert_eq!(saved.text(), "Deutsch (de, the language saved)");
+        assert_eq!(saved.text(&english()), "Deutsch (de, the language saved)");
         let none = Language::resolve(languages(None), None, None);
-        assert_eq!(none.text(), "English (en)");
-        assert_eq!(none.warning(), None);
-        assert_eq!(Language::english().text(), "English (en)");
+        assert_eq!(none.text(&english()), "English (en)");
+        assert_eq!(none.warning(&english()), None);
+        assert_eq!(Language::english().text(&english()), "English (en)");
     }
 
     #[test]
     fn an_unknown_code_gives_english_and_says_why_its_files_were_left_out() {
         let unknown = Language::resolve(languages(None), Some("it"), None);
         assert_eq!(unknown.choice.lang, Lang::en());
-        assert_eq!(unknown.text(), "English (en)");
+        assert_eq!(unknown.text(&english()), "English (en)");
         assert_eq!(
-            unknown.warning().as_deref(),
+            unknown.warning(&english()).as_deref(),
             Some(
                 "Language it of --lang unknown: English instead; \
                  left out: /u/locales/it/common.ftl:3: FUNCTION"
@@ -163,8 +227,41 @@ mod tests {
         );
         let saved = Language::resolve(languages(Some("xx")), None, None);
         assert_eq!(
-            saved.warning().as_deref(),
+            saved.warning(&english()).as_deref(),
             Some("Language xx of the language saved unknown: English instead")
         );
+    }
+
+    #[test]
+    fn the_flag_or_the_environment_chooses_a_bundled_language_before_leia_answers() {
+        let flag = Language::early(Some("de-AT"), Some("en"));
+        assert_eq!(flag.choice.lang, Lang("de".into()));
+        assert_eq!(flag.tr.t("gui-appearance-language"), "Sprache");
+        assert!(!flag.can_save, "nothing is saved before leia answers");
+        // A user's language isn't known until leia hands its files over: English, no warning.
+        let user = Language::early(None, Some("fr"));
+        assert_eq!(user.choice.lang, Lang::en());
+        assert_eq!(user.warning(&english()), None);
+    }
+
+    #[test]
+    fn a_language_chosen_translates_at_once_and_says_whether_it_was_saved() {
+        let mut language = Language::resolve(languages(None), None, None);
+        let names: Vec<String> = language.languages().into_iter().map(|(_, n)| n).collect();
+        assert_eq!(names, ["Deutsch", "English", "Français"]);
+        language.choose(Lang("de".into()), true);
+        assert_eq!(language.tr.t("gui-appearance-theme"), "Farbschema");
+        assert_eq!(
+            language.text(&language.tr),
+            "Deutsch (de, gespeicherte Sprache)"
+        );
+        language.choose(Lang("fr".into()), false);
+        assert!(language.this_run);
+        assert_eq!(
+            language.text(&english()),
+            "Français (fr, chosen for this run)"
+        );
+        // A key that French lacks is English's.
+        assert_eq!(language.tr.t("gui-appearance-theme"), "Theme");
     }
 }

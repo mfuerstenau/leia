@@ -121,7 +121,7 @@ impl AnalysisScreen {
     }
 
     /// Takes the answers and this frame's notifications, and sends the hand-offs once it can.
-    pub fn poll(&mut self, client: &impl Call, changes: &[SessionChanged]) {
+    pub fn poll(&mut self, tr: &crate::i18n::Tr, client: &impl Call, changes: &[SessionChanged]) {
         self.session.update(client, changes);
         let Some(session) = self.live().map(|v| v.session) else {
             return;
@@ -147,7 +147,7 @@ impl AnalysisScreen {
         }
         if let Some(form) = &mut self.form {
             let tried = self.session.view().and_then(|v| v.tried.as_ref());
-            let tried_error = tried.and_then(|t| words::opt(&t.error));
+            let tried_error = tried.and_then(|t| words::opt(tr, &t.error));
             if form.tried(tried.map(|t| t.serial), tried_error.as_deref()) {
                 self.form = None;
             }
@@ -247,6 +247,7 @@ impl AnalysisScreen {
         client: &Client,
         opened: Option<&OpenIndexResult>,
     ) -> Option<Nav> {
+        let tr = &crate::words::tr(ui.ctx());
         let Some(view) = self.session.view().cloned() else {
             theme::page_header(
                 ui,
@@ -284,7 +285,7 @@ impl AnalysisScreen {
                 return clicked.map(|_| Nav::Runtimes);
             }
             AnalysisComponentsState::Failed => {
-                let error = words::opt(&view.components.error)
+                let error = words::opt(tr, &view.components.error)
                     .unwrap_or_else(|| "for no reason given".into());
                 alert(ui, Kind::Error, "Can't list the components", &error, &[]);
             }
@@ -293,7 +294,13 @@ impl AnalysisScreen {
         self.analyzer_bar(ui, &view, &mut asks);
         ui.vertical(|ui| self.text_block(ui, &view, &mut asks));
         if let Some(error) = &view.error {
-            alert(ui, Kind::Error, "Can't analyze", &words::text(error), &[]);
+            alert(
+                ui,
+                Kind::Error,
+                "Can't analyze",
+                &words::text(tr, error),
+                &[],
+            );
         }
         let height = if theme::compact(ui) {
             STACKED_HEIGHT
@@ -418,6 +425,7 @@ impl AnalysisScreen {
     }
 
     fn bar_buttons(&mut self, ui: &mut Ui, view: &AnalysisView, asks: &mut Vec<Ask>) {
+        let tr = &crate::words::tr(ui.ctx());
         let stop = ui
             .add_enabled_ui(view.stop_words_unsupported.is_none(), |ui| {
                 theme::small_button(ui, "Stop words", Variant::Outline)
@@ -426,7 +434,7 @@ impl AnalysisScreen {
         keys::cap(&stop, "W");
         let stop = match &view.stop_words_unsupported {
             Some(why) => {
-                stop.on_disabled_hover_text(format!("Auto stop words: {}", words::text(why)))
+                stop.on_disabled_hover_text(format!("Auto stop words: {}", words::text(tr, why)))
             }
             None => stop.on_hover_text("The terms of most documents, as stop words"),
         };
@@ -456,6 +464,7 @@ impl AnalysisScreen {
 
     /// The text, a few lines high, with Analyze; Ctrl+Enter analyzes too.
     fn text_block(&mut self, ui: &mut Ui, view: &AnalysisView, asks: &mut Vec<Ask>) {
+        let tr = &crate::words::tr(ui.ctx());
         let id = egui::Id::unique("leia-analysis-text");
         if std::mem::take(&mut self.focus_text) {
             ui.memory_mut(|m| m.request_focus(id));
@@ -504,7 +513,7 @@ impl AnalysisScreen {
             ui.spacing_mut().item_spacing.x = 10.0;
             if let Some(origin) = &view.origin {
                 theme::icon(ui, icons::FILE_TEXT, 13.0, c().muted_fg);
-                theme::truncated(ui, words::text(origin), 12.0, c().muted_fg, false);
+                theme::truncated(ui, words::text(tr, origin), 12.0, c().muted_fg, false);
             }
             if stale(view, &self.text) {
                 theme::label(ui, "not analyzed yet", 12.0, c().amber, false);
@@ -623,19 +632,23 @@ fn next_field(view: &AnalysisView, forward: bool) -> Option<Option<String>> {
 }
 
 /// The analyzer in words, with the stop words of the analysis.
-fn analyzer_text(view: &AnalysisView) -> String {
-    match words::opt(&view.stop_words_text) {
-        Some(stop_words) => format!("{} · {stop_words}", words::join(&view.analyzer_text, " · ")),
-        None => words::join(&view.analyzer_text, " · "),
+fn analyzer_text(tr: &crate::i18n::Tr, view: &AnalysisView) -> String {
+    match words::opt(tr, &view.stop_words_text) {
+        Some(stop_words) => format!(
+            "{} · {stop_words}",
+            words::join(tr, &view.analyzer_text, " · ")
+        ),
+        None => words::join(tr, &view.analyzer_text, " · "),
     }
 }
 
 /// Whose the analyzer is, the field's own or the default, and the field's auto stop words.
 fn badges(ui: &mut Ui, view: &AnalysisView) {
+    let tr = &crate::words::tr(ui.ctx());
     if view.field_stop_words > 0 {
         theme::badge(
             ui,
-            &count(view.field_stop_words, "stop word"),
+            &crate::format::counted(tr, "common-count-stop-words", view.field_stop_words),
             Tone::Warning,
         );
     }
@@ -650,12 +663,13 @@ fn badges(ui: &mut Ui, view: &AnalysisView) {
 }
 
 fn analyzer_words(ui: &mut Ui, view: &AnalysisView) {
+    let tr = &crate::words::tr(ui.ctx());
     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
         ui.add(
-            egui::Label::new(theme::text(analyzer_text(view), 12.0, c().fg, false).monospace())
+            egui::Label::new(theme::text(analyzer_text(tr, view), 12.0, c().fg, false).monospace())
                 .truncate(),
         )
-        .on_hover_text(analyzer_text(view));
+        .on_hover_text(analyzer_text(tr, view));
     });
 }
 
@@ -708,6 +722,7 @@ fn steps_bar(ui: &mut Ui, view: &AnalysisView) -> Vec<Ask> {
 }
 
 fn step_chip(ui: &mut Ui, index: usize, step: &AnalysisStep, on: bool) -> egui::Response {
+    let tr = &crate::words::tr(ui.ctx());
     let name_color = match (on, step.kind) {
         (true, _) | (false, AnalysisStepKind::Stage) => c().fg,
         (false, AnalysisStepKind::CharFilter) => c().muted_fg,
@@ -720,7 +735,7 @@ fn step_chip(ui: &mut Ui, index: usize, step: &AnalysisStep, on: bool) -> egui::
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             ui.label(theme::text(step.name.as_str(), 12.0, name_color, on));
-            ui.label(theme::text(step_count(step), 12.0, c().muted_fg, false));
+            ui.label(theme::text(step_count(tr, step), 12.0, c().muted_fg, false));
         });
     let response = ui
         .interact(
@@ -746,11 +761,13 @@ fn heading(ui: &mut Ui, title: &str, detail: &str) {
 }
 
 /// A step's count: `text` for a char filter, else its tokens, `+` if leia cut them.
-fn step_count(step: &AnalysisStep) -> String {
+fn step_count(tr: &crate::i18n::Tr, step: &AnalysisStep) -> String {
     match step.kind {
         AnalysisStepKind::CharFilter => "text".into(),
-        AnalysisStepKind::Stage if step.truncated => format!("{}+", num(i64::from(step.tokens))),
-        AnalysisStepKind::Stage => num(i64::from(step.tokens)),
+        AnalysisStepKind::Stage if step.truncated => {
+            format!("{}+", num(tr, i64::from(step.tokens)))
+        }
+        AnalysisStepKind::Stage => num(tr, i64::from(step.tokens)),
     }
 }
 
@@ -779,6 +796,7 @@ const TOKEN_COLUMNS: [Column<'static>; 5] = [
 ];
 
 fn tokens_pane(ui: &mut Ui, view: &AnalysisView, height: f32) -> Vec<Ask> {
+    let tr = &crate::words::tr(ui.ctx());
     let step = view
         .step
         .and_then(|s| usize::try_from(s).ok())
@@ -822,7 +840,7 @@ fn tokens_pane(ui: &mut Ui, view: &AnalysisView, height: f32) -> Vec<Ask> {
         .iter()
         .filter(|t| t.position_increment == 0)
         .count();
-    let mut detail = num(i64::from(tokens.size));
+    let mut detail = num(tr, i64::from(tokens.size));
     if step.truncated {
         detail.push_str(" · the first only");
     }
@@ -967,14 +985,6 @@ fn prop(ui: &mut Ui, label: &str, value: &str, mono: bool) {
         let response = ui.add(egui::Label::new(text).truncate());
         theme::copy_menu(ui, &response, value.to_owned());
     });
-}
-
-fn count(n: i32, noun: &str) -> String {
-    if n == 1 {
-        format!("1 {noun}")
-    } else {
-        format!("{n} {noun}s")
-    }
 }
 
 #[cfg(test)]

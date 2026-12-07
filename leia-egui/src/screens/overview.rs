@@ -339,8 +339,9 @@ impl OverviewScreen {
     /// The scans that run, each with its Cancel where Cancel stops it: leia's cancel stops the term
     /// scan first, and the stored fields scan only while no term scan runs.
     fn running(&mut self, ui: &mut Ui, client: &impl Call, view: &OverviewView) {
+        let tr = &crate::words::tr(ui.ctx());
         let mut rows: Vec<(Job, bool)> = Vec::new();
-        if let Some(job) = term_job(view) {
+        if let Some(job) = term_job(tr, view) {
             rows.push((job, true));
         }
         if let Some(stored) = &view.stored_fields
@@ -352,7 +353,7 @@ impl OverviewScreen {
                 Job {
                     label: "Scanning the stored fields".into(),
                     fraction: (max > 0).then(|| scanned as f32 / max as f32),
-                    detail: format!("{} of {} documents", num(scanned), num(max)),
+                    detail: format!("{} of {} documents", num(tr, scanned), num(tr, max)),
                     place: None,
                     link: None,
                     failed: false,
@@ -367,7 +368,7 @@ impl OverviewScreen {
                 ui,
                 Kind::Error,
                 "Scanning the stored fields failed",
-                &words::opt(&stored.error).unwrap_or_else(|| "The scan failed.".into()),
+                &words::opt(tr, &stored.error).unwrap_or_else(|| "The scan failed.".into()),
                 &[("Scan again", Variant::Outline)],
             )
             .is_some()
@@ -503,6 +504,7 @@ fn field<'a>(view: &'a OverviewView, row: &OverviewRow) -> Option<&'a IndexField
 
 /// A field's row as text, column by column, for its copy menu.
 fn field_texts(
+    tr: &crate::i18n::Tr,
     view: &OverviewView,
     row: &OverviewRow,
     columns: &[(Col, Column<'_>)],
@@ -516,12 +518,12 @@ fn field_texts(
         .map(|(col, _)| match col {
             Col::Number => field.number.to_string(),
             Col::Name => field.name.clone(),
-            Col::Postings => format::postings(field.index_options),
-            Col::DocValues => format::doc_values(field.doc_values_type),
+            Col::Postings => format::postings(tr, field.index_options),
+            Col::DocValues => format::doc_values(tr, field.doc_values_type),
             Col::PointsVector => format::points_or_vector(field),
-            Col::Terms => terms_cell(row, postings),
+            Col::Terms => terms_cell(tr, row, postings),
             Col::Share => share_cell(row, postings, view.total_terms),
-            Col::Stored => stored_cell(view, row),
+            Col::Stored => stored_cell(tr, view, row),
         })
         .collect()
 }
@@ -608,7 +610,7 @@ fn stored_state(view: &OverviewView) -> Option<StoredFieldsScanState> {
 }
 
 /// The term scan that runs, with how many fields wait behind it.
-fn term_job(view: &OverviewView) -> Option<Job> {
+fn term_job(tr: &crate::i18n::Tr, view: &OverviewView) -> Option<Job> {
     let running = view
         .rows
         .iter()
@@ -619,7 +621,7 @@ fn term_job(view: &OverviewView) -> Option<Job> {
         .iter()
         .filter(|r| r.scan == TermScanState::Queued)
         .count();
-    let mut detail = format!("{} terms", num(running.terms_scanned.unwrap_or(0)));
+    let mut detail = format!("{} terms", num(tr, running.terms_scanned.unwrap_or(0)));
     if queued > 0 {
         detail.push_str(&format!(" · {queued} queued"));
     }
@@ -635,15 +637,15 @@ fn term_job(view: &OverviewView) -> Option<Job> {
 }
 
 /// A row's Terms cell: its count, how far its scan is, or why there is none.
-fn terms_cell(row: &OverviewRow, postings: bool) -> String {
+fn terms_cell(tr: &crate::i18n::Tr, row: &OverviewRow, postings: bool) -> String {
     if !postings {
         return NONE.into();
     }
     match row.scan {
         TermScanState::NotScanned => "?".into(),
         TermScanState::Queued => "queued".into(),
-        TermScanState::Running => format!("{}…", num(row.terms_scanned.unwrap_or(0))),
-        TermScanState::Done => num(row.unique_terms.unwrap_or(0)),
+        TermScanState::Running => format!("{}…", num(tr, row.terms_scanned.unwrap_or(0))),
+        TermScanState::Done => num(tr, row.unique_terms.unwrap_or(0)),
         TermScanState::Failed => "failed".into(),
     }
 }
@@ -658,12 +660,14 @@ fn share_cell(row: &OverviewRow, postings: bool, total: Option<i64>) -> String {
 }
 
 /// A row's Stored cell: `?` before the scan, `…` while it runs, `—` if no document stores it.
-fn stored_cell(view: &OverviewView, row: &OverviewRow) -> String {
+fn stored_cell(tr: &crate::i18n::Tr, view: &OverviewView, row: &OverviewRow) -> String {
     match stored_state(view) {
         None => "?".into(),
         Some(StoredFieldsScanState::Running) => "…".into(),
         Some(StoredFieldsScanState::Failed) => "failed".into(),
-        Some(StoredFieldsScanState::Done) => row.stored_docs.map_or_else(|| NONE.into(), num),
+        Some(StoredFieldsScanState::Done) => {
+            row.stored_docs.map_or_else(|| NONE.into(), |n| num(tr, n))
+        }
     }
 }
 
@@ -747,20 +751,29 @@ fn header(ui: &mut Ui, view: &OverviewView, opened: &OpenIndexResult) {
 
 /// The four numbers of the index (OV-1): documents, segments, Lucene and terms.
 fn statistics(ui: &mut Ui, view: &OverviewView) {
+    let tr = &crate::words::tr(ui.ctx());
     let stats = &view.stats;
     let single = (stats.indexes.len() == 1).then(|| &stats.indexes[0]);
     let deleted = stats.max_doc - stats.num_docs;
     let documents = (
         "Documents",
-        num(stats.num_docs),
+        num(tr, stats.num_docs),
         match single {
-            Some(_) => format!("{} deleted · {} in all", num(deleted), num(stats.max_doc)),
-            None => format!("{} deleted · {} indexes", num(deleted), stats.indexes.len()),
+            Some(_) => format!(
+                "{} deleted · {} in all",
+                num(tr, deleted),
+                num(tr, stats.max_doc)
+            ),
+            None => format!(
+                "{} deleted · {} indexes",
+                num(tr, deleted),
+                stats.indexes.len()
+            ),
         },
     );
     let segments = (
         "Segments",
-        num(stats.segment_count),
+        num(tr, stats.segment_count),
         match single {
             Some(i) if stats.segment_count == 1 => format!("fully merged · {}", i.segments_file),
             Some(i) => format!("{} · generation {}", i.segments_file, i.generation),
@@ -787,7 +800,7 @@ fn statistics(ui: &mut Ui, view: &OverviewView) {
     let terms = match view.total_terms {
         Some(total) => (
             "Terms",
-            num(total),
+            num(tr, total),
             format!("in {with_postings} fields with postings"),
         ),
         None => ("Terms", "?".into(), "Count all to know".into()),
@@ -828,6 +841,7 @@ fn stat(ui: &mut Ui, width: f32, label: &str, value: &str, sub: &str) {
 
 /// The index directories opened as one, and those skipped with why.
 fn indexes(ui: &mut Ui, view: &OverviewView) {
+    let tr = &crate::words::tr(ui.ctx());
     let root = view.stats.path.trim_end_matches('/');
     if view.stats.indexes.len() > 1 {
         Frame::new()
@@ -852,14 +866,14 @@ fn indexes(ui: &mut Ui, view: &OverviewView) {
                         cell(
                             ui,
                             140.0,
-                            &format!("{} documents", num(index.num_docs)),
+                            &format!("{} documents", num(tr, index.num_docs)),
                             12.0,
                             c().muted_fg,
                         );
                         cell(
                             ui,
                             100.0,
-                            &format!("{} segments", num(index.segment_count)),
+                            &format!("{} segments", num(tr, index.segment_count)),
                             12.0,
                             c().muted_fg,
                         );
@@ -921,6 +935,7 @@ fn fields_table(
     view: &OverviewView,
     stacked: bool,
 ) -> (crate::widgets::table::TableResponse, Vec<Col>) {
+    let tr = &crate::words::tr(ui.ctx());
     ui.spacing_mut().item_spacing.y = 10.0;
     let columns = columns(ui.available_width());
     let titles: Vec<Column<'static>> = columns.iter().map(|(_, c)| *c).collect();
@@ -929,7 +944,7 @@ fn fields_table(
         selected: view.selected_row.and_then(|r| usize::try_from(r).ok()),
         ..Window::whole(&view.rows)
     };
-    let caption = fields_caption(view);
+    let caption = fields_caption(tr, view);
     let table = |ui: &mut Ui, height: Height| {
         Table::new("overview-fields", &titles)
             .height(height)
@@ -956,11 +971,11 @@ fn fields_table(
                         Col::Name => {
                             theme::truncated(ui, &field.name, 13.0, fg, false);
                         }
-                        Col::Postings => small(ui, &format::postings(field.index_options)),
-                        Col::DocValues => small(ui, &format::doc_values(field.doc_values_type)),
+                        Col::Postings => small(ui, &format::postings(tr, field.index_options)),
+                        Col::DocValues => small(ui, &format::doc_values(tr, field.doc_values_type)),
                         Col::PointsVector => small(ui, &format::points_or_vector(field)),
                         Col::Terms => {
-                            let text = terms_cell(row, postings);
+                            let text = terms_cell(tr, row, postings);
                             if row.scan == TermScanState::Running {
                                 theme::spinner(ui, 12.0);
                             }
@@ -987,7 +1002,7 @@ fn fields_table(
                             theme::label(ui, text, 12.0, color, false);
                         }
                         Col::Stored => {
-                            let text = stored_cell(view, row);
+                            let text = stored_cell(tr, view, row);
                             let color = if text.starts_with(|c: char| c.is_ascii_digit()) {
                                 muted
                             } else {
@@ -997,7 +1012,7 @@ fn fields_table(
                         }
                     }
                 },
-                |row| field_texts(view, row, &columns),
+                |row| field_texts(tr, view, row, &columns),
             )
     };
     let label = |ui: &mut Ui| theme::label(ui, &caption, 12.0, c().faint_fg, false);
@@ -1029,10 +1044,10 @@ fn fields_table(
 }
 
 /// The fields' caption: how many, their terms once counted, and where the stored fields came from.
-fn fields_caption(view: &OverviewView) -> String {
+fn fields_caption(tr: &crate::i18n::Tr, view: &OverviewView) -> String {
     let mut caption = format!("{} fields", view.rows.len());
     if let Some(total) = view.total_terms {
-        caption.push_str(&format!(" · {} terms", num(total)));
+        caption.push_str(&format!(" · {} terms", num(tr, total)));
     }
     if let Some(stored) = view
         .stored_fields
@@ -1056,6 +1071,7 @@ fn details(
     export_blocked: Option<&str>,
     stacked: bool,
 ) -> Details {
+    let tr = &crate::words::tr(ui.ctx());
     let top_terms = features.contains(&Feature::TopTerms);
     let terms = features.contains(&Feature::Terms);
     ui.spacing_mut().item_spacing.y = 14.0;
@@ -1106,7 +1122,7 @@ fn details(
                     ui,
                     Kind::Error,
                     "Counting failed",
-                    &words::text(error),
+                    &words::text(tr, error),
                     &[("Count again", Variant::Outline)],
                 )
             } else {
@@ -1147,7 +1163,7 @@ fn details(
                 "Counting",
                 &format!(
                     "{} terms so far. The fields queued behind it are counted one at a time.",
-                    num(scanned)
+                    num(tr, scanned)
                 ),
                 &[],
             );
@@ -1284,6 +1300,7 @@ fn field_head(
     features: &[Feature],
     export_blocked: Option<&str>,
 ) -> (Option<TermsRowKind>, bool) {
+    let tr = &crate::words::tr(ui.ctx());
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = 4.0;
         let kind = terms::kind_of(field, features);
@@ -1308,7 +1325,7 @@ fn field_head(
             })
             .inner
         });
-        theme::paragraph(ui, format::kinds(field), 12.0, c().muted_fg);
+        theme::paragraph(ui, format::kinds(tr, field), 12.0, c().muted_fg);
         ui.add_space(6.0);
         let max_doc = i64::from(view.stats.max_doc);
         if let Some(terms) = &field.terms {
@@ -1317,19 +1334,20 @@ fn field_head(
                 "Documents",
                 &format!(
                     "{} · {} %",
-                    num(terms.doc_count),
+                    num(tr, terms.doc_count),
                     format::percent(i64::from(terms.doc_count), max_doc, 1)
                 ),
             );
-            prop(ui, "Σ doc freq", &num(terms.sum_doc_freq));
+            prop(ui, "Σ doc freq", &num(tr, terms.sum_doc_freq));
             if terms.sum_total_term_freq >= 0 {
-                prop(ui, "Σ term freq", &num(terms.sum_total_term_freq));
+                prop(ui, "Σ term freq", &num(tr, terms.sum_total_term_freq));
             }
         }
         if stored_state(view) == Some(StoredFieldsScanState::Done) {
-            let stored = row
-                .stored_docs
-                .map_or_else(|| "no document".into(), |n| format!("{} documents", num(n)));
+            let stored = row.stored_docs.map_or_else(
+                || "no document".into(),
+                |n| format!("{} documents", num(tr, n)),
+            );
             prop(ui, "Stored in", &stored);
         }
         clicked
@@ -1360,6 +1378,7 @@ fn top_terms_list(
     (more, to_terms, to_search): (bool, bool, bool),
     room: Option<f32>,
 ) -> Details {
+    let tr = &crate::words::tr(ui.ctx());
     let mut out = Details::None;
     let selected = usize::try_from(top.selected)
         .ok()
@@ -1369,8 +1388,8 @@ fn top_terms_list(
             ui,
             format!(
                 "Top {} of {} terms",
-                num(top.terms.len()),
-                num(top.unique_terms)
+                num(tr, top.terms.len()),
+                num(tr, top.unique_terms)
             ),
             13.0,
             c().fg,
@@ -1441,10 +1460,10 @@ fn top_terms_list(
                     theme::truncated(ui, &term.term, 13.0, color, false);
                 }
                 2 => {
-                    theme::label(ui, num(term.doc_freq), 13.0, c().muted_fg, false);
+                    theme::label(ui, num(tr, term.doc_freq), 13.0, c().muted_fg, false);
                 }
                 _ => {
-                    theme::label(ui, num(term.total_term_freq), 13.0, c().muted_fg, false);
+                    theme::label(ui, num(tr, term.total_term_freq), 13.0, c().muted_fg, false);
                 }
             },
             |term: &TopTerm| {
@@ -1700,27 +1719,29 @@ mod tests {
 
     #[test]
     fn the_cells_say_how_far_each_scan_is() {
+        let tr = &crate::words::english();
         let mut v = view(vec![row(0, TermScanState::Done, false)], None);
         let r = v.rows[0].clone();
-        assert_eq!(terms_cell(&r, true), "7");
-        assert_eq!(terms_cell(&r, false), NONE);
+        assert_eq!(terms_cell(tr, &r, true), "7");
+        assert_eq!(terms_cell(tr, &r, false), NONE);
         assert_eq!(share_cell(&r, true, None), "?");
         assert_eq!(share_cell(&r, true, Some(28)), "25.00");
-        assert_eq!(stored_cell(&v, &r), "?");
+        assert_eq!(stored_cell(tr, &v, &r), "?");
         v.stored_fields = Some(OverviewStoredFields {
             docs_scanned: Some(10),
             error: None,
             fields: None,
             state: StoredFieldsScanState::Done,
         });
-        assert_eq!(stored_cell(&v, &r), NONE);
+        assert_eq!(stored_cell(tr, &v, &r), NONE);
         let mut stored = r.clone();
         stored.stored_docs = Some(1204);
-        assert_eq!(stored_cell(&v, &stored), "1 204");
+        assert_eq!(stored_cell(tr, &v, &stored), "1,204");
     }
 
     #[test]
     fn the_running_scan_is_a_job_with_its_queue() {
+        let tr = &crate::words::english();
         let mut running = row(2, TermScanState::Running, false);
         running.terms_scanned = Some(1204);
         let v = view(
@@ -1731,9 +1752,9 @@ mod tests {
             ],
             None,
         );
-        let job = term_job(&v).expect("a job");
+        let job = term_job(tr, &v).expect("a job");
         assert_eq!(job.label, "Counting the terms of c");
-        assert_eq!(job.detail, "1 204 terms · 1 queued");
-        assert!(term_job(&view(vec![], None)).is_none());
+        assert_eq!(job.detail, "1,204 terms · 1 queued");
+        assert!(term_job(tr, &view(vec![], None)).is_none());
     }
 }

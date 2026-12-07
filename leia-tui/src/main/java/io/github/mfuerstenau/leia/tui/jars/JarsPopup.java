@@ -363,7 +363,7 @@ public final class JarsPopup {
         if (jars.isEmpty()) {
             return Line.from(words.t("tui-jars-none"));
         }
-        return Line.from(words.t("tui-jars-loaded", Arg.text("jars", words.counted("tui-count-jars", jars.size()))));
+        return Line.from(words.t("tui-jars-loaded", Arg.text("jars", words.counted("common-count-jars", jars.size()))));
     }
 
     /** A line for each jar: its file name, then where it is. */
@@ -427,7 +427,7 @@ public final class JarsPopup {
         }
         String summary = words.t(
                 "tui-jars-added",
-                Arg.text("jars", words.counted("tui-count-jars", result.jars().size())),
+                Arg.text("jars", words.counted("common-count-jars", result.jars().size())),
                 Arg.number("already", already));
         JarComponents components = result.added();
         List<String> presets = components.analyzers().stream()

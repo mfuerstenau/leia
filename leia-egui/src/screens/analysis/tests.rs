@@ -49,6 +49,7 @@ fn live() -> AnalysisScreen {
 
 #[test]
 fn the_hand_offs_wait_for_the_session_then_go_in_order() {
+    let tr = &crate::words::english();
     let client = Recorder::default();
     let mut screen = AnalysisScreen::default();
     screen.show(Show::Field("title".into()));
@@ -57,19 +58,19 @@ fn the_hand_offs_wait_for_the_session_then_go_in_order() {
         value: "Fox budget".into(),
         field: Some("body".into()),
     });
-    screen.poll(&client, &[]);
+    screen.poll(tr, &client, &[]);
     assert!(client.names().is_empty(), "no session yet");
     assert!(screen.busy(), "a hand-off waits");
 
     screen.session.set_view_for_test(analyzed());
-    screen.poll(&client, &[]);
+    screen.poll(tr, &client, &[]);
     assert_eq!(client.names(), ["setAnalysisField", "analyzeAnalysisValue"]);
     assert_eq!(client.params(0)["field"], "title");
     let value = client.params(1);
     assert_eq!(value["label"], "doc 3 · body");
     assert_eq!(value["value"], "Fox budget");
     assert_eq!(value["field"], "body");
-    screen.poll(&client, &[]);
+    screen.poll(tr, &client, &[]);
     assert_eq!(client.names().len(), 2, "each once");
 }
 
@@ -155,6 +156,7 @@ fn the_fields_go_round_through_any_field() {
 
 #[test]
 fn a_tokens_place_and_a_steps_count_read_as_the_tui_has_them() {
+    let tr = &crate::words::english();
     let view = analyzed();
     let tokens = &view.tokens.as_ref().unwrap().tokens;
     let quick = tokens.iter().find(|t| t.term == "quick").unwrap();
@@ -164,12 +166,12 @@ fn a_tokens_place_and_a_steps_count_read_as_the_tui_has_them() {
     let mut long = fox.clone();
     long.position_length = 3;
     assert_eq!(position(&long), "3–5");
-    assert_eq!(step_count(&view.steps[0]), "text");
-    assert_eq!(step_count(&view.steps[7]), "13");
+    assert_eq!(step_count(tr, &view.steps[0]), "text");
+    assert_eq!(step_count(tr, &view.steps[7]), "13");
     let mut cut = view.steps[7].clone();
     cut.truncated = true;
     cut.tokens = 10_000;
-    assert_eq!(step_count(&cut), "10 000+");
+    assert_eq!(step_count(tr, &cut), "10,000+");
 }
 
 #[test]
@@ -201,9 +203,10 @@ fn the_text_follows_leia_and_keeps_what_is_typed() {
 
 #[test]
 fn an_untouched_draft_goes_back_as_it_came() {
+    let tr = &crate::words::english();
     let view = analyzed();
     let form = AnalyzerForm::new(&view.analyzer, view.field.as_deref());
-    let tried = form.analyzer().expect("the draft reads");
+    let tried = form.analyzer(tr).expect("the draft reads");
     assert_eq!(
         serde_json::to_value(&tried).unwrap(),
         serde_json::to_value(&view.analyzer).unwrap(),
@@ -217,6 +220,7 @@ fn an_untouched_draft_goes_back_as_it_came() {
 
 #[test]
 fn the_texts_are_parsed_into_the_draft() {
+    let tr = &crate::words::english();
     let view = analyzed();
     let mut form = AnalyzerForm::new(&view.analyzer, None);
     form::set_text(&mut form, "stopwords", "the, a  an");
@@ -224,7 +228,7 @@ fn the_texts_are_parsed_into_the_draft() {
     form::set_shingles(&mut form);
     form::set_text(&mut form, "shingle_min", "2");
     form::set_text(&mut form, "shingle_max", "3");
-    let analyzer = form.analyzer().unwrap();
+    let analyzer = form.analyzer(tr).unwrap();
     assert_eq!(
         analyzer.preset.stopwords.unwrap().words.unwrap(),
         ["the", "a", "an"]
@@ -239,24 +243,25 @@ fn the_texts_are_parsed_into_the_draft() {
     assert!(form::draft_of(&form).shingles.is_some());
 
     form::set_text(&mut form, "shingle_max", "1");
-    assert!(form.analyzer().is_err(), "below 2");
+    assert!(form.analyzer(tr).is_err(), "below 2");
     form::set_text(&mut form, "shingle_max", "3");
     form::set_text(&mut form, "stem_override", "mice");
     assert_eq!(
-        form.analyzer().unwrap_err(),
+        form.analyzer(tr).unwrap_err(),
         "Write each override as word=stem."
     );
 }
 
 #[test]
 fn word_sets_and_stems_read_and_write_as_leia_has_them() {
+    let tr = &crate::words::english();
     use form::{parse_number, parse_stem, parse_word_set, stem_text, word_set_text};
-    assert_eq!(parse_word_set("  ").unwrap().map(|s| s.words), None);
-    let none = parse_word_set("-").unwrap().unwrap();
+    assert_eq!(parse_word_set(tr, "  ").unwrap().map(|s| s.words), None);
+    let none = parse_word_set(tr, "-").unwrap().unwrap();
     assert_eq!((none.words, none.file), (Some(vec![]), None));
-    let file = parse_word_set("@ stop.txt").unwrap().unwrap();
+    let file = parse_word_set(tr, "@ stop.txt").unwrap().unwrap();
     assert_eq!((file.words, file.file.as_deref()), (None, Some("stop.txt")));
-    assert!(parse_word_set("@").is_err());
+    assert!(parse_word_set(tr, "@").is_err());
     let words = WordSet {
         words: Some(vec!["a".into(), "the".into()]),
         file: None,
@@ -265,14 +270,14 @@ fn word_sets_and_stems_read_and_write_as_leia_has_them() {
     assert_eq!(word_set_text(Some(&none_set())), "-");
     assert_eq!(word_set_text(None), "");
 
-    let dictionary = parse_stem("b=a, a=b").unwrap().unwrap();
+    let dictionary = parse_stem(tr, "b=a, a=b").unwrap().unwrap();
     assert_eq!(stem_text(Some(&dictionary)), "a=b, b=a");
     let empty = StemDictionary {
         entries: Some(Default::default()),
         file: None,
     };
     assert_eq!(stem_text(Some(&empty)), "-");
-    assert!(parse_stem("=x").is_err());
+    assert!(parse_stem(tr, "=x").is_err());
 
     assert_eq!(parse_number("", 1, 9, "n"), Ok(None));
     assert_eq!(parse_number("4", 1, 9, "n"), Ok(Some(4)));

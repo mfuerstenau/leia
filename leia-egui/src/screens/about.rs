@@ -156,6 +156,7 @@ impl AboutWindow {
     }
 
     fn about(&mut self, ui: &mut Ui, facts: &Facts<'_>, nav: &mut Option<Nav>) {
+        let tr = &crate::words::tr(ui.ctx());
         self.header(ui);
         theme::rule(ui);
         if let Some(version) = &self.answered {
@@ -170,8 +171,8 @@ impl AboutWindow {
                 ),
             );
         }
-        pair(ui, "Language", &facts.language.text());
-        if let Some(warning) = facts.language.warning() {
+        pair(ui, "Language", &facts.language.text(tr));
+        if let Some(warning) = facts.language.warning(tr) {
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 theme::icon(ui, icons::ALERT_TRIANGLE, 14.0, c().amber);
@@ -198,7 +199,7 @@ impl AboutWindow {
                 return;
             };
             pair(ui, "Path", &tilde(&opened.path));
-            pair(ui, "Read by", &read_by(opened));
+            pair(ui, "Read by", &read_by(tr, opened));
             if let Some(why) = no_reader(opened, facts.missing_runtime) {
                 ui.horizontal_top(|ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
@@ -436,7 +437,7 @@ fn server_line(server: &ServerRuntimeInfo) -> String {
 }
 
 /// What reads the open index.
-pub fn read_by(opened: &OpenIndexResult) -> String {
+pub fn read_by(tr: &crate::i18n::Tr, opened: &OpenIndexResult) -> String {
     match opened.mode {
         OpenMode::DirectoryOnly => {
             "nothing: opened without a reader, so only its commits and the check work".to_owned()
@@ -448,7 +449,7 @@ pub fn read_by(opened: &OpenIndexResult) -> String {
                 .unwrap_or_else(|| format!("Lucene {}", opened.lucene_runtime));
             let docs = opened
                 .num_docs
-                .map(|n| format!(": {} documents", crate::format::num(n)))
+                .map(|n| format!(": {} documents", crate::format::num(tr, n)))
                 .unwrap_or_default();
             format!("{by}, with a reader{docs}")
         }

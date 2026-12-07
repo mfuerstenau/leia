@@ -99,6 +99,7 @@ impl StopWordsForm {
     }
 
     pub fn show(&mut self, ctx: &egui::Context, view: &AnalysisView) -> Answer {
+        let tr = &crate::words::tr(ctx);
         let mut answer = Answer::default();
         let stop_words = &view.stop_words;
         let running = stop_words.running;
@@ -119,7 +120,7 @@ impl StopWordsForm {
                 if let Some(why) = &view.stop_words_unsupported {
                     theme::paragraph(
                         ui,
-                        format!("Auto stop words: {}", words::text(why)),
+                        format!("Auto stop words: {}", words::text(tr, why)),
                         13.0,
                         c().muted_fg,
                     );
@@ -138,7 +139,7 @@ impl StopWordsForm {
                     let job = Job {
                         label: "Finding the stop words".into(),
                         fraction: None,
-                        detail: format!("{} terms scanned", num(stop_words.scanned)),
+                        detail: format!("{} terms scanned", num(tr, stop_words.scanned)),
                         place: None,
                         failed: false,
                         link: None,
@@ -148,7 +149,7 @@ impl StopWordsForm {
                         answer.stop = true;
                     }
                 } else if let Some(message) = &stop_words.message {
-                    theme::paragraph(ui, words::text(message), 12.0, c().red);
+                    theme::paragraph(ui, words::text(tr, message), 12.0, c().red);
                 } else if let Some(found) = &stop_words.found
                     && found_words(ui, found)
                 {
@@ -302,6 +303,7 @@ fn toggle(chosen: &mut Vec<String>, field: &str, fields: &[String]) {
 
 /// The words found, per field that has some; answers whether Clear was clicked.
 fn found_words(ui: &mut Ui, found: &AutoStopWords) -> bool {
+    let tr = &crate::words::tr(ui.ctx());
     let with: Vec<_> = found
         .fields
         .iter()
@@ -315,9 +317,9 @@ fn found_words(ui: &mut Ui, found: &AutoStopWords) -> bool {
             ui,
             format!(
                 "{} in {} · more than {} documents",
-                count(words, "word"),
-                count(with.len(), "field"),
-                num(i64::from(found.max_doc_freq))
+                crate::format::counted(tr, "common-count-words", words),
+                crate::format::counted(tr, "common-count-fields", with.len()),
+                num(tr, i64::from(found.max_doc_freq))
             ),
             12.0,
             c().muted_fg,
@@ -363,14 +365,6 @@ pub fn words_text(words: &[String]) -> String {
         text.push_str(", …");
     }
     text
-}
-
-fn count(n: usize, noun: &str) -> String {
-    if n == 1 {
-        format!("1 {noun}")
-    } else {
-        format!("{n} {noun}s")
-    }
 }
 
 #[cfg(test)]

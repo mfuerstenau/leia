@@ -149,3 +149,38 @@ common-install-removed = Removed { $files ->
     [one] { $files } file
    *[other] { $files } files
 }, { $size }
+
+## A count with its noun ($count), which a frontend writes in the language's groups
+
+common-count-docs = { $count ->
+    [one] { $count } doc
+   *[other] { $count } docs
+}
+common-count-segments = { $count ->
+    [one] { $count } segment
+   *[other] { $count } segments
+}
+common-count-threads = { $count ->
+    [one] { $count } thread
+   *[other] { $count } threads
+}
+common-count-jars = { $count ->
+    [one] { $count } jar
+   *[other] { $count } jars
+}
+common-count-files = { $count ->
+    [one] { $count } file
+   *[other] { $count } files
+}
+common-count-fields = { $count ->
+    [one] { $count } field
+   *[other] { $count } fields
+}
+common-count-words = { $count ->
+    [one] { $count } word
+   *[other] { $count } words
+}
+common-count-stop-words = { $count ->
+    [one] { $count } stop word
+   *[other] { $count } stop words
+}

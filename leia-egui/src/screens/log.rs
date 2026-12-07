@@ -27,7 +27,6 @@ use crate::{
         field::Select,
         output::{Lines, Output, Tone},
     },
-    words,
 };
 
 /// How many lines the view carries on either side of its anchor: more than a pane shows.
@@ -96,7 +95,7 @@ impl LogScreen {
     }
 
     /// The text of a copy not taken yet, with the message it leaves.
-    fn take_copy(&mut self) -> Option<String> {
+    fn take_copy(&mut self, tr: &crate::i18n::Tr) -> Option<String> {
         let view = self.session.view()?;
         let copy = view.copy.as_ref()?;
         let key = (view.session, view.version);
@@ -104,7 +103,7 @@ impl LogScreen {
             return None;
         }
         self.copied = Some(key);
-        self.message = Some(copied(copy.records, copy.text.len()));
+        self.message = Some(copied(tr, copy.records, copy.text.len()));
         Some(copy.text.clone())
     }
 
@@ -130,7 +129,8 @@ impl LogScreen {
 
     /// Draws the log; a view with a copy puts it on the clipboard, once.
     pub fn ui(&mut self, ui: &mut Ui, client: &Client) {
-        if let Some(text) = self.take_copy() {
+        let tr = &crate::words::tr(ui.ctx());
+        if let Some(text) = self.take_copy(tr) {
             ui.ctx().copy_text(text);
         }
         theme::page_header(ui, "Log", DESCRIPTION);
@@ -173,7 +173,7 @@ impl LogScreen {
             asks.push(Ask::Scroll(top, follow));
         }
         if let Some((lines, selected)) = shown.copied {
-            self.message = Some(selection_copied(lines, selected));
+            self.message = Some(selection_copied(tr, lines, selected));
         }
         for ask in asks {
             self.act(client, ask);
@@ -184,15 +184,16 @@ impl LogScreen {
 /// The level shown, how many records it shows, what the last copy did, and Copy all
 /// (Ctrl+Shift+C).
 fn toolbar(ui: &mut Ui, view: &LogView, message: Option<&str>, asks: &mut Vec<Ask>) {
+    let tr = &crate::words::tr(ui.ctx());
     theme::row(ui, 36.0, |ui| {
         ui.spacing_mut().item_spacing.x = 16.0;
         // Centred in the row's height, the label on the select's middle.
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             theme::label(ui, "Level", 12.0, c().muted_fg, false);
-            let names: Vec<String> = LEVELS.iter().map(|(_, key)| words::t(key)).collect();
+            let names: Vec<String> = LEVELS.iter().map(|(_, key)| tr.t(key)).collect();
             let names: Vec<&str> = names.iter().map(String::as_str).collect();
-            if let Some(i) = Select::new("log-level", &level_name(view.level), &names)
+            if let Some(i) = Select::new("log-level", &level_name(tr, view.level), &names)
                 .width(130.0)
                 .size(Size::Small)
                 .show(ui)
@@ -201,13 +202,13 @@ fn toolbar(ui: &mut Ui, view: &LogView, message: Option<&str>, asks: &mut Vec<As
                 asks.push(Ask::Level(LEVELS[i].0));
             }
         });
-        if let Some(dropped) = dropped_line(view) {
+        if let Some(dropped) = dropped_line(tr, view) {
             theme::label(ui, dropped, 12.0, c().muted_fg, false);
         }
         if view.logged != view.level {
             theme::label(
                 ui,
-                format!("leia logs at {}", level_name(view.logged)),
+                format!("leia logs at {}", level_name(tr, view.logged)),
                 12.0,
                 c().muted_fg,
                 false,
@@ -240,11 +241,11 @@ fn toolbar(ui: &mut Ui, view: &LogView, message: Option<&str>, asks: &mut Vec<As
 }
 
 /// The oldest records the buffer let go of, if it did; the pane's header counts the lines.
-pub fn dropped_line(view: &LogView) -> Option<String> {
+pub fn dropped_line(tr: &crate::i18n::Tr, view: &LogView) -> Option<String> {
     (view.dropped > 0).then(|| {
         format!(
             "the oldest {} record{} dropped",
-            num(view.dropped),
+            num(tr, view.dropped),
             if view.dropped == 1 { "" } else { "s" }
         )
     })
@@ -252,35 +253,35 @@ pub fn dropped_line(view: &LogView) -> Option<String> {
 
 /// What a copy of the selection put on the clipboard: the lines the view carries, which are fewer
 /// than those selected where the selection reaches past them.
-pub fn selection_copied(lines: usize, selected: usize) -> String {
+pub fn selection_copied(tr: &crate::i18n::Tr, lines: usize, selected: usize) -> String {
     let plural = |n: usize| if n == 1 { "line" } else { "lines" };
     if lines < selected {
         format!(
             "Copied {} of {} {}; Copy all copies every record",
-            num(lines),
-            num(selected),
+            num(tr, lines),
+            num(tr, selected),
             plural(selected)
         )
     } else {
-        format!("Copied {} {}", num(lines), plural(lines))
+        format!("Copied {} {}", num(tr, lines), plural(lines))
     }
 }
 
 /// What a copy put on the clipboard.
-pub fn copied(records: i32, bytes: usize) -> String {
+pub fn copied(tr: &crate::i18n::Tr, records: i32, bytes: usize) -> String {
     format!(
         "Copied {records} record{}, {}",
         if records == 1 { "" } else { "s" },
-        size(i64::try_from(bytes).unwrap_or(i64::MAX))
+        size(tr, i64::try_from(bytes).unwrap_or(i64::MAX))
     )
 }
 
 /// A level's name, as `common.ftl` has it: `INFO`.
-pub fn level_name(level: LogLevel) -> String {
+pub fn level_name(tr: &crate::i18n::Tr, level: LogLevel) -> String {
     LEVELS
         .iter()
         .find(|(l, _)| *l == level)
-        .map_or_else(String::new, |(_, key)| words::t(key))
+        .map_or_else(String::new, |(_, key)| tr.t(key))
 }
 
 /// How a record's line reads: SEVERE red, WARNING amber.

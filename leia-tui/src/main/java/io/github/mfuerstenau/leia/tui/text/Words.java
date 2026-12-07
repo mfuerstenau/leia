@@ -79,7 +79,7 @@ public final class Words {
 
     /**
      * A count with its noun, the text of {@code key} with {@code count} as {@code $count}, such as
-     * {@code tui-count-docs}: {@code 1 doc}, {@code 1,204 docs}.
+     * {@code common-count-docs}: {@code 1 doc}, {@code 1,204 docs}.
      */
     public String counted(String key, long count) {
         return tr.t(key, Arg.number("count", count));

@@ -138,9 +138,9 @@ impl Converter {
     }
 
     /// The copy being written, for the title bar's jobs, whose link leads here.
-    pub fn job(&self) -> Option<Job> {
+    pub fn job(&self, tr: &crate::i18n::Tr) -> Option<Job> {
         self.running()
-            .then(|| self.session.view().map(job))
+            .then(|| self.session.view().map(|v| job(tr, v)))
             .flatten()
     }
 
@@ -211,6 +211,7 @@ impl Converter {
 
     /// Draws the page; answers what it asks of the others.
     pub fn ui(&mut self, ui: &mut Ui, client: &impl Call) -> Option<Out> {
+        let tr = &crate::words::tr(ui.ctx());
         let view = self.session.view().cloned();
         let closed = self.session.closed();
         let error = self.session.error.as_ref().map(ToString::to_string);
@@ -219,7 +220,7 @@ impl Converter {
             .map_or("the open index", |v| crate::shell::file_name(&v.index));
         theme::page_header(
             ui,
-            &Nav::Convert.title(),
+            &Nav::Convert.title(tr),
             &format!(
                 "A copy of {index} in a newer Lucene, into a new, empty folder, written by the \
                  runtime chosen. The index itself is only read."
@@ -267,6 +268,7 @@ impl Converter {
         error: Option<&str>,
         asks: &mut Vec<Ask>,
     ) -> Option<Out> {
+        let tr = &crate::words::tr(ui.ctx());
         if closed && !matches!(view.state, ConvertWindowState::Done) {
             outcome(
                 ui,
@@ -282,7 +284,7 @@ impl Converter {
         match view.state {
             ConvertWindowState::Loading => loading(ui),
             ConvertWindowState::Form if view.targets.is_empty() => {
-                let message = words::opt(&view.error)
+                let message = words::opt(tr, &view.error)
                     .unwrap_or_else(|| "No runtime can write a copy of this index".into());
                 let clicked = alert(
                     ui,
@@ -301,7 +303,7 @@ impl Converter {
             ConvertWindowState::Form => self.form(ui, client, view, error, asks),
             ConvertWindowState::Starting | ConvertWindowState::Running => {
                 summary(ui, view);
-                job_row(ui, &job(view), &[]);
+                job_row(ui, &job(tr, view), &[]);
                 theme::paragraph(
                     ui,
                     "Stop (Esc) stops the copy, and nothing of it is left. It goes on while \
@@ -314,11 +316,11 @@ impl Converter {
                 }
             }
             ConvertWindowState::Done => {
-                let line =
-                    words::opt(&view.written_text).unwrap_or_else(|| "The copy is written.".into());
+                let line = words::opt(tr, &view.written_text)
+                    .unwrap_or_else(|| "The copy is written.".into());
                 outcome(ui, icons::CHECK, c().green, &line);
                 for warning in &view.warnings {
-                    note(ui, icons::INFO, c().muted_fg, &words::text(warning));
+                    note(ui, icons::INFO, c().muted_fg, &words::text(tr, warning));
                 }
                 let path = view.result.as_ref().map(|r| r.path.clone());
                 let actions: &[(&str, Variant)] = if path.is_some() {
@@ -336,7 +338,7 @@ impl Converter {
                 }
             }
             ConvertWindowState::Stopped => {
-                let line = words::opt(&view.stopped_text)
+                let line = words::opt(tr, &view.stopped_text)
                     .unwrap_or_else(|| "Stopped: nothing of the copy is left.".into());
                 outcome(ui, icons::INFO, c().muted_fg, &line);
                 if footer(ui, &[("Start again", Variant::Primary)]).is_some() {
@@ -344,7 +346,7 @@ impl Converter {
                 }
             }
             ConvertWindowState::Failed => {
-                let line = words::opt(&view.error).unwrap_or_else(|| "The copy failed.".into());
+                let line = words::opt(tr, &view.error).unwrap_or_else(|| "The copy failed.".into());
                 outcome(ui, icons::CIRCLE_X, c().red, &line);
                 if footer(ui, &[("Back", Variant::Outline)]).is_some() {
                     asks.push(Ask::Back);
@@ -362,11 +364,12 @@ impl Converter {
         error: Option<&str>,
         asks: &mut Vec<Ask>,
     ) {
+        let tr = &crate::words::tr(ui.ctx());
         options(ui, view, asks);
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 6.0;
             theme::label(ui, "Into", 12.0, c().muted_fg, false);
-            let refused = start_error(view, &self.folder.text);
+            let refused = start_error(tr, view, &self.folder.text);
             let look = PathLook {
                 hint: "A new or empty folder",
                 lead: Some(icons::FOLDER_OPEN),
@@ -430,8 +433,8 @@ fn can_write(view: &ConvertView, line: &str) -> bool {
 }
 
 /// The start's error about the folder, while the line is the folder it was about (ADR 0147 §4).
-fn start_error(view: &ConvertView, line: &str) -> Option<String> {
-    words::opt(&view.start_error).filter(|_| line.trim() == view.folder)
+fn start_error(tr: &crate::i18n::Tr, view: &ConvertView, line: &str) -> Option<String> {
+    words::opt(tr, &view.start_error).filter(|_| line.trim() == view.folder)
 }
 
 /// Esc: a copy running or starting stops, a failed one goes back to the form; else Esc is left
@@ -451,14 +454,14 @@ fn fraction(progress: &GetConvertResult) -> Option<f32> {
         .then(|| (progress.segment as f32 / progress.segments as f32).clamp(0.0, 1.0))
 }
 
-fn job(view: &ConvertView) -> Job {
+fn job(tr: &crate::i18n::Tr, view: &ConvertView) -> Job {
     let target = view.target.as_ref().map_or_else(String::new, |t| {
         format!(" with Lucene {}", t.lucene_version)
     });
     Job {
         label: format!("Writing the copy{target}"),
         fraction: view.progress.as_ref().and_then(fraction),
-        detail: words::opt(&view.progress_text).unwrap_or_else(|| "Starting the copy…".into()),
+        detail: words::opt(tr, &view.progress_text).unwrap_or_else(|| "Starting the copy…".into()),
         place: Some(Nav::Convert),
         link: None,
         failed: false,
@@ -554,6 +557,7 @@ fn options(ui: &mut Ui, view: &ConvertView, asks: &mut Vec<Ask>) {
 
 /// The plan: what is written, the schema's changes, what isn't carried over, and what stops it.
 fn plan(ui: &mut Ui, view: &ConvertView) {
+    let tr = &crate::words::tr(ui.ctx());
     egui::Frame::new()
         .fill(c().bg)
         .stroke(egui::Stroke::new(1.0, c().border))
@@ -564,7 +568,7 @@ fn plan(ui: &mut Ui, view: &ConvertView) {
             ui.spacing_mut().item_spacing.y = 8.0;
             theme::label(ui, "Plan", 13.0, c().fg, true);
             let Some(plan) = &view.plan else {
-                if let Some(error) = words::opt(&view.error) {
+                if let Some(error) = words::opt(tr, &view.error) {
                     alert(ui, Kind::Error, "The plan failed", &error, &[]);
                 } else {
                     ui.horizontal(|ui| {
@@ -575,14 +579,19 @@ fn plan(ui: &mut Ui, view: &ConvertView) {
                 }
                 return;
             };
-            if let Some(summary) = words::opt(&view.plan_summary) {
+            if let Some(summary) = words::opt(tr, &view.plan_summary) {
                 note(ui, icons::FILE_TEXT, c().muted_fg, &summary);
             }
             for change in &view.changes {
-                note(ui, icons::ALERT_TRIANGLE, c().amber, &words::text(change));
+                note(
+                    ui,
+                    icons::ALERT_TRIANGLE,
+                    c().amber,
+                    &words::text(tr, change),
+                );
             }
             for warning in &view.warnings {
-                note(ui, icons::INFO, c().muted_fg, &words::text(warning));
+                note(ui, icons::INFO, c().muted_fg, &words::text(tr, warning));
             }
             if !plan.errors.is_empty() {
                 alert(
@@ -593,7 +602,7 @@ fn plan(ui: &mut Ui, view: &ConvertView) {
                     &[],
                 );
             }
-            if let Some(error) = words::opt(&view.error) {
+            if let Some(error) = words::opt(tr, &view.error) {
                 alert(ui, Kind::Error, "That didn't work", &error, &[]);
             }
         });
@@ -619,13 +628,14 @@ fn outcome(ui: &mut Ui, glyph: &str, color: egui::Color32, line: &str) {
 
 /// Where the copy goes, and with what, while it is written.
 fn summary(ui: &mut Ui, view: &ConvertView) {
+    let tr = &crate::words::tr(ui.ctx());
     let options = format!(
         "{} · norms {}",
         match view.segments {
             ConvertSegments::Keep => "segments kept",
             ConvertSegments::One => "one segment",
         },
-        words::text(&view.norms_text)
+        words::text(tr, &view.norms_text)
     );
     theme::row(ui, 20.0, |ui| {
         ui.spacing_mut().item_spacing.x = 10.0;

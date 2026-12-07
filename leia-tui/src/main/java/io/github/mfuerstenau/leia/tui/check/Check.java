@@ -513,7 +513,7 @@ public final class Check {
                         Arg.text("level", Integer.toString(level.level())),
                         Arg.text("name", words.text(level.name())))));
         if (!shown.threadChoices().isEmpty()) {
-            parts.add(words.counted("tui-count-threads", shown.threads()));
+            parts.add(words.counted("common-count-threads", shown.threads()));
         }
         return parts.isEmpty() ? "" : " (" + String.join(" · ", parts) + ")";
     }
@@ -579,7 +579,7 @@ public final class Check {
                 .orElseGet(() -> index.segmentsFile()
                         .map(file -> "  " + file + ", "
                                 + words.counted(
-                                        "tui-count-segments", index.segments().size()))
+                                        "common-count-segments", index.segments().size()))
                         .orElse(""))));
         return Line.from(spans);
     }
@@ -594,7 +594,7 @@ public final class Check {
                                 ? Span.styled("✓ ", Palette.current().success())
                                 : Span.styled("✗ ", Palette.current().error())));
         spans.add(Span.styled(segment.name(), Palette.current().heading()));
-        spans.add(Span.raw("  " + words.counted("tui-count-docs", segment.maxDoc())
+        spans.add(Span.raw("  " + words.counted("common-count-docs", segment.maxDoc())
                 + segment.sizeBytes().stream()
                         .mapToObj(size -> ", " + words.size(size))
                         .findFirst()
@@ -663,7 +663,7 @@ public final class Check {
         for (SegmentCheck segment : index.segments()) {
             segment.error()
                     .ifPresent(error -> shown.add(Line.styled(
-                            "    " + segment.name() + " (" + words.counted("tui-count-docs", segment.maxDoc()) + ", "
+                            "    " + segment.name() + " (" + words.counted("common-count-docs", segment.maxDoc()) + ", "
                                     + words.size(segment.sizeBytes()) + "): " + error,
                             Palette.current().error())));
         }

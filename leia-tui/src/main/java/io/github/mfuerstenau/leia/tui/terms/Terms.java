@@ -902,7 +902,7 @@ public final class Terms {
         String inDocs = words.t(
                 "tui-terms-in-docs",
                 Arg.text("what", points),
-                Arg.text("docs", words.counted("tui-count-docs", tree.docCount())));
+                Arg.text("docs", words.counted("common-count-docs", tree.docCount())));
         String note = note();
         String title = fitTitle(
                 name,
@@ -910,7 +910,7 @@ public final class Terms {
                 List.of(
                         " · "
                                 + words.counted(
-                                        "tui-count-segments", tree.segments().size()) + " · " + inDocs + as,
+                                        "common-count-segments", tree.segments().size()) + " · " + inDocs + as,
                         " · " + inDocs + as,
                         as),
                 width);
@@ -1071,7 +1071,7 @@ public final class Terms {
                 List.of(
                         " · "
                                 + words.counted(
-                                        "tui-count-segments", graph.segments().size()) + " · " + vectors + similarity,
+                                        "common-count-segments", graph.segments().size()) + " · " + vectors + similarity,
                         " · " + vectors + similarity,
                         similarity),
                 width);
