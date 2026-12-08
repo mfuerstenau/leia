@@ -185,6 +185,8 @@ shots() {
 
     # The rest of the shell (SH-1, SH-5, EX-1, EX-2)
     shot about --screen overview "${demo[@]}" "${light[@]}" --press f1
+    shot about-notices --screen overview "${demo[@]}" "${light[@]}" --press f1 --press tab --press tab \
+        --press tab --press enter
     shot log --screen log "${demo[@]}" "${light[@]}"
     shot log-hints --screen log "${demo[@]}" "${light[@]}" --hints
     shot jars --screen jars "${demo[@]}" "${light[@]}"
