@@ -18,16 +18,16 @@ The Apache Software Foundation (https://www.apache.org/).
 Third-party software in leia.jar
 --------------------------------
 
-  TamboUI 0.5.0                       MIT License
-  JLine 3.25.1                        BSD 3-Clause License
-  Jackson 3.2.3 (core, databind)      Apache License, Version 2.0
-  jackson-annotations 2.22            Apache License, Version 2.0
+  TamboUI 0.7.0                       MIT License
+  JLine 3.30.17                       BSD 3-Clause License
+  Jackson 3.3.0 (core, databind)      Apache License, Version 2.0
+  jackson-annotations 2.23            Apache License, Version 2.0
   FastDoubleParser (in Jackson)       MIT License
   Schubfach (in Jackson)              MIT License
   Dagger 2.60.1                       Apache License, Version 2.0
   Jakarta Inject 2.0.1, javax.inject  Apache License, Version 2.0
   JSpecify                            Apache License, Version 2.0
-  RoaringBitmap 1.6.24                Apache License, Version 2.0
+  RoaringBitmap 1.6.30                Apache License, Version 2.0
 
 Each is included unmodified, under the license named.
 

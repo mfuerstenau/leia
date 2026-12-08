@@ -1,5 +1,5 @@
 <p align="center">
-    <img src="https://badgen.net/badge/State/Beta/yellow" />
+    <img src="https://badgen.net/badge/State/Stable/green" />
     <img src="https://badgen.net/badge/License/Apache 2.0/blue" />
     <img src="https://badgen.net/badge/JDK%2fJRE/25/blue" />
     <img src="https://badgen.net/badge/Lucene/2-10/blue" />
@@ -7,17 +7,24 @@
 
 # leia
 
-A **read-only Lucene index inspector** for the terminal, as an alternative to
+A **read-only Lucene index inspector** for the terminal and the desktop, as an alternative to
 [Luke](https://github.com/apache/lucene/tree/main/lucene/luke), the tool that ships with Lucene.
 
 ![welcome screen](/docs/screenshots/overview.png "overview tab - this is nord theme, can look different on  your terminal")
 
-- **Read-only:** never opens an `IndexWriter`, never takes the write lock, never changes a file in
-  the index directory. Safe to point at a live index.
+![the GUI's overview](/leia-egui/design/egui-overview.png "leia-gui, the desktop GUI, zinc dark")
+
+- **Read-only:** never opens an `IndexWriter` on an index, never takes its write lock, never
+  changes a file in the index directory. Safe to point at a live index. The one thing leia writes
+  is a [copy in a newer Lucene](#a-copy-in-a-newer-lucene), into a folder of its own.
 - **Lucene 2.1 to 10:** each index is read by the Lucene that can read it, the official jars, each
   in a class loader of its own (see [Runtimes](#runtimes)).
+- **Terminal and desktop:** `leia` in the terminal, and [`leia-gui`](#the-gui) with the same
+  screens in a window.
 - **MCP server:** with `--mcp`, leia serves an index to a coding agent instead of starting the UI
-  (see [MCP mode](#mcp-mode)).
+  (see [MCP mode](#mcp-mode)); with `--rpc`, every method to a frontend of your own
+  (see [RPC mode](#rpc-mode)).
+- **English and German,** or a [language of your own](#languages).
 - **Sorting** of field names (😉 sorry, luke)
 
 ## What it shows
@@ -29,13 +36,15 @@ A **read-only Lucene index inspector** for the terminal, as an alternative to
   term vectors, and the terms and points a field was indexed with; a viewer for text, hex, JSON or
   delimited values.
 - **Terms:** a field's terms with frequencies, their postings with positions, offsets and payloads;
-  a point field's BKD tree.
-- **Commits:** every commit with its segments, codecs, formats, diagnostics, attributes and files.
+  a point field's BKD tree and a vector field's HNSW graphs.
+- **Commits:** every commit with its segments, codecs, formats, diagnostics, attributes, files and
+  doc values overlays.
 - **Search:** classic or standard syntax, a term, doc values, KNN, More-Like-This, or a regex over
   stored values; similarity and sort, highlighting, explanations, and a filter for the documents screen.
 - **Analysis:** a standard, preset or custom analyzer, step by step, with every token attribute.
 - **Check:** Lucene's `CheckIndex` at three levels, read-only, also without a reader.
 - **Export:** a field's terms with their document frequencies, or a document as JSON.
+- **Copy:** the index written anew in a newer Lucene, from Lucene 2.4 to 10 in one pass.
 
 <details>
 <summary>More screenshots</summary>
@@ -54,13 +63,16 @@ A **read-only Lucene index inspector** for the terminal, as an alternative to
 
 - **Java 25 or newer** to run, any JRE. leia bundles none; on an older Java it says what it needs.
 - **Linux or Windows** on x86_64. macOS may work through the `leia` script, but isn't supported.
+- For the GUI, a desktop; its Linux binary is built on Ubuntu 22.04.
 
 ## Install
 
 1. Unzip `leia-<version>.zip` anywhere.
-2. Start `leia-<version>/leia` (`leia.cmd` on Windows).
-3. Press `D` on the start screen, check the runtimes (`Space`, `a` all, `n` none) and press
-   `Enter`. leia loads them without a restart; only Lucene 10's needs one if jars are loaded already.
+2. Start `leia-<version>/leia` (`leia.cmd` on Windows), or `leia-gui` (`leia-gui.exe`) for the
+   window.
+3. Press `D` on the start screen (in the GUI, *Runtimes*), check the runtimes (`Space`, `a` all,
+   `n` none) and press `Enter`. leia loads them without a restart; only Lucene 10's needs one if
+   jars are loaded already.
 4. Or, unattended: `leia --download-runtimes --runtime lucene10 --runtime lucene9 ...`
 
 - The runtimes go to `runtimes/` in your data folder (`~/.local/share/leia/runtimes`,
@@ -78,7 +90,22 @@ A **read-only Lucene index inspector** for the terminal, as an alternative to
 - Behind a proxy: `LEIA_OPTS=-Djava.net.useSystemProxies=true leia`.
 - After an update of leia, its adapter jars are rewritten at the next start. A runtime that needs
   a new Lucene shows as incomplete, and `D` offers it again.
+- The `D` window also proposes removing what no runtime of this leia uses in `runtimes/`, such as
+  the jars of an older leia.
 - Without a runtime, leia starts all the same: indexes open only without a reader.
+
+## The GUI
+
+`leia-gui` (`leia-gui.exe` on Windows) is leia in a window. It runs the `leia` script beside it
+with `--rpc`, so it needs a Java 25 as `leia` does.
+
+- It has what the TUI has: open, overview, terms, documents, search, commits, check, analysis,
+  export, the converter, runtimes, jars, log and About.
+- **Keys:** hold `Ctrl` for a moment to see the shortcuts, the TUI's keys with `Ctrl`.
+- **Look:** the palette button chooses the theme (zinc dark, zinc light, Nord), the zoom, reduced
+  motion and the language.
+- **Options:** `--open <path>`, `--no-reader`, `--theme`, `--zoom`, `--reduced-motion`, `--lang`,
+  `--native-frame`, and `--leia <script>` to run another leia.
 
 ## Runtimes
 
@@ -109,9 +136,16 @@ leia [OPTIONS] [INDEX_PATH]
 | `--directory <fs\|mmap\|nio>` | the Lucene `Directory`: `fs` (default) lets Lucene choose; `Ctrl+D` in the open prompt changes it |
 | `--no-reader` | open without a reader (see [Without a reader](#without-a-reader)); `Ctrl+N` in the open prompt |
 | `--theme <NAME>` | the colour theme (see [Themes](#themes)) |
+| `--lang <CODE>` | the language: `en` (default), `de` or your own; without it `LEIA_LANG`, then the one saved |
+| `--write-language <CODE>` | write a template of a language of your own, then exit (see [Languages](#languages)) |
 | `--mcp` | serve `INDEX_PATH` to an MCP client on stdin and stdout (see [MCP mode](#mcp-mode)) |
 | `--mcp-root <PATH>` | with `--mcp`, a folder below which alone the agent opens indexes; repeatable |
 | `--mcp-pin` | with `--mcp` and `INDEX_PATH`, serve only that index |
+| `--rpc` | serve leia's methods to a frontend in another process (see [RPC mode](#rpc-mode)) |
+| `--convert <DIR>` | write a copy of `INDEX_PATH` into `DIR`, then exit (see [A copy in a newer Lucene](#a-copy-in-a-newer-lucene)) |
+| `--to <FOLDER>` | with `--convert`: `lucene10`, `lucene9`, `lucene7` or `lucene5` |
+| `--segments <keep\|one>` | with `--convert`: a segment for each (default), or one |
+| `--norms <copy\|recompute>` | with `--convert`: copy the norms, or compute them anew |
 | `--download-runtimes` | install the runtimes of `--runtime` without asking, then exit |
 | `--runtime <FOLDER>` | with `--download-runtimes`: `lucene10`, `lucene9`, `lucene7`, `lucene5` or `lucene3`; repeatable |
 | `--download-url <URL>` | with `--download-runtimes`: a Maven Central mirror to try first (`https`); repeatable |
@@ -136,9 +170,11 @@ leia --java /opt/jdk-25 /var/lib/solr/products/data/index
 | `c` | close the open index |
 | `R` | reopen the index if another process committed to it |
 | `X` | list the loaded jars and add more |
+| `W` | on the overview: write a copy of the index in a newer Lucene |
 | `D` | on the start screen: download the runtimes |
 | `T` | on the start screen: the next theme, remembered |
-| `L` | show the log; `-` `+` change its level |
+| `N` | on the start screen: the next language, remembered |
+| `L` | show the log; `-` `+` change its level, `y` copies it |
 | `1` … `7` | overview, documents, terms, commits, search, analysis, check |
 | `Backspace` | back to where the last jump came from |
 | `Esc` | stop what is running; with nothing running, quit |
@@ -172,6 +208,23 @@ Every screen gives these keys one meaning:
 - For an index a reader can't open: a missing or corrupt file, a codec that isn't loaded.
 - `Ctrl+N` in the open prompt, or `--no-reader`; a failed open offers it too.
 - Only the commits and check screens work; the tab line shows `no reader`.
+
+### A copy in a newer Lucene
+
+Lucene reads only its own major and the one before, and its `IndexUpgrader` goes one major at a
+time. leia reads each segment with the runtime that reads it and hands it to the `IndexWriter` of
+the runtime you choose, so nothing is analyzed again:
+
+```sh
+leia --convert /data/products-lucene10 --to lucene10 /data/products
+```
+
+- `W` on the overview does the same and shows the plan first.
+- The folder must be new or empty, outside the index's folder, and not hold it. The index itself
+  is never written to; a copy that fails or is stopped leaves nothing.
+- Deleted documents are dropped, so later documents get new numbers.
+- What else changes, such as the norms of an index from before Lucene 7:
+  [user README](leia-app/src/dist/README.md#a-copy-in-a-newer-lucene).
 
 ### Extension jars
 
@@ -288,6 +341,21 @@ claude mcp add leia -- /path/to/leia --mcp --mcp-pin /path/to/index
 - Name only jars and servers you trust; `--no-default-jars` keeps the default folder out.
 - leia runs as you. To fence it in, use another user, or a container with the indexes mounted read-only.
 
+### RPC mode
+
+`leia --rpc` serves every method that the UI calls as JSON-RPC 2.0 on stdin and stdout, one message
+per line, for a frontend in another process; the GUI is one. `rpc.discover` answers the OpenRPC
+document, also in [`docs/rpc/leia.openrpc.json`](docs/rpc/leia.openrpc.json). The screens are
+sessions that a frontend only has to draw: see the
+[user README](leia-app/src/dist/README.md#rpc-mode).
+
+### Languages
+
+leia speaks English and German, in the terminal and the GUI. `--lang de` or `LEIA_LANG=de` holds
+for one run; `N` on the start screen, or Appearance in the GUI, saves the choice. For a language of
+your own, `leia --write-language es` writes the English files as a template; you can also override
+single messages. How: [Languages of your own](leia-app/src/dist/README.md#languages-of-your-own).
+
 ### Themes
 
 `dark` (default, the terminal's own colours), `light`, `mono` (none), and `nord`,
@@ -357,7 +425,7 @@ None has to exist; leia creates nothing until it writes.
 
 | | What's in it | Linux and other Unix: yours | Linux: system-wide | Windows: yours | Windows: system-wide |
 |---|---|---|---|---|---|
-| **config** | `theme`, `themes/`, `jars/`, `mirrors`, `mirror` | `$XDG_CONFIG_HOME/leia`, then `~/.config/leia` | each entry of `$XDG_CONFIG_DIRS` plus `/leia` (default `/etc/xdg/leia`) | `%APPDATA%\leia` | `%PROGRAMDATA%\leia` |
+| **config** | `theme`, `themes/`, `language`, `locales/`, `jars/`, `mirrors`, `mirror` | `$XDG_CONFIG_HOME/leia`, then `~/.config/leia` | each entry of `$XDG_CONFIG_DIRS` plus `/leia` (default `/etc/xdg/leia`) | `%APPDATA%\leia` | `%PROGRAMDATA%\leia` |
 | **data** | `runtimes/` | `$XDG_DATA_HOME/leia`, then `~/.local/share/leia` | each entry of `$XDG_DATA_DIRS` plus `/leia` (default `/usr/local/share/leia`, `/usr/share/leia`) | `%LOCALAPPDATA%\leia` | `%PROGRAMDATA%\leia` |
 | **state** | `leia.log`, `history` | `$XDG_STATE_HOME/leia`, then `~/.local/state/leia` | none | `%LOCALAPPDATA%\leia` | none |
 | **cache** | `stored-fields/` | `$XDG_CACHE_HOME/leia`, then `~/.cache/leia` | none | `%LOCALAPPDATA%\leia\cache` | none |
@@ -373,6 +441,8 @@ None has to exist; leia creates nothing until it writes.
 - `mirrors` (a URL and an optional name per line, `#` comments) and `mirror` (the one chosen last
   in the `D` window) are read from system-wide folders too, so an administrator can name a mirror.
 - `themes/` merge: leia's, then the system-wide, then yours.
+- `locales/` merge message by message: yours, then the system-wide, then leia's, then English.
+- The GUI keeps its theme, zoom and reduced motion in `~/.config/leia-egui/settings`.
 - `jars/` comes from your folders only, never a system-wide one.
 - `runtimes/`: one beside `leia.jar` comes first. System-wide jars are checked by SHA-256 and
   size and never rewritten. The about screen says where each runtime came from.
@@ -391,13 +461,18 @@ None has to exist; leia creates nothing until it writes.
 5. Run: `leia-app/build/leia/leia <index>` (needs a Java 25 `JAVA_HOME`, or `--java`).
 6. Optional, a demo index: `./gradlew :leia-core:demoIndex` → `leia-core/build/test-indexes/demo`
    (see [docs/demo-index.md](docs/demo-index.md)).
-7. Optional, the release zip: `./build-dist.sh` → `dist/leia-<version>.zip`, with `leia.jar`, the
-   scripts, the [user README](leia-app/src/dist/README.md), `LICENSE` and `NOTICE`.
+7. Optional, the GUI, with Rust stable: `cd leia-egui && cargo run` (after step 4; see
+   [its README](leia-egui/README.md)).
+8. Optional, the release zip: `./build-dist.sh` → `dist/leia-<version>.zip`, with `leia.jar`, the
+   scripts, the [user README](leia-app/src/dist/README.md), `LICENSE` and `NOTICE`, and, if `cargo`
+   is there, the GUI and its licenses.
 
 ## How it works
 
 - One Java application: the terminal UI ([TamboUI](https://tamboui.dev)) calls a backend in the
   same JVM through typed params and result records; long scans run as jobs that can be cancelled.
+- The screens' logic is in a headless client, so the GUI ([egui](https://github.com/emilk/egui), in
+  Rust) only draws: it is a process of its own that runs `leia --rpc`.
 - The backend reads every index through a runtime, one Lucene in a class loader of its own.
 - In MCP mode, the tools call the same backend in place of the UI.
 - For contributors: [`AGENTS.md`](AGENTS.md) (layout, rules, commands) and [`docs/adr/`](docs/adr/).
@@ -405,7 +480,8 @@ None has to exist; leia creates nothing until it writes.
 ## License
 
 leia is licensed under the [Apache License, Version 2.0](LICENSE). [`NOTICE`](NOTICE) lists the
-Apache Lucene code it adapts and the third-party software in `leia.jar`.
+Apache Lucene code it adapts and the third-party software in `leia.jar`;
+[`THIRD-PARTY.md`](leia-egui/THIRD-PARTY.md) has the licenses of the GUI's Rust crates.
 
 ## Name and disclaimer
 
