@@ -116,6 +116,141 @@ fn the_notices_are_leias_then_the_guis() {
     assert!(lines.contains(&"# Third-party licenses of leia-gui"));
 }
 
+/// The dialog on a screen of a size, drawn headless.
+struct Drawn {
+    ctx: egui::Context,
+    size: egui::Vec2,
+    about: AboutWindow,
+    runtimes: Vec<RuntimeFolder>,
+    opened: Option<OpenIndexResult>,
+    language: Language,
+}
+
+impl Drawn {
+    fn new(width: f32, height: f32) -> Self {
+        let ctx = egui::Context::default();
+        theme::apply(&ctx, theme::Theme::ZincDark, true);
+        let mut about = AboutWindow::default();
+        about.show(Tab::About);
+        Self {
+            ctx,
+            size: egui::vec2(width, height),
+            about,
+            runtimes: runtimes(),
+            opened: None,
+            language: Language::english(),
+        }
+    }
+
+    /// Draws a tab until it has settled, and answers the last frame's shapes.
+    fn tab(&mut self, tab: Tab) -> Vec<egui::epaint::ClippedShape> {
+        self.about.tab = tab;
+        let mut shapes = Vec::new();
+        for _ in 0..30 {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, self.size)),
+                ..egui::RawInput::default()
+            };
+            let facts = Facts {
+                runtimes: &self.runtimes,
+                servers: &[],
+                opened: self.opened.as_ref(),
+                missing_runtime: None,
+                language: &self.language,
+            };
+            let mut output = self.ctx.run_ui(input, |ui| {
+                self.about.ui(ui.ctx(), &facts);
+            });
+            output.textures_delta.clear();
+            shapes = output.shapes;
+        }
+        shapes
+    }
+
+    fn dialog(&self) -> egui::Rect {
+        let id = egui::Id::unique(("leia-window", "about"));
+        self.ctx.memory(|m| m.area_rect(id)).unwrap()
+    }
+}
+
+#[test]
+fn the_dialog_keeps_its_size_across_its_tabs() {
+    for (width, height) in [(1280.0, 800.0), (560.0, 420.0)] {
+        let mut drawn = Drawn::new(width, height);
+        drawn.tab(Tab::About);
+        let opened = drawn.dialog();
+        assert!(opened.height() <= height, "{opened:?} on {height}");
+        drawn.tab(Tab::Notices);
+        assert_eq!(drawn.dialog(), opened, "on Notices, {width}×{height}");
+        drawn.tab(Tab::About);
+        assert_eq!(drawn.dialog(), opened, "back on About, {width}×{height}");
+    }
+}
+
+#[test]
+fn the_notices_fill_their_box() {
+    let mut drawn = Drawn::new(1280.0, 800.0);
+    drawn.tab(Tab::About);
+    let first = notice_lines().next().unwrap();
+    let all: std::collections::HashSet<&str> = notice_lines().collect();
+    let shapes = drawn.tab(Tab::Notices);
+    // The box clips its lines: the clip rect of the first line is what shows of the list.
+    let mut visible = None;
+    let mut lowest = 0.0_f32;
+    for clipped in &shapes {
+        let egui::Shape::Text(text) = &clipped.shape else {
+            continue;
+        };
+        if text.galley.text() == first {
+            visible = Some(clipped.clip_rect);
+        }
+        if all.contains(text.galley.text()) {
+            lowest = lowest.max(text.pos.y + text.galley.size().y);
+        }
+    }
+    let visible = visible.expect("the first line is drawn");
+    assert!(visible.height() > 200.0, "{visible:?}");
+    assert!(
+        lowest >= visible.bottom() - NOTICE_LINE,
+        "the lines end at {lowest}, the box at {}",
+        visible.bottom()
+    );
+}
+
+#[test]
+fn the_notices_are_set_left() {
+    let mut drawn = Drawn::new(1280.0, 800.0);
+    let all: std::collections::HashSet<&str> = notice_lines().filter(|l| !l.is_empty()).collect();
+    let lefts: std::collections::BTreeSet<i32> = drawn
+        .tab(Tab::Notices)
+        .iter()
+        .filter_map(|clipped| match &clipped.shape {
+            egui::Shape::Text(text) if all.contains(text.galley.text()) => {
+                Some((text.pos.x + text.galley.rect.left()).round() as i32)
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(lefts.len(), 1, "the lines start at {lefts:?}");
+}
+
+#[test]
+fn about_shows_an_open_index_whole_without_scrolling() {
+    let mut drawn = Drawn::new(1280.0, 800.0);
+    drawn.about.answered = Some(version());
+    drawn.opened = Some(opened("READER"));
+    let last = read_by(&crate::words::english(), drawn.opened.as_ref().unwrap());
+    let shapes = drawn.tab(Tab::About);
+    let line = shapes.iter().find_map(|clipped| match &clipped.shape {
+        egui::Shape::Text(text) if text.galley.text() == last => {
+            Some((text.pos.y + text.galley.size().y, clipped.clip_rect))
+        }
+        _ => None,
+    });
+    let (bottom, clip) = line.expect("what reads the index is drawn");
+    assert!(bottom <= clip.bottom(), "{bottom} below {clip:?}");
+}
+
 #[test]
 fn the_version_is_asked_once() {
     let client = crate::rpc::testing::Recorder::default();

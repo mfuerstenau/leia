@@ -35,6 +35,8 @@ const NOTICE: &str = include_str!("../../../NOTICE"); // not words: a path
 /// The crates and fonts of leia-gui, with their licences' texts.
 const THIRD_PARTY: &str = include_str!("../../THIRD-PARTY.md"); // not words: a path
 const WIDTH: f32 = 640.0;
+/// How high both tabs are, so that the dialog keeps its size; a lower window gives them less.
+const BODY: f32 = 500.0;
 const NOTICE_LINE: f32 = 18.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -122,20 +124,24 @@ impl AboutWindow {
             if let Some(i) = theme::segmented(ui, &[&tabs[0], &tabs[1]], self.tab as usize) {
                 self.tab = if i == 0 { Tab::About } else { Tab::Notices };
             }
-            let room = (ctx.content_rect().height() - 260.0).max(240.0);
-            match self.tab {
-                Tab::About => {
-                    ScrollArea::vertical()
-                        .id_salt("about-scroll")
-                        .max_height(room)
-                        .auto_shrink([false, true])
-                        .show(ui, |ui| {
-                            ui.spacing_mut().item_spacing.y = 16.0;
-                            self.about(ui, facts, &mut nav);
-                        });
+            let body = BODY.min(ctx.content_rect().height() - 260.0).max(160.0);
+            let size = egui::vec2(ui.available_width(), body);
+            ui.allocate_ui_with_layout(size, egui::Layout::top_down(egui::Align::Min), |ui| {
+                ui.set_min_height(body);
+                match self.tab {
+                    Tab::About => {
+                        ScrollArea::vertical()
+                            .id_salt("about-scroll")
+                            .max_height(body)
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| {
+                                ui.spacing_mut().item_spacing.y = 16.0;
+                                self.about(ui, facts, &mut nav);
+                            });
+                    }
+                    Tab::Notices => notices(ui, tr),
                 }
-                Tab::Notices => notices(ui, tr, room),
-            }
+            });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 close =
                     theme::small_button(ui, &tr.t("gui-action-close"), Variant::Outline).clicked();
@@ -352,7 +358,7 @@ fn runtimes_table(ui: &mut Ui, tr: &Tr, runtimes: &[RuntimeFolder]) {
 }
 
 /// The licence, leia's NOTICE and leia-gui's crates, each line in Hack, scrolling.
-fn notices(ui: &mut Ui, tr: &Tr, room: f32) {
+fn notices(ui: &mut Ui, tr: &Tr) {
     theme::paragraph(
         ui,
         tr.t_args("common-about-licensed", &[Arg::text("url", LICENCE_URL)]),
@@ -366,23 +372,28 @@ fn notices(ui: &mut Ui, tr: &Tr, room: f32) {
         .corner_radius(8)
         .inner_margin(egui::Margin::symmetric(12, 10))
         .show(ui, |ui| {
+            // Before show_rows, which counts the rows with the spacing it finds here.
+            ui.spacing_mut().item_spacing.y = 0.0;
             ScrollArea::both()
                 .id_salt("about-notices")
-                .max_height(room - 40.0)
-                .auto_shrink([false, true])
+                .max_height(ui.available_height())
+                .auto_shrink([false, false])
                 .show_rows(ui, NOTICE_LINE, lines.len(), |ui, range| {
-                    ui.spacing_mut().item_spacing.y = 0.0;
                     for line in &lines[range] {
-                        ui.add_sized(
-                            egui::vec2(ui.available_width(), NOTICE_LINE),
-                            egui::Label::new(
-                                egui::RichText::new(if line.is_empty() { " " } else { *line })
-                                    .monospace()
-                                    .size(12.0)
-                                    .color(c().fg),
-                            )
-                            .extend(),
-                        );
+                        let size = egui::vec2(ui.available_width(), NOTICE_LINE);
+                        let left = egui::Layout::left_to_right(egui::Align::Center);
+                        ui.allocate_ui_with_layout(size, left, |ui| {
+                            ui.set_min_size(size);
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(*line)
+                                        .monospace()
+                                        .size(12.0)
+                                        .color(c().fg),
+                                )
+                                .extend(),
+                            );
+                        });
                     }
                 });
         });
