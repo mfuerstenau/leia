@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -117,6 +118,23 @@ class DirectoryListingTest {
         assertThat(DirectoryListing.resolve("~", dir)).isEqualTo(new Resolved(dir, null));
         assertThat(DirectoryListing.resolve("~/indexes", dir)).isEqualTo(new Resolved(dir.resolve("indexes"), null));
         assertThat(DirectoryListing.resolve("~/out.json", dir)).isEqualTo(new Resolved(dir, "out.json"));
+    }
+
+    @Test
+    void aPathThatCanBeNoneListsTheHome() {
+        assertThat(DirectoryListing.resolve("a\0b", dir)).isEqualTo(new Resolved(dir, null));
+    }
+
+    @Test
+    void aBrokenLinkIsLeftOut() throws IOException {
+        Files.createDirectories(dir.resolve("index"));
+        try {
+            Files.createSymbolicLink(dir.resolve("broken"), dir.resolve("gone"));
+        } catch (UnsupportedOperationException | IOException e) {
+            Assumptions.abort("no symbolic links here: " + e);
+        }
+
+        assertThat(names(DirectoryListing.list(dir, name -> true, true, 100))).isEqualTo("index");
     }
 
     @Test

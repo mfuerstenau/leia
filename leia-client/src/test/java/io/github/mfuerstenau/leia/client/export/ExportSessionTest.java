@@ -526,6 +526,53 @@ class ExportSessionTest {
     }
 
     @Test
+    void aStreamWhoseFolderCannotBeMadeSaysWhyInTheForm() throws Exception {
+        Files.writeString(Files.createDirectories(exports.getParent()).resolve("exports"), "a file");
+        ExportSession session = terms();
+        session.start();
+
+        ExportView view = session.stream();
+
+        assertThat(view.state()).isEqualTo(ExportWindowState.FORM);
+        assertThat(view.error().map(Message::key)).hasValue("client-export-stream-failed");
+        assertThat(server.calls()).isEmpty();
+    }
+
+    @Test
+    void aStreamWhoseFileWentBeforeItWasDoneFails() throws Exception {
+        ExportSession session = terms();
+        Path file = streamingTerms(session);
+        Files.delete(file);
+
+        scheduler.advance(10);
+        server.last(Methods.GET_EXPORT_TERMS)
+                .complete(new GetExportTermsResult(2, Optional.of(new ExportTermsResult(file.toString(), 2, 15))));
+
+        ExportView view = session.view();
+        assertThat(view.state()).isEqualTo(ExportWindowState.FAILED);
+        assertThat(view.error().map(Message::key)).hasValue("client-export-stream-failed");
+        assertThat(view.streamedSize()).isEmpty();
+        assertThatThrownBy(() -> session.read(0, 10))
+                .satisfies(e -> assertThat(code(e)).isEqualTo(ErrorCode.INVALID_PARAMS));
+    }
+
+    @Test
+    void aStreamWhoseFileWentWhileItIsReadIsTheClientsFailure() throws Exception {
+        ExportSession session = terms();
+        Path file = streamingTerms(session);
+        Files.writeString(file, "alpha\t1\n");
+        scheduler.advance(10);
+        server.last(Methods.GET_EXPORT_TERMS)
+                .complete(new GetExportTermsResult(1, Optional.of(new ExportTermsResult(file.toString(), 1, 8))));
+        assertThat(text(session.read(0, 5))).isEqualTo("alpha");
+
+        Files.delete(file);
+
+        assertThatThrownBy(() -> session.read(5, 3))
+                .satisfies(e -> assertThat(code(e)).isEqualTo(ErrorCode.INTERNAL_ERROR));
+    }
+
+    @Test
     void aClientWithoutACacheFolderSaysSoInTheForm() {
         exports = null;
         ExportSession session = terms();

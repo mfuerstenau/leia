@@ -251,6 +251,41 @@ class ExportModelTest {
     }
 
     @Test
+    void aStreamStartsOnlyFromTheFormAndOverwritesItsOwnFile() {
+        ExportModel model = ExportModel.terms("body", null, tmp);
+
+        Request request = model.stream("/cache/exports/export-1.part").orElseThrow();
+
+        assertThat(request).isInstanceOf(Request.Terms.class);
+        assertThat(((Request.Terms) request).params().overwrite()).hasValue(true);
+        assertThat(model.streamed()).isTrue();
+        assertThat(model.stream("/cache/exports/export-2.part"))
+                .as("not while it starts")
+                .isEmpty();
+    }
+
+    @Test
+    void aStreamDoneCanBeLostAfterAllAndIsThenAFailure() {
+        ExportModel model = ExportModel.terms("body", null, tmp);
+        model.stream("/cache/exports/export-1.part");
+        model.termsStarted(7);
+        model.streamedDone(15);
+        assertThat(model.streamedSize()).as("not before it is done").isNull();
+        model.termsProgress(7, new GetExportTermsResult(2, Optional.of(new ExportTermsResult("/c/e.part", 2, 15))));
+
+        model.streamedDone(15);
+        assertThat(model.streamedSize()).isEqualTo(15L);
+        model.streamLost(Messages.verbatim("gone"));
+
+        assertThat(model.state()).isEqualTo(State.FAILED);
+        assertThat(model.error()).isEqualTo(Messages.verbatim("gone"));
+        assertThat(model.streamed()).isFalse();
+        assertThat(model.streamedSize()).isNull();
+        model.streamLost(Messages.verbatim("again"));
+        assertThat(model.error()).as("lost once").isEqualTo(Messages.verbatim("gone"));
+    }
+
+    @Test
     void theOptionsChangeOnlyInTheForm() {
         ExportModel model = ExportModel.terms("body", null, tmp);
         model.submit("out.tsv");
