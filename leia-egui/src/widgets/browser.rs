@@ -34,6 +34,9 @@ use super::{
 
 /// The dialog's width.
 const WIDTH: f32 = 780.0;
+/// The size of the sizes' and the times' text.
+const SMALL: f32 = 12.0;
+
 /// The places' column.
 const PLACES: f32 = 150.0;
 /// The rows the entries' table shows, as many as the window's height leaves room for.
@@ -44,8 +47,10 @@ const AROUND: f32 = 420.0;
 /// The room between the toolbar's parts.
 const GAP: f32 = 8.0;
 
-/// The columns, by index: the icon, the name, the size, when it was modified.
+/// The columns, by index: the icon, the name, when it was modified, the size.
 const NAME: usize = 1;
+const MODIFIED: usize = 2;
+const SIZE: usize = 3;
 
 /// Why a new folder wasn't created: leia's words, or the call's failure.
 #[derive(Debug)]
@@ -659,8 +664,8 @@ impl Browser {
         let columns = [
             Column::left("", Width::Fixed(32.0)),
             Column::left(&name, Width::Fill(1.0)).sortable(),
+            Column::left(&modified, Width::Fixed(150.0)).sortable(),
             Column::right(&size, Width::Fixed(96.0)).sortable(),
-            Column::right(&modified, Width::Fixed(170.0)).sortable(),
         ];
         let rows: Vec<&DirectoryEntry> = self.order.iter().map(|&i| &listing.entries[i]).collect();
         let window = Window {
@@ -680,8 +685,8 @@ impl Browser {
                 vec![
                     String::new(),
                     entry.name.clone(),
-                    entry.size.map(|s| tr.size(s)).unwrap_or_default(),
                     entry.modified.map(|m| tr.date(m)).unwrap_or_default(),
+                    entry.size.map(|s| tr.size(s)).unwrap_or_default(),
                 ]
             },
         );
@@ -822,18 +827,79 @@ fn cell(ui: &mut Ui, tr: &Tr, entry: &DirectoryEntry, column: usize) {
                 ));
             }
         }
-        2 => {
+        SIZE => {
             if let Some(size) = entry.size {
-                theme::label(ui, format::size(tr, size), 12.0, faded, false);
+                size_cell(ui, &format::size(tr, size), faded);
             }
         }
-        3 => {
+        MODIFIED => {
             if let Some(modified) = entry.modified {
-                theme::label(ui, tr.date(modified), 12.0, faded, false);
+                tabular(ui, &tr.date(modified), faded);
             }
         }
         _ => {}
     }
+}
+
+/// A size in its right-aligned cell: the number right-aligned, a space, and its unit left-aligned
+/// in a slot as wide as the widest unit's, so that the numbers end in one column whatever their unit.
+fn size_cell(ui: &mut Ui, size: &str, color: egui::Color32) {
+    let (number, unit) = size.rsplit_once(' ').unwrap_or((size, ""));
+    let font = egui::FontId::proportional(SMALL);
+    let (space, slot) = ui.fonts_mut(|f| {
+        let mut width = |s: &str| s.chars().map(|c| f.glyph_width(&font, c)).sum::<f32>();
+        let units = ["B", "KiB", "MiB", "GiB"]; // not words: units
+        (width(" "), units.into_iter().map(width).fold(0.0, f32::max))
+    });
+    ui.spacing_mut().item_spacing.x = space;
+    ui.allocate_ui_with_layout(
+        vec2(slot, ui.available_height()),
+        Layout::left_to_right(Align::Center),
+        |ui| {
+            ui.set_width(slot);
+            ui.label(theme::text(unit, SMALL, color, false));
+        },
+    );
+    tabular(ui, number, color);
+}
+
+/// `s` in Inter with its digits each in a cell as wide as the widest digit, as tabular figures
+/// would set them, so that the digits of a column's rows line up; egui sets no font features.
+fn tabular(ui: &mut Ui, s: &str, color: egui::Color32) -> egui::Response {
+    let font = egui::FontId::proportional(SMALL);
+    let (digit, widths, height) = ui.fonts_mut(|f| {
+        let digit = ('0'..='9')
+            .map(|d| f.glyph_width(&font, d))
+            .fold(0.0, f32::max);
+        let widths: Vec<f32> = s
+            .chars()
+            .map(|c| {
+                if c.is_ascii_digit() {
+                    digit
+                } else {
+                    f.glyph_width(&font, c)
+                }
+            })
+            .collect();
+        (digit, widths, f.row_height(&font))
+    });
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(widths.iter().sum(), height), egui::Sense::hover());
+    let painter = ui.painter();
+    let mut x = rect.left();
+    for (c, w) in s.chars().zip(&widths) {
+        let (at, align) = if c.is_ascii_digit() {
+            (
+                egui::pos2(x + digit / 2.0, rect.center().y),
+                egui::Align2::CENTER_CENTER,
+            )
+        } else {
+            (egui::pos2(x, rect.center().y), egui::Align2::LEFT_CENTER)
+        };
+        painter.text(at, align, c, font.clone(), color);
+        x += w;
+    }
+    response
 }
 
 /// A line of text in a field's outline, `width` wide.
@@ -868,8 +934,8 @@ fn order(entries: &[DirectoryEntry], sort: (usize, bool)) -> Vec<usize> {
     order.sort_by(|&a, &b| {
         let (a, b) = (&entries[a], &entries[b]);
         let within = match sort.0 {
-            2 => a.size.cmp(&b.size).then_with(|| by_name(a, b)),
-            3 => a.modified.cmp(&b.modified).then_with(|| by_name(a, b)),
+            SIZE => a.size.cmp(&b.size).then_with(|| by_name(a, b)),
+            MODIFIED => a.modified.cmp(&b.modified).then_with(|| by_name(a, b)),
             _ => by_name(a, b),
         };
         let within = if sort.1 { within.reverse() } else { within };

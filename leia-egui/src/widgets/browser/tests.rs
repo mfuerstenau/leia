@@ -280,8 +280,8 @@ fn folders_come_first_then_the_column_sorted_by() {
     };
     assert_eq!(names((NAME, false)), ["c", "Z", "a.jar", "b.jar"]);
     assert_eq!(names((NAME, true)), ["Z", "c", "b.jar", "a.jar"]);
-    assert_eq!(names((2, true)), ["Z", "c", "a.jar", "b.jar"]);
-    assert_eq!(names((3, false)), ["c", "Z", "a.jar", "b.jar"]);
+    assert_eq!(names((SIZE, true)), ["Z", "c", "a.jar", "b.jar"]);
+    assert_eq!(names((MODIFIED, false)), ["c", "Z", "a.jar", "b.jar"]);
 }
 
 #[test]
