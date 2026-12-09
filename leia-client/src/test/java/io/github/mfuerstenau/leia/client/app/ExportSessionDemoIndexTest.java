@@ -10,6 +10,8 @@ import io.github.mfuerstenau.leia.protocol.NotificationSink;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.RpcNotification;
 import io.github.mfuerstenau.leia.protocol.app.AppMethods;
+import io.github.mfuerstenau.leia.protocol.app.export.ExportReadParams;
+import io.github.mfuerstenau.leia.protocol.app.export.ExportReadResult;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportView;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportWindowState;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportWriteParams;
@@ -22,8 +24,10 @@ import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsParams;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.index.OpenIndexParams;
 import io.github.mfuerstenau.leia.server.LeiaBackend;
+import java.io.ByteArrayOutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -74,7 +78,9 @@ class ExportSessionDemoIndexTest {
 
     @BeforeEach
     void open() throws Exception {
-        app = AppBackend.start(server, new AppBackend.Services(History.inMemory(), null, null, tmp));
+        app = AppBackend.start(
+                server,
+                new AppBackend.Services(History.inMemory(), null, null, tmp).withExports(tmp.resolve("exports")));
         app.listen(new NotificationSink() {
             @Override
             public <P> void notify(RpcNotification<P> notification, P params) {
@@ -141,6 +147,48 @@ class ExportSessionDemoIndexTest {
         assertThat(done.doneText().map(Message::fallback))
                 .hasValueSatisfying(text -> assertThat(text).endsWith(" to terms.out"));
         assertThat(Files.readAllLines(tmp.resolve("terms.out"))).isNotEmpty();
+    }
+
+    @Test
+    void streamsTheTermsOfAFieldAsTheyWouldBeWritten() throws Exception {
+        String field = get(app.call(Methods.GET_INDEX_STATS, new GetIndexStatsParams())).fields().stream()
+                .filter(each -> each.terms().isPresent())
+                .map(IndexField::name)
+                .findFirst()
+                .orElseThrow();
+        ExportView written = awaitView(
+                get(app.call(
+                        AppMethods.WRITE_EXPORT,
+                        new ExportWriteParams(
+                                get(app.call(AppMethods.START_EXPORT_WINDOW, StartExportWindowParams.terms(field)))
+                                        .session(),
+                                "terms.out"))),
+                ExportSessionDemoIndexTest::ended);
+        assertThat(written.state()).isEqualTo(ExportWindowState.DONE);
+        ExportView form = get(app.call(AppMethods.START_EXPORT_WINDOW, StartExportWindowParams.terms(field)));
+
+        ExportView done = awaitView(
+                get(app.call(AppMethods.STREAM_EXPORT, new SessionParams(form.session()))),
+                ExportSessionDemoIndexTest::ended);
+
+        assertThat(done.state()).isEqualTo(ExportWindowState.DONE);
+        assertThat(done.writtenPath()).isEmpty();
+        long size = done.streamedSize().orElseThrow();
+        ByteArrayOutputStream fetched = new ByteArrayOutputStream();
+        boolean end = false;
+        while (!end) {
+            ExportReadResult part =
+                    get(app.call(AppMethods.READ_EXPORT, new ExportReadParams(form.session(), fetched.size(), 4096)));
+            fetched.writeBytes(Base64.getDecoder().decode(part.data()));
+            assertThat(part.size()).isEqualTo(size);
+            end = part.end();
+        }
+        assertThat(fetched.toByteArray()).isEqualTo(Files.readAllBytes(tmp.resolve("terms.out")));
+
+        get(app.call(AppMethods.CLOSE_SESSION, new SessionParams(form.session())));
+        try (var left = Files.list(tmp.resolve("exports"))) {
+            assertThat(left).as("the file went with the session").isEmpty();
+        }
     }
 
     @Test

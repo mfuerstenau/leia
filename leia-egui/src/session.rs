@@ -357,6 +357,7 @@ mod tests {
         Err(RpcError {
             message: "no session".into(),
             error: Some(ErrorCode::SessionNotFound),
+            missing_method: None,
         })
     }
 
@@ -476,6 +477,7 @@ mod tests {
             Err(RpcError {
                 message: "no reader".into(),
                 error: Some(ErrorCode::NoReader),
+                missing_method: None,
             }),
         );
         session.update(&fake, &[]);

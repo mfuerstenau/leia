@@ -42,6 +42,8 @@ import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsView;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsViewMatchesParams;
 import io.github.mfuerstenau.leia.protocol.app.documents.StartDocumentsParams;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportOptionsParams;
+import io.github.mfuerstenau.leia.protocol.app.export.ExportReadParams;
+import io.github.mfuerstenau.leia.protocol.app.export.ExportReadResult;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportView;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportWriteParams;
 import io.github.mfuerstenau.leia.protocol.app.export.GetDocumentExportResult;
@@ -70,6 +72,10 @@ import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
 import io.github.mfuerstenau.leia.protocol.app.overview.StartOverviewParams;
 import io.github.mfuerstenau.leia.protocol.app.paths.CompletePathParams;
 import io.github.mfuerstenau.leia.protocol.app.paths.CompletePathResult;
+import io.github.mfuerstenau.leia.protocol.app.paths.CreateDirectoryParams;
+import io.github.mfuerstenau.leia.protocol.app.paths.CreateDirectoryResult;
+import io.github.mfuerstenau.leia.protocol.app.paths.ListDirectoryParams;
+import io.github.mfuerstenau.leia.protocol.app.paths.ListDirectoryResult;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.AnswerInstallParams;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.AnswerInstallResult;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.GetInstallResult;
@@ -1036,6 +1042,25 @@ public final class AppMethods {
             new RpcMethod<>("copyExport", SessionParams.class, ExportView.class);
 
     /**
+     * Starts the export into a file of the client's own, in the {@code exports} folder of its cache
+     * folder, for a frontend on another machine to read with {@code readExport} (ADR 0158); only in
+     * the form. Once done, the view's {@code streamedSize} says how many bytes there are to read. The
+     * file goes with the session, with the next export of the session and with a failed or stopped
+     * one. Without a cache folder that can be written, the view's {@code error} says so.
+     */
+    public static final RpcMethod<SessionParams, ExportView> STREAM_EXPORT =
+            new RpcMethod<>("streamExport", SessionParams.class, ExportView.class);
+
+    /**
+     * Reads a part of the export that {@code streamExport} wrote, once it is done (ADR 0158). Fails
+     * with {@code INVALID_PARAMS} before then, or for an offset outside the export, and with {@code
+     * INTERNAL_ERROR} if the file can't be read. leia doesn't log its calls: their results are the
+     * export's bytes.
+     */
+    public static final RpcMethod<ExportReadParams, ExportReadResult> READ_EXPORT =
+            new RpcMethod<>("readExport", ExportReadParams.class, ExportReadResult.class);
+
+    /**
      * Starts the open window (ADR 0020, ADR 0021, ADR 0140, ADR 0150), and answers its first view,
      * with the recent paths and the {@code Directory} chosen last. Needs no index, and outlives each,
      * its own open included, until the frontend closes it.
@@ -1060,6 +1085,12 @@ public final class AppMethods {
      */
     public static final RpcMethod<SessionParams, OpenView> CLEAR_OPEN_HISTORY =
             new RpcMethod<>("clearOpenHistory", SessionParams.class, OpenView.class);
+
+    /**
+     * Forgets one recent path, the window's and the one kept between starts, in any state.
+     */
+    public static final RpcMethod<OpenPathParams, OpenView> FORGET_OPEN_PATH =
+            new RpcMethod<>("forgetOpenPath", OpenPathParams.class, OpenView.class);
 
     /**
      * Sets the {@code Directory} and whether a reader is opened, each absolute; only in the form.
@@ -1181,6 +1212,20 @@ public final class AppMethods {
      */
     public static final RpcMethod<CompletePathParams, CompletePathResult> COMPLETE_PATH =
             new RpcMethod<>("completePath", CompletePathParams.class, CompletePathResult.class);
+
+    /**
+     * Lists a folder on the client's machine (ADR 0156), for a frontend's own path browser: its
+     * folders and the files asked for, with the roots and the home. Needs no index.
+     */
+    public static final RpcMethod<ListDirectoryParams, ListDirectoryResult> LIST_DIRECTORY =
+            new RpcMethod<>("listDirectory", ListDirectoryParams.class, ListDirectoryResult.class);
+
+    /**
+     * Creates a folder on the client's machine (ADR 0156), never in an index folder of the open
+     * index. Answers the folder, or why it wasn't created.
+     */
+    public static final RpcMethod<CreateDirectoryParams, CreateDirectoryResult> CREATE_DIRECTORY =
+            new RpcMethod<>("createDirectory", CreateDirectoryParams.class, CreateDirectoryResult.class);
 
     /**
      * Closes a screen session of any screen, and stops its jobs (ADR 0140). Answers whether there was
@@ -1318,10 +1363,13 @@ public final class AppMethods {
             SET_EXPORT_OPTIONS,
             WRITE_EXPORT,
             COPY_EXPORT,
+            STREAM_EXPORT,
+            READ_EXPORT,
             START_OPEN_WINDOW,
             GET_OPEN_WINDOW,
             BROWSE_OPEN_HISTORY,
             CLEAR_OPEN_HISTORY,
+            FORGET_OPEN_PATH,
             SET_OPEN_OPTIONS,
             OPEN_INDEX_PATH,
             START_RUNTIMES_WINDOW,
@@ -1338,14 +1386,17 @@ public final class AppMethods {
             SCROLL_LOG,
             COPY_LOG,
             COMPLETE_PATH,
+            LIST_DIRECTORY,
+            CREATE_DIRECTORY,
             CLOSE_SESSION);
 
     /**
-     * The log window's methods (ADR 0151), whose calls leia doesn't log: their views hold the log,
-     * so a call logged would change the log it read, and a view logged would hold the one before.
+     * The methods whose calls leia doesn't log: the log window's (ADR 0151), whose views hold the
+     * log, so a call logged would change the log it read, and a view logged would hold the one
+     * before; and {@code readExport}, whose results are an export's bytes (ADR 0158).
      */
     public static final Set<RpcMethod<?, ?>> UNLOGGED =
-            Set.of(START_LOG_WINDOW, GET_LOG_WINDOW, SET_LOG_LEVEL, SCROLL_LOG, COPY_LOG);
+            Set.of(START_LOG_WINDOW, GET_LOG_WINDOW, SET_LOG_LEVEL, SCROLL_LOG, COPY_LOG, READ_EXPORT);
 
     private AppMethods() {}
 

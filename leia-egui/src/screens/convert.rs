@@ -10,7 +10,7 @@
 
 use egui::{Key, Modifiers, Ui};
 
-use crate::widgets::picker::Pick;
+use crate::widgets::browser::Browse;
 use crate::{
     i18n::{Arg, Tr},
     icons, keys,
@@ -157,7 +157,6 @@ impl Converter {
     /// Takes the answers and notifications.
     pub fn poll(&mut self, client: &impl Call, changes: &[SessionChanged]) {
         self.session.update(client, changes);
-        self.folder.poll();
         if let Some(view) = self.session.view()
             && self.folder_of != Some(view.session)
             && !view.folder.is_empty()
@@ -217,7 +216,7 @@ impl Converter {
         let tr = &crate::words::tr(ui.ctx());
         let view = self.session.view().cloned();
         let closed = self.session.closed();
-        let error = self.session.error.as_ref().map(ToString::to_string);
+        let error = self.session.error.as_ref().map(|e| e.text(tr));
         let index = view.as_ref().map_or_else(
             || tr.t("gui-convert-index-fallback"),
             |v| crate::shell::file_name(&v.index).to_owned(),
@@ -385,19 +384,21 @@ impl Converter {
                 lead: Some(icons::FOLDER_OPEN),
                 error: refused.is_some(),
                 arrows: false,
-                pick: Some((Pick::Folder, &pick_title)),
+                pick: Some((Browse::Folder { create: true }, &pick_title)),
+                empty_from: None,
+                // Only a local leia converts (leia's ADR 0158).
+                machine: None,
             };
             let asked = self.folder.show(ui, client, look);
             if asked.submitted && can_write(view, &self.folder.text) {
                 asks.push(Ask::Write);
             }
-            self.folder.candidate_list(ui);
             if let Some(refused) = refused {
                 field_error(ui, &refused);
-            } else if self.folder.candidates().is_empty() {
+            } else {
                 theme::label(
                     ui,
-                    tr.t_args("gui-convert-folder-hint", &[Arg::key("key", "Tab")]),
+                    tr.t("gui-convert-folder-hint"),
                     12.0,
                     c().muted_fg,
                     false,

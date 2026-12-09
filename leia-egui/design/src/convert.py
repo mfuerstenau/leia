@@ -6,7 +6,7 @@
   closing it stops the copy, and nothing of it is left;
 - the target runtime, the segments (kept or merged into one) and the norms (copied or computed anew, where
   the target allows a choice), each a choice of the view's; the folder line, as the view proposes it, with
-  Tab completing it on the client's machine (SH-8);
+  leia's browser at its right (SH-10);
 - the plan first: what is written, the schema's changes, what isn't carried over, and the errors that stop it;
 - the copy as a job with Stop; done, Open the copy opens it in place of the index.
 
@@ -20,7 +20,7 @@ from overview import OPENED, READER, details_body, fields_table, header, split, 
 from overview import actions as overview_actions
 from patterns import caption
 from shell import COMPACT, H, W, Shell, content, modal, shell
-from ui import (alert, button, capped, col, focused, icon, input_field, job_row, kbd, push, row, rule, select, spinner,
+from ui import (alert, button, capped, col, focused, icon, input_field, job_row, push, row, rule, select, spinner,
                 text, wrapped)
 
 DIALOG_W = 720
@@ -43,7 +43,6 @@ WRITTEN = "Wrote 6 documents in 1 segment with Lucene 10.6.0 to /data/indexes/lu
 STOPPED = "Stopped: nothing of the copy is left."
 FAILED = "Internal error: java.io.IOException: No space left on device"
 NO_TARGET = "No runtime that writes is loaded and new enough for this index"
-CANDIDATES = [("lucene5/", True), ("lucene5-lucene10/", True), ("lucene5-old/", True)]
 
 
 # --- The page under the dialog ------------------------------------------------------------------------------
@@ -105,23 +104,17 @@ def options(target=TARGETS[0], segments="One for each, in order", norms="Compute
     return node if enabled else disabled(node)
 
 
-def folder_field(value=FOLDER, focus=True, error=None, candidates=None, hints=False):
-    trail = kbd("Tab") if focus else None
-    line = input_field(value, lead="folder-open", trail=trail, error=error is not None)
+def folder_field(value=FOLDER, focus=True, error=None, hints=False):
+    line = input_field(value, lead="folder-open", error=error is not None)
     if focus:
         line = focused(line, t.CARD)
     parts = [text("Into", 12, t.MUTED_FG), line]
-    if candidates:
-        parts.append(row("candidates", [row(f"candidate/{name}", [icon("folder-open", 13), text(name, 12, t.FG)],
-                                            gap=6, padding=[4, 10, 4, 10], cornerRadius=t.RADIUS, stroke=t.INPUT,
-                                            strokeWeight=1, strokeAlign="inside") for name, _ in candidates],
-                         gap=6))
     if error:
         parts.append(row("error", [icon("alert-circle", 14, t.RED),
                                    text(error, 12, t.RED, sizingH="fill", textAutoResize="height", lineHeight=18)],
                          gap=8, sizingH="fill", crossAlign="min"))
     else:
-        parts.append(text("A new or empty folder, outside every index folder; Tab completes it.", 12, t.MUTED_FG))
+        parts.append(text("A new or empty folder, outside every index folder.", 12, t.MUTED_FG))
     return col("folder", parts, gap=6, sizingH="fill")
 
 
@@ -155,11 +148,11 @@ def form_actions(startable=True, hints=False):
 
 
 def form(target=TARGETS[0], norms="Computed anew", choosable=True, summary=SUMMARY, changes=(), warnings=WARNINGS,
-         errors=(), folder=FOLDER, error=None, candidates=None, planning=False, hints=False, width=DIALOG_W,
+         errors=(), folder=FOLDER, error=None, planning=False, hints=False, width=DIALOG_W,
          index="lucene5"):
     startable = not errors and not planning and error is None
     return dialog([options(target, norms=norms, choosable=choosable),
-                   folder_field(folder, error=error, candidates=candidates, hints=hints),
+                   folder_field(folder, error=error, hints=hints),
                    plan(summary, changes, warnings, errors, planning)],
                   form_actions(startable, hints), width, index)
 
@@ -202,12 +195,6 @@ def convert_refused():
     """A folder that isn't empty: refused below the line, while it is the one sent."""
     t.use("zinc-dark")
     return over(overview_page("Convert — folder refused"), form(folder="/data/indexes/copies", error=REFUSED))
-
-
-def convert_completion():
-    """Tab on the folder's line: the entries to choose from."""
-    t.use("zinc-dark")
-    return over(overview_page("Convert — completion"), form(folder="/data/indexes/lucene5", candidates=CANDIDATES))
 
 
 def running_dialog():
@@ -305,7 +292,6 @@ FRAMES = [
     ("convert-planning", convert_planning),
     ("convert-changes", convert_changes),
     ("convert-refused", convert_refused),
-    ("convert-completion", convert_completion),
     ("convert-running", convert_running),
     ("convert-done", convert_done),
     ("convert-stopped", convert_stopped),

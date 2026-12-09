@@ -81,6 +81,21 @@ class HistoryTest {
     }
 
     @Test
+    void forgetsOnePathAndWritesTheFile() throws IOException {
+        Path file = tmp.resolve("history");
+        History history = History.load(file);
+        history.add("/a");
+        history.add("/b");
+        history.add("/c");
+
+        history.remove("/b");
+        history.remove("/unknown");
+
+        assertThat(history.paths()).containsExactly("/c", "/a");
+        assertThat(History.load(file).paths()).containsExactly("/c", "/a");
+    }
+
+    @Test
     void readsFromOneStateFolderAndWritesToAnother() throws IOException {
         Path old = tmp.resolve("old/history");
         Files.createDirectories(old.getParent());

@@ -7,7 +7,12 @@
 //!           [--size <w>x<h>] [--collapsed] [--hints] [--native-frame]
 //!           [--theme zinc-dark|zinc-light|nord] [--zoom <factor>] [--reduced-motion] [--tab <n>]
 //!           [--press <key>] [--type <text>]
+//!           [--remote <destination>] [--remote-leia <command>] [--remote-key <file>]
+//!           [--ssh <program>]
 //! ```
+//!
+//! With `LEIA_GUI_ASKPASS` set, it is ssh's askpass helper instead (ADR 0157): it hands ssh's
+//! question to the GUI that started ssh, and prints the answer.
 
 // A window, not a console, for the release on Windows.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
@@ -24,6 +29,7 @@ mod icons;
 mod keys;
 mod language;
 mod marks;
+mod remote;
 mod rpc;
 mod screens;
 mod session;
@@ -63,11 +69,17 @@ use egui::{Frame, Key, Margin, Modifiers, Panel, Ui};
 use crate::{
     history::History,
     language::Language,
-    methods::{GetLanguages, GetRuntimes, SetLanguage},
+    methods::{GetLanguages, GetRuntimes, ListDirectory, SetLanguage},
     protocol::{
         DocumentsWalk, GetLanguagesParams, GetLanguagesResult, GetRuntimesParams,
-        GetRuntimesResult, OpenIndexResult, OpenMode, RuntimeFolder, ServerRuntimeInfo,
-        SetLanguageParams,
+        GetRuntimesResult, ListDirectoryParams, ListDirectoryResult, OpenIndexResult, OpenMode,
+        RuntimeFolder, ServerRuntimeInfo, SetLanguageParams,
+    },
+    remote::{
+        Ask, Current, Remote,
+        connector::Connection,
+        endpoint::{Endpoint, ssh_program},
+        log::ConnectionLog,
     },
     rpc::{Call, Client, Pending},
     screens::{
@@ -85,6 +97,7 @@ use crate::{
         open::OpenScreen,
         overview::OverviewScreen,
         patterns::{Pattern, PatternsScreen},
+        remote as remote_screen,
         runtimes::RuntimesScreen,
         search::SearchScreen,
         terms::TermsScreen,
@@ -94,8 +107,17 @@ use crate::{
     widgets::{jobs, states},
 };
 
+#[derive(Clone)]
 struct Args {
     leia: PathBuf,
+    /// `--remote`: the host to connect to at start, without a local leia (ADR 0157).
+    remote: Option<String>,
+    /// `--remote-leia`: the command that runs leia on the host.
+    remote_leia: Option<String>,
+    /// `--remote-key`: the private key, on this machine, that ssh is to use.
+    remote_key: Option<String>,
+    /// `--ssh`: the ssh program.
+    ssh: Option<PathBuf>,
     screen: Nav,
     pattern: Option<Pattern>,
     open: Option<String>,
@@ -153,6 +175,10 @@ fn args() -> anyhow::Result<Args> {
         leia: std::env::var_os("LEIA")
             .map(PathBuf::from)
             .unwrap_or_else(default_leia),
+        remote: None,
+        remote_leia: None,
+        remote_key: None,
+        ssh: None,
         screen: Nav::Open,
         pattern: None,
         open: None,
@@ -174,6 +200,10 @@ fn args() -> anyhow::Result<Args> {
         let mut value = || it.next().with_context(|| format!("{arg} needs a value"));
         match arg.as_str() {
             "--leia" => args.leia = value()?.into(),
+            "--remote" => args.remote = Some(value()?),
+            "--remote-leia" => args.remote_leia = Some(value()?),
+            "--remote-key" => args.remote_key = Some(value()?),
+            "--ssh" => args.ssh = Some(value()?.into()),
             "--screen" => {
                 let name = value()?;
                 let places = Nav::INDEX.iter().chain(&Nav::TOOLS).chain(&[Nav::Patterns]);
@@ -232,11 +262,15 @@ fn args() -> anyhow::Result<Args> {
 }
 
 fn main() -> anyhow::Result<()> {
+    // ssh's askpass helper: before anything reads the command line, which is ssh's question.
+    if let Some(code) = remote::askpass::helper_from_env() {
+        std::process::exit(code);
+    }
     let args = args()?;
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("leia") // not words: the product's name
-            // leia's own icon, which the dialogs it parents, such as the file picker, show too.
+            // leia's own icon.
             .with_icon(std::sync::Arc::new(app_icon::app_icon()))
             .with_app_id("leia") // not words: the app's id
             .with_inner_size(args.size)
@@ -248,34 +282,261 @@ fn main() -> anyhow::Result<()> {
     eframe::run_native(
         "leia", // not words: the product's name
         options,
-        Box::new(move |cc| {
-            // A flag beats the saved settings, without being saved itself.
-            let mut settings = Settings::load();
-            if let Some(theme) = args.theme {
-                settings.theme = theme;
-            }
-            if let Some(zoom) = args.zoom {
-                settings.zoom = zoom;
-            }
-            let reduced = args.reduced_motion || settings.reduced();
-            theme::apply(&cc.egui_ctx, settings.theme, reduced);
-            cc.egui_ctx.set_zoom_factor(settings.zoom);
-            let ctx = cc.egui_ctx.clone();
-            match Client::spawn(&args.leia, move || ctx.request_repaint()) {
-                Ok(client) => Ok(Box::new(App::new(client, args, settings))),
-                Err(e) => Ok(Box::new(failure::FailedApp {
-                    failure: failure::Failure::not_started(&args.leia, &e),
-                    tr: Language::early(
-                        args.lang.as_deref(),
-                        std::env::var("LEIA_LANG").ok().as_deref(),
-                    )
-                    .tr,
-                    frameless: !args.native_frame,
-                })),
-            }
-        }),
+        Box::new(move |cc| Ok(Box::new(Root::new(&cc.egui_ctx, args)))),
     )
     .map_err(|e| anyhow::anyhow!("{e}"))
+}
+
+/// The settings, with the flags that beat them for this run.
+fn settings(args: &Args) -> Settings {
+    let mut settings = Settings::load();
+    if let Some(theme) = args.theme {
+        settings.theme = theme;
+    }
+    if let Some(zoom) = args.zoom {
+        settings.zoom = zoom;
+    }
+    settings
+}
+
+/// What outlives each leia (ADR 0157): the connection's log and the connector, and the app of the
+/// leia the GUI talks to, or, without one, the window that says why and connects.
+struct Root {
+    /// How a new app starts: the command line, whose one-off parts (`--open`, `--screenshot`,
+    /// `--press`) the first app takes.
+    args: Args,
+    remote: Remote,
+    phase: Phase,
+    /// What ssh asks, as typed.
+    input: remote_screen::Input,
+    /// The hosts connected to last, for the window without a leia.
+    recents: Vec<settings::RecentRemote>,
+    /// The language of the window without a leia: the app's, once there was one.
+    tr: i18n::Tr,
+    /// The window's title as set last.
+    title: String,
+}
+
+enum Phase {
+    Running(Box<App>),
+    /// No leia: why, or, without a failure, `--remote` connecting.
+    Detached(Option<failure::Failure>),
+}
+
+impl Root {
+    fn new(ctx: &egui::Context, args: Args) -> Self {
+        let settings = settings(&args);
+        let reduced = args.reduced_motion || settings.reduced();
+        theme::apply(ctx, settings.theme, reduced);
+        ctx.set_zoom_factor(settings.zoom);
+        let log = ConnectionLog::default();
+        let mut remote = Remote::new(log, ssh_program(args.ssh.as_deref()));
+        // The host of --remote as it was connected to last, else the last one.
+        let recent = match &args.remote {
+            Some(destination) => settings
+                .remotes
+                .iter()
+                .find(|r| &r.destination == destination),
+            None => settings.remotes.first(),
+        };
+        let form = &mut remote.connector.form;
+        let pick = |flag: &Option<String>, field: fn(&settings::RecentRemote) -> &String| {
+            flag.clone()
+                .or_else(|| recent.map(|r| field(r).clone()))
+                .unwrap_or_default()
+        };
+        form.destination = pick(&args.remote, |r| &r.destination);
+        form.command = pick(&args.remote_leia, |r| &r.command);
+        form.key.set(pick(&args.remote_key, |r| &r.key));
+        let mut root = Self {
+            phase: Phase::Detached(None),
+            input: remote_screen::Input::default(),
+            recents: settings.remotes.clone(),
+            tr: Language::early(
+                args.lang.as_deref(),
+                std::env::var("LEIA_LANG").ok().as_deref(),
+            )
+            .tr,
+            title: "leia".into(), // not words: the product's name
+            remote,
+            args,
+        };
+        if root.args.remote.is_some() {
+            // A destination or key that can't be one waits in the form, saying why.
+            let target = root.remote.connector.form.target();
+            root.remote.connector.form.problem = target.problem();
+            if root.remote.connector.form.problem.is_none() {
+                root.remote.connect(ctx, target);
+            }
+        } else {
+            root.start_local(ctx, settings);
+        }
+        root
+    }
+
+    /// The local leia: an app over it, or the window that says why it didn't start.
+    fn start_local(&mut self, ctx: &egui::Context, settings: Settings) {
+        let endpoint = Endpoint::Local {
+            script: self.args.leia.clone(),
+        };
+        self.remote.log.starting(&endpoint);
+        let repaint = ctx.clone();
+        let started = Client::start(
+            endpoint.command(std::path::Path::new("ssh"), &[]), // not words: unused by a local leia
+            self.remote.log.clone(),
+            move || repaint.request_repaint(),
+        );
+        self.remote.current = None;
+        match started {
+            Ok(client) => match &mut self.phase {
+                Phase::Running(app) => app.reset(client, endpoint),
+                Phase::Detached(_) => {
+                    let args = self.take_args();
+                    self.phase =
+                        Phase::Running(Box::new(App::new(client, args, settings, endpoint)));
+                }
+            },
+            Err(e) => {
+                self.remote.log.severe(format!("{e:#}"));
+                if let Phase::Running(app) =
+                    std::mem::replace(&mut self.phase, Phase::Detached(None))
+                {
+                    self.tr = app.language.tr.clone();
+                    self.recents = app.settings.remotes.clone();
+                    remote::drop_later(app.client);
+                }
+                self.phase = Phase::Detached(Some(failure::Failure::not_started(&endpoint, &e)));
+            }
+        }
+    }
+
+    /// The command line for a new app: the first takes its one-off parts.
+    fn take_args(&mut self) -> Args {
+        let args = self.args.clone();
+        self.args.open = None;
+        self.args.screenshot = None;
+        self.args.presses.clear();
+        self.args.tabs = 0;
+        args
+    }
+
+    /// The remote leia answered: the GUI switches to it, on the Open place.
+    fn switch_to(&mut self, connection: Connection) {
+        let Connection {
+            client,
+            target,
+            version,
+        } = connection;
+        self.remote.current = Some(Current {
+            target: target.clone(),
+            version,
+            since: std::time::SystemTime::now(),
+        });
+        self.remote.last = Some(target.clone());
+        self.remote.form_shown = false;
+        let endpoint = Endpoint::Remote(target.clone());
+        match &mut self.phase {
+            Phase::Running(app) => {
+                app.settings
+                    .add_remote(&target.destination, &target.command, &target.key);
+                app.settings.save();
+                app.reset(client, endpoint);
+            }
+            Phase::Detached(_) => {
+                let mut settings = settings(&self.args);
+                settings.add_remote(&target.destination, &target.command, &target.key);
+                settings.save();
+                self.recents = settings.remotes.clone();
+                let args = self.take_args();
+                self.phase = Phase::Running(Box::new(App::new(client, args, settings, endpoint)));
+            }
+        }
+    }
+
+    /// What the UI asked of the root, and the connection made.
+    fn after_frame(&mut self, ctx: &egui::Context) {
+        if let Some(connection) = self.remote.connector.poll() {
+            self.switch_to(connection);
+        }
+        match self.remote.asked.take() {
+            Some(Ask::Leave) => {
+                self.remote.connector.cancel();
+                if let Some(host) = self.remote.host() {
+                    self.remote.log.disconnecting(host);
+                }
+                let settings = match &self.phase {
+                    Phase::Running(app) => app.settings.clone(),
+                    Phase::Detached(_) => settings(&self.args),
+                };
+                self.start_local(ctx, settings);
+            }
+            Some(Ask::Reconnect) => {
+                if let Some(target) = self.remote.last.clone() {
+                    self.remote.connect(ctx, target);
+                }
+            }
+            Some(ask @ (Ask::ClearRecents | Ask::ForgetRecent(_))) => {
+                let settings = match &mut self.phase {
+                    Phase::Running(app) => &mut app.settings,
+                    Phase::Detached(_) => &mut settings(&self.args),
+                };
+                match ask {
+                    Ask::ForgetRecent(destination) => settings.forget_remote(&destination),
+                    _ => settings.remotes.clear(),
+                }
+                settings.save();
+                self.recents = settings.remotes.clone();
+            }
+            None => {}
+        }
+        let title = remote_screen::window_title(&self.remote);
+        if title != self.title {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
+            self.title = title;
+        }
+        if self.remote.connector.busy() || !self.remote.connector.prompts.is_empty() {
+            ctx.request_repaint_after(Duration::from_millis(100));
+        }
+    }
+}
+
+impl eframe::App for Root {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        if let Phase::Running(app) = &mut self.phase {
+            // As this frame starts: an answer of the last may have left the attempt asking nothing.
+            app.connecting = self.remote.connector.connecting().is_some()
+                && self.remote.connector.prompts.is_empty();
+            app.raw_input(ctx, raw_input);
+        }
+    }
+
+    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        // Before anything draws: a connection made switches before this frame.
+        let ctx = ui.ctx().clone();
+        if let Some(connection) = self.remote.connector.poll() {
+            self.switch_to(connection);
+        }
+        match &mut self.phase {
+            Phase::Running(app) => app.frame(ui, &mut self.remote),
+            Phase::Detached(failure) => {
+                words::install(&ctx, &self.tr);
+                let frameless = !self.args.native_frame;
+                failure::ui(
+                    ui,
+                    frameless,
+                    failure.as_ref(),
+                    &mut self.remote,
+                    &self.recents,
+                );
+                if frameless {
+                    window::outline(&ctx);
+                    window::resize_edges(&ctx);
+                }
+            }
+        }
+        remote_screen::prompts(&ctx, &mut self.remote, &mut self.input);
+        self.after_frame(&ctx);
+    }
 }
 
 /// leia's script: the one beside leia-gui, as the release has it, else the one a build of leia in
@@ -299,7 +560,10 @@ fn default_leia() -> PathBuf {
 
 struct App {
     client: Client,
-    leia: PathBuf,
+    /// Where the leia runs: the script, or a host over ssh (ADR 0157).
+    endpoint: Endpoint,
+    /// `listDirectory` of `~`, asked once for each leia: its home, which `~` stands for.
+    home_call: Option<Pending<ListDirectoryResult>>,
     /// Why leia ended, once it did: the GUI shows only that from then on.
     ended: Option<failure::Failure>,
     place: Nav,
@@ -341,8 +605,10 @@ struct App {
     /// The language chosen: what `--lang` or `LEIA_LANG` names among the bundled ones until
     /// `getLanguages` answers (leia's ADR 0155 §9).
     language: Language,
-    /// `getLanguages`, asked once at startup, and `--lang`, which its answer is resolved with.
+    /// `getLanguages`, asked once for each leia, and `--lang`, which its answer is resolved with.
     languages_call: Option<(Pending<GetLanguagesResult>, Option<String>)>,
+    /// The language chosen before a switch to another leia, which the switch keeps.
+    carried: bool,
     /// `setLanguage`, for the language chosen in the Appearance popup (SH-9).
     language_save: Option<Pending<GetLanguagesResult>>,
     open_on_start: Option<String>,
@@ -361,6 +627,8 @@ struct App {
     tabs: u32,
     /// Keys still to press (`--press`, for screenshots of what they lead to).
     presses: VecDeque<Press>,
+    /// A connection is being made and ssh asks nothing yet: the screenshot and the keys wait.
+    connecting: bool,
 }
 
 struct Screenshot {
@@ -371,9 +639,11 @@ struct Screenshot {
 }
 
 impl App {
-    fn new(client: Client, args: Args, settings: Settings) -> Self {
+    fn new(client: Client, args: Args, settings: Settings, endpoint: Endpoint) -> Self {
         let mut app = Self {
             runtimes_call: Some(client.call::<GetRuntimes>(GetRuntimesParams {})),
+            home_call: None,
+            carried: false,
             language: Language::early(
                 args.lang.as_deref(),
                 std::env::var("LEIA_LANG").ok().as_deref(),
@@ -411,11 +681,12 @@ impl App {
             narrow: None,
             hints: keys::Hints::new(args.hints),
             frameless: !args.native_frame,
-            leia: args.leia.clone(),
+            endpoint,
             ended: None,
             zoom_pending: Some(settings.zoom),
             tabs: args.tabs,
             presses: args.presses,
+            connecting: false,
             settings,
             reduced_by_flag: args.reduced_motion,
             screenshot: args.screenshot.map(|path| Screenshot {
@@ -427,10 +698,70 @@ impl App {
             client,
         };
         let mode = args.no_reader.then_some(OpenMode::DirectoryOnly);
+        app.ask_home();
         app.open.start(&app.client, args.open, mode);
         app.about.start(&app.client);
         app.entered(app.place);
         app
+    }
+
+    /// Asks the leia's home, which `~` stands for: a remote leia's isn't the GUI's.
+    fn ask_home(&mut self) {
+        if self.endpoint.remote().is_some() {
+            format::set_leia_home(None);
+        }
+        self.home_call = Some(self.client.call::<ListDirectory>(ListDirectoryParams {
+            path: "~".into(),
+            files: None,
+            hidden: false,
+        }));
+    }
+
+    /// Another leia: everything of the one before goes, its sessions, the open index, Back's
+    /// places and the runtimes, and the app starts on the Open place. The look, the sidebar and the
+    /// language stay. The leia before ends on a thread of its own, which waits for it.
+    fn reset(&mut self, client: Client, endpoint: Endpoint) {
+        let before = std::mem::replace(&mut self.client, client);
+        remote::drop_later(before);
+        self.endpoint = endpoint;
+        self.ended = None;
+        if self.place == Nav::Log {
+            // The session was the leia before's.
+            self.log = LogScreen::default();
+        }
+        self.open = OpenScreen::default();
+        self.overview = OverviewScreen::default();
+        self.terms = TermsScreen::default();
+        self.documents = DocumentsScreen::default();
+        self.search = SearchScreen::default();
+        self.commits = CommitsScreen::default();
+        self.check = CheckScreen::default();
+        self.analysis = AnalysisScreen::default();
+        self.runtimes = RuntimesScreen::default();
+        self.jars = JarsScreen::default();
+        self.about = AboutWindow::default();
+        self.index_menu = IndexMenu::default();
+        self.export = ExportWindow::default();
+        self.convert = Converter::default();
+        self.history = History::default();
+        self.hand_off = None;
+        self.walking = None;
+        self.opened = None;
+        self.runtime_states.clear();
+        self.runtime_servers.clear();
+        self.runtimes_call = Some(self.client.call::<GetRuntimes>(GetRuntimesParams {}));
+        self.languages_call = Some((
+            self.client.call::<GetLanguages>(GetLanguagesParams {}),
+            Some(self.language.choice.lang.0.clone()),
+        ));
+        self.carried = true;
+        self.language_save = None;
+        self.open_on_start = None;
+        self.ask_home();
+        self.open.start(&self.client, None, None);
+        self.about.start(&self.client);
+        self.place = Nav::Open;
+        self.entered(self.place);
     }
 
     fn poll(&mut self) {
@@ -502,11 +833,30 @@ impl App {
                 self.runtime_servers = result.servers;
             }
         }
+        if let Some(call) = &self.home_call
+            && let Some(answer) = call.poll()
+        {
+            self.home_call = None;
+            // Without an answer, `~` stays as it is typed, for leia to read.
+            format::set_leia_home(answer.ok().and_then(|listing| listing.home));
+        }
         if let Some((call, _)) = &self.languages_call
             && let Some(answer) = call.poll()
             && let Some((_, flag)) = self.languages_call.take()
         {
             match answer {
+                Ok(result) if std::mem::take(&mut self.carried) => {
+                    // The language chosen stays, with the user's files of this leia's machine
+                    // where it has them; one it hasn't stays as it was.
+                    let next = Language::resolve(result, flag.as_deref(), None);
+                    if next.choice.unknown.is_none() {
+                        let before = std::mem::replace(&mut self.language, next);
+                        self.language.choice.source = before.choice.source;
+                        self.language.this_run = before.this_run;
+                    } else {
+                        self.language.can_save = next.can_save;
+                    }
+                }
                 Ok(result) => {
                     let env = std::env::var("LEIA_LANG").ok();
                     self.language = Language::resolve(result, flag.as_deref(), env.as_deref());
@@ -710,51 +1060,53 @@ impl App {
 
     fn busy(&self) -> bool {
         let tr = &self.language.tr;
-        self.ended.is_none()
-            && (self.open.busy()
-                || self.runtimes.busy()
-                || (self.place == Nav::Overview
-                    && (self.overview.busy()
-                        || (self.overview.waiting()
-                            && shell::blocked(tr, self.place, self.facts()).is_none())))
-                || (self.place == Nav::Terms
-                    && (self.terms.busy()
-                        || (self.terms.waiting()
-                            && shell::blocked(tr, self.place, self.facts()).is_none())))
-                || (self.place == Nav::Documents
-                    && (self.documents.busy()
-                        || (self.documents.waiting()
-                            && shell::blocked(tr, self.place, self.facts()).is_none())))
-                || (self.place == Nav::Search
-                    && (self.search.busy()
-                        || (self.search.waiting()
-                            && shell::blocked(tr, self.place, self.facts()).is_none())))
-                || (self.place == Nav::Commits
-                    && (self.commits.busy()
-                        || (self.commits.waiting()
-                            && shell::blocked(tr, self.place, self.facts()).is_none())))
-                || (self.place == Nav::Check
-                    && (self.check.busy()
-                        || (self.check.waiting()
-                            && shell::blocked(tr, self.place, self.facts()).is_none())))
-                || (self.place == Nav::Analysis
-                    && (self.analysis.busy()
-                        || (self.analysis.waiting()
-                            && shell::blocked(tr, self.place, self.facts()).is_none())))
-                || (self.place == Nav::Log && (self.log.busy() || self.log.waiting()))
-                || (self.place == Nav::Jars && (self.jars.busy() || self.jars.waiting()))
-                || self.about.busy()
-                || self.index_menu.busy()
-                || self.walking.is_some()
-                || self.export.busy()
-                || (self.place == Nav::Convert
-                    && (self.convert.busy()
-                        || (self.convert.waiting()
-                            && shell::blocked(tr, self.place, self.facts()).is_none())))
-                || self.runtimes_call.is_some()
-                || self.languages_call.is_some()
-                || (self.place == Nav::Patterns && self.patterns.busy())
-                || self.open_on_start.is_some())
+        self.connecting
+            || self.ended.is_none()
+                && (self.open.busy()
+                    || self.runtimes.busy()
+                    || (self.place == Nav::Overview
+                        && (self.overview.busy()
+                            || (self.overview.waiting()
+                                && shell::blocked(tr, self.place, self.facts()).is_none())))
+                    || (self.place == Nav::Terms
+                        && (self.terms.busy()
+                            || (self.terms.waiting()
+                                && shell::blocked(tr, self.place, self.facts()).is_none())))
+                    || (self.place == Nav::Documents
+                        && (self.documents.busy()
+                            || (self.documents.waiting()
+                                && shell::blocked(tr, self.place, self.facts()).is_none())))
+                    || (self.place == Nav::Search
+                        && (self.search.busy()
+                            || (self.search.waiting()
+                                && shell::blocked(tr, self.place, self.facts()).is_none())))
+                    || (self.place == Nav::Commits
+                        && (self.commits.busy()
+                            || (self.commits.waiting()
+                                && shell::blocked(tr, self.place, self.facts()).is_none())))
+                    || (self.place == Nav::Check
+                        && (self.check.busy()
+                            || (self.check.waiting()
+                                && shell::blocked(tr, self.place, self.facts()).is_none())))
+                    || (self.place == Nav::Analysis
+                        && (self.analysis.busy()
+                            || (self.analysis.waiting()
+                                && shell::blocked(tr, self.place, self.facts()).is_none())))
+                    || (self.place == Nav::Log && (self.log.busy() || self.log.waiting()))
+                    || (self.place == Nav::Jars && (self.jars.busy() || self.jars.waiting()))
+                    || self.about.busy()
+                    || self.index_menu.busy()
+                    || self.walking.is_some()
+                    || self.export.busy()
+                    || (self.place == Nav::Convert
+                        && (self.convert.busy()
+                            || (self.convert.waiting()
+                                && shell::blocked(tr, self.place, self.facts()).is_none())))
+                    || self.runtimes_call.is_some()
+                    || self.languages_call.is_some()
+                    || self.home_call.is_some()
+                    || (self.place == Nav::Patterns && self.patterns.busy())
+                    || self.open_on_start.is_some())
     }
 
     /// Restyles and saves after a change of the look: the theme, the zoom, the motion.
@@ -811,6 +1163,7 @@ impl App {
         let opened = self.opened.as_ref();
         shell::Facts {
             opened,
+            remote: self.endpoint.remote().map(|t| t.destination.as_str()),
             runtimes: &self.runtime_states,
             missing_runtime: opened
                 .filter(|o| o.mode == OpenMode::DirectoryOnly)
@@ -818,15 +1171,18 @@ impl App {
         }
     }
 
-    fn content(&mut self, ui: &mut Ui) -> Option<Nav> {
+    fn content(&mut self, ui: &mut Ui, remote: &mut Remote) -> Option<Nav> {
         let tr = &crate::words::tr(ui.ctx());
         if let Some(blocked) = shell::blocked(tr, self.place, self.facts()) {
-            return self.blocked(ui, &blocked);
+            return self.blocked(ui, &blocked, remote);
         }
         match self.place {
             Nav::Open => {
                 let current = self.opened.clone();
-                let nav = self.open.ui(ui, &self.client, current.as_ref());
+                let host = self.endpoint.remote().map(|t| t.destination.clone());
+                let nav = self
+                    .open
+                    .ui(ui, &self.client, current.as_ref(), host.as_deref());
                 match (self.open.take_index_ask(), &self.opened) {
                     (Some(true), Some(opened)) => self.index_menu.reopen(tr, &self.client, opened),
                     (Some(false), Some(_)) => self.index_menu.close(&self.client),
@@ -845,7 +1201,11 @@ impl App {
                     self.hand_off = self.overview.ui(ui, &self.client, &opened, blocked);
                 }
                 if let Some(field) = self.overview.take_export() {
-                    self.export.start(&self.client, &Export::Terms(field));
+                    self.export.start(
+                        &self.client,
+                        &Export::Terms(field),
+                        self.endpoint.remote().map(|t| t.destination.as_str()),
+                    );
                 }
                 None
             }
@@ -860,7 +1220,11 @@ impl App {
                     self.hand_off = Some(HandOff::Search(show));
                 }
                 if let Some(field) = self.terms.take_export() {
-                    self.export.start(&self.client, &Export::Terms(field));
+                    self.export.start(
+                        &self.client,
+                        &Export::Terms(field),
+                        self.endpoint.remote().map(|t| t.destination.as_str()),
+                    );
                 }
                 None
             }
@@ -895,8 +1259,16 @@ impl App {
                 self.analysis.ui(ui, &self.client, opened.as_ref())
             }
             Nav::Log => {
-                self.log.ui(ui, &self.client);
+                self.log.ui(ui, &self.client, &remote.log);
                 None
+            }
+            Nav::Remote => {
+                let recents = self.settings.remotes.clone();
+                let nav = remote_screen::page(ui, remote, &recents);
+                if nav == Some(Nav::Log) {
+                    self.log.show_connection();
+                }
+                nav
             }
             Nav::Convert => match self.convert.ui(ui, &self.client)? {
                 convert::Out::OpenCopy(path) => {
@@ -906,12 +1278,22 @@ impl App {
                 }
                 convert::Out::Runtimes => Some(Nav::Runtimes),
             },
-            Nav::Jars => self.jars.ui(ui, &self.client, &self.runtime_states),
+            Nav::Jars => self.jars.ui(
+                ui,
+                &self.client,
+                &self.runtime_states,
+                self.endpoint.remote().map(|t| t.destination.as_str()),
+            ),
         }
     }
 
     /// A place that can't be used: what it lacks, and the actions that help (SH-2).
-    fn blocked(&mut self, ui: &mut Ui, blocked: &shell::Blocked) -> Option<Nav> {
+    fn blocked(
+        &mut self,
+        ui: &mut Ui,
+        blocked: &shell::Blocked,
+        remote: &mut Remote,
+    ) -> Option<Nav> {
         ui.add_space(if theme::compact(ui) { 60.0 } else { 140.0 });
         let buttons: Vec<states::Action<'_>> = blocked
             .actions
@@ -923,6 +1305,10 @@ impl App {
         match blocked.actions[clicked].2 {
             shell::Help::Open => Some(Nav::Open),
             shell::Help::Runtimes => Some(Nav::Runtimes),
+            shell::Help::Disconnect => {
+                remote.ask(Ask::Leave);
+                None
+            }
             shell::Help::OpenWithReader => {
                 if let Some(path) = self.opened.as_ref().map(|o| o.path.clone()) {
                     self.open.with_reader(&self.client, &path);
@@ -968,11 +1354,11 @@ impl App {
     }
 }
 
-impl eframe::App for App {
+impl App {
     /// With `--tab`: presses Tab once a frame, once nothing runs any more, as a user would.
     /// With `--tab` and `--press`: presses a key once a frame, once nothing runs any more, as a
     /// user would; the Tabs first.
-    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+    fn raw_input(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         if self.busy() {
             return;
         }
@@ -1003,18 +1389,21 @@ impl eframe::App for App {
         }
     }
 
-    fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
+    /// Draws a frame; `remote` is what outlives this leia, the connection's form and log.
+    fn frame(&mut self, ui: &mut Ui, remote: &mut Remote) {
         // The language's translator, for this frame's widgets (leia's ADR 0155 §4).
         words::install(ui.ctx(), &self.language.tr);
-        // leia's window, which the file dialogs are parented to.
-        widgets::picker::set_parent(ui.ctx(), frame);
+        self.connecting =
+            remote.connector.connecting().is_some() && remote.connector.prompts.is_empty();
         if self.ended.is_none()
             && let Some(ended) = self.client.ended()
         {
-            self.ended = Some(failure::Failure::ended(&self.leia, &ended));
+            remote.log.ended(&self.endpoint, &ended.status);
+            self.ended = Some(failure::Failure::ended(&self.endpoint, &ended));
         }
         if let Some(failure) = &self.ended {
-            failure::ui(ui, self.frameless, failure);
+            let recents = self.settings.remotes.clone();
+            failure::ui(ui, self.frameless, Some(failure), remote, &recents);
             let ctx = ui.ctx().clone();
             if self.frameless {
                 window::outline(&ctx);
@@ -1045,6 +1434,7 @@ impl eframe::App for App {
                     opened,
                     missing_runtime: missing,
                     language: &self.language,
+                    remote: remote.host(),
                 },
             )
         };
@@ -1092,6 +1482,7 @@ impl eframe::App for App {
         let mut export_document = None;
         let mut jobs_action = jobs::JobsAction::default();
         let mut about_opened = false;
+        let mut badge = None;
         Panel::top("titlebar") // not words: a panel's id
             .exact_size(window::BAR)
             .resizable(false)
@@ -1113,6 +1504,8 @@ impl eframe::App for App {
                 let patterns = &mut self.patterns;
                 let index_menu = &mut self.index_menu;
                 let about = &mut self.about;
+                let remote_ref = &*remote;
+                let badge = &mut badge;
                 let client = &self.client;
                 let go = &mut go;
                 let back = self.history.last().map(|e| e.place);
@@ -1156,13 +1549,15 @@ impl eframe::App for App {
                             }
                         }
                     }
+                    let own = match place {
+                        Nav::Runtimes | Nav::Patterns => true,
+                        Nav::Overview | Nav::Documents | Nav::Commits | Nav::Check => !blocked,
+                        _ => false,
+                    };
+                    // The remote leia's badge (ADR 0157), before the open index's.
+                    *badge = remote_screen::badge(ui, remote_ref, own || compact);
                     // The open index's menu (OP-4, OP-5): brief beside a place's own actions.
                     if let Some(opened) = &opened {
-                        let own = match place {
-                            Nav::Runtimes | Nav::Patterns => true,
-                            Nav::Overview | Nav::Documents | Nav::Commits | Nav::Check => !blocked,
-                            _ => false,
-                        };
                         index_menu.button(ui, client, opened, own || compact);
                     }
                     // The jobs (SH-6): the export hidden, whose dialog its link shows again, and
@@ -1188,8 +1583,17 @@ impl eframe::App for App {
         if about_opened {
             self.read_runtimes();
         }
+        match badge {
+            Some(remote_screen::BadgeOut::Disconnect) => remote.ask(Ask::Leave),
+            Some(remote_screen::BadgeOut::Connection) => go = Some(Nav::Remote),
+            None => {}
+        }
         if let Some(doc_id) = export_document {
-            self.export.start(&self.client, &Export::Document(doc_id));
+            self.export.start(
+                &self.client,
+                &Export::Document(doc_id),
+                self.endpoint.remote().map(|t| t.destination.as_str()),
+            );
         }
         if jobs_action.open.is_some() {
             self.export.show_dialog();
@@ -1219,7 +1623,7 @@ impl eframe::App for App {
                             ui.max_rect().top() + viewport - f32::from(y),
                         );
                         let max = match self.place {
-                            Nav::Runtimes | Nav::Convert => 720.0,
+                            Nav::Runtimes | Nav::Convert | Nav::Remote => 720.0,
                             Nav::Overview => 967.0,
                             Nav::Terms
                             | Nav::Documents
@@ -1244,7 +1648,7 @@ impl eframe::App for App {
                                     ui.vertical(|ui| {
                                         ui.set_width(width);
                                         ui.spacing_mut().item_spacing.y = 24.0;
-                                        if let Some(place) = self.content(ui) {
+                                        if let Some(place) = self.content(ui, remote) {
                                             go = Some(place);
                                         }
                                     });

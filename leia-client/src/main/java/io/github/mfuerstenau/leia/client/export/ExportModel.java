@@ -117,6 +117,12 @@ public final class ExportModel {
     private @Nullable Long total;
     private @Nullable String writtenPath;
 
+    /** Whether the export goes to a file of the client's own, for the frontend to read (ADR 0158). */
+    private boolean streamed;
+
+    /** The bytes of the streamed export, once done; or null. */
+    private @Nullable Long streamedSize;
+
     /** The JSON of a document for the clipboard, until it was handed out; or null. */
     private @Nullable String copy;
 
@@ -213,6 +219,33 @@ public final class ExportModel {
         return writtenPath;
     }
 
+    /** Whether the export that starts, runs or was done last goes to a file of the client's own (ADR 0158). */
+    public boolean streamed() {
+        return streamed;
+    }
+
+    /** The bytes of the streamed export, once it is done and its size known; else null. */
+    public @Nullable Long streamedSize() {
+        return streamedSize;
+    }
+
+    /** The streamed export that is done has {@code size} bytes to read. */
+    public void streamedDone(long size) {
+        if (state == State.DONE && streamed) {
+            streamedSize = size;
+        }
+    }
+
+    /** The streamed export that is done can't be read, as {@code why} says: it failed after all. */
+    public void streamLost(Message why) {
+        if (state == State.DONE && streamed) {
+            state = State.FAILED;
+            error = why;
+            streamed = false;
+            streamedSize = null;
+        }
+    }
+
     /** The JSON for the clipboard, once copied and until {@link #copyTaken}; else null. */
     public @Nullable String copy() {
         return copy;
@@ -259,6 +292,38 @@ public final class ExportModel {
         }
         starting();
         return Optional.of(new Request.Document(document.docId(), document.indexedTerms(), new Target.Clipboard()));
+    }
+
+    /**
+     * The export into {@code file}, a file of the client's own that a frontend on another machine
+     * reads (ADR 0158), which it overwrites; only in the form.
+     */
+    public Optional<Request> stream(String file) {
+        if (state != State.FORM) {
+            return Optional.empty();
+        }
+        starting();
+        streamed = true;
+        return Optional.of(
+                switch (kind) {
+                    case Kind.Terms terms ->
+                        new Request.Terms(new StartExportTermsParams(
+                                terms.field(),
+                                file,
+                                Optional.of(terms.delimiter()),
+                                Optional.of(true),
+                                Optional.of(terms.format())));
+                    case Kind.Document document ->
+                        new Request.Document(document.docId(), document.indexedTerms(), new Target.File(file, true));
+                });
+    }
+
+    /** In the form, the export can't start, as {@code why} says. */
+    public void refuse(Message why) {
+        if (state == State.FORM) {
+            error = why;
+            overwrite = null;
+        }
     }
 
     /**
@@ -322,6 +387,9 @@ public final class ExportModel {
         error = null;
         overwrite = null;
         termsWritten = 0;
+        writtenPath = null;
+        streamed = false;
+        streamedSize = null;
         documentState = null;
         scanned = 0;
         total = null;

@@ -2,6 +2,7 @@ package io.github.mfuerstenau.leia.client.export;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.github.mfuerstenau.leia.client.i18n.Messages;
+import io.github.mfuerstenau.leia.client.platform.IndexFolders;
 import io.github.mfuerstenau.leia.client.values.FieldFlags;
 import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
@@ -291,16 +292,9 @@ public final class DocumentExport {
             return Optional.of(
                     Messages.of("client-export-cannot-resolve", Arg.text("path", parent.toString()), reason(e)));
         }
-        for (String dir : indexDirs) {
-            Path realDir;
-            try {
-                realDir = Path.of(dir).toRealPath();
-            } catch (IOException _) {
-                realDir = Path.of(dir);
-            }
-            if (realParent.startsWith(realDir)) {
-                return Optional.of(Messages.of("client-export-index-directory", Arg.text("path", dir)));
-            }
+        Optional<String> indexDir = IndexFolders.containing(realParent, indexDirs);
+        if (indexDir.isPresent()) {
+            return Optional.of(Messages.of("client-export-index-directory", Arg.text("path", indexDir.get())));
         }
         BasicFileAttributes attributes;
         try {
@@ -363,7 +357,7 @@ public final class DocumentExport {
     }
 
     /** What went wrong, without the path that the message names anyway: the OS's words, or leia's. */
-    private static Arg reason(IOException e) {
+    public static Arg reason(IOException e) {
         if (e instanceof NoSuchFileException) {
             return Arg.key("reason", "client-export-no-such-file");
         }

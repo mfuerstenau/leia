@@ -148,6 +148,8 @@ pub struct Table<'c> {
     sorted: Option<(usize, bool)>,
     /// ←/→ stay with the table for its screen, instead of moving the focus.
     horizontal_arrows: bool,
+    /// The pointer is a hand over a row, as over a link: a row that is chosen or opened.
+    pointing: bool,
 }
 
 /// A row's cells as text, in full, for its copy menu.
@@ -190,6 +192,7 @@ impl<'c> Table<'c> {
             hover: false,
             sorted: None,
             horizontal_arrows: false,
+            pointing: false,
         }
     }
 
@@ -221,6 +224,12 @@ impl<'c> Table<'c> {
     /// documents' steps.
     pub fn horizontal_arrows(mut self) -> Self {
         self.horizontal_arrows = true;
+        self
+    }
+
+    /// The pointer is a hand over a row, whose click chooses it, as in a file browser.
+    pub fn pointing(mut self) -> Self {
+        self.pointing = true;
         self
     }
 
@@ -398,6 +407,9 @@ impl<'c> Table<'c> {
                         });
                     }
                     let hovered = self.hover && response.hovered();
+                    if self.pointing && self.selectable && response.contains_pointer() {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                    }
                     self.paint_row(ui, row, i, state, hovered);
                     if i >= window.size {
                         loading_row(ui, row);
@@ -415,6 +427,9 @@ impl<'c> Table<'c> {
                             let mut cell_ui =
                                 ui.new_child(UiBuilder::new().max_rect(at).layout(layout));
                             cell_ui.spacing_mut().item_spacing.x = 8.0;
+                            // A click on a cell's text chooses the row, and the row copies it: no
+                            // text cursor and no selection of the text.
+                            cell_ui.style_mut().interaction.selectable_labels = false;
                             // The cells' own text has no copy menu: the row's offers it.
                             theme::set_in_cells(cell_ui.ctx(), true);
                             cell(&mut cell_ui, r, column, state);

@@ -1,5 +1,7 @@
 //! What the user chose of the look, kept between runs: the theme, the zoom and reduced motion, as
-//! `key = value` lines in `$XDG_CONFIG_HOME/leia-egui/settings` (else `~/.config/leia-egui/settings`).
+//! `key = value` lines in `$XDG_CONFIG_HOME/leia-egui/settings` (else `~/.config/leia-egui/settings`),
+//! and the hosts connected to last (ADR 0157), a `remote = <destination>\t<command>\t<key>` line
+//! each, the key file empty for none.
 //! A flag on the command line beats the file.
 
 use std::path::PathBuf;
@@ -8,6 +10,16 @@ use crate::theme::Theme;
 
 pub const MIN_ZOOM: f32 = 0.75;
 pub const MAX_ZOOM: f32 = 2.0;
+/// How many hosts connected to the settings keep.
+pub const RECENT_REMOTES: usize = 8;
+
+/// A host connected to: the destination, the command run there, and the key file, if one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecentRemote {
+    pub destination: String,
+    pub command: String,
+    pub key: String,
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
@@ -15,6 +27,8 @@ pub struct Settings {
     pub zoom: f32,
     /// Reduced motion as the user chose it; `None` follows the desktop's setting.
     pub reduced_motion: Option<bool>,
+    /// The hosts connected to, the last first.
+    pub remotes: Vec<RecentRemote>,
 }
 
 impl Default for Settings {
@@ -23,6 +37,7 @@ impl Default for Settings {
             theme: Theme::ZincDark,
             zoom: 1.0,
             reduced_motion: None,
+            remotes: Vec::new(),
         }
     }
 }
@@ -32,10 +47,10 @@ impl Settings {
     pub fn parse(text: &str) -> Settings {
         let mut settings = Settings::default();
         for line in text.lines() {
-            let Some((key, value)) = line.split_once('=') else {
+            let Some((key, raw)) = line.split_once('=') else {
                 continue;
             };
-            let value = value.trim();
+            let value = raw.trim();
             match key.trim() {
                 "theme" => {
                     if let Some(theme) = Theme::from_slug(value) {
@@ -48,6 +63,24 @@ impl Settings {
                     }
                 }
                 "reduced-motion" => settings.reduced_motion = value.parse().ok(),
+                "remote" => {
+                    let (destination, rest) = raw.split_once('\t').unwrap_or((raw, ""));
+                    let (command, key) = rest.split_once('\t').unwrap_or((rest, ""));
+                    let destination = destination.trim();
+                    if !destination.is_empty()
+                        && settings.remotes.len() < RECENT_REMOTES
+                        && !settings
+                            .remotes
+                            .iter()
+                            .any(|r| r.destination == destination)
+                    {
+                        settings.remotes.push(RecentRemote {
+                            destination: destination.to_owned(),
+                            command: command.trim().to_owned(),
+                            key: key.trim().to_owned(),
+                        });
+                    }
+                }
                 _ => {}
             }
         }
@@ -59,7 +92,32 @@ impl Settings {
         if let Some(reduced) = self.reduced_motion {
             text.push_str(&format!("reduced-motion = {reduced}\n")); // not words: the file's line
         }
+        for remote in &self.remotes {
+            text.push_str(&format!(
+                "remote = {}\t{}\t{}\n", // not words: the file's line
+                remote.destination, remote.command, remote.key
+            ));
+        }
         text
+    }
+
+    /// A host connected to, now the first of the recent ones.
+    pub fn add_remote(&mut self, destination: &str, command: &str, key: &str) {
+        self.remotes.retain(|r| r.destination != destination);
+        self.remotes.insert(
+            0,
+            RecentRemote {
+                destination: destination.to_owned(),
+                command: command.to_owned(),
+                key: key.to_owned(),
+            },
+        );
+        self.remotes.truncate(RECENT_REMOTES);
+    }
+
+    /// Forgets the recent host of `destination`.
+    pub fn forget_remote(&mut self, destination: &str) {
+        self.remotes.retain(|r| r.destination != destination);
     }
 
     pub fn load() -> Settings {
@@ -127,8 +185,72 @@ mod tests {
             theme: Theme::Nord,
             zoom: 1.5,
             reduced_motion: Some(true),
+            remotes: vec![RecentRemote {
+                destination: "ana@index-host".into(),
+                command: "~/leia/leia --server /opt/es".into(),
+                key: "~/.ssh/index host".into(),
+            }],
         };
         assert_eq!(Settings::parse(&settings.render()), settings);
+    }
+
+    #[test]
+    fn forgets_one_host_and_keeps_the_others_in_their_order() {
+        let mut settings = Settings::default();
+        for host in ["a", "b", "c"] {
+            settings.add_remote(host, "leia", "");
+        }
+        settings.forget_remote("b");
+        settings.forget_remote("unknown");
+        let destinations: Vec<_> = settings
+            .remotes
+            .iter()
+            .map(|r| r.destination.as_str())
+            .collect();
+        assert_eq!(destinations, ["c", "a"]);
+        assert!(!settings.render().contains("remote = b\t")); // not words: the file's line
+    }
+
+    #[test]
+    fn keeps_the_last_hosts_connected_to_the_last_first() {
+        let mut settings = Settings::default();
+        for i in 0..10 {
+            settings.add_remote(&format!("host{i}"), "leia", "");
+        }
+        settings.add_remote("host5", "~/leia/leia", "~/.ssh/index");
+        let destinations: Vec<_> = settings
+            .remotes
+            .iter()
+            .map(|r| r.destination.as_str())
+            .collect();
+        assert_eq!(
+            destinations,
+            [
+                "host5", "host9", "host8", "host7", "host6", "host4", "host3", "host2"
+            ]
+        );
+        assert_eq!(settings.remotes[0].command, "~/leia/leia");
+        assert_eq!(settings.remotes[0].key, "~/.ssh/index");
+        let read = Settings::parse(&settings.render());
+        assert_eq!(read.remotes, settings.remotes);
+        // A line without a command, one without a key, as before keys, and one without a
+        // destination.
+        let read = Settings::parse("remote = index-host\nremote = other\tleia\nremote = \t leia\n");
+        assert_eq!(
+            read.remotes,
+            [
+                RecentRemote {
+                    destination: "index-host".into(),
+                    command: String::new(),
+                    key: String::new(),
+                },
+                RecentRemote {
+                    destination: "other".into(),
+                    command: "leia".into(),
+                    key: String::new(),
+                }
+            ]
+        );
     }
 
     #[test]

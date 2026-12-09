@@ -23,6 +23,7 @@ A frontend in another language would have to write all of that again.
    - `getOpenWindow`;
    - `browseOpenHistory(older, typed)`;
    - `clearOpenHistory`, which forgets the recent paths, the view's and the client's `History` kept between starts, in any state (added later, for the GUI's Clear);
+   - `forgetOpenPath`, which forgets one of them alike, its `OpenPathParams` naming the path as the view lists it (added later, for the trash can beside each of the GUI's recent paths);
    - `setOpenOptions(directory, mode)`, each absolute, an absent one unchanged;
    - `openIndexPath(path)`.
 2. **A session that needs no index and survives its own open** (amends ADR 0148 §2). Like the runtimes window's, its session is never ended by an open, a reopen or a close of the index, its own open included: the frontend closes it. The view's state is `FORM`, `OPENING` or `OPENED`.

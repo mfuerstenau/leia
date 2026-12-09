@@ -66,6 +66,8 @@ pub struct Facts<'a> {
     pub missing_runtime: Option<&'a str>,
     /// The language chosen, and the code that named none (leia's ADR 0155 §9).
     pub language: &'a Language,
+    /// The host leia runs on, when it runs on another machine (ADR 0157).
+    pub remote: Option<&'a str>,
 }
 
 impl AboutWindow {
@@ -161,6 +163,13 @@ impl AboutWindow {
         let tr = &crate::words::tr(ui.ctx());
         self.header(ui);
         theme::rule(ui);
+        if let Some(host) = facts.remote {
+            pair(
+                ui,
+                &tr.t("gui-about-runs-on"),
+                &tr.t_args("gui-about-remote", &[Arg::text("host", host)]),
+            );
+        }
         if let Some(version) = &self.answered {
             pair(
                 ui,

@@ -3,15 +3,15 @@
 //! (`addJars`), and the jars loaded, in the order leia loaded them (`getJars`): those of Lucene 10's
 //! runtime first, as they lead the jar chain, then those added.
 //!
-//! No session: the two methods answer at once. The line completes with Tab on the client's
-//! machine, offering the jars among the folders (SH-8). Jars loaded keep Lucene 10's runtime from
+//! No session: the two methods answer at once. The line's button browses for a jar or a folder of
+//! jars (SH-10). Jars loaded keep Lucene 10's runtime from
 //! loading in place (RT-5), which the place says while that runtime isn't installed.
 
 use std::path::Path;
 
 use egui::{Key, Modifiers, Ui};
 
-use crate::widgets::picker::Pick;
+use crate::widgets::browser::Browse;
 use crate::{
     format::{expand_tilde, tilde},
     i18n::{Arg, Tr},
@@ -32,10 +32,11 @@ use crate::{
     },
 };
 
-/// What the jars' button picks: a jar; a folder of them is typed or completed.
-const JAR: Pick = Pick::File {
-    name: "gui-jars-filter",
-    extensions: &["jar"],
+/// What the jars' button picks: a jar, or a folder of them.
+const JAR: Browse = Browse::Open {
+    files: PathFileKind::Jar,
+    folders: true,
+    filter: "gui-jars-filter",
 };
 
 /// The runtime whose jars lead the chain.
@@ -59,7 +60,7 @@ pub struct JarsScreen {
 impl Default for JarsScreen {
     fn default() -> Self {
         Self {
-            path: PathField::new("jars").with_files(PathFileKind::Jar),
+            path: PathField::new("jars"),
             list: None,
             jars: None,
             list_error: None,
@@ -105,7 +106,6 @@ impl JarsScreen {
 
     /// Takes the answers; answers whether jars were loaded, which asks for the list again.
     pub fn poll(&mut self, client: &impl Call) -> Option<Out> {
-        self.path.poll();
         if let Some(answer) = self.list.as_ref().and_then(Pending::poll) {
             self.list = None;
             match answer {
@@ -141,7 +141,15 @@ impl JarsScreen {
     }
 
     /// Draws the place; answers a place to go to.
-    pub fn ui(&mut self, ui: &mut Ui, client: &Client, runtimes: &[RuntimeFolder]) -> Option<Nav> {
+    /// Draws the place, `host` the machine leia runs on in remote mode, where it loads the jars;
+    /// answers a place to go to.
+    pub fn ui(
+        &mut self,
+        ui: &mut Ui,
+        client: &Client,
+        runtimes: &[RuntimeFolder],
+        host: Option<&str>,
+    ) -> Option<Nav> {
         let mut nav = None;
         let tr = &crate::words::tr(ui.ctx());
         theme::page_header(ui, &Nav::Jars.title(tr), &tr.t("gui-jars-description"));
@@ -159,7 +167,7 @@ impl JarsScreen {
                 nav = Some(Nav::Runtimes);
             }
         }
-        self.form(ui, client);
+        self.form(ui, client, host);
         let chain = runtimes
             .iter()
             .find(|r| r.folder == CHAIN)
@@ -177,7 +185,7 @@ impl JarsScreen {
                     ui,
                     Kind::Error,
                     &tr.t("gui-jars-list-failed"),
-                    &error.to_string(),
+                    &error.text(tr),
                     &[(&tr.t("gui-action-list-again"), Variant::Outline)],
                 )
                 .is_some()
@@ -192,8 +200,9 @@ impl JarsScreen {
     }
 
     /// The line with Add beside it, and how the last add went.
-    fn form(&mut self, ui: &mut Ui, client: &Client) {
+    fn form(&mut self, ui: &mut Ui, client: &Client, host: Option<&str>) {
         let tr = &crate::words::tr(ui.ctx());
+        let machine = crate::widgets::path::on_host(tr, host);
         if ui.memory(|m| m.focused()).is_none() {
             self.path.focus();
         }
@@ -230,6 +239,8 @@ impl JarsScreen {
                                     error: failed.is_some(),
                                     arrows: false,
                                     pick: Some((JAR, &pick_title)),
+                                    empty_from: None,
+                                    machine: machine.as_deref(),
                                 },
                             )
                         },
@@ -249,24 +260,16 @@ impl JarsScreen {
                 keys::cap(&add, "⏎");
                 go |= add.clicked();
             });
-            if !self.path.candidate_list(ui) {
-                match &failed {
-                    Some(error) => {
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 8.0;
-                            theme::icon(ui, icons::ALERT_CIRCLE, 14.0, c().red);
-                            theme::paragraph(ui, error.to_string(), 12.0, c().red);
-                        });
-                    }
-                    None => {
-                        theme::label(
-                            ui,
-                            tr.t_args("gui-jars-hint", &[Arg::key("key", "Tab")]),
-                            12.0,
-                            c().muted_fg,
-                            false,
-                        );
-                    }
+            match &failed {
+                Some(error) => {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        theme::icon(ui, icons::ALERT_CIRCLE, 14.0, c().red);
+                        theme::paragraph(ui, error.text(tr), 12.0, c().red);
+                    });
+                }
+                None => {
+                    theme::label(ui, tr.t("gui-jars-hint"), 12.0, c().muted_fg, false);
                 }
             }
         });

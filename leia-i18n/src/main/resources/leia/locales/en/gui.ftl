@@ -102,6 +102,10 @@ gui-blocked-open-with-reader = Open with a reader
 gui-blocked-lacks-title = Not with { $lucene }
 gui-blocked-lacks-body = { $name } is read by the runtime of { $lucene }, which doesn't have this feature: { $what }.
 gui-blocked-lacks-tip = Not in { $lucene }: { $what }
+gui-blocked-remote-title = Only with a leia on this computer
+gui-blocked-remote-body = The { $place } writes on the machine leia runs on, which is { $host } now. Disconnect to use it with a leia on this computer.
+gui-blocked-remote-tip = Not while connected to { $host }
+gui-blocked-remote-action = { gui-remote-disconnect }
 gui-lucene = Lucene { $version }
 
 ## A feature of the open index's runtime, as a badge and in "doesn't have this feature"
@@ -138,9 +142,19 @@ gui-failure-help-java = leia needs Java 25: set JAVA_HOME to it, or put its java
 gui-failure-help-script = leia-gui runs the leia script beside it; --leia <script> names another.
 gui-failure-help-log = leia writes what went wrong to leia.log, in its state folder (~/.local/state/leia, or %LOCALAPPDATA%\leia).
 gui-failure-quit = Quit
+gui-failure-host = Host
+gui-failure-connect-remote = Connect to a remote leia…
+gui-failure-back-to-local = Back to local
+gui-failure-use-local = Use the local leia
+gui-failure-remote-not-started = ssh didn't start
+gui-failure-remote-ended = The connection to { $host } ended
+gui-failure-remote-intro = leia-gui showed leia on { $host }, over ssh. Without it, it can't go on: connect again, or go back to the local leia.
+gui-failure-help-remote = What ssh said is in the log, in its Connection source, once leia-gui shows a leia again.
+gui-failure-remote-title = Connect to a remote leia
+gui-failure-remote-start-intro = leia-gui runs leia on another machine, over the system's ssh, and shows that machine's indexes.
 
 ## The shared widgets: the dialog's close, the title bar's jobs, the split, the tables, the output
-## pane and the path line with its system dialog. $key is a key's name, $keys several.
+## pane and the path line with its browser. $key is a key's name, $keys several.
 
 gui-dialog-close = Close ({ $key })
 gui-count-jobs = { $count ->
@@ -168,11 +182,36 @@ gui-output-copy-line = Copy line
 gui-output-copy-loaded = Copy the lines loaded
 gui-output-shown-none = nothing yet
 gui-output-shown = lines { $first }–{ $last } of { $count }
-gui-path-system-dialog = { $title }, in the system's dialog
-gui-path-dialog-open = The dialog is open
-gui-path-folder = A folder
-gui-path-file = A file
-gui-picker-no-dialog = No file dialog on this desktop: install xdg-desktop-portal (with a backend such as xdg-desktop-portal-gtk) or zenity
+gui-path-browse = Browse: { $title }
+
+## The path browser (SH-10, ADR 0156): leia's machine, listed through leia. $key is a key's name,
+## $filter the files it lists, $name an entry's name, $count a number of entries.
+
+gui-browser-up = Up ({ $key })
+gui-browser-hidden-show = Show hidden entries ({ $key })
+gui-browser-hidden-hide = Hide hidden entries ({ $key })
+gui-browser-new-folder = New folder ({ $key })
+gui-browser-new-folder-hint = Folder name
+gui-browser-create = Create
+gui-browser-places = PLACES
+gui-browser-home = Home
+gui-browser-location-hint = A folder
+gui-browser-column-modified = Modified
+gui-browser-file-name = File name
+gui-browser-file-name-hint = Name of the file to write
+gui-browser-choose-folder = Choose folder
+gui-browser-choose = Choose
+gui-browser-save = Save
+gui-browser-filter = Folders and { $filter }
+gui-browser-empty-title = Nothing to choose
+gui-browser-empty-body = No folders here, and no files to choose.
+gui-browser-cannot-list = Folder can't be listed
+gui-browser-truncated = The first { $count } entries: type a name to find others.
+gui-leia-lacks-method = This leia is older than leia-gui { $gui } and lacks { $method }: update leia where it runs.
+gui-browser-on-host = On { $host }
+gui-browser-on-this-computer = On this computer
+gui-browser-machine-filter = { $machine } · { $filter }
+gui-browser-entry-folder = Open the folder { $name }
 
 ## A count with its noun that the GUI shows (the shared ones are common-count-*)
 
@@ -207,6 +246,8 @@ gui-about-language-left-out = Left out: { $file }, { $problem }
 gui-about-copy-link = Copy link
 gui-about-copied = Copied
 gui-about-java = Java
+gui-about-runs-on = Runs on
+gui-about-remote = { $host }, over ssh
 gui-about-runtimes = Runtimes
 gui-about-runtimes-runtime = Runtime
 gui-about-runtimes-reads = Reads
@@ -244,6 +285,7 @@ gui-index-newer-commit = a newer commit
 ## The open window (OP-1 to OP-5). $path is a path, $by Lucene's version or the server.
 
 gui-action-clear = Clear
+gui-action-clear-all = Clear all
 gui-open-title = Open an index
 gui-open-subtitle = Read-only: leia never writes to an index.
 gui-open-the-index = The index
@@ -258,7 +300,7 @@ gui-open-reader-switch = Open a reader
 gui-open-reader-hint = Without one, only the commits and the check work.
 gui-open-recent = Recent
 gui-open-recent-clear-tip = Forget the recent paths
-gui-open-recent-tip = Click to choose, double-click to open
+gui-open-recent-forget-tip = Forget this path
 gui-open-failed-title = The index didn't open
 gui-open-without-reader = Open without a reader
 gui-open-opened-badge = Opened
@@ -342,7 +384,7 @@ gui-jars-adding = Adding…
 gui-jars-add-button = Add
 gui-jars-path-example = ~/leia-jars/…
 gui-jars-pick-title = Add a jar
-gui-jars-hint = A jar, or a folder of jars; { $key } completes it.
+gui-jars-hint = A jar, or a folder of jars.
 gui-jars-chain-title = Lucene 10's runtime
 gui-jars-chain-summary = { $jars } from { $folder }, first in the chain
 gui-jars-added = Added
@@ -375,6 +417,12 @@ gui-log-empty-body = Records show here as leia writes them. A more verbose level
 gui-log-logs-at = leia logs at { $level }
 gui-log-copy-all = Copy all
 gui-log-copy-tip = The records shown, as leia.log has them
+gui-log-source-leia = leia
+gui-log-source-connection = Connection
+gui-log-connection-description = What leia-gui saw of the leia it talks to: the ssh command, the connections made and ended, what ssh asked (never the answers), and every line of ssh's or the script's stderr. It is leia-gui's own, kept until it quits.
+gui-log-connection-copy-tip = The records shown, as lines
+gui-log-connection-empty-title = No record at this level
+gui-log-connection-empty-body = Records show here as the connection goes. FINE shows ssh's debug lines, with Verbose ssh.
 gui-log-dropped = { $count ->
     [one] the oldest { $count } record dropped
    *[other] the oldest { $count } records dropped
@@ -392,6 +440,72 @@ gui-log-copied-records = { $records ->
    *[other] Copied { $records } records, { $size }
 }
 
+## Remote mode (SH-11, ADR 0157): leia on another machine, over the system's ssh. $host is an ssh
+## destination as typed, $seconds a number, $version a leia's version, $java a Java's, $command the
+## command run on the host; ssh's own questions and lines stay English.
+
+gui-remote-description = leia on another machine, over the system's ssh: leia-gui then shows that machine's indexes, paths and runtimes. One leia at a time: the local one stops once the remote one answers, and starts again on Disconnect.
+gui-remote-destination = Destination
+gui-remote-destination-hint = user@host
+gui-remote-destination-help = A host name or an alias of ~/.ssh/config, with user@ before it where needed, or ssh://user@host:port for another port.
+gui-remote-recent = Recent
+gui-remote-recent-clear-tip = Forget the recent hosts
+gui-remote-recent-forget-tip = Forget this host
+gui-remote-command = Command on the host
+gui-remote-command-hint = leia
+gui-remote-command-help = Run by the host's shell with --rpc appended: leia on its PATH, or the path of its script, such as ~/leia/leia, with leia's options, such as --server.
+gui-remote-key = Key file (optional)
+gui-remote-key-hint = ~/.ssh/id_ed25519
+gui-remote-key-help = A private key on this machine, handed to ssh as -i and tried alone. Empty: ssh's own keys, its agent and ~/.ssh/config.
+gui-remote-key-browse = Choose a key file
+gui-remote-key-filter = all files
+gui-remote-verbose = Verbose ssh (-v): its debug lines go to the log
+gui-remote-connect = Connect
+gui-remote-connecting = Connecting to { $host }… { $seconds } s
+gui-remote-open-log = Open the log
+gui-remote-cancelled = Cancelled the connection to { $host }.
+gui-remote-problem-empty = Name a host to connect to.
+gui-remote-problem-space = A destination has no spaces.
+gui-remote-problem-dash = A destination can't start with -.
+gui-remote-problem-no-key = There's no such file on this machine.
+gui-remote-failed = Couldn't connect to { $host }
+gui-remote-ssh-status = ssh ended: { $status }
+gui-remote-hint-no-ssh = ssh couldn't be started. Install OpenSSH's client, or name the program with --ssh or LEIA_GUI_SSH.
+gui-remote-hint-host-key-changed = The host's key changed since ssh last saw it. Check with the host's admin that it should have, then remove the old key with ssh-keygen -R { $host } and connect again.
+gui-remote-hint-host-key-refused = The host's key wasn't trusted, so ssh didn't connect.
+gui-remote-hint-denied = No key or password was accepted. Check the user, name your key file, add your key to the agent, or allow passwords on the host.
+gui-remote-hint-unresolved = The host's name isn't known. Check it, or the alias in ~/.ssh/config.
+gui-remote-hint-unreachable = The host can't be reached: check that it runs sshd, the port, and the network between.
+gui-remote-hint-no-leia = The command wasn't found on the host. Name the path of leia's script there, such as ~/leia/leia.
+gui-remote-hint-other = ssh's and leia's last lines say why. Verbose ssh puts more in the log.
+gui-remote-connected = Connected to { $host }
+gui-remote-runs = leia { $version } on Java { $java }, run as { $command }
+gui-remote-since = Since { $since }
+gui-remote-version-differs-title = Another version of leia
+gui-remote-version-differs = The host runs leia { $version }, leia-gui is { $own }: what changed between them may not work. Install the same version on both.
+gui-remote-disconnect = Disconnect
+gui-remote-reconnect = Reconnect
+gui-remote-badge = Remote · { $host }
+gui-remote-badge-tip = leia runs on { $host }, over ssh
+gui-remote-menu-connection = Connection…
+
+## What ssh asks, as dialogs (SH-11). $host is the ssh destination; ssh's own question shows below.
+
+gui-askpass-host-title = Trust this host?
+gui-askpass-host-body = ssh doesn't know the key of { $host }. Compare its fingerprint with the host's own before trusting it: ssh keeps it for the next connections.
+gui-askpass-trust = Trust and connect
+gui-askpass-secret-title = ssh asks for a password
+gui-askpass-question-title = ssh asks
+gui-askpass-secret-body = For { $host }. It goes to ssh alone and isn't kept.
+gui-askpass-answer = Connect
+gui-askpass-show = Show
+gui-askpass-hide = Hide
+gui-askpass-confirm-title = ssh asks to confirm
+gui-askpass-for-host = For { $host }.
+gui-askpass-yes = Yes
+gui-askpass-no = No
+gui-askpass-notice-title = ssh waits
+
 ## The export dialog (XC-1 to XC-3). $key and $tab are keys' names, $error leia's words about the file.
 
 gui-action-export = Export
@@ -404,10 +518,28 @@ gui-export-pick = Export to
 gui-export-overwrite-title = Overwrite it?
 gui-export-overwrite-body = { $error }. Overwrite replaces it.
 gui-export-overwrite = Overwrite
-gui-export-file-hint = A path on this machine; { $key } completes it. Never in an index's folder.
+gui-export-file-hint = A path on this machine, never in an index's folder.
+gui-export-to = Save on
+gui-export-to-here = This computer
+gui-export-to-host = { $host }
+gui-export-here-file-hint = A path on this computer; a relative one is in your home folder.
+gui-export-host-file-hint = A path on { $host }, never in an index's folder.
+gui-export-fetching = Fetching { $done } of { $total } from { $host }
+gui-export-here-done-terms =
+    Exported { $terms ->
+        [one] { $terms } term
+       *[other] { $terms } terms
+    } to { $path } on this computer
+gui-export-here-done-document = Exported document { $doc } to { $path } on this computer
+gui-export-here-cannot-write = { $path } can't be written: { $reason }
+gui-export-here-cannot-fetch = The export can't be fetched from { $host }: { $reason }
+gui-export-here-garbled = What { $host } handed over isn't the export: try again.
+gui-export-here-no-folder = No such folder on this computer: { $path }
+gui-export-here-is-folder = A folder, not a file: { $path }
+gui-export-here-exists = File exists: { $path }
 gui-export-copy-json = Copy JSON
 gui-export-copy-json-tip = The same JSON, to the clipboard ({ $key })
-gui-export-open-tip = To a file, with { $tab } completing its path ({ $key })
+gui-export-open-tip = To a file ({ $key })
 gui-export-terms-body = Each term of the field on a line of its own, from the first on.
 gui-export-document-body = Every stored value whole and its term vectors, with the field's structure.
 gui-export-done = Exported.
@@ -442,7 +574,7 @@ gui-convert-open-copy = Open the copy
 gui-convert-stopped = Stopped: nothing of the copy is left.
 gui-convert-folder-example = A new or empty folder
 gui-convert-pick = The copy's folder
-gui-convert-folder-hint = A new or empty folder, outside every index folder; { $key } completes it.
+gui-convert-folder-hint = A new or empty folder, outside every index folder.
 gui-convert-write = Write copy
 gui-convert-job = Writing the copy
 gui-convert-job-with = Writing the copy with Lucene { $version }

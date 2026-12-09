@@ -218,6 +218,20 @@ class OpenSessionTest {
     }
 
     @Test
+    void forgetsOneRecentPathHereAndBetweenStarts() {
+        history.add("/a");
+        history.add("/b");
+        OpenSession session = session(new OpenModel("/x").withRecent(history.paths()));
+        OpenView before = session.start();
+
+        OpenView view = session.forgetPath("/b");
+
+        assertThat(view.recent()).containsExactly("/a");
+        assertThat(view.version()).isGreaterThan(before.version());
+        assertThat(history.paths()).containsExactly("/a");
+    }
+
+    @Test
     void theOptionsAreAbsolute() {
         OpenSession session = session();
 

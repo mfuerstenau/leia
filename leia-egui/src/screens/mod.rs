@@ -13,6 +13,7 @@ pub mod log;
 pub mod open;
 pub mod overview;
 pub mod patterns;
+pub mod remote;
 pub mod runtimes;
 pub mod search;
 pub mod terms;
@@ -45,6 +46,8 @@ pub enum Nav {
     Runtimes,
     Jars,
     Log,
+    /// A remote leia, over ssh (ADR 0157).
+    Remote,
     /// The shared patterns with data of their own, for screenshots (`--screen patterns`); not in
     /// the sidebar.
     Patterns,
@@ -80,12 +83,13 @@ impl Nav {
         Nav::Commits,
         Nav::Check,
     ];
-    pub const TOOLS: [Nav; 5] = [
+    pub const TOOLS: [Nav; 6] = [
         Nav::Analysis,
         Nav::Convert,
         Nav::Runtimes,
         Nav::Jars,
         Nav::Log,
+        Nav::Remote,
     ];
 
     /// Whether its title is a plural, for "Terms need a reader".
@@ -108,6 +112,7 @@ impl Nav {
             Nav::Runtimes => "runtimes",   // not words: a slug of --screen
             Nav::Jars => "jars",           // not words: a slug of --screen
             Nav::Log => "log",             // not words: a slug of --screen
+            Nav::Remote => "remote",       // not words: a slug of --screen
             Nav::Patterns => "patterns",   // not words: a slug of --screen
         }
     }
@@ -128,13 +133,15 @@ impl Nav {
             Nav::Runtimes => "common-place-runtimes",
             Nav::Jars => "common-place-jars",
             Nav::Log => "common-place-log",
+            Nav::Remote => "common-place-remote",
             Nav::Patterns => return "Patterns".into(), // not words: the widgets' test screen stays English
         };
         tr.t(key)
     }
 
     /// The key the TUI has for it, shown as the sidebar's key cap; the Converter, whose `W` the
-    /// TUI has on its overview only, takes the digit after Analysis (Ctrl+W is Analysis's own).
+    /// TUI has on its overview only, takes the digit after Analysis (Ctrl+W is Analysis's own), and
+    /// Remote, which the TUI hasn't, the next.
     pub fn key(self) -> &'static str {
         match self {
             Nav::Open => "O",
@@ -149,6 +156,7 @@ impl Nav {
             Nav::Runtimes => "D",
             Nav::Jars => "⇧X",
             Nav::Log => "L",
+            Nav::Remote => "9",
             Nav::Patterns => "",
         }
     }
@@ -169,6 +177,7 @@ impl Nav {
             Nav::Runtimes => i::PACKAGE,
             Nav::Jars => i::PUZZLE,
             Nav::Log => i::SCROLL_TEXT,
+            Nav::Remote => i::SERVER,
             Nav::Patterns => i::LAYOUT_DASHBOARD,
         }
     }
@@ -190,10 +199,17 @@ impl Nav {
             Nav::Runtimes => K::D,
             Nav::Jars => return (M::CTRL | M::SHIFT, K::X),
             Nav::Log => K::L,
+            Nav::Remote => K::Num9,
             // Not in the sidebar, so not bound: `App::shortcut` looks at its places only.
             Nav::Patterns => K::F12,
         };
         (M::CTRL, key)
+    }
+
+    /// Whether only a local leia serves the place: the converter writes a copy of the index on
+    /// leia's machine, which in remote mode is the host (leia's ADR 0158).
+    pub fn local_only(self) -> bool {
+        self == Nav::Convert
     }
 
     pub fn needs(self) -> Needs {
@@ -205,7 +221,9 @@ impl Nav {
             Nav::Commits => Needs::Index(&[Feature::Commits]),
             Nav::Check => Needs::Index(&[Feature::CheckIndex]),
             Nav::Analysis => Needs::Runtime,
-            Nav::Open | Nav::Runtimes | Nav::Jars | Nav::Log | Nav::Patterns => Needs::Nothing,
+            Nav::Open | Nav::Runtimes | Nav::Jars | Nav::Log | Nav::Remote | Nav::Patterns => {
+                Needs::Nothing
+            }
         }
     }
 }

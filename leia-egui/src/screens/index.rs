@@ -489,6 +489,7 @@ mod tests {
             &Err(RpcError {
                 message: "No index is open".to_owned(),
                 error: None,
+                missing_method: None,
             }),
         );
         assert_eq!(failed.text, "Reopen failed: No index is open");

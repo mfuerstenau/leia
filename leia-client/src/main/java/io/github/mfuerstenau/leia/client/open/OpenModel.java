@@ -201,6 +201,12 @@ public final class OpenModel {
         browsing = null;
     }
 
+    /** Forgets one recent path, in any state: the path stays as it is, and the steps start anew from it. */
+    public void forgetRecent(String forgotten) {
+        recent = recent.stream().filter(each -> !each.equals(forgotten)).toList();
+        browsing = null;
+    }
+
     /** Whether there is a recent path to step to: one other than the path, or a step already taken. */
     public boolean canBrowse() {
         return browsing != null || recent.stream().anyMatch(each -> !each.equals(path));

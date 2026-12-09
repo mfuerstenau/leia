@@ -19,11 +19,14 @@ pub const RAIL: f32 = 56.0;
 /// Below this window width the sidebar is a rail, unless the user chose otherwise.
 pub const NARROW: f32 = 900.0;
 
-/// What decides whether a place can be used: the open index, the runtimes' states, and why the
-/// index opened without a reader, if it did for want of a runtime.
+/// What decides whether a place can be used: the open index, the runtimes' states, why the index
+/// opened without a reader, if it did for want of a runtime, and the host leia runs on.
 #[derive(Clone, Copy, Default)]
 pub struct Facts<'a> {
     pub opened: Option<&'a OpenIndexResult>,
+    /// The host leia runs on in remote mode (ADR 0157); a place that needs a local leia is blocked
+    /// there (leia's ADR 0158).
+    pub remote: Option<&'a str>,
     /// Empty until leia answered `getRuntimes`.
     pub runtimes: &'a [RuntimeFolder],
     /// leia's `MISSING_RUNTIME` message from the open of the index now open.
@@ -39,6 +42,8 @@ pub enum Help {
     OpenWithReader,
     /// The runtimes window.
     Runtimes,
+    /// Back to a local leia, from a remote one.
+    Disconnect,
 }
 
 /// Why a place can't be used, and what helps (SH-2): the sidebar's tooltip and the place's page.
@@ -267,6 +272,11 @@ fn brand(ui: &mut Ui, collapsed: bool) {
 
 /// Why a place can't be used, if it can't. A blocked place can still be entered: it shows why.
 pub fn blocked(tr: &Tr, place: Nav, facts: Facts<'_>) -> Option<Blocked> {
+    if place.local_only()
+        && let Some(host) = facts.remote
+    {
+        return Some(remote_only(tr, place, host));
+    }
     match place.needs() {
         Needs::Nothing => None,
         Needs::Runtime => no_runtime(tr, facts.runtimes),
@@ -292,6 +302,23 @@ pub fn blocked(tr: &Tr, place: Nav, facts: Facts<'_>) -> Option<Blocked> {
                 Some(lacks(tr, place, opened, features))
             }
         }
+    }
+}
+
+/// A place that only a local leia serves, such as the converter, which would write a copy of the
+/// index on the host (leia's ADR 0158).
+fn remote_only(tr: &Tr, place: Nav, host: &str) -> Blocked {
+    let args = [Arg::text("place", place.title(tr)), Arg::text("host", host)];
+    Blocked {
+        glyph: icons::SERVER,
+        title: tr.t_args("gui-blocked-remote-title", &args),
+        body: tr.t_args("gui-blocked-remote-body", &args),
+        tip: tr.t_args("gui-blocked-remote-tip", &args),
+        actions: vec![(
+            tr.t("gui-blocked-remote-action"),
+            Variant::Primary,
+            Help::Disconnect,
+        )],
     }
 }
 
@@ -656,6 +683,35 @@ mod tests {
 
     fn helps(blocked: &Blocked) -> Vec<Help> {
         blocked.actions.iter().map(|(.., help)| *help).collect()
+    }
+
+    #[test]
+    fn the_converter_needs_a_leia_on_this_computer_and_the_others_dont() {
+        let tr = &crate::words::english();
+        let opened = index(OpenMode::Reader, &[Feature::IndexStats, Feature::Terms]);
+        let remote = Facts {
+            opened: Some(&opened),
+            remote: Some("db1"),
+            ..Facts::default()
+        };
+        let blocked_there = blocked(tr, Nav::Convert, remote).expect("blocked while remote");
+        assert_eq!(blocked_there.title, "Only with a leia on this computer");
+        assert_eq!(blocked_there.tip, "Not while connected to db1");
+        assert!(blocked_there.body.contains("db1"), "{}", blocked_there.body);
+        assert_eq!(helps(&blocked_there), [Help::Disconnect]);
+        let without_index = Facts {
+            remote: Some("db1"),
+            ..Facts::default()
+        };
+        assert_eq!(
+            helps(&blocked(tr, Nav::Convert, without_index).unwrap()),
+            [Help::Disconnect],
+            "the host first: no index opened there helps"
+        );
+        for place in [Nav::Overview, Nav::Terms, Nav::Open, Nav::Jars] {
+            assert_eq!(blocked(tr, place, remote), None, "{place:?}");
+        }
+        assert_eq!(blocked(tr, Nav::Convert, facts(Some(&opened))), None);
     }
 
     #[test]

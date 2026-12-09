@@ -7,27 +7,38 @@
 //! running export to the title bar's jobs indicator (SH-6), which leads back to the dialog, and an
 //! export that ended there stays until it is seen or dismissed. One export at a time, as in the
 //! TUI: the screens' Export… is disabled while one runs.
+//!
+//! In remote mode (leia's ADR 0158) the file goes to this computer or to the host, this computer
+//! first: leia writes the export into a file of its own there (`streamExport`), and the dialog
+//! fetches it into the file typed here ([`local`]), a part of the export's progress.
+
+pub(crate) mod local;
+
+use std::path::PathBuf;
 
 use egui::{Key, Modifiers, Ui};
 
-use crate::widgets::picker::Pick;
+use crate::widgets::browser::Browse;
 use crate::{
+    format::own_home,
     i18n::{Arg, Tr},
     icons, keys,
-    methods::{CopyExport, SetExportOptions, StartExportWindow, WriteExport},
+    methods::{CopyExport, SetExportOptions, StartExportWindow, StreamExport, WriteExport},
     protocol::{
-        ExportKind, ExportOptionsParams, ExportView, ExportWindowState, ExportWriteParams,
+        ExportKind, ExportOptionsParams, ExportView, ExportWindowState, ExportWriteParams, Message,
         SessionChanged, SessionParams, StartExportWindowParams, TermDelimiter, TermExportFormat,
     },
+    remote::local_files::LocalFiles,
     rpc::Call,
     session::Session,
     theme::{self, Variant, c},
     widgets::{
         alert::{Kind, alert, field_error},
+        button::{Segmented, Size},
         dialog,
         field::select,
         jobs::{Job, job_row},
-        path::{PathField, PathLook},
+        path::{PathField, PathLook, on_host},
     },
     words,
 };
@@ -57,6 +68,26 @@ const FORMATS: [(TermExportFormat, &str); 2] = [
     (TermExportFormat::Full, "common-export-format-full.title"),
 ];
 
+/// Where the file goes while leia runs on another machine (leia's ADR 0158).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Target {
+    /// This computer: leia streams the export, which the dialog fetches.
+    Here,
+    /// leia's machine, the host, which writes the file as a local leia does.
+    Host,
+}
+
+/// What is wrong with the file typed for this computer, while the line is still that file.
+#[derive(Clone, Debug)]
+enum HereProblem {
+    /// It can't go there.
+    Refused(local::Refusal),
+    /// It is there: Enter again overwrites it.
+    Exists(PathBuf),
+    /// leia didn't start the export, as it says.
+    Leia(Message),
+}
+
 /// What the dialog asks of the session in a frame.
 #[derive(Clone, Debug, PartialEq)]
 enum Ask {
@@ -68,6 +99,8 @@ enum Ask {
     },
     Write,
     Copy,
+    /// Where the file goes, in remote mode.
+    Target(Target),
     /// Out of sight, running on.
     Hide,
     /// Closed: a running export is cancelled.
@@ -86,6 +119,18 @@ pub struct ExportWindow {
     clipboard: Option<String>,
     /// The view whose error about the file gave the line the focus back, once.
     refused: Option<(i64, i64)>,
+    /// The host leia runs on, in remote mode, as the export started; `None` with a local leia,
+    /// where the file goes to leia's machine, this one.
+    host: Option<String>,
+    target: Target,
+    /// The file on this computer, while leia runs on another.
+    here: PathField,
+    /// What is wrong with `here`'s line, as typed then.
+    here_problem: Option<(String, HereProblem)>,
+    /// The file here that the export streamed is fetched into, once leia is done.
+    stream_to: Option<PathBuf>,
+    /// The export fetched into the file here.
+    fetch: Option<local::Fetch>,
 }
 
 impl Default for ExportWindow {
@@ -98,13 +143,20 @@ impl Default for ExportWindow {
             copied: None,
             clipboard: None,
             refused: None,
+            host: None,
+            target: Target::Host,
+            here: PathField::new("export-file-here"),
+            here_problem: None,
+            stream_to: None,
+            fetch: None,
         }
     }
 }
 
 impl ExportWindow {
-    /// Starts an export's session and shows its dialog, in place of an export that ended.
-    pub fn start(&mut self, client: &impl Call, export: &Export) {
+    /// Starts an export's session and shows its dialog, in place of an export that ended; `host`
+    /// the machine leia runs on in remote mode, where the file goes to this computer first.
+    pub fn start(&mut self, client: &impl Call, export: &Export, host: Option<&str>) {
         let params = match export {
             Export::Terms(field) => StartExportWindowParams {
                 field: Some(field.clone()),
@@ -120,6 +172,16 @@ impl ExportWindow {
         self.file_of = None;
         self.file.set("");
         self.shown = true;
+        self.host = host.map(str::to_owned);
+        self.target = if host.is_some() {
+            Target::Here
+        } else {
+            Target::Host
+        };
+        self.here.set("");
+        self.here_problem = None;
+        self.stream_to = None;
+        self.fetch = None;
     }
 
     /// Why a new export can't start: one runs. The key of the words, which [`opener`] shows.
@@ -127,14 +189,21 @@ impl ExportWindow {
         self.running().then_some("gui-export-running")
     }
 
-    /// Whether an export runs, its dialog shown or not.
+    /// Whether an export runs, its dialog shown or not: leia's, or the fetch of its file here.
     fn running(&self) -> bool {
+        if self
+            .fetch
+            .as_ref()
+            .is_some_and(|f| f.state == local::State::Fetching)
+        {
+            return true;
+        }
         !self.session.closed()
             && self.session.view().is_some_and(|v| {
                 matches!(
                     v.state,
                     ExportWindowState::Starting | ExportWindowState::Running
-                )
+                ) || (self.stream_to.is_some() && v.state == ExportWindowState::Done)
             })
     }
 
@@ -143,17 +212,43 @@ impl ExportWindow {
         self.session.busy() || (self.shown && self.running())
     }
 
-    /// Takes the answers and notifications.
+    /// Takes the answers and notifications, and the parts of a fetch.
     pub fn poll(&mut self, client: &impl Call, changes: &[SessionChanged]) {
         self.session.update(client, changes);
-        self.file.poll();
+        if let Some(fetch) = &mut self.fetch {
+            fetch.poll(client);
+        }
         let Some(view) = self.session.view() else {
             return;
         };
         if self.file_of != Some(view.session) {
             self.file_of = Some(view.session);
             self.file.set(view.file.clone());
+            self.here.set(view.file.clone());
             self.file.focus();
+            self.here.focus();
+        }
+        if self.stream_to.is_some() {
+            match view.state {
+                ExportWindowState::Done => {
+                    if let (Some(size), Some(file)) = (view.streamed_size, self.stream_to.take()) {
+                        let size = u64::try_from(size).unwrap_or(0);
+                        let mut fetch = local::Fetch::start(file, view.session, size);
+                        fetch.poll(client);
+                        self.fetch = Some(fetch);
+                    }
+                }
+                // leia didn't start it, once it answered: its words, under the line.
+                ExportWindowState::Form if !self.session.busy() => {
+                    self.stream_to = None;
+                    if let Some(why) = view.error.clone() {
+                        self.here_problem = Some((self.here.text.clone(), HereProblem::Leia(why)));
+                        self.here.focus();
+                    }
+                }
+                ExportWindowState::Failed => self.stream_to = None,
+                _ => {}
+            }
         }
         // Refused, or asked whether to overwrite: the line again, for Enter to send it once more.
         let key = (view.session, view.version);
@@ -187,7 +282,50 @@ impl ExportWindow {
         }
         self.session
             .view()
-            .map(|view| job(tr, view, self.session.closed()))
+            .map(|view| self.job_now(tr, view, self.session.closed()))
+    }
+
+    /// Where the dialog is: leia's export's phase, or the fetch's of the file here once leia is
+    /// done.
+    fn phase_now(&self, tr: &Tr, view: &ExportView, closed: bool) -> Phase {
+        if let Some(fetch) = &self.fetch {
+            return match &fetch.state {
+                local::State::Fetching => Phase::Running,
+                local::State::Done => Phase::Ended {
+                    ok: true,
+                    line: here_done(tr, view, fetch),
+                },
+                local::State::Failed(why) => Phase::Ended {
+                    ok: false,
+                    line: here_failed(tr, self.host.as_deref(), why),
+                },
+            };
+        }
+        if self.stream_to.is_some() && view.state == ExportWindowState::Done && !closed {
+            return Phase::Running;
+        }
+        phase(tr, view, closed)
+    }
+
+    /// The export as a job, with the fetch's progress once leia is done.
+    fn job_now(&self, tr: &Tr, view: &ExportView, closed: bool) -> Job {
+        let mut job = job_in(tr, view, self.phase_now(tr, view, closed));
+        if let Some(fetch) = self
+            .fetch
+            .as_ref()
+            .filter(|f| f.state == local::State::Fetching)
+        {
+            job.fraction = Some(fetch.fraction());
+            job.detail = tr.t_args(
+                "gui-export-fetching",
+                &[
+                    Arg::size("done", i64::try_from(fetch.fetched).unwrap_or(i64::MAX)),
+                    Arg::size("total", i64::try_from(fetch.size).unwrap_or(i64::MAX)),
+                    Arg::text("host", self.host.as_deref().unwrap_or_default()),
+                ],
+            );
+        }
+        job
     }
 
     /// The indicator's link: the dialog again.
@@ -212,6 +350,22 @@ impl ExportWindow {
                 self.shown = false;
                 self.session.close(client);
                 self.file_of = None;
+                // A fetch that runs stops, and its part goes.
+                self.fetch = None;
+                self.stream_to = None;
+                self.here_problem = None;
+            }
+            Ask::Target(target) => {
+                self.target = *target;
+                match target {
+                    Target::Here => self.here.focus(),
+                    Target::Host => self.file.focus(),
+                }
+            }
+            Ask::Write if self.target == Target::Here => {
+                if let Some(session) = live {
+                    self.write_here(client, session);
+                }
             }
             Ask::Write => {
                 if let Some(session) = live {
@@ -248,6 +402,31 @@ impl ExportWindow {
         }
     }
 
+    /// The export to the file typed for this computer: refused, or asked about once if it is
+    /// there, else streamed by leia, to be fetched once it is done (leia's ADR 0158).
+    fn write_here(&mut self, client: &impl Call, session: i64) {
+        let line = self.here.text.clone();
+        let home = own_home();
+        let path = match local::resolve(&line, home.as_deref()) {
+            None => return,
+            Some(Err(refusal)) => {
+                self.here_problem = Some((line, HereProblem::Refused(refusal)));
+                return;
+            }
+            Some(Ok(path)) => path,
+        };
+        let asked = matches!(&self.here_problem, Some((typed, HereProblem::Exists(file)))
+            if *typed == line && *file == path);
+        if path.exists() && !asked {
+            self.here_problem = Some((line, HereProblem::Exists(path)));
+            return;
+        }
+        self.here_problem = None;
+        self.stream_to = Some(path);
+        self.session
+            .push(client.call::<StreamExport>(SessionParams { session }));
+    }
+
     /// Draws the dialog while it shows, and puts the JSON copied on the clipboard.
     pub fn ui(&mut self, ctx: &egui::Context, client: &impl Call) {
         let tr = &crate::words::tr(ctx);
@@ -259,7 +438,7 @@ impl ExportWindow {
         }
         let view = self.session.view().cloned();
         let closed = self.session.closed();
-        let error = self.session.error.as_ref().map(ToString::to_string);
+        let error = self.session.error.as_ref().map(|e| e.text(tr));
         let (title, body) = view.as_ref().map_or_else(
             || (tr.t("common-export-title"), String::new()),
             |view| heading(tr, view),
@@ -278,11 +457,14 @@ impl ExportWindow {
             }
             Some(view) => self.body(ui, client, view, closed, error.as_deref(), &mut asks),
         });
+        let running = view
+            .as_ref()
+            .is_some_and(|v| self.phase_now(tr, v, closed) == Phase::Running);
         if x {
-            asks.push(close_or_hide(tr, view.as_ref(), closed));
+            asks.push(close_or_hide(running));
         }
         if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-            asks.push(close_or_hide(tr, view.as_ref(), closed));
+            asks.push(close_or_hide(running));
         }
         for ask in asks {
             self.act(client, &ask);
@@ -299,7 +481,7 @@ impl ExportWindow {
         asks: &mut Vec<Ask>,
     ) {
         let tr = &crate::words::tr(ui.ctx());
-        match phase(tr, view, closed) {
+        match self.phase_now(tr, view, closed) {
             Phase::Form => {
                 self.form(ui, client, view, asks);
                 if let Some(error) = error {
@@ -307,7 +489,7 @@ impl ExportWindow {
                 }
             }
             Phase::Running => {
-                job_row(ui, &job(tr, view, closed), &[]);
+                job_row(ui, &self.job_now(tr, view, closed), &[]);
                 theme::paragraph(ui, tr.t("gui-export-running-hint"), 12.0, c().muted_fg);
                 let (hide, cancel) = (tr.t("gui-action-hide"), tr.t("gui-action-cancel"));
                 match footer(ui, &[(&hide, Variant::Ghost), (&cancel, Variant::Outline)]) {
@@ -328,23 +510,43 @@ impl ExportWindow {
     fn form(&mut self, ui: &mut Ui, client: &impl Call, view: &ExportView, asks: &mut Vec<Ask>) {
         let tr = &crate::words::tr(ui.ctx());
         let starting = view.state == ExportWindowState::Starting;
+        let here = self.target == Target::Here;
+        if let Some(host) = self.host.clone() {
+            self.target_row(ui, tr, &host, starting, asks);
+        }
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 8.0;
             theme::label(ui, tr.t("common-column-file"), 13.0, c().fg, true);
-            let shown_error = line_error(tr, view, &self.file.text);
+            let shown_error = if here {
+                self.here_error(tr)
+            } else {
+                line_error(tr, view, &self.file.text)
+            };
             let (example, pick_title) = (tr.t("gui-export-file-example"), tr.t("gui-export-pick"));
+            let machine = if here {
+                Some(tr.t("gui-browser-on-this-computer"))
+            } else {
+                on_host(tr, self.host.as_deref())
+            };
             let look = PathLook {
                 hint: &example,
                 lead: Some(icons::FILE_DOWN),
                 error: shown_error.as_ref().is_some_and(|(_, question)| !*question),
                 arrows: false,
-                pick: Some((Pick::Save, &pick_title)),
+                pick: Some((Browse::Save, &pick_title)),
+                empty_from: None,
+                machine: machine.as_deref(),
             };
-            let asked = self.file.show(ui, client, look);
-            if asked.submitted && !starting && !self.file.text.trim().is_empty() {
+            let (asked, line) = if here {
+                let asked = self.here.show(ui, &LocalFiles::new(ui.ctx()), look);
+                (asked, &self.here.text)
+            } else {
+                let asked = self.file.show(ui, client, look);
+                (asked, &self.file.text)
+            };
+            if asked.submitted && !starting && !line.trim().is_empty() {
                 asks.push(Ask::Write);
             }
-            self.file.candidate_list(ui);
             match shown_error {
                 Some((error, true)) => {
                     alert(
@@ -356,16 +558,16 @@ impl ExportWindow {
                     );
                 }
                 Some((error, false)) => field_error(ui, &error),
-                None if self.file.candidates().is_empty() => {
-                    theme::label(
-                        ui,
-                        tr.t_args("gui-export-file-hint", &[Arg::key("key", "Tab")]),
-                        12.0,
-                        c().muted_fg,
-                        false,
-                    );
+                None => {
+                    let hint = match (&self.host, here) {
+                        (_, true) => tr.t("gui-export-here-file-hint"),
+                        (Some(host), false) => {
+                            tr.t_args("gui-export-host-file-hint", &[Arg::text("host", host)])
+                        }
+                        (None, false) => tr.t("gui-export-file-hint"),
+                    };
+                    theme::label(ui, hint, 12.0, c().muted_fg, false);
                 }
-                None => {}
             }
         });
         match view.kind {
@@ -373,8 +575,22 @@ impl ExportWindow {
             ExportKind::Document => document_options(ui, tr, view, asks),
         }
         let document = view.kind == ExportKind::Document;
-        let blank = self.file.text.trim().is_empty();
-        let primary = primary_label(tr, view, &self.file.text);
+        let (blank, primary) = if here {
+            let overwrite = self.here_error(tr).is_some_and(|(_, question)| question);
+            (
+                self.here.text.trim().is_empty(),
+                tr.t(if overwrite {
+                    "gui-export-overwrite"
+                } else {
+                    "gui-action-export"
+                }),
+            )
+        } else {
+            (
+                self.file.text.trim().is_empty(),
+                primary_label(tr, view, &self.file.text),
+            )
+        };
         theme::row(ui, 36.0, |ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
@@ -418,6 +634,37 @@ impl ExportWindow {
     }
 }
 
+impl ExportWindow {
+    /// Where the file goes, in remote mode: this computer or the host.
+    fn target_row(&self, ui: &mut Ui, tr: &Tr, host: &str, starting: bool, asks: &mut Vec<Ask>) {
+        theme::row(ui, Size::Regular.height(), |ui| {
+            ui.spacing_mut().item_spacing.x = 10.0;
+            theme::label(ui, tr.t("gui-export-to"), 13.0, c().muted_fg, false);
+            let names = [
+                tr.t("gui-export-to-here"),
+                tr.t_args("gui-export-to-host", &[Arg::text("host", host)]),
+            ];
+            let names = [names[0].as_str(), names[1].as_str()];
+            let active = usize::from(self.target == Target::Host);
+            let chosen = ui
+                .add_enabled_ui(!starting, |ui| Segmented::new(&names, active).show(ui))
+                .inner;
+            match chosen {
+                Some(0) if active != 0 => asks.push(Ask::Target(Target::Here)),
+                Some(1) if active != 1 => asks.push(Ask::Target(Target::Host)),
+                _ => {}
+            }
+        });
+    }
+
+    /// What is wrong with the file typed for this computer, while the line is that file, and
+    /// whether it asks to overwrite.
+    fn here_error(&self, tr: &Tr) -> Option<(String, bool)> {
+        let (typed, problem) = self.here_problem.as_ref()?;
+        (*typed == self.here.text).then(|| here_words(tr, problem))
+    }
+}
+
 /// A screen's Export…, Ctrl+Shift+E: disabled with `why_not`, such as another export running.
 /// Answers whether it was asked for.
 pub fn opener(ui: &mut Ui, label: &str, why_not: Option<&str>) -> bool {
@@ -431,10 +678,8 @@ pub fn opener(ui: &mut Ui, label: &str, why_not: Option<&str>) -> bool {
         .inner;
     let button = match &why_not {
         Some(why) => button.on_disabled_hover_text(why),
-        None => button.on_hover_text(tr.t_args(
-            "gui-export-open-tip",
-            &[Arg::key("tab", "Tab"), Arg::key("key", "Ctrl+Shift+E")],
-        )),
+        None => button
+            .on_hover_text(tr.t_args("gui-export-open-tip", &[Arg::key("key", "Ctrl+Shift+E")])),
     };
     keys::cap(&button, "⇧E");
     why_not.is_none()
@@ -516,15 +761,75 @@ fn primary_label(tr: &Tr, view: &ExportView, line: &str) -> String {
 }
 
 /// Esc and ✕: a running export runs on out of sight; anything else closes.
-fn close_or_hide(tr: &crate::i18n::Tr, view: Option<&ExportView>, closed: bool) -> Ask {
-    match view.map(|v| phase(tr, v, closed)) {
-        Some(Phase::Running) => Ask::Hide,
-        _ => Ask::Close,
+fn close_or_hide(running: bool) -> Ask {
+    if running { Ask::Hide } else { Ask::Close }
+}
+
+/// What the fetch of a streamed export wrote here, in words.
+fn here_done(tr: &Tr, view: &ExportView, fetch: &local::Fetch) -> String {
+    let home = own_home();
+    let path = crate::format::tilde_in(&fetch.file.to_string_lossy(), home.as_deref());
+    match view.kind {
+        ExportKind::Terms => tr.t_args(
+            "gui-export-here-done-terms",
+            &[
+                Arg::number("terms", view.terms_written),
+                Arg::text("path", path),
+            ],
+        ),
+        ExportKind::Document => tr.t_args(
+            "gui-export-here-done-document",
+            &[Arg::text("doc", doc_text(view)), Arg::text("path", path)],
+        ),
     }
 }
 
-/// The export as a job: in its dialog, or in the title bar's jobs.
-fn job(tr: &crate::i18n::Tr, view: &ExportView, closed: bool) -> Job {
+/// Why the fetch of a streamed export failed, in words.
+fn here_failed(tr: &Tr, host: Option<&str>, why: &local::Failure) -> String {
+    match why {
+        local::Failure::Write { path, reason } => tr.t_args(
+            "gui-export-here-cannot-write",
+            &[Arg::text("path", path), Arg::text("reason", reason)],
+        ),
+        local::Failure::Garbled => tr.t_args(
+            "gui-export-here-garbled",
+            &[Arg::text("host", host.unwrap_or_default())],
+        ),
+        local::Failure::Read(reason) => tr.t_args(
+            "gui-export-here-cannot-fetch",
+            &[
+                Arg::text("host", host.unwrap_or_default()),
+                Arg::text("reason", reason),
+            ],
+        ),
+    }
+}
+
+/// What is wrong with the file typed for this computer, in words, and whether it asks to
+/// overwrite.
+fn here_words(tr: &Tr, problem: &HereProblem) -> (String, bool) {
+    match problem {
+        HereProblem::Refused(local::Refusal::NoFolder(path)) => (
+            tr.t_args("gui-export-here-no-folder", &[Arg::text("path", path)]),
+            false,
+        ),
+        HereProblem::Refused(local::Refusal::IsFolder(path)) => (
+            tr.t_args("gui-export-here-is-folder", &[Arg::text("path", path)]),
+            false,
+        ),
+        HereProblem::Exists(path) => (
+            tr.t_args(
+                "gui-export-here-exists",
+                &[Arg::text("path", path.to_string_lossy())],
+            ),
+            true,
+        ),
+        HereProblem::Leia(message) => (words::text(tr, message), false),
+    }
+}
+
+/// The export as a job in `phase`: in its dialog, or in the title bar's jobs.
+fn job_in(tr: &crate::i18n::Tr, view: &ExportView, phase: Phase) -> Job {
     let label = match view.kind {
         ExportKind::Terms => tr.t_args(
             "gui-export-job-terms",
@@ -535,7 +840,7 @@ fn job(tr: &crate::i18n::Tr, view: &ExportView, closed: bool) -> Job {
             &[Arg::text("doc", doc_text(view))],
         ),
     };
-    let (detail, failed, done) = match phase(tr, view, closed) {
+    let (detail, failed, done) = match phase {
         Phase::Ended { ok, line } => (line, !ok, ok),
         _ => (
             words::opt(tr, &view.progress_text).unwrap_or_else(|| tr.t("common-starting")),

@@ -30,7 +30,7 @@ fn json(name: &str) -> Value {
 /// A window whose session answered `name` as its start.
 fn started(calls: &Recorder, export: &Export, name: &str) -> ExportWindow {
     let mut window = ExportWindow::default();
-    window.start(calls, export);
+    window.start(calls, export, None);
     calls.answer(0, json(name));
     window.poll(calls, &[]);
     calls.clear();
@@ -41,7 +41,7 @@ fn started(calls: &Recorder, export: &Export, name: &str) -> ExportWindow {
 fn the_start_names_the_field_or_the_document_and_the_line_takes_the_views_file() {
     let calls = Recorder::default();
     let mut window = ExportWindow::default();
-    window.start(&calls, &Export::Terms("body".into()));
+    window.start(&calls, &Export::Terms("body".into()), None);
     assert_eq!(calls.names(), ["startExportWindow"]);
     assert_eq!(calls.params(0)["field"], "body");
     assert!(calls.params(0).get("docId").is_none_or(Value::is_null));
@@ -51,7 +51,7 @@ fn the_start_names_the_field_or_the_document_and_the_line_takes_the_views_file()
 
     let calls = Recorder::default();
     let mut window = ExportWindow::default();
-    window.start(&calls, &Export::Document(0));
+    window.start(&calls, &Export::Document(0), None);
     assert_eq!(calls.params(0)["docId"], 0);
 }
 
@@ -133,19 +133,191 @@ fn the_phases_follow_the_state_and_an_ended_session() {
 #[test]
 fn esc_hides_a_running_export_and_closes_anything_else() {
     let tr = &crate::words::english();
-    assert_eq!(
-        close_or_hide(tr, Some(&view("document-running")), false),
-        Ask::Hide
+    let calls = Recorder::default();
+    let window = started(&calls, &Export::Document(0), "document-running");
+    for (name, closed) in [
+        ("document-running", false),
+        ("terms-form", false),
+        ("terms-done", true),
+    ] {
+        assert_eq!(
+            window.phase_now(tr, &view(name), closed),
+            phase(tr, &view(name), closed),
+            "without a fetch, leia's phase"
+        );
+    }
+    assert_eq!(close_or_hide(true), Ask::Hide);
+    assert_eq!(close_or_hide(false), Ask::Close);
+}
+
+/// A folder of this machine's own for a test, gone with it.
+struct Here(std::path::PathBuf);
+
+impl Here {
+    fn new(name: &str) -> Self {
+        let root = std::env::temp_dir().join(format!("leia-export-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        Here(root)
+    }
+
+    fn file(&self, name: &str) -> String {
+        self.0.join(name).to_string_lossy().into_owned()
+    }
+}
+
+impl Drop for Here {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// A window of a remote leia on `db1` whose session answered `name` as its start.
+fn started_remote(calls: &Recorder, name: &str) -> ExportWindow {
+    let mut window = ExportWindow::default();
+    window.start(calls, &Export::Terms("body".into()), Some("db1"));
+    calls.answer(0, json(name));
+    window.poll(calls, &[]);
+    calls.clear();
+    window
+}
+
+/// The terms' export streamed and done, with `size` bytes to fetch.
+fn streamed(size: i64) -> Value {
+    let mut done = json("terms-done");
+    done["writtenPath"] = Value::Null;
+    done["doneText"] = Value::Null;
+    done["streamedSize"] = size.into();
+    done
+}
+
+#[test]
+fn a_local_leia_has_no_choice_and_writes_on_its_machine() {
+    let calls = Recorder::default();
+    let mut window = started(&calls, &Export::Terms("body".into()), "terms-form");
+    assert_eq!(window.target, Target::Host);
+    assert!(window.host.is_none());
+    window.act(&calls, &Ask::Write);
+    assert_eq!(calls.names(), ["writeExport"]);
+}
+
+#[test]
+fn in_remote_mode_the_file_goes_here_first_and_leia_streams_it() {
+    let tr = &crate::words::english();
+    let folder = Here::new("stream");
+    let calls = Recorder::default();
+    let mut window = started_remote(&calls, "terms-form");
+    assert_eq!(window.target, Target::Here);
+    assert_eq!(window.here.text, "terms_body_20261205T174546Z.out");
+
+    let file = folder.file("body.txt");
+    window.here.set(file.clone());
+    window.act(&calls, &Ask::Write);
+    assert_eq!(calls.names(), ["streamExport"]);
+    assert!(
+        window.blocked().is_none(),
+        "not yet running: leia answers first"
     );
-    assert_eq!(
-        close_or_hide(tr, Some(&view("terms-form")), false),
-        Ask::Close
+
+    calls.answer(0, streamed(15));
+    window.poll(&calls, &[]);
+    assert_eq!(calls.names(), ["streamExport", "readExport"]);
+    assert!(window.blocked().is_some(), "the fetch runs");
+    let running = window.session.view().cloned().unwrap();
+    assert_eq!(window.phase_now(tr, &running, false), Phase::Running);
+    window.act(&calls, &Ask::Hide);
+    let job = window.job(tr).expect("in the jobs");
+    assert_eq!(job.detail, "Fetching 0 B of 15 B from db1");
+    assert_eq!(job.fraction, Some(0.0));
+
+    calls.answer(
+        1,
+        serde_json::json!({ "data": "YWxwaGEJMQpiZXRhCTIK", "size": 15, "end": true }),
     );
+    window.poll(&calls, &[]);
     assert_eq!(
-        close_or_hide(tr, Some(&view("terms-done")), true),
-        Ask::Close
+        std::fs::read_to_string(&file).unwrap(),
+        "alpha\t1\nbeta\t2\n"
     );
-    assert_eq!(close_or_hide(tr, None, false), Ask::Close);
+    let job = window.job(tr).expect("done, in the jobs until seen");
+    assert!(job.done);
+    assert_eq!(
+        job.detail,
+        format!("Exported 2,161 terms to {file} on this computer")
+    );
+    assert!(window.blocked().is_none());
+
+    window.dismiss(&calls);
+    assert_eq!(calls.names().last(), Some(&"closeSession"));
+}
+
+#[test]
+fn a_file_here_that_exists_is_asked_about_once_and_a_bad_one_refused() {
+    let tr = &crate::words::english();
+    let folder = Here::new("exists");
+    let file = folder.file("body.txt");
+    std::fs::write(&file, "old").unwrap();
+    let calls = Recorder::default();
+    let mut window = started_remote(&calls, "terms-form");
+
+    window.here.set(file.clone());
+    window.act(&calls, &Ask::Write);
+    assert!(calls.names().is_empty());
+    let (words, question) = window.here_error(tr).expect("asked");
+    assert!(question);
+    assert!(words.contains(&file), "{words}");
+    window.act(&calls, &Ask::Write);
+    assert_eq!(
+        calls.names(),
+        ["streamExport"],
+        "the same file again overwrites it"
+    );
+
+    calls.clear();
+    let mut window = started_remote(&calls, "terms-form");
+    window.here.set(folder.file("none/body.txt"));
+    window.act(&calls, &Ask::Write);
+    assert!(calls.names().is_empty());
+    assert!(matches!(window.here_error(tr), Some((_, false))));
+    window.here.set(folder.file("other.txt"));
+    assert!(window.here_error(tr).is_none(), "another line drops it");
+}
+
+#[test]
+fn leia_refusing_the_stream_shows_under_the_line() {
+    let tr = &crate::words::english();
+    let folder = Here::new("refused");
+    let calls = Recorder::default();
+    let mut window = started_remote(&calls, "terms-form");
+    window.here.set(folder.file("body.txt"));
+    window.act(&calls, &Ask::Write);
+
+    let mut refused = json("terms-form");
+    refused["version"] = 2.into();
+    refused["error"] = serde_json::json!({
+        "key": "client-export-stream-no-folder",
+        "args": [],
+        "fallback": "leia has no cache folder to write the export to before it is fetched"
+    });
+    calls.answer(0, refused);
+    window.poll(&calls, &[]);
+    let (words, question) = window.here_error(tr).expect("leia's words");
+    assert!(!question);
+    assert_eq!(
+        words,
+        "leia has no cache folder to write the export to before it is fetched"
+    );
+    assert!(window.stream_to.is_none());
+}
+
+#[test]
+fn the_host_writes_as_a_local_leia_does() {
+    let calls = Recorder::default();
+    let mut window = started_remote(&calls, "terms-form");
+    window.act(&calls, &Ask::Target(Target::Host));
+    window.act(&calls, &Ask::Write);
+    assert_eq!(calls.names(), ["writeExport"]);
+    assert_eq!(calls.params(0)["file"], "terms_body_20261205T174546Z.out");
 }
 
 #[test]

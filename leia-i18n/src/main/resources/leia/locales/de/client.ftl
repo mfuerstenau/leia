@@ -141,6 +141,8 @@ client-convert-written =
 ## Der Export der Terms eines Felds oder eines Dokuments (ADR 0149). $doc ist die Nummer eines Dokuments.
 client-export-reopened = Index neu geöffnet, Export angehalten.
 client-export-failed = Export fehlgeschlagen
+client-export-stream-no-folder = Kein Cache-Ordner für den Export vor dem Abholen
+client-export-stream-failed = Export vor dem Abholen nicht schreibbar: { $reason }
 client-export-terms-running =
     Exportiere { $field }: { $terms ->
         [one] { $terms } Term
@@ -167,6 +169,15 @@ client-export-is-directory = Ist ein Verzeichnis: { $path }
 client-export-cannot-create = { $path } kann nicht angelegt werden: { $reason }
 client-export-cannot-write = { $path } kann nicht geschrieben werden: { $reason }
 client-export-no-such-file = Datei oder Verzeichnis existiert nicht
+
+## Ein Ordner, den ein Pfad-Browser listet oder anlegt (ADR 0156); $reason ist die des Systems,
+## oder client-export-no-such-file.
+client-paths-cannot-list = { $path } nicht lesbar: { $reason }
+client-paths-bad-name = Kein Ordnername: „{ $name }“
+client-paths-no-folder = Ordner existiert nicht: { $path }
+client-paths-index-folder = Nicht im Indexordner { $path }: leia ändert nie einen Index
+client-paths-exists = Existiert bereits: { $path }
+client-paths-cannot-create = { $path } nicht anlegbar: { $reason }
 
 ## Die Installation der Runtimes (ADR 0080, ADR 0124, ADR 0133, ADR 0148). $folder ist der Ordner
 ## einer Runtime, etwa lucene9; $error ist der Text des JDK.

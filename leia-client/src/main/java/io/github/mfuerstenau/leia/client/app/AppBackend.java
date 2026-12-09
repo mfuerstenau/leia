@@ -68,6 +68,9 @@ public final class AppBackend implements Backend, AutoCloseable {
      *     (ADR 0020, ADR 0150)
      * @param log the last records leia logged, which the log windows show (ADR 0087, ADR 0151)
      * @param languages the user's languages and the language saved (ADR 0155 §8, §9)
+     * @param exports the folder that an export streamed to a frontend on another machine is written
+     *     to before it reads it (ADR 0158), in leia's cache folder; null if there is none, so that no
+     *     export can be streamed
      */
     public record Services(
             History history,
@@ -76,7 +79,8 @@ public final class AppBackend implements Backend, AutoCloseable {
             Path cwd,
             DirectoryImpl directory,
             LogBuffer log,
-            LanguageStore languages) {
+            LanguageStore languages,
+            @Nullable Path exports) {
 
         /** With a buffer that nothing logs to, and the bundled languages alone. */
         public Services(
@@ -85,7 +89,7 @@ public final class AppBackend implements Backend, AutoCloseable {
                 @Nullable Path home,
                 Path cwd,
                 DirectoryImpl directory) {
-            this(history, runtimes, home, cwd, directory, LogBuffer.detached(), LanguageStore.none());
+            this(history, runtimes, home, cwd, directory, LogBuffer.detached(), LanguageStore.none(), null);
         }
 
         /** With {@link DirectoryImpl#FS}. */
@@ -110,12 +114,17 @@ public final class AppBackend implements Backend, AutoCloseable {
 
         /** These, with the log windows showing the records of {@code log}. */
         public Services withLog(LogBuffer log) {
-            return new Services(history, runtimes, home, cwd, directory, log, languages);
+            return new Services(history, runtimes, home, cwd, directory, log, languages, exports);
         }
 
         /** These, with the languages and the language saved of {@code languages}. */
         public Services withLanguages(LanguageStore languages) {
-            return new Services(history, runtimes, home, cwd, directory, log, languages);
+            return new Services(history, runtimes, home, cwd, directory, log, languages, exports);
+        }
+
+        /** These, with the exports streamed written to {@code exports} first (ADR 0158). */
+        public Services withExports(@Nullable Path exports) {
+            return new Services(history, runtimes, home, cwd, directory, log, languages, exports);
         }
 
         /** The home of the user that runs the process; null if not known. */
@@ -229,7 +238,16 @@ public final class AppBackend implements Backend, AutoCloseable {
                 AppHandler.of(AppMethods.GET_INSTALL, install::get),
                 AppHandler.of(AppMethods.ANSWER_INSTALL, install::answer),
                 AppHandler.of(AppMethods.USE_MIRROR, install::useMirror),
-                AppHandler.of(AppMethods.COMPLETE_PATH, params -> PathsHandler.complete(params, services.home())));
+                AppHandler.of(AppMethods.COMPLETE_PATH, params -> PathsHandler.complete(params, services.home())),
+                AppHandler.of(AppMethods.LIST_DIRECTORY, params -> PathsHandler.list(params, services.home())),
+                AppHandler.of(
+                        AppMethods.CREATE_DIRECTORY,
+                        params -> PathsHandler.createDirectory(
+                                params,
+                                services.home(),
+                                opened.current()
+                                        .map(OpenedIndex.State::indexDirs)
+                                        .orElse(List.of()))));
     }
 
     /**

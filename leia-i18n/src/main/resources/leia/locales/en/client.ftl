@@ -150,6 +150,8 @@ client-convert-written =
 ## The export of a field's terms or of a document (ADR 0149). $doc is a document's number.
 client-export-reopened = The index was reopened, which stopped the export.
 client-export-failed = The export failed
+client-export-stream-no-folder = leia has no cache folder to write the export to before it is fetched
+client-export-stream-failed = The export can't be written before it is fetched: { $reason }
 client-export-terms-running =
     Exporting { $field }: { $terms ->
         [one] { $terms } term
@@ -176,6 +178,15 @@ client-export-is-directory = Is a directory: { $path }
 client-export-cannot-create = Cannot create { $path }: { $reason }
 client-export-cannot-write = Cannot write { $path }: { $reason }
 client-export-no-such-file = No such file or directory
+
+## A folder listed or made for a path browser (ADR 0156); $reason is the OS's, or
+## client-export-no-such-file.
+client-paths-cannot-list = Cannot list { $path }: { $reason }
+client-paths-bad-name = Not a folder's name: “{ $name }”
+client-paths-no-folder = No such folder: { $path }
+client-paths-index-folder = Not in the index folder { $path }: leia never changes an index
+client-paths-exists = Already there: { $path }
+client-paths-cannot-create = Cannot create { $path }: { $reason }
 
 ## The runtimes' install (ADR 0080, ADR 0124, ADR 0133, ADR 0148). $folder is a runtime's folder,
 ## such as lucene9; $error is the JDK's.

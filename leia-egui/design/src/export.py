@@ -4,7 +4,7 @@
   pane (as the terms' frames have it, Ctrl+Shift+E) or a field's details on the overview; the delimiter and the format are the view's choices;
 - a document to a file as JSON (XC-2), from the documents' title bar (Export…), optionally with the terms and
   points it was indexed with, rebuilt where the runtime can; or the same JSON to the clipboard (XC-3);
-- the file line completes with Tab on the client's machine (SH-8), and starts as the view's file;
+- the file line, with leia's browser at its right (SH-10), starts as the view's file;
 - a file that exists asks first: the same file again overwrites it; one in an index's folder is refused;
 - the export is a job: the dialog shows it, and Hide leaves it running in the title bar's jobs indicator (SH-6),
   whose popover shows it with Cancel and leads back to the dialog; done, it stays there until seen.
@@ -20,7 +20,7 @@ from overview import OPENED, READER
 from shell import COMPACT, H, JOBS_POPOVER, W, Shell, content, jobs_at, modal, shell
 from terms import FIRST_POSTINGS, THE, fields_list, panes, postings_pane, terms_pane
 from terms import header as terms_header
-from ui import (alert, button, capped, col, floating, focused, icon, input_field, job_row, kbd, popup, push, row,
+from ui import (alert, button, capped, col, floating, focused, icon, input_field, job_row, popup, push, row,
                 select, switch, text, wrapped)
 
 DIALOG_W = 560
@@ -35,7 +35,6 @@ EXISTS = "File exists: exports/body.txt"
 REFUSED = ("Not writing into the index directory /data/indexes/demo: leia never changes an index "
            "(OUTPUT_NOT_WRITABLE -32016)")
 REOPENED = "The index was reopened, which stopped the export."
-CANDIDATES = [("exports/", True), ("exports-2025/", True), ("export.sh", False)]
 
 
 # --- The pages under the dialog -----------------------------------------------------------------------------
@@ -82,19 +81,12 @@ def dialog(title, body, parts, actions, width=DIALOG_W):
                effects=[{"type": "dropShadow", "color": t.SHADOW, "offset": [0, 16], "radius": 48}])
 
 
-def file_field(value, focus=False, error=None, hints=False, candidates=None, label="File"):
-    """The file's line, Tab completing it; an error about it below, while the line is the one sent."""
-    trail = kbd("Tab") if focus else None
-    line = input_field(value, lead="file-down", trail=trail, error=error is not None and not error[1])
+def file_field(value, focus=False, error=None, hints=False, label="File"):
+    """The file's line; an error about it below, while the line is the one sent."""
+    line = input_field(value, lead="file-down", error=error is not None and not error[1])
     if focus:
         line = focused(line, t.CARD)
     parts = [text(label, 13, t.FG, "SemiBold"), line]
-    if candidates:
-        chips = [row(f"candidate/{name}", [icon("folder-open" if folder else "file-text", 13),
-                                           text(name, 12, t.FG)], gap=6, padding=[4, 10, 4, 10],
-                     cornerRadius=t.RADIUS, stroke=t.INPUT, strokeWeight=1, strokeAlign="inside")
-                 for name, folder in candidates]
-        parts.append(row("candidates", chips, gap=6))
     if error:
         message, question = error
         if question:
@@ -103,8 +95,8 @@ def file_field(value, focus=False, error=None, hints=False, candidates=None, lab
             parts.append(row("error", [icon("alert-circle", 14, t.RED),
                                        text(message, 12, t.RED, sizingH="fill", textAutoResize="height",
                                             lineHeight=18)], gap=8, sizingH="fill", crossAlign="min"))
-    elif not candidates:
-        parts.append(text("A path on this machine; Tab completes it. Never in an index's folder.", 12,
+    else:
+        parts.append(text("A path on this machine, never in an index's folder.", 12,
                           t.MUTED_FG))
     return col("file", parts, gap=8, sizingH="fill")
 
@@ -135,10 +127,10 @@ def actions_form(primary="Export", hints=False, copy=False, enabled=True):
     return items
 
 
-def terms_form(file=TERMS_FILE, error=None, focus=True, hints=False, candidates=None, delimiter="Tab", fmt="Luke"):
+def terms_form(file=TERMS_FILE, error=None, focus=True, hints=False, delimiter="Tab", fmt="Luke"):
     primary = "Overwrite" if error and error[1] else "Export"
     return dialog("Export the terms of body", "Each term of the field on a line of its own, from the first on.",
-                  [file_field(file, focus, error, hints, candidates), terms_options(delimiter, fmt)],
+                  [file_field(file, focus, error, hints), terms_options(delimiter, fmt)],
                   actions_form(primary, hints, enabled=bool(file)))
 
 
@@ -174,12 +166,6 @@ def export_terms(theme="zinc-dark", name="Export — terms"):
     """Export… on the terms of body: the file the view proposes, the delimiter and the format."""
     t.use(theme)
     return over(terms_page(name), terms_form())
-
-
-def export_terms_completion():
-    """Tab on a line that names a folder's start: its entries to choose from, a click taking one."""
-    t.use("zinc-dark")
-    return over(terms_page("Export — completion"), terms_form("expo", candidates=CANDIDATES))
 
 
 def export_terms_overwrite():
@@ -304,7 +290,6 @@ FRAMES = [
     ("export-terms", export_terms),
     ("export-terms-zinc-light", lambda: export_terms("zinc-light", "Export — terms, zinc light")),
     ("export-terms-nord", lambda: export_terms("nord", "Export — terms, Nord")),
-    ("export-terms-completion", export_terms_completion),
     ("export-terms-overwrite", export_terms_overwrite),
     ("export-terms-refused", export_terms_refused),
     ("export-terms-running", export_terms_running),

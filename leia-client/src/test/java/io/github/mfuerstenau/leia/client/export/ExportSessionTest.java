@@ -11,6 +11,8 @@ import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.app.export.DocumentExportState;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportKind;
+import io.github.mfuerstenau.leia.protocol.app.export.ExportReadParams;
+import io.github.mfuerstenau.leia.protocol.app.export.ExportReadResult;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportView;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportWindowState;
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
@@ -27,13 +29,18 @@ import io.github.mfuerstenau.leia.protocol.terms.GetExportTermsResult;
 import io.github.mfuerstenau.leia.protocol.terms.StartExportTermsParams;
 import io.github.mfuerstenau.leia.protocol.terms.TermDelimiter;
 import io.github.mfuerstenau.leia.protocol.terms.TermExportFormat;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -50,6 +57,14 @@ class ExportSessionTest {
 
     @TempDir
     Path tmp;
+
+    /** The folder of the streamed exports; null for a client without a cache folder. */
+    private Path exports;
+
+    @BeforeEach
+    void exportsInTmp() {
+        exports = tmp.resolve("cache/exports");
+    }
 
     private static final GetIndexStatsResult STATS =
             new GetIndexStatsResult("/data/index", "fs", 10, 10, 0, List.of(), List.of());
@@ -68,7 +83,8 @@ class ExportSessionTest {
                 sink,
                 model,
                 new ExportSession.Index("/data/index", STATS, features),
-                tmp);
+                tmp,
+                exports);
     }
 
     private ExportSession terms() {
@@ -404,6 +420,184 @@ class ExportSessionTest {
         assertThat(sink.changes()).containsExactly(new SessionChanged(5, 1, true));
     }
 
+    /** A terms export streamed, whose job 9 the server started into its file. */
+    private Path streamingTerms(ExportSession session) {
+        session.start();
+        ExportView starting = session.stream();
+        assertThat(starting.state()).isEqualTo(ExportWindowState.STARTING);
+        StartExportTermsParams params =
+                (StartExportTermsParams) server.last(Methods.START_EXPORT_TERMS).params();
+        assertThat(params.overwrite()).hasValue(true);
+        server.last(Methods.START_EXPORT_TERMS).complete(new JobStarted(9));
+        return Path.of(params.path());
+    }
+
+    private static String text(ExportReadResult read) {
+        return new String(Base64.getDecoder().decode(read.data()), StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void theTermsStreamIntoAFileOfTheClientsOwnAndAreReadInParts() throws Exception {
+        ExportSession session = terms();
+        Path file = streamingTerms(session);
+
+        assertThat(file.getParent()).isEqualTo(exports);
+        assertThat(session.view().state()).isEqualTo(ExportWindowState.RUNNING);
+        assertThatThrownBy(() -> session.read(0, 10))
+                .as("nothing to read while it runs")
+                .satisfies(e -> assertThat(code(e)).isEqualTo(ErrorCode.INVALID_PARAMS));
+
+        Files.writeString(file, "alpha\t1\nbeta\t2\n");
+        scheduler.advance(10);
+        server.last(Methods.GET_EXPORT_TERMS)
+                .complete(new GetExportTermsResult(2, Optional.of(new ExportTermsResult(file.toString(), 2, 15))));
+
+        ExportView done = session.view();
+        assertThat(done.state()).isEqualTo(ExportWindowState.DONE);
+        assertThat(done.streamedSize()).hasValue(15);
+        assertThat(done.writtenPath())
+                .as("the client's file is no path of the frontend's")
+                .isEmpty();
+        assertThat(done.doneText()).isEmpty();
+        assertThat(done.termsWritten()).isEqualTo(2);
+
+        ExportReadResult first = session.read(0, 6);
+        assertThat(text(first)).isEqualTo("alpha\t");
+        assertThat(first.size()).isEqualTo(15);
+        assertThat(first.end()).isFalse();
+        ExportReadResult rest = session.read(6, Integer.MAX_VALUE);
+        assertThat(text(rest)).isEqualTo("1\nbeta\t2\n");
+        assertThat(rest.end()).isTrue();
+        ExportReadResult after = session.read(15, 10);
+        assertThat(after.data()).isEmpty();
+        assertThat(after.end()).isTrue();
+        assertThatThrownBy(() -> session.read(16, 10))
+                .satisfies(e -> assertThat(code(e)).isEqualTo(ErrorCode.INVALID_PARAMS));
+        assertThatThrownBy(() -> session.read(-1, 10))
+                .satisfies(e -> assertThat(code(e)).isEqualTo(ErrorCode.INVALID_PARAMS));
+
+        session.close();
+        assertThat(file).as("the file goes with the session").doesNotExist();
+    }
+
+    @Test
+    void aDocumentStreamsAndTheNextExportDropsTheFileBefore() throws Exception {
+        server.answer(
+                Methods.GET_DOCUMENT,
+                (GetDocumentParams params) -> new GetDocumentResult(params.docId(), false, List.of()));
+        ExportSession session = document(false);
+        session.start();
+
+        ExportView done = session.stream();
+
+        assertThat(done.state()).isEqualTo(ExportWindowState.DONE);
+        assertThat(done.writtenPath()).isEmpty();
+        assertThat(done.doneText()).isEmpty();
+        assertThat(done.copy()).isEmpty();
+        long size = done.streamedSize().orElseThrow();
+        ExportReadResult whole = session.read(0, ExportReadParams.MAX_LENGTH);
+        assertThat(whole.end()).isTrue();
+        assertThat(whole.size()).isEqualTo(size);
+        assertThat(text(whole)).contains("\"docId\"");
+        try (var listed = Files.list(exports)) {
+            assertThat(listed).hasSize(1);
+        }
+
+        session.ended();
+        try (var listed = Files.list(exports)) {
+            assertThat(listed).isEmpty();
+        }
+    }
+
+    @Test
+    void aFailedStreamDropsItsFile() {
+        ExportSession session = terms();
+        Path file = streamingTerms(session);
+
+        scheduler.advance(10);
+        server.last(Methods.GET_EXPORT_TERMS).fail(new RpcException(ErrorCode.OUTPUT_NOT_WRITABLE, "Disk full"));
+
+        ExportView view = session.view();
+        assertThat(view.state()).isEqualTo(ExportWindowState.FAILED);
+        assertThat(view.streamedSize()).isEmpty();
+        assertThat(file).doesNotExist();
+        assertThatThrownBy(() -> session.read(0, 10))
+                .satisfies(e -> assertThat(code(e)).isEqualTo(ErrorCode.INVALID_PARAMS));
+    }
+
+    @Test
+    void aStreamWhoseFolderCannotBeMadeSaysWhyInTheForm() throws Exception {
+        Files.writeString(Files.createDirectories(exports.getParent()).resolve("exports"), "a file");
+        ExportSession session = terms();
+        session.start();
+
+        ExportView view = session.stream();
+
+        assertThat(view.state()).isEqualTo(ExportWindowState.FORM);
+        assertThat(view.error().map(Message::key)).hasValue("client-export-stream-failed");
+        assertThat(server.calls()).isEmpty();
+    }
+
+    @Test
+    void aStreamWhoseFileWentBeforeItWasDoneFails() throws Exception {
+        ExportSession session = terms();
+        Path file = streamingTerms(session);
+        Files.delete(file);
+
+        scheduler.advance(10);
+        server.last(Methods.GET_EXPORT_TERMS)
+                .complete(new GetExportTermsResult(2, Optional.of(new ExportTermsResult(file.toString(), 2, 15))));
+
+        ExportView view = session.view();
+        assertThat(view.state()).isEqualTo(ExportWindowState.FAILED);
+        assertThat(view.error().map(Message::key)).hasValue("client-export-stream-failed");
+        assertThat(view.streamedSize()).isEmpty();
+        assertThatThrownBy(() -> session.read(0, 10))
+                .satisfies(e -> assertThat(code(e)).isEqualTo(ErrorCode.INVALID_PARAMS));
+    }
+
+    @Test
+    void aStreamWhoseFileWentWhileItIsReadIsTheClientsFailure() throws Exception {
+        ExportSession session = terms();
+        Path file = streamingTerms(session);
+        Files.writeString(file, "alpha\t1\n");
+        scheduler.advance(10);
+        server.last(Methods.GET_EXPORT_TERMS)
+                .complete(new GetExportTermsResult(1, Optional.of(new ExportTermsResult(file.toString(), 1, 8))));
+        assertThat(text(session.read(0, 5))).isEqualTo("alpha");
+
+        Files.delete(file);
+
+        assertThatThrownBy(() -> session.read(5, 3))
+                .satisfies(e -> assertThat(code(e)).isEqualTo(ErrorCode.INTERNAL_ERROR));
+    }
+
+    @Test
+    void aClientWithoutACacheFolderSaysSoInTheForm() {
+        exports = null;
+        ExportSession session = terms();
+        session.start();
+
+        ExportView view = session.stream();
+
+        assertThat(view.state()).isEqualTo(ExportWindowState.FORM);
+        assertThat(view.error().map(Message::key)).hasValue("client-export-stream-no-folder");
+        assertThat(server.calls()).isEmpty();
+    }
+
+    @Test
+    void aStreamDropsTheFilesThatOthersLeftADayAgo() throws Exception {
+        Files.createDirectories(exports);
+        Path old = Files.writeString(exports.resolve("export-old.part"), "old");
+        Files.setLastModifiedTime(old, FileTime.from(Instant.now().minus(Duration.ofHours(25))));
+        Path recent = Files.writeString(exports.resolve("export-recent.part"), "recent");
+
+        streamingTerms(terms());
+
+        assertThat(old).doesNotExist();
+        assertThat(recent).as("another session's, maybe").exists();
+    }
+
     @Test
     void operationsOutsideTheirStateChangeNothing() throws RpcException {
         ExportSession session = runningTerms();
@@ -412,6 +606,7 @@ class ExportSessionTest {
         session.write("other.tsv");
         session.setOptions(TermDelimiter.COMMA, null, null);
         session.copy();
+        session.stream();
 
         ExportView view = session.view();
         assertThat(view.version()).isEqualTo(version);

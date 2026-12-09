@@ -89,6 +89,20 @@ class OpenModelTest {
     }
 
     @Test
+    void forgetsOneRecentPathAndEndsTheSteps() {
+        OpenModel model = new OpenModel("/typed").withRecent(List.of("/a", "/b", "/c"));
+        model.browse(true, "/typed");
+
+        model.forgetRecent("/b");
+
+        assertThat(model.recent()).containsExactly("/a", "/c");
+        assertThat(model.path()).isEqualTo("/a");
+        // The steps start anew from the path: the older one now is /c.
+        model.browse(true, "/a");
+        assertThat(model.path()).isEqualTo("/c");
+    }
+
+    @Test
     void opensANonBlankPathAsTyped() {
         OpenModel model = new OpenModel("");
 

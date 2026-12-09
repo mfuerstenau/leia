@@ -5762,6 +5762,70 @@
       "x-leia-side": "client"
     },
     {
+      "name": "streamExport",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "ExportView",
+        "schema": {
+          "$ref": "#/components/schemas/ExportView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "readExport",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "offset",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "length",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "ExportReadResult",
+        "schema": {
+          "$ref": "#/components/schemas/ExportReadResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/ExportReadParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
       "name": "startOpenWindow",
       "paramStructure": "by-name",
       "params": [
@@ -5874,6 +5938,37 @@
       },
       "x-leia-params": {
         "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "forgetOpenPath",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "OpenView",
+        "schema": {
+          "$ref": "#/components/schemas/OpenView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/OpenPathParams"
       },
       "x-leia-side": "client"
     },
@@ -6342,6 +6437,73 @@
       },
       "x-leia-params": {
         "$ref": "#/components/schemas/CompletePathParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "listDirectory",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "files",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/PathFileKind"
+          }
+        },
+        {
+          "name": "hidden",
+          "required": true,
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "ListDirectoryResult",
+        "schema": {
+          "$ref": "#/components/schemas/ListDirectoryResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/ListDirectoryParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "createDirectory",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "parent",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "CreateDirectoryResult",
+        "schema": {
+          "$ref": "#/components/schemas/CreateDirectoryResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/CreateDirectoryParams"
       },
       "x-leia-side": "client"
     },
@@ -8465,6 +8627,34 @@
         ],
         "additionalProperties": false
       },
+      "CreateDirectoryParams": {
+        "type": "object",
+        "properties": {
+          "parent": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "parent",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "CreateDirectoryResult": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "refused": {
+            "$ref": "#/components/schemas/Message"
+          }
+        },
+        "additionalProperties": false
+      },
       "CustomAnalyzer": {
         "type": "object",
         "properties": {
@@ -8505,6 +8695,34 @@
           "SECOND",
           "MILLISECOND"
         ]
+      },
+      "DirectoryEntry": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "directory": {
+            "type": "boolean"
+          },
+          "hidden": {
+            "type": "boolean"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "modified": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "name",
+          "directory",
+          "hidden"
+        ],
+        "additionalProperties": false
       },
       "DirectoryImpl": {
         "type": "string",
@@ -9574,6 +9792,50 @@
         ],
         "additionalProperties": false
       },
+      "ExportReadParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "length": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "session",
+          "offset",
+          "length"
+        ],
+        "additionalProperties": false
+      },
+      "ExportReadResult": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "end": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "data",
+          "size",
+          "end"
+        ],
+        "additionalProperties": false
+      },
       "ExportTermsResult": {
         "type": "object",
         "properties": {
@@ -9670,6 +9932,10 @@
           },
           "copy": {
             "type": "string"
+          },
+          "streamedSize": {
+            "type": "integer",
+            "format": "int64"
           }
         },
         "required": [
@@ -12491,6 +12757,67 @@
         ],
         "additionalProperties": false
       },
+      "ListDirectoryParams": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "files": {
+            "$ref": "#/components/schemas/PathFileKind"
+          },
+          "hidden": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path",
+          "hidden"
+        ],
+        "additionalProperties": false
+      },
+      "ListDirectoryResult": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parent": {
+            "type": "string"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DirectoryEntry"
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "roots": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "home": {
+            "type": "string"
+          },
+          "error": {
+            "$ref": "#/components/schemas/Message"
+          }
+        },
+        "required": [
+          "path",
+          "entries",
+          "truncated",
+          "roots"
+        ],
+        "additionalProperties": false
+      },
       "LoadRuntimesParams": {
         "type": "object",
         "properties": { },
@@ -13382,7 +13709,8 @@
       "PathFileKind": {
         "type": "string",
         "enum": [
-          "JAR"
+          "JAR",
+          "ALL"
         ]
       },
       "PlanConvertParams": {

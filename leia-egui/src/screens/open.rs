@@ -1,14 +1,15 @@
-//! The open window (features OP-1 to OP-3): a path with its completion and the recent paths, the
+//! The open window (features OP-1 to OP-3): a path with its browser and the recent paths, the
 //! `Directory` and whether to open a reader, and the open with its failure. All of it is the
 //! session's `OpenView` (leia's ADR 0150); this side keeps only the line being typed.
 
-use egui::{Align, Frame, Id, Key, Layout, Margin, Modifiers, Ui};
+use egui::{Align, Key, Layout, Modifiers, Ui};
 
 use crate::i18n::Arg;
-use crate::widgets::picker::Pick;
+use crate::widgets::browser::Browse;
 use crate::{
     methods::{
-        BrowseOpenHistory, ClearOpenHistory, OpenIndexPath, SetOpenOptions, StartOpenWindow,
+        BrowseOpenHistory, ClearOpenHistory, ForgetOpenPath, OpenIndexPath, SetOpenOptions,
+        StartOpenWindow,
     },
     protocol::{
         DirectoryImpl, ErrorCode, Message, OpenBrowseParams, OpenIndexResult, OpenMode,
@@ -21,15 +22,19 @@ use crate::{
     theme::{self, Tone, Variant},
     widgets::{
         alert::{Kind, alert},
-        button::{Button, Size},
+        button::Size,
         path::{PathField, PathLook},
+        recent::{self, Picked},
         states::Action,
     },
     words,
 };
 
-/// How many recent paths the form shows; the arrows step through all of them.
-const RECENT: usize = 5;
+/// How many recent paths the menu shows; the arrows step through all of them.
+const RECENT: usize = 10;
+
+/// The recent paths' menu.
+const RECENT_ID: &str = "open-recent"; // not words: an id
 
 const DIRECTORIES: [DirectoryImpl; 3] =
     [DirectoryImpl::Fs, DirectoryImpl::Mmap, DirectoryImpl::Nio];
@@ -113,7 +118,6 @@ impl OpenScreen {
         changes: &[SessionChanged],
     ) -> Option<OpenIndexResult> {
         self.session.update(client, changes);
-        self.path.poll();
         let view = self.session.view()?;
         if view.error_code == Some(ErrorCode::MissingRuntime)
             && let Some(error) = &view.error
@@ -174,11 +178,13 @@ impl OpenScreen {
         }
     }
 
+    /// Draws the place, `host` the machine leia runs on in remote mode; answers a place to go to.
     pub fn ui(
         &mut self,
         ui: &mut Ui,
         client: &Client,
         current: Option<&OpenIndexResult>,
+        host: Option<&str>,
     ) -> Option<Nav> {
         let mut nav = None;
         let tr = &crate::words::tr(ui.ctx());
@@ -237,13 +243,9 @@ impl OpenScreen {
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 8.0;
                 theme::label(ui, tr.t("common-path"), 13.0, theme::c().fg, true);
-                self.path_line(ui, client, &view);
-                self.path.candidate_list(ui);
+                self.path_row(ui, client, &view, host);
                 if let Some(error) = &view.error {
                     nav = self.error(ui, client, &view, error);
-                }
-                if !view.recent.is_empty() {
-                    self.recent(ui, client, &view);
                 }
             });
             theme::rule(ui);
@@ -340,13 +342,16 @@ impl OpenScreen {
         theme::paragraph(ui, tr.t("gui-open-reader-hint"), 12.0, theme::c().muted_fg);
     }
 
-    fn path_line(&mut self, ui: &mut Ui, client: &Client, view: &OpenView) {
+    /// The path, which the browser picks on leia's machine: the host's in remote mode.
+    fn path_line(&mut self, ui: &mut Ui, client: &Client, view: &OpenView, host: Option<&str>) {
         let tr = &crate::words::tr(ui.ctx());
         let (example, picker) = (tr.t("gui-open-path-example"), tr.t("gui-open-title"));
+        let machine = crate::widgets::path::on_host(tr, host);
         let look = PathLook {
             hint: &example,
             arrows: true,
-            pick: Some((Pick::Folder, &picker)),
+            pick: Some((Browse::Folder { create: false }, &picker)),
+            machine: machine.as_deref(),
             ..PathLook::default()
         };
         let asked = self.path.show(ui, client, look);
@@ -363,67 +368,55 @@ impl OpenScreen {
         }
     }
 
-    fn recent(&mut self, ui: &mut Ui, client: &Client, view: &OpenView) {
-        let tr = &crate::words::tr(ui.ctx());
-        // The label with Clear at its right, which forgets them here and between starts (OP-1).
-        let clear = theme::row(ui, Size::Compact.height(), |ui| {
-            theme::label(ui, tr.t("gui-open-recent"), 12.0, theme::c().faint_fg, true);
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                Button::new(&tr.t("gui-action-clear"))
-                    .variant(Variant::Ghost)
-                    .size(Size::Compact)
-                    .show(ui)
-                    .on_hover_text(tr.t("gui-open-recent-clear-tip"))
-                    .clicked()
-            })
-            .inner
-        });
-        if clear {
-            self.session
-                .push(client.call::<ClearOpenHistory>(SessionParams {
-                    session: view.session,
-                }));
+    /// The path line, with the recent paths beside it as a menu, whose trash cans and Clear all
+    /// forget them here and between starts (OP-1).
+    fn path_row(&mut self, ui: &mut Ui, client: &Client, view: &OpenView, host: Option<&str>) {
+        if view.recent.is_empty() {
+            self.path_line(ui, client, view, host);
             return;
         }
-        ui.spacing_mut().item_spacing.y = 2.0;
-        for path in view.recent.iter().take(RECENT) {
-            let selected = *path == self.path.text;
-            let response = Frame::new()
-                .fill(if selected {
-                    theme::c().muted
-                } else {
-                    egui::Color32::TRANSPARENT
-                })
-                .corner_radius(theme::RADIUS)
-                .inner_margin(Margin::symmetric(10, 6))
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    let color = if selected {
-                        theme::c().fg
-                    } else {
-                        theme::c().muted_fg
-                    };
-                    theme::truncated(ui, crate::format::tilde(path), 13.0, color, false);
-                })
-                .response;
-            // An id of its own, not the frame's, which would take the focus away again.
-            let response = ui
-                .interact(
-                    response.rect,
-                    Id::unique(("recent", path)),
-                    egui::Sense::click(),
-                )
-                .on_hover_cursor(egui::CursorIcon::PointingHand)
-                .on_hover_text(tr.t("gui-open-recent-tip"));
-            theme::focus_ring(ui, &response, theme::RADIUS);
-            if response.clicked() {
-                self.path.set(path.clone());
+        let tr = &crate::words::tr(ui.ctx());
+        theme::row(ui, Size::Regular.height(), |ui| {
+            ui.spacing_mut().item_spacing.x = recent::GAP;
+            let width = ui.available_width() - recent::width(ui, RECENT_ID);
+            ui.allocate_ui_with_layout(
+                egui::vec2(width, Size::Regular.height()),
+                Layout::top_down(Align::Min),
+                |ui| self.path_line(ui, client, view, host),
+            );
+            let entries: Vec<String> = view
+                .recent
+                .iter()
+                .take(RECENT)
+                .map(|path| crate::format::tilde(path))
+                .collect();
+            let words = recent::Words {
+                label: &tr.t("gui-open-recent"),
+                clear: &tr.t("gui-action-clear-all"),
+                clear_tip: &tr.t("gui-open-recent-clear-tip"),
+                forget_tip: &tr.t("gui-open-recent-forget-tip"),
+            };
+            match recent::recent(ui, RECENT_ID, &entries, words) {
+                Some(Picked::Entry(i)) => {
+                    self.path.set(view.recent[i].clone());
+                    self.path.focus();
+                }
+                Some(Picked::Forget(i)) => {
+                    self.session
+                        .push(client.call::<ForgetOpenPath>(OpenPathParams {
+                            session: view.session,
+                            path: view.recent[i].clone(),
+                        }));
+                }
+                Some(Picked::Clear) => {
+                    self.session
+                        .push(client.call::<ClearOpenHistory>(SessionParams {
+                            session: view.session,
+                        }));
+                }
+                None => {}
             }
-            if response.double_clicked() {
-                self.path.set(path.clone());
-                self.open(client);
-            }
-        }
+        });
     }
 
     fn error(

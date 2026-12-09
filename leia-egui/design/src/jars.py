@@ -1,6 +1,6 @@
 """The jars (EX-1, EX-2): a place of the sidebar's tools, Ctrl+Shift+X (the TUI's X).
 
-- Add jars: a jar, or a folder of jars, typed with Tab completing it on the client's machine (SH-8), loaded as
+- Add jars: a jar, or a folder of jars, typed or chosen in leia's browser (SH-10), loaded as
   `--jar` loads them at startup (addJars); the outcome says how many were loaded, which were loaded before, and
   what they added, by kind: analyzers, char filters, tokenizers, token filters, codecs and formats;
 - the loaded jars, in the order leia loaded them (getJars): those added, and before them the jars of Lucene 10's
@@ -43,12 +43,12 @@ def header():
                sizingH="fill")
 
 
-def add_form(value="", focus=False, candidates=None, error=None, hints=False, busy=False):
-    """The path's line with Add beside it; Tab completes the line, Enter adds."""
-    line = file_field(value or "~/leia-jars/…", focus, (error, False) if error else None, False, candidates,
+def add_form(value="", focus=False, error=None, hints=False, busy=False):
+    """The path's line with Add beside it; Enter adds."""
+    line = file_field(value or "~/leia-jars/…", focus, (error, False) if error else None, False,
                       label="Add jars")
-    if not error and not candidates:
-        line["children"][-1] = text("A jar, or a folder of jars; Tab completes it.", 12, t.MUTED_FG)
+    if not error:
+        line["children"][-1] = text("A jar, or a folder of jars.", 12, t.MUTED_FG)
     add = button("Adding…" if busy else "Add", "primary", True, None if busy else "plus")
     if hints:
         add = capped(add, "⏎", 70)
@@ -114,13 +114,6 @@ def jars(theme="zinc-dark", name="Jars"):
     return frame(name, [header(), add_form(), added([]), runtime_jars()], theme=theme)
 
 
-def jars_completing():
-    """The line focused, Tab showing what it completes to: folders and jars."""
-    candidates = [("stempel/", True), ("phonetic/", True), ("lucene-analysis-icu-10.6.0.jar", False)]
-    return frame("Jars — completing", [header(), add_form("~/leia-jars/", True, candidates), added([]),
-                                       runtime_jars()])
-
-
 def jars_added():
     """Two folders added: three jars loaded, and what they brought by kind."""
     return frame("Jars — added", [header(), add_form("~/leia-jars/phonetic"), added_outcome(), added(ADDED, 0),
@@ -178,7 +171,6 @@ FRAMES = [
     ("jars", jars),
     ("jars-zinc-light", lambda: jars("zinc-light", "Jars, zinc light")),
     ("jars-hints", jars_hints),
-    ("jars-completing", jars_completing),
     ("jars-added", jars_added),
     ("jars-again", jars_again),
     ("jars-error", jars_error),
