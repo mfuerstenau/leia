@@ -97,7 +97,7 @@ The frame around every feature: what has to be there before any index is open.
 **SH-10 Browse paths**: the folders of the client's machine listed, to choose a folder, a file to read or a file to write, and a folder made where something is written (ADR 0156).
 - Requires: S0
 - Methods: `listDirectory`, `createDirectory`
-- Notes: used by the GUI's OP-3, EX-1, XC-1, XC-2 and XC-4, where the TUI completes (SH-8). No folder is made in an index folder of the open index. The GUI's browser lists leia's machine, wherever leia runs; the TUI has none.
+- Notes: used by the GUI's OP-3, EX-1, XC-1, XC-2 and XC-4, where the TUI completes (SH-8). No folder is made in an index folder of the open index. The GUI's browser lists leia's machine, wherever leia runs; the TUI has none. In remote mode (SH-11) it says which machine it lists, and an export to this computer, or the ssh key, browses the GUI's own machine, where the GUI answers `listDirectory` and `createDirectory` itself (ADR 0158).
 
 **SH-11 Remote mode**: leia on another machine, over the system's ssh, as if it were local: the GUI connects, answers ssh's questions, switches, and goes back to a local leia (ADR 0157).
 - Requires: S0, and ssh with a leia on the host
@@ -106,6 +106,7 @@ The frame around every feature: what has to be there before any index is open.
   - GUI only: `leia-gui` runs `ssh … <destination> "<command> --rpc"`, and is ssh's askpass, so the host's key, a password or a passphrase are asked in dialogs. No answer is logged or kept. A key file of the GUI's machine may be named, or chosen in the path browser (SH-10) over that machine, which ssh gets as `-i` and tries alone.
   - One leia at a time. The GUI connects beside the local leia and switches once the remote one answers. A failed or cancelled attempt changes nothing. Disconnect starts a local leia again.
   - Everything is the host's: its indexes, paths (SH-10), runtimes, jars, history and language (SH-9). The title bar says `Remote · <host>`, and About says where leia runs.
+  - But for two things (ADR 0158): an export (XC-1, XC-2) goes to this computer or to the host, this computer first; and the converter (XC-4) is blocked, with Disconnect, as it would write a copy of the index on the host.
   - The Log (SH-5) has a Connection source: the GUI's own record of the connection and ssh's lines.
   - leia doesn't change: `--rpc` over ssh's stdio, ended by the end of stdin.
 
@@ -156,9 +157,9 @@ leia ships no Lucene. Without runtimes, indexes open only without a reader (S2),
 
 ### 3.4 Opening an index (OP)
 
-**OP-1 Recent paths**: the paths opened before, newest first, kept between starts, and forgotten all at once.
+**OP-1 Recent paths**: the paths opened before, newest first, kept between starts, and forgotten one at a time or all at once.
 - Requires: S0
-- Methods: `getHistory`, `addHistory`; `browseOpenHistory`, `clearOpenHistory`
+- Methods: `getHistory`, `addHistory`; `browseOpenHistory`, `clearOpenHistory`, `forgetOpenPath`
 
 **OP-2 Open options**: the `Directory` to open through (`fs`, `mmap`, `nio`) and whether to open a reader.
 - Requires: S0
@@ -399,13 +400,13 @@ The search has a mode per kind of query, each enabled by its flags. A query is a
 
 **XC-1 Export terms**: write a field's terms with their document frequency to a file.
 - Requires: S3 · flag `EXPORT_TERMS` · input: a field of OV-2 or TE-1, a file (SH-8)
-- Methods: `startExportTerms`, `getExportTerms`; `startExportWindow`, `getExportWindow`, `setExportOptions`, `writeExport`
-- Notes: a job. The file can't lie in an index folder, and an existing one asks first. The window lives until the export ends (ADR 0149).
+- Methods: `startExportTerms`, `getExportTerms`; `startExportWindow`, `getExportWindow`, `setExportOptions`, `writeExport`; `streamExport`, `readExport` (to a frontend on another machine)
+- Notes: a job. The file can't lie in an index folder, and an existing one asks first. The window lives until the export ends (ADR 0149). In remote mode (SH-11), the GUI writes it to this computer by default: leia streams it into a file of its own, which the GUI fetches a part at a time (ADR 0158).
 
 **XC-2 Export a document**: write a document as JSON: every stored value whole, its term vectors, and optionally the terms and points it was indexed with.
 - Requires: S3 · flag `DOCUMENTS`; `RECONSTRUCT` for the indexed terms · input: a document of DO-1, a file (SH-8)
-- Methods: `startDocumentExport`, `getDocumentExport`; `startExportWindow`, `setExportOptions`, `writeExport`
-- Notes: a client job.
+- Methods: `startDocumentExport`, `getDocumentExport`; `startExportWindow`, `setExportOptions`, `writeExport`; `streamExport`, `readExport` (to a frontend on another machine)
+- Notes: a client job. In remote mode, to this computer as XC-1 is.
 
 **XC-3 Copy a document**: the same JSON, to the clipboard.
 - Requires: as XC-2, without the file
@@ -414,7 +415,7 @@ The search has a mode per kind of query, each enabled by its flags. A query is a
 **XC-4 Convert a copy**: write a copy of the open index with a newer runtime into a new, empty folder, with its plan first: the schema's changes, what isn't carried over, and the errors that stop it.
 - Requires: S3 · S1 for the target runtime, no older than the index's newest segment · an open path with one index · input: a target runtime, the options (segments, norms), a folder outside every index folder (SH-8)
 - Methods: `planConvert`, `startConvert`, `getConvert`; `startConvertWindow`, `getConvertWindow`, `chooseConvertTarget`, `setConvertOptions`, `writeConvertCopy`, `stopConvertCopy`, `backConvertWindow`
-- Notes: a job. The only place leia writes an index (hard rule 1). A failure or cancel removes what it wrote. Also `--convert` on the command line.
+- Notes: a job. The only place leia writes an index (hard rule 1). A failure or cancel removes what it wrote. Also `--convert` on the command line. The GUI's needs a leia on this computer: in remote mode (SH-11) the place is blocked, with Disconnect (ADR 0158).
 
 ### 3.13 Marks (MK)
 

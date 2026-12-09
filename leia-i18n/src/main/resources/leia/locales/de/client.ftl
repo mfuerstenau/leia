@@ -141,6 +141,8 @@ client-convert-written =
 ## Der Export der Terms eines Felds oder eines Dokuments (ADR 0149). $doc ist die Nummer eines Dokuments.
 client-export-reopened = Index neu geöffnet, Export angehalten.
 client-export-failed = Export fehlgeschlagen
+client-export-stream-no-folder = Kein Cache-Ordner für den Export vor dem Abholen
+client-export-stream-failed = Export vor dem Abholen nicht schreibbar: { $reason }
 client-export-terms-running =
     Exportiere { $field }: { $terms ->
         [one] { $terms } Term

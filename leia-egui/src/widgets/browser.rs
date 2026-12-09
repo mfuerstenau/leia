@@ -18,7 +18,7 @@ use crate::{
         CreateDirectoryParams, CreateDirectoryResult, DirectoryEntry, ListDirectoryParams,
         ListDirectoryResult, Message, PathFileKind,
     },
-    rpc::{Call, Pending},
+    rpc::{Call, Pending, RpcError},
     theme::{self, Variant, c},
 };
 
@@ -55,7 +55,7 @@ const SIZE: usize = 3;
 #[derive(Debug)]
 enum Refused {
     Words(Message),
-    Failed(String),
+    Failed(RpcError),
 }
 
 /// What a browser chooses.
@@ -108,7 +108,7 @@ pub struct Browser {
     /// The listing asked for; one asked later drops it, and its answer with it.
     pending: Option<Pending<ListDirectoryResult>>,
     /// Why the last listing's call failed.
-    failed: Option<String>,
+    failed: Option<RpcError>,
     /// The next listing is the first since `open`: a file to write takes its name.
     first: bool,
     /// The entries' indexes in the order shown.
@@ -209,7 +209,7 @@ impl Browser {
             self.pending = None;
             match answer {
                 Ok(listing) => self.take(listing),
-                Err(error) => self.failed = Some(error.to_string()),
+                Err(error) => self.failed = Some(error),
             }
         }
         if let Some(creating) = &self.creating
@@ -229,7 +229,7 @@ impl Browser {
                     }
                 }
                 Ok(result) => self.refused = result.refused.map(Refused::Words),
-                Err(error) => self.refused = Some(Refused::Failed(error.to_string())),
+                Err(error) => self.refused = Some(Refused::Failed(error)),
             }
         }
     }
@@ -365,19 +365,34 @@ impl Browser {
         tilde_at(path, self.listing.as_ref().and_then(|l| l.home.as_deref()))
     }
 
-    /// Draws it while it is open, titled `title`; answers the path chosen, once, with `~` for
-    /// leia's home, and closes.
-    pub fn show(&mut self, ctx: &Context, client: &impl Call, title: &str) -> Option<String> {
+    /// Draws it while it is open, titled `title`, with `machine` saying which machine it lists
+    /// where that isn't plain, as in remote mode (leia's ADR 0158); answers the path chosen, once,
+    /// with `~` for the listing's home, and closes.
+    pub fn show(
+        &mut self,
+        ctx: &Context,
+        client: &impl Call,
+        title: &str,
+        machine: Option<&str>,
+    ) -> Option<String> {
         if !self.open {
             return None;
         }
         self.poll(client);
         let tr = crate::words::tr(ctx);
-        let body = match self.browse {
+        let filter = match self.browse {
             Browse::Open { filter, .. } => {
                 tr.t_args("gui-browser-filter", &[Arg::text("filter", tr.t(filter))])
             }
             _ => String::new(),
+        };
+        let body = match machine {
+            Some(machine) if filter.is_empty() => machine.to_owned(),
+            Some(machine) => tr.t_args(
+                "gui-browser-machine-filter",
+                &[Arg::text("machine", machine), Arg::text("filter", &filter)],
+            ),
+            None => filter,
         };
         let mut chosen = None;
         let salt = format!("browser-{}", self.salt); // not words: an id
@@ -621,7 +636,7 @@ impl Browser {
                 ui,
                 Kind::Error,
                 &tr.t("gui-browser-cannot-list"),
-                failed,
+                &failed.text(tr),
                 &[],
             );
             return None;
@@ -741,7 +756,7 @@ impl Browser {
         }
         match &self.refused {
             Some(Refused::Words(message)) => field_error(ui, &crate::words::text(tr, message)),
-            Some(Refused::Failed(error)) => field_error(ui, error),
+            Some(Refused::Failed(error)) => field_error(ui, &error.text(tr)),
             None => {}
         }
     }

@@ -4,6 +4,7 @@
 - **Date:** 2026-12-09
 - **Amends:** ADR 0152 (how leia-gui finds the leia it runs)
 - **Builds on:** ADR 0138 (`--rpc`), ADR 0156 (leia's own path browser)
+- **Amended by:** ADR 0158 (an export to this computer, through two methods; the converter only with a local leia)
 
 ## Context
 

@@ -40,6 +40,10 @@ pub enum Ask {
     Leave,
     /// Connect again to the host the GUI talked to last.
     Reconnect,
+    /// Forget the recent hosts, here and in the settings.
+    ClearRecents,
+    /// Forget the recent host of this destination, here and in the settings.
+    ForgetRecent(String),
 }
 
 /// What outlives each leia.

@@ -111,6 +111,9 @@ final class Sessions {
     /** What a relative typed path is resolved against. */
     private final Path cwd;
 
+    /** The folder of the exports streamed (ADR 0158); null if the client has none. */
+    private final @Nullable Path exports;
+
     private final Map<Long, Entry> sessions = new LinkedHashMap<>();
     private long nextId = 1;
 
@@ -176,6 +179,7 @@ final class Sessions {
         this.directory = services.directory();
         this.home = services.home();
         this.cwd = services.cwd();
+        this.exports = services.exports();
         this.runtimes = services.runtimes();
         this.log = services.log();
         this.thread = thread;
@@ -395,7 +399,8 @@ final class Sessions {
                 forward,
                 model,
                 new ExportSession.Index(state.path(), stats, state.features()),
-                cwd);
+                cwd,
+                exports);
         sessions.put(id, new Entry(session, stamp));
         return session.start();
     }

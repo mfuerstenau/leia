@@ -31,8 +31,9 @@ use crate::{
         browser::Browse,
         button::{Button, MenuItem, Side, Size},
         dialog::Dialog,
-        field::{Select, TextField},
+        field::TextField,
         path::PathLook,
+        recent::{self, Picked},
     },
 };
 
@@ -70,6 +71,8 @@ pub struct FormOut {
     pub cancel: bool,
     /// Go to the log.
     pub log: bool,
+    /// Forget one recent host or all of them.
+    pub recents: Option<crate::remote::Ask>,
 }
 
 /// The attempt's status, from the connector.
@@ -105,6 +108,9 @@ pub fn form(ui: &mut Ui, remote: &mut Remote, recents: &[RecentRemote], log_link
     if out.cancel {
         remote.connector.cancel();
     }
+    if let Some(ask) = out.recents {
+        remote.ask(ask);
+    }
     out.log
 }
 
@@ -126,7 +132,8 @@ pub fn form_view(
         ui.spacing_mut().item_spacing.y = 16.0;
         ui.add_enabled_ui(!connecting, |ui| {
             ui.spacing_mut().item_spacing.y = 16.0;
-            let submitted = fields(ui, tr, form, recents);
+            let (submitted, asked) = fields(ui, tr, form, recents);
+            out.recents = asked;
             let toggled = ui
                 .horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
@@ -196,15 +203,25 @@ pub fn form_view(
 }
 
 /// The destination with the recent ones and what it may be, the key file and the command; answers
-/// Enter in any.
-fn fields(ui: &mut Ui, tr: &Tr, form: &mut Form, recents: &[RecentRemote]) -> bool {
+/// Enter in any, and a recent host forgotten or all of them.
+fn fields(
+    ui: &mut Ui,
+    tr: &Tr,
+    form: &mut Form,
+    recents: &[RecentRemote],
+) -> (bool, Option<crate::remote::Ask>) {
     let mut submitted = false;
+    let mut asked = None;
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = 8.0;
         theme::label(ui, tr.t("gui-remote-destination"), 13.0, c().fg, true);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            let recent_width = if recents.is_empty() { 0.0 } else { 148.0 };
+            let recent_width = if recents.is_empty() {
+                0.0
+            } else {
+                recent::width(ui, RECENT)
+            };
             let hint = tr.t("gui-remote-destination-hint");
             let field = TextField::new("remote-destination", &mut form.destination)
                 .hint(&hint)
@@ -221,13 +238,21 @@ fn fields(ui: &mut Ui, tr: &Tr, form: &mut Form, recents: &[RecentRemote]) -> bo
             }
             submitted |= response.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
             if !recents.is_empty() {
-                let options: Vec<String> = recents.iter().map(recent_label).collect();
-                let options: Vec<&str> = options.iter().map(String::as_str).collect();
-                if let Some(i) = Select::new("remote-recent", &tr.t("gui-remote-recent"), &options)
-                    .width(140.0)
-                    .show(ui)
-                {
-                    pick_recent(form, &recents[i]);
+                let entries: Vec<String> = recents.iter().map(recent_label).collect();
+                let words = recent::Words {
+                    label: &tr.t("gui-remote-recent"),
+                    clear: &tr.t("gui-action-clear-all"),
+                    clear_tip: &tr.t("gui-remote-recent-clear-tip"),
+                    forget_tip: &tr.t("gui-remote-recent-forget-tip"),
+                };
+                match recent::recent(ui, RECENT, &entries, words) {
+                    Some(Picked::Entry(i)) => pick_recent(form, &recents[i]),
+                    Some(Picked::Forget(i)) => {
+                        let destination = recents[i].destination.clone();
+                        asked = Some(crate::remote::Ask::ForgetRecent(destination));
+                    }
+                    Some(Picked::Clear) => asked = Some(crate::remote::Ask::ClearRecents),
+                    None => {}
                 }
             }
         });
@@ -243,12 +268,14 @@ fn fields(ui: &mut Ui, tr: &Tr, form: &mut Form, recents: &[RecentRemote]) -> bo
         theme::label(ui, tr.t("gui-remote-key"), 13.0, c().fg, true);
         let hint = tr.t("gui-remote-key-hint");
         let title = tr.t("gui-remote-key-browse");
+        let here = tr.t("gui-browser-on-this-computer");
         let look = PathLook {
             hint: &hint,
             lead: Some(icons::KEY_ROUND),
             error: form.problem.is_some_and(Problem::is_key),
             pick: Some((KEY_FILE, &title)),
             empty_from: Some(KEYS_FOLDER),
+            machine: Some(&here),
             ..PathLook::default()
         };
         // The key is on this machine, whichever leia runs: its browser lists this one.
@@ -274,8 +301,11 @@ fn fields(ui: &mut Ui, tr: &Tr, form: &mut Form, recents: &[RecentRemote]) -> bo
         submitted |= response.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
         theme::paragraph(ui, tr.t("gui-remote-command-help"), 12.0, c().muted_fg);
     });
-    submitted
+    (submitted, asked)
 }
+
+/// The recent hosts' id.
+const RECENT: &str = "remote-recent"; // not words: an id
 
 /// A recent host chosen: its destination, command and key file in the form.
 fn pick_recent(form: &mut Form, recent: &RecentRemote) {

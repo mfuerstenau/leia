@@ -216,7 +216,7 @@ impl Converter {
         let tr = &crate::words::tr(ui.ctx());
         let view = self.session.view().cloned();
         let closed = self.session.closed();
-        let error = self.session.error.as_ref().map(ToString::to_string);
+        let error = self.session.error.as_ref().map(|e| e.text(tr));
         let index = view.as_ref().map_or_else(
             || tr.t("gui-convert-index-fallback"),
             |v| crate::shell::file_name(&v.index).to_owned(),
@@ -386,6 +386,8 @@ impl Converter {
                 arrows: false,
                 pick: Some((Browse::Folder { create: true }, &pick_title)),
                 empty_from: None,
+                // Only a local leia converts (leia's ADR 0158).
+                machine: None,
             };
             let asked = self.folder.show(ui, client, look);
             if asked.submitted && can_write(view, &self.folder.text) {

@@ -512,7 +512,7 @@ impl SearchScreen {
                 ui,
                 Kind::Error,
                 &tr.t("gui-error-didnt-work"),
-                &error.to_string(),
+                &error.text(tr),
                 &[],
             );
         }

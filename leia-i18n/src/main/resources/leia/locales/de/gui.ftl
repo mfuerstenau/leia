@@ -98,6 +98,10 @@ gui-blocked-open-with-reader = Mit Reader öffnen
 gui-blocked-lacks-title = Nicht mit { $lucene }
 gui-blocked-lacks-body = Runtime von { $lucene } liest { $name }, ohne diese Funktion: { $what }.
 gui-blocked-lacks-tip = Nicht in { $lucene }: { $what }
+gui-blocked-remote-title = Nur mit leia auf diesem Rechner
+gui-blocked-remote-body = { $place } schreibt auf leias Rechner, derzeit { $host }. Zum Nutzen mit leia auf diesem Rechner trennen.
+gui-blocked-remote-tip = Nicht bei Verbindung mit { $host }
+gui-blocked-remote-action = { gui-remote-disconnect }
 gui-lucene = Lucene { $version }
 
 ## Eine Funktion der Runtime des geöffneten Index, als Badge und in „diese Funktion nicht hat“
@@ -200,6 +204,10 @@ gui-browser-empty-title = Nichts zu wählen
 gui-browser-empty-body = Keine Ordner, keine wählbaren Dateien.
 gui-browser-cannot-list = Ordner nicht lesbar
 gui-browser-truncated = Erste { $count } Einträge: Namen tippen für weitere.
+gui-leia-lacks-method = Dieses leia ist älter als leia-gui { $gui }, { $method } fehlt: leia dort aktualisieren.
+gui-browser-on-host = Auf { $host }
+gui-browser-on-this-computer = Auf diesem Rechner
+gui-browser-machine-filter = { $machine } · { $filter }
 gui-browser-entry-folder = Ordner { $name } öffnen
 
 ## Eine Anzahl mit ihrem Substantiv, die die GUI zeigt (die gemeinsamen sind common-count-*)
@@ -274,6 +282,7 @@ gui-index-newer-commit = ein neuerer Commit
 ## Das Öffnen-Fenster (OP-1 bis OP-5). $path ist ein Pfad, $by die Version von Lucene oder der Server.
 
 gui-action-clear = Leeren
+gui-action-clear-all = Alle leeren
 gui-open-title = Index öffnen
 gui-open-subtitle = Nur lesend: leia schreibt nie in einen Index.
 gui-open-the-index = Der Index
@@ -288,7 +297,7 @@ gui-open-reader-switch = Reader öffnen
 gui-open-reader-hint = Ohne Reader nur Commits und Prüfung.
 gui-open-recent = Zuletzt
 gui-open-recent-clear-tip = Letzte Pfade vergessen
-gui-open-recent-tip = Klicken zum Auswählen, Doppelklick zum Öffnen
+gui-open-recent-forget-tip = Pfad vergessen
 gui-open-failed-title = Index nicht geöffnet
 gui-open-without-reader = Ohne Reader öffnen
 gui-open-opened-badge = Geöffnet
@@ -437,6 +446,8 @@ gui-remote-destination = Ziel
 gui-remote-destination-hint = user@host
 gui-remote-destination-help = Hostname oder Alias aus ~/.ssh/config, bei Bedarf mit user@ davor, oder ssh://user@host:port für anderen Port.
 gui-remote-recent = Zuletzt
+gui-remote-recent-clear-tip = Letzte Hosts vergessen
+gui-remote-recent-forget-tip = Host vergessen
 gui-remote-command = Befehl auf dem Host
 gui-remote-command-hint = leia
 gui-remote-command-help = Von der Shell des Hosts ausgeführt, mit angehängtem --rpc: leia im PATH oder Pfad seines Skripts, etwa ~/leia/leia, mit Optionen wie --server.
@@ -505,6 +516,24 @@ gui-export-overwrite-title = Überschreiben?
 gui-export-overwrite-body = { $error }. Überschreiben ersetzt sie.
 gui-export-overwrite = Überschreiben
 gui-export-file-hint = Pfad auf diesem Rechner, nie im Ordner eines Index.
+gui-export-to = Speichern auf
+gui-export-to-here = Diesem Rechner
+gui-export-to-host = { $host }
+gui-export-here-file-hint = Pfad auf diesem Rechner; relativ zum Home-Ordner.
+gui-export-host-file-hint = Pfad auf { $host }, nie im Ordner eines Index.
+gui-export-fetching = Abholen von { $host }: { $done } von { $total }
+gui-export-here-done-terms =
+    { $terms ->
+        [one] { $terms } Term
+       *[other] { $terms } Terms
+    } nach { $path } auf diesem Rechner exportiert
+gui-export-here-done-document = Dokument { $doc } nach { $path } auf diesem Rechner exportiert
+gui-export-here-cannot-write = { $path } nicht schreibbar: { $reason }
+gui-export-here-cannot-fetch = Export von { $host } nicht abholbar: { $reason }
+gui-export-here-garbled = Antwort von { $host } ist nicht der Export: erneut versuchen.
+gui-export-here-no-folder = Ordner fehlt auf diesem Rechner: { $path }
+gui-export-here-is-folder = Ordner, keine Datei: { $path }
+gui-export-here-exists = Datei existiert bereits: { $path }
 gui-export-copy-json = JSON kopieren
 gui-export-copy-json-tip = Dasselbe JSON in die Zwischenablage ({ $key })
 gui-export-open-tip = In eine Datei ({ $key })

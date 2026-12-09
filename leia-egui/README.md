@@ -23,7 +23,8 @@ It began as a look-and-feel prototype and tries out a flat, minimalist look, the
   the title bar and the content; no control holds on to Tab;
 - **zoom and motion**: Ctrl +/−/0 zooms from 75 to 200 %, and the layout adapts as to a narrower
   window; reduced motion stops the animations and the spinner;
-- **Open**: the path with leia's browser and the recent paths (↑/↓ step through them), the
+- **Open**: the path with leia's browser and the recent paths in a menu beside it, each with a
+  trash can that forgets it and Clear all below them (↑/↓ step through them in the path), the
   `Directory` and the reader, the open with its errors, and what was opened;
 - **Runtimes**: the runtimes with their states, the unused files, the mirror, the install with
   its progress and its retry question, and the outcome;
@@ -114,7 +115,9 @@ the question back to the window over a loopback connection with a token; no answ
 kept. The GUI switches once the remote leia answers, so a failed attempt changes nothing, and
 Disconnect (the title bar's `Remote · <host>` badge, or the place) starts a local leia again. The
 Log's Connection source has the command line, the connections and every line ssh wrote; Verbose ssh
-adds its debug lines. The last 8 hosts are kept in the settings. Askpass needs OpenSSH 8.4 or
+adds its debug lines. Everything is the host's, but an export, which goes to this computer or to
+the host, this computer first, and the Converter, which needs a leia on this computer (leia's
+ADR 0158); each path browser says which machine it lists. The last 8 hosts are kept in the settings. Askpass needs OpenSSH 8.4 or
 newer; without it, use key authentication through an agent.
 
 ```sh

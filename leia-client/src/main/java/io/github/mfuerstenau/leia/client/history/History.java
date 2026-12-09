@@ -92,6 +92,13 @@ public final class History {
         }
     }
 
+    /** Forgets {@code path}, and writes the file. A failed write is ignored, as in {@link #add}. */
+    public void remove(String path) {
+        if (paths.remove(path) && file != null) {
+            write(file);
+        }
+    }
+
     /** Forgets every path, and writes the file. A failed write is ignored, as in {@link #add}. */
     public void clear() {
         paths.clear();

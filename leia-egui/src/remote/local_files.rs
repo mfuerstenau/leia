@@ -1,10 +1,13 @@
 //! The GUI's own machine as leia's `listDirectory` lists one (ADR 0156), for a browser that picks a
-//! file there while leia may run on another: the key file of the remote form (ADR 0157). It
-//! answers as leia's `DirectoryListing` does: the folder a typed path leads to, its folders and the
-//! files asked for, folders first, then by name whatever the case, at most [`LIMIT`].
+//! file there while leia may run on another: the key file of the remote form (ADR 0157), and the
+//! file an export to this computer writes (leia's ADR 0158). It answers as leia's
+//! `DirectoryListing` does: the folder a typed path leads to, its folders and the files asked for,
+//! folders first, then by name whatever the case, at most [`LIMIT`]. And `createDirectory`, as
+//! leia's `PathsHandler` makes a folder, for the export's New folder: no index is on this machine,
+//! so none is refused for being one's.
 //!
-//! Each listing runs on a thread of its own, and the window repaints once it is in. Nothing else of
-//! leia's is answered: nothing is created on this machine.
+//! Each call runs on a thread of its own, and the window repaints once it is in. Nothing else of
+//! leia's is answered.
 
 use std::{
     fs,
@@ -17,8 +20,8 @@ use serde_json::Value;
 use crate::{
     format::{expand_tilde_in, own_home},
     protocol::{
-        DirectoryEntry, ListDirectoryParams, ListDirectoryResult, Message, MessageArg,
-        MessageArgKind, PathFileKind,
+        CreateDirectoryParams, CreateDirectoryResult, DirectoryEntry, ListDirectoryParams,
+        ListDirectoryResult, Message, MessageArg, MessageArgKind, PathFileKind,
     },
     rpc::{Call, Method, Pending, RpcError},
 };
@@ -43,22 +46,33 @@ impl LocalFiles {
 impl Call for LocalFiles {
     fn call<M: Method>(&self, params: M::Params) -> Pending<M::Result> {
         let params = serde_json::to_value(params).unwrap_or_default();
-        if M::NAME != "listDirectory" {
+        let name = M::NAME;
+        if name != "listDirectory" && name != "createDirectory" {
             return Pending::ready(Err(RpcError {
-                message: format!("{} isn't answered on this machine", M::NAME),
+                message: format!("{name} isn't answered on this machine"),
                 error: None,
+                missing_method: None,
             }));
         }
         let ctx = self.repaint.clone();
         Pending::on_thread(
             move || {
-                let params: ListDirectoryParams =
-                    serde_json::from_value(params).map_err(|e| RpcError {
-                        message: format!("params that don't read: {e}"),
-                        error: None,
-                    })?;
+                let unread = |e: serde_json::Error| RpcError {
+                    message: format!("params that don't read: {e}"),
+                    error: None,
+                    missing_method: None,
+                };
                 let home = own_home().map(PathBuf::from);
-                Ok(serde_json::to_value(list(&params, home.as_deref())).unwrap_or(Value::Null))
+                let answer = if name == "listDirectory" {
+                    let params: ListDirectoryParams =
+                        serde_json::from_value(params).map_err(unread)?;
+                    serde_json::to_value(list(&params, home.as_deref()))
+                } else {
+                    let params: CreateDirectoryParams =
+                        serde_json::from_value(params).map_err(unread)?;
+                    serde_json::to_value(create(&params, home.as_deref()))
+                };
+                Ok(answer.unwrap_or(Value::Null))
             },
             move || ctx.request_repaint(),
         )
@@ -81,6 +95,71 @@ pub fn list(params: &ListDirectoryParams, home: Option<&Path>) -> ListDirectoryR
         roots: roots(),
         home: home.map(|h| h.to_string_lossy().into_owned()),
         error,
+    }
+}
+
+/// The folder `params` names, made, `~` standing for `home`; or why not, in leia's words, as its
+/// `PathsHandler.createDirectory` refuses.
+pub fn create(params: &CreateDirectoryParams, home: Option<&Path>) -> CreateDirectoryResult {
+    let name = params.name.as_str();
+    let refused = |message: Message| CreateDirectoryResult {
+        path: None,
+        refused: Some(message),
+    };
+    if name.trim().is_empty()
+        || name == "."
+        || name == ".."
+        || name.contains('/')
+        || name.contains(std::path::MAIN_SEPARATOR)
+    {
+        return refused(message(
+            "client-paths-bad-name",
+            format!("Not a folder's name: “{name}”"),
+            &[("name", name)],
+        ));
+    }
+    let home_text = home.map(|h| h.to_string_lossy().into_owned());
+    let parent = PathBuf::from(expand_tilde_in(&params.parent, home_text.as_deref()));
+    if !parent.is_absolute() || !parent.is_dir() {
+        return refused(message(
+            "client-paths-no-folder",
+            format!("No such folder: {}", params.parent),
+            &[("path", &params.parent)],
+        ));
+    }
+    let target = normalize(&parent.join(name));
+    let shown = target.to_string_lossy().into_owned();
+    match fs::create_dir(&target) {
+        Ok(()) => CreateDirectoryResult {
+            path: Some(shown),
+            refused: None,
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => refused(message(
+            "client-paths-exists",
+            format!("Already there: {shown}"),
+            &[("path", &shown)],
+        )),
+        Err(e) => refused(message(
+            "client-paths-cannot-create",
+            format!("Cannot create {shown}: {e}"),
+            &[("path", &shown), ("reason", &e.to_string())],
+        )),
+    }
+}
+
+/// leia's message `key` with its text arguments, `fallback` its English.
+fn message(key: &str, fallback: String, args: &[(&str, &str)]) -> Message {
+    Message {
+        key: key.to_owned(),
+        fallback,
+        args: args
+            .iter()
+            .map(|(name, value)| MessageArg {
+                name: (*name).to_owned(),
+                kind: MessageArgKind::Text,
+                value: (*value).to_owned(),
+            })
+            .collect(),
     }
 }
 
@@ -209,16 +288,11 @@ fn roots() -> Vec<String> {
 /// leia's words for a folder that can't be listed, with the system's reason.
 fn cannot_list(dir: &Path, e: &std::io::Error) -> Message {
     let path = dir.to_string_lossy().into_owned();
-    let text = |name: &str, value: String| MessageArg {
-        name: name.to_owned(),
-        kind: MessageArgKind::Text,
-        value,
-    };
-    Message {
-        key: "client-paths-cannot-list".to_owned(),
-        fallback: format!("Cannot list {path}: {e}"),
-        args: vec![text("path", path), text("reason", e.to_string())],
-    }
+    message(
+        "client-paths-cannot-list",
+        format!("Cannot list {path}: {e}"),
+        &[("path", &path), ("reason", &e.to_string())],
+    )
 }
 
 #[cfg(test)]
@@ -317,22 +391,79 @@ mod tests {
         assert!(message.fallback.starts_with("Cannot list /root/secret: "));
     }
 
+    fn made(parent: &str, name: &str, home: &Path) -> CreateDirectoryResult {
+        create(
+            &CreateDirectoryParams {
+                parent: parent.into(),
+                name: name.into(),
+            },
+            Some(home),
+        )
+    }
+
+    fn refusal(result: &CreateDirectoryResult) -> &str {
+        assert!(result.path.is_none());
+        &result.refused.as_ref().expect("refused").key
+    }
+
     #[test]
-    fn answers_list_directory_on_a_thread_and_nothing_else() {
+    fn a_folder_is_made_or_refused_in_leia_s_words() {
+        let tree = Tree::new("create");
+        let made_one = made("~/Keys", "new", &tree.0);
+        assert_eq!(
+            made_one.path.as_deref(),
+            Some(&*tree.0.join("Keys/new").to_string_lossy())
+        );
+        assert!(tree.0.join("Keys/new").is_dir());
+        assert_eq!(
+            refusal(&made("~/Keys", "new", &tree.0)),
+            "client-paths-exists"
+        );
+        for bad in ["", " ", ".", "..", "a/b"] {
+            assert_eq!(
+                refusal(&made("~", bad, &tree.0)),
+                "client-paths-bad-name",
+                "{bad:?}"
+            );
+        }
+        assert_eq!(
+            refusal(&made("~/no/such", "x", &tree.0)),
+            "client-paths-no-folder"
+        );
+        assert_eq!(
+            refusal(&made("relative", "x", &tree.0)),
+            "client-paths-no-folder"
+        );
+        assert_eq!(
+            refusal(&made("~/a.txt", "x", &tree.0)),
+            "client-paths-no-folder"
+        );
+    }
+
+    #[test]
+    fn answers_list_and_create_directory_on_a_thread_and_nothing_else() {
         use crate::{
-            methods::{CreateDirectory, ListDirectory},
-            protocol::CreateDirectoryParams,
+            methods::{CreateDirectory, GetLanguages, ListDirectory},
+            protocol::GetLanguagesParams,
         };
+        let tree = Tree::new("calls");
         let files = LocalFiles::new(&egui::Context::default());
         let listed = files
             .call::<ListDirectory>(params("/", None, false))
             .wait(std::time::Duration::from_secs(5))
             .expect("a listing");
         assert_eq!(listed.path, "/");
-        let created = files.call::<CreateDirectory>(CreateDirectoryParams {
-            parent: "/".into(),
-            name: "x".into(),
-        });
-        assert!(created.poll().is_some_and(|r| r.is_err()));
+        let parent = tree.0.to_string_lossy().into_owned();
+        let created = files
+            .call::<CreateDirectory>(CreateDirectoryParams {
+                parent,
+                name: "made".into(),
+            })
+            .wait(std::time::Duration::from_secs(5))
+            .expect("an answer");
+        assert!(created.path.is_some());
+        assert!(tree.0.join("made").is_dir());
+        let other = files.call::<GetLanguages>(GetLanguagesParams {});
+        assert!(other.poll().is_some_and(|r| r.is_err()));
     }
 }

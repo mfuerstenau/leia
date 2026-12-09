@@ -5762,6 +5762,70 @@
       "x-leia-side": "client"
     },
     {
+      "name": "streamExport",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "ExportView",
+        "schema": {
+          "$ref": "#/components/schemas/ExportView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "readExport",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "offset",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "length",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "ExportReadResult",
+        "schema": {
+          "$ref": "#/components/schemas/ExportReadResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/ExportReadParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
       "name": "startOpenWindow",
       "paramStructure": "by-name",
       "params": [
@@ -5874,6 +5938,37 @@
       },
       "x-leia-params": {
         "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "forgetOpenPath",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "OpenView",
+        "schema": {
+          "$ref": "#/components/schemas/OpenView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/OpenPathParams"
       },
       "x-leia-side": "client"
     },
@@ -9697,6 +9792,50 @@
         ],
         "additionalProperties": false
       },
+      "ExportReadParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "length": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "session",
+          "offset",
+          "length"
+        ],
+        "additionalProperties": false
+      },
+      "ExportReadResult": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "end": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "data",
+          "size",
+          "end"
+        ],
+        "additionalProperties": false
+      },
       "ExportTermsResult": {
         "type": "object",
         "properties": {
@@ -9793,6 +9932,10 @@
           },
           "copy": {
             "type": "string"
+          },
+          "streamedSize": {
+            "type": "integer",
+            "format": "int64"
           }
         },
         "required": [

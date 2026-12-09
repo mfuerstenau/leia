@@ -47,23 +47,53 @@ pub trait Call {
 pub struct RpcError {
     pub message: String,
     pub error: Option<ErrorCode>,
+    /// The method leia doesn't know, as JSON-RPC's `-32601` names it: a leia older than leia-gui,
+    /// such as one on a host that wasn't updated.
+    pub missing_method: Option<String>,
 }
+
+/// JSON-RPC's code of a method that isn't there.
+const METHOD_NOT_FOUND: i64 = -32601;
 
 impl RpcError {
     fn transport(message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
             error: None,
+            missing_method: None,
         }
     }
 
     fn from_json(value: &Value) -> Self {
+        let message = value["message"]
+            .as_str()
+            .unwrap_or("leia failed without a message")
+            .to_owned();
+        // leia names the method after the colon: "Method not found: listDirectory".
+        let missing_method = (value["code"].as_i64() == Some(METHOD_NOT_FOUND)).then(|| {
+            message
+                .rsplit_once(": ")
+                .map_or(message.as_str(), |(_, name)| name)
+                .to_owned()
+        });
         Self {
-            message: value["message"]
-                .as_str()
-                .unwrap_or("leia failed without a message")
-                .to_owned(),
+            message,
             error: serde_json::from_value(value["data"]["error"].clone()).ok(),
+            missing_method,
+        }
+    }
+
+    /// The failure as text: a method this leia lacks in words, else leia's message.
+    pub fn text(&self, tr: &crate::i18n::Tr) -> String {
+        match &self.missing_method {
+            Some(method) => tr.t_args(
+                "gui-leia-lacks-method",
+                &[
+                    crate::i18n::Arg::text("method", method),
+                    crate::i18n::Arg::text("gui", env!("CARGO_PKG_VERSION")),
+                ],
+            ),
+            None => self.to_string(),
         }
     }
 }
@@ -358,7 +388,7 @@ pub mod testing {
 
     use serde_json::Value;
 
-    use super::{Answer, Call, Method, Pending, RpcError};
+    use super::{Answer, Call, METHOD_NOT_FOUND, Method, Pending, RpcError};
 
     /// Records each call with its params; none is answered until the test answers it.
     #[derive(Default)]
@@ -396,7 +426,18 @@ pub mod testing {
             let _ = self.calls.borrow()[i].2.send(Err(RpcError {
                 message: message.to_owned(),
                 error: None,
+                missing_method: None,
             }));
+        }
+
+        /// Answers the call at `i` as a leia that lacks `method` does: JSON-RPC's `-32601`.
+        pub fn lack(&self, i: usize, method: &str) {
+            let _ = self.calls.borrow()[i]
+                .2
+                .send(Err(RpcError::from_json(&serde_json::json!({
+                    "code": METHOD_NOT_FOUND,
+                    "message": format!("Method not found: {method}"),
+                }))));
         }
 
         pub fn clear(&self) {

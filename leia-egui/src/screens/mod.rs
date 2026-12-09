@@ -206,6 +206,12 @@ impl Nav {
         (M::CTRL, key)
     }
 
+    /// Whether only a local leia serves the place: the converter writes a copy of the index on
+    /// leia's machine, which in remote mode is the host (leia's ADR 0158).
+    pub fn local_only(self) -> bool {
+        self == Nav::Convert
+    }
+
     pub fn needs(self) -> Needs {
         match self {
             Nav::Overview | Nav::Convert => Needs::Index(&[Feature::IndexStats]),

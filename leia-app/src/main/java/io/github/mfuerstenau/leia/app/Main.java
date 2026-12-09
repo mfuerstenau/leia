@@ -440,7 +440,11 @@ public final class Main {
                             started,
                             new AppBackend.Services(History.of(platform), runtimeService(platform))
                                     .withLog(log.buffer())
-                                    .withLanguages(LanguageStore.of(platform)))) {
+                                    .withLanguages(LanguageStore.of(platform))
+                                    // A frontend on another machine fetches its exports from here (ADR 0158).
+                                    .withExports(platform.cacheDir()
+                                            .map(dir -> dir.resolve("exports"))
+                                            .orElse(null)))) {
                 LOG.info("RPC mode: serving on stdin and stdout");
                 RpcServer rpc = new RpcServer(app);
                 // The screen sessions' notifications go out as JSON-RPC notifications (ADR 0140).

@@ -53,14 +53,15 @@ final class ExportViews {
                                         Arg.text("field", terms.field()),
                                         Arg.number("terms", model.termsWritten())))
                                 : Optional.empty(),
-                        Optional.ofNullable(model.writtenPath()),
-                        state == ExportModel.State.DONE
+                        written(model),
+                        state == ExportModel.State.DONE && !model.streamed()
                                 ? Optional.of(Messages.of(
                                         "client-export-terms-done",
                                         Arg.number("terms", model.termsWritten()),
                                         Arg.text("path", shown(model.writtenPath(), cwd))))
                                 : Optional.empty(),
-                        Optional.empty());
+                        Optional.empty(),
+                        streamedSize(model));
             case ExportModel.Kind.Document document ->
                 new ExportView(
                         session,
@@ -84,12 +85,24 @@ final class ExportViews {
                         state == ExportModel.State.RUNNING
                                 ? Optional.ofNullable(documentProgress(model, document.docId()))
                                 : Optional.empty(),
-                        Optional.ofNullable(model.writtenPath()),
-                        state == ExportModel.State.DONE
+                        written(model),
+                        state == ExportModel.State.DONE && !model.streamed()
                                 ? Optional.of(documentDone(model, document.docId(), cwd))
                                 : Optional.empty(),
-                        Optional.ofNullable(model.copy()));
+                        Optional.ofNullable(model.copy()),
+                        streamedSize(model));
         };
+    }
+
+    /** The file written, which a streamed export's isn't: that is the client's own (ADR 0158). */
+    private static Optional<String> written(ExportModel model) {
+        return model.streamed() ? Optional.empty() : Optional.ofNullable(model.writtenPath());
+    }
+
+    /** The bytes to read of a streamed export that is done. */
+    private static OptionalLong streamedSize(ExportModel model) {
+        Long size = model.streamedSize();
+        return model.state() == ExportModel.State.DONE && size != null ? OptionalLong.of(size) : OptionalLong.empty();
     }
 
     /** Where a running document export is, in words: the rebuild's progress, or the write. */

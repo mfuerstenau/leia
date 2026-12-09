@@ -15,6 +15,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use crate::screens::export::local::{Fetch, State as FetchState};
 use crate::{
     methods::{
         AnalyzeAnalysisValue, ArrangeDocuments, CancelCheck, CheckRuntimesSection,
@@ -31,8 +32,8 @@ use crate::{
         SortOverview, StartAnalysisScreen, StartAnalysisStopWords, StartCheckScreen,
         StartCommitsScreen, StartConvertWindow, StartDocumentsScreen, StartExportWindow,
         StartOpenWindow, StartOverview, StartRuntimesWindow, StartSearchScreen, StartTermsScreen,
-        StepDocument, StepSearchHit, StepTermsPosting, SubmitAnalysis, SubmitSearch, ToggleCheck,
-        TryAnalysisAnalyzer, Version, WalkBackTerms, WriteConvertCopy, WriteExport,
+        StepDocument, StepSearchHit, StepTermsPosting, StreamExport, SubmitAnalysis, SubmitSearch,
+        ToggleCheck, TryAnalysisAnalyzer, Version, WalkBackTerms, WriteConvertCopy, WriteExport,
     },
     protocol::{
         AnalysisAnalyzer, AnalysisAnalyzerKind, AnalysisAnalyzerParams, AnalysisComponent,
@@ -105,6 +106,59 @@ fn the_open_window_answers_views_that_decode() {
         })
         .wait(WAIT)
         .unwrap();
+}
+
+#[test]
+#[ignore = "needs LEIA, a built leia"]
+fn a_recent_path_is_forgotten_alone_in_the_window_and_between_starts() {
+    use crate::methods::{AddHistory, ForgetOpenPath, GetHistory};
+    use crate::protocol::{AddHistoryParams, GetHistoryParams};
+
+    // A home of its own, so that the developer's history stays as it is.
+    let home = std::env::temp_dir().join(format!("leia-egui-history-{}", std::process::id()));
+    std::fs::create_dir_all(&home).unwrap();
+    let user_home = format!("-Duser.home={}", home.display());
+    let state = home.join("state");
+    let client = Client::spawn_with(
+        &leia(),
+        &[
+            ("LEIA_OPTS", user_home.as_str()),
+            ("HOME", home.to_str().unwrap()),
+            ("XDG_STATE_HOME", state.to_str().unwrap()),
+        ],
+        || {},
+    )
+    .unwrap();
+    for path in ["/srv/a", "/srv/b"] {
+        client
+            .call::<AddHistory>(AddHistoryParams { path: path.into() })
+            .wait(WAIT)
+            .unwrap();
+    }
+    let view = client
+        .call::<StartOpenWindow>(StartOpenWindowParams {
+            mode: None,
+            path: None,
+        })
+        .wait(WAIT)
+        .unwrap();
+    assert_eq!(view.recent, ["/srv/b", "/srv/a"]);
+
+    let view = client
+        .call::<ForgetOpenPath>(OpenPathParams {
+            session: view.session,
+            path: "/srv/b".into(),
+        })
+        .wait(WAIT)
+        .unwrap();
+    assert_eq!(view.recent, ["/srv/a"]);
+    let kept = client
+        .call::<GetHistory>(GetHistoryParams {})
+        .wait(WAIT)
+        .unwrap();
+    assert_eq!(kept.paths, ["/srv/a"]);
+    drop(client);
+    std::fs::remove_dir_all(&home).ok();
 }
 
 #[test]
@@ -1706,6 +1760,28 @@ fn the_export_writes_a_fields_terms_asks_before_overwriting_and_copies_a_documen
     );
     let written = std::fs::read_to_string(&file).unwrap();
     assert_eq!(written.lines().count() as i64, view.terms_written);
+    s.export.close(&client);
+
+    // The same terms streamed, as to a GUI on another machine (leia's ADR 0158), and fetched a
+    // part at a time into a file here: the bytes written above.
+    start(&mut s, Some(field.clone()), None);
+    let session = s.export.id().unwrap();
+    s.export
+        .push(client.call::<StreamExport>(SessionParams { session }));
+    s.settle(&client, ended);
+    let view = s.export.view().unwrap();
+    assert_eq!(view.state, ExportWindowState::Done, "{:?}", view.error);
+    assert!(view.written_path.is_none() && view.done_text.is_none());
+    let size = u64::try_from(view.streamed_size.expect("bytes to fetch")).unwrap();
+    let fetched = dir.join("fetched.txt");
+    let mut fetch = Fetch::start(fetched.clone(), session, size);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while fetch.state == FetchState::Fetching && std::time::Instant::now() < deadline {
+        fetch.poll(&client);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_eq!(fetch.state, FetchState::Done);
+    assert_eq!(std::fs::read(&fetched).unwrap(), written.as_bytes());
     s.export.close(&client);
 
     // The same file again: the question, then the same file once more overwrites it.

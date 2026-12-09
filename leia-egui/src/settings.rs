@@ -115,6 +115,11 @@ impl Settings {
         self.remotes.truncate(RECENT_REMOTES);
     }
 
+    /// Forgets the recent host of `destination`.
+    pub fn forget_remote(&mut self, destination: &str) {
+        self.remotes.retain(|r| r.destination != destination);
+    }
+
     pub fn load() -> Settings {
         path()
             .and_then(|p| std::fs::read_to_string(p).ok())
@@ -187,6 +192,23 @@ mod tests {
             }],
         };
         assert_eq!(Settings::parse(&settings.render()), settings);
+    }
+
+    #[test]
+    fn forgets_one_host_and_keeps_the_others_in_their_order() {
+        let mut settings = Settings::default();
+        for host in ["a", "b", "c"] {
+            settings.add_remote(host, "leia", "");
+        }
+        settings.forget_remote("b");
+        settings.forget_remote("unknown");
+        let destinations: Vec<_> = settings
+            .remotes
+            .iter()
+            .map(|r| r.destination.as_str())
+            .collect();
+        assert_eq!(destinations, ["c", "a"]);
+        assert!(!settings.render().contains("remote = b\t")); // not words: the file's line
     }
 
     #[test]

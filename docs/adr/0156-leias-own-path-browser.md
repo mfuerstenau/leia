@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-09
 - **Extends:** ADR 0147 (`completePath`, a typed path completed on the client's machine)
+- **Amended by:** ADR 0158 (in remote mode, the export's browser may list the GUI's own machine, and each browser says which machine it lists)
 
 ## Context
 

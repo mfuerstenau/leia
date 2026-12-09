@@ -381,13 +381,25 @@ impl<'a> MenuItem<'a> {
             theme::paint_icon(painter, pos2(x + ICON / 2.0, mid), glyph, ICON, color);
             x += ICON + 10.0;
         }
-        painter.text(
-            pos2(x, mid),
-            egui::Align2::LEFT_CENTER,
-            self.label,
+        // The label ends in `…` where it would run into the key or out of the item.
+        let key_width = self.key.map_or(0.0, |key| {
+            ui.fonts_mut(|f| {
+                f.layout_no_wrap(key.to_owned(), FontId::proportional(12.0), c().faint_fg)
+                    .size()
+                    .x
+            }) + 12.0
+        });
+        let mut job = egui::text::LayoutJob::simple_singleline(
+            self.label.to_owned(),
             FontId::proportional(13.0),
             color,
         );
+        job.wrap = egui::text::TextWrapping::truncate_at_width(
+            (rect.right() - 8.0 - key_width - x).max(0.0),
+        );
+        let galley = ui.fonts_mut(|f| f.layout_job(job));
+        let painter = ui.painter();
+        painter.galley(pos2(x, mid - galley.size().y / 2.0), galley, color);
         if let Some(key) = self.key {
             painter.text(
                 pos2(rect.right() - 8.0, mid),

@@ -141,7 +141,15 @@ impl JarsScreen {
     }
 
     /// Draws the place; answers a place to go to.
-    pub fn ui(&mut self, ui: &mut Ui, client: &Client, runtimes: &[RuntimeFolder]) -> Option<Nav> {
+    /// Draws the place, `host` the machine leia runs on in remote mode, where it loads the jars;
+    /// answers a place to go to.
+    pub fn ui(
+        &mut self,
+        ui: &mut Ui,
+        client: &Client,
+        runtimes: &[RuntimeFolder],
+        host: Option<&str>,
+    ) -> Option<Nav> {
         let mut nav = None;
         let tr = &crate::words::tr(ui.ctx());
         theme::page_header(ui, &Nav::Jars.title(tr), &tr.t("gui-jars-description"));
@@ -159,7 +167,7 @@ impl JarsScreen {
                 nav = Some(Nav::Runtimes);
             }
         }
-        self.form(ui, client);
+        self.form(ui, client, host);
         let chain = runtimes
             .iter()
             .find(|r| r.folder == CHAIN)
@@ -177,7 +185,7 @@ impl JarsScreen {
                     ui,
                     Kind::Error,
                     &tr.t("gui-jars-list-failed"),
-                    &error.to_string(),
+                    &error.text(tr),
                     &[(&tr.t("gui-action-list-again"), Variant::Outline)],
                 )
                 .is_some()
@@ -192,8 +200,9 @@ impl JarsScreen {
     }
 
     /// The line with Add beside it, and how the last add went.
-    fn form(&mut self, ui: &mut Ui, client: &Client) {
+    fn form(&mut self, ui: &mut Ui, client: &Client, host: Option<&str>) {
         let tr = &crate::words::tr(ui.ctx());
+        let machine = crate::widgets::path::on_host(tr, host);
         if ui.memory(|m| m.focused()).is_none() {
             self.path.focus();
         }
@@ -231,6 +240,7 @@ impl JarsScreen {
                                     arrows: false,
                                     pick: Some((JAR, &pick_title)),
                                     empty_from: None,
+                                    machine: machine.as_deref(),
                                 },
                             )
                         },
@@ -255,7 +265,7 @@ impl JarsScreen {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 8.0;
                         theme::icon(ui, icons::ALERT_CIRCLE, 14.0, c().red);
-                        theme::paragraph(ui, error.to_string(), 12.0, c().red);
+                        theme::paragraph(ui, error.text(tr), 12.0, c().red);
                     });
                 }
                 None => {

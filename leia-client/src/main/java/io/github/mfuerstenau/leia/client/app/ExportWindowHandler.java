@@ -31,6 +31,10 @@ final class ExportWindowHandler {
                         params -> sessions.export(params.session()).write(params.file())),
                 AppHandler.of(
                         AppMethods.COPY_EXPORT,
-                        params -> sessions.export(params.session()).copy()));
+                        params -> sessions.export(params.session()).copy()),
+                AppHandler.of(AppMethods.STREAM_EXPORT, params -> sessions.export(params.session()).stream()),
+                AppHandler.of(
+                        AppMethods.READ_EXPORT,
+                        params -> sessions.export(params.session()).read(params.offset(), params.length())));
     }
 }

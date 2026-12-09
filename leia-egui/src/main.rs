@@ -475,6 +475,18 @@ impl Root {
                     self.remote.connect(ctx, target);
                 }
             }
+            Some(ask @ (Ask::ClearRecents | Ask::ForgetRecent(_))) => {
+                let settings = match &mut self.phase {
+                    Phase::Running(app) => &mut app.settings,
+                    Phase::Detached(_) => &mut settings(&self.args),
+                };
+                match ask {
+                    Ask::ForgetRecent(destination) => settings.forget_remote(&destination),
+                    _ => settings.remotes.clear(),
+                }
+                settings.save();
+                self.recents = settings.remotes.clone();
+            }
             None => {}
         }
         let title = remote_screen::window_title(&self.remote);
@@ -1151,6 +1163,7 @@ impl App {
         let opened = self.opened.as_ref();
         shell::Facts {
             opened,
+            remote: self.endpoint.remote().map(|t| t.destination.as_str()),
             runtimes: &self.runtime_states,
             missing_runtime: opened
                 .filter(|o| o.mode == OpenMode::DirectoryOnly)
@@ -1161,12 +1174,15 @@ impl App {
     fn content(&mut self, ui: &mut Ui, remote: &mut Remote) -> Option<Nav> {
         let tr = &crate::words::tr(ui.ctx());
         if let Some(blocked) = shell::blocked(tr, self.place, self.facts()) {
-            return self.blocked(ui, &blocked);
+            return self.blocked(ui, &blocked, remote);
         }
         match self.place {
             Nav::Open => {
                 let current = self.opened.clone();
-                let nav = self.open.ui(ui, &self.client, current.as_ref());
+                let host = self.endpoint.remote().map(|t| t.destination.clone());
+                let nav = self
+                    .open
+                    .ui(ui, &self.client, current.as_ref(), host.as_deref());
                 match (self.open.take_index_ask(), &self.opened) {
                     (Some(true), Some(opened)) => self.index_menu.reopen(tr, &self.client, opened),
                     (Some(false), Some(_)) => self.index_menu.close(&self.client),
@@ -1185,7 +1201,11 @@ impl App {
                     self.hand_off = self.overview.ui(ui, &self.client, &opened, blocked);
                 }
                 if let Some(field) = self.overview.take_export() {
-                    self.export.start(&self.client, &Export::Terms(field));
+                    self.export.start(
+                        &self.client,
+                        &Export::Terms(field),
+                        self.endpoint.remote().map(|t| t.destination.as_str()),
+                    );
                 }
                 None
             }
@@ -1200,7 +1220,11 @@ impl App {
                     self.hand_off = Some(HandOff::Search(show));
                 }
                 if let Some(field) = self.terms.take_export() {
-                    self.export.start(&self.client, &Export::Terms(field));
+                    self.export.start(
+                        &self.client,
+                        &Export::Terms(field),
+                        self.endpoint.remote().map(|t| t.destination.as_str()),
+                    );
                 }
                 None
             }
@@ -1254,12 +1278,22 @@ impl App {
                 }
                 convert::Out::Runtimes => Some(Nav::Runtimes),
             },
-            Nav::Jars => self.jars.ui(ui, &self.client, &self.runtime_states),
+            Nav::Jars => self.jars.ui(
+                ui,
+                &self.client,
+                &self.runtime_states,
+                self.endpoint.remote().map(|t| t.destination.as_str()),
+            ),
         }
     }
 
     /// A place that can't be used: what it lacks, and the actions that help (SH-2).
-    fn blocked(&mut self, ui: &mut Ui, blocked: &shell::Blocked) -> Option<Nav> {
+    fn blocked(
+        &mut self,
+        ui: &mut Ui,
+        blocked: &shell::Blocked,
+        remote: &mut Remote,
+    ) -> Option<Nav> {
         ui.add_space(if theme::compact(ui) { 60.0 } else { 140.0 });
         let buttons: Vec<states::Action<'_>> = blocked
             .actions
@@ -1271,6 +1305,10 @@ impl App {
         match blocked.actions[clicked].2 {
             shell::Help::Open => Some(Nav::Open),
             shell::Help::Runtimes => Some(Nav::Runtimes),
+            shell::Help::Disconnect => {
+                remote.ask(Ask::Leave);
+                None
+            }
             shell::Help::OpenWithReader => {
                 if let Some(path) = self.opened.as_ref().map(|o| o.path.clone()) {
                     self.open.with_reader(&self.client, &path);
@@ -1551,7 +1589,11 @@ impl App {
             None => {}
         }
         if let Some(doc_id) = export_document {
-            self.export.start(&self.client, &Export::Document(doc_id));
+            self.export.start(
+                &self.client,
+                &Export::Document(doc_id),
+                self.endpoint.remote().map(|t| t.destination.as_str()),
+            );
         }
         if jobs_action.open.is_some() {
             self.export.show_dialog();

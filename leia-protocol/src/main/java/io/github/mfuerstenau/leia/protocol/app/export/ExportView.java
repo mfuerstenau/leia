@@ -39,6 +39,9 @@ import java.util.OptionalLong;
  *     directory
  * @param copy the document's JSON for the clipboard, in the first view handed out once it is done
  *     and in none after
+ * @param streamedSize the bytes that {@code readExport} reads, once an export that {@code
+ *     streamExport} started is done (ADR 0158); absent otherwise, and then neither {@code writtenPath}
+ *     nor {@code doneText} is there: the frontend words where it wrote the bytes
  */
 public record ExportView(
         long session,
@@ -62,4 +65,5 @@ public record ExportView(
         Optional<Message> progressText,
         Optional<String> writtenPath,
         Optional<Message> doneText,
-        Optional<String> copy) {}
+        Optional<String> copy,
+        OptionalLong streamedSize) {}

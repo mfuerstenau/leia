@@ -150,6 +150,8 @@ client-convert-written =
 ## The export of a field's terms or of a document (ADR 0149). $doc is a document's number.
 client-export-reopened = The index was reopened, which stopped the export.
 client-export-failed = The export failed
+client-export-stream-no-folder = leia has no cache folder to write the export to before it is fetched
+client-export-stream-failed = The export can't be written before it is fetched: { $reason }
 client-export-terms-running =
     Exporting { $field }: { $terms ->
         [one] { $terms } term

@@ -197,9 +197,30 @@ fn a_failed_listing_says_why_and_the_next_one_goes_on() {
     browser.open(&calls, Browse::Folder { create: false }, "/a");
     calls.fail(0, "leia ended");
     browser.poll(&calls);
-    assert_eq!(browser.failed.as_deref(), Some("leia ended"));
+    assert_eq!(
+        browser.failed.as_ref().map(|e| e.message.as_str()),
+        Some("leia ended")
+    );
     browser.list(&calls, "/a");
     assert!(browser.failed.is_none());
+}
+
+#[test]
+fn a_leia_without_the_browser_s_methods_is_named_older() {
+    let tr = &crate::words::english();
+    let calls = Recorder::default();
+    let mut browser = Browser::new("test");
+    browser.open(&calls, Browse::Folder { create: false }, "/a");
+    calls.lack(0, "listDirectory");
+    browser.poll(&calls);
+    let failed = browser.failed.as_ref().expect("failed").text(tr);
+    assert_eq!(
+        failed,
+        format!(
+            "This leia is older than leia-gui {} and lacks listDirectory: update leia where it runs.",
+            env!("CARGO_PKG_VERSION")
+        )
+    );
 }
 
 #[test]
@@ -360,7 +381,7 @@ fn it_draws_each_state_without_a_fault() {
             ..RawInput::default()
         };
         let mut output = ctx.run_ui(input, |ui| {
-            assert!(browser.show(ui.ctx(), &calls, "Export to").is_none());
+            assert!(browser.show(ui.ctx(), &calls, "Export to", None).is_none());
         });
         output.textures_delta.clear();
     };
@@ -373,7 +394,11 @@ fn it_draws_each_state_without_a_fault() {
     frame(&mut browser);
     assert!(browser.listing.is_some());
     browser.new_folder = Some(String::new());
-    browser.refused = Some(Refused::Failed("no".into()));
+    browser.refused = Some(Refused::Failed(crate::rpc::RpcError {
+        message: "no".into(),
+        error: None,
+        missing_method: None,
+    }));
     frame(&mut browser);
     browser.list(&calls, "/locked");
     let last = calls.names().len() - 1;

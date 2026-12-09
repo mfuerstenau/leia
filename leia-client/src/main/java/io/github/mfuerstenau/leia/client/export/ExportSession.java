@@ -8,11 +8,14 @@ import io.github.mfuerstenau.leia.client.session.Failures;
 import io.github.mfuerstenau.leia.client.session.Scheduler;
 import io.github.mfuerstenau.leia.client.session.ScreenSession;
 import io.github.mfuerstenau.leia.client.session.ViewVersion;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.Backend;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.NotificationSink;
 import io.github.mfuerstenau.leia.protocol.RpcException;
+import io.github.mfuerstenau.leia.protocol.app.export.ExportReadParams;
+import io.github.mfuerstenau.leia.protocol.app.export.ExportReadResult;
 import io.github.mfuerstenau.leia.protocol.app.export.ExportView;
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.index.Feature;
@@ -20,7 +23,16 @@ import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
 import io.github.mfuerstenau.leia.protocol.job.JobParams;
 import io.github.mfuerstenau.leia.protocol.terms.TermDelimiter;
 import io.github.mfuerstenau.leia.protocol.terms.TermExportFormat;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Base64;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -39,12 +51,20 @@ import org.jspecify.annotations.Nullable;
  * the view it made; a reply or poll that changed the view is notified through its {@link
  * ViewVersion}.
  *
+ * <p>An export streamed (ADR 0158) goes to a file of the client's own, in {@code exports}, for a
+ * frontend on another machine to read in parts; the file goes with the session, with the next
+ * export, and with an export that failed or stopped. A stream drops the files there that are older
+ * than a day, which a client that ended without closing its sessions left.
+ *
  * <p>Not thread-safe: everything runs on the client's thread, which {@code clientThread} and {@code
  * scheduler} run the replies and the polls on.
  */
 public final class ExportSession implements ScreenSession {
 
     private static final Logger LOG = Logger.getLogger(ExportSession.class.getName());
+
+    /** How old a streamed export's file in {@code exports} is before the next stream drops it. */
+    private static final Duration LEFT_OVER = Duration.ofHours(24);
 
     /** The poll of the document's export, which is read in this process; a terms job's is its id. */
     private static final long DOCUMENT_POLL = -1;
@@ -66,7 +86,11 @@ public final class ExportSession implements ScreenSession {
     private final JobPoller<Long> poller = new JobPoller<>();
     private final ExportModel model;
     private final @Nullable Path cwd;
+    private final @Nullable Path exports;
     private Index index;
+
+    /** The file of the export streamed, while it starts, runs or is done; or null. */
+    private @Nullable Path streamFile;
 
     /** The document's export while it starts or runs; or null. */
     private @Nullable ExportJob job;
@@ -87,6 +111,8 @@ public final class ExportSession implements ScreenSession {
      * @param scheduler runs the polls on the client's thread
      * @param sink where the changes are notified
      * @param cwd what a path in the words is shown relative to
+     * @param exports the folder of the exports streamed, in the client's cache folder; null if there
+     *     is none, so that an export can't be streamed
      */
     public ExportSession(
             long id,
@@ -97,7 +123,8 @@ public final class ExportSession implements ScreenSession {
             NotificationSink sink,
             ExportModel model,
             Index index,
-            @Nullable Path cwd) {
+            @Nullable Path cwd,
+            @Nullable Path exports) {
         this.id = id;
         this.server = server;
         this.exporter = exporter;
@@ -107,6 +134,21 @@ public final class ExportSession implements ScreenSession {
         this.model = model;
         this.index = index;
         this.cwd = cwd;
+        this.exports = exports;
+    }
+
+    /** The same, without a folder to stream an export to, as for a frontend in this process. */
+    public ExportSession(
+            long id,
+            Backend server,
+            DocumentExporter exporter,
+            Executor clientThread,
+            Scheduler scheduler,
+            NotificationSink sink,
+            ExportModel model,
+            Index index,
+            @Nullable Path cwd) {
+        this(id, server, exporter, clientThread, scheduler, sink, model, index, cwd, null);
     }
 
     @Override
@@ -168,6 +210,69 @@ public final class ExportSession implements ScreenSession {
         return answer();
     }
 
+    /**
+     * Starts the export into a file of the client's own, for a frontend on another machine to read
+     * with {@link #read} once it is done (ADR 0158); only in the form.
+     */
+    public ExportView stream() {
+        if (model.state() != ExportModel.State.FORM) {
+            return answer();
+        }
+        dropStream();
+        Path folder = exports;
+        if (folder == null) {
+            model.refuse(Messages.of("client-export-stream-no-folder"));
+            return answer();
+        }
+        Path file;
+        try {
+            Files.createDirectories(folder);
+            dropLeftOvers(folder);
+            file = Files.createTempFile(folder, "export-", ".part");
+        } catch (IOException | RuntimeException e) {
+            LOG.log(Level.WARNING, e, () -> "Cannot make a file for an export in " + folder);
+            model.refuse(
+                    Messages.of("client-export-stream-failed", Arg.text("reason", String.valueOf(e.getMessage()))));
+            return answer();
+        }
+        streamFile = file;
+        model.stream(file.toString()).ifPresent(this::perform);
+        return answer();
+    }
+
+    /**
+     * Up to {@code length} bytes, at most {@link ExportReadParams#MAX_LENGTH}, of the export streamed,
+     * from {@code offset} on.
+     *
+     * @throws RpcException {@code INVALID_PARAMS} unless a streamed export is done, or for an offset
+     *     outside it; {@code INTERNAL_ERROR} if its file can't be read
+     */
+    public ExportReadResult read(long offset, int length) throws RpcException {
+        Path file = streamFile;
+        Long size = model.streamedSize();
+        if (file == null || size == null || model.state() != ExportModel.State.DONE) {
+            throw new RpcException(
+                    ErrorCode.INVALID_PARAMS,
+                    "No streamed export to read: start one with streamExport and wait until it is done");
+        }
+        if (offset < 0 || offset > size) {
+            throw new RpcException(
+                    ErrorCode.INVALID_PARAMS, "Offset " + offset + " is outside the export of " + size + " bytes");
+        }
+        int wanted = (int) Math.min(Math.clamp(length, 0, ExportReadParams.MAX_LENGTH), size - offset);
+        ByteBuffer bytes = ByteBuffer.allocate(wanted);
+        try (FileChannel channel = FileChannel.open(file, StandardOpenOption.READ)) {
+            while (bytes.hasRemaining() && channel.read(bytes, offset + bytes.position()) >= 0) {
+                // Reads on until the part is whole or the file ends.
+            }
+        } catch (IOException e) {
+            throw new RpcException(ErrorCode.INTERNAL_ERROR, "Cannot read the export: " + e.getMessage());
+        }
+        byte[] read = new byte[bytes.position()];
+        bytes.flip().get(read);
+        return new ExportReadResult(Base64.getEncoder().encodeToString(read), size, offset + read.length >= size);
+    }
+
     @Override
     public void reopened(GetIndexStatsResult stats) {
         reopened(stats, index.features());
@@ -186,17 +291,85 @@ public final class ExportSession implements ScreenSession {
     public void close() {
         closed = true;
         model.cancel().ifPresent(this::perform);
+        dropStream();
     }
 
     @Override
     public void ended() {
         closed = true;
         model.cancel().ifPresent(this::perform);
+        dropStream();
         version.closed();
+    }
+
+    /**
+     * The streamed export's file after the model changed: its size once it is done, and gone once
+     * the export failed, stopped or another began.
+     */
+    private void settleStream() {
+        Path file = streamFile;
+        if (file == null) {
+            return;
+        }
+        if (!model.streamed()) {
+            dropStream();
+            return;
+        }
+        switch (model.state()) {
+            case DONE -> {
+                if (model.streamedSize() == null) {
+                    try {
+                        model.streamedDone(Files.size(file));
+                    } catch (IOException e) {
+                        LOG.log(Level.WARNING, e, () -> "Cannot read the size of the export in " + file);
+                        model.streamLost(Messages.of(
+                                "client-export-stream-failed", Arg.text("reason", String.valueOf(e.getMessage()))));
+                        dropStream();
+                    }
+                }
+            }
+            case FORM, FAILED -> dropStream();
+            case STARTING, RUNNING -> {
+                // Being written.
+            }
+        }
+    }
+
+    /** Deletes the streamed export's file, if there is one. */
+    private void dropStream() {
+        Path file = streamFile;
+        streamFile = null;
+        if (file != null) {
+            try {
+                Files.deleteIfExists(file);
+            } catch (IOException e) {
+                LOG.log(Level.FINE, e, () -> "Cannot delete the export in " + file);
+            }
+        }
+    }
+
+    /** Deletes the files in {@code folder} older than {@link #LEFT_OVER}. */
+    private static void dropLeftOvers(Path folder) {
+        Instant before = Instant.now().minus(LEFT_OVER);
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(folder, "export-*.part")) {
+            for (Path file : files) {
+                try {
+                    if (Files.isRegularFile(file)
+                            && Files.getLastModifiedTime(file).toInstant().isBefore(before)) {
+                        Files.delete(file);
+                    }
+                } catch (IOException e) {
+                    LOG.log(Level.FINE, e, () -> "Cannot drop the export left in " + file);
+                }
+            }
+        } catch (IOException e) {
+            LOG.log(Level.FINE, e, () -> "Cannot list the exports left in " + folder);
+        }
     }
 
     /** The view, as an operation's answer: a new version if it changed, handed out with the copy, which goes. */
     private ExportView answer() {
+        settleStream();
         ExportView content = ExportViews.of(model, id, 0, cwd);
         if (!content.equals(shown)) {
             shown = content;
@@ -216,6 +389,7 @@ public final class ExportSession implements ScreenSession {
         if (closed) {
             return;
         }
+        settleStream();
         ExportView content = ExportViews.of(model, id, 0, cwd);
         if (!content.equals(shown)) {
             shown = content;

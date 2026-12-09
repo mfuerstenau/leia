@@ -68,6 +68,15 @@ pub struct PathLook<'a> {
     /// Where the browser starts while the line is empty, such as `~/.ssh/` for a key; else the
     /// home.
     pub empty_from: Option<&'a str>,
+    /// Which machine the browser lists, in words, where that isn't plain: in remote mode, the
+    /// host's or this computer (leia's ADR 0158).
+    pub machine: Option<&'a str>,
+}
+
+/// What a browser over leia's machine says in remote mode: on `host` (leia's ADR 0158); nothing
+/// while leia runs here, where it is plain.
+pub fn on_host(tr: &crate::i18n::Tr, host: Option<&str>) -> Option<String> {
+    host.map(|host| tr.t_args("gui-browser-on-host", &[Arg::text("host", host)]))
 }
 
 impl PathField {
@@ -100,7 +109,7 @@ impl PathField {
         };
         let chosen = match (self.browser.as_mut(), look.pick) {
             (Some(browser), Some((_, title))) if browser.is_open() => {
-                browser.show(ui.ctx(), client, title)
+                browser.show(ui.ctx(), client, title, look.machine)
             }
             _ => None,
         };

@@ -61,3 +61,5 @@ pub const EYE_OFF: &str = "\u{e0bb}";
 pub const SERVER: &str = "\u{e153}";
 pub const UNPLUG: &str = "\u{e45d}";
 pub const KEY_ROUND: &str = "\u{e4a3}";
+pub const HISTORY: &str = "\u{e1f5}";
+pub const TRASH: &str = "\u{e18d}";

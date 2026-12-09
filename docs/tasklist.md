@@ -206,6 +206,7 @@ leia-gui over `ssh <host> leia --rpc` landed (SH-11; see `tasklist-done.md`), wi
 - [ ] `leia-gui --remote <host>` with no local leia on `PATH`.
 - [ ] A key file that is not in the agent (with a passphrase: its dialog), and `ssh://user@host:2222` against the sshd container on another port.
 - [ ] Windows' `ssh.exe`: whether it honours `SSH_ASKPASS_REQUIRE=force`; if not, a WARNING in the connection's log that points to key authentication.
+- [ ] ADR 0158 over a real ssh: a field's terms of a large index exported to this computer (the fetch's progress, Cancel mid-fetch leaves no `.leia-part`), `~/.cache/leia/exports/` on the host empty after Close, and the Converter blocked until Disconnect.
 
 ## MCP mode
 
