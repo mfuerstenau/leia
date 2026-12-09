@@ -671,3 +671,10 @@ Tasks:
   - `MainTest.aUsersLanguageFromItsTemplateToTheTui` goes from the template through `--lang fr`, a German override and a file left out to `getLanguages`, and `AppLanguageTest` shows them on the start screen;
   - the user README has "Languages of your own".
 - [x] Docs: `docs/ui/features.md` (the language switch on both frontends), the README's options, `AGENTS.md`'s commands and contracts, and the session summary. Most landed with the stages; at the end, `AGENTS.md` lost the lane's wording, gained `src/appearance.rs` and the language commands, and both READMEs say where the GUI's language is kept.
+
+## Path browser (ADR 0156) — done
+
+- [x] leia's own path browser in place of the system's file dialog, listing the machine leia runs on (SH-10):
+  - `listDirectory` and `createDirectory` in `AppMethods`, their records in `…protocol.app.paths`, `PathFileKind.ALL`; `PathsHandler` over `DirectoryListing` and `IndexFolders` (the export's index-folder check, shared), no folder made in an index folder;
+  - the GUI's `widgets::browser::Browser`, reusable, opened by every path field with a `pick` (`Browse::Folder`, `Open`, `Save`), with New folder where something is written; the `browser` pattern; rfd, pollster and raw-window-handle dropped;
+  - the words in `client.ftl` and `gui.ftl`, `en` and `de`; ADR 0156, `docs/ui/features.md`, `AGENTS.md`, the GUI's README.

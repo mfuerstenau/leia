@@ -140,7 +140,7 @@ gui-failure-help-log = leia writes what went wrong to leia.log, in its state fol
 gui-failure-quit = Quit
 
 ## The shared widgets: the dialog's close, the title bar's jobs, the split, the tables, the output
-## pane and the path line with its system dialog. $key is a key's name, $keys several.
+## pane and the path line with its browser. $key is a key's name, $keys several.
 
 gui-dialog-close = Close ({ $key })
 gui-count-jobs = { $count ->
@@ -168,11 +168,34 @@ gui-output-copy-line = Copy line
 gui-output-copy-loaded = Copy the lines loaded
 gui-output-shown-none = nothing yet
 gui-output-shown = lines { $first }–{ $last } of { $count }
-gui-path-system-dialog = { $title }, in the system's dialog
-gui-path-dialog-open = The dialog is open
+gui-path-browse = Browse: { $title }
 gui-path-folder = A folder
 gui-path-file = A file
-gui-picker-no-dialog = No file dialog on this desktop: install xdg-desktop-portal (with a backend such as xdg-desktop-portal-gtk) or zenity
+
+## The path browser (SH-10, ADR 0156): leia's machine, listed through leia. $key is a key's name,
+## $filter the files it lists, $name an entry's name, $count a number of entries.
+
+gui-browser-up = Up ({ $key })
+gui-browser-hidden-show = Show hidden entries ({ $key })
+gui-browser-hidden-hide = Hide hidden entries ({ $key })
+gui-browser-new-folder = New folder ({ $key })
+gui-browser-new-folder-hint = Folder name
+gui-browser-create = Create
+gui-browser-places = PLACES
+gui-browser-home = Home
+gui-browser-location-hint = A folder; Tab completes
+gui-browser-column-modified = Modified
+gui-browser-file-name = File name
+gui-browser-file-name-hint = Name of the file to write
+gui-browser-choose-folder = Choose folder
+gui-browser-choose = Choose
+gui-browser-save = Save
+gui-browser-filter = Folders and { $filter }
+gui-browser-empty-title = Nothing to choose
+gui-browser-empty-body = No folders here, and no files to choose.
+gui-browser-cannot-list = Folder can't be listed
+gui-browser-truncated = The first { $count } entries: type a name to find others.
+gui-browser-entry-folder = Open the folder { $name }
 
 ## A count with its noun that the GUI shows (the shared ones are common-count-*)
 

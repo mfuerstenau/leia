@@ -10,14 +10,15 @@
 
 use egui::{Key, Modifiers, Ui};
 
-use crate::widgets::picker::Pick;
+use crate::widgets::browser::Browse;
 use crate::{
     i18n::{Arg, Tr},
     icons, keys,
     methods::{CopyExport, SetExportOptions, StartExportWindow, WriteExport},
     protocol::{
         ExportKind, ExportOptionsParams, ExportView, ExportWindowState, ExportWriteParams,
-        SessionChanged, SessionParams, StartExportWindowParams, TermDelimiter, TermExportFormat,
+        PathFileKind, SessionChanged, SessionParams, StartExportWindowParams, TermDelimiter,
+        TermExportFormat,
     },
     rpc::Call,
     session::Session,
@@ -92,7 +93,7 @@ impl Default for ExportWindow {
     fn default() -> Self {
         Self {
             session: Session::default(),
-            file: PathField::new("export-file"),
+            file: PathField::new("export-file").with_files(PathFileKind::All),
             file_of: None,
             shown: false,
             copied: None,
@@ -338,7 +339,7 @@ impl ExportWindow {
                 lead: Some(icons::FILE_DOWN),
                 error: shown_error.as_ref().is_some_and(|(_, question)| !*question),
                 arrows: false,
-                pick: Some((Pick::Save, &pick_title)),
+                pick: Some((Browse::Save, &pick_title)),
             };
             let asked = self.file.show(ui, client, look);
             if asked.submitted && !starting && !self.file.text.trim().is_empty() {

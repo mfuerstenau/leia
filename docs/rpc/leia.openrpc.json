@@ -6346,6 +6346,73 @@
       "x-leia-side": "client"
     },
     {
+      "name": "listDirectory",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "files",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/PathFileKind"
+          }
+        },
+        {
+          "name": "hidden",
+          "required": true,
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "ListDirectoryResult",
+        "schema": {
+          "$ref": "#/components/schemas/ListDirectoryResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/ListDirectoryParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "createDirectory",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "parent",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "CreateDirectoryResult",
+        "schema": {
+          "$ref": "#/components/schemas/CreateDirectoryResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/CreateDirectoryParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
       "name": "closeSession",
       "paramStructure": "by-name",
       "params": [
@@ -8465,6 +8532,34 @@
         ],
         "additionalProperties": false
       },
+      "CreateDirectoryParams": {
+        "type": "object",
+        "properties": {
+          "parent": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "parent",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "CreateDirectoryResult": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "refused": {
+            "$ref": "#/components/schemas/Message"
+          }
+        },
+        "additionalProperties": false
+      },
       "CustomAnalyzer": {
         "type": "object",
         "properties": {
@@ -8505,6 +8600,34 @@
           "SECOND",
           "MILLISECOND"
         ]
+      },
+      "DirectoryEntry": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "directory": {
+            "type": "boolean"
+          },
+          "hidden": {
+            "type": "boolean"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "modified": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "name",
+          "directory",
+          "hidden"
+        ],
+        "additionalProperties": false
       },
       "DirectoryImpl": {
         "type": "string",
@@ -12491,6 +12614,67 @@
         ],
         "additionalProperties": false
       },
+      "ListDirectoryParams": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "files": {
+            "$ref": "#/components/schemas/PathFileKind"
+          },
+          "hidden": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path",
+          "hidden"
+        ],
+        "additionalProperties": false
+      },
+      "ListDirectoryResult": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parent": {
+            "type": "string"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DirectoryEntry"
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "roots": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "home": {
+            "type": "string"
+          },
+          "error": {
+            "$ref": "#/components/schemas/Message"
+          }
+        },
+        "required": [
+          "path",
+          "entries",
+          "truncated",
+          "roots"
+        ],
+        "additionalProperties": false
+      },
       "LoadRuntimesParams": {
         "type": "object",
         "properties": { },
@@ -13382,7 +13566,8 @@
       "PathFileKind": {
         "type": "string",
         "enum": [
-          "JAR"
+          "JAR",
+          "ALL"
         ]
       },
       "PlanConvertParams": {

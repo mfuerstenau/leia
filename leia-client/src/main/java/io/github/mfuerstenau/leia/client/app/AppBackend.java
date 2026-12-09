@@ -229,7 +229,16 @@ public final class AppBackend implements Backend, AutoCloseable {
                 AppHandler.of(AppMethods.GET_INSTALL, install::get),
                 AppHandler.of(AppMethods.ANSWER_INSTALL, install::answer),
                 AppHandler.of(AppMethods.USE_MIRROR, install::useMirror),
-                AppHandler.of(AppMethods.COMPLETE_PATH, params -> PathsHandler.complete(params, services.home())));
+                AppHandler.of(AppMethods.COMPLETE_PATH, params -> PathsHandler.complete(params, services.home())),
+                AppHandler.of(AppMethods.LIST_DIRECTORY, params -> PathsHandler.list(params, services.home())),
+                AppHandler.of(
+                        AppMethods.CREATE_DIRECTORY,
+                        params -> PathsHandler.createDirectory(
+                                params,
+                                services.home(),
+                                opened.current()
+                                        .map(OpenedIndex.State::indexDirs)
+                                        .orElse(List.of()))));
     }
 
     /**

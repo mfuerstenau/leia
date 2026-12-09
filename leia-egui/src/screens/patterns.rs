@@ -10,14 +10,18 @@ use egui::{Align, Frame, Layout, Margin, Stroke, Ui, vec2};
 use crate::{
     format::num,
     icons, keys,
+    protocol::PathFileKind,
+    rpc::{Call, Method, Pending},
     screens::Nav,
     theme::{self, Tone, Variant, c},
     widgets::{
         alert::{self, Kind},
+        browser::Browse,
         dialog::Dialog,
         field::{self, TextField},
         jobs::{self, Job},
         output::{self, Lines, Output},
+        path::{PathField, PathLook},
         popover::{self, FormAnswer},
         split,
         states::{self, Action},
@@ -36,10 +40,11 @@ pub enum Pattern {
     Dialog,
     Popover,
     Output,
+    Browser,
 }
 
 impl Pattern {
-    pub const ALL: [Pattern; 9] = [
+    pub const ALL: [Pattern; 10] = [
         Pattern::Table,
         Pattern::Split,
         Pattern::Jobs,
@@ -49,6 +54,7 @@ impl Pattern {
         Pattern::Dialog,
         Pattern::Popover,
         Pattern::Output,
+        Pattern::Browser,
     ];
 
     pub fn slug(self) -> &'static str {
@@ -62,6 +68,7 @@ impl Pattern {
             Pattern::Dialog => "dialog",
             Pattern::Popover => "popover",
             Pattern::Output => "output",
+            Pattern::Browser => "browser",
         }
     }
 
@@ -80,6 +87,7 @@ impl Pattern {
             Pattern::Dialog => "Dialog",
             Pattern::Popover => "Popover",
             Pattern::Output => "Output",
+            Pattern::Browser => "Browser",
         }
     }
 
@@ -412,6 +420,8 @@ pub struct PatternsScreen {
     open_once: bool,
     /// The pattern whose table got the focus.
     focused: Option<Pattern>,
+    /// The path line of the browser's page, and its browser.
+    path: PathField,
 }
 
 const FIELDS: [&str; 3] = ["body", "title", "tags"];
@@ -483,6 +493,7 @@ impl PatternsScreen {
             dialog: true,
             open_once: pattern.is_some(),
             focused: None,
+            path: PathField::new("pattern-path").with_files(PathFileKind::All),
         }
     }
 
@@ -539,6 +550,7 @@ impl PatternsScreen {
             Pattern::Blocked => return self.blocked_page(ui),
             Pattern::Popover => self.popover_page(ui),
             Pattern::Output => self.output_page(ui),
+            Pattern::Browser => self.browser_page(ui),
         }
         None
     }
@@ -706,6 +718,23 @@ impl PatternsScreen {
         if answer.action.is_some() || answer.escaped {
             self.dialog = false;
         }
+    }
+
+    // --- Browser -------------------------------------------------------------------------------
+    /// The path browser (ADR 0156) over a made-up home, opened at the start: a file to write.
+    fn browser_page(&mut self, ui: &mut Ui) {
+        theme::page_header(ui, "Export", "The terms of body to a file.");
+        if std::mem::take(&mut self.open_once) {
+            self.path.set("~/exports/body.txt");
+            self.path.browse(&MadeUp, Browse::Save);
+        }
+        let look = PathLook {
+            hint: "~/exports/terms.txt",
+            lead: Some(icons::FILE_DOWN),
+            pick: Some((Browse::Save, "Export to")),
+            ..PathLook::default()
+        };
+        self.path.show(ui, &MadeUp, look);
     }
 
     // --- Split ---------------------------------------------------------------------------------
@@ -1419,6 +1448,80 @@ fn state_card(ui: &mut Ui, width: f32, title: &str, centred: bool, add: impl FnO
                 add,
             );
         });
+}
+
+/// A made-up machine for the browser's page: every folder holds the same entries, under the home
+/// `/home/ana`, and a new folder is made at once.
+struct MadeUp;
+
+impl Call for MadeUp {
+    fn call<M: Method>(&self, params: M::Params) -> Pending<M::Result> {
+        let params = serde_json::to_value(params).unwrap_or_default();
+        let home = "/home/ana";
+        let answer = match M::NAME {
+            "listDirectory" => {
+                let typed = params["path"].as_str().unwrap_or_default();
+                let mut path = match typed.strip_prefix('~') {
+                    Some(rest) => format!("{home}{rest}"),
+                    None if typed.is_empty() => home.to_owned(),
+                    None => typed.to_owned(),
+                };
+                let mut name = None;
+                if path
+                    .rsplit('/')
+                    .next()
+                    .is_some_and(|last| last.contains('.'))
+                {
+                    let (folder, file) = path.rsplit_once('/').unwrap_or((home, ""));
+                    name = Some(file.to_owned());
+                    path = folder.to_owned();
+                }
+                let path = path.trim_end_matches('/').to_owned();
+                let path = if path.is_empty() {
+                    "/".to_owned()
+                } else {
+                    path
+                };
+                let parent = (path != "/")
+                    .then(|| {
+                        path.rsplit_once('/')
+                            .map(|(p, _)| if p.is_empty() { "/" } else { p })
+                    })
+                    .flatten();
+                let hidden = params["hidden"].as_bool().unwrap_or(false);
+                let folder = |name: &str| {
+                    serde_json::json!({"name": name, "directory": true,
+                        "hidden": name.starts_with('.'), "modified": 1_765_270_440_000_i64})
+                };
+                let file = |name: &str, size: i64, modified: i64| {
+                    serde_json::json!({"name": name, "directory": false, "hidden": false,
+                        "size": size, "modified": modified})
+                };
+                let mut entries = vec![folder("archive"), folder("indexes"), folder("reports")];
+                if hidden {
+                    entries.insert(0, folder(".cache"));
+                }
+                if params["files"].is_string() {
+                    entries.extend([
+                        file("body.txt", 50_541_363, 1_765_271_640_000),
+                        file("terms-title.json", 1_482_211, 1_764_839_100_000),
+                        file("terms.txt", 351, 1_764_150_000_000),
+                    ]);
+                }
+                Ok(serde_json::json!({
+                    "path": path, "name": name, "parent": parent, "entries": entries,
+                    "truncated": false, "roots": ["/"], "home": home,
+                }))
+            }
+            "createDirectory" => {
+                let parent = params["parent"].as_str().unwrap_or(home);
+                let name = params["name"].as_str().unwrap_or_default();
+                Ok(serde_json::json!({"path": format!("{parent}/{name}")}))
+            }
+            _ => Ok(serde_json::Value::Null),
+        };
+        Pending::ready(answer)
+    }
 }
 
 #[cfg(test)]

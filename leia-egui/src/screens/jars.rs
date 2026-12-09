@@ -11,7 +11,7 @@ use std::path::Path;
 
 use egui::{Key, Modifiers, Ui};
 
-use crate::widgets::picker::Pick;
+use crate::widgets::browser::Browse;
 use crate::{
     format::{expand_tilde, tilde},
     i18n::{Arg, Tr},
@@ -32,10 +32,11 @@ use crate::{
     },
 };
 
-/// What the jars' button picks: a jar; a folder of them is typed or completed.
-const JAR: Pick = Pick::File {
-    name: "gui-jars-filter",
-    extensions: &["jar"],
+/// What the jars' button picks: a jar, or a folder of them.
+const JAR: Browse = Browse::Open {
+    files: PathFileKind::Jar,
+    folders: true,
+    filter: "gui-jars-filter",
 };
 
 /// The runtime whose jars lead the chain.

@@ -136,7 +136,7 @@ gui-failure-help-log = leia schreibt Fehler nach leia.log in seinem Statusordner
 gui-failure-quit = Beenden
 
 ## Die gemeinsamen Widgets: Schließen des Dialogs, die Jobs der Titelleiste, die Teilung, die
-## Tabellen, das Ausgabefeld und die Pfadzeile mit dem Systemdialog. $key ist der Name einer Taste,
+## Tabellen, das Ausgabefeld und die Pfadzeile mit ihrem Browser. $key ist der Name einer Taste,
 ## $keys mehrerer.
 
 gui-dialog-close = Schließen ({ $key })
@@ -165,11 +165,34 @@ gui-output-copy-line = Zeile kopieren
 gui-output-copy-loaded = Geladene Zeilen kopieren
 gui-output-shown-none = noch nichts
 gui-output-shown = Zeilen { $first }–{ $last } von { $count }
-gui-path-system-dialog = { $title }, im Systemdialog
-gui-path-dialog-open = Dialog offen
+gui-path-browse = Durchsuchen: { $title }
 gui-path-folder = Ein Ordner
 gui-path-file = Eine Datei
-gui-picker-no-dialog = Kein Dateidialog auf diesem Desktop: xdg-desktop-portal (mit einem Backend wie xdg-desktop-portal-gtk) oder zenity installieren
+
+## Der Pfad-Browser (SH-10, ADR 0156): leias Rechner, über leia gelistet. $key ist der Name einer
+## Taste, $filter die gelisteten Dateien, $name der Name eines Eintrags, $count eine Anzahl Einträge.
+
+gui-browser-up = Nach oben ({ $key })
+gui-browser-hidden-show = Versteckte zeigen ({ $key })
+gui-browser-hidden-hide = Versteckte ausblenden ({ $key })
+gui-browser-new-folder = Neuer Ordner ({ $key })
+gui-browser-new-folder-hint = Ordnername
+gui-browser-create = Anlegen
+gui-browser-places = ORTE
+gui-browser-home = Home
+gui-browser-location-hint = Ordner; Tab vervollständigt
+gui-browser-column-modified = Geändert
+gui-browser-file-name = Dateiname
+gui-browser-file-name-hint = Name der zu schreibenden Datei
+gui-browser-choose-folder = Ordner wählen
+gui-browser-choose = Wählen
+gui-browser-save = Speichern
+gui-browser-filter = Ordner und { $filter }
+gui-browser-empty-title = Nichts zu wählen
+gui-browser-empty-body = Keine Ordner, keine wählbaren Dateien.
+gui-browser-cannot-list = Ordner nicht lesbar
+gui-browser-truncated = Erste { $count } Einträge: Namen tippen für weitere.
+gui-browser-entry-folder = Ordner { $name } öffnen
 
 ## Eine Anzahl mit ihrem Substantiv, die die GUI zeigt (die gemeinsamen sind common-count-*)
 

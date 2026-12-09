@@ -84,10 +84,15 @@ pub struct Pending<R> {
 
 impl<R: DeserializeOwned> Pending<R> {
     fn failed(error: RpcError) -> Self {
-        let (sender, answer) = mpsc::channel();
-        let _ = sender.send(Err(error));
+        Self::ready(Err(error))
+    }
+
+    /// A call answered already, as a fake without leia answers it (the patterns' screen).
+    pub fn ready(answer: Answer) -> Self {
+        let (sender, answer_rx) = mpsc::channel();
+        let _ = sender.send(answer);
         Self {
-            answer,
+            answer: answer_rx,
             result: PhantomData,
         }
     }

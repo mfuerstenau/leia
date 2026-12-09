@@ -70,6 +70,10 @@ import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
 import io.github.mfuerstenau.leia.protocol.app.overview.StartOverviewParams;
 import io.github.mfuerstenau.leia.protocol.app.paths.CompletePathParams;
 import io.github.mfuerstenau.leia.protocol.app.paths.CompletePathResult;
+import io.github.mfuerstenau.leia.protocol.app.paths.CreateDirectoryParams;
+import io.github.mfuerstenau.leia.protocol.app.paths.CreateDirectoryResult;
+import io.github.mfuerstenau.leia.protocol.app.paths.ListDirectoryParams;
+import io.github.mfuerstenau.leia.protocol.app.paths.ListDirectoryResult;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.AnswerInstallParams;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.AnswerInstallResult;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.GetInstallResult;
@@ -1183,6 +1187,20 @@ public final class AppMethods {
             new RpcMethod<>("completePath", CompletePathParams.class, CompletePathResult.class);
 
     /**
+     * Lists a folder on the client's machine (ADR 0156), for a frontend's own path browser: its
+     * folders and the files asked for, with the roots and the home. Needs no index.
+     */
+    public static final RpcMethod<ListDirectoryParams, ListDirectoryResult> LIST_DIRECTORY =
+            new RpcMethod<>("listDirectory", ListDirectoryParams.class, ListDirectoryResult.class);
+
+    /**
+     * Creates a folder on the client's machine (ADR 0156), never in an index folder of the open
+     * index. Answers the folder, or why it wasn't created.
+     */
+    public static final RpcMethod<CreateDirectoryParams, CreateDirectoryResult> CREATE_DIRECTORY =
+            new RpcMethod<>("createDirectory", CreateDirectoryParams.class, CreateDirectoryResult.class);
+
+    /**
      * Closes a screen session of any screen, and stops its jobs (ADR 0140). Answers whether there was
      * one: a session that ended already is no error.
      */
@@ -1338,6 +1356,8 @@ public final class AppMethods {
             SCROLL_LOG,
             COPY_LOG,
             COMPLETE_PATH,
+            LIST_DIRECTORY,
+            CREATE_DIRECTORY,
             CLOSE_SESSION);
 
     /**

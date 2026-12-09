@@ -10,7 +10,7 @@
 
 use egui::{Key, Modifiers, Ui};
 
-use crate::widgets::picker::Pick;
+use crate::widgets::browser::Browse;
 use crate::{
     i18n::{Arg, Tr},
     icons, keys,
@@ -385,7 +385,7 @@ impl Converter {
                 lead: Some(icons::FOLDER_OPEN),
                 error: refused.is_some(),
                 arrows: false,
-                pick: Some((Pick::Folder, &pick_title)),
+                pick: Some((Browse::Folder { create: true }, &pick_title)),
             };
             let asked = self.folder.show(ui, client, look);
             if asked.submitted && can_write(view, &self.folder.text) {

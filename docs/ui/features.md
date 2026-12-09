@@ -94,6 +94,11 @@ The frame around every feature: what has to be there before any index is open.
   - A switch renders the views again from their messages, without fetching them. A text already shown, such as a toast, keeps its language.
   - The languages are `en`, `de` and the user's own from `locales/` in the config folders, which `leia --write-language <code>` starts from English's files. A broken file is named, as a broken theme is: once on the TUI's start screen, and in the GUI's About, which lists every file left out.
 
+**SH-10 Browse paths**: the folders of the client's machine listed, to choose a folder, a file to read or a file to write, and a folder made where something is written (ADR 0156).
+- Requires: S0
+- Methods: `listDirectory`, `createDirectory`
+- Notes: used by OP-3, EX-1, XC-1, XC-2 and XC-4, beside SH-8. No folder is made in an index folder of the open index. The GUI's browser lists leia's machine, wherever leia runs; the TUI has none.
+
 ### 3.2 Runtimes (RT), S0
 
 leia ships no Lucene. Without runtimes, indexes open only without a reader (S2), so this group is what gets a new install to S1.

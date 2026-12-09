@@ -5,7 +5,7 @@
 use egui::{Align, Frame, Id, Key, Layout, Margin, Modifiers, Ui};
 
 use crate::i18n::Arg;
-use crate::widgets::picker::Pick;
+use crate::widgets::browser::Browse;
 use crate::{
     methods::{
         BrowseOpenHistory, ClearOpenHistory, OpenIndexPath, SetOpenOptions, StartOpenWindow,
@@ -346,7 +346,7 @@ impl OpenScreen {
         let look = PathLook {
             hint: &example,
             arrows: true,
-            pick: Some((Pick::Folder, &picker)),
+            pick: Some((Browse::Folder { create: false }, &picker)),
             ..PathLook::default()
         };
         let asked = self.path.show(ui, client, look);

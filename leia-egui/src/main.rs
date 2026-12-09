@@ -236,7 +236,7 @@ fn main() -> anyhow::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("leia") // not words: the product's name
-            // leia's own icon, which the dialogs it parents, such as the file picker, show too.
+            // leia's own icon.
             .with_icon(std::sync::Arc::new(app_icon::app_icon()))
             .with_app_id("leia") // not words: the app's id
             .with_inner_size(args.size)
@@ -1003,11 +1003,9 @@ impl eframe::App for App {
         }
     }
 
-    fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         // The language's translator, for this frame's widgets (leia's ADR 0155 §4).
         words::install(ui.ctx(), &self.language.tr);
-        // leia's window, which the file dialogs are parented to.
-        widgets::picker::set_parent(ui.ctx(), frame);
         if self.ended.is_none()
             && let Some(ended) = self.client.ended()
         {

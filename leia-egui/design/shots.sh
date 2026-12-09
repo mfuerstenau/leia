@@ -209,6 +209,8 @@ shots() {
     shot patterns-dialog --screen patterns --pattern dialog
     shot patterns-popover --screen patterns --pattern popover
     shot patterns-output --screen patterns --pattern output
+    shot patterns-browser --screen patterns --pattern browser
+    shot patterns-browser-new --screen patterns --pattern browser --press ctrl+shift+n
 }
 
 # What a shot finds in the home besides what every shot finds.

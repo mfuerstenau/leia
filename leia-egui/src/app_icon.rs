@@ -1,5 +1,4 @@
-//! leia's icon, for its window and so for the dialogs that it parents, such as the file picker:
-//! the sidebar's mark (`shell::brand`), a rounded square with an "l", in the light theme's colours.
+//! leia's icon, for its window: the sidebar's mark (`shell::brand`), a rounded square with an "l", in the light theme's colours.
 //! Two shapes, rasterized here with their edges smoothed, so that no image or font is needed.
 
 /// The icon's side, in pixels.

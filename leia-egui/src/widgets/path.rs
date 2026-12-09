@@ -5,14 +5,14 @@
 //!
 //! Tab completes only a line that changed since its last completion, and otherwise moves the focus
 //! on, so that the line is no trap. A field that says what it picks has a button at its right that
-//! opens the system's file dialog (`widgets::picker`), from the path typed; the path chosen
-//! replaces the line, without submitting it.
+//! opens leia's own path browser (`widgets::browser`, ADR 0156) from the path typed, which lists
+//! the machine leia runs on; the path chosen replaces the line, without submitting it.
 
 use egui::{Align, Id, Key, Layout, Modifiers, Response, TextEdit, Ui};
 
 use crate::i18n::Arg;
 use crate::{
-    format, icons,
+    icons,
     methods::CompletePath,
     protocol::{CompletePathParams, CompletePathResult, PathCandidate, PathFileKind},
     rpc::{Call, Pending},
@@ -20,12 +20,12 @@ use crate::{
 };
 
 use super::{
+    browser::{Browse, Browser},
     button::{IconButton, Size},
     field,
-    picker::{self, NO_DIALOG, Pick, Picker},
 };
 
-/// The room between the line and its picker's button.
+/// The room between the line and its browser's button.
 const PICK_GAP: f32 = 8.0;
 
 /// How many of the entries found show; more are found by typing on.
@@ -33,6 +33,7 @@ const SHOWN: usize = 24;
 
 pub struct PathField {
     id: Id,
+    salt: String,
     /// The files offered besides the folders; folders alone without.
     files: Option<PathFileKind>,
     /// The line as typed.
@@ -46,8 +47,8 @@ pub struct PathField {
     focus: bool,
     /// The cursor goes to the line's end when it is next drawn: the line was completed or chosen.
     to_end: bool,
-    /// The system's dialog of the button, while it is open.
-    picker: Picker,
+    /// The browser of the button, once it was opened.
+    browser: Option<Box<Browser>>,
 }
 
 /// What the line was asked in a frame.
@@ -62,7 +63,7 @@ pub struct PathAsked {
     pub down: bool,
     /// The line has the focus.
     pub focused: bool,
-    /// The system's dialog chose the path that is now the line.
+    /// The browser chose the path that is now the line.
     pub picked: bool,
 }
 
@@ -76,15 +77,16 @@ pub struct PathLook<'a> {
     pub error: bool,
     /// ↑ and ↓ are the caller's, such as the open window's history.
     pub arrows: bool,
-    /// What the button at the right picks in the system's dialog, and the dialog's title; no
-    /// button without.
-    pub pick: Option<(Pick, &'a str)>,
+    /// What the button at the right picks in the browser, and the browser's title; no button
+    /// without.
+    pub pick: Option<(Browse, &'a str)>,
 }
 
 impl PathField {
     pub fn new(id_salt: &str) -> Self {
         Self {
             id: Id::unique(("leia-path", id_salt)),
+            salt: id_salt.to_owned(),
             files: None,
             text: String::new(),
             completion: None,
@@ -93,7 +95,7 @@ impl PathField {
             completed: None,
             focus: false,
             to_end: false,
-            picker: Picker::default(),
+            browser: None,
         }
     }
 
@@ -172,8 +174,14 @@ impl PathField {
             focused: ui.memory(|m| m.has_focus(self.id)),
             ..PathAsked::default()
         };
-        if let Some(path) = self.picker.poll() {
-            self.set(format::tilde(&path.to_string_lossy()));
+        let chosen = match (self.browser.as_mut(), look.pick) {
+            (Some(browser), Some((_, title))) if browser.is_open() => {
+                browser.show(ui.ctx(), client, title)
+            }
+            _ => None,
+        };
+        if let Some(path) = chosen {
+            self.set(path);
             self.focus = true;
             self.to_end = true;
             asked.picked = true;
@@ -230,16 +238,12 @@ impl PathField {
                 }
                 response
             });
-            if let Some((pick, title)) = look.pick {
-                self.pick_button(ui, pick, title);
+            if let Some((browse, title)) = look.pick {
+                self.browse_button(ui, client, browse, title);
             }
             shown
         });
         let shown = row.inner;
-        if self.picker.failed() {
-            let tr = crate::words::tr(ui.ctx());
-            theme::label(ui, tr.t(NO_DIALOG), 12.0, c().muted_fg, false);
-        }
         let response: Response = shown.inner;
         if std::mem::take(&mut self.focus) {
             response.request_focus();
@@ -262,27 +266,25 @@ impl PathField {
         asked
     }
 
-    /// The button that opens the system's dialog, from the line's path.
-    fn pick_button(&mut self, ui: &mut Ui, pick: Pick, title: &str) {
+    /// Opens the browser for `browse` from the line's path, as the button at its right does; it
+    /// shows while the line is drawn with a `pick`, whose title it takes.
+    pub fn browse(&mut self, client: &impl Call, browse: Browse) {
+        let salt = format!("{}-browser", self.salt); // not words: an id
+        self.browser
+            .get_or_insert_with(|| Box::new(Browser::new(&salt)))
+            .open(client, browse, &self.text);
+    }
+
+    /// The button that opens the browser, from the line's path.
+    fn browse_button(&mut self, ui: &mut Ui, client: &impl Call, browse: Browse, title: &str) {
         let tr = &crate::words::tr(ui.ctx());
-        let available = picker::available();
-        let open = self.picker.open();
-        let button = ui
-            .add_enabled_ui(available && !open, |ui| {
-                IconButton::new(icons::FOLDER_OPEN)
-                    .variant(Variant::Outline)
-                    .size(Size::Regular)
-                    .show(ui)
-            })
-            .inner
-            .on_hover_text(tr.t_args("gui-path-system-dialog", &[Arg::text("title", title)]))
-            .on_disabled_hover_text(tr.t(if available {
-                "gui-path-dialog-open"
-            } else {
-                NO_DIALOG
-            }));
+        let button = IconButton::new(icons::FOLDER_OPEN)
+            .variant(Variant::Outline)
+            .size(Size::Regular)
+            .show(ui)
+            .on_hover_text(tr.t_args("gui-path-browse", &[Arg::text("title", title)]));
         if button.clicked() {
-            self.picker.start(ui.ctx(), pick, title, &self.text);
+            self.browse(client, browse);
         }
     }
 
@@ -332,8 +334,8 @@ mod tests {
         }
     }
 
-    /// The rect the field takes in a column 400 wide, with its picker's button or without.
-    fn drawn(pick: Option<(Pick, &str)>) -> egui::Rect {
+    /// The rect the field takes in a column 400 wide, with its browser's button or without.
+    fn drawn(pick: Option<(Browse, &str)>) -> egui::Rect {
         use egui::{Pos2, RawInput, Rect, vec2};
         let ctx = egui::Context::default();
         theme::apply(&ctx, crate::theme::Theme::ZincDark, true);
@@ -362,8 +364,11 @@ mod tests {
     }
 
     #[test]
-    fn a_field_with_its_pickers_button_is_as_wide_as_its_column_and_as_high() {
-        for pick in [None, Some((Pick::Folder, "Open an index"))] {
+    fn a_field_with_its_browsers_button_is_as_wide_as_its_column_and_as_high() {
+        for pick in [
+            None,
+            Some((Browse::Folder { create: false }, "Open an index")),
+        ] {
             let rect = drawn(pick);
             assert_eq!(rect.width(), 400.0, "{pick:?}");
             assert_eq!(rect.height(), field::HEIGHT, "{pick:?}");

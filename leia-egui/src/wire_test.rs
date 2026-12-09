@@ -109,6 +109,65 @@ fn the_open_window_answers_views_that_decode() {
 
 #[test]
 #[ignore = "needs LEIA, a built leia"]
+fn the_path_browser_lists_and_creates_folders_on_leias_machine() {
+    use crate::methods::{CreateDirectory, ListDirectory};
+    use crate::protocol::{CreateDirectoryParams, ListDirectoryParams, PathFileKind};
+
+    let folder = std::env::temp_dir().join(format!("leia-egui-browser-{}", std::process::id()));
+    std::fs::create_dir_all(folder.join("index")).unwrap();
+    std::fs::write(folder.join("terms.txt"), "abc").unwrap();
+    let path = folder.to_string_lossy().into_owned();
+    let client = Client::spawn(&leia(), || {}).unwrap();
+
+    let typed = format!("{path}/new.json");
+    let listing = client
+        .call::<ListDirectory>(ListDirectoryParams {
+            path: typed,
+            files: Some(PathFileKind::All),
+            hidden: false,
+        })
+        .wait(WAIT)
+        .unwrap();
+    assert_eq!(listing.path, path);
+    assert_eq!(listing.name.as_deref(), Some("new.json"));
+    assert!(listing.error.is_none());
+    assert!(!listing.roots.is_empty());
+    let names: Vec<(&str, bool, Option<i64>)> = listing
+        .entries
+        .iter()
+        .map(|e| (e.name.as_str(), e.directory, e.size))
+        .collect();
+    assert_eq!(
+        names,
+        [("index", true, None), ("terms.txt", false, Some(3))]
+    );
+
+    let created = client
+        .call::<CreateDirectory>(CreateDirectoryParams {
+            parent: path.clone(),
+            name: "copy".into(),
+        })
+        .wait(WAIT)
+        .unwrap();
+    assert_eq!(created.path, Some(format!("{path}/copy")));
+    assert!(folder.join("copy").is_dir());
+    let again = client
+        .call::<CreateDirectory>(CreateDirectoryParams {
+            parent: path,
+            name: "copy".into(),
+        })
+        .wait(WAIT)
+        .unwrap();
+    assert!(again.path.is_none());
+    assert_eq!(
+        again.refused.map(|m| m.key).as_deref(),
+        Some("client-paths-exists")
+    );
+    std::fs::remove_dir_all(&folder).ok();
+}
+
+#[test]
+#[ignore = "needs LEIA, a built leia"]
 fn the_languages_bring_the_users_files_which_this_parser_reads() {
     let tr = &crate::words::english();
     use crate::i18n::{Lang, Locales};

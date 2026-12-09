@@ -177,6 +177,15 @@ client-export-cannot-create = Cannot create { $path }: { $reason }
 client-export-cannot-write = Cannot write { $path }: { $reason }
 client-export-no-such-file = No such file or directory
 
+## A folder listed or made for a path browser (ADR 0156); $reason is the OS's, or
+## client-export-no-such-file.
+client-paths-cannot-list = Cannot list { $path }: { $reason }
+client-paths-bad-name = Not a folder's name: “{ $name }”
+client-paths-no-folder = No such folder: { $path }
+client-paths-index-folder = Not in the index folder { $path }: leia never changes an index
+client-paths-exists = Already there: { $path }
+client-paths-cannot-create = Cannot create { $path }: { $reason }
+
 ## The runtimes' install (ADR 0080, ADR 0124, ADR 0133, ADR 0148). $folder is a runtime's folder,
 ## such as lucene9; $error is the JDK's.
 client-install-source-central =
