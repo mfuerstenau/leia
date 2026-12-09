@@ -338,6 +338,7 @@ impl ExportWindow {
                 error: shown_error.as_ref().is_some_and(|(_, question)| !*question),
                 arrows: false,
                 pick: Some((Browse::Save, &pick_title)),
+                empty_from: None,
             };
             let asked = self.file.show(ui, client, look);
             if asked.submitted && !starting && !self.file.text.trim().is_empty() {

@@ -96,14 +96,41 @@ cargo fmt --check && cargo clippy -- -D warnings && cargo test
 LEIA=../leia-app/build/leia/leia cargo test -- --ignored   # the wire tests, through a real leia
 ```
 
-If leia can't start, or ends, the window shows its last lines on stderr and what helps.
+If leia can't start, or ends, the window shows its last lines on stderr and what helps, and offers
+to connect to a remote leia instead.
+
+### A remote leia
+
+Tools → Remote (Ctrl+9) runs leia on another machine over the system's ssh (leia's ADR 0157):
+`ssh -T -x … -- <destination> "<command> --rpc"`, with your `~/.ssh/config`, agent, keys,
+`ProxyJump` and `known_hosts`. The destination is a host name or an alias of `~/.ssh/config`,
+`user@` before it where needed, or `ssh://user@host:port` for another port; the key file, if
+given, is a private key on this machine that ssh gets as `-i` and tries alone, which its button
+chooses in leia's browser over this machine's folders, from `~/.ssh` while the field is empty; the
+command, `leia` by default, is run by the host's shell and may be a
+path (`~/leia/leia`) with leia's options (`--server /opt/es`). What ssh asks, the host's key to
+trust, a password or a passphrase, comes as a dialog: leia-gui is ssh's `SSH_ASKPASS`, which hands
+the question back to the window over a loopback connection with a token; no answer is logged or
+kept. The GUI switches once the remote leia answers, so a failed attempt changes nothing, and
+Disconnect (the title bar's `Remote · <host>` badge, or the place) starts a local leia again. The
+Log's Connection source has the command line, the connections and every line ssh wrote; Verbose ssh
+adds its debug lines. The last 8 hosts are kept in the settings. Askpass needs OpenSSH 8.4 or
+newer; without it, use key authentication through an agent.
+
+```sh
+cargo run -- --remote ana@index-host --remote-leia '~/leia/leia' --remote-key ~/.ssh/index_ed25519
+```
 
 | Option | |
 |---|---|
 | `--leia <script>` | leia's script (else `$LEIA`, else the one beside `leia-gui`, else, in a debug build, `../leia-app/build/leia/leia`) |
-| `--screen <place>\|patterns` | the place to start on, by its title in the sidebar (`open`, `overview`, `terms`, …, `jars`, `log`); `patterns`, in no sidebar, shows the shared patterns for screenshots beside their frames |
-| `--pattern <name>` | the pattern `--screen patterns` starts on: `table`, `split`, `jobs`, `errors`, `states`, `blocked`, `dialog`, `popover`, `output` or `browser`; `jobs`, `dialog`, `popover` and `browser` open their popup at the start, `browser` the path browser over a made-up home |
-| `--open <path>` | opens a path at the start |
+| `--screen <place>\|patterns` | the place to start on, by its title in the sidebar (`open`, `overview`, `terms`, …, `jars`, `log`, `remote`); `patterns`, in no sidebar, shows the shared patterns for screenshots beside their frames |
+| `--pattern <name>` | the pattern `--screen patterns` starts on: `table`, `split`, `jobs`, `errors`, `states`, `blocked`, `dialog`, `popover`, `output`, `browser` or `remote` (ssh's questions as dialogs); `jobs`, `dialog`, `popover` and `browser` open their popup at the start, `browser` the path browser over a made-up home |
+| `--open <path>` | opens a path at the start, on the remote leia with `--remote` |
+| `--remote <destination>` | connects to a leia on a host over ssh at the start, without a local leia (leia's ADR 0157) |
+| `--remote-leia <command>` | the command that runs leia on the host, `leia` by default; `--rpc` is appended |
+| `--remote-key <file>` | the private key, on this machine, that ssh uses (`-i`, with `IdentitiesOnly=yes`); else ssh's own keys, agent and config |
+| `--ssh <program>` | the ssh program (else `$LEIA_GUI_SSH`, else `ssh` on `PATH`, else, on Windows, the OpenSSH Windows ships) |
 | `--no-reader` | `--open` opens it without a reader: only its commits and the check |
 | `--screenshot <png>` | once nothing has run for a second, saves the window and quits |
 | `--size <w>x<h>` | the window's size (1280x800; at least 560x420) |
@@ -118,7 +145,7 @@ If leia can't start, or ends, the window shows its last lines on stderr and what
 | `--type <text>` | (repeatable) types a text into the focused field, in its order among the `--press`es: `--screen search --open <index> --press ctrl+f --type "title:lamp" --press enter` |
 | `--press <key>` | (repeatable) presses a key once nothing runs, after the Tabs, for screenshots of what it leads to: `ctrl+a`, `ctrl+shift+s`, `tab`, `arrowdown`, `enter`; for example the overview counted and sorted, `--screen overview --open <index> --press ctrl+a --press ctrl+f --press ctrl+s --press ctrl+s` |
 
-The theme, the zoom and reduced motion chosen in the app are kept in
+The theme, the zoom and reduced motion chosen in the app, and the hosts connected to, are kept in
 `$XDG_CONFIG_HOME/leia-egui/settings` (else `~/.config/leia-egui/settings`), as `key = value`
 lines. The language chosen there is leia's, saved through `setLanguage` in the `language` file of
 leia's config folder, which the TUI's `N` shares. A flag beats the file and isn't saved. Without a choice of its own, reduced motion follows
@@ -134,6 +161,8 @@ the machine shows. It needs a built `leiaFolder`, the demo and test indexes, Luc
 modules and `unshare` with unprivileged user namespaces. A key on a table that has just taken the
 focus needs a frame of its own, so the recipes put `--press f7`, which nothing takes, between them.
 The Go to menu of `egui-search-go-to.png` is a popup that `--press` can't open; it is taken by hand.
+The `remote-*` shots connect through `~/bin/ssh`, a fake that asks to trust the host's key through
+leia-gui as askpass and then runs `~/leia/leia`, the "remote" leia.
 
 The window draws its own title bar: drag it to move the window, double-click it to maximize, and
 resize from the edges. Should a compositor not move or resize a window without decorations,
@@ -145,7 +174,7 @@ Hold Ctrl to see them. The keys are the TUI's, so that both frontends teach the 
 
 | Keys | |
 |---|---|
-| Ctrl+O, Ctrl+1 … 8, Ctrl+D, Ctrl+Shift+X, Ctrl+L | Open, the index's places, Analysis, the Converter, Runtimes, Jars, Log (where they can be entered) |
+| Ctrl+O, Ctrl+1 … 8, Ctrl+D, Ctrl+Shift+X, Ctrl+L, Ctrl+9 | Open, the index's places, Analysis, the Converter, Runtimes, Jars, Log, Remote (where they can be entered) |
 | Ctrl+Shift+R, Ctrl+Shift+W | reopen the open index if its latest commit changed, close it (the title bar's badge has both, and says how the reopen went) |
 | F1 | About: leia's version, the Java, the runtimes and why one isn't loaded, the open index, the notices |
 | Ctrl+B | collapse or expand the sidebar |
@@ -228,18 +257,20 @@ every runtime missing without touching the real ones.
 | Path | |
 |---|---|
 | `build.rs` | reads `../docs/rpc/leia.openrpc.json` where it is, and generates every record as a Rust type (typify) and a type per method, with its params and result records (`x-leia-params`), so that nothing of the protocol is written by hand |
-| `src/rpc.rs` | the client of `leia --rpc`: newline-delimited JSON-RPC 2.0, a reader thread, a `Pending` per call that the UI polls each frame, the `sessionChanged` notifications |
+| `src/rpc.rs` | the client of `leia --rpc`: newline-delimited JSON-RPC 2.0, a reader thread, a `Pending` per call that the UI polls each frame, the `sessionChanged` notifications; started from the command an `Endpoint` builds, its stderr into the connection's log |
+| `src/remote/` | remote mode (leia's ADR 0157): `endpoint.rs`, the script or ssh's command line and the ssh program; `askpass.rs`, leia-gui as ssh's askpass helper and the loopback server that hands ssh's questions to the UI, with `classify`; `connector.rs`, an attempt that switches once `version` answers, with why one failed; `log.rs`, the connection's log of the Log's Connection source; `local_files.rs`, this machine's folders as `listDirectory` answers, for the key's browser; `mod.rs`, what outlives each leia (`Remote`) |
+| `src/screens/remote.rs` | the Remote place (SH-11): the form, the attempt, the connection with Disconnect and Reconnect, the title bar's `Remote · <host>` badge, and ssh's questions as dialogs; `main.rs`'s `Root` holds the app of the leia it talks to and switches it |
 | `src/session.rs` | a screen session's lifecycle (ADR 0140), generic over its view: started with its screen's `start…` (lazily, once shown), the newest view by version, one `get…` at a time when `sessionChanged` names a newer one, the notifications that come before the start's answer kept, `closed` and `SESSION_NOT_FOUND` as its end, `closeSession` |
 | `src/theme.rs` | the themes' palettes as egui's visuals, Inter and Lucide, the compact width, reduced motion, and the page's bottom edge, from which a pane that fills the page takes its height (`room_below`), the same as the page scrolls, and the widgets, each with its focus ring: buttons (through `widgets::button`), badges, key caps, icons, checkbox, radio, switch, segmented control, card, progress, the content's trailing column |
 | `src/appearance.rs` | the Appearance button and its popup: the theme, reduced motion, the zoom |
-| `src/settings.rs` | the settings file |
+| `src/settings.rs` | the settings file, the hosts connected to included |
 | `src/format.rs` | numbers with their thousands apart, a share in percent, and a field's postings, doc values, points and vectors in the TUI's words |
 | `src/widgets/` | the patterns the index screens share, as the frames draw them: `table.rs` the table over a window of a list's rows (ADR 0141), its rows outside the window as placeholders, the selection moved by the keys and clicks (on a cell's text too), a scroll past the window or to the loading row asked of its session apart from the selection (ADR 0153), room kept for the scroll bar, the wheel kept while it scrolls, also at its ends, so that the page doesn't move, a right-click's Copy and Copy row (`show_copyable`), also whole lists, and sortable headers, the sorted one with its arrow (ADR 0130); `split.rs` the list and its details beside each other, or stacked when compact; `jobs.rs` running work, inline and in the title bar's popover (SH-6); `alert.rs` errors and their hints (SH-7); `states.rs` the empty, loading and disabled states (SH-2); `dialog.rs` a modal question; `popover.rs` a form below its button; `button.rs` the buttons, 28, 32 or 36 px high by their size whatever their label, with an icon, a status dot and a chevron that turns as its popup opens (the popover's button, the index badge, the jobs indicator), an icon's square button and the window's own buttons, a menu's item of one height with its icon and shortcut, and the segmented control, as high as a field; `bands.rs` a pane that fills a height exactly, a head band, the body and a foot band, so that panes side by side have their tables at one top and one bottom; `field.rs` a field's outline, every field's, as wide as asked and as high as a regular button, or a small one's, the text field and `Select`, both of a field's height by default and of a small button's in a toolbar of them; `path.rs` a path typed, and a button at its right that opens leia's own browser; `browser.rs` that browser (SH-10, ADR 0156), a modal listing leia's machine through `listDirectory`, wherever leia runs: the location line, Up, the breadcrumbs, the home and the roots, the entries as a table sorted by its headers, the hidden ones on Ctrl+H, a file's name to write, and New folder through `createDirectory` where something is written, which leia refuses in an index folder; `output.rs` a long report as a window of lines around an anchor (ADR 0146 §6), following its end until scrolled up, its lines outside the window as placeholders, a scroll past the window or a change of following asked of its session, sideways by the widest line, its text selected as a text field's (a drag, Shift, a double click for the line, Ctrl+A) and copied with Ctrl+C or the menu, the selection kept by line and column as it scrolls, and Copy line |
 | `src/shell.rs`, `src/screens/` | the sidebar, expanded or as a rail, and the title bar; the open and the runtimes screens; `overview.rs`, the overview (OV-1 to OV-4): the statistics, the fields sorted by a header, the selected field with its top terms once counted, both down to the page's bottom, the term counts and the stored fields scan as jobs with their Cancel, Ctrl+A, Ctrl+F, Ctrl+S (Shift the other way) and Esc, its session started once the place is shown and again after another open, and stacked below 860 px; `terms.rs`, the terms (TE-1 to TE-7): the fields with a filter of their names, the middle list (terms, cells or graph rows) and the details (postings, a leaf's points or a node's neighbours), each a table over its window that selects and opens through the session, the three in the same bands, their tables at one top and one bottom, the session's focus and the keyboard's kept in step, the hand-offs sent once the session is live, the point values decoded through `formatValues`, the field a select below 860 px, a scroll past a window sent as `scrollTerms`, a posting, point or node handed to the documents, the walk's steps and the documents' filter; `documents.rs`, the documents (DO-1 to DO-8): the header's steps, the strips of a posting's term and of the filter, the fields (a table over the whole rows, sorted by a header, with the field seek, hide empty and the number format) and the selected field's details, its jumps (the terms, and in Go to the search, the analysis and the commit; Ctrl+J), the hand-offs from the terms, the overview, the search and the commits, and `documents/viewer.rs`, the viewer, the TUI's `Viewer` in Rust (leia's ADR 0142 §5): the values of a field, the modes with their formatting, wrap and hex rows, the whole value fetched with `getStoredValue`, the matches and the copy; `commits.rs`, the commits (CO-1 to CO-3): the picker of the index directories, the commits and the segments, each a table over the whole list, the details of whichever was chosen last (the frontend's, kept with each mark), the commit and segment in the TUI's words, Read again (Ctrl+R), the jump to a segment's documents where the view says they are, a document's segment from the documents, its session started once the place is shown, with or without a reader, and stacked below 860 px; `check.rs`, the check (CH-1 to CH-3): the toolbar of the level, the threads, Mark all and the check, the indexes and their segments in a table with their marks (an index's box says all, some or none) and outcomes, the cursor the screen's own, the check as a job with Cancel and Esc, a BAD outcome's problems, and the report in `widgets::output`, a new one for each check, List again (Ctrl+R), its session started once the place is first shown, with or without a reader; `log.rs`, the log (SH-5): the level shown, which leia logs at too, Copy all (Ctrl+Shift+C), the records in `widgets::output`, selected and copied as text, with what a copy took, its session started as the place is shown and closed as another is; `jars.rs`, the jars (EX-1, EX-2): the line of a jar or folder with the browser choosing a jar or a folder of jars, the add's outcome by kind, the jars added and, folded, Lucene 10's runtime's, which lead the chain, and a note while that runtime waits; `about.rs`, About (SH-1), the dialog of the title bar's ⓘ and F1: the version and build, the Java, the runtimes with where they came from or why not, the servers, the open index and why it has no reader, and the notices, leia's `NOTICE` and `THIRD-PARTY.md`, embedded; `index.rs`, the title bar's menu of the open index (OP-4, OP-5): Reopen and Close, Ctrl+Shift+R and Ctrl+Shift+W, with the last reopen's outcome, the Opened card's buttons too; `src/history.rs`, the places Back returns to, with their marks; and `patterns.rs`, the test screen of the widgets (`--screen patterns`), with a list of made-up terms that answers its windows after 250 ms |
 | `src/window.rs` | the window's own frame: dragging, maximizing, the window buttons, the resize edges, the outline |
 | `src/keys.rs` | the keyboard hints (when they show, the floating key caps and the legend), whether the focus shows, and the regions of F6 |
 | `src/icons.rs` | the icons as Lucide's codepoints |
-| `src/failure.rs` | the window shown when leia can't start or ends |
+| `src/failure.rs` | the window shown when leia can't start or ends, or the connection to it did, with Connect to a remote leia…, Reconnect and Back to local; and `--remote`'s, before any leia |
 | `src/app_icon.rs` | leia's window icon, the sidebar's mark (a rounded square with an "l") rasterized at 256 px, for its window |
 | `src/values.rs` | the texts of points and doc values' numbers from `formatValues`, asked for in batches and kept, which the terms and the documents share |
 | `src/wire_test.rs` | the views of both windows decoded through a real leia, a whole install included, the overview's and the commits' sessions ended by another open and started again, without a reader too, the overview's count, sort and stored fields scan, the terms' postings, seek, point tree, graph walk and mark, and the documents' steps, sort, rebuild, a posting with the walk, the storing filter handed to the terms, and a mark, and the commits: the opened commit whole, a segment's documents pinned and the document's commit back, a mark, read again, and without a reader, and the check: a segment marked, at level 1, without a reader, its report followed to its end and scrolled to the top, and a check cancelled (`LEIA=… cargo test -- --ignored`; the Lucene 9 index that `./gradlew build` writes, or `LEIA_INDEX`) |

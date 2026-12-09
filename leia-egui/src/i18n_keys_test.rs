@@ -13,9 +13,11 @@ use crate::i18n::Lang;
 
 /// Files that spell no words for people: the parser, the tests, the widgets' test screen of
 /// made-up data, which stays English (its header says so), and the transport, whose diagnostics
-/// (`leia exited`) are English as leia's own stderr and the OS's messages are.
+/// (`leia exited`) and the connection's log (ADR 0157) are English as leia's own stderr, leia.log
+/// and the OS's messages are.
 fn exempt(path: &str) -> bool {
     path.starts_with("i18n/")
+        || path.starts_with("remote/")
         || path == "rpc.rs"
         || path.ends_with("tests.rs")
         || path.ends_with("_test.rs")

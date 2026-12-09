@@ -68,7 +68,7 @@ The frame around every feature: what has to be there before any index is open.
 **SH-5 Log**: leia's log records, from a level on, followed as they come, and copied whole.
 - Requires: S0
 - Methods: `startLogWindow`, `getLogWindow`, `setLogLevel`, `scrollLog`, `copyLog`
-- Notes: needs no index and outlives each. The level chosen is kept for the next window (ADR 0151).
+- Notes: needs no index and outlives each. The level chosen is kept for the next window (ADR 0151). The GUI also has a Connection source, its own log of the leia it talks to: the command line, the connections made and ended, what ssh asked, and the script's or ssh's stderr (SH-11, ADR 0157).
 
 **SH-6 Background jobs**: the progress of long work, its cancel, and the notifications that a view changed.
 - Requires: S0
@@ -98,6 +98,16 @@ The frame around every feature: what has to be there before any index is open.
 - Requires: S0
 - Methods: `listDirectory`, `createDirectory`
 - Notes: used by the GUI's OP-3, EX-1, XC-1, XC-2 and XC-4, where the TUI completes (SH-8). No folder is made in an index folder of the open index. The GUI's browser lists leia's machine, wherever leia runs; the TUI has none.
+
+**SH-11 Remote mode**: leia on another machine, over the system's ssh, as if it were local: the GUI connects, answers ssh's questions, switches, and goes back to a local leia (ADR 0157).
+- Requires: S0, and ssh with a leia on the host
+- Methods: `version` (the probe, through ssh), `listDirectory` (leia's home, for `~`); then every method, on the remote leia
+- Notes:
+  - GUI only: `leia-gui` runs `ssh … <destination> "<command> --rpc"`, and is ssh's askpass, so the host's key, a password or a passphrase are asked in dialogs. No answer is logged or kept. A key file of the GUI's machine may be named, or chosen in the path browser (SH-10) over that machine, which ssh gets as `-i` and tries alone.
+  - One leia at a time. The GUI connects beside the local leia and switches once the remote one answers. A failed or cancelled attempt changes nothing. Disconnect starts a local leia again.
+  - Everything is the host's: its indexes, paths (SH-10), runtimes, jars, history and language (SH-9). The title bar says `Remote · <host>`, and About says where leia runs.
+  - The Log (SH-5) has a Connection source: the GUI's own record of the connection and ssh's lines.
+  - leia doesn't change: `--rpc` over ssh's stdio, ended by the end of stdin.
 
 ### 3.2 Runtimes (RT), S0
 

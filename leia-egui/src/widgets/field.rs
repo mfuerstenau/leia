@@ -20,6 +20,7 @@ pub struct TextField<'a> {
     error: bool,
     width: Option<f32>,
     size: Size,
+    password: bool,
 }
 
 impl<'a> TextField<'a> {
@@ -32,7 +33,19 @@ impl<'a> TextField<'a> {
             error: false,
             width: None,
             size: Size::Regular,
+            password: false,
         }
+    }
+
+    /// Its text shown as dots: a password.
+    pub fn password(mut self, password: bool) -> Self {
+        self.password = password;
+        self
+    }
+
+    /// The text edit's id, to give it the focus.
+    pub fn id(&self) -> Id {
+        self.id
     }
 
     pub fn hint(mut self, hint: &'a str) -> Self {
@@ -78,6 +91,7 @@ impl<'a> TextField<'a> {
             }
             let edit = TextEdit::singleline(self.text)
                 .id(self.id)
+                .password(self.password)
                 .frame(Frame::NONE)
                 .margin(Margin::ZERO)
                 .font(egui::FontId::proportional(13.0))

@@ -942,7 +942,7 @@ mod tests {
 
     #[test]
     fn the_intro_shows_the_folder_below_home_with_a_tilde() {
-        let home = crate::format::home_dir().expect("a home folder");
+        let home = crate::format::leia_home().expect("a home folder");
         let tr = &crate::words::english();
         assert_eq!(
             intro(tr, &format!("{home}/leia/runtimes")),

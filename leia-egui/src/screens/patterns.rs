@@ -40,10 +40,11 @@ pub enum Pattern {
     Popover,
     Output,
     Browser,
+    Remote,
 }
 
 impl Pattern {
-    pub const ALL: [Pattern; 10] = [
+    pub const ALL: [Pattern; 11] = [
         Pattern::Table,
         Pattern::Split,
         Pattern::Jobs,
@@ -54,6 +55,7 @@ impl Pattern {
         Pattern::Popover,
         Pattern::Output,
         Pattern::Browser,
+        Pattern::Remote,
     ];
 
     pub fn slug(self) -> &'static str {
@@ -68,6 +70,7 @@ impl Pattern {
             Pattern::Popover => "popover",
             Pattern::Output => "output",
             Pattern::Browser => "browser",
+            Pattern::Remote => "remote",
         }
     }
 
@@ -87,13 +90,14 @@ impl Pattern {
             Pattern::Popover => "Popover",
             Pattern::Output => "Output",
             Pattern::Browser => "Browser",
+            Pattern::Remote => "Remote",
         }
     }
 
     /// The content's width, as the frame has it.
     pub fn width(self) -> f32 {
         match self {
-            Pattern::Errors => 640.0,
+            Pattern::Errors | Pattern::Remote => 720.0,
             _ => 967.0,
         }
     }
@@ -421,6 +425,11 @@ pub struct PatternsScreen {
     focused: Option<Pattern>,
     /// The path line of the browser's page, and its browser.
     path: PathField,
+    /// The remote page's form, and ssh's questions asked so far: the host's key, then a password.
+    remote_form: crate::remote::connector::Form,
+    remote_input: crate::screens::remote::Input,
+    remote_asked: u64,
+    remote_since: Instant,
 }
 
 const FIELDS: [&str; 3] = ["body", "title", "tags"];
@@ -493,6 +502,16 @@ impl PatternsScreen {
             open_once: pattern.is_some(),
             focused: None,
             path: PathField::new("pattern-path"),
+            remote_form: crate::remote::connector::Form {
+                destination: "ana@index-host".into(),
+                command: "~/leia/leia".into(),
+                key: crate::remote::connector::key_field("~/.ssh/index_ed25519"),
+                verbose: true,
+                problem: None,
+            },
+            remote_input: crate::screens::remote::Input::default(),
+            remote_asked: 1,
+            remote_since: Instant::now(),
         }
     }
 
@@ -550,6 +569,7 @@ impl PatternsScreen {
             Pattern::Popover => self.popover_page(ui),
             Pattern::Output => self.output_page(ui),
             Pattern::Browser => self.browser_page(ui),
+            Pattern::Remote => self.remote_page(ui),
         }
         None
     }
@@ -734,6 +754,58 @@ impl PatternsScreen {
             ..PathLook::default()
         };
         self.path.show(ui, &MadeUp, look);
+    }
+
+    // --- Remote --------------------------------------------------------------------------------
+    /// The Remote place connecting, with ssh's lines, and ssh's questions as dialogs: the host's
+    /// key to trust, then a password.
+    fn remote_page(&mut self, ui: &mut Ui) {
+        use crate::remote::{askpass, endpoint::RemoteTarget};
+        use crate::screens::remote as screen;
+        theme::page_header(
+            ui,
+            "Remote",
+            "leia on another machine, over the system's ssh: leia-gui then shows that machine's \
+             indexes, paths and runtimes.",
+        );
+        let target = RemoteTarget::new("ana@index-host", "~/leia/leia", true);
+        let lines = [
+            "connecting: /usr/bin/ssh -T -x -o ServerAliveInterval=15 -v -- ana@index-host '~/leia/leia --rpc'"
+                .to_owned(),
+            "debug1: Connecting to index-host [10.0.0.7] port 22.".to_owned(),
+            "debug1: Connection established.".to_owned(),
+            "ssh asks to trust the host's key".to_owned(),
+        ];
+        let status = screen::Status::Connecting {
+            target: &target,
+            seconds: self.remote_since.elapsed().as_secs().min(4),
+            asking: self.remote_asked <= 2,
+        };
+        theme::card(ui, |ui| {
+            screen::form_view(ui, &mut self.remote_form, &[], status, &lines, true);
+        });
+        let prompt = match self.remote_asked {
+            1 => askpass::Prompt {
+                id: 1,
+                kind: askpass::Kind::HostKey,
+                text: "The authenticity of host 'index-host (10.0.0.7)' can't be established.\n\
+                       ED25519 key fingerprint is SHA256:3dpVNkFp0hBRfSvvL5HuUUprIMsY7jZFfKVKiq0vLIM.\n\
+                       This key is not known by any other names.\n\
+                       Are you sure you want to continue connecting (yes/no/[fingerprint])?"
+                    .into(),
+            },
+            2 => askpass::Prompt {
+                id: 2,
+                kind: askpass::Kind::Secret,
+                text: "ana@index-host's password:".into(),
+            },
+            _ => return,
+        };
+        if screen::prompt_dialog(ui.ctx(), "ana@index-host", &prompt, &mut self.remote_input)
+            .is_some()
+        {
+            self.remote_asked += 1;
+        }
     }
 
     // --- Split ---------------------------------------------------------------------------------

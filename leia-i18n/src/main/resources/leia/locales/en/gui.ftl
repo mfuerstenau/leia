@@ -138,6 +138,16 @@ gui-failure-help-java = leia needs Java 25: set JAVA_HOME to it, or put its java
 gui-failure-help-script = leia-gui runs the leia script beside it; --leia <script> names another.
 gui-failure-help-log = leia writes what went wrong to leia.log, in its state folder (~/.local/state/leia, or %LOCALAPPDATA%\leia).
 gui-failure-quit = Quit
+gui-failure-host = Host
+gui-failure-connect-remote = Connect to a remote leia…
+gui-failure-back-to-local = Back to local
+gui-failure-use-local = Use the local leia
+gui-failure-remote-not-started = ssh didn't start
+gui-failure-remote-ended = The connection to { $host } ended
+gui-failure-remote-intro = leia-gui showed leia on { $host }, over ssh. Without it, it can't go on: connect again, or go back to the local leia.
+gui-failure-help-remote = What ssh said is in the log, in its Connection source, once leia-gui shows a leia again.
+gui-failure-remote-title = Connect to a remote leia
+gui-failure-remote-start-intro = leia-gui runs leia on another machine, over the system's ssh, and shows that machine's indexes.
 
 ## The shared widgets: the dialog's close, the title bar's jobs, the split, the tables, the output
 ## pane and the path line with its browser. $key is a key's name, $keys several.
@@ -228,6 +238,8 @@ gui-about-language-left-out = Left out: { $file }, { $problem }
 gui-about-copy-link = Copy link
 gui-about-copied = Copied
 gui-about-java = Java
+gui-about-runs-on = Runs on
+gui-about-remote = { $host }, over ssh
 gui-about-runtimes = Runtimes
 gui-about-runtimes-runtime = Runtime
 gui-about-runtimes-reads = Reads
@@ -396,6 +408,12 @@ gui-log-empty-body = Records show here as leia writes them. A more verbose level
 gui-log-logs-at = leia logs at { $level }
 gui-log-copy-all = Copy all
 gui-log-copy-tip = The records shown, as leia.log has them
+gui-log-source-leia = leia
+gui-log-source-connection = Connection
+gui-log-connection-description = What leia-gui saw of the leia it talks to: the ssh command, the connections made and ended, what ssh asked (never the answers), and every line of ssh's or the script's stderr. It is leia-gui's own, kept until it quits.
+gui-log-connection-copy-tip = The records shown, as lines
+gui-log-connection-empty-title = No record at this level
+gui-log-connection-empty-body = Records show here as the connection goes. FINE shows ssh's debug lines, with Verbose ssh.
 gui-log-dropped = { $count ->
     [one] the oldest { $count } record dropped
    *[other] the oldest { $count } records dropped
@@ -412,6 +430,70 @@ gui-log-copied-records = { $records ->
     [one] Copied { $records } record, { $size }
    *[other] Copied { $records } records, { $size }
 }
+
+## Remote mode (SH-11, ADR 0157): leia on another machine, over the system's ssh. $host is an ssh
+## destination as typed, $seconds a number, $version a leia's version, $java a Java's, $command the
+## command run on the host; ssh's own questions and lines stay English.
+
+gui-remote-description = leia on another machine, over the system's ssh: leia-gui then shows that machine's indexes, paths and runtimes. One leia at a time: the local one stops once the remote one answers, and starts again on Disconnect.
+gui-remote-destination = Destination
+gui-remote-destination-hint = user@host
+gui-remote-destination-help = A host name or an alias of ~/.ssh/config, with user@ before it where needed, or ssh://user@host:port for another port.
+gui-remote-recent = Recent
+gui-remote-command = Command on the host
+gui-remote-command-hint = leia
+gui-remote-command-help = Run by the host's shell with --rpc appended: leia on its PATH, or the path of its script, such as ~/leia/leia, with leia's options, such as --server.
+gui-remote-key = Key file (optional)
+gui-remote-key-hint = ~/.ssh/id_ed25519
+gui-remote-key-help = A private key on this machine, handed to ssh as -i and tried alone. Empty: ssh's own keys, its agent and ~/.ssh/config.
+gui-remote-key-browse = Choose a key file
+gui-remote-key-filter = all files
+gui-remote-verbose = Verbose ssh (-v): its debug lines go to the log
+gui-remote-connect = Connect
+gui-remote-connecting = Connecting to { $host }… { $seconds } s
+gui-remote-open-log = Open the log
+gui-remote-cancelled = Cancelled the connection to { $host }.
+gui-remote-problem-empty = Name a host to connect to.
+gui-remote-problem-space = A destination has no spaces.
+gui-remote-problem-dash = A destination can't start with -.
+gui-remote-problem-no-key = There's no such file on this machine.
+gui-remote-failed = Couldn't connect to { $host }
+gui-remote-ssh-status = ssh ended: { $status }
+gui-remote-hint-no-ssh = ssh couldn't be started. Install OpenSSH's client, or name the program with --ssh or LEIA_GUI_SSH.
+gui-remote-hint-host-key-changed = The host's key changed since ssh last saw it. Check with the host's admin that it should have, then remove the old key with ssh-keygen -R { $host } and connect again.
+gui-remote-hint-host-key-refused = The host's key wasn't trusted, so ssh didn't connect.
+gui-remote-hint-denied = No key or password was accepted. Check the user, name your key file, add your key to the agent, or allow passwords on the host.
+gui-remote-hint-unresolved = The host's name isn't known. Check it, or the alias in ~/.ssh/config.
+gui-remote-hint-unreachable = The host can't be reached: check that it runs sshd, the port, and the network between.
+gui-remote-hint-no-leia = The command wasn't found on the host. Name the path of leia's script there, such as ~/leia/leia.
+gui-remote-hint-other = ssh's and leia's last lines say why. Verbose ssh puts more in the log.
+gui-remote-connected = Connected to { $host }
+gui-remote-runs = leia { $version } on Java { $java }, run as { $command }
+gui-remote-since = Since { $since }
+gui-remote-version-differs-title = Another version of leia
+gui-remote-version-differs = The host runs leia { $version }, leia-gui is { $own }: what changed between them may not work. Install the same version on both.
+gui-remote-disconnect = Disconnect
+gui-remote-reconnect = Reconnect
+gui-remote-badge = Remote · { $host }
+gui-remote-badge-tip = leia runs on { $host }, over ssh
+gui-remote-menu-connection = Connection…
+
+## What ssh asks, as dialogs (SH-11). $host is the ssh destination; ssh's own question shows below.
+
+gui-askpass-host-title = Trust this host?
+gui-askpass-host-body = ssh doesn't know the key of { $host }. Compare its fingerprint with the host's own before trusting it: ssh keeps it for the next connections.
+gui-askpass-trust = Trust and connect
+gui-askpass-secret-title = ssh asks for a password
+gui-askpass-question-title = ssh asks
+gui-askpass-secret-body = For { $host }. It goes to ssh alone and isn't kept.
+gui-askpass-answer = Connect
+gui-askpass-show = Show
+gui-askpass-hide = Hide
+gui-askpass-confirm-title = ssh asks to confirm
+gui-askpass-for-host = For { $host }.
+gui-askpass-yes = Yes
+gui-askpass-no = No
+gui-askpass-notice-title = ssh waits
 
 ## The export dialog (XC-1 to XC-3). $key and $tab are keys' names, $error leia's words about the file.
 

@@ -1927,6 +1927,7 @@ dependencies = [
  "eframe",
  "egui",
  "fluent-syntax",
+ "getrandom 0.3.4",
  "png",
  "prettyplease",
  "schemars",

@@ -16,28 +16,58 @@ pub fn num<N: TryInto<i64>>(tr: &Tr, n: N) -> String {
     tr.count(n.try_into().unwrap_or(i64::MAX))
 }
 
-/// The user's home folder, where the environment names it.
-pub fn home_dir() -> Option<String> {
+/// leia's home folder, which `~` stands for: the machine's leia runs on, which may be another
+/// (ADR 0157). `None` until it is known; the GUI's own until the first leia says.
+static HOME: std::sync::RwLock<Option<Option<String>>> = std::sync::RwLock::new(None);
+
+/// The GUI's own home folder, where the environment names it: a local leia's, until it says.
+pub fn own_home() -> Option<String> {
     ["HOME", "USERPROFILE"]
         .iter()
         .find_map(|name| std::env::var(name).ok().filter(|h| !h.is_empty()))
 }
 
-/// A path with the home folder as `~`, for showing.
+/// leia's home folder, as `listDirectory` says it, or none while it isn't known.
+pub fn set_leia_home(home: Option<String>) {
+    *HOME.write().unwrap() = Some(home);
+}
+
+/// leia's home folder, which `~` stands for.
+pub fn leia_home() -> Option<String> {
+    HOME.read().unwrap().clone().unwrap_or_else(own_home)
+}
+
+/// A path with leia's home folder as `~`, for showing.
 pub fn tilde(path: &str) -> String {
-    match home_dir() {
-        Some(home) if path.starts_with(&home) => format!("~{}", &path[home.len()..]),
+    tilde_in(path, leia_home().as_deref())
+}
+
+/// `path` with `home` as `~`, if it is below it.
+pub fn tilde_in(path: &str, home: Option<&str>) -> String {
+    match home {
+        Some(home)
+            if home.len() > 1
+                && path.starts_with(home)
+                && (path.len() == home.len() || path[home.len()..].starts_with(['/', '\\'])) =>
+        {
+            format!("~{}", &path[home.len()..])
+        }
         _ => path.to_owned(),
     }
 }
 
-/// A typed path with its `~` as the home folder, for a method that takes the path as it is.
+/// A typed path with its `~` as leia's home folder, for a method that takes the path as it is.
 pub fn expand_tilde(path: &str) -> String {
+    expand_tilde_in(path, leia_home().as_deref())
+}
+
+/// A typed path with its `~` as `home`.
+pub fn expand_tilde_in(path: &str, home: Option<&str>) -> String {
     let rest = match path.strip_prefix('~') {
         Some(rest) if rest.is_empty() || rest.starts_with(['/', '\\']) => rest,
         _ => return path.to_owned(),
     };
-    match home_dir() {
+    match home {
         Some(home) => format!("{home}{rest}"),
         None => path.to_owned(),
     }
@@ -238,6 +268,24 @@ mod tests {
     use super::*;
     use crate::i18n::Lang;
     use crate::words::english;
+
+    #[test]
+    fn tilde_stands_for_leia_s_home_which_may_be_another_machine_s() {
+        let home = Some("/home/ana");
+        assert_eq!(tilde_in("/home/ana/indexes/demo", home), "~/indexes/demo");
+        assert_eq!(tilde_in("/home/ana", home), "~");
+        assert_eq!(tilde_in("/home/anabel/x", home), "/home/anabel/x");
+        assert_eq!(tilde_in("/srv/x", None), "/srv/x");
+        assert_eq!(
+            tilde_in(r"C:\Users\ana\idx", Some(r"C:\Users\ana")),
+            r"~\idx"
+        );
+        assert_eq!(expand_tilde_in("~/jars", home), "/home/ana/jars");
+        assert_eq!(expand_tilde_in("~", home), "/home/ana");
+        assert_eq!(expand_tilde_in("~bob/jars", home), "~bob/jars");
+        // Not known yet: sent as typed, for leia to expand.
+        assert_eq!(expand_tilde_in("~/jars", None), "~/jars");
+    }
 
     fn german() -> Tr {
         crate::words::bundled().tr(Lang("de".into()))

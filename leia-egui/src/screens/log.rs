@@ -7,6 +7,10 @@
 //! The session needs no index and outlives each; it starts when the place is shown and closes when
 //! another is, so that no record is looked for while nobody reads them. The level chosen is leia's,
 //! which the next session starts with.
+//!
+//! Its Connection source is the GUI's own log of the leia it talks to (ADR 0157): the ssh command
+//! line, the connections made and ended, what ssh asked, and the script's or ssh's stderr. It is
+//! the GUI's, kept in its memory, and outlives each leia.
 
 use egui::{Key, Modifiers, Ui};
 
@@ -18,6 +22,7 @@ use crate::{
         LogLevel, LogLevelParams, LogScrollParams, LogView, SessionChanged, SessionParams,
         StartLogWindowParams,
     },
+    remote::log::ConnectionLog,
     rpc::{Call, Client},
     screens::Nav,
     session::Session,
@@ -46,13 +51,40 @@ pub const LEVELS: [(LogLevel, &str); 7] = [
     (LogLevel::Finest, "common-log-level-finest"),
 ];
 
-#[derive(Default)]
+/// Whose records the place shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Source {
+    /// leia's own, through its session.
+    #[default]
+    Leia,
+    /// The GUI's log of the connection.
+    Connection,
+}
+
 pub struct LogScreen {
+    source: Source,
+    /// The level the Connection source shows from.
+    connection_level: LogLevel,
+    /// Whether the Connection source follows its end.
+    connection_follow: bool,
     session: Session<LogView>,
     /// The view whose copy went onto the clipboard, by session and version: a copy is taken once.
     copied: Option<(i64, i64)>,
     /// What the last copy put on the clipboard, until the next is asked for.
     message: Option<String>,
+}
+
+impl Default for LogScreen {
+    fn default() -> Self {
+        Self {
+            source: Source::Leia,
+            connection_level: LogLevel::Fine,
+            connection_follow: true,
+            session: Session::default(),
+            copied: None,
+            message: None,
+        }
+    }
 }
 
 /// What the screen's parts ask of the session.
@@ -126,13 +158,42 @@ impl LogScreen {
         self.session.push(call);
     }
 
+    /// Shows the Connection source, as the Remote place's link asks.
+    pub fn show_connection(&mut self) {
+        self.source = Source::Connection;
+        self.message = None;
+    }
+
     /// Draws the log; a view with a copy puts it on the clipboard, once.
-    pub fn ui(&mut self, ui: &mut Ui, client: &Client) {
+    pub fn ui(&mut self, ui: &mut Ui, client: &Client, connection: &ConnectionLog) {
         let tr = &crate::words::tr(ui.ctx());
         if let Some(text) = self.take_copy(tr) {
             ui.ctx().copy_text(text);
         }
-        theme::page_header(ui, &Nav::Log.title(tr), &tr.t("gui-log-description"));
+        let description = match self.source {
+            Source::Leia => tr.t("gui-log-description"),
+            Source::Connection => tr.t("gui-log-connection-description"),
+        };
+        theme::page_header(ui, &Nav::Log.title(tr), &description);
+        let sources = [
+            tr.t("gui-log-source-leia"),
+            tr.t("gui-log-source-connection"),
+        ];
+        let active = usize::from(self.source == Source::Connection);
+        if let Some(i) = theme::segmented(ui, &[&sources[0], &sources[1]], active)
+            && i != active
+        {
+            self.source = if i == 0 {
+                Source::Leia
+            } else {
+                Source::Connection
+            };
+            self.message = None;
+        }
+        if self.source == Source::Connection {
+            self.connection_ui(ui, connection);
+            return;
+        }
         let Some(view) = self.session.view().cloned() else {
             if let Some(error) = &self.session.error {
                 alert(
@@ -192,6 +253,130 @@ impl LogScreen {
         }
         for ask in asks {
             self.act(client, ask);
+        }
+    }
+}
+
+impl LogScreen {
+    /// The Connection source: the GUI's log, all of it in the pane, which follows its end.
+    fn connection_ui(&mut self, ui: &mut Ui, log: &ConnectionLog) {
+        let tr = &crate::words::tr(ui.ctx());
+        let records = log.records(self.connection_level);
+        let texts: Vec<String> = records
+            .iter()
+            .map(crate::remote::log::Record::line)
+            .collect();
+        let lines: Vec<(&str, Tone)> = texts
+            .iter()
+            .zip(&records)
+            .map(|(text, r)| (text.as_str(), tone(r.level)))
+            .collect();
+        let mut asks = Vec::new();
+        let dropped = log.dropped();
+        theme::row(ui, 36.0, |ui| {
+            ui.spacing_mut().item_spacing.x = 16.0;
+            ui.horizontal_centered(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                theme::label(ui, tr.t("common-check-level"), 12.0, c().muted_fg, false);
+                let names: Vec<String> = LEVELS.iter().map(|(_, key)| tr.t(key)).collect();
+                let names: Vec<&str> = names.iter().map(String::as_str).collect();
+                if let Some(i) = Select::new(
+                    "connection-level",
+                    &level_name(tr, self.connection_level),
+                    &names,
+                )
+                .width(130.0)
+                .size(Size::Small)
+                .show(ui)
+                {
+                    asks.push(Ask::Level(LEVELS[i].0));
+                }
+            });
+            if dropped > 0 {
+                theme::label(
+                    ui,
+                    tr.t_args(
+                        "gui-log-dropped",
+                        &[Arg::number(
+                            "count",
+                            i64::try_from(dropped).unwrap_or(i64::MAX),
+                        )],
+                    ),
+                    12.0,
+                    c().muted_fg,
+                    false,
+                );
+            }
+            if let Some(message) = &self.message {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    theme::icon(ui, crate::icons::CHECK, 14.0, c().green);
+                    theme::label(ui, message, 12.0, c().green, true);
+                });
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let any = !lines.is_empty();
+                let copy = ui
+                    .add_enabled_ui(any, |ui| {
+                        theme::small_button(ui, &tr.t("gui-log-copy-all"), Variant::Outline)
+                    })
+                    .inner
+                    .on_hover_text(tr.t("gui-log-connection-copy-tip"));
+                keys::cap(&copy, "⇧C");
+                if any
+                    && (copy.clicked()
+                        || ui.input_mut(|i| {
+                            i.consume_key(Modifiers::CTRL | Modifiers::SHIFT, Key::C)
+                        }))
+                {
+                    asks.push(Ask::Copy);
+                }
+            });
+        });
+        for ask in asks {
+            match ask {
+                Ask::Level(level) => self.connection_level = level,
+                Ask::Copy => {
+                    let mut text = texts.join("\n");
+                    text.push('\n');
+                    self.message = Some(copied(
+                        tr,
+                        i32::try_from(texts.len()).unwrap_or(i32::MAX),
+                        text.len(),
+                    ));
+                    ui.ctx().copy_text(text);
+                }
+                Ask::Scroll(..) => {}
+            }
+        }
+        let widest = texts.iter().map(|t| t.chars().count()).max().unwrap_or(0);
+        let report = Lines {
+            // Its own scroll, apart from leia's records'.
+            list: -1,
+            count: lines.len(),
+            widest,
+            follow: self.connection_follow,
+            offset: 0,
+            lines: &lines,
+        };
+        let height = theme::room_below(ui, MIN_PANE + 28.0) - 28.0;
+        let (records_title, empty_title, empty_body) = (
+            tr.t("gui-log-records"),
+            tr.t("gui-log-connection-empty-title"),
+            tr.t("gui-log-connection-empty-body"),
+        );
+        let pane = Output::new("connection-records", &records_title)
+            .height(height)
+            .empty(&empty_title, &empty_body);
+        if ui.memory(|m| m.focused()).is_none() {
+            ui.memory_mut(|m| m.request_focus(pane.id()));
+        }
+        let shown = pane.show(ui, &report);
+        if let Some((_, follow)) = shown.scroll {
+            self.connection_follow = follow;
+        }
+        if let Some((lines, selected)) = shown.copied {
+            self.message = Some(selection_copied(tr, lines, selected));
         }
     }
 }

@@ -23,7 +23,10 @@ use anyhow::Context;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
-use crate::protocol::{ErrorCode, SessionChanged};
+use crate::{
+    protocol::{ErrorCode, SessionChanged},
+    remote::log::ConnectionLog,
+};
 
 /// A method of leia's, with its params and result records (generated into `methods.rs`).
 pub trait Method {
@@ -106,6 +109,28 @@ impl<R: DeserializeOwned> Pending<R> {
         }
     }
 
+    /// A call answered by `work` on a thread of its own, without leia, such as a listing of the
+    /// GUI's own machine; `done` follows the answer, to repaint.
+    pub fn on_thread(
+        work: impl FnOnce() -> Answer + Send + 'static,
+        done: impl FnOnce() + Send + 'static,
+    ) -> Self {
+        let (sender, answer) = mpsc::channel();
+        let spawned = thread::Builder::new()
+            .name("leia-local".into())
+            .spawn(move || {
+                let _ = sender.send(work());
+                done();
+            });
+        match spawned {
+            Ok(_) => Self {
+                answer,
+                result: PhantomData,
+            },
+            Err(e) => Self::failed(RpcError::transport(format!("no thread: {e}"))),
+        }
+    }
+
     /// A call whose answer the test sends through the sender.
     #[cfg(test)]
     pub fn channel() -> (Sender<Answer>, Self) {
@@ -154,33 +179,44 @@ const STDERR_LINES: usize = 40;
 
 impl Client {
     /// Starts `leia --rpc` through leia's script, which finds the JVM (`JAVA_HOME`, else `java`).
+    #[cfg(test)]
     pub fn spawn(leia: &Path, repaint: impl Fn() + Send + 'static) -> anyhow::Result<Self> {
         Self::spawn_with(leia, &[], repaint)
     }
 
     /// Starts `leia --rpc` with variables of its own, such as `LEIA_OPTS`.
+    #[cfg(test)]
     pub fn spawn_with(
         leia: &Path,
         env: &[(&str, &str)],
         repaint: impl Fn() + Send + 'static,
     ) -> anyhow::Result<Self> {
-        let mut command = Command::new(leia);
+        let endpoint = crate::remote::endpoint::Endpoint::Local {
+            script: leia.to_owned(),
+        };
+        let env: Vec<_> = env
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), std::ffi::OsString::from(v)))
+            .collect();
+        let command = endpoint.command(Path::new("ssh"), &env);
+        Self::start(command, ConnectionLog::default(), repaint)
+    }
+
+    /// Starts `command`, which runs `leia --rpc` (`Endpoint::command`): every line of its stderr
+    /// goes to `log`, and to the GUI's own stderr.
+    pub fn start(
+        mut command: Command,
+        log: ConnectionLog,
+        repaint: impl Fn() + Send + 'static,
+    ) -> anyhow::Result<Self> {
         command
-            .arg("--rpc")
-            .envs(env.iter().copied())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        // No console window for leia.cmd and its java on Windows.
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            command.creation_flags(CREATE_NO_WINDOW);
-        }
+        let program = command.get_program().to_owned();
         let mut child = command
             .spawn()
-            .with_context(|| format!("can't start {}", leia.display()))?;
+            .with_context(|| format!("can't start {}", Path::new(&program).display()))?;
         let stdout = child.stdout.take().context("leia's stdout")?;
         let stderr_pipe = child.stderr.take().context("leia's stderr")?;
         let stderr: Arc<Mutex<VecDeque<String>>> = Arc::default();
@@ -191,6 +227,7 @@ impl Client {
             .spawn(move || {
                 for line in BufReader::new(stderr_pipe).lines().map_while(Result::ok) {
                     eprintln!("{line}");
+                    log.stderr(&line);
                     let mut kept = kept.lock().unwrap();
                     if kept.len() == STDERR_LINES {
                         kept.pop_front();
@@ -244,6 +281,12 @@ impl Call for Client {
 }
 
 impl Client {
+    /// Ends the child at once, such as ssh while it connects: Cancel.
+    pub fn kill(&self) {
+        self.stdin.lock().unwrap().take();
+        let _ = self.child.lock().unwrap().kill();
+    }
+
     /// How leia ended, if it did: its exit status and its last lines on stderr.
     pub fn ended(&self) -> Option<Ended> {
         let status = self.child.lock().unwrap().try_wait().ok().flatten()?;

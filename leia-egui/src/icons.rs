@@ -58,3 +58,6 @@ pub const HOME: &str = "\u{e0f5}";
 pub const HARD_DRIVE: &str = "\u{e0ed}";
 pub const EYE: &str = "\u{e0ba}";
 pub const EYE_OFF: &str = "\u{e0bb}";
+pub const SERVER: &str = "\u{e153}";
+pub const UNPLUG: &str = "\u{e45d}";
+pub const KEY_ROUND: &str = "\u{e4a3}";

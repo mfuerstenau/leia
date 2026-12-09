@@ -65,6 +65,9 @@ pub struct PathLook<'a> {
     /// What the button at the right picks in the browser, and the browser's title; no button
     /// without.
     pub pick: Option<(Browse, &'a str)>,
+    /// Where the browser starts while the line is empty, such as `~/.ssh/` for a key; else the
+    /// home.
+    pub empty_from: Option<&'a str>,
 }
 
 impl PathField {
@@ -148,7 +151,7 @@ impl PathField {
                 ui.add(edit)
             });
             if let Some((browse, title)) = look.pick {
-                self.browse_button(ui, client, browse, title);
+                self.browse_button(ui, client, browse, title, look.empty_from);
             }
             shown
         });
@@ -177,14 +180,30 @@ impl PathField {
     /// Opens the browser for `browse` from the line's path, as the button at its right does; it
     /// shows while the line is drawn with a `pick`, whose title it takes.
     pub fn browse(&mut self, client: &impl Call, browse: Browse) {
+        self.browse_from(client, browse, None);
+    }
+
+    /// The same, from `empty_from` while the line is empty.
+    fn browse_from(&mut self, client: &impl Call, browse: Browse, empty_from: Option<&str>) {
         let salt = format!("{}-browser", self.salt); // not words: an id
+        let from = match empty_from {
+            Some(from) if self.text.trim().is_empty() => from,
+            _ => &self.text,
+        };
         self.browser
             .get_or_insert_with(|| Box::new(Browser::new(&salt)))
-            .open(client, browse, &self.text);
+            .open(client, browse, from);
     }
 
     /// The button that opens the browser, from the line's path.
-    fn browse_button(&mut self, ui: &mut Ui, client: &impl Call, browse: Browse, title: &str) {
+    fn browse_button(
+        &mut self,
+        ui: &mut Ui,
+        client: &impl Call,
+        browse: Browse,
+        title: &str,
+        empty_from: Option<&str>,
+    ) {
         let tr = &crate::words::tr(ui.ctx());
         let button = IconButton::new(icons::FOLDER_OPEN)
             .variant(Variant::Outline)
@@ -192,7 +211,7 @@ impl PathField {
             .show(ui)
             .on_hover_text(tr.t_args("gui-path-browse", &[Arg::text("title", title)]));
         if button.clicked() {
-            self.browse(client, browse);
+            self.browse_from(client, browse, empty_from);
         }
     }
 }
@@ -200,7 +219,7 @@ impl PathField {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rpc::testing::Recorder;
+    use crate::{protocol::PathFileKind, rpc::testing::Recorder};
 
     /// The rect the field takes in a column 400 wide, with its browser's button or without.
     fn drawn(pick: Option<(Browse, &str)>) -> egui::Rect {
@@ -229,6 +248,24 @@ mod tests {
         });
         output.textures_delta.clear();
         rect
+    }
+
+    #[test]
+    fn the_browser_starts_where_the_look_says_while_the_line_is_empty() {
+        let calls = Recorder::default();
+        let mut field = PathField::new("key");
+        let browse = Browse::Open {
+            files: PathFileKind::All,
+            folders: false,
+            filter: "gui-remote-key-filter",
+        };
+        field.browse_from(&calls, browse, Some("~/.ssh/"));
+        field.set("~/keys/index");
+        field.browse_from(&calls, browse, Some("~/.ssh/"));
+        field.set("");
+        field.browse(&calls, browse);
+        let paths: Vec<_> = (0..3).map(|i| calls.params(i)["path"].clone()).collect();
+        assert_eq!(paths, ["~/.ssh/", "~/keys/index", ""]);
     }
 
     #[test]

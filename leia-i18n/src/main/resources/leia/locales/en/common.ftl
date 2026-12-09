@@ -56,6 +56,7 @@ common-place-converter = Converter
 common-place-runtimes = Runtimes
 common-place-jars = Jars
 common-place-log = Log
+common-place-remote = Remote
 
 ## Yes and no, as a value
 

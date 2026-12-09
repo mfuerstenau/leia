@@ -385,6 +385,7 @@ impl Converter {
                 error: refused.is_some(),
                 arrows: false,
                 pick: Some((Browse::Folder { create: true }, &pick_title)),
+                empty_from: None,
             };
             let asked = self.folder.show(ui, client, look);
             if asked.submitted && can_write(view, &self.folder.text) {

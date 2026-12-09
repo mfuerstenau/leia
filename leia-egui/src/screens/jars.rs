@@ -230,6 +230,7 @@ impl JarsScreen {
                                     error: failed.is_some(),
                                     arrows: false,
                                     pick: Some((JAR, &pick_title)),
+                                    empty_from: None,
                                 },
                             )
                         },

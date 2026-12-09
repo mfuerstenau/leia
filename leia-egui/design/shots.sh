@@ -194,6 +194,19 @@ shots() {
     shot runtimes-zinc-light --screen runtimes "${light[@]}"
     shot runtimes-nord --screen runtimes "${nord[@]}"
 
+    # Remote (SH-11): ~/bin/ssh is a fake that asks to trust the host's key, through leia-gui
+    # as ssh's askpass, and then runs the command as the host would: ~/leia/leia, the "remote" leia.
+    local fake=(--ssh "$HOME/bin/ssh")
+    local trusted=("${fake[@]}" --remote-leia "$HOME/leia/leia" --type ana@index-host --press ctrl+enter
+        --press f7 --press tab --press f7 --press enter)
+    shot remote --screen remote
+    shot remote-zinc-light --screen remote "${light[@]}"
+    shot remote-host-key --screen remote "${fake[@]}" --type ana@index-host --press ctrl+enter
+    shot remote-refused --screen remote "${fake[@]}" --type ana@index-host --press ctrl+enter \
+        --press escape
+    shot remote-connected --screen remote "${trusted[@]}" --press ctrl+9
+    shot remote-open --screen remote "${trusted[@]}" "${light[@]}"
+
     # The shared patterns, with made-up data
     shot patterns-table --screen patterns --pattern table
     shot patterns-table-zinc-light --screen patterns --pattern table "${light[@]}"
@@ -209,6 +222,8 @@ shots() {
     shot patterns-output --screen patterns --pattern output
     shot patterns-browser --screen patterns --pattern browser
     shot patterns-browser-new --screen patterns --pattern browser --press ctrl+shift+n
+    shot patterns-remote --screen patterns --pattern remote
+    shot patterns-remote-password --screen patterns --pattern remote --press tab --press enter
 }
 
 # What a shot finds in the home besides what every shot finds.
@@ -291,6 +306,23 @@ stage_home() {
     mkdir -p "$home/Documents" "$home/exports"
     echo "notes" > "$home/Documents/notes.txt"
     echo "terms" > "$home/exports/body.txt"
+    # A fake ssh, as OpenSSH asks through SSH_ASKPASS: the host's key to trust; refused, it says so
+    # as ssh does, trusted, it runs the command as the host's shell would.
+    mkdir -p "$home/bin"
+    cat > "$home/bin/ssh" <<'SSH'
+#!/bin/sh
+echo "debug1: Connecting to index-host [10.0.0.7] port 22." >&2
+echo "debug1: Connection established." >&2
+answer=$("$SSH_ASKPASS" "The authenticity of host 'index-host (10.0.0.7)' can't be established.
+ED25519 key fingerprint is SHA256:3dpVNkFp0hBRfSvvL5HuUUprIMsY7jZFfKVKiq0vLIM.
+This key is not known by any other names.
+Are you sure you want to continue connecting (yes/no/[fingerprint])? ")
+[ "$answer" = yes ] || { echo "Host key verification failed." >&2; exit 255; }
+echo "Warning: Permanently added 'index-host' (ED25519) to the list of known hosts." >&2
+for command; do :; done
+exec sh -c "$command"
+SSH
+    chmod +x "$home/bin/ssh"
 }
 
 if [[ ${1:-} == --inside ]]; then

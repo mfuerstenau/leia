@@ -678,3 +678,13 @@ Tasks:
   - `listDirectory` and `createDirectory` in `AppMethods`, their records in `…protocol.app.paths`, `PathFileKind.ALL`; `PathsHandler` over `DirectoryListing` and `IndexFolders` (the export's index-folder check, shared), no folder made in an index folder;
   - the GUI's `widgets::browser::Browser`, reusable, opened by every path field with a `pick` (`Browse::Folder`, `Open`, `Save`), with New folder where something is written; the `browser` pattern; rfd, pollster and raw-window-handle dropped;
   - the words in `client.ftl` and `gui.ftl`, `en` and `de`; ADR 0156, `docs/ui/features.md`, `AGENTS.md`, the GUI's README.
+
+## Remote mode (ADR 0157) — done
+
+- [x] leia-gui over `ssh <host> leia --rpc` (SH-11), leia unchanged:
+  - `src/remote/`: the `Endpoint` (the script, or ssh with the keepalives, `-v` and the destination after `--`), askpass (leia-gui as ssh's `SSH_ASKPASS` with `LEIA_GUI_ASKPASS`, a loopback server with a token from `getrandom`, the questions sorted by `classify`), the `Connector` (an attempt beside the leia in use, switched to once `version` answers, why one failed by ssh's lines) and the connection's log (10 000 records, ssh's debug lines at FINE);
+  - `main.rs`'s `Root`: one leia at a time, `App::reset` for another, the old one ended on a thread; Disconnect starts a local leia; `--remote`, `--remote-leia`, `--ssh`;
+  - Tools → Remote (Ctrl+9), the title bar's `Remote · <host>` badge with Disconnect, the window's title, About's "Runs on", the Log's Connection source, the failure window's Connect to a remote leia…, Reconnect and Back to local; the last 8 hosts in the settings;
+  - `~` is leia's home, from `listDirectory("~")` for each leia, in what the GUI shows and in `addJars`' path;
+  - ssh's questions as dialogs (the host's key, a password, a confirmation, a notice), no answer logged or kept;
+  - the words in `gui.ftl` and `common.ftl`, `en` and `de`; the `remote` pattern and the `remote-*` shots through a fake ssh; the fake-ssh wire tests; ADR 0157, `docs/ui/features.md`, `AGENTS.md`, the GUI's README, `THIRD-PARTY.md`.

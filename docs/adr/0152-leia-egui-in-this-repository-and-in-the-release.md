@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-04
 - **Amends:** ADR 0082 (the zip also holds `leia-gui`, `leia-gui.exe` and `THIRD-PARTY.md`), ADR 0123 (the release builds the GUI on Linux and Windows runners before it packs)
+- **Amended by:** ADR 0157 (leia-gui runs leia over ssh on another machine too: `--remote`, `--ssh`, Tools → Remote)
 - **Supersedes:** decision 3 of the architecture plan's §9 ("`leia-egui` in a repository of its own")
 
 ## Context

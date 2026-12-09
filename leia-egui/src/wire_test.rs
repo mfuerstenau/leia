@@ -2143,3 +2143,132 @@ fn jars_add_and_list_and_the_index_reopens_unchanged_and_closes() {
         .unwrap_err();
     assert_eq!(none.error, Some(ErrorCode::NoIndexOpen));
 }
+
+/// What a fake ssh does (ADR 0157): it asks through `$SSH_ASKPASS` as OpenSSH does, the host's key
+/// to trust and a password, and only with the answers it wants runs the command, the last
+/// argument, as a host's shell would.
+#[cfg(unix)]
+const FAKE_SSH: &str = r#"#!/bin/sh
+answer=$("$SSH_ASKPASS" "The authenticity of host 'fake-host (127.0.0.1)' can't be established.
+ED25519 key fingerprint is SHA256:3dpVNkFp0hBRfSvvL5HuUUprIMsY7jZFfKVKiq0vLIM.
+Are you sure you want to continue connecting (yes/no/[fingerprint])? ")
+[ "$answer" = yes ] || { echo "Host key verification failed." >&2; exit 255; }
+echo "Warning: Permanently added 'fake-host' (ED25519) to the list of known hosts." >&2
+password=$("$SSH_ASKPASS" "ana@fake-host's password: ")
+[ "$password" = s3cret ] || { echo "ana@fake-host: Permission denied (password)." >&2; exit 255; }
+for command; do :; done
+exec sh -c "$command"
+"#;
+
+#[cfg(unix)]
+#[test]
+#[ignore = "needs LEIA, a built leia, and a built leia-gui (cargo build)"]
+fn a_remote_leia_answers_once_ssh_s_questions_are() {
+    use std::os::unix::fs::PermissionsExt;
+
+    use crate::remote::{
+        askpass::Kind, connector::Connector, endpoint::RemoteTarget, log::ConnectionLog,
+    };
+
+    let dir = std::env::temp_dir().join(format!("leia-egui-fake-ssh-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let ssh = dir.join("ssh");
+    std::fs::write(&ssh, FAKE_SSH).unwrap();
+    std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o755)).unwrap();
+    // leia-gui itself, as ssh's helper: the test's own binary can't be one.
+    let gui = std::env::current_exe()
+        .unwrap()
+        .parent()
+        .and_then(|deps| deps.parent())
+        .map(|debug| debug.join("leia-gui"))
+        .filter(|gui| gui.is_file())
+        .expect("a built leia-gui: cargo build");
+
+    let log = ConnectionLog::default();
+    let mut connector = Connector::new(log.clone(), ssh);
+    connector.askpass = gui.into();
+    let leia = leia().display().to_string();
+    connector.connect(RemoteTarget::new("ana@fake-host", &leia, false), || {});
+    let deadline = Instant::now() + WAIT;
+    let connection = loop {
+        assert!(Instant::now() < deadline, "no connection in time");
+        if let Some(connection) = connector.poll() {
+            break connection;
+        }
+        if let Some(failed) = &connector.failed {
+            panic!("the connection failed: {failed:?}");
+        }
+        for prompt in connector.prompts.clone() {
+            let answer = match prompt.kind {
+                Kind::HostKey => "yes",
+                Kind::Secret => "s3cret",
+                other => panic!("an unexpected question: {other:?}"),
+            };
+            connector.answer(prompt.id, Some(answer));
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    assert!(!connection.version.version.is_empty());
+    assert_eq!(connection.target.destination, "ana@fake-host");
+    let records: Vec<String> = log
+        .records(crate::protocol::LogLevel::Finest)
+        .into_iter()
+        .map(|r| r.text)
+        .collect();
+    let has = |what: &str| records.iter().any(|r| r.contains(what));
+    assert!(
+        has("ssh asked to trust the host's key: trusted"),
+        "{records:#?}"
+    );
+    assert!(has("ssh asked for a password or passphrase: answered"));
+    assert!(
+        has("Permanently added 'fake-host'"),
+        "ssh's stderr is logged"
+    );
+    assert!(has("connected to ana@fake-host"));
+    assert!(!has("s3cret"), "no secret is logged");
+    drop(connection);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[cfg(unix)]
+#[test]
+#[ignore = "needs a built leia-gui (cargo build)"]
+fn a_host_s_key_not_trusted_fails_with_ssh_s_lines() {
+    use std::os::unix::fs::PermissionsExt;
+
+    use crate::remote::{
+        connector::{Connector, Reason},
+        endpoint::RemoteTarget,
+        log::ConnectionLog,
+    };
+
+    let dir = std::env::temp_dir().join(format!("leia-egui-fake-ssh-no-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let ssh = dir.join("ssh");
+    std::fs::write(&ssh, FAKE_SSH).unwrap();
+    std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let gui = std::env::current_exe()
+        .unwrap()
+        .parent()
+        .and_then(|deps| deps.parent())
+        .map(|debug| debug.join("leia-gui"))
+        .filter(|gui| gui.is_file())
+        .expect("a built leia-gui: cargo build");
+    let mut connector = Connector::new(ConnectionLog::default(), ssh);
+    connector.askpass = gui.into();
+    connector.connect(RemoteTarget::new("ana@fake-host", "leia", false), || {});
+    let deadline = Instant::now() + WAIT;
+    while connector.failed.is_none() {
+        assert!(Instant::now() < deadline, "no failure in time");
+        assert!(connector.poll().is_none(), "connected without trust");
+        for prompt in connector.prompts.clone() {
+            connector.answer(prompt.id, None);
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let failed = connector.failed.clone().unwrap();
+    assert_eq!(failed.reason, Reason::HostKeyRefused, "{failed:?}");
+    assert_eq!(failed.lines, ["Host key verification failed."]);
+    std::fs::remove_dir_all(&dir).ok();
+}

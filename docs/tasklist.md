@@ -195,6 +195,18 @@ Goal: the modules are layered and checked by the build, and the frontends talk t
     - [x] The tag `release/v1.0.0` once merged into `main`.
     - [x] `leia-gui.exe` on Windows, from the dry run's zip with a portable Temurin 25 (through WSL interop): `leia.cmd --version`, `--download-runtimes` of all five, and `leia-gui.exe`'s About, Runtimes and the demo index's overview.
 
+## Remote mode (ADR 0157)
+
+leia-gui over `ssh <host> leia --rpc` landed (SH-11; see `tasklist-done.md`), with the fake-ssh wire tests. Left to check by hand, with a real ssh:
+- [ ] `ssh localhost` with key authentication through the agent: connect, open an index, Disconnect.
+- [ ] An unknown host (an alias with a fresh `UserKnownHostsFile` in `~/.ssh/config`): the host-key dialog, Trust and connect.
+- [ ] Password authentication against a throw-away sshd container: the password dialog, a wrong password's failure.
+- [ ] sshd killed mid-session: the failure window with Reconnect and Back to local.
+- [ ] A changed host key: the failure with `ssh-keygen -R`.
+- [ ] `leia-gui --remote <host>` with no local leia on `PATH`.
+- [ ] A key file that is not in the agent (with a passphrase: its dialog), and `ssh://user@host:2222` against the sshd container on another port.
+- [ ] Windows' `ssh.exe`: whether it honours `SSH_ASKPASS_REQUIRE=force`; if not, a WARNING in the connection's log that points to key authentication.
+
 ## MCP mode
 
 Goal: the tools cost an agent few tokens, then they answer why a query matches or not. Measured on the demo index (compact JSON, the text item): a default `search` of 10 hits is 45.6 KB (about 13k tokens), with `fields: [id, title]` 2.5 KB; `get_document` 6.2 KB, `index_info` 5.7 KB, `reconstruct_fields` of every field 7.3 KB; `tools/list` 5 KB of descriptions and input schemas. The first five checks and changes are done (ADR 0103); the output size comes first, in this order; each change updates `tools.json`.

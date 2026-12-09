@@ -1725,7 +1725,7 @@ mod tests {
     #[test]
     fn the_subtitle_shows_the_path_below_home_with_a_tilde() {
         let tr = &crate::words::english();
-        let home = crate::format::home_dir().expect("a home folder");
+        let home = crate::format::leia_home().expect("a home folder");
         let mut stats = view(vec![], None).stats;
         stats.path = format!("{home}/indexes/demo");
         assert_eq!(
