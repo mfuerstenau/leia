@@ -83,7 +83,9 @@ impl<'a> TextField<'a> {
                 .font(egui::FontId::proportional(13.0))
                 .text_color(c().fg)
                 .hint_text(theme::text(self.hint, 13.0, c().faint_fg, false))
-                .desired_width(ui.available_width());
+                .desired_width(ui.available_width())
+                .min_size(vec2(0.0, ui.available_height()))
+                .align(egui::Align2::LEFT_CENTER);
             ui.add(edit)
         });
         theme::focus_ring_at(ui, &shown.inner, shown.response.rect, theme::RADIUS);

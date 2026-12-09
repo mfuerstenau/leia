@@ -1,4 +1,4 @@
-//! The open window (features OP-1 to OP-3): a path with its completion and the recent paths, the
+//! The open window (features OP-1 to OP-3): a path with its browser and the recent paths, the
 //! `Directory` and whether to open a reader, and the open with its failure. All of it is the
 //! session's `OpenView` (leia's ADR 0150); this side keeps only the line being typed.
 
@@ -113,7 +113,6 @@ impl OpenScreen {
         changes: &[SessionChanged],
     ) -> Option<OpenIndexResult> {
         self.session.update(client, changes);
-        self.path.poll();
         let view = self.session.view()?;
         if view.error_code == Some(ErrorCode::MissingRuntime)
             && let Some(error) = &view.error
@@ -238,7 +237,6 @@ impl OpenScreen {
                 ui.spacing_mut().item_spacing.y = 8.0;
                 theme::label(ui, tr.t("common-path"), 13.0, theme::c().fg, true);
                 self.path_line(ui, client, &view);
-                self.path.candidate_list(ui);
                 if let Some(error) = &view.error {
                     nav = self.error(ui, client, &view, error);
                 }

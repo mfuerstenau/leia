@@ -157,7 +157,6 @@ impl Converter {
     /// Takes the answers and notifications.
     pub fn poll(&mut self, client: &impl Call, changes: &[SessionChanged]) {
         self.session.update(client, changes);
-        self.folder.poll();
         if let Some(view) = self.session.view()
             && self.folder_of != Some(view.session)
             && !view.folder.is_empty()
@@ -391,13 +390,12 @@ impl Converter {
             if asked.submitted && can_write(view, &self.folder.text) {
                 asks.push(Ask::Write);
             }
-            self.folder.candidate_list(ui);
             if let Some(refused) = refused {
                 field_error(ui, &refused);
-            } else if self.folder.candidates().is_empty() {
+            } else {
                 theme::label(
                     ui,
-                    tr.t_args("gui-convert-folder-hint", &[Arg::key("key", "Tab")]),
+                    tr.t("gui-convert-folder-hint"),
                     12.0,
                     c().muted_fg,
                     false,

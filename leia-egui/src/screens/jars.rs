@@ -3,8 +3,8 @@
 //! (`addJars`), and the jars loaded, in the order leia loaded them (`getJars`): those of Lucene 10's
 //! runtime first, as they lead the jar chain, then those added.
 //!
-//! No session: the two methods answer at once. The line completes with Tab on the client's
-//! machine, offering the jars among the folders (SH-8). Jars loaded keep Lucene 10's runtime from
+//! No session: the two methods answer at once. The line's button browses for a jar or a folder of
+//! jars (SH-10). Jars loaded keep Lucene 10's runtime from
 //! loading in place (RT-5), which the place says while that runtime isn't installed.
 
 use std::path::Path;
@@ -60,7 +60,7 @@ pub struct JarsScreen {
 impl Default for JarsScreen {
     fn default() -> Self {
         Self {
-            path: PathField::new("jars").with_files(PathFileKind::Jar),
+            path: PathField::new("jars"),
             list: None,
             jars: None,
             list_error: None,
@@ -106,7 +106,6 @@ impl JarsScreen {
 
     /// Takes the answers; answers whether jars were loaded, which asks for the list again.
     pub fn poll(&mut self, client: &impl Call) -> Option<Out> {
-        self.path.poll();
         if let Some(answer) = self.list.as_ref().and_then(Pending::poll) {
             self.list = None;
             match answer {
@@ -250,24 +249,16 @@ impl JarsScreen {
                 keys::cap(&add, "⏎");
                 go |= add.clicked();
             });
-            if !self.path.candidate_list(ui) {
-                match &failed {
-                    Some(error) => {
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 8.0;
-                            theme::icon(ui, icons::ALERT_CIRCLE, 14.0, c().red);
-                            theme::paragraph(ui, error.to_string(), 12.0, c().red);
-                        });
-                    }
-                    None => {
-                        theme::label(
-                            ui,
-                            tr.t_args("gui-jars-hint", &[Arg::key("key", "Tab")]),
-                            12.0,
-                            c().muted_fg,
-                            false,
-                        );
-                    }
+            match &failed {
+                Some(error) => {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        theme::icon(ui, icons::ALERT_CIRCLE, 14.0, c().red);
+                        theme::paragraph(ui, error.to_string(), 12.0, c().red);
+                    });
+                }
+                None => {
+                    theme::label(ui, tr.t("gui-jars-hint"), 12.0, c().muted_fg, false);
                 }
             }
         });

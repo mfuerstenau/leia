@@ -83,7 +83,7 @@ The frame around every feature: what has to be there before any index is open.
 **SH-8 Path completion**: a typed path completed on the client's machine.
 - Requires: S0
 - Methods: `completePath`
-- Notes: used by OP-3, EX-1, XC-1, XC-2 and XC-4.
+- Notes: used by the TUI's OP-3, EX-1, XC-1, XC-2 and XC-4. The GUI has the browser instead (SH-10).
 
 **SH-9 Language**: the language of the texts, chosen and kept for the next start (ADR 0155).
 - Requires: S0
@@ -97,7 +97,7 @@ The frame around every feature: what has to be there before any index is open.
 **SH-10 Browse paths**: the folders of the client's machine listed, to choose a folder, a file to read or a file to write, and a folder made where something is written (ADR 0156).
 - Requires: S0
 - Methods: `listDirectory`, `createDirectory`
-- Notes: used by OP-3, EX-1, XC-1, XC-2 and XC-4, beside SH-8. No folder is made in an index folder of the open index. The GUI's browser lists leia's machine, wherever leia runs; the TUI has none.
+- Notes: used by the GUI's OP-3, EX-1, XC-1, XC-2 and XC-4, where the TUI completes (SH-8). No folder is made in an index folder of the open index. The GUI's browser lists leia's machine, wherever leia runs; the TUI has none.
 
 ### 3.2 Runtimes (RT), S0
 

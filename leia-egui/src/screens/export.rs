@@ -17,8 +17,7 @@ use crate::{
     methods::{CopyExport, SetExportOptions, StartExportWindow, WriteExport},
     protocol::{
         ExportKind, ExportOptionsParams, ExportView, ExportWindowState, ExportWriteParams,
-        PathFileKind, SessionChanged, SessionParams, StartExportWindowParams, TermDelimiter,
-        TermExportFormat,
+        SessionChanged, SessionParams, StartExportWindowParams, TermDelimiter, TermExportFormat,
     },
     rpc::Call,
     session::Session,
@@ -93,7 +92,7 @@ impl Default for ExportWindow {
     fn default() -> Self {
         Self {
             session: Session::default(),
-            file: PathField::new("export-file").with_files(PathFileKind::All),
+            file: PathField::new("export-file"),
             file_of: None,
             shown: false,
             copied: None,
@@ -147,7 +146,6 @@ impl ExportWindow {
     /// Takes the answers and notifications.
     pub fn poll(&mut self, client: &impl Call, changes: &[SessionChanged]) {
         self.session.update(client, changes);
-        self.file.poll();
         let Some(view) = self.session.view() else {
             return;
         };
@@ -345,7 +343,6 @@ impl ExportWindow {
             if asked.submitted && !starting && !self.file.text.trim().is_empty() {
                 asks.push(Ask::Write);
             }
-            self.file.candidate_list(ui);
             match shown_error {
                 Some((error, true)) => {
                     alert(
@@ -357,16 +354,9 @@ impl ExportWindow {
                     );
                 }
                 Some((error, false)) => field_error(ui, &error),
-                None if self.file.candidates().is_empty() => {
-                    theme::label(
-                        ui,
-                        tr.t_args("gui-export-file-hint", &[Arg::key("key", "Tab")]),
-                        12.0,
-                        c().muted_fg,
-                        false,
-                    );
+                None => {
+                    theme::label(ui, tr.t("gui-export-file-hint"), 12.0, c().muted_fg, false);
                 }
-                None => {}
             }
         });
         match view.kind {
@@ -432,10 +422,8 @@ pub fn opener(ui: &mut Ui, label: &str, why_not: Option<&str>) -> bool {
         .inner;
     let button = match &why_not {
         Some(why) => button.on_disabled_hover_text(why),
-        None => button.on_hover_text(tr.t_args(
-            "gui-export-open-tip",
-            &[Arg::key("tab", "Tab"), Arg::key("key", "Ctrl+Shift+E")],
-        )),
+        None => button
+            .on_hover_text(tr.t_args("gui-export-open-tip", &[Arg::key("key", "Ctrl+Shift+E")])),
     };
     keys::cap(&button, "⇧E");
     why_not.is_none()

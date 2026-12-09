@@ -10,7 +10,6 @@ use egui::{Align, Frame, Layout, Margin, Stroke, Ui, vec2};
 use crate::{
     format::num,
     icons, keys,
-    protocol::PathFileKind,
     rpc::{Call, Method, Pending},
     screens::Nav,
     theme::{self, Tone, Variant, c},
@@ -493,7 +492,7 @@ impl PatternsScreen {
             dialog: true,
             open_once: pattern.is_some(),
             focused: None,
-            path: PathField::new("pattern-path").with_files(PathFileKind::All),
+            path: PathField::new("pattern-path"),
         }
     }
 

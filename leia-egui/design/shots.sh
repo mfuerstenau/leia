@@ -161,8 +161,6 @@ shots() {
     shot export-terms --screen terms "${demo[@]}" --press ctrl+shift+e
     shot export-terms-zinc-light --screen terms "${demo[@]}" "${light[@]}" --press ctrl+shift+e
     shot export-terms-nord --screen terms "${demo[@]}" "${nord[@]}" --press ctrl+shift+e
-    shot export-terms-completion --screen terms "${demo[@]}" --press ctrl+shift+e --press ctrl+a \
-        --type exports --press tab
     shot export-terms-done --screen terms "${demo[@]}" --press ctrl+shift+e --press ctrl+a \
         --type exports/id.txt --press enter
     shot export-terms-overwrite --screen terms "${demo[@]}" --press ctrl+shift+e --press ctrl+a \
@@ -289,8 +287,8 @@ stage_home() {
     cp -a "$repo/leia-lucene5/build/test-indexes/lucene5" "$home/indexes/lucene5"
     cp -a "$repo/leia-lucene3/build/test-indexes/lucene3" "$home/indexes/lucene3"
     cp -a "$repo/leia-server/build/analysis-modules/." "$home/leia-jars/"
-    # A folder with no index in it, a non-empty folder and two to complete.
-    mkdir -p "$home/Documents" "$home/exports" "$home/exports-2025"
+    # A folder with no index in it and a non-empty folder.
+    mkdir -p "$home/Documents" "$home/exports"
     echo "notes" > "$home/Documents/notes.txt"
     echo "terms" > "$home/exports/body.txt"
 }

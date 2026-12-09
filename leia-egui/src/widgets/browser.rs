@@ -3,8 +3,7 @@
 //! or a file to write, and with `createDirectory` a new folder where something is written. Every
 //! path field's button opens one (`widgets::path`), and any screen may hold one of its own.
 //!
-//! It is a modal over whatever asked for it: the location line (Tab completes it as the path
-//! fields complete theirs), Up, the folder as breadcrumbs, the places (the home and the roots),
+//! It is a modal over whatever asked for it: the location line, Up, the folder as breadcrumbs, the places (the home and the roots),
 //! the entries as a table that sorts by its headers, and at the bottom the name of a file to
 //! write and the action. Enter or a double click opens a folder or chooses a file, Backspace or
 //! Alt+↑ goes up, Ctrl+H shows the hidden entries, Esc closes it.
@@ -433,9 +432,6 @@ impl Browser {
         // row of them would widen.
         let full = ui.available_width();
         self.toolbar(ui, client, full);
-        if self.location.candidate_list(ui) {
-            self.focus_table = false;
-        }
         self.crumbs(ui, client);
         let mut chosen = None;
         let room = ui.ctx().content_rect().height() - AROUND;
@@ -675,7 +671,8 @@ impl Browser {
         };
         let table = Table::new(("leia-browser-table", self.salt.as_str()), &columns)
             .height(Height::Fixed(height))
-            .sorted(Some(self.sort));
+            .sorted(Some(self.sort))
+            .pointing();
         let id = table.id();
         let response = table.show_copyable(
             ui,
@@ -914,7 +911,9 @@ fn line(ui: &mut Ui, id: Id, text: &mut String, hint: &str, width: f32) -> egui:
                 .margin(egui::Margin::ZERO)
                 .font(egui::FontId::proportional(13.0))
                 .hint_text(theme::text(hint, 13.0, c().faint_fg, false))
-                .desired_width(ui.available_width()),
+                .desired_width(ui.available_width())
+                .min_size(egui::vec2(0.0, ui.available_height()))
+                .align(egui::Align2::LEFT_CENTER),
         )
     });
     theme::focus_ring_at(ui, &shown.inner, shown.response.rect, theme::RADIUS);
