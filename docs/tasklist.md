@@ -47,7 +47,7 @@ None open.
 ## Explorer ideas
 
 From `../lucene-explorer-features.md`, the three easiest, those whose data leia already has:
-- [ ] Why not, for any document (SE-10): explain a document id that isn't a hit, against the search shown. `startExplain` already takes any `docId`, and MCP's `explain` does; only `SearchModel.explainSelected` binds it to the selected hit. An `AppMethods` entry `explainSearchDocument` (session, doc id; a doc id past `maxDoc` an `InvalidInput`), `shownExplanation` showing it while the query and similarity stand, "not a hit" from the hits the frontend has; `X` and a prompt in the TUI, a doc-id popover beside Explain in the GUI; the schema's golden copy, `RecordContractTest`, SE-10's input in `docs/ui/features.md`. Later, the documents screen's "Explain against the last search".
+- [ ] The documents screen's "Explain against the last search": the shown document explained for the search screen's search, through `explainSearchDocument` (SE-10), then shown on the search.
 - [ ] A collapsible explanation in the GUI: `search.rs::explanation_tree` as a tree whose nodes fold, the parts that match open, those that don't folded, Expand all and Collapse all. The GUI's alone.
 - [ ] The segments by size on the commits screen (CO-2): a bar of the selected commit's segments, each as wide as its `sizeInBytes`, its deleted share (`delCount` of `maxDoc`) shaded, a segment chosen from it as from the table; in the TUI a line of blocks, in the GUI a bar above the segments' table. The data is in `commits/Segment.java`; a segment without a size gets the narrowest width.
 
