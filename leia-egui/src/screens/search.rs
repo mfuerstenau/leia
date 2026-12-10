@@ -744,7 +744,9 @@ impl SearchScreen {
         let button = popover_button(ui, &label);
         keys::cap(&button, key);
         let id = egui::Popup::default_response_id(&button);
-        let is_open = open || egui::Popup::is_id_open(ui.ctx(), id);
+        // A click opens the form too: `popover_form` toggles the popup on it, so it must be drawn
+        // in the frame of the click, not only once the popup is open (which then it never was).
+        let is_open = open || button.clicked() || egui::Popup::is_id_open(ui.ctx(), id);
         let mine = self.draft.as_ref().is_some_and(|d| d.form() == form);
         if is_open && !mine {
             self.draft = Some(Draft::of(form, view));

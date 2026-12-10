@@ -244,3 +244,87 @@ fn an_asked_explanation_shows_in_place_of_the_hit_unless_it_is_the_hits() {
     view.explain = Some(explained(223, false));
     assert!(asked_explanation(&view).is_none());
 }
+
+/// The search's settings popover driven through egui's input: the button's rect, and whether
+/// its form is open.
+struct PopoverHarness {
+    ctx: egui::Context,
+    screen: SearchScreen,
+    view: SearchView,
+    button: egui::Rect,
+}
+
+impl PopoverHarness {
+    fn new() -> Self {
+        let ctx = egui::Context::default();
+        theme::apply(&ctx, crate::theme::Theme::ZincDark, true);
+        Self {
+            ctx,
+            screen: SearchScreen::default(),
+            view: classic(),
+            button: egui::Rect::NOTHING,
+        }
+    }
+
+    fn frame(&mut self, events: Vec<egui::Event>) {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1000.0, 700.0),
+            )),
+            events,
+            ..egui::RawInput::default()
+        };
+        let ctx = self.ctx.clone();
+        let mut button = egui::Rect::NOTHING;
+        let mut output = ctx.run_ui(input, |ui| {
+            ui.horizontal(|ui| {
+                let mut asks = Vec::new();
+                let before = ui.cursor().left();
+                self.screen
+                    .popover(ui, &self.view, Form::Parser, false, &mut asks);
+                button = egui::Rect::from_min_max(
+                    egui::pos2(before, ui.min_rect().top()),
+                    egui::pos2(ui.cursor().left(), ui.min_rect().bottom()),
+                );
+            });
+        });
+        output.textures_delta.clear();
+        self.button = button;
+    }
+
+    /// Clicks the button: the press and the release, then a frame for the popup to open.
+    fn click(&mut self) {
+        let at = self.button.center();
+        let press = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        self.frame(vec![egui::Event::PointerMoved(at), press(true)]);
+        self.frame(vec![press(false)]);
+        self.frame(vec![]);
+    }
+
+    fn open(&self) -> bool {
+        self.screen
+            .draft
+            .as_ref()
+            .is_some_and(|d| d.form() == Form::Parser)
+    }
+}
+
+#[test]
+fn a_click_opens_a_settings_popover_and_another_closes_it() {
+    let mut h = PopoverHarness::new();
+    h.frame(vec![]);
+    h.frame(vec![]);
+    assert!(!h.open());
+
+    h.click();
+    assert!(h.open(), "a click opens the parser's form");
+
+    h.click();
+    assert!(!h.open(), "a second click closes it");
+}
