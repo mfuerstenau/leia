@@ -377,7 +377,7 @@ The search has a mode per kind of query, each enabled by its flags. A query is a
 - Notes: a job.
 
 **SE-10 Explain**: how a document scores for the query, or why it doesn't match.
-- Requires: S3 · flag `EXPLAIN` · input: a hit of SE-1, or any document by its id against the search shown (SE-1)
+- Requires: S3 · flag `EXPLAIN` · input: a hit of SE-1, or any document by its id against the search shown (SE-1), typed or the one DO-1 shows (its jump `EXPLAIN`, while the search shows a search)
 - Methods: `startExplain`, `getExplain`; `explainSearchHit`, `explainSearchDocument`
 - Notes: a job. A document asked for by its id says whether it is a hit, with its rank, doesn't match, or matches beyond the hits fetched; it shows until the selection moves or another search is shown.
 
@@ -496,6 +496,7 @@ graph LR
     D --> MLT[SE-7 like this] --> H
     D --> NN[SE-8 nearest] --> H
     D --> DV[SE-6 doc values] --> H
+    D --> EXP
     Q --> FI[DO-7 filter] --> P
     D --> XD[XC-2 export]
 ```

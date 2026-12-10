@@ -47,7 +47,6 @@ None open.
 ## Explorer ideas
 
 From `../lucene-explorer-features.md`, the three easiest, those whose data leia already has:
-- [ ] The documents screen's "Explain against the last search": the shown document explained for the search screen's search, through `explainSearchDocument` (SE-10), then shown on the search.
 - [ ] A collapsible explanation in the GUI: `search.rs::explanation_tree` as a tree whose nodes fold, the parts that match open, those that don't folded, Expand all and Collapse all. The GUI's alone.
 - [ ] The segments by size on the commits screen (CO-2): a bar of the selected commit's segments, each as wide as its `sizeInBytes`, its deleted share (`delCount` of `maxDoc`) shaded, a segment chosen from it as from the table; in the TUI a line of blocks, in the GUI a bar above the segments' table. The data is in `commits/Segment.java`; a segment without a size gets the narrowest width.
 
