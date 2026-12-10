@@ -629,6 +629,35 @@ class AppTest {
     }
 
     @Test
+    void goToExplainExplainsTheDocumentForTheSearchShown() {
+        ClientPlay play = playSearching("q");
+        App app = play.app;
+        play.answered(Methods.GET_SEARCH, page(2));
+        assertThat(play.key(key('2'))).isEmpty();
+
+        assertThat(play.goTo('x')).isEmpty();
+
+        StartExplainParams explain =
+                (StartExplainParams) play.server.last(Methods.START_EXPLAIN).params();
+        assertThat(explain.docId()).isZero();
+        assertThat(explain.query()).isEqualTo(lastSearch(play).query());
+        assertThat(render(app)).contains("Explanation of doc 0");
+    }
+
+    @Test
+    void goToExplainWithoutASearchSaysToSearchFirst() {
+        ClientPlay play = new ClientPlay(app());
+        play.open(withDocs(stats("/data/idx"), 3, field("id", 0), field("body", 1)));
+        App app = play.app;
+        assertThat(play.key(key('2'))).isEmpty();
+
+        assertThat(play.goTo('x')).isEmpty();
+
+        assertThat(play.server.calls(Methods.START_EXPLAIN)).isEmpty();
+        assertThat(render(app)).contains("Search first");
+    }
+
+    @Test
     void goToSearchOnADocValueSearchesForTheDocumentsWithIt() {
         IndexField id = new IndexField(
                 "id",

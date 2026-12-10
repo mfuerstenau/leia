@@ -105,6 +105,9 @@ public final class DocumentsModel {
         /** Search for documents like this one on the search screen (ADR 0013). */
         record MoreLikeThis(int docId) implements Request {}
 
+        /** Explain the document for the search shown on the search screen, a hit or not (SE-10). */
+        record ExplainForSearch(int docId) implements Request {}
+
         /** Analyze a value of the document on the analysis screen (ADR 0014). */
         record Analyze(int docId, String field, String text) implements Request {}
 
@@ -1586,6 +1589,16 @@ public final class DocumentsModel {
     /** The documents like the shown one, on the search screen (ADR 0013). */
     public Optional<Request> moreLikeThis() {
         return maxDoc > 0 ? Optional.of(new Request.MoreLikeThis(docId)) : Optional.empty();
+    }
+
+    /** Whether the index's runtime can explain a document's score. */
+    public boolean explains() {
+        return supports(Feature.EXPLAIN);
+    }
+
+    /** The document explained for the search shown on the search screen (SE-10). */
+    public Optional<Request> explainForSearch() {
+        return maxDoc > 0 ? Optional.of(new Request.ExplainForSearch(docId)) : Optional.empty();
     }
 
     /** The documents nearest to the selected field's vector, on the search screen (ADR 0040). */

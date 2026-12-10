@@ -365,6 +365,7 @@ client-documents-jump-analyze = analyze { $field }
 client-documents-jump-commit = commit of segment { $segment }
 client-documents-jump-similar = documents like this one
 client-documents-jump-nearest = nearest to the vector of { $field }
+client-documents-jump-explain = explain doc { $doc } for the search
 client-documents-jump-terms = terms of { $field }
 client-documents-jump-points = points of { $field }
 client-documents-jump-graph = graph node of { $field }
@@ -373,6 +374,7 @@ client-feature-search-value = Search value
 client-feature-commits = Commits
 client-feature-similar = Similar
 client-feature-nearest = Nearest
+client-feature-explain = Explain
 client-feature-terms = Terms
 ## The filter of the documents (ADR 0032): $label is what it filters by.
 client-filter-title =

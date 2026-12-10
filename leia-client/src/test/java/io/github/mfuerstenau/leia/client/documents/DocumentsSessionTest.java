@@ -572,6 +572,9 @@ class DocumentsSessionTest {
         assertThat(commit.index()).hasValue(0);
         assertThat(commit.segment()).hasValue("_0");
         assertThat(jump(view, DocumentsJumpKind.SIMILAR).docId()).hasValue(0);
+        DocumentsJump explain = jump(view, DocumentsJumpKind.EXPLAIN);
+        assertThat(explain.docId()).hasValue(0);
+        assertThat(explain.does().map(Message::fallback)).hasValue("explain doc 0 for the search");
         assertThat(view.jumps()).noneMatch(jump -> jump.kind() == DocumentsJumpKind.SEARCH);
 
         DocumentsView rank = session.seek("rank");
@@ -597,6 +600,9 @@ class DocumentsSessionTest {
                 .hasValue("Commits");
         assertThat(jump(view, DocumentsJumpKind.SIMILAR).unsupported().map(Message::fallback))
                 .hasValue("Similar");
+        assertThat(jump(view, DocumentsJumpKind.EXPLAIN).unsupported().map(Message::fallback))
+                .hasValue("Explain");
+        assertThat(jump(view, DocumentsJumpKind.EXPLAIN).does()).isEmpty();
     }
 
     @Test

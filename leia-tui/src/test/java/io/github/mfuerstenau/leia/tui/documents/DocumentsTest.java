@@ -944,6 +944,23 @@ class DocumentsTest {
         assertThat(documents.jump(Jump.NEAREST)).hasValue(new Request.SearchKnn("vec", 4));
     }
 
+    /** The document explained for the search shown, with the runtime's explanations (SE-10). */
+    @Test
+    void explainsTheDocumentForTheSearchWithExplanations() {
+        Set<Feature> classic = Set.of(Feature.DOCUMENTS, Feature.STORED_VALUES, Feature.CLASSIC_SEARCH);
+        DocumentsPlay without = documents().withFeatures(classic);
+        without.loaded(document(0));
+        assertThat(jumps(without)).doesNotContain(Jump.EXPLAIN);
+        assertThat(without.jump(Jump.EXPLAIN)).hasValue(new Documents.Input.Unsupported("Explain"));
+
+        Set<Feature> explains = new HashSet<>(classic);
+        explains.add(Feature.EXPLAIN);
+        DocumentsPlay documents = documents().withFeatures(explains);
+        documents.loaded(document(0));
+        assertThat(jumps(documents)).contains(Jump.EXPLAIN);
+        assertThat(documents.jump(Jump.EXPLAIN)).hasValue(new Request.ExplainForSearch(0));
+    }
+
     /** A runtime with doc values and More-Like-This queries searches a value and similar documents (ADR 0066). */
     @Test
     void searchesValuesAndSimilarDocumentsWithTheirParts() {

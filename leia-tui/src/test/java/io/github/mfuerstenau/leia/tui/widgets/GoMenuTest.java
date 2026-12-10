@@ -30,7 +30,7 @@ class GoMenuTest {
     @Test
     void gGoesToTheTopAndAnyOtherKeyCloses() {
         assertThat(MENU.handleKey(key('g'))).isEqualTo(new GoMenu.Top());
-        assertThat(MENU.handleKey(key('x'))).isEqualTo(new GoMenu.Close());
+        assertThat(MENU.handleKey(key('z'))).isEqualTo(new GoMenu.Close());
         assertThat(MENU.handleKey(key(KeyCode.ESCAPE))).isEqualTo(new GoMenu.Close());
         assertThat(MENU.handleKey(key(KeyCode.DOWN))).isEqualTo(new GoMenu.Close());
         assertThat(MENU.handleKey(ctrl('t'))).isEqualTo(new GoMenu.Close());
@@ -61,6 +61,6 @@ class GoMenuTest {
         assertThat(Jump.of('d')).hasValue(Jump.DOCUMENT);
         assertThat(Jump.of('m')).hasValue(Jump.SIMILAR);
         assertThat(Jump.of('n')).hasValue(Jump.NEAREST);
-        assertThat(Jump.of('x')).isEmpty();
+        assertThat(Jump.of('z')).isEmpty();
     }
 }

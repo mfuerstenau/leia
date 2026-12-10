@@ -22,8 +22,8 @@ import org.jspecify.annotations.Nullable;
  * @param field the field it is of: {@code TERMS}, {@code SEARCH}, {@code ANALYSIS} and {@code NEAREST}
  * @param row which of the field's rows the terms screen shows: {@code TERMS}
  * @param term the term to show the terms from, the term hit's in its field: {@code TERMS}
- * @param docId the document: {@code TERMS} for a graph node, {@code ANALYSIS}, {@code SIMILAR} and
- *     {@code NEAREST}
+ * @param docId the document: {@code TERMS} for a graph node, {@code ANALYSIS}, {@code SIMILAR},
+ *     {@code NEAREST} and {@code EXPLAIN}
  * @param text the text to analyze: {@code ANALYSIS}
  * @param number how the doc values' numbers are written in {@code values}: {@code SEARCH}
  * @param hex whether the doc values' bytes are written as hex in {@code values}: {@code SEARCH}

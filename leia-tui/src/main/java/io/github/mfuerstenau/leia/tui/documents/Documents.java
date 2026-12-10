@@ -680,6 +680,7 @@ public final class Documents {
             case COMMIT -> Optional.of(DocumentsJumpKind.COMMIT);
             case SIMILAR -> Optional.of(DocumentsJumpKind.SIMILAR);
             case NEAREST -> Optional.of(DocumentsJumpKind.NEAREST);
+            case EXPLAIN -> Optional.of(DocumentsJumpKind.EXPLAIN);
             case DOCUMENT -> Optional.empty();
         };
     }
@@ -692,6 +693,7 @@ public final class Documents {
             case COMMIT -> Jump.COMMIT;
             case SIMILAR -> Jump.SIMILAR;
             case NEAREST -> Jump.NEAREST;
+            case EXPLAIN -> Jump.EXPLAIN;
         };
     }
 

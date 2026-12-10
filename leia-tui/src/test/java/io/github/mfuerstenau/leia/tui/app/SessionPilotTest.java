@@ -1002,6 +1002,30 @@ class SessionPilotTest {
     }
 
     @Test
+    void goToExplainOnADocumentThatIsNoHitSaysWhyNot() throws Exception {
+        openAtStart(writeBodies(tmp.resolve("index"), "red fox", "red fox", "blue lamp"), OpenMode.READER);
+        pilot.press('5');
+        pilot.press('/');
+        for (char c : "red".toCharArray()) {
+            pilot.press(c);
+        }
+        pilot.press(KeyCode.ENTER);
+        settle();
+        pilot.press('2');
+        settle();
+        pilot.press(KeyCode.RIGHT);
+        settle();
+        pilot.press(KeyCode.RIGHT);
+        settle();
+        assertThat(screen()).contains("#2 of 0–2", "blue lamp");
+
+        pilot.press('g');
+        pilot.press('x');
+        settle();
+        assertThat(screen()).contains("Explanation of doc 2", "Not a hit: it doesn't match the query.");
+    }
+
+    @Test
     void aRegexScanFindsValuesAndViewsOne() throws Exception {
         openAtStart(writeBodies(tmp.resolve("index"), "red fox", "blue fox", "red lamp"), OpenMode.READER);
         pilot.press('5');

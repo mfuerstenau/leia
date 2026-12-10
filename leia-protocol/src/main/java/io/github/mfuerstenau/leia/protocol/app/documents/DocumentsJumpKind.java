@@ -13,5 +13,10 @@ public enum DocumentsJumpKind {
     /** A search for the documents like this one (ADR 0013). */
     SIMILAR,
     /** A search for the documents nearest to the selected field's vector (ADR 0040). */
-    NEAREST
+    NEAREST,
+    /**
+     * The document explained for the search shown on the search screen, a hit or not (SE-10): the
+     * frontend makes it only while its search screen shows a search to explain against.
+     */
+    EXPLAIN
 }
