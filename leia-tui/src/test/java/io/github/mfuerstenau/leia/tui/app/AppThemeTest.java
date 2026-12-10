@@ -57,13 +57,14 @@ class AppThemeTest {
         assertThat(TestScreens.render(app::render, 160, 30)).contains("T theme");
 
         List<String> seen = new ArrayList<>();
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < 7; i++) {
             assertThat(app.handleKey(key('T'))).isEmpty();
             seen.add(Palette.theme().id());
             assertThat(themeFile.load(Themes.bundled())).hasValue(Palette.theme());
         }
 
-        assertThat(seen).containsExactly("light", "mono", "nord", "solarized-dark", "solarized-light", "dark");
+        assertThat(seen)
+                .containsExactly("light", "mono", "nord", "nord-aurora", "solarized-dark", "solarized-light", "dark");
     }
 
     @Test
@@ -132,7 +133,7 @@ class AppThemeTest {
     }
 
     static Stream<Arguments> paintedThemesAndPopups() {
-        return Stream.of("nord", "solarized-dark", "solarized-light")
+        return Stream.of("nord", "nord-aurora", "solarized-dark", "solarized-light")
                 .flatMap(theme -> Stream.of("", "o", "L", "X", "D").map(key -> Arguments.of(theme, key)));
     }
 

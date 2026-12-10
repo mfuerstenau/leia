@@ -23,6 +23,7 @@ gui-appearance-language-not-saved = For this run: leia can't save the language.
 gui-theme-zinc-dark = Zinc dark
 gui-theme-zinc-light = Zinc light
 gui-theme-nord = Nord
+gui-theme-nord-aurora = Nord Aurora
 
 ## The language chosen (SH-9): $name is its name in itself, $code its code, $source what chose it,
 ## --lang, LEIA_LANG or one of the sources below; $file a file left out, as path:line: PROBLEM

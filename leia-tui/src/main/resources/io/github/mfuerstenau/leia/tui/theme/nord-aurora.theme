@@ -1,0 +1,21 @@
+# nord-aurora: Nord (nordtheme.com), Polar Night with Aurora's accents in Frost's place, on its own background; needs a truecolor terminal
+base          = #D8DEE9 on #2E3440
+error         = #BF616A
+warning       = #EBCB8B
+success       = #A3BE8C
+accent        = #D08770
+jsonKey       = #B48EAD
+jsonString    = #A3BE8C
+jsonNumber    = #D08770
+jsonLiteral   = #EBCB8B
+match         = #2E3440 on #EBCB8B
+muted         = #7B88A1
+border        = #7B88A1
+borderFocused = #D08770
+heading       = bold
+label         = bold
+selection     = reversed
+selectionUnfocused = bold
+secondary     = italic
+sortMarker    = #B48EAD bold
+logo          = gazelle-aurora

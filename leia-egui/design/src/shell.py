@@ -335,7 +335,7 @@ def legend(w, h):
 def appearance_popup(theme="Zinc dark", reduced=False, zoom="100 %"):
     """The Appearance popup of the title bar (appearance.rs)."""
     choices = []
-    for name in ("Zinc dark", "Zinc light", "Nord"):
+    for name in ("Zinc dark", "Zinc light", "Nord", "Nord Aurora"):
         on = name == theme
         choices.append(row(f"theme/{name}", [radio(on), text(name, 13, t.FG, "SemiBold" if on else "Regular")],
                            gap=10, sizingH="fill", padding=[5, 6, 5, 6], cornerRadius=t.RADIUS))

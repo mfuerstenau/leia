@@ -32,6 +32,15 @@ PALETTES = {
         "GREEN": "#a3be8c", "AMBER": "#ebcb8b", "BLUE": "#81a1c1", "FOCUS": "#88c0d0",
         "BACKDROP": "#0000008c", "SHADOW": "#0000006e",
     },
+    # Nord with Aurora's accents in Frost's place, as leia's nord-aurora.theme uses them.
+    "nord-aurora": {
+        "BG": "#2e3440", "CARD": "#323845", "MUTED": "#3b4252", "ACCENT": "#434c5e",
+        "BORDER": "#434c5e", "INPUT": "#4c566a", "FG": "#eceff4", "MUTED_FG": "#a5afc2",
+        "FAINT_FG": "#7b88a1", "PRIMARY": "#d08770", "PRIMARY_FG": "#2e3440", "PRIMARY_HOVER": "#d7a191",
+        "RED": "#bf616a", "RED_SOFT": "#e5a3a9", "RED_BORDER": "#7a3e46", "RED_BG": "#3a3340",
+        "GREEN": "#a3be8c", "AMBER": "#ebcb8b", "BLUE": "#b48ead", "FOCUS": "#d08770",
+        "BACKDROP": "#0000008c", "SHADOW": "#0000006e",
+    },
 }
 
 FONT = "Inter"
