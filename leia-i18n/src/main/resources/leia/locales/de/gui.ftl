@@ -20,6 +20,7 @@ gui-appearance-language-not-saved = Nur für diesen Lauf: Sprache nicht speicher
 gui-theme-zinc-dark = Zink dunkel
 gui-theme-zinc-light = Zink hell
 gui-theme-nord = Nord
+gui-theme-nord-aurora = Nord Aurora
 
 ## Die gewählte Sprache (SH-9)
 

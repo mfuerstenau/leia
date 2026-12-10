@@ -42,12 +42,14 @@ class ThemesTest {
     }
 
     @Test
-    void bundlesSixThemesInTheOrderTCyclesThem() {
+    void bundlesSevenThemesInTheOrderTCyclesThem() {
         Themes themes = Themes.bundled();
 
-        assertThat(themes.ids()).containsExactly("dark", "light", "mono", "nord", "solarized-dark", "solarized-light");
+        assertThat(themes.ids())
+                .containsExactly("dark", "light", "mono", "nord", "nord-aurora", "solarized-dark", "solarized-light");
         assertThat(themes.next(themes.find("dark").orElseThrow()).id()).isEqualTo("light");
-        assertThat(themes.next(themes.find("nord").orElseThrow()).id()).isEqualTo("solarized-dark");
+        assertThat(themes.next(themes.find("nord").orElseThrow()).id()).isEqualTo("nord-aurora");
+        assertThat(themes.next(themes.find("nord-aurora").orElseThrow()).id()).isEqualTo("solarized-dark");
         assertThat(themes.next(themes.find("solarized-light").orElseThrow()).id())
                 .isEqualTo("dark");
     }
@@ -129,6 +131,39 @@ class ThemesTest {
                         Style.EMPTY.bold(),
                         Style.EMPTY.italic(),
                         Style.EMPTY.fg(Color.hex("#B48EAD")).bold(),
+                        icon("gazelle-aurora")));
+    }
+
+    @Test
+    void nordAuroraIsPolarNightWithAurorasAccents() {
+        // Nord's background and Snow Storm text, with Aurora's orange in Frost's place (ADR 0095).
+        Color background = Color.hex("#2E3440");
+        Color grey = Color.hex("#7B88A1");
+        Color orange = Color.hex("#D08770");
+        Color purple = Color.hex("#B48EAD");
+        Color yellow = Color.hex("#EBCB8B");
+        Color green = Color.hex("#A3BE8C");
+        assertThat(bundled("nord-aurora"))
+                .isEqualTo(new Palette(
+                        Style.EMPTY.fg(Color.hex("#D8DEE9")).bg(background),
+                        Style.EMPTY.fg(Color.hex("#BF616A")),
+                        Style.EMPTY.fg(yellow),
+                        Style.EMPTY.fg(green),
+                        Style.EMPTY.fg(orange),
+                        Style.EMPTY.fg(purple),
+                        Style.EMPTY.fg(green),
+                        Style.EMPTY.fg(orange),
+                        Style.EMPTY.fg(yellow),
+                        Style.EMPTY.fg(background).bg(yellow),
+                        Style.EMPTY.fg(grey),
+                        Style.EMPTY.fg(grey),
+                        Style.EMPTY.fg(orange),
+                        Style.EMPTY.bold(),
+                        Style.EMPTY.bold(),
+                        Style.EMPTY.reversed(),
+                        Style.EMPTY.bold(),
+                        Style.EMPTY.italic(),
+                        Style.EMPTY.fg(purple).bold(),
                         icon("gazelle-aurora")));
     }
 
@@ -223,7 +258,7 @@ class ThemesTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"nord", "solarized-dark", "solarized-light"})
+    @ValueSource(strings = {"nord", "nord-aurora", "solarized-dark", "solarized-light"})
     void aThemeWithItsOwnBackgroundKeepsMutedTextAndBordersReadable(String id) {
         // Panel titles take the border's colour; #4C566A on #2E3440 is 1.7:1 and all but vanished. The bound is
         // 2.9 for solarized-light, whose base0 #839496 on base3 is 2.93:1 (ADR 0095).
@@ -310,7 +345,16 @@ class ThemesTest {
         Themes themes = Themes.bundled().withUserDir(dir);
 
         assertThat(themes.ids())
-                .containsExactly("dark", "light", "mono", "nord", "solarized-dark", "solarized-light", "solar", "zen");
+                .containsExactly(
+                        "dark",
+                        "light",
+                        "mono",
+                        "nord",
+                        "nord-aurora",
+                        "solarized-dark",
+                        "solarized-light",
+                        "solar",
+                        "zen");
         assertThat(themes.find("solar").orElseThrow().palette()).isEqualTo(bundled("light"));
         assertThat(themes.next(themes.find("solarized-light").orElseThrow()).id())
                 .isEqualTo("solar");
@@ -354,7 +398,8 @@ class ThemesTest {
 
         Themes themes = Themes.bundled().withUserDir(dir);
 
-        assertThat(themes.ids()).containsExactly("dark", "light", "mono", "nord", "solarized-dark", "solarized-light");
+        assertThat(themes.ids())
+                .containsExactly("dark", "light", "mono", "nord", "nord-aurora", "solarized-dark", "solarized-light");
         assertThat(themes.find("nord").orElseThrow().palette().error()).isEqualTo(Style.EMPTY.red());
         // The bundled themes stay as they are.
         assertThat(bundled("nord").error()).isEqualTo(Style.EMPTY.fg(Color.hex("#BF616A")));
@@ -371,7 +416,8 @@ class ThemesTest {
         Themes themes = Themes.bundled().withUserDir(dir);
 
         assertThat(themes.ids())
-                .containsExactly("dark", "light", "mono", "nord", "solarized-dark", "solarized-light", "good");
+                .containsExactly(
+                        "dark", "light", "mono", "nord", "nord-aurora", "solarized-dark", "solarized-light", "good");
     }
 
     @Test

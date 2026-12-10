@@ -31,7 +31,7 @@ ana=/home/ana
 
 shots() {
     local demo=(--open "$IX/demo")
-    local light=(--theme zinc-light) nord=(--theme nord)
+    local light=(--theme zinc-light) nord=(--theme nord) aurora=(--theme nord-aurora)
     local counted=(--press ctrl+a --press ctrl+f --press ctrl+s --press ctrl+s)
     local body_2024=(--press arrowdown --press arrowdown --press arrowdown --press enter --press enter)
     local query=(--press ctrl+f --type 'title:lamp AND body:qu*' --press enter)
@@ -51,6 +51,7 @@ shots() {
     shot open --screen open
     shot open-zinc-light --screen open "${light[@]}"
     shot open-nord --screen open "${nord[@]}"
+    shot open-nord-aurora --screen open "${aurora[@]}"
     shot open-failed --screen open --open "$HOME/Documents"
     shot open-opened --screen open "${demo[@]}" "${light[@]}"
     shot open-closed --screen open "${demo[@]}" "${light[@]}" --press ctrl+shift+w
@@ -62,6 +63,7 @@ shots() {
     shot overview-start --screen overview "${demo[@]}"
     shot overview-zinc-light --screen overview "${demo[@]}" "${light[@]}" "${counted[@]}"
     shot overview-nord --screen overview "${demo[@]}" "${nord[@]}" "${counted[@]}"
+    shot overview-nord-aurora --screen overview "${demo[@]}" "${aurora[@]}" "${counted[@]}"
     shot overview-compact --screen overview "${demo[@]}" --size 696x1000 "${counted[@]}"
 
     # Terms (TE-1 to TE-7)
@@ -79,6 +81,8 @@ shots() {
     shot documents-zinc-light --screen documents "${demo[@]}" "${light[@]}" --press arrowright \
         --press arrowdown --press arrowdown --press arrowdown --press enter
     shot documents-nord --screen documents "${demo[@]}" "${nord[@]}" --press arrowright \
+        --press arrowdown --press arrowdown --press arrowdown --press enter
+    shot documents-nord-aurora --screen documents "${demo[@]}" "${aurora[@]}" --press arrowright \
         --press arrowdown --press arrowdown --press arrowdown --press enter
     shot documents-compact --screen documents "${demo[@]}" --size 680x1040 --press arrowright \
         --press arrowdown --press arrowdown --press arrowdown
@@ -98,6 +102,7 @@ shots() {
     shot search --screen search "${demo[@]}" "${query[@]}"
     shot search-zinc-light --screen search "${demo[@]}" "${light[@]}" "${query[@]}"
     shot search-nord --screen search "${demo[@]}" "${nord[@]}" "${query[@]}"
+    shot search-nord-aurora --screen search "${demo[@]}" "${aurora[@]}" "${query[@]}"
     shot search-compact --screen search "${demo[@]}" --size 680x1040 "${query[@]}"
     shot search-hints --screen search "${demo[@]}" --hints "${query[@]}"
     shot search-explain --screen search "${demo[@]}" "${query[@]}" --press ctrl+x

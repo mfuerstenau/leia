@@ -5,7 +5,7 @@
 //!           [--no-reader]
 //!           [--screenshot <png>]
 //!           [--size <w>x<h>] [--collapsed] [--hints] [--native-frame]
-//!           [--theme zinc-dark|zinc-light|nord] [--zoom <factor>] [--reduced-motion] [--tab <n>]
+//!           [--theme zinc-dark|zinc-light|nord|nord-aurora] [--zoom <factor>] [--reduced-motion] [--tab <n>]
 //!           [--press <key>] [--type <text>]
 //!           [--remote <destination>] [--remote-leia <command>] [--remote-key <file>]
 //!           [--ssh <program>]

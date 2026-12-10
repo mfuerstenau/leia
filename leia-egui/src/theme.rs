@@ -135,22 +135,39 @@ const NORD: Palette = Palette {
     dark: true,
 };
 
+/// Nord with Aurora's accents in Frost's place: Polar Night, Snow Storm text, Aurora's orange
+/// leading and its purple second, as leia's `nord-aurora.theme` uses them.
+const NORD_AURORA: Palette = Palette {
+    primary: rgb(0xd08770),
+    primary_hover: rgb(0xd7a191),
+    blue: rgb(0xb48ead),
+    focus: rgb(0xd08770),
+    ..NORD
+};
+
 /// The colour themes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Theme {
     ZincDark,
     ZincLight,
     Nord,
+    NordAurora,
 }
 
 impl Theme {
-    pub const ALL: [Theme; 3] = [Theme::ZincDark, Theme::ZincLight, Theme::Nord];
+    pub const ALL: [Theme; 4] = [
+        Theme::ZincDark,
+        Theme::ZincLight,
+        Theme::Nord,
+        Theme::NordAurora,
+    ];
 
     pub fn name(self, tr: &crate::i18n::Tr) -> String {
         tr.t(match self {
             Theme::ZincDark => "gui-theme-zinc-dark",
             Theme::ZincLight => "gui-theme-zinc-light",
             Theme::Nord => "gui-theme-nord",
+            Theme::NordAurora => "gui-theme-nord-aurora",
         })
     }
 
@@ -159,7 +176,8 @@ impl Theme {
         match self {
             Theme::ZincDark => "zinc-dark",
             Theme::ZincLight => "zinc-light",
-            Theme::Nord => "nord", // not words: a slug
+            Theme::Nord => "nord",              // not words: a slug
+            Theme::NordAurora => "nord-aurora", // not words: a slug
         }
     }
 
@@ -178,6 +196,7 @@ impl Theme {
             Theme::ZincDark => &ZINC_DARK,
             Theme::ZincLight => &ZINC_LIGHT,
             Theme::Nord => &NORD,
+            Theme::NordAurora => &NORD_AURORA,
         }
     }
 }

@@ -16,7 +16,7 @@ It began as a look-and-feel prototype and tries out a flat, minimalist look, the
   the shortcuts work (see below);
 - **responsive**: the content keeps its width up to the window's and is centred, and below 640 px
   of content it is compact: smaller margins, stacked columns, the runtimes' table folded;
-- **themes**: zinc dark, zinc light and Nord, from the title bar's Appearance button or Ctrl+T,
+- **themes**: zinc dark, zinc light, Nord and Nord Aurora, from the title bar's Appearance button or Ctrl+T,
   kept between runs;
 - **keyboard-only use**: Tab and Shift+Tab reach every control in the order it is seen, with a
   focus ring that shows only when the focus came from the keyboard; F6 jumps between the sidebar,
@@ -140,7 +140,7 @@ cargo run -- --remote ana@index-host --remote-leia '~/leia/leia' --remote-key ~/
 | `--collapsed` | starts with the sidebar as a rail |
 | `--hints` | shows the keyboard hints all the time, for screenshots |
 | `--native-frame` | keeps the window manager's title bar and frame instead of the window's own |
-| `--theme zinc-dark\|zinc-light\|nord` | the colour theme, for this run |
+| `--theme zinc-dark\|zinc-light\|nord\|nord-aurora` | the colour theme, for this run |
 | `--lang <code>` | the language, for this run and not saved: `en`, `de` or one of the user's that leia's `getLanguages` reports; without it, `LEIA_LANG`, else the language saved, else `en`; an unknown code gives English, says so on stderr and in About |
 | `--zoom <factor>` | the zoom, 0.75 to 2, for this run |
 | `--reduced-motion` | no animations, no smooth scrolling, a still spinner |
@@ -291,23 +291,24 @@ deny` and the wire tests, and packs the zip from both (ADR 0152).
 
 ## Design tokens
 
-The tokens are shadcn/ui's, in three palettes: its zinc, dark and light, and Nord after leia's
-`nord.theme`. `src/theme.rs` holds them, and `design/src/tokens.py` for the frames, so change the two
+The tokens are shadcn/ui's, in four palettes: its zinc, dark and light, and Nord and Nord Aurora
+after leia's `nord.theme` and `nord-aurora.theme`; Nord Aurora is Nord with Aurora's orange in
+Frost's place, its purple as blue, and the primary's hover a quarter towards the text. `src/theme.rs` holds them, and `design/src/tokens.py` for the frames, so change the two
 together.
 
-| Token | Zinc dark | Zinc light | Nord | |
-|---|---|---|---|---|
-| bg | `#09090b` | `#ffffff` | `#2e3440` | the window, the sidebar |
-| card | `#0c0c0e` | `#ffffff` | `#323845` | cards and dialogs |
-| muted | `#18181b` | `#f4f4f5` | `#3b4252` | the active place, the segmented control |
-| border | `#27272a` | `#e4e4e7` | `#434c5e` | hairlines, 1 px |
-| input | `#3f3f46` | `#d4d4d8` | `#4c566a` | the outlines of inputs and checkboxes |
-| fg | `#fafafa` | `#09090b` | `#eceff4` | text |
-| muted fg | `#a1a1aa` | `#71717a` | `#a5afc2` | descriptions |
-| faint fg | `#52525b` | `#a1a1aa` | `#7b88a1` | disabled places, hints |
-| primary | `#fafafa` | `#18181b` | `#88c0d0` | the primary button, checked boxes |
-| focus | `#d4d4d8` | `#18181b` | `#88c0d0` | the keyboard focus ring, 2 px |
-| red, green, amber, blue | `#f87171` … | `#dc2626` … | `#bf616a` … | the badges' dots, errors |
+| Token | Zinc dark | Zinc light | Nord | Nord Aurora | |
+|---|---|---|---|---|---|
+| bg | `#09090b` | `#ffffff` | `#2e3440` | `#2e3440` | the window, the sidebar |
+| card | `#0c0c0e` | `#ffffff` | `#323845` | `#323845` | cards and dialogs |
+| muted | `#18181b` | `#f4f4f5` | `#3b4252` | `#3b4252` | the active place, the segmented control |
+| border | `#27272a` | `#e4e4e7` | `#434c5e` | `#434c5e` | hairlines, 1 px |
+| input | `#3f3f46` | `#d4d4d8` | `#4c566a` | `#4c566a` | the outlines of inputs and checkboxes |
+| fg | `#fafafa` | `#09090b` | `#eceff4` | `#eceff4` | text |
+| muted fg | `#a1a1aa` | `#71717a` | `#a5afc2` | `#a5afc2` | descriptions |
+| faint fg | `#52525b` | `#a1a1aa` | `#7b88a1` | `#7b88a1` | disabled places, hints |
+| primary | `#fafafa` | `#18181b` | `#88c0d0` | `#d08770` | the primary button, checked boxes |
+| focus | `#d4d4d8` | `#18181b` | `#88c0d0` | `#d08770` | the keyboard focus ring, 2 px |
+| red, green, amber, blue | `#f87171` … | `#dc2626` … | `#bf616a` … | `#bf616a` …, `#b48ead` | the badges' dots, errors |
 
 Inter, Regular and SemiBold, is used at 11 to 20 px, 13 for the body. Corners have a 6 px radius
 (8 for cards, 10 for dialogs), the spacing is on an 8 px grid, and only the dialog has a shadow.

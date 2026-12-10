@@ -57,8 +57,8 @@ reopens it (Ctrl+Shift+R) or closes it (Ctrl+Shift+W).
 - **Keys:** hold Ctrl for a moment to see the shortcuts, the TUI's keys with Ctrl: Ctrl+O opens,
   Ctrl+D the runtimes, Ctrl+B folds the sidebar. Tab and Shift+Tab move between the controls, F6
   between the sidebar, the title bar and the content, Enter or Space presses.
-- **Look:** the palette button in the title bar chooses the theme (zinc dark, zinc light, Nord;
-  Ctrl+T), the zoom (75 to 200 %; Ctrl +, Ctrl −, Ctrl 0) and reduced motion. The choice is kept in
+- **Look:** the palette button in the title bar chooses the theme (zinc dark, zinc light, Nord,
+  Nord Aurora; Ctrl+T), the zoom (75 to 200 %; Ctrl +, Ctrl −, Ctrl 0) and reduced motion. The choice is kept in
   `~/.config/leia-egui/settings` (`$XDG_CONFIG_HOME/leia-egui/settings`).
 - **Language:** the same popup chooses the language, English, German or one of your own (see
   [Languages of your own](#languages-of-your-own)), and switches at once. It is kept in leia's
@@ -203,7 +203,7 @@ leia [OPTIONS] [INDEX_PATH]
 | `--no-default-jars` | don't load the jars of the default folder |
 | `--directory <fs\|mmap\|nio>` | the Lucene `Directory`: `fs` (default) lets Lucene choose; `Ctrl+D` in the open prompt changes it |
 | `--no-reader` | open without a reader, for an index a reader can't open: only commits and the check work; `Ctrl+N` in the open prompt |
-| `--theme <NAME>` | the colour theme: `dark` (default), `light`, `mono`, `nord`, `solarized-dark`, `solarized-light` (the last three need 24-bit colour), or your own (see [Themes of your own](#themes-of-your-own)); without it, `mono` if `NO_COLOR` is set, else the last choice of `T` |
+| `--theme <NAME>` | the colour theme: `dark` (default), `light`, `mono`, `nord`, `nord-aurora`, `solarized-dark`, `solarized-light` (the last four need 24-bit colour), or your own (see [Themes of your own](#themes-of-your-own)); without it, `mono` if `NO_COLOR` is set, else the last choice of `T` |
 | `--lang <CODE>` | the language: `en` (default) or `de`, or one of your own in `locales/<CODE>/` of the config folder; `de-AT` is `de`; without it, `LEIA_LANG`, else the language saved; a code that is no language's gives English, and one whose files are all broken exits with the reason; `--mcp` and `--rpc` ignore it |
 | `--write-language <CODE>` | write a template of a language of your own, leia's English files, into `locales/<CODE>/` of the config folder, then exit; see [Languages of your own](#languages-of-your-own) |
 | `--mcp` | serve `INDEX_PATH` to an MCP client instead of starting the UI (see [MCP mode](#mcp-mode)) |
@@ -598,7 +598,7 @@ logo          = gazelle
 - A colour is a name (`black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, `white`,
   `gray`, `dark-gray`, the `light-` ones, `bright-white`), 0–255, or `#RRGGBB` (24-bit colour).
 - Modifiers: `bold`, `dim`, `italic`, `underlined`, `reversed`.
-- leia's logos: `gazelle` (`dark`, `light`), `gazelle-aurora` (`nord`), `gazelle-solarized-dark`,
+- leia's logos: `gazelle` (`dark`, `light`), `gazelle-aurora` (`nord`, `nord-aurora`), `gazelle-solarized-dark`,
   `gazelle-solarized-light` and `gazelle-mono`.
 - A file leia can't read is left out; the log says which line and why.
 

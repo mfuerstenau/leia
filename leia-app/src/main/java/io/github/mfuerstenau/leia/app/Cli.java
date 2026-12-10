@@ -185,13 +185,15 @@ record Cli(
                       Lucene 7 copied to Lucene 7 or later [possible values: copy, recompute]
                   --theme <THEME>
                       The colours: dark, the terminal's own; light, for a light background; mono,
-                      none at all; nord, the Nord palette, and solarized-dark and
-                      solarized-light, Solarized, each on its own background, which needs a
-                      terminal with 24-bit colour; or a theme of your own, <THEME>.theme in
-                      $XDG_CONFIG_HOME/leia/themes or ~/.config/leia/themes, or in a system-wide
-                      config folder such as /etc/xdg/leia/themes. Without it, mono if NO_COLOR is set, else the theme
+                      none at all; nord, the Nord palette, nord-aurora, Nord with Aurora's
+                      accents, and solarized-dark and solarized-light, Solarized, each on its
+                      own background, which needs a terminal with 24-bit colour; or a theme of
+                      your own, <THEME>.theme in $XDG_CONFIG_HOME/leia/themes or
+                      ~/.config/leia/themes, or in a system-wide config folder such as
+                      /etc/xdg/leia/themes. Without it, mono if NO_COLOR is set, else the theme
                       chosen last with T on the start screen, else dark [possible values: dark,
-                      light, mono, nord, solarized-dark, solarized-light, or a theme of your own]
+                      light, mono, nord, nord-aurora, solarized-dark, solarized-light, or a theme
+                      of your own]
                   --lang <CODE>
                       The language of the terminal UI: en, English, or de, German, or a language
                       of your own, a folder <CODE> of .ftl files in $XDG_CONFIG_HOME/leia/locales
