@@ -1172,6 +1172,30 @@ fn the_search_submits_scrolls_explains_hands_off_walks_filters_and_restores_a_ma
             .is_some_and(|v| v.doc_id == first && v.walk == Some(DocumentsWalk::SearchHits))
     });
 
+    // The document explained for the search, as the documents' jump hands it over (SE-10).
+    if features.contains(&Feature::Explain) {
+        let view = documents_settled(&s).unwrap();
+        let jump = view
+            .jumps
+            .iter()
+            .find(|j| j.kind == DocumentsJumpKind::Explain)
+            .expect("an explain jump");
+        assert!(jump.does.is_some());
+        assert_eq!(jump.doc_id, Some(first));
+        s.search
+            .push(client.call::<ExplainSearchDocument>(SearchDocParams {
+                session,
+                doc_id: first,
+            }));
+        s.settle(&client, |s| {
+            search_settled(s)
+                .and_then(|v| v.explain.as_ref())
+                .is_some_and(|e| e.doc_id == first && e.explanation.is_some())
+        });
+        let explained = s.search.view().unwrap().explain.clone().unwrap();
+        assert_eq!(explained.rank, Some(1));
+    }
+
     // The walk: the search steps to the next hit and hands it back.
     s.search
         .push(client.call::<StepSearchHit>(SearchStepParams {

@@ -1229,6 +1229,7 @@ impl App {
                 None
             }
             Nav::Documents => {
+                self.documents.set_search_ready(self.search.can_explain());
                 if let Some(opened) = self.opened.clone()
                     && let Some(out) = self.documents.ui(ui, &self.client, &opened)
                 {
