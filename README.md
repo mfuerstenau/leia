@@ -1,4 +1,5 @@
 <p align="center">
+    <img src="https://badgen.net/badge/Version/1.1.0/blue" />
     <img src="https://badgen.net/badge/State/Stable/green" />
     <img src="https://badgen.net/badge/License/Apache 2.0/blue" />
     <img src="https://badgen.net/badge/JDK%2fJRE/25/blue" />
@@ -19,8 +20,10 @@ A **read-only Lucene index inspector** for the terminal and the desktop, as an a
   is a [copy in a newer Lucene](#a-copy-in-a-newer-lucene), into a folder of its own.
 - **Lucene 2.1 to 10:** each index is read by the Lucene that can read it, the official jars, each
   in a class loader of its own (see [Runtimes](#runtimes)).
-- **Terminal and desktop:** `leia` in the terminal, and [`leia-gui`](#the-gui) with the same
-  screens in a window.
+- **Terminal and desktop:** `leia` runs directly in a terminal, the TUI and the command-line
+  modes alike, so an ssh session on the index's host is all it needs; [`leia-gui`](#the-gui) has
+  the same screens in a window, and runs leia on this machine or, over ssh, on another
+  (see [Remote](#remote)).
 - **MCP server:** with `--mcp`, leia serves an index to a coding agent instead of starting the UI
   (see [MCP mode](#mcp-mode)); with `--rpc`, every method to a frontend of your own
   (see [RPC mode](#rpc-mode)).
@@ -63,7 +66,9 @@ A **read-only Lucene index inspector** for the terminal and the desktop, as an a
 
 - **Java 25 or newer** to run, any JRE. leia bundles none; on an older Java it says what it needs.
 - **Linux or Windows** on x86_64. macOS may work through the `leia` script, but isn't supported.
-- For the GUI, a desktop; its Linux binary is built on Ubuntu 22.04.
+- `leia` itself, the TUI and the command-line modes, needs only a terminal, local or over ssh.
+- For the GUI, a desktop; its Linux binary is built on Ubuntu 22.04. For [Remote](#remote), the
+  system's OpenSSH client (8.4 or newer to answer ssh's questions in the window).
 
 ## Install
 
@@ -105,7 +110,32 @@ with `--rpc`, so it needs a Java 25 as `leia` does.
 - **Look:** the palette button chooses the theme (zinc dark, zinc light, Nord), the zoom, reduced
   motion and the language.
 - **Options:** `--open <path>`, `--no-reader`, `--theme`, `--zoom`, `--reduced-motion`, `--lang`,
-  `--native-frame`, and `--leia <script>` to run another leia.
+  `--native-frame`, `--leia <script>` to run another leia, and `--remote`, `--remote-leia`,
+  `--remote-key` and `--ssh` (see [Remote](#remote)).
+
+### Remote
+
+The GUI can run leia on another machine, the one with the index, over the system's ssh: Tools →
+Remote (`Ctrl+9`), or `--remote` at the start. That host needs leia and a Java 25, not a desktop.
+
+```sh
+leia-gui --remote ana@index-host --remote-leia '~/leia/leia' --remote-key ~/.ssh/index_ed25519
+```
+
+- It runs `ssh -T -x … -- <destination> "<command> --rpc"` with your `~/.ssh/config`, agent,
+  keys, `ProxyJump` and `known_hosts`; leia never relaxes host key checking.
+- **Destination:** a host, an alias of `~/.ssh/config`, `user@host`, or `ssh://user@host:port`.
+- **Command** (`--remote-leia`): `leia` by default, run by the host's shell; a path such as
+  `~/leia/leia`, with options such as `--server /opt/es`.
+- **Key file** (`--remote-key`): a private key on this machine, tried alone; else ssh's own keys and
+  agent. `--ssh <program>` (or `LEIA_GUI_SSH`) names another ssh.
+- **Questions:** the host's key, a password or a passphrase come as dialogs in the window; no answer
+  is logged or kept. This needs OpenSSH 8.4 or newer; with an older one, use a key through an agent.
+- The GUI switches once the remote leia answers, so a failed attempt changes nothing. The title
+  bar's `Remote · <host>` badge shows the connection; Disconnect starts a local leia again.
+- Every path is the host's, and each path browser says which machine it lists. An export goes to
+  this computer or to the host; the copy in a newer Lucene needs a local leia.
+- The last 8 hosts are kept in the GUI's settings; the Log's Connection source has what ssh wrote.
 
 ## Runtimes
 
@@ -442,7 +472,8 @@ None has to exist; leia creates nothing until it writes.
   in the `D` window) are read from system-wide folders too, so an administrator can name a mirror.
 - `themes/` merge: leia's, then the system-wide, then yours.
 - `locales/` merge message by message: yours, then the system-wide, then leia's, then English.
-- The GUI keeps its theme, zoom and reduced motion in `~/.config/leia-egui/settings`.
+- The GUI keeps its theme, zoom, reduced motion and the last remote hosts in
+  `~/.config/leia-egui/settings`.
 - `jars/` comes from your folders only, never a system-wide one.
 - `runtimes/`: one beside `leia.jar` comes first. System-wide jars are checked by SHA-256 and
   size and never rewritten. The about screen says where each runtime came from.

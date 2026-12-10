@@ -37,7 +37,10 @@ Lucene.
 - The scripts take the Java of `-j, --java` (a `java` executable or a JDK/JRE directory), else
   `$JAVA_HOME/bin/java`, else `java` on `PATH`.
 - `leia` resolves symlinks, so a link to it in `~/bin` works; on Windows, put the folder on `PATH`.
-- For the desktop instead of the terminal, start `leia-gui` (see [The GUI](#the-gui)).
+- `leia` runs directly in a terminal, the TUI and the command-line modes alike: an ssh session on
+  the index's host is all it needs, no desktop.
+- For the desktop instead of the terminal, start `leia-gui` (see [The GUI](#the-gui)), also with a
+  leia on another machine over ssh (see [Remote](#remote)).
 
 ## The GUI
 
@@ -63,6 +66,32 @@ reopens it (Ctrl+Shift+R) or closes it (Ctrl+Shift+W).
 - **Options:** `--leia <script>` runs another leia, `--theme`, `--zoom` and `--reduced-motion` set
   the look for one run, `--lang` the language (else `LEIA_LANG`, else the one saved), and
   `--native-frame` keeps the window manager's title bar.
+
+### Remote
+
+The GUI can run leia on another machine, the one with the index, over the system's ssh: Tools →
+Remote (Ctrl+9), or `--remote` at the start. That host needs leia and a Java 25, not a desktop.
+
+```sh
+leia-gui --remote ana@index-host --remote-leia '~/leia/leia' --remote-key ~/.ssh/index_ed25519
+```
+
+- It runs `ssh -T -x … -- <destination> "<command> --rpc"` with your `~/.ssh/config`, agent,
+  keys, `ProxyJump` and `known_hosts`; leia never relaxes host key checking.
+- **Destination:** a host, an alias of `~/.ssh/config`, `user@host`, or `ssh://user@host:port`.
+- **Command** (`--remote-leia`): `leia` by default, run by the host's shell; a path such as
+  `~/leia/leia`, with options such as `--server /opt/es`.
+- **Key file** (`--remote-key`): a private key on this machine, tried alone; else ssh's own keys and
+  agent. `--ssh <program>` (or `LEIA_GUI_SSH`) names another ssh; on Windows, the system's
+  OpenSSH is found by itself.
+- **Questions:** the host's key, a password or a passphrase come as dialogs in the window; no answer
+  is logged or kept. This needs OpenSSH 8.4 or newer; with an older one, use a key through an agent.
+- The GUI switches once the remote leia answers, so a failed attempt changes nothing. The title
+  bar's `Remote · <host>` badge shows the connection; Disconnect starts a local leia again.
+- Every path is the host's, and each path browser says which machine it lists. An export goes to
+  this computer or to the host; the copy in a newer Lucene needs a local leia.
+- The last 8 hosts are kept in `~/.config/leia-egui/settings`; the Log's Connection source has
+  what ssh wrote.
 
 ## Runtimes
 
