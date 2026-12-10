@@ -71,6 +71,18 @@ fn leia() -> PathBuf {
     PathBuf::from(std::env::var("LEIA").expect("LEIA names leia's script"))
 }
 
+/// The leia-gui that `cargo build` wrote beside the test's own executable: in `target/debug/`,
+/// above `deps/` or, in newer Cargo's layout, above `build/leia-egui/<hash>/out/`.
+#[cfg(unix)]
+fn built_gui() -> PathBuf {
+    let exe = std::env::current_exe().unwrap();
+    exe.ancestors()
+        .skip(1)
+        .map(|dir| dir.join("leia-gui"))
+        .find(|gui| gui.is_file())
+        .expect("a built leia-gui: cargo build")
+}
+
 #[test]
 #[ignore = "needs LEIA, a built leia"]
 fn the_open_window_answers_views_that_decode() {
@@ -2252,13 +2264,7 @@ fn a_remote_leia_answers_once_ssh_s_questions_are() {
     std::fs::write(&ssh, FAKE_SSH).unwrap();
     std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o755)).unwrap();
     // leia-gui itself, as ssh's helper: the test's own binary can't be one.
-    let gui = std::env::current_exe()
-        .unwrap()
-        .parent()
-        .and_then(|deps| deps.parent())
-        .map(|debug| debug.join("leia-gui"))
-        .filter(|gui| gui.is_file())
-        .expect("a built leia-gui: cargo build");
+    let gui = built_gui();
 
     let log = ConnectionLog::default();
     let mut connector = Connector::new(log.clone(), ssh);
@@ -2324,13 +2330,7 @@ fn a_host_s_key_not_trusted_fails_with_ssh_s_lines() {
     let ssh = dir.join("ssh");
     std::fs::write(&ssh, FAKE_SSH).unwrap();
     std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let gui = std::env::current_exe()
-        .unwrap()
-        .parent()
-        .and_then(|deps| deps.parent())
-        .map(|debug| debug.join("leia-gui"))
-        .filter(|gui| gui.is_file())
-        .expect("a built leia-gui: cargo build");
+    let gui = built_gui();
     let mut connector = Connector::new(ConnectionLog::default(), ssh);
     connector.askpass = gui.into();
     connector.connect(RemoteTarget::new("ana@fake-host", "leia", false), || {});
