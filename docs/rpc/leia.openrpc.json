@@ -4060,6 +4060,38 @@
       "x-leia-side": "client"
     },
     {
+      "name": "explainSearchDocument",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "docId",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "SearchView",
+        "schema": {
+          "$ref": "#/components/schemas/SearchView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SearchDocParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
       "name": "viewSearchHit",
       "paramStructure": "by-name",
       "params": [
@@ -14928,6 +14960,13 @@
             "type": "integer",
             "format": "int32"
           },
+          "asked": {
+            "type": "boolean"
+          },
+          "rank": {
+            "type": "integer",
+            "format": "int32"
+          },
           "explanation": {
             "$ref": "#/components/schemas/Explanation"
           },
@@ -14936,7 +14975,8 @@
           }
         },
         "required": [
-          "docId"
+          "docId",
+          "asked"
         ],
         "additionalProperties": false
       },

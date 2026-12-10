@@ -642,6 +642,15 @@ public final class AppMethods {
             new RpcMethod<>("explainSearchHit", SessionParams.class, SearchView.class);
 
     /**
+     * Explains any document for the search shown, a hit or not (SE-10), as a job of the session's, unless
+     * it is explained already; shown while the search stands and the selection stays where it is, and
+     * nothing without a search or in the regex mode. Fails with {@code NOT_SUPPORTED} if the index's
+     * runtime can't explain, and {@code INVALID_PARAMS} for a document out of range.
+     */
+    public static final RpcMethod<SearchDocParams, SearchView> EXPLAIN_SEARCH_DOCUMENT =
+            new RpcMethod<>("explainSearchDocument", SearchDocParams.class, SearchView.class);
+
+    /**
      * Finds every match in the value of the selected hit's first passage as a job of the session's, then
      * hands the value to the documents screen (ADR 0042); in the regex mode, the scan's hit at once. Fails
      * with {@code NOT_SUPPORTED} if the index's runtime can't highlight.
@@ -1307,6 +1316,7 @@ public final class AppMethods {
             OPEN_SEARCH_ROW,
             STEP_SEARCH_HIT,
             EXPLAIN_SEARCH_HIT,
+            EXPLAIN_SEARCH_DOCUMENT,
             VIEW_SEARCH_HIT,
             CHECK_SEARCH_RECALL,
             FILTER_SEARCH_DOCUMENTS,

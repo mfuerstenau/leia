@@ -1083,6 +1083,7 @@ final class ClientPlay {
             case Search.Op.Open _ -> search.open();
             case Search.Op.Step step -> search.step(step.forward());
             case Search.Op.Explain _ -> search.explain();
+            case Search.Op.ExplainDocument doc -> search.explainDocument(doc.docId());
             case Search.Op.View _ -> search.viewHit();
             case Search.Op.CheckRecall _ -> search.checkRecall();
             case Search.Op.Filter filter -> search.filter(filter.withDeleted());

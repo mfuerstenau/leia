@@ -18,24 +18,24 @@ use crate::{
     i18n::{Arg, Tr},
     icons, keys, marks,
     methods::{
-        CancelSearch, CheckSearchRecall, ExplainSearchHit, FilterSearchDocuments, MarkSearch,
-        OpenSearchRow, RestoreSearch, ReverseSearchSort, ScrollSearch, SearchDocValues,
-        SearchLike as SearchLikeOf, SearchNearest, SearchTerm, SelectSearchRow, SetSearchField,
-        SetSearchHitFields, SetSearchLike, SetSearchMode, SetSearchOptions, SetSearchParser,
-        SetSearchScoring, SetSearchStoredFields, StartSearchScreen, StepSearchHit, SubmitSearch,
-        ViewSearchHit,
+        CancelSearch, CheckSearchRecall, ExplainSearchDocument, ExplainSearchHit,
+        FilterSearchDocuments, MarkSearch, OpenSearchRow, RestoreSearch, ReverseSearchSort,
+        ScrollSearch, SearchDocValues, SearchLike as SearchLikeOf, SearchNearest, SearchTerm,
+        SelectSearchRow, SetSearchField, SetSearchHitFields, SetSearchLike, SetSearchMode,
+        SetSearchOptions, SetSearchParser, SetSearchScoring, SetSearchStoredFields,
+        StartSearchScreen, StepSearchHit, SubmitSearch, ViewSearchHit,
     },
     protocol::{
         BytesValue, DocValuesNumber, Explanation, Feature, Float32, Float64, Hit, HitHighlight,
         IndexField, KnnRecallMiss, KnnRecallTarget, OffsetSource, OpenIndexResult, QueryOperator,
-        SearchDocParams, SearchDocValuesParams, SearchFieldParams, SearchFilterParams,
-        SearchHandOffKind, SearchHighlights, SearchHitFieldsParams, SearchHitList, SearchLike,
-        SearchLikeParams, SearchList, SearchMarkParams, SearchMode, SearchModeParams,
-        SearchNearestParams, SearchOptionsParams, SearchParser, SearchParserParams, SearchRecall,
-        SearchRowParams, SearchScan, SearchScoring, SearchScoringParams, SearchScrollParams,
-        SearchStepParams, SearchStoredFieldsParams, SearchSubmitParams, SearchTermParams,
-        SearchView, SessionChanged, SessionParams, StartSearchScreenParams, StoredScanHit,
-        StoredValue,
+        SearchDocParams, SearchDocValuesParams, SearchExplain, SearchFieldParams,
+        SearchFilterParams, SearchHandOffKind, SearchHighlights, SearchHitFieldsParams,
+        SearchHitList, SearchLike, SearchLikeParams, SearchList, SearchMarkParams, SearchMode,
+        SearchModeParams, SearchNearestParams, SearchOptionsParams, SearchParser,
+        SearchParserParams, SearchRecall, SearchRowParams, SearchScan, SearchScoring,
+        SearchScoringParams, SearchScrollParams, SearchStepParams, SearchStoredFieldsParams,
+        SearchSubmitParams, SearchTermParams, SearchView, SessionChanged, SessionParams,
+        StartSearchScreenParams, StoredScanHit, StoredValue,
     },
     rpc::{Call, Client},
     session::Session,
@@ -44,7 +44,7 @@ use crate::{
         alert::{Kind, alert},
         field::{self, TextField, select},
         jobs::{Job, job_row},
-        popover::{FormAnswer, popover_button, popover_form},
+        popover::{FormAnswer, form_row, popover_button, popover_form},
         split, states,
         table::{Column, Height, Table, TableResponse, Width, Window},
     },
@@ -221,6 +221,10 @@ pub struct SearchScreen {
     open_form: Option<Form>,
     /// The Go to menu, asked by Ctrl+G.
     open_go_to: bool,
+    /// The document id typed into Explain doc… (SE-10), and whether its field is to take the focus,
+    /// as Ctrl+Y opened it: once the popup is past its sizing pass, which takes no focus.
+    explain_doc: String,
+    focus_explain_doc: bool,
 }
 
 impl SearchScreen {
@@ -443,6 +447,12 @@ impl SearchScreen {
             Ask::Explain => {
                 self.call::<ExplainSearchHit>(client, |session| SessionParams { session });
             }
+            Ask::ExplainDoc(doc_id) => {
+                self.call::<ExplainSearchDocument>(client, |session| SearchDocParams {
+                    session,
+                    doc_id,
+                });
+            }
             Ask::View => self.call::<ViewSearchHit>(client, |session| SessionParams { session }),
             Ask::Recall => {
                 self.call::<CheckSearchRecall>(client, |session| SessionParams { session });
@@ -517,7 +527,7 @@ impl SearchScreen {
             );
         }
         let line = self.query_bar(ui, &view, &mut asks);
-        self.options_bar(ui, &view, &mut asks);
+        self.options_bar(ui, &view, features, &mut asks);
         if let Some(error) = words::opt(tr, &view.line_error) {
             theme::row(ui, 18.0, |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
@@ -628,7 +638,13 @@ impl SearchScreen {
     }
 
     /// The mode's toggles at the left, its settings' popovers at the right.
-    fn options_bar(&mut self, ui: &mut Ui, view: &SearchView, asks: &mut Vec<Ask>) {
+    fn options_bar(
+        &mut self,
+        ui: &mut Ui,
+        view: &SearchView,
+        features: &[Feature],
+        asks: &mut Vec<Ask>,
+    ) {
         let tr = &crate::words::tr(ui.ctx());
         let open = self.open_form.take();
         let narrow = ui.available_width() < NARROW;
@@ -647,6 +663,9 @@ impl SearchScreen {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 for form in forms_of(view).into_iter().rev() {
                     self.popover(ui, view, form, open == Some(form), asks);
+                }
+                if features.contains(&Feature::Explain) && view.mode != SearchMode::Regex {
+                    self.explain_doc_popover(ui, view, asks);
                 }
                 if view.mode == SearchMode::Knn {
                     let enabled =
@@ -757,11 +776,73 @@ impl SearchScreen {
         }
     }
 
+    /// Explain doc…: a document id, a hit or not, explained for the search shown (SE-10); enabled
+    /// once a search was made. Enter in its field explains too.
+    fn explain_doc_popover(&mut self, ui: &mut Ui, view: &SearchView, asks: &mut Vec<Ask>) {
+        let tr = &crate::words::tr(ui.ctx());
+        // Ctrl+Y, read before the popover draws, so that it opens with the focus in its field.
+        let open = view.submitted.is_some()
+            && self.draft.is_none()
+            && !keys::typing(ui.ctx())
+            && ui.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::Y));
+        self.focus_explain_doc |= open;
+        let button = ui
+            .add_enabled_ui(view.submitted.is_some(), |ui| {
+                popover_button(ui, &tr.t("gui-search-explain-doc"))
+            })
+            .inner
+            .on_hover_text(tr.t_args("gui-search-explain-doc-tip", &[Arg::key("key", "Ctrl+Y")]))
+            .on_disabled_hover_text(tr.t("gui-search-explain-doc-first"));
+        keys::cap(&button, "Y");
+        let doc_id = parse_doc_id(&self.explain_doc, view.max_doc);
+        let mut entered = false;
+        let answer = popover_form(
+            ui,
+            &button,
+            &tr.t("gui-search-explain-doc-title"),
+            &tr.t("gui-search-explain-doc-body"),
+            360.0,
+            open,
+            |ui| {
+                form_row(ui, &tr.t("common-column-doc"), |ui| {
+                    let typed = !self.explain_doc.is_empty();
+                    let field = TextField::new("search-explain-doc", &mut self.explain_doc)
+                        .width(120.0)
+                        .error(typed && doc_id.is_none())
+                        .show(ui);
+                    // Ctrl+Y: the id is typed at once.
+                    if self.focus_explain_doc && !ui.is_sizing_pass() {
+                        field.request_focus();
+                        self.focus_explain_doc = false;
+                    }
+                    entered = field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+                });
+                if !self.explain_doc.is_empty() && doc_id.is_none() {
+                    let last = (view.max_doc - 1).max(0).to_string();
+                    theme::paragraph(
+                        ui,
+                        tr.t_args("gui-search-explain-doc-range", &[Arg::text("last", &last)]),
+                        12.0,
+                        c().red,
+                    );
+                }
+            },
+        );
+        let apply = answer == Some(FormAnswer::Apply) || entered;
+        if let (true, Some(doc_id)) = (apply, doc_id) {
+            asks.push(Ask::ExplainDoc(doc_id));
+            if entered {
+                egui::Popup::close_id(ui.ctx(), egui::Popup::default_response_id(&button));
+            }
+        }
+    }
+
     /// The screen's keys, while no field has the keyboard: Ctrl+F the line; Ctrl+M the mode; Ctrl+P
     /// the parser or More-Like-This, Ctrl+S the similarity and sort (with Shift reversed), Ctrl+H
     /// the stored fields per hit; Ctrl+J the hit's Go to; Ctrl+V a hit's value with its matches;
-    /// Ctrl+X its explanation; Ctrl+K the recall check, Ctrl+E exact; Ctrl+A AND or OR; Ctrl+I the
-    /// regex's case; Ctrl+N the doc values' numbers or hex; Esc stops what runs.
+    /// Ctrl+X its explanation (Ctrl+Y, any document's, is the popover's own); Ctrl+K the recall
+    /// check, Ctrl+E exact; Ctrl+A AND or OR; Ctrl+I the regex's case; Ctrl+N the doc values'
+    /// numbers or hex; Esc stops what runs.
     fn keys_of(
         &mut self,
         ui: &Ui,
@@ -856,6 +937,8 @@ enum Ask {
     Scroll(SearchList, i32),
     Open,
     Explain,
+    /// Explains any document for the search shown (SE-10).
+    ExplainDoc(i32),
     View,
     Recall,
     Filter(bool),
@@ -1748,6 +1831,86 @@ fn prop(ui: &mut Ui, label: &str, value: &str) {
     });
 }
 
+/// A document's id as Explain doc… takes it: digits, below `max_doc`.
+fn parse_doc_id(text: &str, max_doc: i32) -> Option<i32> {
+    let text = text.trim();
+    if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    text.parse::<i32>().ok().filter(|id| *id < max_doc)
+}
+
+/// The explanation of a document asked for by its id (SE-10), unless it is the selected hit's,
+/// which the hit's details show.
+fn asked_explanation(view: &SearchView) -> Option<&SearchExplain> {
+    let explain = view.explain.as_ref().filter(|e| e.asked)?;
+    let selected = selected_hit(view).map(|(_, hit)| hit.doc_id);
+    (selected != Some(explain.doc_id)).then_some(explain)
+}
+
+/// A document asked for by its id: whether it is a hit, doesn't match or matches beyond the hits
+/// fetched, then its explanation.
+fn asked_details(ui: &mut Ui, explain: &SearchExplain) {
+    let tr = &crate::words::tr(ui.ctx());
+    let doc = explain.doc_id.to_string();
+    section(
+        ui,
+        &tr.t_args("gui-search-explain-doc-head", &[Arg::text("doc", &doc)]),
+        "",
+    );
+    if let Some(explanation) = &explain.explanation {
+        let outcome = match explain.rank {
+            Some(rank) => tr.t_args(
+                "common-search-explain-hit",
+                &[Arg::number("rank", i64::from(rank))],
+            ),
+            None if explanation.match_ => tr.t("common-search-explain-beyond"),
+            None => tr.t("common-search-explain-no-match"),
+        };
+        theme::paragraph(ui, outcome, 13.0, c().fg);
+    }
+    theme::rule(ui);
+    explanation_section(ui, explain);
+}
+
+/// An explanation's section: whether it matches and its value, then its tree, its error or that it
+/// runs.
+fn explanation_section(ui: &mut Ui, explain: &SearchExplain) {
+    let tr = &crate::words::tr(ui.ctx());
+    let detail = explain
+        .explanation
+        .as_ref()
+        .map(|e| {
+            format!(
+                "{} · {}",
+                tr.t(if e.match_ {
+                    "gui-search-matches"
+                } else {
+                    "gui-search-matches-not"
+                }),
+                e.value
+            )
+        })
+        .unwrap_or_default();
+    section(ui, &tr.t("gui-search-explanation"), &detail);
+    match (&explain.error, &explain.explanation) {
+        (Some(error), _) => theme::paragraph(ui, words::text(tr, error), 12.0, c().red),
+        (None, Some(explanation)) => explanation_tree(ui, explanation, 0),
+        (None, None) => {
+            theme::row(ui, 20.0, |ui| {
+                theme::spinner(ui, 13.0);
+                theme::label(
+                    ui,
+                    tr.t("common-search-explaining"),
+                    12.0,
+                    c().muted_fg,
+                    false,
+                );
+            });
+        }
+    }
+}
+
 /// The selected hit's document: the hit it is, Open and the Go to menu.
 fn selected_hit(view: &SearchView) -> Option<(&SearchHitList, &Hit)> {
     let list = view.submitted.as_ref()?.hits.as_ref()?;
@@ -1772,7 +1935,10 @@ fn details_pane(
             match shown_list(view) {
                 SearchList::Scan => scan_details(ui, view, &mut asks),
                 SearchList::Recall => recall_details(ui, view),
-                SearchList::Hits => hit_details(ui, view, features, open_go_to, &mut asks),
+                SearchList::Hits => match asked_explanation(view) {
+                    Some(explain) => asked_details(ui, explain),
+                    None => hit_details(ui, view, features, open_go_to, &mut asks),
+                },
             }
         });
     asks
@@ -1832,38 +1998,7 @@ fn hit_details(
     });
     if let Some(explain) = view.explain.as_ref().filter(|e| e.doc_id == hit.doc_id) {
         theme::rule(ui);
-        let detail = explain
-            .explanation
-            .as_ref()
-            .map(|e| {
-                format!(
-                    "{} · {}",
-                    tr.t(if e.match_ {
-                        "gui-search-matches"
-                    } else {
-                        "gui-search-matches-not"
-                    }),
-                    e.value
-                )
-            })
-            .unwrap_or_default();
-        section(ui, &tr.t("gui-search-explanation"), &detail);
-        match (&explain.error, &explain.explanation) {
-            (Some(error), _) => theme::paragraph(ui, words::text(tr, error), 12.0, c().red),
-            (None, Some(explanation)) => explanation_tree(ui, explanation, 0),
-            (None, None) => {
-                theme::row(ui, 20.0, |ui| {
-                    theme::spinner(ui, 13.0);
-                    theme::label(
-                        ui,
-                        tr.t("common-search-explaining"),
-                        12.0,
-                        c().muted_fg,
-                        false,
-                    );
-                });
-            }
-        }
+        explanation_section(ui, explain);
     }
     if !hit.highlights.is_empty() {
         theme::rule(ui);

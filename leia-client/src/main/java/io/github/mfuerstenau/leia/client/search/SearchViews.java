@@ -84,7 +84,7 @@ public final class SearchViews {
                         ? Optional.empty()
                         : Optional.of(new SearchRunning(running.more(), running.docsSearched())),
                 Optional.ofNullable(model.submitted()).map(submitted -> submitted(model, submitted, window)),
-                model.shownExplanation().map(SearchViews::explain),
+                model.shownExplanation().map(explain -> explain(model, explain)),
                 Optional.ofNullable(model.highlighting()).map(SearchViews::highlighting),
                 mode == Mode.REGEX
                         ? Optional.ofNullable(model.scan()).map(scan -> scan(model, scan, window))
@@ -170,9 +170,12 @@ public final class SearchViews {
                 slice.of(list.hits()));
     }
 
-    private static SearchExplain explain(Explain explain) {
+    private static SearchExplain explain(SearchModel model, Explain explain) {
+        int docId = explain.params().docId();
         return new SearchExplain(
-                explain.params().docId(),
+                docId,
+                explain.asked(),
+                model.rankOf(docId),
                 Optional.ofNullable(explain.explanation()),
                 Optional.ofNullable(explain.error()));
     }

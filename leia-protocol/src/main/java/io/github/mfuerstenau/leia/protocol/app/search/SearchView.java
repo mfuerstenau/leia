@@ -43,7 +43,8 @@ import java.util.OptionalInt;
  * @param settings the settings, their choices and their summaries
  * @param running the page of hits being fetched
  * @param submitted the search shown and what came of it
- * @param explain the explanation of the selected hit for the search shown
+ * @param explain the explanation for the search shown, of the selected hit or of a document asked
+ *     for (SE-10)
  * @param highlighting the search for every match in the value to view
  * @param scan the regex scan, in the regex mode
  * @param recall the recall check, in the KNN mode, until the next search

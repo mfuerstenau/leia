@@ -178,6 +178,9 @@ public final class Search {
 
         record Explain() implements Op {}
 
+        /** Explains any document for the search shown, a hit or not (SE-10). */
+        record ExplainDocument(int docId) implements Op {}
+
         record View() implements Op {}
 
         record CheckRecall() implements Op {}
@@ -206,7 +209,9 @@ public final class Search {
         /** The filter line of the KNN mode. */
         FILTER,
         /** The k of the KNN mode. */
-        K
+        K,
+        /** The document to explain for the search shown (SE-10). */
+        DOC
     }
 
     /** The panel that the navigation keys move in. */
@@ -232,6 +237,9 @@ public final class Search {
 
     /** The k being typed. */
     private LineInput kInput = new LineInput("");
+
+    /** The document id being typed, to explain (SE-10). */
+    private LineInput docInput = new LineInput("");
 
     private EditLine editLine = EditLine.QUERY;
 
@@ -367,7 +375,7 @@ public final class Search {
                 regex || view == null || view.scores()
                         ? Optional.empty()
                         : Optional.of(words.t("common-search-scoring"));
-            case 'x' -> regex ? Optional.empty() : need("common-feature-explain", Feature.EXPLAIN);
+            case 'x', 'y' -> regex ? Optional.empty() : need("common-feature-explain", Feature.EXPLAIN);
             case 'H' -> regex ? Optional.empty() : need("common-feature-highlight", Feature.HIGHLIGHT);
             case 'v' -> regex ? Optional.empty() : need("common-view", Feature.HIGHLIGHT);
             default -> Optional.empty();
@@ -397,7 +405,8 @@ public final class Search {
      * {@code s} the similarity and the sort, {@code S} reverses the first sort level, {@code l} the stored fields per hit, {@code f}/{@code F}
      * step the field, {@code n} the encoding of a doc values number field, {@code h} switches its bytes
      * between text and hex, {@code a} switches between OR and AND, {@code t} between an exact and an
-     * approximate count, {@code x} explains the selected hit, Enter shows its document, {@code
+     * approximate count, {@code x} explains the selected hit, {@code y} any document by its id (SE-10),
+     * Enter shows its document, {@code
      * b}/{@code B} browse the documents that match without or with the deleted ones (ADR 0031, ADR
      * 0032 for the regex), and Tab switches between the hits and the details.
      */
@@ -445,6 +454,10 @@ public final class Search {
         switch (key.code()) {
             case ENTER -> {
                 editing = false;
+                if (editLine == EditLine.DOC) {
+                    Integer docId = parseDocId(docInput.text());
+                    return Optional.of(docId == null ? new Input.Consumed() : new Op.ExplainDocument(docId));
+                }
                 Integer k = editLine == EditLine.K ? parseK(kInput.text()) : null;
                 return Optional.of(new Op.Submit(input.text(), knnFilter.text(), k));
             }
@@ -467,6 +480,19 @@ public final class Search {
         }
     }
 
+    /** {@code text} as a document id, the largest int if it has more digits; null if blank. */
+    static @Nullable Integer parseDocId(String text) {
+        if (text.isBlank()) {
+            return null;
+        }
+        try {
+            return (int) Math.min(Long.parseLong(text.strip()), Integer.MAX_VALUE);
+        } catch (NumberFormatException _) {
+            // More digits than a long has.
+            return Integer.MAX_VALUE;
+        }
+    }
+
     /** Edits the line being edited. */
     private void typeKey(KeyEvent key) {
         String typed = LineInput.typed(key);
@@ -477,6 +503,11 @@ public final class Search {
             case K -> {
                 if (!nonDigit) {
                     kInput.handleKey(key, LineInput::wordStart);
+                }
+            }
+            case DOC -> {
+                if (!nonDigit) {
+                    docInput.handleKey(key, LineInput::wordStart);
                 }
             }
             case QUERY -> {
@@ -650,6 +681,14 @@ public final class Search {
             case 'x' -> {
                 return Optional.of(Optional.of(new Op.Explain()));
             }
+            case 'y' -> {
+                if (shown.submitted().isPresent()) {
+                    editing = true;
+                    editLine = EditLine.DOC;
+                    docInput = new LineInput("");
+                }
+                return Optional.of(consumed);
+            }
             case 'H' -> {
                 if (mode == SearchMode.DOC_VALUES || knn) {
                     return Optional.empty();
@@ -817,7 +856,7 @@ public final class Search {
                             o.number(),
                             o.hex())));
                 }
-                case 'p', 's', 'S', 'f', 'F', 'a', 't', 'x' -> {
+                case 'p', 's', 'S', 'f', 'F', 'a', 't', 'x', 'y' -> {
                     return Optional.of(consumed);
                 }
                 case 'v' -> {
@@ -878,6 +917,13 @@ public final class Search {
                 return Optional.of(fields.keys());
             }
             case null, default -> {}
+        }
+        if (editing && editLine == EditLine.DOC) {
+            return Optional.of(KeyLegend.legend(
+                    KeyLegend.entry(words, "⏎", "tui-key-explain"),
+                    KeyLegend.entry(words, "Esc", "tui-key-cancel"),
+                    words.t("tui-search-digits-only"),
+                    KeyLegend.clear(words)));
         }
         if (editing && editLine == EditLine.K) {
             return Optional.of(KeyLegend.legend(
@@ -942,6 +988,7 @@ public final class Search {
                 .keyIf(highlights, SHOW, "v", "tui-key-view")
                 .moreIf(highlights, SHOW, "H", "tui-key-highlight")
                 .keyIf(supports(Feature.EXPLAIN), SHOW, "x", "tui-key-explain")
+                .moreIf(supports(Feature.EXPLAIN), SHOW, "y", "tui-key-explain-doc")
                 .more(SHOW, "t", "tui-key-count")
                 .more(SHOW, "l", "tui-key-stored-fields")
                 .keyIf(view != null && view.scores(), SORT, "s/S", "tui-key-sort")
@@ -1020,7 +1067,17 @@ public final class Search {
             renderKnnSecondLine(frame, new Rect(inner.x(), inner.y() + 1, inner.width(), 1), fieldName);
             inner = new Rect(inner.x(), inner.y(), inner.width(), 1);
         }
-        if (editing && editLine == EditLine.QUERY) {
+        if (editing && editLine == EditLine.DOC) {
+            String label = words.t("tui-search-explain-doc") + " ";
+            Rect rest = new Rect(
+                    inner.x() + CharWidth.of(label), inner.y(), Math.max(inner.width() - CharWidth.of(label), 0), 1);
+            LineInput.Visible visible = docInput.visible(rest.width());
+            frame.renderWidget(
+                    Paragraph.from(
+                            Line.from(Span.styled(label, Palette.current().label()), Span.raw(visible.text()))),
+                    inner);
+            frame.setCursorPosition(rest.x() + visible.cursorColumn(), rest.y());
+        } else if (editing && editLine == EditLine.QUERY) {
             LineInput.Visible visible = input.visible(inner.width());
             frame.renderWidget(Paragraph.from(Line.from(visible.text())), inner);
             frame.setCursorPosition(inner.x() + visible.cursorColumn(), inner.y());
@@ -1126,7 +1183,7 @@ public final class Search {
         Span labelSpan = Span.styled(label, Palette.current().label());
         Rect rest =
                 new Rect(area.x() + CharWidth.of(label), area.y(), Math.max(area.width() - CharWidth.of(label), 0), 1);
-        if (editing && editLine != EditLine.QUERY) {
+        if (editing && (editLine == EditLine.FILTER || editLine == EditLine.K)) {
             LineInput.Visible visible = line.visible(rest.width());
             frame.renderWidget(Paragraph.from(Line.from(labelSpan, Span.raw(visible.text()))), area);
             frame.setCursorPosition(rest.x() + visible.cursorColumn(), rest.y());
@@ -1379,6 +1436,9 @@ public final class Search {
             if (error.isPresent()) {
                 lines.add(Line.styled(error.get(), Palette.current().error()));
             } else if (explanation.isPresent()) {
+                if (explained.get().asked()) {
+                    lines.add(askedLine(explained.get(), explanation.get()));
+                }
                 explanationLines(explanation.get(), 0, lines);
             } else {
                 lines.add(Line.styled(words.t("common-search-explaining"), Form.muted()));
@@ -1406,6 +1466,19 @@ public final class Search {
                         .block(block)
                         .build(),
                 area);
+    }
+
+    /** Whether a document asked for by its id is a hit, doesn't match, or matches beyond the hits fetched (SE-10). */
+    private Line askedLine(SearchExplain explained, Explanation explanation) {
+        OptionalInt rank = explained.rank();
+        if (rank.isPresent()) {
+            return Line.styled(
+                    words.t("common-search-explain-hit", Arg.number("rank", rank.getAsInt())),
+                    Palette.current().label());
+        }
+        return Line.styled(
+                words.t(explanation.match() ? "common-search-explain-beyond" : "common-search-explain-no-match"),
+                Palette.current().label());
     }
 
     /** The columns of the details' labels, the widest and a space. */

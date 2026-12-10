@@ -4,6 +4,7 @@
 - **Date:** 2026-12-02
 - **Amended by:** ADR 0144 (§4: the analyzer is the client's shared analysis; `setSearchAnalyzer` is gone), ADR 0153 (§2: `scrollSearch` moves the hits' and the scan's windows apart from the selection)
 - **Amends:** ADR 0140 (§1, §3 for the search screen), ADR 0141 (§3: the recall check's rows are whole), ADR 0142 (§4: the walk through a search's hits steps the search session)
+- **Revised 2026-12-10** with a twenty-eighth method, `explainSearchDocument` (SE-10): it explains any document for the search shown, whether it is a hit or not, against the shown query and similarity. The view's `explain` says whether the document was `asked` for by its id, and its `rank` among the hits fetched, if it is among them. An asked explanation shows while the search stands and the selection stays where it was when asked. Moving the selection to another hit, another search, or explaining the selected hit gives way to the hit's. A document out of range is `INVALID_PARAMS`, as `searchLike`'s is (point 9)
 
 ## Context
 

@@ -689,3 +689,7 @@ Tasks:
   - ssh's questions as dialogs (the host's key, a password, a confirmation, a notice), no answer logged or kept;
   - the words in `gui.ftl` and `common.ftl`, `en` and `de`; the `remote` pattern and the `remote-*` shots through a fake ssh; the fake-ssh wire tests; ADR 0157, `docs/ui/features.md`, `AGENTS.md`, the GUI's README, `THIRD-PARTY.md`.
 - [x] Misc: a theme `nord-aurora`, in the TUI and the GUI: Nord's Polar Night and Snow Storm text with Aurora's accents in Frost's place, orange `#D08770` leading (accent, focused border, the GUI's primary and focus ring, 4.4:1) and purple `#B48EAD` second (JSON keys, sort marker, the GUI's info `blue`); the logo `gazelle-aurora`; after `nord` in `T`'s and Ctrl+T's cycle; seven bundled TUI themes, four GUI palettes, `gui-theme-nord-aurora` in `en` and `de`, `design/`'s tokens and `*-nord-aurora` shots (ADR 0095)
+
+## Explorer ideas
+
+- [x] Why not, for any document (SE-10, ADR 0143 revised 2026-12-10): `explainSearchDocument` explains a document id against the shown query and similarity, a hit or not; out of range is `INVALID_PARAMS`, as `searchLike`'s is. `SearchExplain` says whether it was `asked` for and its `rank` among the hits fetched. An asked explanation shows while the search stands and the selection stays where it was. The TUI's `y` opens a line for the id. The GUI has Explain doc… beside the settings, with Ctrl+Y. Both say whether the document is a hit, doesn't match, or matches beyond the hits fetched (`egui-search-explain-doc.png`).

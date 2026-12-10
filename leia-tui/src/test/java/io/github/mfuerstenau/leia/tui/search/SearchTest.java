@@ -288,6 +288,7 @@ class SearchTest {
                 .contains("p parser options · l stored fields per hit")
                 .doesNotContain("x explains", "s similarity");
         assertThat(press(search, 'x')).hasValue(new Request.Unsupported("Explain"));
+        assertThat(press(search, 'y')).hasValue(new Request.Unsupported("Explain"));
         assertThat(press(search, 'H')).hasValue(new Request.Unsupported("Highlight"));
     }
 
@@ -1464,6 +1465,44 @@ class SearchTest {
         assertThat(render(search)).contains("x explains the selected hit.");
         Request.Explain next = (Request.Explain) press(search, 'x').orElseThrow();
         assertThat(next.params().docId()).isEqualTo(1);
+    }
+
+    @Test
+    void explainsADocumentByItsIdThatIsNoHit() {
+        SearchPlay search = searched(2, 2);
+        SearchQuery query = classic("red", "title", QueryOperator.OR);
+
+        assertThat(press(search, 'y')).isEmpty();
+        assertThat(render(search)).contains("Explain doc");
+        typed(search, "4x2");
+        Optional<Request> request = press(search, KeyCode.ENTER);
+        assertThat(request).containsInstanceOf(Request.Explain.class);
+        Request.Explain explain = (Request.Explain) request.orElseThrow();
+        assertThat(explain.params()).isEqualTo(new StartExplainParams(query, bm25(), 42));
+        search.explainStarted(explain.explainId(), 4);
+        search.explainProgress(
+                explain.explainId(),
+                new GetExplainResult(
+                        Optional.of(new Explanation(false, "0.0", "no matching term in title", List.of()))));
+
+        assertThat(render(search))
+                .contains(
+                        "Explanation of doc 42",
+                        "Not a hit: it doesn't match the query.",
+                        "0.0  no matching term in title");
+        // The selection moving shows the hit again.
+        press(search, KeyCode.DOWN);
+        assertThat(render(search)).doesNotContain("Explanation of doc 42");
+    }
+
+    @Test
+    void anEmptyDocumentIdExplainsNothing() {
+        SearchPlay search = searched(2, 2);
+
+        press(search, 'y');
+
+        assertThat(press(search, KeyCode.ENTER)).isEmpty();
+        assertThat(search.explainJob()).isEmpty();
     }
 
     @Test
