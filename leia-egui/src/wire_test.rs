@@ -20,20 +20,21 @@ use crate::{
     methods::{
         AnalyzeAnalysisValue, ArrangeDocuments, CancelCheck, CheckRuntimesSection,
         ClearAnalysisStopWords, ClearDocumentsFilter, CloseIndex, CloseSession, CopyExport,
-        ExplainSearchHit, FilterDocuments, FilterSearchDocuments, FilterTerms, FocusTerms,
-        FormatValues, GetRuntimesWindow, InstallRuntimes, MarkCommits, MarkDocuments, MarkSearch,
-        MarkTerms, OpenIndexPath, OpenSearchRow, OpenTermsRow, ReadCommitsAgain,
-        RebuildDocumentsField, RestoreCommits, RestoreDocuments, RestoreSearch, RestoreTerms,
-        RunCheck, ScanOverviewFields, ScanOverviewStoredFields, ScrollAnalysis, ScrollCheckOutput,
-        ScrollSearch, ScrollTerms, SearchTerm, SeekTerms, SelectAnalysisStep, SelectAnalysisToken,
-        SelectCommitSegment, SelectDocumentsRow, SelectOverviewField, SelectSearchRow,
-        SelectTermsRow, SetAnalysisField, SetCheckLevel, ShowCommitsSegment, ShowDocument,
-        ShowDocumentsHit, ShowDocumentsSearchHit, ShowDocumentsSegment, ShowTermsField,
-        SortOverview, StartAnalysisScreen, StartAnalysisStopWords, StartCheckScreen,
-        StartCommitsScreen, StartConvertWindow, StartDocumentsScreen, StartExportWindow,
-        StartOpenWindow, StartOverview, StartRuntimesWindow, StartSearchScreen, StartTermsScreen,
-        StepDocument, StepSearchHit, StepTermsPosting, StreamExport, SubmitAnalysis, SubmitSearch,
-        ToggleCheck, TryAnalysisAnalyzer, Version, WalkBackTerms, WriteConvertCopy, WriteExport,
+        ExplainSearchDocument, ExplainSearchHit, FilterDocuments, FilterSearchDocuments,
+        FilterTerms, FocusTerms, FormatValues, GetRuntimesWindow, InstallRuntimes, MarkCommits,
+        MarkDocuments, MarkSearch, MarkTerms, OpenIndexPath, OpenSearchRow, OpenTermsRow,
+        ReadCommitsAgain, RebuildDocumentsField, RestoreCommits, RestoreDocuments, RestoreSearch,
+        RestoreTerms, RunCheck, ScanOverviewFields, ScanOverviewStoredFields, ScrollAnalysis,
+        ScrollCheckOutput, ScrollSearch, ScrollTerms, SearchTerm, SeekTerms, SelectAnalysisStep,
+        SelectAnalysisToken, SelectCommitSegment, SelectDocumentsRow, SelectOverviewField,
+        SelectSearchRow, SelectTermsRow, SetAnalysisField, SetCheckLevel, ShowCommitsSegment,
+        ShowDocument, ShowDocumentsHit, ShowDocumentsSearchHit, ShowDocumentsSegment,
+        ShowTermsField, SortOverview, StartAnalysisScreen, StartAnalysisStopWords,
+        StartCheckScreen, StartCommitsScreen, StartConvertWindow, StartDocumentsScreen,
+        StartExportWindow, StartOpenWindow, StartOverview, StartRuntimesWindow, StartSearchScreen,
+        StartTermsScreen, StepDocument, StepSearchHit, StepTermsPosting, StreamExport,
+        SubmitAnalysis, SubmitSearch, ToggleCheck, TryAnalysisAnalyzer, Version, WalkBackTerms,
+        WriteConvertCopy, WriteExport,
     },
     protocol::{
         AnalysisAnalyzer, AnalysisAnalyzerKind, AnalysisAnalyzerParams, AnalysisComponent,
@@ -50,15 +51,16 @@ use crate::{
         Feature, Float64, FormatPoint, FormatValuesParams, IndexOptions, KnnGraphRowKind, OpenMode,
         OpenPathParams, OpenView, OpenWindowState, OverviewRowParams, OverviewScanParams,
         OverviewSort, OverviewSortParams, OverviewView, RuntimesRowKind, RuntimesSectionParams,
-        RuntimesWindowState, SearchFilterParams, SearchHandOffKind, SearchHitList, SearchList,
-        SearchMarkParams, SearchMode, SearchRowParams, SearchScrollParams, SearchStepParams,
-        SearchSubmitParams, SearchTermParams, SearchView, SessionParams, StartAnalysisScreenParams,
-        StartCheckScreenParams, StartCommitsParams, StartConvertWindowParams, StartDocumentsParams,
-        StartExportWindowParams, StartFilterParams, StartOpenWindowParams, StartOverviewParams,
-        StartRuntimesWindowParams, StartSearchScreenParams, StartTermsParams,
-        StoredFieldsScanState, TermsColumn, TermsFilterParams, TermsFocusParams, TermsMarkParams,
-        TermsOpen, TermsRowKind, TermsRowParams, TermsScrollParams, TermsSeekParams,
-        TermsShowParams, TermsStepParams, TermsView, VersionParams,
+        RuntimesWindowState, SearchDocParams, SearchFilterParams, SearchHandOffKind, SearchHitList,
+        SearchList, SearchMarkParams, SearchMode, SearchRowParams, SearchScrollParams,
+        SearchStepParams, SearchSubmitParams, SearchTermParams, SearchView, SessionParams,
+        StartAnalysisScreenParams, StartCheckScreenParams, StartCommitsParams,
+        StartConvertWindowParams, StartDocumentsParams, StartExportWindowParams, StartFilterParams,
+        StartOpenWindowParams, StartOverviewParams, StartRuntimesWindowParams,
+        StartSearchScreenParams, StartTermsParams, StoredFieldsScanState, TermsColumn,
+        TermsFilterParams, TermsFocusParams, TermsMarkParams, TermsOpen, TermsRowKind,
+        TermsRowParams, TermsScrollParams, TermsSeekParams, TermsShowParams, TermsStepParams,
+        TermsView, VersionParams,
     },
     rpc::{Call, Client},
     screens::{documents, search},
@@ -1135,7 +1137,25 @@ fn the_search_submits_scrolls_explains_hands_off_walks_filters_and_restores_a_ma
         });
         let explain = s.search.view().unwrap().explain.clone().unwrap();
         assert_eq!(explain.doc_id, first);
+        assert!(!explain.asked);
         assert!(explain.explanation.unwrap().match_);
+
+        // Any document by its id (SE-10): here the second hit, while the first is selected.
+        let second = hits(&s).unwrap().hits[1].doc_id;
+        s.search
+            .push(client.call::<ExplainSearchDocument>(SearchDocParams {
+                session,
+                doc_id: second,
+            }));
+        s.settle(&client, |s| {
+            search_settled(s)
+                .and_then(|v| v.explain.as_ref())
+                .is_some_and(|e| e.doc_id == second && e.explanation.is_some())
+        });
+        let asked = s.search.view().unwrap().explain.clone().unwrap();
+        assert!(asked.asked);
+        assert_eq!(asked.rank, Some(2));
+        assert!(asked.explanation.unwrap().match_);
     }
 
     // Enter: the hit handed to the documents, which walk the hits from it.

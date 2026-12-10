@@ -106,6 +106,9 @@ shots() {
     shot search-compact --screen search "${demo[@]}" --size 680x1040 "${query[@]}"
     shot search-hints --screen search "${demo[@]}" --hints "${query[@]}"
     shot search-explain --screen search "${demo[@]}" "${query[@]}" --press ctrl+x
+    # search-explain-doc: End only waits a frame, for the popover's field to take the focus.
+    shot search-explain-doc --screen search "${demo[@]}" "${query[@]}" --press ctrl+y --press end --type 7 \
+        --press enter
     shot search-parser --screen search "${demo[@]}" "${query[@]}" --press ctrl+p
     shot search-scoring --screen search "${demo[@]}" "${query[@]}" --press ctrl+s
     shot search-hit-fields --screen search "${demo[@]}" "${query[@]}" --press ctrl+h

@@ -208,3 +208,39 @@ fn ctrl_m_goes_through_the_indexs_modes_only() {
     let at = view.modes.iter().position(|m| *m == view.mode).unwrap();
     assert_eq!(view.modes[(at + 1) % view.modes.len()], SearchMode::Classic);
 }
+
+#[test]
+fn explain_doc_takes_digits_below_max_doc() {
+    assert_eq!(parse_doc_id("42", 500), Some(42));
+    assert_eq!(parse_doc_id(" 0 ", 500), Some(0));
+    assert_eq!(parse_doc_id("500", 500), None);
+    assert_eq!(parse_doc_id("-1", 500), None);
+    assert_eq!(parse_doc_id("4x2", 500), None);
+    assert_eq!(parse_doc_id("", 500), None);
+    assert_eq!(parse_doc_id("99999999999", 500), None);
+}
+
+fn explained(doc_id: i32, asked: bool) -> SearchExplain {
+    SearchExplain {
+        doc_id,
+        asked,
+        rank: None,
+        explanation: None,
+        error: None,
+    }
+}
+
+#[test]
+fn an_asked_explanation_shows_in_place_of_the_hit_unless_it_is_the_hits() {
+    let mut view = classic();
+    view.explain = Some(explained(400, true));
+    assert_eq!(asked_explanation(&view).map(|e| e.doc_id), Some(400));
+
+    // The selected hit (223) asked for by its id: the hit's details show it.
+    view.explain = Some(explained(223, true));
+    assert!(asked_explanation(&view).is_none());
+
+    // The selected hit's own explanation.
+    view.explain = Some(explained(223, false));
+    assert!(asked_explanation(&view).is_none());
+}
