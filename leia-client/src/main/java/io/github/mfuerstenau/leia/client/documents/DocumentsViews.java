@@ -384,6 +384,26 @@ public final class DocumentsViews {
                             null))
                     .ifPresent(jumps::add);
         }
+        if (!model.explains()) {
+            jumps.add(DocumentsJump.refused(DocumentsJumpKind.EXPLAIN, Messages.of("client-feature-explain"), null));
+        } else {
+            model.explainForSearch()
+                    .map(Request.ExplainForSearch.class::cast)
+                    .map(explain -> target(
+                            DocumentsJumpKind.EXPLAIN,
+                            Messages.of(
+                                    "client-documents-jump-explain",
+                                    Arg.text("doc", Integer.toString(explain.docId()))),
+                            null,
+                            null,
+                            null,
+                            explain.docId(),
+                            null,
+                            null,
+                            null,
+                            null))
+                    .ifPresent(jumps::add);
+        }
         return List.copyOf(jumps);
     }
 

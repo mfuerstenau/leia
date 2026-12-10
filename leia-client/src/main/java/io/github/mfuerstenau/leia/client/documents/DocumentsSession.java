@@ -598,6 +598,7 @@ public final class DocumentsSession implements ScreenSession {
             }
             case Request.ClearFilter clear -> clearFilter(clear.cancel(), clear.release());
             case Request.MoreLikeThis _,
+                    Request.ExplainForSearch _,
                     Request.Analyze _,
                     Request.SearchDocValues _,
                     Request.SearchKnn _,

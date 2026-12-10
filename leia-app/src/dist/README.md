@@ -499,7 +499,7 @@ ends in `? keys`. Every screen gives these keys one meaning:
 | `/` | the screen's input: seek a field or a term, or type the query or the text |
 | `Enter` | open or drill into the selection |
 | `s` `S` | sort: the next column, the other direction. On the search screen, `s` sets the similarity and the sort, and `S` reverses the hits' order |
-| `g` | go to another screen with the selection: `t` terms, `s` search, `a` analysis, `c` commit, `d` document, `m` similar documents, `n` nearest vectors, `g` the top. The menu lists the jumps the selection allows |
+| `g` | go to another screen with the selection: `t` terms, `s` search, `a` analysis, `c` commit, `d` document, `m` similar documents, `n` nearest vectors, `x` the document explained for the search shown, `g` the top. The menu lists the jumps the selection allows |
 | `b` `B` | browse the documents through a filter, or clear it |
 | `v` `y` `E` `r` | view a value, copy, export, again (read, list or analyze again) |
 | `n` `t` `h` `f` `F` | the number format, the point format, hex, the field |

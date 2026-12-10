@@ -923,6 +923,7 @@ tui-search-first-only = nur die ersten { $count }
 tui-search-no-match = Kein Dokument passt.
 tui-search-explanation = Erklärung von Doc { $doc }
 tui-search-explain-doc = Doc erklären
+tui-documents-search-first = Erst suchen
 tui-search-about-regex = Regulärer Ausdruck von Java, gefunden irgendwo in jedem Stored Value, ob Text oder UTF-8-Binärwert, zum Beispiel:
 tui-search-about-regex-slow = Liest jedes Dokument, bei großem Index langsam: { $key } bricht den Scan ab.
 tui-search-about-regex-keys = { $case } ignoriert Groß/Klein · { $deleted } durchsucht auch gelöschte Dokumente · { $fields } wählt die Felder

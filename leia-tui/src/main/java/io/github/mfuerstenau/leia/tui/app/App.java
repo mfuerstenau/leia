@@ -55,6 +55,7 @@ import io.github.mfuerstenau.leia.protocol.app.overview.StoredFieldsScanState;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesView;
 import io.github.mfuerstenau.leia.protocol.app.runtimes.RuntimesWindowState;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchHandOff;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchMode;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchView;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionChanged;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsDocument;
@@ -1848,7 +1849,21 @@ public final class App {
             case NEAREST ->
                 searchFrom(new Search.Op.Nearest(
                         to.field().orElseThrow(), to.docId().orElseThrow()));
+            case EXPLAIN -> explainForSearch(to.docId().orElseThrow());
         };
+    }
+
+    /**
+     * Explains {@code docId} for the search shown on the search screen (SE-10), and shows it there;
+     * without a search to explain against, says to search first.
+     */
+    private Optional<Action> explainForSearch(int docId) {
+        SearchView shown = search == null ? null : search.view();
+        if (shown == null || shown.submitted().isEmpty() || shown.mode() == SearchMode.REGEX) {
+            notice = new Notice.Note(words.t("tui-documents-search-first"));
+            return Optional.empty();
+        }
+        return searchFrom(new Search.Op.ExplainDocument(docId));
     }
 
     /** {@code action}, an operation of the documents screen's session: its keys wait for its answer. */

@@ -147,6 +147,9 @@ pub struct DocumentsScreen {
     /// The serial of the value the view last asked to open, and the documents shown count.
     opened_serial: i64,
     shown: i64,
+    /// Whether the search shows a search to explain the document against (SE-10), as the root
+    /// says each frame.
+    search_ready: bool,
 }
 
 impl DocumentsScreen {
@@ -173,6 +176,12 @@ impl DocumentsScreen {
     /// Whether the first view is still to come.
     pub fn waiting(&self) -> bool {
         self.session.view().is_none() && self.session.error.is_none()
+    }
+
+    /// Whether the search shows a search that Explain for the search can explain the document
+    /// against; without one, the jump says to search first.
+    pub fn set_search_ready(&mut self, ready: bool) {
+        self.search_ready = ready;
     }
 
     /// Whether a call is in flight or leia works for the view.
@@ -518,6 +527,10 @@ impl DocumentsScreen {
             }
             return None;
         };
+        let mut view = view;
+        if !self.search_ready {
+            search_first(&mut view.jumps);
+        }
         self.follow(tr, &view);
         self.ask_values(client, &view);
         let features = &opened.features;
@@ -710,6 +723,9 @@ fn jump_out(tr: &crate::i18n::Tr, jump: &DocumentsJump) -> Option<Out> {
             field: jump.field.clone()?,
             doc_id: jump.doc_id?,
         },
+        DocumentsJumpKind::Explain => search::Show::Explain {
+            doc_id: jump.doc_id?,
+        },
         DocumentsJumpKind::Commit => {
             return Some(Out::Commit(commits::Show::Segment {
                 index: jump.index?,
@@ -718,6 +734,21 @@ fn jump_out(tr: &crate::i18n::Tr, jump: &DocumentsJump) -> Option<Out> {
         }
     };
     Some(Out::Search(search))
+}
+
+/// The jumps with Explain for the search refused, saying to search first: while the search shows
+/// no search to explain against (SE-10), which the documents' session can't know.
+fn search_first(jumps: &mut [DocumentsJump]) {
+    for jump in jumps {
+        if jump.kind == DocumentsJumpKind::Explain && jump.does.is_some() {
+            jump.does = None;
+            jump.note = Some(crate::protocol::Message {
+                key: "gui-documents-search-first".into(),
+                args: Vec::new(),
+                fallback: "Search first".into(), // not words: the fallback of a key of gui.ftl
+            });
+        }
+    }
 }
 
 /// Where the terms jump of the view leads on the terms.
@@ -1925,8 +1956,8 @@ fn capitalized(s: &str) -> String {
 }
 
 /// The jumps that search, analyze or show the commit: the field's doc values, the documents like
-/// this one, the nearest to its vector, the field's value analyzed, the document's segment in the
-/// opened commit; each says what it does, or why it can't. Answers the one chosen.
+/// this one, the nearest to its vector, the document explained for the search, the field's value
+/// analyzed, the document's segment in the opened commit; each says what it does, or why it can't. Answers the one chosen.
 fn go_to_menu(ui: &mut Ui, view: &DocumentsView) -> Option<DocumentsJump> {
     let tr = &crate::words::tr(ui.ctx());
     let jumps: Vec<&DocumentsJump> = view
@@ -1940,6 +1971,7 @@ fn go_to_menu(ui: &mut Ui, view: &DocumentsView) -> Option<DocumentsJump> {
                     | DocumentsJumpKind::Nearest
                     | DocumentsJumpKind::Analysis
                     | DocumentsJumpKind::Commit
+                    | DocumentsJumpKind::Explain
             )
         })
         .collect();
@@ -1958,6 +1990,7 @@ fn go_to_menu(ui: &mut Ui, view: &DocumentsView) -> Option<DocumentsJump> {
             let title = match jump.kind {
                 DocumentsJumpKind::Search => tr.t("gui-documents-search-values"),
                 DocumentsJumpKind::Similar => tr.t("gui-documents-like"),
+                DocumentsJumpKind::Explain => tr.t("gui-documents-explain"),
                 DocumentsJumpKind::Analysis => tr.t("gui-documents-analyze"),
                 DocumentsJumpKind::Commit => tr.t_args(
                     "gui-documents-commit-of",
@@ -2532,6 +2565,52 @@ mod tests {
         let mut refused = jump(None, None);
         refused.does = None;
         assert!(jump_to_terms(&refused).is_none());
+    }
+
+    fn explain_jump(does: bool) -> DocumentsJump {
+        DocumentsJump {
+            doc_id: Some(7),
+            does: does.then(|| crate::words::verbatim("explain doc 7 for the search")),
+            field: None,
+            hex: false,
+            index: None,
+            kind: DocumentsJumpKind::Explain,
+            note: None,
+            number: None,
+            row: None,
+            segment: None,
+            term: None,
+            text: None,
+            unsupported: None,
+            values: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn the_explain_jump_explains_the_document_on_the_search() {
+        let tr = crate::words::english();
+        let Some(Out::Search(search::Show::Explain { doc_id })) =
+            jump_out(&tr, &explain_jump(true))
+        else {
+            panic!("no jump");
+        };
+        assert_eq!(doc_id, 7);
+        assert!(jump_out(&tr, &explain_jump(false)).is_none());
+    }
+
+    #[test]
+    fn without_a_search_the_explain_jump_says_to_search_first() {
+        let tr = crate::words::english();
+        let mut jumps = vec![explain_jump(true), explain_jump(false)];
+        jumps[1].kind = DocumentsJumpKind::Similar;
+        jumps[1].does = Some(crate::words::verbatim("documents like this one"));
+
+        search_first(&mut jumps);
+
+        assert!(jumps[0].does.is_none());
+        let note = crate::words::opt(&tr, &jumps[0].note).unwrap();
+        assert!(note.starts_with("Search first"), "{note}");
+        assert!(jumps[1].does.is_some(), "the other jumps stay");
     }
 
     #[test]

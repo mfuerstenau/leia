@@ -224,6 +224,7 @@ final class DocumentsPlay {
             case SIMILAR -> new Request.MoreLikeThis(jump.docId().orElseThrow());
             case NEAREST ->
                 new Request.SearchKnn(jump.field().orElseThrow(), jump.docId().orElseThrow());
+            case EXPLAIN -> new Request.ExplainForSearch(jump.docId().orElseThrow());
         };
     }
 

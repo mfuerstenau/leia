@@ -9110,7 +9110,8 @@
           "ANALYSIS",
           "COMMIT",
           "SIMILAR",
-          "NEAREST"
+          "NEAREST",
+          "EXPLAIN"
         ]
       },
       "DocumentsMarkParams": {

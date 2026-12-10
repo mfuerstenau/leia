@@ -14,7 +14,8 @@ public enum Jump {
     COMMIT('c'),
     DOCUMENT('d'),
     SIMILAR('m'),
-    NEAREST('n');
+    NEAREST('n'),
+    EXPLAIN('x');
 
     private final char letter;
 

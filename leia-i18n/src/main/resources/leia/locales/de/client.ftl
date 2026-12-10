@@ -356,6 +356,7 @@ client-documents-jump-analyze = { $field } analysieren
 client-documents-jump-commit = Commit von Segment { $segment }
 client-documents-jump-similar = Dokumente wie dieses
 client-documents-jump-nearest = Nächste zum Vektor von { $field }
+client-documents-jump-explain = Doc { $doc } für die Suche erklären
 client-documents-jump-terms = Terms von { $field }
 client-documents-jump-points = Points von { $field }
 client-documents-jump-graph = Graphknoten von { $field }
@@ -364,6 +365,7 @@ client-feature-search-value = Wert suchen
 client-feature-commits = Commits
 client-feature-similar = Ähnliche
 client-feature-nearest = Nächste
+client-feature-explain = Erklären
 client-feature-terms = Terms
 ## Der Filter der Dokumente (ADR 0032): $label ist das, wonach er filtert.
 client-filter-title =

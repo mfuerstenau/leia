@@ -85,6 +85,8 @@ pub enum Show {
     Like { doc_id: i32 },
     /// The documents nearest to one's vector (SE-8), from the documents.
     Nearest { field: String, doc_id: i32 },
+    /// A document explained for the search shown (SE-10), from the documents.
+    Explain { doc_id: i32 },
 }
 
 /// The modes, as the mode select names them.
@@ -251,6 +253,14 @@ impl SearchScreen {
         self.line_from = None;
     }
 
+    /// Whether it shows a search that a document can be explained against (SE-10): one made, not
+    /// the regex scan.
+    pub fn can_explain(&self) -> bool {
+        self.session
+            .view()
+            .is_some_and(|v| v.submitted.is_some() && v.mode != SearchMode::Regex)
+    }
+
     /// Whether the first view is still to come.
     pub fn waiting(&self) -> bool {
         self.session.view().is_none() && self.session.error.is_none()
@@ -310,6 +320,9 @@ impl SearchScreen {
                 field,
                 doc_id,
             }),
+            Show::Explain { doc_id } => {
+                client.call::<ExplainSearchDocument>(SearchDocParams { session, doc_id })
+            }
         };
         self.session.push(call);
     }
