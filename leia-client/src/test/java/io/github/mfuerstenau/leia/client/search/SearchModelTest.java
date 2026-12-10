@@ -11,6 +11,8 @@ import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
 import io.github.mfuerstenau.leia.protocol.index.TermStats;
+import io.github.mfuerstenau.leia.protocol.search.Explanation;
+import io.github.mfuerstenau.leia.protocol.search.GetExplainResult;
 import io.github.mfuerstenau.leia.protocol.search.GetSearchResult;
 import io.github.mfuerstenau.leia.protocol.search.Hit;
 import io.github.mfuerstenau.leia.protocol.search.HitField;
@@ -28,6 +30,8 @@ import org.junit.jupiter.api.Test;
  * pages of hits, the explanation and the regex scan; keys, popups and drawing are the frontend's.
  */
 class SearchModelTest {
+
+    private static final Explanation NO_MATCH = new Explanation(false, "0.0", "no matching term", List.of());
 
     private static IndexField field(String name, int number, IndexOptions options) {
         return new IndexField(
@@ -193,6 +197,86 @@ class SearchModelTest {
         assertThat(model.explainSelected()).isEmpty();
         assertThat(model.explainStarted(started.explainId(), 9)).isEmpty();
         assertThat(model.explainJob()).isPresent();
+    }
+
+    @Test
+    void explainsADocumentThatIsNoHitAgainstTheShownSearch() {
+        SearchModel model = searched();
+        model.selectHit(3);
+
+        Request.Explain started = (Request.Explain) model.explainDocument(400).orElseThrow();
+
+        assertThat(started.params().docId()).isEqualTo(400);
+        assertThat(started.params().query())
+                .isEqualTo(model.submitted().params().query());
+        assertThat(started.params().similarity())
+                .isEqualTo(model.submitted().params().similarity());
+        SearchModel.Explain shown = model.shownExplanation().orElseThrow();
+        assertThat(shown.asked()).isTrue();
+        assertThat(model.rankOf(400)).isEmpty();
+        assertThat(model.explainDocument(400)).as("explained already").isEmpty();
+        model.explainProgress(started.explainId(), new GetExplainResult(Optional.of(NO_MATCH)));
+        assertThat(model.shownExplanation().orElseThrow().explanation()).isEqualTo(NO_MATCH);
+    }
+
+    @Test
+    void explainsAHitAskedForByItsIdWithItsRank() {
+        SearchModel model = searched();
+
+        model.explainDocument(42).orElseThrow();
+
+        assertThat(model.rankOf(42)).hasValue(43);
+        assertThat(model.shownExplanation()).isPresent();
+    }
+
+    @Test
+    void anAskedExplanationGivesWayToTheSelectionMoving() {
+        SearchModel model = searched();
+        model.selectHit(3);
+        model.explainDocument(400).orElseThrow();
+
+        model.scrollHits(50);
+        assertThat(model.shownExplanation()).as("a scroll leaves the selection").isPresent();
+        model.selectHit(4);
+        assertThat(model.shownExplanation()).isEmpty();
+        model.selectHit(3);
+        assertThat(model.shownExplanation()).as("back where it was asked").isPresent();
+        model.step(true);
+        assertThat(model.shownExplanation()).isEmpty();
+    }
+
+    @Test
+    void anAskedExplanationGivesWayToAnotherSearch() {
+        SearchModel model = searched();
+        model.explainDocument(400).orElseThrow();
+
+        model.typeLine("blue");
+        Request.Start blue = start(model.submit());
+        model.searchStarted(blue.searchId(), 8);
+        model.searchProgress(blue.searchId(), results(0, 10, 10));
+
+        assertThat(model.shownExplanation()).isEmpty();
+    }
+
+    @Test
+    void explainingTheSelectedHitReplacesAnAskedExplanation() {
+        SearchModel model = searched();
+        Request.Explain asked = (Request.Explain) model.explainDocument(400).orElseThrow();
+        model.explainStarted(asked.explainId(), 9);
+
+        Request.Explain hit = (Request.Explain) model.explainSelected().orElseThrow();
+
+        assertThat(hit.cancel()).containsExactly(9L);
+        assertThat(model.shownExplanation().orElseThrow().asked()).isFalse();
+    }
+
+    @Test
+    void explainsNoDocumentWithoutASearchOrInTheRegexMode() {
+        assertThat(model().explainDocument(1)).isEmpty();
+
+        SearchModel regex = searched();
+        regex.setMode(Mode.REGEX);
+        assertThat(regex.explainDocument(1)).isEmpty();
     }
 
     @Test

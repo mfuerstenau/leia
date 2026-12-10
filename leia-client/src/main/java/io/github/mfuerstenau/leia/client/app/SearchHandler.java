@@ -99,6 +99,11 @@ final class SearchHandler {
                     supports(Feature.EXPLAIN, "explain a hit");
                     return session.explain();
                 }),
+                AppHandler.of(AppMethods.EXPLAIN_SEARCH_DOCUMENT, params -> {
+                    SearchSession session = sessions.search(params.session());
+                    supports(Feature.EXPLAIN, "explain a document");
+                    return session.explainDocument(params.docId());
+                }),
                 AppHandler.of(AppMethods.VIEW_SEARCH_HIT, params -> {
                     SearchSession session = sessions.search(params.session());
                     if (session.mode() != SearchMode.REGEX) {

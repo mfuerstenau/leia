@@ -424,6 +424,31 @@ class SearchSessionTest {
     }
 
     @Test
+    void aDocumentThatIsNoHitIsExplainedForTheSearchShown() throws RpcException {
+        SearchSession session = searched(session(), 3, 3);
+        session.selectRow(SearchList.HITS, 1);
+
+        SearchView explaining = session.explainDocument(400);
+
+        assertThat(explaining.explain()).hasValueSatisfying(e -> {
+            assertThat(e.docId()).isEqualTo(400);
+            assertThat(e.asked()).isTrue();
+            assertThat(e.rank()).isEmpty();
+        });
+        assertThat(((StartExplainParams) server.last(Methods.START_EXPLAIN).params()).docId())
+                .isEqualTo(400);
+        server.last(Methods.START_EXPLAIN).complete(new JobStarted(8));
+        scheduler.advance(10);
+        Explanation none = new Explanation(false, "0.0", "no matching term", List.of());
+        server.last(Methods.GET_EXPLAIN).complete(new GetExplainResult(Optional.of(none)));
+        assertThat(session.view().explain().orElseThrow().explanation()).hasValue(none);
+        assertThat(session.explainDocument(2).explain().orElseThrow().rank()).hasValue(3);
+        assertThat(session.selectRow(SearchList.HITS, 2).explain()).isEmpty();
+        assertThatThrownBy(() -> session.explainDocument(500))
+                .satisfies(e -> assertThat(code(e)).isEqualTo(ErrorCode.INVALID_PARAMS));
+    }
+
+    @Test
     void openHandsTheSelectedDocumentOverWithANewSerialEachTime() throws RpcException {
         SearchSession session = searched(session(), 3, 3);
         session.selectRow(SearchList.HITS, 2);

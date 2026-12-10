@@ -415,6 +415,18 @@ public final class SearchSession implements ScreenSession {
         return answer();
     }
 
+    /**
+     * Explains document {@code docId} for the search shown, a hit or not (SE-10), unless it is explained
+     * already.
+     *
+     * @throws RpcException {@code INVALID_PARAMS} for a document out of range
+     */
+    public SearchView explainDocument(int docId) throws RpcException {
+        DocumentsSession.checkDocument(docId, model.maxDoc());
+        model.explainDocument(docId).ifPresent(this::perform);
+        return answer();
+    }
+
     /** {@code v}: finds every match in the selected hit's value, then hands it over. */
     public SearchView viewHit() {
         model.view().ifPresent(this::perform);

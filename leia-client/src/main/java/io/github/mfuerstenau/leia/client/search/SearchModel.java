@@ -341,10 +341,13 @@ public final class SearchModel {
      */
     public record Running(long id, @Nullable Long jobId, boolean more, int limit, long docsSearched) {}
 
-    /** The explanation of one hit for one query and similarity. */
+    /** The explanation of one document for one query and similarity: the selected hit's, or one asked for by its id. */
     public static final class Explain {
         final long id;
         final StartExplainParams params;
+
+        /** The selection when the document was asked for by its id (SE-10); null for the selected hit's. */
+        final @Nullable Integer askedAt;
 
         /** Null until the backend has started the job. */
         @Nullable
@@ -357,9 +360,15 @@ public final class SearchModel {
         @Nullable
         Message error;
 
-        Explain(long id, StartExplainParams params) {
+        Explain(long id, StartExplainParams params, @Nullable Integer askedAt) {
             this.id = id;
             this.params = params;
+            this.askedAt = askedAt;
+        }
+
+        /** Whether the document was asked for by its id rather than explained as the selected hit. */
+        public boolean asked() {
+            return askedAt != null;
         }
 
         boolean running() {
@@ -1349,17 +1358,45 @@ public final class SearchModel {
         if (submitted == null || hit.isEmpty()) {
             return Optional.empty();
         }
-        StartExplainParams params = new StartExplainParams(
-                submitted.params.query(),
-                submitted.params.similarity(),
-                hit.get().docId());
-        if (explain != null && explain.params.equals(params) && explain.error == null) {
+        return explain(hit.get().docId(), null);
+    }
+
+    /**
+     * Explains document {@code docId} for the shown query, whether it is a hit or not (SE-10), unless
+     * it is explained already; nothing without a search, and in the regex mode, which has no query. The
+     * explanation is shown while the query and similarity stand and the selection stays where it is.
+     */
+    public Optional<Request> explainDocument(int docId) {
+        if (submitted == null || mode == Mode.REGEX) {
+            return Optional.empty();
+        }
+        return explain(docId, selected);
+    }
+
+    private Optional<Request> explain(int docId, @Nullable Integer askedAt) {
+        Submitted shown = Objects.requireNonNull(submitted);
+        StartExplainParams params = new StartExplainParams(shown.params.query(), shown.params.similarity(), docId);
+        if (explain != null
+                && explain.params.equals(params)
+                && explain.error == null
+                && Objects.equals(explain.askedAt, askedAt)) {
             return Optional.empty();
         }
         List<Long> cancel = new ArrayList<>();
         explainJob().ifPresent(job -> cancel.add(job[1]));
-        explain = new Explain(nextId++, params);
+        explain = new Explain(nextId++, params, askedAt);
         return Optional.of(new Request.Explain(explain.id, params, cancel));
+    }
+
+    /** Where document {@code docId} is among the hits fetched, from 1; empty if it isn't among them. */
+    public OptionalInt rankOf(int docId) {
+        List<Hit> hits = hitList().map(list -> list.hits).orElse(List.of());
+        for (int i = 0; i < hits.size(); i++) {
+            if (hits.get(i).docId() == docId) {
+                return OptionalInt.of(i + 1);
+            }
+        }
+        return OptionalInt.empty();
     }
 
     private boolean explains(long explainId) {
@@ -1486,12 +1523,18 @@ public final class SearchModel {
         }
     }
 
-    /** The explanation that belongs to the selected hit and the shown search, if any. */
+    /**
+     * The explanation that belongs to the shown search and to the selected hit, or the one of a
+     * document asked for while the selection stays where it was then (SE-10), if any.
+     */
     public Optional<Explain> shownExplanation() {
         if (explain == null || submitted == null) {
             return Optional.empty();
         }
-        boolean shows = selectedHit().map(Hit::docId).orElse(-1) == explain.params.docId()
+        boolean belongs = explain.askedAt != null
+                ? explain.askedAt == selected
+                : selectedHit().map(Hit::docId).orElse(-1) == explain.params.docId();
+        boolean shows = belongs
                 && explain.params.query().equals(submitted.params.query())
                 && explain.params.similarity().equals(submitted.params.similarity());
         return shows ? Optional.of(explain) : Optional.empty();

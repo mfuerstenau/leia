@@ -56,6 +56,7 @@ import io.github.mfuerstenau.leia.protocol.app.overview.OverviewTopNParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
 import io.github.mfuerstenau.leia.protocol.app.overview.StartOverviewParams;
 import io.github.mfuerstenau.leia.protocol.app.overview.TermScanState;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchDocParams;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchFilterParams;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchMode;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchModeParams;
@@ -627,6 +628,8 @@ class AppBackendSessionsTest {
                 .session();
 
         assertThat(failure(app.call(AppMethods.EXPLAIN_SEARCH_HIT, new SessionParams(session))))
+                .isEqualTo(ErrorCode.NOT_SUPPORTED);
+        assertThat(failure(app.call(AppMethods.EXPLAIN_SEARCH_DOCUMENT, new SearchDocParams(session, 0))))
                 .isEqualTo(ErrorCode.NOT_SUPPORTED);
         assertThat(failure(app.call(AppMethods.FILTER_SEARCH_DOCUMENTS, new SearchFilterParams(session, false))))
                 .isEqualTo(ErrorCode.NOT_SUPPORTED);
