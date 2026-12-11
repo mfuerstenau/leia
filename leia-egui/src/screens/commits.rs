@@ -56,6 +56,11 @@ const MIN_HEIGHT: f32 = 280.0;
 const STACKED_HEIGHT: f32 = 420.0;
 /// The marks kept, as leia keeps them (`CommitsSession.MAX_MARKS`).
 const MAX_MARKS: usize = 64;
+/// The bar of the segments by size (CO-2): its height, a segment's least width and the gap between
+/// two.
+const BAR_H: f32 = 14.0;
+const BAR_MIN: f32 = 4.0;
+const BAR_GAP: f32 = 2.0;
 
 /// A hand-off to the commits.
 #[derive(Clone, Debug, PartialEq)]
@@ -600,14 +605,16 @@ fn segments_pane(
         CommitsFetch::Loaded => {}
     }
     let segments = segments.unwrap_or_default();
+    let selected = usize::try_from(view.segment_row)
+        .ok()
+        .filter(|r| *r < segments.len());
+    let bar = size_bar(ui, segments, selected);
     let window = Window {
         list: view.commit.as_ref().map_or(0, |c| c.commit.generation),
-        selected: usize::try_from(view.segment_row)
-            .ok()
-            .filter(|r| *r < segments.len()),
+        selected,
         ..Window::whole(segments)
     };
-    let room = height - 28.0;
+    let room = height - 28.0 - bar.map_or(0.0, |_| BAR_H + 8.0);
     let table_height = if HEADER + 1.0 + segments.len() as f32 * ROW <= room {
         Height::Auto
     } else {
@@ -633,7 +640,7 @@ fn segments_pane(
         Column::left(&titles[6], Width::Fill(1.0)),
         Column::left("CFS", Width::Fixed(40.0)), // not words: the compound file system's abbreviation
     ];
-    Table::new("commits-segments", &columns)
+    let mut answer = Table::new("commits-segments", &columns)
         .height(table_height)
         .show_copyable(
             ui,
@@ -652,7 +659,150 @@ fn segments_pane(
                     yes_no(tr, s.compound),
                 ]
             },
-        )
+        );
+    // A segment chosen on the bar is chosen as on the table, which takes the focus for the details.
+    if let Some(Some(row)) = bar {
+        answer.select = Some(row);
+        ui.memory_mut(|m| m.request_focus(segments_table_id()));
+    }
+    answer
+}
+
+/// The segments as a bar (CO-2), each as wide as its size and its deleted share red at its end,
+/// the selected one outlined; a segment's size and deletions under the pointer. Answers `None`
+/// without a bar, as without a size, else the segment clicked, if one was.
+fn size_bar(ui: &mut Ui, segments: &[Segment], selected: Option<usize>) -> Option<Option<usize>> {
+    let tr = &crate::words::tr(ui.ctx());
+    let width = ui.available_width();
+    let count = segments.len();
+    let gap = if count as f32 * (BAR_MIN + BAR_GAP) <= width {
+        BAR_GAP
+    } else {
+        0.0
+    };
+    let widths = bar_widths(
+        segments,
+        width - gap * count.saturating_sub(1) as f32,
+        BAR_MIN,
+    )?;
+    // Not a focus stop: the table is the keyboard's way to a segment.
+    let (rect, response) = ui.allocate_exact_size(vec2(width, BAR_H), egui::Sense::CLICK);
+    let painter = ui.painter();
+    let mut x = rect.left();
+    for (i, (segment, w)) in segments.iter().zip(&widths).enumerate() {
+        if *w > 0.0 {
+            let part = egui::Rect::from_min_size(egui::pos2(x, rect.top()), vec2(*w, BAR_H));
+            let tone = if i % 2 == 0 {
+                c().blue
+            } else {
+                c().blue.gamma_multiply(0.55)
+            };
+            painter.rect_filled(part, egui::CornerRadius::same(2), tone);
+            let deleted = deleted_width(segment, *w);
+            if deleted > 0.0 {
+                let end = egui::Rect::from_min_max(
+                    egui::pos2(part.right() - deleted, part.top()),
+                    part.max,
+                );
+                painter.rect_filled(end, egui::CornerRadius::same(2), c().red);
+            }
+            if selected == Some(i) {
+                painter.rect_stroke(
+                    part.expand(1.0),
+                    egui::CornerRadius::same(3),
+                    egui::Stroke::new(2.0, c().fg),
+                    egui::StrokeKind::Outside,
+                );
+            }
+        }
+        x += w + gap;
+    }
+    let hovered = response
+        .hover_pos()
+        .and_then(|p| segment_at(&widths, gap, p.x - rect.left()));
+    let response = match hovered {
+        Some(i) => response
+            .on_hover_text_at_pointer(bar_tip(tr, &segments[i]))
+            .on_hover_cursor(egui::CursorIcon::PointingHand),
+        None => response,
+    };
+    Some(hovered.filter(|_| response.clicked()))
+}
+
+/// A segment on the bar: its name, size and deleted documents.
+fn bar_tip(tr: &Tr, s: &Segment) -> String {
+    tr.t_args(
+        "gui-commits-bar-tip",
+        &[
+            Arg::text("name", &s.name),
+            Arg::text(
+                "size",
+                s.size_in_bytes
+                    .map_or_else(|| NONE.to_owned(), |b| size(tr, b)),
+            ),
+            Arg::number("deleted", i64::from(s.del_count)),
+            Arg::number("docs", i64::from(s.max_doc)),
+        ],
+    )
+}
+
+/// The width of each segment on a bar of `width`: with room for `min` each, `min` each and the rest
+/// by size, a segment without a size the narrowest; else by size alone. `None` if no segment has a
+/// size.
+fn bar_widths(segments: &[Segment], width: f32, min: f32) -> Option<Vec<f32>> {
+    let sizes: Vec<Option<f64>> = segments
+        .iter()
+        .map(|s| s.size_in_bytes.filter(|b| *b >= 0).map(|b| b as f64))
+        .collect();
+    let sized = sizes.iter().flatten().count();
+    if sized == 0 {
+        return None;
+    }
+    let total: f64 = sizes.iter().flatten().sum();
+    let each = segments.len() as f32 * min <= width;
+    let base = if each { min } else { 0.0 };
+    let rest = f64::from(width - base * segments.len() as f32);
+    Some(
+        sizes
+            .iter()
+            .map(|size| {
+                let share = match size {
+                    // Sizes of 0 alone share the rest alike.
+                    Some(_) if total <= 0.0 => rest / sized as f64,
+                    Some(b) => rest * b / total,
+                    None => 0.0,
+                };
+                base + share as f32
+            })
+            .collect(),
+    )
+}
+
+/// The width of a segment's `width` that its deleted documents take: their share, but 2 px at
+/// least while there are some.
+fn deleted_width(s: &Segment, width: f32) -> f32 {
+    if s.del_count <= 0 || s.max_doc <= 0 {
+        return 0.0;
+    }
+    let share = width * s.del_count as f32 / s.max_doc as f32;
+    share.max(2.0).min(width)
+}
+
+/// The segment at `x` on a bar of `widths` with `gap` between two: a gap belongs to the segment
+/// before it.
+fn segment_at(widths: &[f32], gap: f32, x: f32) -> Option<usize> {
+    if x < 0.0 {
+        return None;
+    }
+    let mut end = 0.0;
+    for (i, w) in widths.iter().enumerate() {
+        end += w;
+        if x < end || (i + 1 < widths.len() && x < end + gap) {
+            return Some(i);
+        }
+        end += gap;
+    }
+    None
 }
 
 fn segment_cell(ui: &mut Ui, s: &Segment, column: usize) {

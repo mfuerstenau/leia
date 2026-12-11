@@ -261,3 +261,73 @@ fn a_file_name_gets_what_the_size_and_the_segment_leave() {
     );
     assert_eq!(file_columns(100.0, true).0, 60.0);
 }
+
+fn segments() -> Vec<Segment> {
+    segment_1().commit.expect("the commit is read").segments
+}
+
+fn sum(widths: &[f32]) -> f32 {
+    widths.iter().sum()
+}
+
+#[test]
+fn each_segment_is_as_wide_as_its_size_with_the_least_width_at_least() {
+    let segments = segments();
+    let widths = bar_widths(&segments, 300.0, 4.0).expect("the segments have sizes");
+    assert_eq!(widths.len(), 3);
+    assert!((sum(&widths) - 300.0).abs() < 0.01);
+    assert!(widths.iter().all(|w| *w >= 4.0));
+    // _0 is the largest of the demo's, _2 the smallest.
+    assert!(widths[0] > widths[1] && widths[1] > widths[2]);
+}
+
+#[test]
+fn a_segment_without_a_size_is_the_narrowest() {
+    let mut segments = segments();
+    segments[1].size_in_bytes = None;
+    let widths = bar_widths(&segments, 300.0, 4.0).expect("two have sizes");
+    assert_eq!(widths[1], 4.0);
+    assert!((sum(&widths) - 300.0).abs() < 0.01);
+}
+
+#[test]
+fn without_a_size_there_is_no_bar() {
+    let mut segments = segments();
+    for s in &mut segments {
+        s.size_in_bytes = None;
+    }
+    assert!(bar_widths(&segments, 300.0, 4.0).is_none());
+    assert!(bar_widths(&[], 300.0, 4.0).is_none());
+}
+
+#[test]
+fn more_segments_than_room_go_by_size_alone() {
+    let segments = segments();
+    let widths = bar_widths(&segments, 6.0, 4.0).expect("the segments have sizes");
+    assert!((sum(&widths) - 6.0).abs() < 0.01);
+    assert!(widths[2] < 4.0);
+}
+
+#[test]
+fn the_deleted_share_shows_while_there_is_one() {
+    let mut s = segments().remove(0);
+    s.max_doc = 200;
+    s.del_count = 50;
+    assert_eq!(deleted_width(&s, 100.0), 25.0);
+    s.del_count = 1;
+    assert_eq!(deleted_width(&s, 100.0), 2.0);
+    assert_eq!(deleted_width(&s, 1.0), 1.0);
+    s.del_count = 0;
+    assert_eq!(deleted_width(&s, 100.0), 0.0);
+}
+
+#[test]
+fn the_pointer_finds_its_segment_across_the_gaps() {
+    let widths = [10.0, 20.0, 5.0];
+    assert_eq!(segment_at(&widths, 2.0, 0.0), Some(0));
+    assert_eq!(segment_at(&widths, 2.0, 11.0), Some(0));
+    assert_eq!(segment_at(&widths, 2.0, 12.0), Some(1));
+    assert_eq!(segment_at(&widths, 2.0, 33.0), Some(1));
+    assert_eq!(segment_at(&widths, 2.0, 34.0), Some(2));
+    assert_eq!(segment_at(&widths, 2.0, 40.0), None);
+}
