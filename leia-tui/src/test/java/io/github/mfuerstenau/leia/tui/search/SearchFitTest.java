@@ -67,6 +67,17 @@ class SearchFitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"en", "de"})
+    void whyADocumentDoesntMatchFits(String code) {
+        FitScenes scenes = new FitScenes(new Lang(code), "title", "red", "lampx", "Red", "no", "matching", "term");
+        SearchPlay search = SearchTest.searched(new SearchPlay(scenes.words(), fields(), 500), 2, 2);
+        SearchTest.whyNot(search);
+        scenes.body("why not", frame -> search.render(frame, frame.area()));
+        scenes.footer("why not", search.keys());
+        scenes.assertFit();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "de"})
     void aPinnedExplanationAndItsComparisonFit(String code) {
         FitScenes scenes = new FitScenes(new Lang(code), "title", "body", "red", "sum", "of", "weight", "score");
         SearchPlay search = SearchTest.searched(new SearchPlay(scenes.words(), fields(), 500), 2, 2);

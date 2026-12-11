@@ -1580,6 +1580,9 @@ public final class App {
             case Search.Input.Consumed _ -> Optional.empty();
             case Search.Input.Unsupported unsupported -> notSupported(unsupported.what());
             case Search.Input.ShowDocument show -> showSearchHit(show.docId(), show.matches());
+            case Search.Input.ShowTerm show ->
+                showTerms(show.field(), TermsRowKind.TERMS, new BytesValue(show.term(), false));
+            case Search.Input.ShowDocumentField show -> showDocumentField(show.docId(), show.field());
             case Search.Op op -> searchCall(op);
         };
     }
@@ -1685,6 +1688,17 @@ public final class App {
         }
         jump(Screen.DOCUMENTS);
         return documentsCall(new Action.ShowDocumentsSearchHit(documents.session(), docId, matches));
+    }
+
+    /** {@code field} of document {@code docId} on the documents screen, for a hint why it doesn't match (ADR 0162). */
+    private Optional<Action> showDocumentField(int docId, String field) {
+        if (documents == null || documents.view() == null) {
+            return Optional.empty();
+        }
+        jump(Screen.DOCUMENTS);
+        long session = documents.session();
+        queueDocumentsCall(new Action.ShowDocument(session, docId));
+        return documentsCall(new Action.SeekDocumentsField(session, field));
     }
 
     /** The fetch of the search screen's newest view, unless it is shown or fetched. */

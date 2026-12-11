@@ -1159,6 +1159,15 @@ final class Lucene5Index
         return true;
     }
 
+    /** {@inheritDoc} A More-Like-This query has none. */
+    @Override
+    public List<QueryLeaf> queryTerms(ParsedQuery parsed) {
+        if (!(parsed instanceof Lucene5Query lucene5)) {
+            throw new IllegalArgumentException("Not a query of this index: " + parsed);
+        }
+        return Lucene5QueryTerms.leaves(lucene5.query);
+    }
+
     /** {@inheritDoc} It scores with 5.5's default, TF-IDF. */
     @Override
     public Explanation explain(ParsedQuery parsed, int docId, LongConsumer progress) throws IOException {

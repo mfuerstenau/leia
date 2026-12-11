@@ -620,6 +620,73 @@ def search_explain_compare_compact():
     return frame("Search — explanations compared, stacked", [header(), bar, panes(left, right)])
 
 
+# --- Why a document doesn't match (SE-15) -----------------------------------------------------------------
+# Document 12, asked for by its id, doesn't match title:lamp AND body:qu*: its title holds lamps.
+EXPLAIN_12_WHY = [
+    (0, False, "0.0", "Failure to meet condition(s) of required/prohibited clause(s)"),
+    (1, False, "0.0", "no match on required clause (title:lamp)"),
+    (1, True, "1.0", "body:qu*"),
+]
+
+
+def why_hint(message, jump=None, checked=True):
+    """A hint: a warning's icon, or an info's for what wasn't checked, its words wrapped, and the link to where it
+    leads."""
+    glyph = icon("alert-triangle", 13, t.AMBER) if checked else icon("info", 13, t.MUTED_FG)
+    parts = [col("lead", [glyph], padding=[3, 0, 0, 0]), wrapped(message, 12, t.FG)]
+    if jump:
+        parts.append(button(jump[0], "ghost", True, jump[1]))
+    return row("hint", parts, gap=8, sizingH="fill", crossAlign="min")
+
+
+def why_section(hints=(), running=None, note=None):
+    """Why not: the hints, or the look while it runs with Cancel, or that none was found."""
+    body = [why_hint(*hint) for hint in hints]
+    if running:
+        body.append(row("job", [spinner(13), text(running, 12, t.MUTED_FG), push(), button("Cancel", "ghost", True)],
+                        gap=8, sizingH="fill"))
+    if note:
+        body.append(wrapped(note, 12, t.MUTED_FG))
+    return col("why", [section("Why not")] + body, gap=8, sizingH="fill")
+
+
+def why_details(why, explain=EXPLAIN_12_WHY):
+    return details([section("Doc 12", None), text("Not a hit: it doesn't match the query.", 13, t.FG), why, rule(),
+                    section("Explanation", "doesn't match · 0.0", [icon_button("pin")]),
+                    col("tree", tree_rows(explain), gap=5, sizingH="fill")])
+
+
+def why_frame(name, why, explain=EXPLAIN_12_WHY, line=LINE):
+    t.use("zinc-dark")
+    bar = query_block(query_bar(line=line), options_bar(classic_toggles(), settings_buttons()))
+    table_node = hits_table(classic_rows(), 223, focus=False)
+    left = hits_pane(table_node, hits_foot("10 hits", 20, "all fetched"))
+    return frame(name, [header(), bar, panes(left, why_details(why, explain))])
+
+
+def search_explain_why_not():
+    """Document 12 doesn't match: its title holds lamps, not lamp; Document shows its title."""
+    return why_frame("Search — why not", why_section([
+        ("The document has lamps in title, not lamp: the stemming may differ.", ("Document", "file-text"))]))
+
+
+def search_explain_why_not_checking():
+    """The look for why while it rebuilds the document's terms, with Cancel."""
+    return why_frame("Search — why not, looking", why_section(
+        running="Rebuilding the document's terms: 12,288 of 48,113…"))
+
+
+def search_explain_why_not_nowhere():
+    """title:lampshade AND body:qu*: no document has lampshade, Terms shows its neighbours; body's terms not checked."""
+    explain = [(0, False, "0.0", "Failure to meet condition(s) of required/prohibited clause(s)"),
+               (1, False, "0.0", "no match on required clause (title:lampshade)"),
+               (1, True, "1.0", "body:qu*")]
+    return why_frame("Search — why not, a term in no document", why_section([
+        ("No document has lampshade in title: the index may be analyzed otherwise.", ("Terms", "list")),
+        ("The document's terms in body weren't checked: 1,482,113 terms to go through.", None, False)]),
+        explain, "title:lampshade AND body:qu*")
+
+
 def search_docvalues():
     """category's doc values, kitchen: 80 documents, which score alike."""
     t.use("zinc-dark")
@@ -892,6 +959,9 @@ FRAMES = [
     ("search-explain-pinned", search_explain_pinned),
     ("search-explain-compare", search_explain_compare),
     ("search-explain-compare-compact", search_explain_compare_compact),
+    ("search-explain-why-not", search_explain_why_not),
+    ("search-explain-why-not-checking", search_explain_why_not_checking),
+    ("search-explain-why-not-nowhere", search_explain_why_not_nowhere),
     ("search-like", search_like),
     ("search-docvalues", search_docvalues),
     ("search-knn", search_knn),

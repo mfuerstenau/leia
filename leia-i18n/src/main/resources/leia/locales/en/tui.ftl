@@ -898,6 +898,11 @@ tui-feature-other-modes = Other modes
 tui-feature-browse = Browse
 tui-search-digits-only = digits only
 tui-search-go-document = document { $doc }
+## The jumps of a hint why a document doesn't match (ADR 0162); $key is g and a letter.
+tui-search-go-term = { $term } in { $field }
+tui-search-go-field = { $field } of doc { $doc }
+tui-search-why-go-term = { $key } shows { $term } in { $field } on the terms screen.
+tui-search-why-go-field = { $key } shows { $field } of doc { $doc }.
 tui-search-hits = Hits
 tui-search-no-doc-values = No field has doc values, so there is nothing to search. { $key } switches the mode.
 tui-search-no-vectors = No field has KNN vectors, so there is nothing to search. { $key } switches the mode.

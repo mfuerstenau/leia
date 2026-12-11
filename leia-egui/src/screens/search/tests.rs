@@ -227,6 +227,7 @@ fn explained(doc_id: i32, asked: bool) -> SearchExplain {
         rank: None,
         explanation: None,
         error: None,
+        why_not: None,
     }
 }
 
@@ -361,6 +362,7 @@ fn explain(doc_id: i32, explanation: Explanation) -> SearchExplain {
         rank: Some(1),
         explanation: Some(explanation),
         error: None,
+        why_not: None,
     }
 }
 

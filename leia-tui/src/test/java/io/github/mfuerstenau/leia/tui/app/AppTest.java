@@ -97,8 +97,11 @@ import io.github.mfuerstenau.leia.protocol.points.PointValue;
 import io.github.mfuerstenau.leia.protocol.search.ClassicQuery;
 import io.github.mfuerstenau.leia.protocol.search.DocValuesQuery;
 import io.github.mfuerstenau.leia.protocol.search.DocumentHighlight;
+import io.github.mfuerstenau.leia.protocol.search.Explanation;
 import io.github.mfuerstenau.leia.protocol.search.FieldMatches;
+import io.github.mfuerstenau.leia.protocol.search.GetExplainResult;
 import io.github.mfuerstenau.leia.protocol.search.GetHighlightResult;
+import io.github.mfuerstenau.leia.protocol.search.GetQueryTermsResult;
 import io.github.mfuerstenau.leia.protocol.search.GetSearchResult;
 import io.github.mfuerstenau.leia.protocol.search.GetStoredScanParams;
 import io.github.mfuerstenau.leia.protocol.search.GetStoredScanResult;
@@ -106,6 +109,8 @@ import io.github.mfuerstenau.leia.protocol.search.Hit;
 import io.github.mfuerstenau.leia.protocol.search.MatchSpan;
 import io.github.mfuerstenau.leia.protocol.search.MoreLikeThisQuery;
 import io.github.mfuerstenau.leia.protocol.search.OffsetSource;
+import io.github.mfuerstenau.leia.protocol.search.QueryLeaf;
+import io.github.mfuerstenau.leia.protocol.search.QueryLeafKind;
 import io.github.mfuerstenau.leia.protocol.search.SearchResults;
 import io.github.mfuerstenau.leia.protocol.search.Snippet;
 import io.github.mfuerstenau.leia.protocol.search.StartExplainParams;
@@ -122,11 +127,14 @@ import io.github.mfuerstenau.leia.protocol.terms.GetExportTermsResult;
 import io.github.mfuerstenau.leia.protocol.terms.GetPositionsParams;
 import io.github.mfuerstenau.leia.protocol.terms.GetPostingsParams;
 import io.github.mfuerstenau.leia.protocol.terms.GetPostingsResult;
+import io.github.mfuerstenau.leia.protocol.terms.GetTermDocFreqsResult;
+import io.github.mfuerstenau.leia.protocol.terms.GetTermsParams;
 import io.github.mfuerstenau.leia.protocol.terms.Posting;
 import io.github.mfuerstenau.leia.protocol.terms.PostingsFilter;
 import io.github.mfuerstenau.leia.protocol.terms.StartExportTermsParams;
 import io.github.mfuerstenau.leia.protocol.terms.StartFieldTermScanParams;
 import io.github.mfuerstenau.leia.protocol.terms.TermDelimiter;
+import io.github.mfuerstenau.leia.protocol.terms.TermDocFreq;
 import io.github.mfuerstenau.leia.protocol.terms.TermExportFormat;
 import io.github.mfuerstenau.leia.protocol.terms.TopTerm;
 import io.github.mfuerstenau.leia.protocol.version.JavaRuntime;
@@ -642,6 +650,50 @@ class AppTest {
         assertThat(explain.docId()).isZero();
         assertThat(explain.query()).isEqualTo(lastSearch(play).query());
         assertThat(render(app)).contains("Explanation of doc 0");
+    }
+
+    /** {@code g t} and {@code g d} go where the hints why an explained document doesn't match lead (ADR 0162). */
+    @Test
+    void goToFollowsTheHintsWhyADocumentDoesntMatch() {
+        ClientPlay play = playSearching("q");
+        App app = play.app;
+        play.answered(Methods.GET_SEARCH, page(2));
+        play.key(key('x'));
+        play.jobStarted(Methods.START_EXPLAIN);
+        play.answered(
+                Methods.GET_EXPLAIN,
+                new GetExplainResult(Optional.of(new Explanation(false, "0.0", "no matching term", List.of()))));
+        play.answered(
+                Methods.GET_QUERY_TERMS,
+                new GetQueryTermsResult(List.of(
+                        new QueryLeaf("body", QueryLeafKind.TERM, List.of("q"), "body:q", true),
+                        new QueryLeaf("id", QueryLeafKind.TERM, List.of("x"), "id:x", true))));
+        // A lookup per field, each answered with both terms, whichever comes first.
+        GetTermDocFreqsResult docFreqs =
+                new GetTermDocFreqsResult(List.of(new TermDocFreq("q", 0), new TermDocFreq("x", 3)));
+        play.answered(Methods.GET_TERM_DOC_FREQS, docFreqs);
+        play.answered(Methods.GET_TERM_DOC_FREQS, docFreqs);
+        assertThat(play.server.last(Methods.START_RECONSTRUCT).params())
+                .isEqualTo(new StartReconstructParams(2, Optional.of(List.of("id"))));
+        play.jobStarted(Methods.START_RECONSTRUCT);
+        play.answered(
+                Methods.GET_RECONSTRUCT,
+                new GetReconstructResult(
+                        0,
+                        OptionalLong.of(0),
+                        Optional.of(new ReconstructResult(
+                                List.of(new ReconstructedField(
+                                        "id", IndexOptions.DOCS, ReconstructSource.POSTINGS, List.of(), List.of())),
+                                1))));
+        assertThat(wide(app)).contains("No document has q in body", "The document has no terms in id.");
+
+        play.goTo('t');
+
+        assertThat(play.server.last(Methods.GET_TERMS).params())
+                .isEqualTo(new GetTermsParams("body", Optional.of(new BytesValue("q", false)), 100));
+        play.key(key('5'));
+        play.goTo('d');
+        assertThat(play.lastFetched()).isEqualTo(2);
     }
 
     @Test

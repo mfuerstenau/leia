@@ -531,6 +531,32 @@ client-search-total =
     }
 client-search-no-match = Kein Treffer in { $field } von Dokument { $doc }.
 
+## Warum ein Dokument nicht trifft (SE-15, ADR 0162). $field ist ein Feld, $term ein Term, $phrase
+## eine Phrase, wie Lucene sie schreibt, $similar ein Feldname; $others nennt bis zu 3 Terms des
+## Dokuments, $docs zählt Dokumente, $terms Terms, $count Teile der Query.
+client-search-why-no-field = Feld { $field } nicht im Index.
+client-search-why-no-field-case = Feld { $field } nicht im Index, aber { $similar }.
+client-search-why-not-indexed = { $field } nicht indexiert: keine Terms zum Treffen.
+client-search-why-no-positions = { $field } ohne Positions, die { $phrase } braucht.
+client-search-why-nowhere = { $term } in keinem Dokument in { $field }: Index womöglich anders analysiert.
+client-search-why-like-case = Dokument hat { $others } in { $field }, nicht { $term }: nur Groß-/Kleinschreibung oder Akzente verschieden.
+client-search-why-like-whole = Dokument hat { $others } in { $field }, nicht { $term }: Feld wohl ungeteilt indexiert.
+client-search-why-like-stem = Dokument hat { $others } in { $field }, nicht { $term }: Stemming womöglich verschieden.
+client-search-why-lacking =
+    { $term } fehlt in { $field } des Dokuments; { $docs ->
+        [one] ein anderes Dokument hat ihn
+       *[other] { $docs } andere Dokumente haben ihn
+    }.
+client-search-why-phrase-apart = Dokument hat alle Terms von { $phrase }, aber nicht als Phrase.
+client-search-why-field-empty = Keine Terms in { $field } des Dokuments.
+client-search-why-unchecked = Terms des Dokuments in { $field } nicht geprüft: { $terms } Terms zu durchlaufen.
+client-search-why-unchecked-field = Terms des Dokuments in { $field } nicht geprüft.
+client-search-why-more =
+    { $count ->
+        [one] Ein weiterer Teil der Query nicht geprüft.
+       *[other] { $count } weitere Teile der Query nicht geprüft.
+    }
+
 ## Die Einstellungen der Suche, wie die Details sie zusammenfassen, jede ein Teil, den das Frontend
 ## mit " · " verbindet (ADR 0143 §3).
 client-parser-leading-wildcards = führende Wildcards

@@ -445,6 +445,11 @@ common-search-explaining = Explaining…
 common-search-explain-hit = Hit { $rank } of the search.
 common-search-explain-no-match = Not a hit: it doesn't match the query.
 common-search-explain-beyond = Not among the hits fetched, though it matches.
+## Why a document doesn't match (SE-15, ADR 0162): the heading, and the look while it runs.
+common-search-why = Why not
+common-search-why-looking = Looking for why…
+common-search-why-rebuilding = Rebuilding the document's terms: { $scanned } of { $total }…
+common-search-why-none = No likely cause found.
 common-search-offsets-from = offsets from { $source }
 common-search-query = Query
 common-search-parsed = Parsed

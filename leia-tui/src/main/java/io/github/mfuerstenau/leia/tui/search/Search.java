@@ -38,6 +38,8 @@ import io.github.mfuerstenau.leia.protocol.app.search.SearchExplain;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchHandOff;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchHighlighting;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchHighlights;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchHint;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchHintJump;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchHitList;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchLike;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchList;
@@ -50,6 +52,7 @@ import io.github.mfuerstenau.leia.protocol.app.search.SearchScoring;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchSettings;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchSubmitted;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchView;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchWhyNot;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.document.StoredValue;
 import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
@@ -137,6 +140,12 @@ public final class Search {
 
         /** {@code g d}: shows {@code docId} on the documents screen, with the matches of {@code matches}. */
         record ShowDocument(int docId, @Nullable DocumentsMatchQuery matches) implements Input {}
+
+        /** {@code g t} on a hint why a document doesn't match (ADR 0162): {@code term} of {@code field} on the terms screen. */
+        record ShowTerm(String field, String term) implements Input {}
+
+        /** {@code g d} on a hint why a document doesn't match (ADR 0162): {@code field} of {@code docId} on the documents screen. */
+        record ShowDocumentField(int docId, String field) implements Input {}
     }
 
     /** An operation of the search screen's session (ADR 0143), which the app sends. */
@@ -1007,23 +1016,85 @@ public final class Search {
                 .build();
     }
 
-    /** The jumps of the {@code g} menu (ADR 0120): the selected hit's document. */
+    /**
+     * The jumps of the {@code g} menu (ADR 0120): the selected hit's document, or the field of a hint
+     * why the explained document doesn't match; and the term of such a hint (ADR 0162).
+     */
     public List<GoMenu.Target> jumps() {
+        List<GoMenu.Target> jumps = new ArrayList<>();
+        Optional<SearchHint> field = whyHint(SearchHintJump.DOCUMENT_FIELD);
         OptionalInt doc = view == null ? OptionalInt.empty() : view.document();
-        return supports(Feature.DOCUMENTS) && doc.isPresent()
-                ? List.of(new GoMenu.Target(
-                        Jump.DOCUMENT,
-                        words.t("tui-search-go-document", Arg.text("doc", Integer.toString(doc.getAsInt())))))
-                : List.of();
+        if (supports(Feature.DOCUMENTS) && field.isPresent()) {
+            jumps.add(new GoMenu.Target(
+                    Jump.DOCUMENT,
+                    words.t(
+                            "tui-search-go-field",
+                            Arg.text("field", field.get().field().orElseThrow()),
+                            Arg.text("doc", Integer.toString(explainedDoc())))));
+        } else if (supports(Feature.DOCUMENTS) && doc.isPresent()) {
+            jumps.add(new GoMenu.Target(
+                    Jump.DOCUMENT,
+                    words.t("tui-search-go-document", Arg.text("doc", Integer.toString(doc.getAsInt())))));
+        }
+        Optional<SearchHint> term = whyHint(SearchHintJump.TERM);
+        if (supports(Feature.TERMS) && term.isPresent()) {
+            jumps.add(new GoMenu.Target(
+                    Jump.TERMS,
+                    words.t(
+                            "tui-search-go-term",
+                            Arg.text("term", term.get().term().orElseThrow()),
+                            Arg.text("field", term.get().field().orElseThrow()))));
+        }
+        return jumps;
     }
 
-    /** Where {@code g} and {@code jump} go: {@code g d} shows the selected hit's document, as Enter does. */
+    /** The first hint why the explained document doesn't match that jumps {@code jump} (ADR 0162). */
+    private Optional<SearchHint> whyHint(SearchHintJump jump) {
+        return Optional.ofNullable(view)
+                .flatMap(SearchView::explain)
+                .flatMap(SearchExplain::whyNot)
+                .flatMap(why -> why.hints().stream()
+                        .filter(hint -> hint.jump() == jump
+                                && hint.field().isPresent()
+                                && (jump != SearchHintJump.TERM || hint.term().isPresent()))
+                        .findFirst());
+    }
+
+    /** The explained document; -1 without one. */
+    private int explainedDoc() {
+        return Optional.ofNullable(view)
+                .flatMap(SearchView::explain)
+                .map(SearchExplain::docId)
+                .orElse(-1);
+    }
+
+    /**
+     * Where {@code g} and {@code jump} go: {@code g d} shows the field of a hint why the explained
+     * document doesn't match, else the selected hit's document, as Enter does; {@code g t} the term of
+     * such a hint.
+     */
     public Optional<Input> jump(Jump jump) {
+        if (jump == Jump.TERMS) {
+            Optional<SearchHint> term = whyHint(SearchHintJump.TERM);
+            if (term.isEmpty()) {
+                return Optional.empty();
+            }
+            if (!supports(Feature.TERMS)) {
+                return Optional.of(new Input.Unsupported(words.t("tui-feature-term-docs")));
+            }
+            return Optional.of(new Input.ShowTerm(
+                    term.get().field().orElseThrow(), term.get().term().orElseThrow()));
+        }
         if (jump != Jump.DOCUMENT) {
             return Optional.empty();
         }
         if (!supports(Feature.DOCUMENTS)) {
             return Optional.of(new Input.Unsupported(words.t("tui-feature-open-doc")));
+        }
+        Optional<SearchHint> field = whyHint(SearchHintJump.DOCUMENT_FIELD);
+        if (field.isPresent()) {
+            return Optional.of(new Input.ShowDocumentField(
+                    explainedDoc(), field.get().field().orElseThrow()));
         }
         SearchView shown = view;
         if (shown == null || shown.document().isEmpty()) {
@@ -1504,6 +1575,7 @@ public final class Search {
                 if (explained.get().asked()) {
                     lines.add(askedLine(explained.get(), explanation.get()));
                 }
+                explained.get().whyNot().ifPresent(why -> lines.addAll(whyNotLines(why)));
                 explanationLines(explanation.get(), 0, lines);
             } else {
                 lines.add(Line.styled(words.t("common-search-explaining"), Form.muted()));
@@ -1645,6 +1717,55 @@ public final class Search {
 
     private static String padLeft(String text, int width) {
         return " ".repeat(Math.max(width - CharWidth.of(text), 0)) + text;
+    }
+
+    /**
+     * Why the explained document doesn't match (SE-15, ADR 0162): the hints, the look while it runs,
+     * and the {@code g} keys of the hints' jumps; a blank line before the tree.
+     */
+    private List<Line> whyNotLines(SearchWhyNot why) {
+        List<Line> lines = new ArrayList<>();
+        lines.add(Line.styled(words.t("common-search-why"), Palette.current().heading()));
+        for (SearchHint hint : why.hints()) {
+            lines.add(Line.from("• " + words.text(hint.message())));
+        }
+        if (why.running()) {
+            lines.add(Line.styled(
+                    why.total().isPresent()
+                            ? words.t(
+                                    "common-search-why-rebuilding",
+                                    Arg.number("scanned", why.scanned()),
+                                    Arg.number("total", why.total().getAsLong()))
+                            : words.t("common-search-why-looking"),
+                    Form.muted()));
+        } else if (why.hints().isEmpty() && why.error().isEmpty()) {
+            lines.add(Line.styled(words.t("common-search-why-none"), Form.muted()));
+        }
+        words.text(why.error())
+                .ifPresent(
+                        error -> lines.add(Line.styled(error, Palette.current().error())));
+        if (!why.running()) {
+            whyHint(SearchHintJump.TERM)
+                    .filter(_ -> supports(Feature.TERMS))
+                    .ifPresent(hint -> lines.add(Line.styled(
+                            words.t(
+                                    "tui-search-why-go-term",
+                                    Arg.text("key", "g t"),
+                                    Arg.text("term", hint.term().orElseThrow()),
+                                    Arg.text("field", hint.field().orElseThrow())),
+                            Form.muted())));
+            whyHint(SearchHintJump.DOCUMENT_FIELD)
+                    .filter(_ -> supports(Feature.DOCUMENTS))
+                    .ifPresent(hint -> lines.add(Line.styled(
+                            words.t(
+                                    "tui-search-why-go-field",
+                                    Arg.text("key", "g d"),
+                                    Arg.text("field", hint.field().orElseThrow()),
+                                    Arg.text("doc", Integer.toString(explainedDoc()))),
+                            Form.muted())));
+        }
+        lines.add(Line.from(""));
+        return lines;
     }
 
     /** Whether a document asked for by its id is a hit, doesn't match, or matches beyond the hits fetched (SE-10). */

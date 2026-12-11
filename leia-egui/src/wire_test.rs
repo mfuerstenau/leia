@@ -1108,6 +1108,56 @@ fn handed(s: &Screens, after: i64) -> Option<crate::protocol::SearchHandOff> {
 
 #[test]
 #[ignore = "needs LEIA, a built leia with its runtimes, and a Lucene 9 index"]
+fn an_explanation_that_doesnt_match_says_why() {
+    use crate::protocol::{SearchHintJump, SearchHintKind};
+    let client = Client::spawn(&leia(), || {}).unwrap();
+    let mut s = Screens::new(index());
+    s.open_index(&client, OpenMode::Reader);
+    s.search.ensure_started(&client, |c| {
+        c.call::<StartSearchScreen>(StartSearchScreenParams { window: Some(2) })
+    });
+    s.settle(&client, |s| search_settled(s).is_some());
+    let session = s.search.id().unwrap();
+
+    // Every document has number; none has zzznope.
+    s.search
+        .push(client.call::<SubmitSearch>(SearchSubmitParams {
+            session,
+            line: "+number +zzznope".into(),
+            knn_filter: String::new(),
+            k: None,
+        }));
+    s.settle(&client, |s| hits(s).is_some());
+    s.search
+        .push(client.call::<ExplainSearchDocument>(SearchDocParams { session, doc_id: 0 }));
+    s.settle(&client, |s| {
+        search_settled(s)
+            .and_then(|v| v.explain.as_ref())
+            .and_then(|e| e.why_not.as_ref())
+            .is_some_and(|w| !w.running)
+    });
+
+    let why = s
+        .search
+        .view()
+        .unwrap()
+        .explain
+        .clone()
+        .unwrap()
+        .why_not
+        .unwrap();
+    assert!(why.error.is_none(), "{:?}", why.error);
+    assert_eq!(why.hints.len(), 1, "{:?}", why.hints);
+    let hint = &why.hints[0];
+    assert_eq!(hint.kind, SearchHintKind::TermNowhere);
+    assert_eq!(hint.jump, SearchHintJump::Term);
+    assert_eq!(hint.field.as_deref(), Some("body"));
+    assert_eq!(hint.term.as_deref(), Some("zzznope"));
+    assert!(hint.message.fallback.contains("zzznope"));
+}
+
+#[test]
+#[ignore = "needs LEIA, a built leia with its runtimes, and a Lucene 9 index"]
 fn the_search_submits_scrolls_explains_hands_off_walks_filters_and_restores_a_mark() {
     let client = Client::spawn(&leia(), || {}).unwrap();
     let mut s = Screens::new(index());

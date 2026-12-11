@@ -83,6 +83,45 @@ public interface Search {
     Explanation explain(ParsedQuery query, int docId, LongConsumer progress) throws IOException;
 
     /**
+     * The leaves of a query from {@link #parse}, {@link #term} or {@link StandardSearch}, in the
+     * query's order (ADR 0162): its terms, phrases and patterns, each with its field. The query is
+     * visited as parsed, not rewritten, so the index isn't read. Left out: what lies under a
+     * prohibited clause, and points, doc values, KNN vectors and any query the runtime doesn't know.
+     */
+    List<QueryLeaf> queryTerms(ParsedQuery query);
+
+    /** What a {@link QueryLeaf} is (ADR 0162). */
+    enum LeafKind {
+        /** One term; each term of a synonym group is a leaf of its own, optional. */
+        TERM,
+        /** The terms of a phrase, in order. */
+        PHRASE,
+        /** A wildcard, prefix, fuzzy, regexp or range query: a text, without terms. */
+        PATTERN
+    }
+
+    /**
+     * A leaf of a query (ADR 0162).
+     *
+     * @param field the field
+     * @param kind what it is
+     * @param terms the term of a {@code TERM}, the terms of a {@code PHRASE} in order; empty for a
+     *     {@code PATTERN}
+     * @param text the leaf as Lucene writes it, its field included
+     * @param required whether every clause above it is required (MUST or FILTER), so that a document
+     *     without it doesn't match
+     */
+    record QueryLeaf(String field, LeafKind kind, List<byte[]> terms, String text, boolean required) {
+
+        public QueryLeaf {
+            Objects.requireNonNull(field);
+            Objects.requireNonNull(kind);
+            terms = List.copyOf(terms);
+            Objects.requireNonNull(text);
+        }
+    }
+
+    /**
      * A query from {@link #parse}, {@link #term}, {@link Knn}, {@link DocValuesSearch}, {@link
      * StandardSearch} or {@link MoreLikeThisSearch}; its {@code toString} is the parsed query.
      */

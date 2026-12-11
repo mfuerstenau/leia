@@ -13,6 +13,7 @@ import io.github.mfuerstenau.leia.runtime.Documents;
 import io.github.mfuerstenau.leia.runtime.LuceneRuntime;
 import io.github.mfuerstenau.leia.runtime.MoreLikeThisSearch;
 import io.github.mfuerstenau.leia.runtime.Points;
+import io.github.mfuerstenau.leia.runtime.QueryLeaves;
 import io.github.mfuerstenau.leia.runtime.Rebuild;
 import io.github.mfuerstenau.leia.runtime.RuntimeIndex;
 import io.github.mfuerstenau.leia.runtime.Scoring;
@@ -506,6 +507,18 @@ class Lucene7IndexTest {
             assertThat(results.hits().getFirst().fields()).containsOnlyKeys("id");
             assertThatThrownBy(() -> search.parse("body:(", BODY, named("StandardAnalyzer")))
                     .isInstanceOf(Search.InvalidQueryException.class);
+        }
+    }
+
+    @Test
+    void answersTheQueryTerms() throws Exception {
+        try (RuntimeIndex index = open("lucene7")) {
+            Search search = index.search().orElseThrow();
+            assertThat(QueryLeaves.describe(
+                            search.queryTerms(search.parse(QueryLeaves.QUERY, BODY, named("StandardAnalyzer")))))
+                    .containsExactlyElementsOf(QueryLeaves.LEAVES);
+            assertThat(QueryLeaves.describe(search.queryTerms(search.term("id", "2".getBytes(StandardCharsets.UTF_8)))))
+                    .containsExactly("id TERM [2] required id:2");
         }
     }
 

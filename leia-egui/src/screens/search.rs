@@ -30,13 +30,14 @@ use crate::{
         BytesValue, DocValuesNumber, Explanation, Feature, Float32, Float64, Hit, HitHighlight,
         IndexField, KnnRecallMiss, KnnRecallTarget, OffsetSource, OpenIndexResult, QueryOperator,
         SearchComparison, SearchDocParams, SearchDocValuesParams, SearchExplain, SearchFieldParams,
-        SearchFilterParams, SearchHandOffKind, SearchHighlights, SearchHitFieldsParams,
-        SearchHitList, SearchLike, SearchLikeParams, SearchList, SearchMarkParams, SearchMode,
-        SearchModeParams, SearchNearestParams, SearchOptionsParams, SearchParser,
-        SearchParserParams, SearchRecall, SearchRowParams, SearchScan, SearchScoring,
-        SearchScoringParams, SearchScrollParams, SearchStepParams, SearchStoredFieldsParams,
-        SearchSubmitParams, SearchTermParams, SearchView, SessionChanged, SessionParams,
-        StartSearchScreenParams, StoredScanHit, StoredValue,
+        SearchFilterParams, SearchHandOffKind, SearchHighlights, SearchHint, SearchHintJump,
+        SearchHintKind, SearchHitFieldsParams, SearchHitList, SearchLike, SearchLikeParams,
+        SearchList, SearchMarkParams, SearchMode, SearchModeParams, SearchNearestParams,
+        SearchOptionsParams, SearchParser, SearchParserParams, SearchRecall, SearchRowParams,
+        SearchScan, SearchScoring, SearchScoringParams, SearchScrollParams, SearchStepParams,
+        SearchStoredFieldsParams, SearchSubmitParams, SearchTermParams, SearchView, SearchWhyNot,
+        SessionChanged, SessionParams, StartSearchScreenParams, StoredScanHit, StoredValue,
+        TermsRowKind,
     },
     rpc::{Call, Client},
     session::Session,
@@ -52,7 +53,7 @@ use crate::{
     words,
 };
 
-use super::{Nav, documents};
+use super::{HandOff, Nav, documents, terms};
 use forms::Draft;
 
 /// How many hits the view carries around the selection, or the row scrolled to.
@@ -232,6 +233,8 @@ pub struct SearchScreen {
     folds: Folds,
     /// Which parts of the pinned explanation are open (SE-14).
     pinned_folds: Folds,
+    /// Where a hint why a document doesn't match leads, asked in this frame (SE-15).
+    why_out: Option<HandOff>,
 }
 
 impl SearchScreen {
@@ -274,6 +277,12 @@ impl SearchScreen {
     /// Whether a call is in flight or leia works for the view.
     pub fn busy(&self) -> bool {
         self.session.busy() || self.pending.is_some() || self.session.view().is_some_and(|v| v.busy)
+    }
+
+    /// Where a hint why the explained document doesn't match leads, asked once (SE-15): a term on the
+    /// terms, or the document's field on the documents.
+    pub fn take_why(&mut self) -> Option<HandOff> {
+        self.why_out.take()
     }
 
     /// Takes the answers and this frame's notifications; sends a hand-off and the stored fields once
@@ -486,6 +495,20 @@ impl SearchScreen {
                 });
             }
             Ask::Cancel => self.call::<CancelSearch>(client, |session| SessionParams { session }),
+            Ask::WhyTerm(field, term) => {
+                self.why_out = Some(HandOff::Terms(terms::Show {
+                    field,
+                    kind: TermsRowKind::Terms,
+                    term: Some(BytesValue {
+                        value: term,
+                        binary: false,
+                    }),
+                    node: None,
+                }));
+            }
+            Ask::WhyField(doc_id, field) => {
+                self.why_out = Some(HandOff::Documents(documents::Show::Field { doc_id, field }));
+            }
             Ask::LikeDoc(doc_id) => {
                 self.call::<SearchLikeOf>(client, |session| SearchDocParams { session, doc_id });
             }
@@ -983,6 +1006,10 @@ enum Ask {
     Cancel,
     LikeDoc(i32),
     Nearest(String, i32),
+    /// A hint's term on the terms (SE-15): its field and the term.
+    WhyTerm(String, String),
+    /// A hint's field of the explained document on the documents (SE-15).
+    WhyField(i32, String),
 }
 
 /// What a hand-off of the search is on the documents.
@@ -1897,6 +1924,7 @@ fn asked_explanation(view: &SearchView) -> Option<&SearchExplain> {
 fn asked_details(
     ui: &mut Ui,
     view: &SearchView,
+    features: &[Feature],
     explain: &SearchExplain,
     folds: Trees<'_>,
     asks: &mut Vec<Ask>,
@@ -1920,7 +1948,7 @@ fn asked_details(
         theme::paragraph(ui, outcome, 13.0, c().fg);
     }
     theme::rule(ui);
-    explained(ui, view, explain, folds, asks);
+    explained(ui, view, features, explain, folds, asks);
 }
 
 /// An explanation's section: whether it matches and its value, with Expand all and Collapse all
@@ -2068,10 +2096,15 @@ fn pin_button(ui: &mut Ui, pinned: bool, asks: &mut Vec<Ask>) {
 fn explained(
     ui: &mut Ui,
     view: &SearchView,
+    features: &[Feature],
     explain: &SearchExplain,
     folds: Trees<'_>,
     asks: &mut Vec<Ask>,
 ) {
+    if let Some(why) = &explain.why_not {
+        why_not(ui, features, why, explain.doc_id, asks);
+        theme::rule(ui);
+    }
     match (&view.comparison, &view.pinned) {
         (Some(comparison), Some(pinned)) if comparison.shown_doc == explain.doc_id => {
             compare_section(ui, comparison, pinned, explain, folds, asks);
@@ -2095,6 +2128,119 @@ fn explained(
             explanation_section(ui, explain, folds.shown, pin, asks);
         }
     }
+}
+
+/// Why the explained document doesn't match (SE-15, ADR 0162): each hint with its link, the look
+/// while it runs with Cancel, or that it found nothing; its error.
+fn why_not(ui: &mut Ui, features: &[Feature], why: &SearchWhyNot, doc: i32, asks: &mut Vec<Ask>) {
+    let tr = &crate::words::tr(ui.ctx());
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 8.0;
+        theme::label(ui, tr.t("common-search-why"), 13.0, c().fg, true);
+        for hint in &why.hints {
+            why_hint(ui, tr, features, hint, doc, asks);
+        }
+        if why.running {
+            let doing = match why.total {
+                Some(total) => tr.t_args(
+                    "common-search-why-rebuilding",
+                    &[
+                        Arg::number("scanned", why.scanned),
+                        Arg::number("total", total),
+                    ],
+                ),
+                None => tr.t("common-search-why-looking"),
+            };
+            theme::row(ui, Size::Small.height(), |ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                theme::spinner(ui, 13.0);
+                theme::truncated(ui, &doing, 12.0, c().muted_fg, false);
+                theme::trailing(ui, egui::Id::unique("search-why-cancel"), |ui| {
+                    if theme::small_button(ui, &tr.t("gui-action-cancel"), Variant::Ghost).clicked()
+                    {
+                        asks.push(Ask::Cancel);
+                    }
+                });
+            });
+        } else if why.hints.is_empty() && why.error.is_none() {
+            theme::paragraph(ui, tr.t("common-search-why-none"), 12.0, c().muted_fg);
+        }
+        if let Some(error) = &why.error {
+            theme::paragraph(ui, words::text(tr, error), 12.0, c().red);
+        }
+    });
+}
+
+/// A hint: a warning's icon, or an info's for what wasn't checked, its words wrapped, and the link
+/// to its term on the terms or its field on the documents, where the index has them.
+fn why_hint(
+    ui: &mut Ui,
+    tr: &Tr,
+    features: &[Feature],
+    hint: &SearchHint,
+    doc: i32,
+    asks: &mut Vec<Ask>,
+) {
+    let link = match (hint.jump, &hint.field, &hint.term) {
+        (SearchHintJump::Term, Some(field), Some(term)) if features.contains(&Feature::Terms) => {
+            Some((
+                icons::LIST,
+                tr.t("gui-search-why-terms"),
+                tr.t_args(
+                    "gui-search-why-terms-tip",
+                    &[Arg::text("term", term), Arg::text("field", field)],
+                ),
+                Ask::WhyTerm(field.clone(), term.clone()),
+            ))
+        }
+        (SearchHintJump::DocumentField, Some(field), _)
+            if features.contains(&Feature::Documents) =>
+        {
+            Some((
+                icons::FILE_TEXT,
+                tr.t("gui-search-why-document"),
+                tr.t_args(
+                    "gui-search-why-document-tip",
+                    &[Arg::text("field", field), Arg::text("doc", doc.to_string())],
+                ),
+                Ask::WhyField(doc, field.clone()),
+            ))
+        }
+        _ => None,
+    };
+    let checked = hint.kind != SearchHintKind::NotChecked;
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        if checked {
+            theme::icon(ui, icons::ALERT_TRIANGLE, 13.0, c().amber);
+        } else {
+            theme::icon(ui, icons::INFO, 13.0, c().muted_fg);
+        }
+        let room = link.as_ref().map_or(0.0, |(glyph, label, _, _)| {
+            link_button(glyph, label).width(ui) + 8.0
+        });
+        let width = (ui.available_width() - room).max(80.0);
+        ui.allocate_ui(egui::vec2(width, 0.0), |ui| {
+            ui.set_width(width);
+            theme::paragraph(ui, words::text(tr, &hint.message), 12.0, c().fg);
+        });
+        if let Some((glyph, label, tip, ask)) = link
+            && link_button(glyph, &label)
+                .show(ui)
+                .on_hover_text(tip)
+                .clicked()
+        {
+            asks.push(ask);
+        }
+    });
+}
+
+/// A hint's link: a small ghost button with its icon.
+fn link_button<'a>(glyph: &'a str, label: &'a str) -> crate::widgets::button::Button<'a> {
+    crate::widgets::button::Button::new(label)
+        .variant(Variant::Ghost)
+        .size(Size::Small)
+        .lead(glyph)
 }
 
 /// A hit not explained yet while another is pinned: which one, and Unpin.
@@ -2300,7 +2446,7 @@ fn details_pane(
                 SearchList::Scan => scan_details(ui, view, &mut asks),
                 SearchList::Recall => recall_details(ui, view),
                 SearchList::Hits => match asked_explanation(view) {
-                    Some(explain) => asked_details(ui, view, explain, folds, &mut asks),
+                    Some(explain) => asked_details(ui, view, features, explain, folds, &mut asks),
                     None => hit_details(ui, view, features, open_go_to, folds, &mut asks),
                 },
             }
@@ -2363,7 +2509,7 @@ fn hit_details(
     });
     if let Some(explain) = view.explain.as_ref().filter(|e| e.doc_id == hit.doc_id) {
         theme::rule(ui);
-        explained(ui, view, explain, folds, asks);
+        explained(ui, view, features, explain, folds, asks);
     } else if let Some(pinned) = &view.pinned {
         theme::rule(ui);
         pinned_strip(ui, pinned, asks);

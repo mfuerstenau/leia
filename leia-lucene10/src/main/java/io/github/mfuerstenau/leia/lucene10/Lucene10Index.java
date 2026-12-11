@@ -901,6 +901,12 @@ final class Lucene10Index
         return explain(parsed, DEFAULT_SIMILARITY, docId, progress);
     }
 
+    /** {@inheritDoc} A More-Like-This query has none. */
+    @Override
+    public List<QueryLeaf> queryTerms(ParsedQuery parsed) {
+        return parsed instanceof Lucene10Query lucene10 ? Lucene10QueryTerms.leaves(lucene10.query()) : List.of();
+    }
+
     /** @throws IllegalArgumentException also if the rewritten query has too many clauses */
     @Override
     public Explanation explain(ParsedQuery parsed, Similarity similarity, int docId, LongConsumer progress)

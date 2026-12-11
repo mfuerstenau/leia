@@ -32,6 +32,7 @@ import io.github.mfuerstenau.leia.protocol.search.FieldMatches;
 import io.github.mfuerstenau.leia.protocol.search.FieldSort;
 import io.github.mfuerstenau.leia.protocol.search.GetExplainResult;
 import io.github.mfuerstenau.leia.protocol.search.GetHighlightResult;
+import io.github.mfuerstenau.leia.protocol.search.GetQueryTermsParams;
 import io.github.mfuerstenau.leia.protocol.search.GetSearchResult;
 import io.github.mfuerstenau.leia.protocol.search.HighlightOptions;
 import io.github.mfuerstenau.leia.protocol.search.HighlightPassage;
@@ -46,6 +47,8 @@ import io.github.mfuerstenau.leia.protocol.search.OffsetSource;
 import io.github.mfuerstenau.leia.protocol.search.ParserOptions;
 import io.github.mfuerstenau.leia.protocol.search.PointField;
 import io.github.mfuerstenau.leia.protocol.search.PointType;
+import io.github.mfuerstenau.leia.protocol.search.QueryLeaf;
+import io.github.mfuerstenau.leia.protocol.search.QueryLeafKind;
 import io.github.mfuerstenau.leia.protocol.search.QueryOperator;
 import io.github.mfuerstenau.leia.protocol.search.ScoreSort;
 import io.github.mfuerstenau.leia.protocol.search.SearchQuery;
@@ -126,6 +129,7 @@ class SearchHandlersTest {
     private final GetSearchHandler getSearch = new GetSearchHandler(jobs);
     private final StartExplainHandler startExplain = new StartExplainHandler(currentIndex, jobs);
     private final GetExplainHandler getExplain = new GetExplainHandler(jobs);
+    private final GetQueryTermsHandler getQueryTerms = new GetQueryTermsHandler(currentIndex);
     private final StartHighlightHandler startHighlight = new StartHighlightHandler(currentIndex, jobs);
     private final GetHighlightHandler getHighlight = new GetHighlightHandler(jobs);
 
@@ -957,6 +961,31 @@ class SearchHandlersTest {
 
         Explanation miss = explain(new StartExplainParams(query, BM25, 1));
         assertThat(miss.match()).isFalse();
+    }
+
+    @Test
+    void answersTheQuerysLeaves() throws Exception {
+        assertFails(() -> getQueryTerms.handle(new GetQueryTermsParams(classic("red"))), ErrorCode.NO_INDEX_OPEN);
+        openIndex();
+
+        assertThat(getQueryTerms
+                        .handle(new GetQueryTermsParams(classic("+Red title:\"blue sky\" -green b*")))
+                        .leaves())
+                .containsExactly(
+                        new QueryLeaf("body", QueryLeafKind.TERM, List.of("red"), "body:red", true),
+                        new QueryLeaf(
+                                "title", QueryLeafKind.PHRASE, List.of("blue", "sky"), "title:\"blue sky\"", false),
+                        new QueryLeaf("body", QueryLeafKind.PATTERN, List.of(), "body:b*", false));
+        assertThat(getQueryTerms
+                        .handle(new GetQueryTermsParams(term("body", new BytesValue("red", false))))
+                        .leaves())
+                .containsExactly(new QueryLeaf("body", QueryLeafKind.TERM, List.of("red"), "body:red", true));
+        // A term that isn't UTF-8 leaves its leaf out.
+        assertThat(getQueryTerms
+                        .handle(new GetQueryTermsParams(term("body", new BytesValue("ff80", true))))
+                        .leaves())
+                .isEmpty();
+        assertFails(() -> getQueryTerms.handle(new GetQueryTermsParams(classic("body:("))), ErrorCode.INVALID_QUERY);
     }
 
     @Test

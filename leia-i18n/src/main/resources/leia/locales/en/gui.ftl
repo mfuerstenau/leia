@@ -1184,6 +1184,11 @@ gui-search-explain-doc-title = Explain a document
 gui-search-explain-doc-body = A document's score for the search shown, or why it isn't a hit.
 gui-search-explain-doc-range = A document from 0 to { $last }
 gui-search-explain-doc-head = Document { $doc }
+## The links of a hint why a document doesn't match (ADR 0162).
+gui-search-why-terms = Terms
+gui-search-why-terms-tip = { $term } in { $field } on the terms, beside its neighbours
+gui-search-why-document = Document
+gui-search-why-document-tip = { $field } of doc { $doc } on the documents
 gui-search-matches = matches
 gui-search-matches-not = no match
 gui-search-explanation = Explanation

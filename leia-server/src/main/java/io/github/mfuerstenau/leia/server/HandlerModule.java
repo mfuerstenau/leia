@@ -43,6 +43,7 @@ import io.github.mfuerstenau.leia.server.points.GetPointCellHandler;
 import io.github.mfuerstenau.leia.server.points.GetPointTreeHandler;
 import io.github.mfuerstenau.leia.server.search.GetExplainHandler;
 import io.github.mfuerstenau.leia.server.search.GetHighlightHandler;
+import io.github.mfuerstenau.leia.server.search.GetQueryTermsHandler;
 import io.github.mfuerstenau.leia.server.search.GetSearchHandler;
 import io.github.mfuerstenau.leia.server.search.GetStoredScanHandler;
 import io.github.mfuerstenau.leia.server.search.StartExplainHandler;
@@ -188,6 +189,10 @@ interface HandlerModule {
     @Binds
     @IntoSet
     MethodHandler<?, ?> getExplain(GetExplainHandler handler);
+
+    @Binds
+    @IntoSet
+    MethodHandler<?, ?> getQueryTerms(GetQueryTermsHandler handler);
 
     @Binds
     @IntoSet

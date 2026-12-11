@@ -1181,6 +1181,11 @@ gui-search-explain-doc-title = Dokument erklären
 gui-search-explain-doc-body = Score eines Dokuments für die gezeigte Suche, oder warum es kein Treffer ist.
 gui-search-explain-doc-range = Dokument von 0 bis { $last }
 gui-search-explain-doc-head = Dokument { $doc }
+## Die Links eines Hinweises, warum ein Dokument nicht trifft (ADR 0162).
+gui-search-why-terms = Terms
+gui-search-why-terms-tip = { $term } in { $field } bei den Terms, neben seinen Nachbarn
+gui-search-why-document = Dokument
+gui-search-why-document-tip = { $field } von Doc { $doc } bei den Dokumenten
 gui-search-matches = trifft
 gui-search-matches-not = trifft nicht
 gui-search-explanation = Erklärung

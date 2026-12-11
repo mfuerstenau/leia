@@ -87,7 +87,7 @@ public final class SearchViews {
                         ? Optional.empty()
                         : Optional.of(new SearchRunning(running.more(), running.docsSearched())),
                 Optional.ofNullable(model.submitted()).map(submitted -> submitted(model, submitted, window)),
-                model.shownExplanation().map(explain -> explain(model, explain)),
+                model.shownExplanation().map(explain -> explain(model, explain, true)),
                 Optional.ofNullable(model.highlighting()).map(SearchViews::highlighting),
                 mode == Mode.REGEX
                         ? Optional.ofNullable(model.scan()).map(scan -> scan(model, scan, window))
@@ -97,7 +97,7 @@ public final class SearchViews {
                 model.document(),
                 matches(model),
                 Optional.ofNullable(handOff),
-                Optional.ofNullable(model.pinned()).map(pinned -> explain(model, pinned)),
+                Optional.ofNullable(model.pinned()).map(pinned -> explain(model, pinned, false)),
                 model.comparison().map(comparison -> comparison(model, comparison)));
     }
 
@@ -192,14 +192,16 @@ public final class SearchViews {
                 slice.of(list.hits()));
     }
 
-    private static SearchExplain explain(SearchModel model, Explain explain) {
+    /** An explanation; {@code shown} with the look for why it doesn't match, which the pinned one hasn't (ADR 0162). */
+    private static SearchExplain explain(SearchModel model, Explain explain, boolean shown) {
         int docId = explain.params().docId();
         return new SearchExplain(
                 docId,
                 explain.asked(),
                 model.rankOf(docId),
                 Optional.ofNullable(explain.explanation()),
-                Optional.ofNullable(explain.error()));
+                Optional.ofNullable(explain.error()),
+                shown ? Optional.ofNullable(explain.whyNot()) : Optional.empty());
     }
 
     private static SearchHighlighting highlighting(Highlighting highlighting) {

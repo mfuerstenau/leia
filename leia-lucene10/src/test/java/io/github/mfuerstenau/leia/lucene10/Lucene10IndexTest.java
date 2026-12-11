@@ -14,6 +14,7 @@ import io.github.mfuerstenau.leia.runtime.Knn;
 import io.github.mfuerstenau.leia.runtime.LuceneRuntime;
 import io.github.mfuerstenau.leia.runtime.MoreLikeThisSearch;
 import io.github.mfuerstenau.leia.runtime.Points;
+import io.github.mfuerstenau.leia.runtime.QueryLeaves;
 import io.github.mfuerstenau.leia.runtime.Rebuild;
 import io.github.mfuerstenau.leia.runtime.RuntimeIndex;
 import io.github.mfuerstenau.leia.runtime.Scoring;
@@ -268,6 +269,21 @@ class Lucene10IndexTest {
                             search.parse("number", BODY, new Search.AnalyzerSpec.Preset("org.example.NoSuchAnalyzer")))
                     .isInstanceOf(Search.InvalidAnalyzerException.class)
                     .hasMessage("no preset analyzer 'org.example.NoSuchAnalyzer'");
+        }
+    }
+
+    @Test
+    void answersTheQueryTerms() throws Exception {
+        try (RuntimeIndex index = open("lucene9")) {
+            Search search = index.search().orElseThrow();
+            assertThat(QueryLeaves.describe(search.queryTerms(search.parse(QueryLeaves.QUERY, BODY, STANDARD))))
+                    .containsExactlyElementsOf(QueryLeaves.LEAVES);
+            assertThat(QueryLeaves.describe(search.queryTerms(search.term("id", utf8("2")))))
+                    .containsExactly("id TERM [2] required id:2");
+            assertThat(search.queryTerms(index.knn()
+                            .orElseThrow()
+                            .approximate("vector", new RuntimeIndex.Vector.Floats(new float[] {1, 0, 1}), 2, null)))
+                    .isEmpty();
         }
     }
 
