@@ -49,6 +49,7 @@ pub const CHEVRON_LEFT: &str = "\u{e06e}";
 pub const CHEVRONS_LEFT: &str = "\u{e072}";
 pub const CHEVRONS_RIGHT: &str = "\u{e073}";
 pub const PIN: &str = "\u{e259}";
+pub const PIN_OFF: &str = "\u{e2b6}";
 pub const FILE_DOWN: &str = "\u{e318}";
 pub const ALERT_TRIANGLE: &str = "\u{e193}";
 pub const PUZZLE: &str = "\u{e29c}";

@@ -117,6 +117,13 @@ shots() {
     # search-explain-doc: End only waits a frame, for the popover's field to take the focus.
     shot search-explain-doc --screen search "${demo[@]}" "${query[@]}" --press ctrl+y --press end --type 7 \
         --press enter
+    # An explanation pinned, then compared with the next hit's (SE-14); wide, the trees side by side.
+    local pin=(--press ctrl+x --press ctrl+shift+p)
+    shot search-explain-pinned --screen search "${demo[@]}" "${query[@]}" "${pin[@]}"
+    shot search-explain-compare --screen search "${demo[@]}" --size 1600x1000 "${query[@]}" "${pin[@]}" \
+        --press arrowdown --press ctrl+x
+    shot search-explain-compare-compact --screen search "${demo[@]}" "${query[@]}" "${pin[@]}" \
+        --press arrowdown --press ctrl+x
     shot search-parser --screen search "${demo[@]}" "${query[@]}" --press ctrl+p
     shot search-scoring --screen search "${demo[@]}" "${query[@]}" --press ctrl+s
     shot search-hit-fields --screen search "${demo[@]}" "${query[@]}" --press ctrl+h

@@ -461,3 +461,75 @@ fn another_explanation_starts_folded_anew_and_the_same_keeps_its_folds() {
     folds.sync(Some(&explain(8, other.clone())));
     assert_eq!(explanation_rows(&other, &folds).len(), 5);
 }
+
+fn comparison() -> SearchComparison {
+    SearchComparison {
+        pinned_doc: 223,
+        shown_doc: 12,
+        pinned_score: "2.8514276".into(),
+        shown_score: "0.0".into(),
+        difference: "+2.8514276".into(),
+        clauses: vec![
+            crate::protocol::SearchClauseComparison {
+                clause: "title:lamp".into(),
+                pinned: Some("1.8514276".into()),
+                shown: None,
+                difference: "+1.8514276".into(),
+            },
+            crate::protocol::SearchClauseComparison {
+                clause: "body:qu*".into(),
+                pinned: Some("1.0".into()),
+                shown: Some("1.0".into()),
+                difference: "0".into(),
+            },
+        ],
+    }
+}
+
+#[test]
+fn a_clause_on_one_side_only_has_a_dash_marked_on_the_other() {
+    let rows = clause_rows(&comparison());
+    assert_eq!(
+        rows[0],
+        [
+            ("title:lamp".to_owned(), false),
+            ("1.8514276".to_owned(), false),
+            ("–".to_owned(), true),
+            ("+1.8514276".to_owned(), false)
+        ]
+    );
+    assert!(rows[1].iter().all(|(_, missing)| !missing));
+    assert_eq!(rows[1][3].0, "0");
+}
+
+#[test]
+fn pin_pins_an_explanation_in_and_unpins_the_pinned_one() {
+    let mut view = classic();
+    view.explain = None;
+    view.pinned = None;
+    assert_eq!(pin_state(&view), None);
+    let mut running = explain(223, tree());
+    running.explanation = None;
+    view.explain = Some(running);
+    assert_eq!(pin_state(&view), None);
+    view.explain = Some(explain(223, tree()));
+    assert_eq!(pin_state(&view), Some(false));
+    view.pinned = Some(explain(223, tree()));
+    assert_eq!(pin_state(&view), Some(true));
+    view.explain = Some(explain(344, tree()));
+    assert_eq!(pin_state(&view), Some(false));
+    view.explain = None;
+    assert_eq!(pin_state(&view), Some(true));
+}
+
+#[test]
+fn a_compared_tree_opens_its_root_alone() {
+    let tree = tree();
+    let folds = Folds {
+        depth: Some(1),
+        ..Folds::default()
+    };
+    let rows = explanation_rows(&tree, &folds);
+    assert_eq!(paths(&rows), vec![Vec::<usize>::new(), vec![0], vec![1]]);
+    assert!(rows[0].open && !rows[1].open && rows[1].has_children);
+}
