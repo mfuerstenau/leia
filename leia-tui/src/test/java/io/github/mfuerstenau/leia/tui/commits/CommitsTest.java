@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import dev.tamboui.style.Style;
+import dev.tamboui.text.CharWidth;
 import dev.tamboui.text.Line;
 import dev.tamboui.text.Span;
 import dev.tamboui.tui.event.KeyCode;
@@ -14,6 +15,8 @@ import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.values.Optionals;
 import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsJump;
+import io.github.mfuerstenau.leia.protocol.app.commits.CommitsView;
+import io.github.mfuerstenau.leia.protocol.app.commits.DiskUsage;
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.commits.CodecFormats;
 import io.github.mfuerstenau.leia.protocol.commits.Commit;
@@ -152,6 +155,47 @@ class CommitsTest {
                         file("_0.cfs", "_0", 1024L),
                         file("_0.si", "_0", 1024L),
                         file("_1.fdt", "_1", null),
+                        file("segments_" + generation, null, 300L)));
+    }
+
+    /** The lines of {@link #diskUsage}'s files in the commit's details, which follow its disk usage. */
+    static final int DISK_USAGE_FILES = 18;
+
+    /** The lines of {@code _1}'s files in its details, which follow its disk usage. */
+    static final int DISK_USAGE_SEGMENT_FILES = 15;
+
+    /** Scrolls the focused details up by {@code lines}, from where a render at 80 by 24 put them. */
+    static void scrollUp(CommitsPlay play, int lines) {
+        render(play, 80, 24);
+        for (int i = 0; i < lines; i++) {
+            play.press(key(KeyCode.UP));
+        }
+    }
+
+    /**
+     * Commit {@code generation} with a file of every group of the disk usage (CO-5): {@code _0} in a
+     * compound file, {@code _1} with a file of each other group, one of them without a size.
+     */
+    static GetCommitResult diskUsage(long generation) {
+        return new GetCommitResult(
+                commit(generation, true),
+                List.of(segment("_0", 0, 400), segment("_1", 400, 100)),
+                List.of(
+                        file("_0.cfe", "_0", 400L),
+                        file("_0.cfs", "_0", 900_000L),
+                        file("_0.si", "_0", 500L),
+                        file("_1.doc", "_1", 300_000L),
+                        file("_1.fdt", "_1", 1_048_000L),
+                        file("_1.fdx", "_1", null),
+                        file("_1.fnm", "_1", 700L),
+                        file("_1.kdd", "_1", 70_000L),
+                        file("_1.nvd", "_1", 9_000L),
+                        file("_1.si", "_1", 500L),
+                        file("_1.tim", "_1", 200_000L),
+                        file("_1.tvd", "_1", 40_000L),
+                        file("_1.vec", "_1", 600_000L),
+                        file("_1_1.liv", "_1", 60L),
+                        file("_1_Lucene90_0.dvd", "_1", 120_000L),
                         file("segments_" + generation, null, 300L)));
     }
 
@@ -441,7 +485,7 @@ class CommitsTest {
 
     private static String firstLine(Segment segment) {
         GetCommitResult details = new GetCommitResult(commit(4, true), List.of(segment), List.of());
-        return Commits.segmentLines(Words.english(), segment, details, List.of(), 80)
+        return Commits.segmentLines(Words.english(), segment, details, List.of(), null, 80)
                 .getFirst()
                 .rawContent();
     }
@@ -454,7 +498,7 @@ class CommitsTest {
     private static List<String> segmentHead(String version, int overlayFields, int overlayLayers) {
         Segment segment = segment("_0", 0, 400, 2048, List.of(), null, version, overlayFields, overlayLayers);
         GetCommitResult details = new GetCommitResult(commit(4, true), List.of(segment), List.of());
-        return Commits.segmentLines(Words.english(), segment, details, List.of(), 80).stream()
+        return Commits.segmentLines(Words.english(), segment, details, List.of(), null, 80).stream()
                 .map(Line::rawContent)
                 .limit(5)
                 .toList();
@@ -525,7 +569,7 @@ class CommitsTest {
         List<Message> hints = List.of(Messages.of(
                 "client-commits-merge-segments-deletes", Arg.number("count", 2), Arg.number("allowed", 20)));
 
-        List<String> lines = Commits.commitLines(Words.english(), details(4, true), hints, true, 80).stream()
+        List<String> lines = Commits.commitLines(Words.english(), details(4, true), hints, null, true, 80).stream()
                 .map(Line::rawContent)
                 .toList();
 
@@ -537,7 +581,7 @@ class CommitsTest {
                         "2 segments more than 20% deleted, which TieredMergePolicy favours for merging",
                         "",
                         "User data");
-        assertThat(Commits.commitLines(Words.english(), details(4, true), List.of(), true, 80))
+        assertThat(Commits.commitLines(Words.english(), details(4, true), List.of(), null, true, 80))
                 .extracting(Line::rawContent)
                 .doesNotContain("Merge hints");
     }
@@ -554,7 +598,7 @@ class CommitsTest {
                 Arg.number("allowed", 20)));
 
         List<Line> lines =
-                Commits.segmentLines(Words.english(), details.segments().get(1), details, hints, 80);
+                Commits.segmentLines(Words.english(), details.segments().get(1), details, hints, null, 80);
 
         assertThat(lines.get(0).rawContent()).startsWith("Documents 100–199 · 90 deleted");
         assertThat(lines.get(1).rawContent()).startsWith("90 of 100 documents deleted (90%)");
@@ -562,13 +606,13 @@ class CommitsTest {
 
     @Test
     void withoutAReaderACommitIsNotSaidToBeOpenedOrNot() {
-        assertThat(Commits.commitLines(Words.english(), details(4, true), List.of(), false, 80))
+        assertThat(Commits.commitLines(Words.english(), details(4, true), List.of(), null, false, 80))
                 .extracting(Line::rawContent)
                 .noneMatch(line -> line.contains("opened commit"));
-        assertThat(Commits.commitLines(Words.english(), details(3, false), List.of(), false, 80))
+        assertThat(Commits.commitLines(Words.english(), details(3, false), List.of(), null, false, 80))
                 .extracting(Line::rawContent)
                 .noneMatch(line -> line.contains("opened commit"));
-        assertThat(Commits.commitLines(Words.english(), details(3, false), List.of(), true, 80))
+        assertThat(Commits.commitLines(Words.english(), details(3, false), List.of(), null, true, 80))
                 .extracting(Line::rawContent)
                 .contains("Not the opened commit: its documents are not shown on the other screens.");
     }
@@ -576,7 +620,7 @@ class CommitsTest {
     @Test
     void theSegmentDetailsGroupTheFieldsByFormat() {
         GetCommitResult details = details(4, true);
-        assertThat(Commits.segmentLines(Words.english(), details.segments().getFirst(), details, List.of(), 80))
+        assertThat(Commits.segmentLines(Words.english(), details.segments().getFirst(), details, List.of(), null, 80))
                 .extracting(Line::rawContent)
                 .containsSubsequence(
                         "Field formats",
@@ -617,21 +661,21 @@ class CommitsTest {
     void theFilesKeepTheirSizeOnTheirRow() {
         GetCommitResult details = longNames();
         // Wide enough for every column.
-        assertThat(rows(Commits.commitLines(Words.english(), details, List.of(), true, 80)))
+        assertThat(rows(Commits.commitLines(Words.english(), details, List.of(), null, true, 80)))
                 .containsExactly(
                         "_0.cfe" + " ".repeat(29) + "    842 B  _0",
                         "_2_Lucene99HnswVectorsFormat_0.vemf  1.2 KiB  _2",
                         "_2.si" + " ".repeat(30) + "    400 B  _2",
                         "segments_4" + " ".repeat(25) + "    300 B");
         // Too narrow for the segments, which the names start with anyway.
-        assertThat(rows(Commits.commitLines(Words.english(), details, List.of(), true, 45)))
+        assertThat(rows(Commits.commitLines(Words.english(), details, List.of(), null, true, 45)))
                 .containsExactly(
                         "_0.cfe" + " ".repeat(29) + "    842 B",
                         "_2_Lucene99HnswVectorsFormat_0.vemf  1.2 KiB",
                         "_2.si" + " ".repeat(30) + "    400 B",
                         "segments_4" + " ".repeat(25) + "    300 B");
         // Too narrow for the long name, which wraps in its column.
-        List<String> narrow = rows(Commits.commitLines(Words.english(), details, List.of(), true, 38));
+        List<String> narrow = rows(Commits.commitLines(Words.english(), details, List.of(), null, true, 38));
         assertThat(narrow)
                 .containsExactly(
                         "_0.cfe" + " ".repeat(23) + "    842 B",
@@ -640,7 +684,8 @@ class CommitsTest {
                         "_2.si" + " ".repeat(24) + "    400 B",
                         "segments_4" + " ".repeat(19) + "    300 B");
         assertThat(narrow).allMatch(row -> row.length() <= 38);
-        assertThat(rows(Commits.segmentLines(Words.english(), details.segments().getLast(), details, List.of(), 38)))
+        assertThat(rows(Commits.segmentLines(
+                        Words.english(), details.segments().getLast(), details, List.of(), null, 38)))
                 .containsExactly(
                         "_2_Lucene99HnswVectorsFormat_  1.2 KiB", "0.vemf", "_2.si" + " ".repeat(24) + "    400 B");
 
@@ -659,7 +704,7 @@ class CommitsTest {
                 .toList();
         Segment segment = segment("_0", 0, 1, 2048, fields, null);
         GetCommitResult details = new GetCommitResult(commit(4, true), List.of(segment), List.of());
-        List<String> lines = Commits.segmentLines(Words.english(), segment, details, List.of(), 24).stream()
+        List<String> lines = Commits.segmentLines(Words.english(), segment, details, List.of(), null, 24).stream()
                 .map(Line::rawContent)
                 .toList();
         int header = lines.indexOf("postings  Lucene104");
@@ -673,7 +718,7 @@ class CommitsTest {
     void theKindOfAFormatIsBoldAndTheFormatCyan() {
         GetCommitResult details = details(4, true);
         List<Line> lines =
-                Commits.segmentLines(Words.english(), details.segments().getFirst(), details, List.of(), 80);
+                Commits.segmentLines(Words.english(), details.segments().getFirst(), details, List.of(), null, 80);
         int header = lines.stream().map(Line::rawContent).toList().indexOf("KNN vectors  Lucene99HnswVectorsFormat");
         assertThat(lines.get(header).spans())
                 .extracting(Span::content, Span::style)
@@ -694,7 +739,7 @@ class CommitsTest {
                 List.of(new FieldFormats("stored", Optional.empty(), Optional.empty(), Optional.empty())),
                 null);
         GetCommitResult details = new GetCommitResult(commit(4, true), List.of(segment), List.of());
-        assertThat(Commits.segmentLines(Words.english(), segment, details, List.of(), 80))
+        assertThat(Commits.segmentLines(Words.english(), segment, details, List.of(), null, 80))
                 .extracting(Line::rawContent)
                 .containsSubsequence("Field formats", "none", "", "Files (0, 0 B)");
     }
@@ -703,7 +748,7 @@ class CommitsTest {
     void theSegmentDetailsSayWhyTheFieldInfosCouldNotBeRead() {
         Segment segment = segment("_0", 0, 1, 2048, List.of(), "Corrupt index, missing file: _0.fnm");
         GetCommitResult details = new GetCommitResult(commit(4, true), List.of(segment), List.of());
-        List<Line> lines = Commits.segmentLines(Words.english(), segment, details, List.of(), 80);
+        List<Line> lines = Commits.segmentLines(Words.english(), segment, details, List.of(), null, 80);
         Line error = lines.get(lines.indexOf(Line.styled("Field formats", Style.EMPTY.bold())) + 1);
         assertThat(error.rawContent()).isEqualTo("Could not be read: Corrupt index, missing file: _0.fnm");
         assertThat(error.spans()).extracting(Span::style).containsOnly(Style.EMPTY.red());
@@ -803,22 +848,22 @@ class CommitsTest {
     void theDetailsScrollNoFurtherThanTheirLastLine() {
         CommitsPlay play = loaded();
         Commits commits = play.screen;
-        // From the commits back to the details, which keep showing the commit; its 12 lines need 2
-        // scrolled away in a panel 10 lines high.
+        // From the commits back to the details, which keep showing the commit; its 19 lines, with the
+        // disk usage, need 2 scrolled away in a panel 17 lines high.
         play.press(BACK_TAB);
         play.press(key('G'));
-        String screen = render(commits, 140, 17);
+        String screen = render(commits, 140, 24);
         assertThat(screen)
                 .doesNotContain("2 segments · 500 docs")
                 .contains("The opened commit.")
                 .contains("segments_4    300 B");
         // The next key moves at once.
         play.press(key(KeyCode.UP));
-        assertThat(render(commits, 140, 17))
+        assertThat(render(commits, 140, 24))
                 .contains("2 segments · 500 docs")
                 .doesNotContain("Generation 4 · version 12");
         play.press(key('g'));
-        assertThat(render(commits, 140, 17)).contains("Generation 4 · version 12");
+        assertThat(render(commits, 140, 24)).contains("Generation 4 · version 12");
     }
 
     /** The commit 4 with one segment of {@code size} bytes, read. */
@@ -858,5 +903,140 @@ class CommitsTest {
         play.listed(0, list(commit(1234, true)));
 
         assertThat(render(play, 120, 24)).contains("●  1234  segments_1234");
+    }
+
+    @Test
+    void theDiskUsageComesBeforeTheFilesWithItsGroupsAndNotes() {
+        CommitsPlay play = new CommitsPlay(List.of("index"), true);
+        play.listed(0, list(commit(4, true)));
+        play.read(0, diskUsage(4));
+
+        List<String> lines = Commits.commitLines(
+                        Words.english(),
+                        diskUsage(4),
+                        List.of(),
+                        play.view().diskUsage().orElseThrow(),
+                        true,
+                        80)
+                .stream()
+                .map(Line::rawContent)
+                .toList();
+
+        assertThat(lines)
+                .containsSubsequence(
+                        "User data",
+                        "",
+                        "Disk usage",
+                        "stored fields   1,023.4 KiB  32%  ██████",
+                        "compound files    879.3 KiB  27%  █████",
+                        "KNN vectors       585.9 KiB  18%  ████",
+                        "postings          488.3 KiB  15%  ███",
+                        "doc values        117.2 KiB   4%  █",
+                        "points             68.4 KiB   2%  █",
+                        "term vectors       39.1 KiB   1%  █",
+                        "norms               8.8 KiB  <1%  █",
+                        "deletions              60 B  <1%  █",
+                        "other               2.0 KiB  <1%  █",
+                        "1 of 2 segments in compound files, whose parts can't be told apart",
+                        "1 file without a size, left out",
+                        "",
+                        "Files (16, size unknown)");
+        assertThat(Commits.commitLines(Words.english(), diskUsage(4), List.of(), null, true, 80))
+                .extracting(Line::rawContent)
+                .doesNotContain("Disk usage");
+    }
+
+    @Test
+    void aNarrowDiskUsageDropsTheBarThenCutsTheNames() {
+        CommitsPlay play = new CommitsPlay(List.of("index"), true);
+        play.listed(0, list(commit(4, true)));
+        play.read(0, diskUsage(4));
+        DiskUsage usage = play.view().diskUsage().orElseThrow();
+
+        List<String> narrow = Commits.commitLines(Words.english(), diskUsage(4), List.of(), usage, true, 32).stream()
+                .map(Line::rawContent)
+                .toList();
+        List<String> narrower = Commits.commitLines(Words.english(), diskUsage(4), List.of(), usage, true, 24).stream()
+                .map(Line::rawContent)
+                .toList();
+
+        assertThat(narrow).contains("compound files    879.3 KiB  27%").noneMatch(line -> line.contains("█"));
+        assertThat(narrower).contains("compo…    879.3 KiB  27%");
+        assertThat(narrower.stream().filter(line -> line.contains("KiB"))).allMatch(line -> CharWidth.of(line) <= 24);
+    }
+
+    @Test
+    void aSegmentsDiskUsageIsItsOwn() {
+        CommitsPlay play = new CommitsPlay(List.of("index"), true);
+        play.listed(0, list(commit(4, true)));
+        play.read(0, diskUsage(4));
+        play.press(key(KeyCode.ENTER));
+        CommitsView compound = play.view();
+        play.press(key(KeyCode.DOWN));
+        CommitsView plain = play.view();
+
+        List<String> ofCompound = Commits.segmentLines(
+                        Words.english(),
+                        diskUsage(4).segments().get(0),
+                        diskUsage(4),
+                        List.of(),
+                        compound.segmentDiskUsage().orElseThrow(),
+                        80)
+                .stream()
+                .map(Line::rawContent)
+                .toList();
+        List<String> ofPlain = Commits.segmentLines(
+                        Words.english(),
+                        diskUsage(4).segments().get(1),
+                        diskUsage(4),
+                        List.of(),
+                        plain.segmentDiskUsage().orElseThrow(),
+                        80)
+                .stream()
+                .map(Line::rawContent)
+                .toList();
+
+        assertThat(ofCompound)
+                .containsSubsequence(
+                        "Disk usage",
+                        "compound files  879.3 KiB  100%  ████████████████████",
+                        "other               500 B   <1%  █",
+                        "in a compound file, whose parts can't be told apart",
+                        "",
+                        "Files (3, 879.8 KiB)");
+        assertThat(ofPlain)
+                .contains("1 file without a size, left out")
+                .noneMatch(line -> line.startsWith("compound files"));
+    }
+
+    @Test
+    void aBarHasACellForAnyBytes() {
+        assertThat(Commits.barCells(1, 1_000_000, 20)).isEqualTo(1);
+        assertThat(Commits.barCells(500, 1000, 20)).isEqualTo(10);
+        assertThat(Commits.barCells(0, 1000, 20)).isZero();
+        assertThat(Commits.barCells(1000, 1000, 20)).isEqualTo(20);
+    }
+
+    @Test
+    void theDiskUsageShowsAtTheEndOfTheDetails() {
+        CommitsPlay play = new CommitsPlay(List.of("index"), true);
+        play.listed(0, list(commit(4, true)));
+        play.read(0, diskUsage(4));
+        play.press(BACK_TAB);
+        play.press(key('G'));
+        scrollUp(play, DISK_USAGE_FILES);
+
+        assertThat(render(play, 80, 24)).contains("Disk usage").contains("1 file without a size");
+        play.press(key(KeyCode.TAB));
+        play.press(key(KeyCode.ENTER));
+        play.press(key(KeyCode.DOWN));
+        play.press(key(KeyCode.TAB));
+        play.press(key('G'));
+        scrollUp(play, DISK_USAGE_SEGMENT_FILES);
+        assertThat(render(play, 80, 24))
+                .contains(" _1 ")
+                .contains("Disk usage")
+                .contains("1 file without a size")
+                .doesNotContain("compound files");
     }
 }
