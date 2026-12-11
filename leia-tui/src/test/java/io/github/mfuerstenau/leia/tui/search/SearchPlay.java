@@ -15,20 +15,27 @@ import io.github.mfuerstenau.leia.client.search.SearchModel.Mode;
 import io.github.mfuerstenau.leia.client.search.SearchModel.Request;
 import io.github.mfuerstenau.leia.client.search.SearchViews;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
+import io.github.mfuerstenau.leia.protocol.document.GetReconstructResult;
 import io.github.mfuerstenau.leia.protocol.index.Feature;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.knn.GetKnnRecallResult;
 import io.github.mfuerstenau.leia.protocol.search.DocValuesNumber;
 import io.github.mfuerstenau.leia.protocol.search.GetExplainResult;
 import io.github.mfuerstenau.leia.protocol.search.GetHighlightResult;
+import io.github.mfuerstenau.leia.protocol.search.GetQueryTermsResult;
 import io.github.mfuerstenau.leia.protocol.search.GetSearchResult;
 import io.github.mfuerstenau.leia.protocol.search.GetStoredScanResult;
+import io.github.mfuerstenau.leia.protocol.terms.GetTermDocFreqsParams;
+import io.github.mfuerstenau.leia.protocol.terms.GetTermDocFreqsResult;
 import io.github.mfuerstenau.leia.tui.text.Words;
+import io.github.mfuerstenau.leia.tui.widgets.GoMenu;
+import io.github.mfuerstenau.leia.tui.widgets.Jump;
 import io.github.mfuerstenau.leia.tui.widgets.Keys;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The search screen over a {@link SearchModel} on the test's thread, as its session drives it (ADR
@@ -43,6 +50,7 @@ final class SearchPlay {
     private SearchModel model;
     private final Search screen;
     private long version;
+    private Search.@Nullable Input jumped;
 
     SearchPlay(List<IndexField> fields, int maxDoc) {
         this(Words.english(), fields, maxDoc);
@@ -88,6 +96,14 @@ final class SearchPlay {
             case Search.Input.Consumed _ -> Optional.empty();
             case Search.Input.Unsupported unsupported -> Optional.of(new Request.Unsupported(unsupported.what()));
             case Search.Input.ShowDocument show -> Optional.of(new Request.Document(show.docId()));
+            case Search.Input.ShowTerm show -> {
+                jumped = show;
+                yield Optional.empty();
+            }
+            case Search.Input.ShowDocumentField show -> {
+                jumped = show;
+                yield Optional.empty();
+            }
             case Search.Op op -> apply(op);
         };
         return refreshed(request);
@@ -229,9 +245,40 @@ final class SearchPlay {
         return refreshed(model.explainStarted(explainId, jobId));
     }
 
-    void explainProgress(long explainId, GetExplainResult result) {
-        model.explainProgress(explainId, result);
-        refresh();
+    /** The explanation's progress: for a miss, the request that starts the look for why (ADR 0162). */
+    Optional<Request> explainProgress(long explainId, GetExplainResult result) {
+        return refreshed(model.explainProgress(explainId, result));
+    }
+
+    List<Request> whyNotLeaves(long explainId, GetQueryTermsResult result) {
+        return refreshed(model.whyNotLeaves(explainId, result));
+    }
+
+    List<Request> whyNotDocFreqs(long explainId, GetTermDocFreqsParams params, GetTermDocFreqsResult result) {
+        return refreshed(model.whyNotDocFreqs(explainId, params, result));
+    }
+
+    OptionalLong whyNotRebuildStarted(long explainId, long jobId) {
+        return refreshed(model.whyNotRebuildStarted(explainId, jobId));
+    }
+
+    List<Request> whyNotRebuildProgress(long explainId, GetReconstructResult result) {
+        return refreshed(model.whyNotRebuildProgress(explainId, result));
+    }
+
+    /** The {@code g} menu's jumps. */
+    List<GoMenu.Target> jumps() {
+        return screen.jumps();
+    }
+
+    /** {@code g} and the letter of {@code to}: what the screen answers. */
+    Optional<Search.Input> jump(Jump to) {
+        return screen.jump(to);
+    }
+
+    /** The jump to another screen that a key asked for last; null for none. */
+    Search.@Nullable Input jumped() {
+        return jumped;
     }
 
     OptionalLong highlightStarted(long highlightId, long jobId) {

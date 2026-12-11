@@ -17,9 +17,14 @@ import io.github.mfuerstenau.leia.protocol.analysis.Analyzer;
 import io.github.mfuerstenau.leia.protocol.analysis.AutoStopWords;
 import io.github.mfuerstenau.leia.protocol.analysis.FieldStopWords;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
+import io.github.mfuerstenau.leia.protocol.document.GetReconstructResult;
 import io.github.mfuerstenau.leia.protocol.document.KnnVector;
+import io.github.mfuerstenau.leia.protocol.document.ReconstructResult;
+import io.github.mfuerstenau.leia.protocol.document.ReconstructSource;
+import io.github.mfuerstenau.leia.protocol.document.ReconstructedField;
 import io.github.mfuerstenau.leia.protocol.document.StoredType;
 import io.github.mfuerstenau.leia.protocol.document.StoredValue;
+import io.github.mfuerstenau.leia.protocol.document.TermVectorTerm;
 import io.github.mfuerstenau.leia.protocol.filter.FilterPattern;
 import io.github.mfuerstenau.leia.protocol.filter.StartFilterParams;
 import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
@@ -45,6 +50,7 @@ import io.github.mfuerstenau.leia.protocol.search.FieldMatches;
 import io.github.mfuerstenau.leia.protocol.search.FieldSort;
 import io.github.mfuerstenau.leia.protocol.search.GetExplainResult;
 import io.github.mfuerstenau.leia.protocol.search.GetHighlightResult;
+import io.github.mfuerstenau.leia.protocol.search.GetQueryTermsResult;
 import io.github.mfuerstenau.leia.protocol.search.GetSearchResult;
 import io.github.mfuerstenau.leia.protocol.search.GetStoredScanResult;
 import io.github.mfuerstenau.leia.protocol.search.HighlightOptions;
@@ -60,6 +66,8 @@ import io.github.mfuerstenau.leia.protocol.search.OffsetSource;
 import io.github.mfuerstenau.leia.protocol.search.ParserOptions;
 import io.github.mfuerstenau.leia.protocol.search.PointField;
 import io.github.mfuerstenau.leia.protocol.search.PointType;
+import io.github.mfuerstenau.leia.protocol.search.QueryLeaf;
+import io.github.mfuerstenau.leia.protocol.search.QueryLeafKind;
 import io.github.mfuerstenau.leia.protocol.search.QueryOperator;
 import io.github.mfuerstenau.leia.protocol.search.ScoreSort;
 import io.github.mfuerstenau.leia.protocol.search.SearchQuery;
@@ -81,7 +89,11 @@ import io.github.mfuerstenau.leia.protocol.search.StoredScanResult;
 import io.github.mfuerstenau.leia.protocol.search.TermQuery;
 import io.github.mfuerstenau.leia.protocol.search.TotalHitsRelation;
 import io.github.mfuerstenau.leia.protocol.search.ValueHighlight;
+import io.github.mfuerstenau.leia.protocol.terms.GetTermDocFreqsResult;
+import io.github.mfuerstenau.leia.protocol.terms.TermDocFreq;
 import io.github.mfuerstenau.leia.tui.TestScreens;
+import io.github.mfuerstenau.leia.tui.widgets.GoMenu;
+import io.github.mfuerstenau.leia.tui.widgets.Jump;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -1497,6 +1509,80 @@ class SearchTest {
         // The selection moving shows the hit again.
         press(search, KeyCode.DOWN);
         assertThat(render(search)).doesNotContain("Explanation of doc 42");
+    }
+
+    /** Explains document 42, which doesn't match: the request that starts the look for why (ADR 0162). */
+    static Request.WhyNotLeaves missed(SearchPlay search) {
+        press(search, 'y');
+        typed(search, "42");
+        Request.Explain explain = (Request.Explain) press(search, KeyCode.ENTER).orElseThrow();
+        search.explainStarted(explain.explainId(), 4);
+        return (Request.WhyNotLeaves) search.explainProgress(
+                        explain.explainId(),
+                        new GetExplainResult(Optional.of(new Explanation(false, "0.0", "no matching term", List.of()))))
+                .orElseThrow();
+    }
+
+    /**
+     * Explains document 42 for {@code +title:red +title:lampx}, which doesn't match: it has {@code Red}
+     * in title, and no document has {@code lampx}.
+     */
+    static void whyNot(SearchPlay search) {
+        Request.WhyNotLeaves leaves = missed(search);
+        List<Request> lookups = search.whyNotLeaves(
+                leaves.explainId(),
+                new GetQueryTermsResult(List.of(
+                        new QueryLeaf("title", QueryLeafKind.TERM, List.of("red"), "title:red", true),
+                        new QueryLeaf("title", QueryLeafKind.TERM, List.of("lampx"), "title:lampx", true))));
+        Request.WhyNotDocFreqs lookup = (Request.WhyNotDocFreqs) lookups.getFirst();
+        Request.WhyNotRebuild rebuild = (Request.WhyNotRebuild) search.whyNotDocFreqs(
+                        lookup.explainId(),
+                        lookup.params(),
+                        new GetTermDocFreqsResult(List.of(new TermDocFreq("red", 2), new TermDocFreq("lampx", 0))))
+                .getFirst();
+        assertThat(search.whyNotRebuildStarted(rebuild.explainId(), 9)).isEmpty();
+        search.whyNotRebuildProgress(
+                rebuild.explainId(),
+                new GetReconstructResult(
+                        1,
+                        OptionalLong.of(1),
+                        Optional.of(new ReconstructResult(
+                                List.of(new ReconstructedField(
+                                        "title",
+                                        IndexOptions.DOCS_AND_FREQS_AND_POSITIONS,
+                                        ReconstructSource.POSTINGS,
+                                        List.of(new TermVectorTerm("Red", false, 1, List.of())),
+                                        List.of())),
+                                1))));
+    }
+
+    @Test
+    void looksForWhyADocumentDoesntMatch() {
+        SearchPlay search = searched(2, 2);
+
+        missed(search);
+
+        assertThat(render(search, 160, 40)).contains("Why not", "Looking for why…");
+    }
+
+    @Test
+    void showsWhyADocumentDoesntMatchAndJumpsToItsHints() {
+        SearchPlay search = searched(2, 2);
+
+        whyNot(search);
+
+        assertThat(render(search, 160, 40))
+                .contains(
+                        "Not a hit: it doesn't match the query.",
+                        "Why not",
+                        "• The document has Red in title, not red: they differ in case or accents only.",
+                        "• No document has lampx in title: the index may be analyzed otherwise.",
+                        "g t shows lampx in title on the terms screen.",
+                        "g d shows title of doc 42.",
+                        "0.0  no matching term");
+        assertThat(search.jumps()).extracting(GoMenu.Target::does).containsExactly("title of doc 42", "lampx in title");
+        assertThat(search.jump(Jump.TERMS)).contains(new Search.Input.ShowTerm("title", "lampx"));
+        assertThat(search.jump(Jump.DOCUMENT)).contains(new Search.Input.ShowDocumentField(42, "title"));
     }
 
     @Test

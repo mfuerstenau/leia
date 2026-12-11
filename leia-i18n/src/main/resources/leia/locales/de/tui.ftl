@@ -891,6 +891,11 @@ tui-feature-other-modes = Andere Modi
 tui-feature-browse = Blättern
 tui-search-digits-only = nur Ziffern
 tui-search-go-document = Dokument { $doc }
+## Die Sprünge eines Hinweises, warum ein Dokument nicht trifft (ADR 0162); $key ist g und ein Buchstabe.
+tui-search-go-term = { $term } in { $field }
+tui-search-go-field = { $field } von Doc { $doc }
+tui-search-why-go-term = { $key } zeigt { $term } in { $field } auf dem Terms-Bildschirm.
+tui-search-why-go-field = { $key } zeigt { $field } von Doc { $doc }.
 tui-search-hits = Treffer
 tui-search-no-doc-values = Kein Feld mit DocValues, nichts zu suchen. { $key } wechselt den Modus.
 tui-search-no-vectors = Kein Feld mit KNN-Vektoren, nichts zu suchen. { $key } wechselt den Modus.
