@@ -78,9 +78,12 @@ import io.github.mfuerstenau.leia.protocol.terms.GetPositionsParams;
 import io.github.mfuerstenau.leia.protocol.terms.GetPositionsResult;
 import io.github.mfuerstenau.leia.protocol.terms.GetPostingsParams;
 import io.github.mfuerstenau.leia.protocol.terms.GetPostingsResult;
+import io.github.mfuerstenau.leia.protocol.terms.GetTermDocFreqsParams;
+import io.github.mfuerstenau.leia.protocol.terms.GetTermDocFreqsResult;
 import io.github.mfuerstenau.leia.protocol.terms.GetTermsParams;
 import io.github.mfuerstenau.leia.protocol.terms.GetTermsResult;
 import io.github.mfuerstenau.leia.protocol.terms.Posting;
+import io.github.mfuerstenau.leia.protocol.terms.TermDocFreq;
 import io.github.mfuerstenau.leia.protocol.terms.TermEntry;
 import io.github.mfuerstenau.leia.protocol.terms.TopTerm;
 import io.github.mfuerstenau.leia.runtime.Check;
@@ -123,9 +126,11 @@ import io.github.mfuerstenau.leia.server.stored.StoredFieldsScan;
 import io.github.mfuerstenau.leia.server.terms.TermExport;
 import io.github.mfuerstenau.leia.server.terms.TermParams;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.BitSet;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -682,6 +687,40 @@ public final class RuntimeResults {
                 encoded.binary(),
                 term.freq(),
                 term.positions().stream().map(RuntimeResults::position).toList());
+    }
+
+    /**
+     * How many documents hold each term of {@code params}, 0 for one the field doesn't have (ADR 0159):
+     * a seek of one term each, at most {@code MAX_TERMS} of them.
+     */
+    public static GetTermDocFreqsResult termDocFreqs(OpenRuntime open, GetTermDocFreqsParams params)
+            throws RpcException {
+        Terms terms = open.index().terms().orElseThrow(open::notSupported);
+        if (params.terms().size() > GetTermDocFreqsParams.MAX_TERMS) {
+            throw new RpcException(
+                    ErrorCode.INVALID_PARAMS,
+                    "Invalid params: at most " + GetTermDocFreqsParams.MAX_TERMS + " terms, not "
+                            + params.terms().size());
+        }
+        checkField(open.index(), params.field());
+        List<TermDocFreq> found = new ArrayList<>(params.terms().size());
+        try {
+            for (String term : params.terms()) {
+                byte[] bytes = term.getBytes(StandardCharsets.UTF_8);
+                List<Terms.TermEntry> page =
+                        terms.terms(params.field(), bytes, 1).terms();
+                int docFreq = !page.isEmpty() && Arrays.equals(page.getFirst().term(), bytes)
+                        ? page.getFirst().docFreq()
+                        : 0;
+                found.add(new TermDocFreq(term, docFreq));
+            }
+        } catch (IOException e) {
+            throw new RpcException(
+                    ErrorCode.INDEX_NOT_READABLE,
+                    "Cannot read the terms of field '" + params.field() + "': " + e.getMessage(),
+                    e);
+        }
+        return new GetTermDocFreqsResult(List.copyOf(found));
     }
 
     /** {@code getTerms}. Terms are text if they are UTF-8, as Lucene 10's are (ADR 0006). */

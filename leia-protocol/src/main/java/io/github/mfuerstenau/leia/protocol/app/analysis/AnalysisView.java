@@ -37,6 +37,8 @@ import java.util.OptionalInt;
  * @param tokens the tokens after the selected step, if it isn't a char filter
  * @param tried how the last try of an analyzer went; none before the first
  * @param stopWords the search for auto stop words
+ * @param inIndex whether the terms of the analysis shown are in the shown field (ADR 0159); none for
+ *     the default analyzer, without an analysis, or without an index whose terms can be read
  */
 public record AnalysisView(
         long session,
@@ -61,4 +63,5 @@ public record AnalysisView(
         Optional<String> charFilterText,
         Optional<AnalysisTokens> tokens,
         Optional<AnalysisTried> tried,
-        AnalysisStopWords stopWords) {}
+        AnalysisStopWords stopWords,
+        Optional<AnalysisInIndex> inIndex) {}

@@ -24,6 +24,7 @@ import io.github.mfuerstenau.leia.protocol.analysis.Token;
 import io.github.mfuerstenau.leia.protocol.analysis.TokenStage;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisAnalyzerKind;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisComponentsState;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisInIndex;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisStep;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisStepKind;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisTokens;
@@ -31,6 +32,9 @@ import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisView;
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.job.JobParams;
 import io.github.mfuerstenau.leia.protocol.job.JobStarted;
+import io.github.mfuerstenau.leia.protocol.terms.GetTermDocFreqsParams;
+import io.github.mfuerstenau.leia.protocol.terms.GetTermDocFreqsResult;
+import io.github.mfuerstenau.leia.protocol.terms.TermDocFreq;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -403,6 +407,164 @@ class AnalysisSessionTest {
         AnalysisView dropped = last.dropFieldAnalyzer();
         assertThat(dropped.own()).isFalse();
         assertThat(shared.settings().hasOwn("body")).isFalse();
+    }
+
+    /** A tokenizer's tokens of {@code terms}, then a filter that keeps them; the filter is the last step. */
+    private static AnalyzeResult terms(String... terms) {
+        List<Token> all = new ArrayList<>();
+        for (int i = 0; i < terms.length; i++) {
+            all.add(new Token(terms[i], i, 1, 1, i * 4, i * 4 + 3, "<ALPHANUM>", List.of()));
+        }
+        return new AnalyzeResult(
+                List.of(), List.of(new TokenStage("standard", all, false), new TokenStage("stem", all, false)));
+    }
+
+    /** A session of an index with the fields title and body, whose analysis of {@code text} for body came. */
+    private AnalysisSession analyzedForBody(AnalyzeResult result) throws RpcException {
+        AnalysisSession session = session(List.of("title", "body"), null, 5);
+        session.start();
+        server.last(Methods.GET_ANALYSIS_COMPONENTS).complete(COMPONENTS);
+        session.setField("body");
+        session.submit("text");
+        server.last(Methods.ANALYZE).complete(result);
+        return session;
+    }
+
+    private static List<TermDocFreq> docFreqs(Object... termsAndCounts) {
+        List<TermDocFreq> all = new ArrayList<>();
+        for (int i = 0; i < termsAndCounts.length; i += 2) {
+            all.add(new TermDocFreq((String) termsAndCounts[i], (Integer) termsAndCounts[i + 1]));
+        }
+        return all;
+    }
+
+    @Test
+    void theLastStepsTermsAreLookedUpInTheShownFieldOnceEach() throws RpcException {
+        last = analyzedForBody(terms("runn", "fox", "runn"));
+
+        assertThat(server.last(Methods.GET_TERM_DOC_FREQS).params())
+                .isEqualTo(new GetTermDocFreqsParams("body", List.of("runn", "fox")));
+        AnalysisInIndex checking = last.view().inIndex().orElseThrow();
+        assertThat(checking.checking()).isTrue();
+        assertThat(checking.field()).isEqualTo("body");
+        assertThat(tokens(last.view()).docFreqs()).isEmpty();
+        sink.clear();
+
+        server.last(Methods.GET_TERM_DOC_FREQS).complete(new GetTermDocFreqsResult(docFreqs("runn", 0, "fox", 4)));
+
+        assertThat(sink.changes()).hasSize(1);
+        AnalysisView view = last.view();
+        AnalysisInIndex checked = view.inIndex().orElseThrow();
+        assertThat(checked.checking()).isFalse();
+        assertThat(checked.terms()).isEqualTo(2);
+        assertThat(checked.missing()).isOne();
+        assertThat(checked.partial()).isFalse();
+        assertThat(checked.summary().map(Message::fallback)).hasValue("1 of 2 terms not in body");
+        assertThat(checked.error()).isEmpty();
+        assertThat(tokens(view).docFreqs()).as("one per token").containsExactly(0, 4, 0);
+        assertThat(tokens(last.selectStep(0)).docFreqs())
+                .as("only the last step's")
+                .isEmpty();
+    }
+
+    @Test
+    void everyTermFoundSaysSo() throws RpcException {
+        last = analyzedForBody(terms("fox"));
+
+        server.last(Methods.GET_TERM_DOC_FREQS).complete(new GetTermDocFreqsResult(docFreqs("fox", 4)));
+
+        assertThat(last.view().inIndex().orElseThrow().summary().map(Message::fallback))
+                .hasValue("every term in body");
+    }
+
+    @Test
+    void theDefaultAnalyzerOrNoIndexLooksNothingUp() throws RpcException {
+        last = analyzed(session(List.of("title", "body"), null, 5), "red", 2);
+
+        assertThat(server.calls(Methods.GET_TERM_DOC_FREQS)).isEmpty();
+        assertThat(last.view().inIndex()).isEmpty();
+
+        last = analyzed(session(), "red", 2);
+        assertThat(server.calls(Methods.GET_TERM_DOC_FREQS)).isEmpty();
+        assertThat(last.view().inIndex()).isEmpty();
+    }
+
+    @Test
+    void anOlderLookupIsDropped() throws RpcException {
+        last = analyzedForBody(terms("red"));
+        last.submit("fox");
+        server.last(Methods.ANALYZE).complete(terms("fox"));
+        List<ScriptedBackend.Call> lookups = server.calls(Methods.GET_TERM_DOC_FREQS);
+        assertThat(lookups).hasSize(2);
+
+        lookups.getFirst().complete(new GetTermDocFreqsResult(docFreqs("red", 0)));
+        assertThat(last.view().inIndex().orElseThrow().checking()).isTrue();
+
+        lookups.getLast().complete(new GetTermDocFreqsResult(docFreqs("fox", 2)));
+        assertThat(last.view().inIndex().orElseThrow().missing()).isZero();
+        assertThat(tokens(last.view()).docFreqs()).containsExactly(2);
+    }
+
+    @Test
+    void anotherIndexLooksUpAgainOrNotAtAll() throws RpcException {
+        last = analyzedForBody(terms("fox"));
+        server.last(Methods.GET_TERM_DOC_FREQS).complete(new GetTermDocFreqsResult(docFreqs("fox", 4)));
+
+        last.indexChanged(List.of("title", "body"), null);
+
+        assertThat(server.calls(Methods.GET_TERM_DOC_FREQS)).hasSize(2);
+        assertThat(last.view().inIndex().orElseThrow().checking()).isTrue();
+        server.last(Methods.GET_TERM_DOC_FREQS).complete(new GetTermDocFreqsResult(docFreqs("fox", 1)));
+        assertThat(tokens(last.view()).docFreqs()).containsExactly(1);
+
+        last.indexChanged(List.of("title"), null);
+
+        assertThat(server.calls(Methods.GET_TERM_DOC_FREQS)).hasSize(2);
+        assertThat(last.view().inIndex()).isEmpty();
+        assertThat(tokens(last.view()).docFreqs()).isEmpty();
+    }
+
+    @Test
+    void aFailedLookupSaysWhyAndOneNotSupportedShowsNothing() throws RpcException {
+        last = analyzedForBody(terms("fox"));
+
+        server.last(Methods.GET_TERM_DOC_FREQS)
+                .fail(new RpcException(ErrorCode.INDEX_NOT_READABLE, "Cannot read the terms"));
+
+        AnalysisInIndex failed = last.view().inIndex().orElseThrow();
+        assertThat(failed.checking()).isFalse();
+        assertThat(failed.error()).isPresent();
+        assertThat(failed.summary()).isEmpty();
+        assertThat(tokens(last.view()).docFreqs()).isEmpty();
+
+        last.repeat();
+        server.last(Methods.ANALYZE).complete(terms("fox"));
+        server.last(Methods.GET_TERM_DOC_FREQS).fail(new RpcException(ErrorCode.NOT_SUPPORTED, "No terms"));
+
+        assertThat(last.view().inIndex()).isEmpty();
+    }
+
+    @Test
+    void beyondTheMostTermsOnlyTheFirstAreLookedUp() throws RpcException {
+        int max = GetTermDocFreqsParams.MAX_TERMS;
+        last = analyzedForBody(
+                terms(IntStream.rangeClosed(0, max).mapToObj(i -> "t" + i).toArray(String[]::new)));
+
+        GetTermDocFreqsParams params =
+                (GetTermDocFreqsParams) server.last(Methods.GET_TERM_DOC_FREQS).params();
+        assertThat(params.terms()).hasSize(max).doesNotContain("t" + max);
+        server.last(Methods.GET_TERM_DOC_FREQS)
+                .complete(new GetTermDocFreqsResult(params.terms().stream()
+                        .map(term -> new TermDocFreq(term, 1))
+                        .toList()));
+
+        AnalysisInIndex checked = last.view().inIndex().orElseThrow();
+        assertThat(checked.partial()).isTrue();
+        assertThat(checked.terms()).isEqualTo(max);
+        assertThat(checked.summary().map(Message::fallback)).hasValue("every term in body · first 1,000 terms only");
+        AnalysisTokens end = tokens(last.selectToken(max));
+        assertThat(end.docFreqs().getLast()).as("a term not looked up").isEqualTo(-1);
+        assertThat(end.docFreqs().getFirst()).isEqualTo(1);
     }
 
     @Test

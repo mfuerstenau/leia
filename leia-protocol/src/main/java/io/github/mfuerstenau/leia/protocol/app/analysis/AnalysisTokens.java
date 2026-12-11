@@ -11,5 +11,14 @@ import java.util.List;
  * @param size how many tokens there are after the step
  * @param selected the selected token, among all of them; 0 if there are none
  * @param tokens the tokens of the window, each with every attribute
+ * @param docFreqs how many documents hold each token of the window in the shown field (ADR 0159), one
+ *     per token, 0 for none; empty unless the step is the last and its terms were looked up
  */
-public record AnalysisTokens(long list, int offset, int size, int selected, List<Token> tokens) {}
+public record AnalysisTokens(
+        long list, int offset, int size, int selected, List<Token> tokens, List<Integer> docFreqs) {
+
+    /** The tokens of a window without their documents. */
+    public AnalysisTokens(long list, int offset, int size, int selected, List<Token> tokens) {
+        this(list, offset, size, selected, tokens, List.of());
+    }
+}

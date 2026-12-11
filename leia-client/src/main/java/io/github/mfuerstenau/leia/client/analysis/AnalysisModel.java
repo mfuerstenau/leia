@@ -11,7 +11,10 @@ import io.github.mfuerstenau.leia.protocol.analysis.GetAnalysisComponentsResult;
 import io.github.mfuerstenau.leia.protocol.analysis.GetAutoStopWordsResult;
 import io.github.mfuerstenau.leia.protocol.analysis.StartAutoStopWordsParams;
 import io.github.mfuerstenau.leia.protocol.analysis.Token;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisInIndex;
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
+import io.github.mfuerstenau.leia.protocol.terms.GetTermDocFreqsParams;
+import io.github.mfuerstenau.leia.protocol.terms.GetTermDocFreqsResult;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -62,6 +65,12 @@ public final class AnalysisModel {
 
         /** Stops the job of a search for auto stop words; nothing is reported back. */
         record CancelAutoStopWords(long jobId) implements Request {}
+
+        /**
+         * The documents of the analysis's terms in the shown field (ADR 0159), reported back with {@link
+         * #termsFound} or {@link #termsFailed} under {@code id}.
+         */
+        record LookupTerms(long id, GetTermDocFreqsParams params) implements Request {}
     }
 
     /** What an analysis showed, and the text that was analyzed. */
@@ -97,6 +106,9 @@ public final class AnalysisModel {
 
     /** The search for auto stop words. */
     private final AutoStopWordsSearch stopWords = new AutoStopWordsSearch();
+
+    /** Whether the analysis's terms are in the shown field (ADR 0159). */
+    private final TermsInIndex inIndex = new TermsInIndex();
 
     /** The id of the last search for auto stop words. */
     private long stopWordsId;
@@ -171,6 +183,41 @@ public final class AnalysisModel {
             field = null;
         }
         stopWords.indexChanged();
+        inIndex.indexChanged();
+    }
+
+    /**
+     * The lookup of the analysis's terms in the shown field (ADR 0159), if the analysis, the field or
+     * the index is another than the last lookup's; none for the default analyzer or without an
+     * analysis, which drops the last one.
+     */
+    public Optional<Request> checkTerms() {
+        String in = field != null && fields.contains(field) ? field : null;
+        return inIndex.check(shown, in).map(lookup -> new Request.LookupTerms(lookup.id(), lookup.params()));
+    }
+
+    /** The documents of the terms of lookup {@code id}, unless another was asked since. */
+    public void termsFound(long id, GetTermDocFreqsResult result) {
+        inIndex.found(id, result);
+    }
+
+    /** Lookup {@code id} failed: {@code why}, or null to show nothing, such as for an index without terms. */
+    public void termsFailed(long id, @Nullable Message why) {
+        inIndex.failed(id, why);
+    }
+
+    /** Whether the analysis's terms are in the shown field; empty without a lookup. */
+    public Optional<AnalysisInIndex> inIndex() {
+        return inIndex.view();
+    }
+
+    /**
+     * The documents of each of {@code tokens}, a window of the selected stage's, -1 for a term not looked
+     * up; empty unless the stage is the last and its terms were found.
+     */
+    public List<Integer> docFreqs(List<Token> tokens) {
+        boolean last = shown != null && step == stepsLen() - 1 && step().orElse(null) instanceof Step.Stage;
+        return last ? inIndex.docFreqs(tokens) : List.of();
     }
 
     /** The field the text is analyzed for; empty for the default analyzer. */

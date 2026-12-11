@@ -773,11 +773,95 @@ fn step_chip(ui: &mut Ui, index: usize, step: &AnalysisStep, on: bool) -> egui::
 }
 
 fn heading(ui: &mut Ui, title: &str, detail: &str) {
+    heading_with(ui, title, detail, None);
+}
+
+/// A [`heading`] with a `note` after its detail, in a colour of its own.
+fn heading_with(ui: &mut Ui, title: &str, detail: &str, note: Option<(String, egui::Color32)>) {
     theme::row(ui, HEADING - 8.0, |ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
         theme::label(ui, title, 13.0, c().fg, true);
-        theme::truncated(ui, detail, 12.0, c().muted_fg, false);
+        match note {
+            Some((note, colour)) => {
+                theme::label(ui, detail, 12.0, c().muted_fg, false);
+                theme::truncated(ui, note.as_str(), 12.0, colour, false);
+            }
+            None => {
+                theme::truncated(ui, detail, 12.0, c().muted_fg, false);
+            }
+        }
     });
+}
+
+/// Whether the analysis's terms are in the shown field (ADR 0159): the summary, amber if a term is in
+/// no document, or why the lookup failed; none without one, or while it runs.
+fn in_index_note(tr: &crate::i18n::Tr, view: &AnalysisView) -> Option<(String, egui::Color32)> {
+    let in_index = view.in_index.as_ref()?;
+    if let Some(error) = &in_index.error {
+        return Some((words::text(tr, error), c().red));
+    }
+    let summary = in_index.summary.as_ref()?;
+    let colour = if in_index.missing > 0 {
+        c().amber
+    } else {
+        c().muted_fg
+    };
+    Some((words::text(tr, summary), colour))
+}
+
+/// How many documents of the shown field hold a token's term: a dash for a term not looked up. A
+/// count of documents is data, not formatted by the language.
+fn docs_text(doc_freq: i32) -> String {
+    if doc_freq < 0 {
+        "–".to_owned() // not words
+    } else {
+        doc_freq.to_string()
+    }
+}
+
+/// The columns of the tokens' table.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TokenColumn {
+    Position,
+    Gap,
+    Term,
+    Docs,
+    Offsets,
+    Type,
+}
+
+const TOKEN_DOCS: f32 = 72.0;
+const TOKEN_OFFSETS: f32 = 72.0;
+const TOKEN_TYPE: f32 = 100.0;
+
+/// The least room the term keeps; narrower, the type goes first, then the offsets, which the token's
+/// details show too.
+const TOKEN_TERM: f32 = 120.0;
+
+/// The columns of the tokens' table `width` wide: Docs with the documents looked up (ADR 0159), a gap
+/// after it, the right-aligned numbers apart from the offsets.
+fn token_columns(docs: bool, width: f32) -> Vec<TokenColumn> {
+    use TokenColumn::*;
+    let mut kinds = vec![Position, Gap, Term];
+    let mut used = 52.0 + 12.0 + TOKEN_TERM;
+    if docs {
+        kinds.extend([Docs, Gap]);
+        used += TOKEN_DOCS + 12.0;
+    }
+    if used + TOKEN_OFFSETS <= width {
+        kinds.push(Offsets);
+        used += TOKEN_OFFSETS;
+        if used + TOKEN_TYPE <= width {
+            kinds.push(Type);
+        }
+    }
+    kinds
+}
+
+/// A token of the window with how many documents hold its term, if they were looked up.
+struct TokenRow<'a> {
+    token: &'a Token,
+    docs: Option<i32>,
 }
 
 /// A step's count: `text` for a char filter, else its tokens, `+` if leia cut them.
@@ -867,18 +951,29 @@ fn tokens_pane(ui: &mut Ui, view: &AnalysisView, height: f32) -> Vec<Ask> {
             &[Arg::number("count", stacked as i64)],
         ));
     }
-    heading(
+    heading_with(
         ui,
         &tr.t_args(
             "gui-analysis-tokens-after",
             &[Arg::text("step", &step.name)],
         ),
         &detail,
+        in_index_note(tr, view),
     );
+    let docs = !tokens.doc_freqs.is_empty();
+    let rows: Vec<TokenRow> = tokens
+        .tokens
+        .iter()
+        .enumerate()
+        .map(|(i, token)| TokenRow {
+            token,
+            docs: tokens.doc_freqs.get(i).copied(),
+        })
+        .collect();
     let window = Window {
         list: tokens.list,
         offset: usize::try_from(tokens.offset).unwrap_or(0),
-        rows: &tokens.tokens,
+        rows: &rows,
         size: usize::try_from(tokens.size)
             .unwrap_or(0)
             .max(tokens.tokens.len()),
@@ -899,26 +994,38 @@ fn tokens_pane(ui: &mut Ui, view: &AnalysisView, height: f32) -> Vec<Ask> {
         );
         return Vec::new();
     }
-    let titles = [
-        tr.t("common-column-position"),
-        tr.t("common-column-term"),
-        tr.t("common-column-offsets"),
-        tr.t("common-column-type"),
-    ];
-    let columns = [
-        Column::right(&titles[0], Width::Fixed(52.0)),
-        Column::left("", Width::Fixed(12.0)),
-        Column::left(&titles[1], Width::Fill(1.0)),
-        Column::left(&titles[2], Width::Fixed(72.0)),
-        Column::left(&titles[3], Width::Fixed(100.0)),
-    ];
+    let kinds = token_columns(docs, ui.available_width());
+    let titles: Vec<String> = kinds
+        .iter()
+        .map(|kind| match kind {
+            TokenColumn::Position => tr.t("common-column-position"),
+            TokenColumn::Term => tr.t("common-column-term"),
+            TokenColumn::Docs => tr.t("common-column-docs"),
+            TokenColumn::Offsets => tr.t("common-column-offsets"),
+            TokenColumn::Type => tr.t("common-column-type"),
+            TokenColumn::Gap => String::new(),
+        })
+        .collect();
+    let columns: Vec<Column> = kinds
+        .iter()
+        .zip(&titles)
+        .map(|(kind, title)| match kind {
+            TokenColumn::Position => Column::right(title, Width::Fixed(52.0)),
+            TokenColumn::Gap => Column::left(title, Width::Fixed(12.0)),
+            TokenColumn::Term => Column::left(title, Width::Fill(1.0)),
+            TokenColumn::Docs => Column::right(title, Width::Fixed(TOKEN_DOCS)),
+            TokenColumn::Offsets => Column::left(title, Width::Fixed(TOKEN_OFFSETS)),
+            TokenColumn::Type => Column::left(title, Width::Fixed(TOKEN_TYPE)),
+        })
+        .collect();
     let response = Table::new("analysis-tokens", &columns)
         .height(Height::Fixed(height - HEADING))
         .horizontal_arrows()
         .show_copyable(
             ui,
             &window,
-            |ui, token: &Token, column, state| {
+            |ui, row: &TokenRow, column, state| {
+                let token = row.token;
                 let stacked = token.position_increment == 0;
                 let strong = if stacked { c().muted_fg } else { c().fg };
                 let faint = if stacked && state == RowState::Normal {
@@ -926,30 +1033,41 @@ fn tokens_pane(ui: &mut Ui, view: &AnalysisView, height: f32) -> Vec<Ask> {
                 } else {
                     c().muted_fg
                 };
-                match column {
-                    0 => {
+                match kinds.get(column) {
+                    Some(TokenColumn::Position) => {
                         theme::label(ui, position(token), 12.0, faint, false);
                     }
-                    2 => {
+                    Some(TokenColumn::Term) => {
                         theme::truncated(ui, token.term.as_str(), 12.0, strong, false);
                     }
-                    3 => {
+                    Some(TokenColumn::Docs) => {
+                        if let Some(count) = row.docs {
+                            let colour = if count == 0 { c().amber } else { strong };
+                            theme::label(ui, docs_text(count), 12.0, colour, false);
+                        }
+                    }
+                    Some(TokenColumn::Offsets) => {
                         theme::label(ui, offsets(token), 12.0, c().muted_fg, false);
                     }
-                    4 => {
+                    Some(TokenColumn::Type) => {
                         theme::truncated(ui, token.type_.as_str(), 12.0, c().muted_fg, false);
                     }
-                    _ => {}
+                    Some(TokenColumn::Gap) | None => {}
                 }
             },
-            |token| {
-                vec![
-                    position(token),
-                    String::new(),
-                    token.term.clone(),
-                    offsets(token),
-                    token.type_.clone(),
-                ]
+            |row| {
+                let token = row.token;
+                kinds
+                    .iter()
+                    .map(|kind| match kind {
+                        TokenColumn::Position => position(token),
+                        TokenColumn::Term => token.term.clone(),
+                        TokenColumn::Docs => row.docs.map(docs_text).unwrap_or_default(),
+                        TokenColumn::Offsets => offsets(token),
+                        TokenColumn::Type => token.type_.clone(),
+                        TokenColumn::Gap => String::new(),
+                    })
+                    .collect()
             },
         );
     asks_of(tokens.list, &response)

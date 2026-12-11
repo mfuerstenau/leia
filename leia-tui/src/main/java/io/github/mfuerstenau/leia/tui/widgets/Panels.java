@@ -40,6 +40,18 @@ public final class Panels {
         return block.build();
     }
 
+    /** A {@link #panel(String, boolean)} with {@code bottom} at the right of its bottom border. */
+    public static Block panel(String title, Line bottom, boolean focused) {
+        Palette palette = Palette.current();
+        Block.Builder block = box().title(title)
+                .titleBottom(Title.from(bottom).right())
+                .borderStyle(focused ? palette.borderFocused() : palette.border());
+        if (focused) {
+            block.borderType(BorderType.THICK);
+        }
+        return block.build();
+    }
+
     /** A {@link #panel(String, boolean)} whose title has styles of its own, such as a {@link #sortMarked} one. */
     public static Block panel(Line title, boolean focused) {
         Palette palette = Palette.current();

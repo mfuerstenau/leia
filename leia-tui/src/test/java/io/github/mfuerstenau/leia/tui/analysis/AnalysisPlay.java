@@ -22,8 +22,12 @@ import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.job.CancelJobResult;
 import io.github.mfuerstenau.leia.protocol.job.JobParams;
 import io.github.mfuerstenau.leia.protocol.job.JobStarted;
+import io.github.mfuerstenau.leia.protocol.terms.GetTermDocFreqsParams;
+import io.github.mfuerstenau.leia.protocol.terms.GetTermDocFreqsResult;
+import io.github.mfuerstenau.leia.protocol.terms.TermDocFreq;
 import io.github.mfuerstenau.leia.tui.TestScreens;
 import io.github.mfuerstenau.leia.tui.text.Words;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -156,6 +160,18 @@ final class AnalysisPlay {
     void indexChanged(List<String> fields, @Nullable Message unsupported, boolean reopen) {
         shared.indexChanged(reopen);
         session.indexChanged(fields, unsupported);
+        refresh();
+    }
+
+    /** The lookup of the analysis's terms under way answers {@code docFreqs}, a count per term asked. */
+    void termsLookedUp(int... docFreqs) {
+        ScriptedBackend.Call call = server.pending(Methods.GET_TERM_DOC_FREQS).getFirst();
+        List<String> terms = ((GetTermDocFreqsParams) call.params()).terms();
+        List<TermDocFreq> found = new ArrayList<>();
+        for (int i = 0; i < terms.size(); i++) {
+            found.add(new TermDocFreq(terms.get(i), docFreqs[i]));
+        }
+        call.complete(new GetTermDocFreqsResult(found));
         refresh();
     }
 

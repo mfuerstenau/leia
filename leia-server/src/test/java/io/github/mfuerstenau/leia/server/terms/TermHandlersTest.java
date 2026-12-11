@@ -11,10 +11,13 @@ import io.github.mfuerstenau.leia.protocol.terms.GetPositionsParams;
 import io.github.mfuerstenau.leia.protocol.terms.GetPositionsResult;
 import io.github.mfuerstenau.leia.protocol.terms.GetPostingsParams;
 import io.github.mfuerstenau.leia.protocol.terms.GetPostingsResult;
+import io.github.mfuerstenau.leia.protocol.terms.GetTermDocFreqsParams;
+import io.github.mfuerstenau.leia.protocol.terms.GetTermDocFreqsResult;
 import io.github.mfuerstenau.leia.protocol.terms.GetTermsParams;
 import io.github.mfuerstenau.leia.protocol.terms.GetTermsResult;
 import io.github.mfuerstenau.leia.protocol.terms.Posting;
 import io.github.mfuerstenau.leia.protocol.terms.PostingsFilter;
+import io.github.mfuerstenau.leia.protocol.terms.TermDocFreq;
 import io.github.mfuerstenau.leia.protocol.terms.TermEntry;
 import io.github.mfuerstenau.leia.server.TestIndexes;
 import io.github.mfuerstenau.leia.server.filter.DocFilter;
@@ -24,6 +27,7 @@ import io.github.mfuerstenau.leia.server.job.Jobs;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.BitSet;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -43,7 +47,7 @@ import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** {@code getTerms}, {@code getPostings} and {@code getPositions}. */
+/** {@code getTerms}, {@code getTermDocFreqs}, {@code getPostings} and {@code getPositions}. */
 class TermHandlersTest {
 
     @TempDir
@@ -54,6 +58,7 @@ class TermHandlersTest {
     private final GetTermsHandler getTerms = new GetTermsHandler(currentIndex);
     private final GetPostingsHandler getPostings = new GetPostingsHandler(currentIndex, filters);
     private final GetPositionsHandler getPositions = new GetPositionsHandler(currentIndex);
+    private final GetTermDocFreqsHandler getTermDocFreqs = new GetTermDocFreqsHandler(currentIndex);
 
     @Test
     void pagesThroughTerms() throws Exception {
@@ -78,6 +83,49 @@ class TermHandlersTest {
                 .isEqualTo(new GetTermsResult(List.of(new TermEntry("red", false, 1, 2)), Optional.of(text("yellow"))));
         assertThat(getTerms.handle(new GetTermsParams("key", Optional.of(new BytesValue("FE", true)), 10)))
                 .isEqualTo(new GetTermsResult(List.of(new TermEntry("ff", true, 1, 1)), Optional.empty()));
+    }
+
+    @Test
+    void looksUpTheDocFreqOfEachTermInTheOrderAsked() throws Exception {
+        openIndex();
+
+        // "h" seeks to "red", which isn't "h"; "green" is only in the deleted document, which counts.
+        assertThat(getTermDocFreqs.handle(
+                        new GetTermDocFreqsParams("body", List.of("blue", "h", "red", "green", "zzz", "blue"))))
+                .isEqualTo(new GetTermDocFreqsResult(List.of(
+                        new TermDocFreq("blue", 2),
+                        new TermDocFreq("h", 0),
+                        new TermDocFreq("red", 1),
+                        new TermDocFreq("green", 1),
+                        new TermDocFreq("zzz", 0),
+                        new TermDocFreq("blue", 2))));
+        assertThat(getTermDocFreqs.handle(new GetTermDocFreqsParams("body", List.of())))
+                .isEqualTo(new GetTermDocFreqsResult(List.of()));
+        // A field of whole values, the deleted document's counted too.
+        assertThat(getTermDocFreqs.handle(new GetTermDocFreqsParams("id", List.of("1", "2"))))
+                .isEqualTo(new GetTermDocFreqsResult(List.of(new TermDocFreq("1", 1), new TermDocFreq("2", 1))));
+    }
+
+    @Test
+    void looksUpAtMostMaxTermsInAFieldThatIsThere() throws Exception {
+        assertFails(
+                () -> getTermDocFreqs.handle(new GetTermDocFreqsParams("body", List.of("red"))),
+                ErrorCode.NO_INDEX_OPEN);
+        openIndex();
+
+        assertFails(
+                () -> getTermDocFreqs.handle(new GetTermDocFreqsParams("bdy", List.of("red"))),
+                ErrorCode.FIELD_NOT_FOUND,
+                "No field 'bdy' in the index");
+        List<String> many = Collections.nCopies(GetTermDocFreqsParams.MAX_TERMS + 1, "red");
+        assertFails(
+                () -> getTermDocFreqs.handle(new GetTermDocFreqsParams("body", many)),
+                ErrorCode.INVALID_PARAMS,
+                "Invalid params: at most 1000 terms, not 1001");
+        assertThat(getTermDocFreqs
+                        .handle(new GetTermDocFreqsParams("body", many.subList(0, GetTermDocFreqsParams.MAX_TERMS)))
+                        .terms())
+                .hasSize(GetTermDocFreqsParams.MAX_TERMS);
     }
 
     @Test

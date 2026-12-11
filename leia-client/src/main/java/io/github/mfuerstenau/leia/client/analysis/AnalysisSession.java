@@ -289,6 +289,7 @@ public final class AnalysisSession implements ScreenSession {
      */
     public void indexChanged(List<String> fields, @Nullable Message unsupported) {
         model.indexChanged(fields, unsupported);
+        model.checkTerms().ifPresent(this::perform);
         changed();
     }
 
@@ -397,6 +398,7 @@ public final class AnalysisSession implements ScreenSession {
                         tried = new AnalysisTried(
                                 nextTried++, result != null ? Optional.empty() : Optional.of(message(error)));
                     }
+                    model.checkTerms().ifPresent(this::perform);
                     changed();
                 });
             }
@@ -416,6 +418,17 @@ public final class AnalysisSession implements ScreenSession {
                     changed();
                 });
             case Request.CancelAutoStopWords cancel -> cancelJob(cancel.jobId());
+            case Request.LookupTerms lookup ->
+                replied(server.call(Methods.GET_TERM_DOC_FREQS, lookup.params()), (result, error) -> {
+                    if (result != null) {
+                        model.termsFound(lookup.id(), result);
+                    } else {
+                        RpcException expected = Errors.expected(Objects.requireNonNull(error));
+                        boolean none = expected != null && expected.code() == ErrorCode.NOT_SUPPORTED;
+                        model.termsFailed(lookup.id(), none ? null : Failures.of(error, "The terms' lookup"));
+                    }
+                    changed();
+                });
         }
     }
 

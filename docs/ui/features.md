@@ -213,6 +213,11 @@ Analysis works without an index. An index only adds its fields and their auto st
 - Methods: `analyzeAnalysisValue`
 - Notes: a value longer than the server takes is cut, and the view says so.
 
+**AN-7 Terms in the field**: whether the terms the analysis made are in the shown field: how many documents hold each term of the last step, and how many terms none holds, a hint that the index was analyzed otherwise (ADR 0159).
+- Requires: S3 · flag `TERMS` · input: AN-4, AN-2
+- Methods: `getTermDocFreqs`; none of its own on the screen: the session looks the terms up after each analysis and index change (`inIndex`, the tokens' `docFreqs`)
+- Notes: the last step's distinct terms, at most 1000. Deleted documents count. Never for the default analyzer.
+
 ### 3.6 Commits (CO), S2
 
 **CO-1 Commits**: the commits of each index directory of the open path, newest first, read anew on request.
@@ -524,7 +529,7 @@ graph LR
 | `POSITIONS` | TE-5 |
 | `RECONSTRUCT` | DO-5, XC-2 (indexed terms) |
 | `FILTER` | DO-7, TE-4, SE-13 |
-| `TERMS` | TE-1, TE-2 |
+| `TERMS` | TE-1, TE-2, AN-7 |
 | `POSTINGS` | TE-3 |
 | `POINTS` | TE-6 |
 | `DOC_VALUES` | SE-6 (with `DOC_VALUES_SEARCH`) |

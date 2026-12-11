@@ -5,6 +5,9 @@ import static io.github.mfuerstenau.leia.tui.TestScreens.key;
 import dev.tamboui.tui.event.KeyCode;
 import io.github.mfuerstenau.leia.client.query.AnalyzerSettings;
 import io.github.mfuerstenau.leia.i18n.Lang;
+import io.github.mfuerstenau.leia.protocol.analysis.AnalyzeResult;
+import io.github.mfuerstenau.leia.protocol.analysis.Token;
+import io.github.mfuerstenau.leia.protocol.analysis.TokenStage;
 import io.github.mfuerstenau.leia.tui.FitScenes;
 import io.github.mfuerstenau.leia.tui.text.Words;
 import java.util.List;
@@ -14,7 +17,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 /** The analysis screen and its two forms fit 80 by 24 in every bundled language (ADR 0155). */
 class AnalysisFitTest {
 
-    private static final String[] DATA = {"title", "body", "standard", "lowercase", "whitespace", "keyword"};
+    private static final String[] DATA = {
+        "title", "body", "standard", "lowercase", "whitespace", "keyword", "position", "runn"
+    };
 
     @ParameterizedTest
     @ValueSource(strings = {"en", "de"})
@@ -38,6 +43,10 @@ class AnalysisFitTest {
         scenes.assertFit();
     }
 
+    private static Token token(String term, int position) {
+        return new Token(term, position, 1, 1, position * 6, position * 6 + term.length(), "<ALPHANUM>", List.of());
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"en", "de"})
     void theScreenAndItsAutoStopWordsFormFit(String code) {
@@ -50,6 +59,15 @@ class AnalysisFitTest {
         play.type("the quick brown fox");
         scenes.body("analysis with text", frame -> play.screen.render(frame, frame.area()));
         play.press(key(KeyCode.ESCAPE));
+        play.press(key('f'));
+        play.press(key('/'));
+        play.press(key(KeyCode.ENTER));
+        play.analyzed(new AnalyzeResult(
+                List.of(),
+                List.of(new TokenStage(
+                        "PorterStemFilter", List.of(token("quick", 0), token("brown", 1), token("runn", 2)), false))));
+        play.termsLookedUp(12_345, 3, 0);
+        scenes.body("analysis with a term in no document", frame -> play.screen.render(frame, frame.area()));
         play.press(key('w'));
         scenes.popup("auto stop words", frame -> play.screen.render(frame, frame.area()));
         play.press(key(KeyCode.ESCAPE));
