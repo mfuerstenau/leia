@@ -667,10 +667,11 @@ class AppTest {
                 Methods.GET_QUERY_TERMS,
                 new GetQueryTermsResult(List.of(
                         new QueryLeaf("body", QueryLeafKind.TERM, List.of("q"), "body:q", true),
+                        new QueryLeaf("body", QueryLeafKind.TERM, List.of("r"), "body:r", true),
                         new QueryLeaf("id", QueryLeafKind.TERM, List.of("x"), "id:x", true))));
-        // A lookup per field, each answered with both terms, whichever comes first.
-        GetTermDocFreqsResult docFreqs =
-                new GetTermDocFreqsResult(List.of(new TermDocFreq("q", 0), new TermDocFreq("x", 3)));
+        // A lookup per field, each answered with every term, whichever comes first.
+        GetTermDocFreqsResult docFreqs = new GetTermDocFreqsResult(
+                List.of(new TermDocFreq("q", 0), new TermDocFreq("r", 0), new TermDocFreq("x", 3)));
         play.answered(Methods.GET_TERM_DOC_FREQS, docFreqs);
         play.answered(Methods.GET_TERM_DOC_FREQS, docFreqs);
         assertThat(play.server.last(Methods.START_RECONSTRUCT).params())
@@ -686,15 +687,27 @@ class AppTest {
                                 List.of(new ReconstructedField(
                                         "id", IndexOptions.DOCS, ReconstructSource.POSTINGS, List.of(), List.of())),
                                 1))));
-        assertThat(wide(app)).contains("No document has q in body", "The document has no terms in id.");
+        assertThat(wide(app))
+                .contains("No document has q in body", "No document has r in body", "The document has no terms in id.");
 
         play.goTo('t');
 
+        // The terms before q show too (ADR 0164).
         assertThat(play.server.last(Methods.GET_TERMS).params())
-                .isEqualTo(new GetTermsParams("body", Optional.of(new BytesValue("q", false)), 100));
+                .isEqualTo(
+                        new GetTermsParams("body", Optional.of(new BytesValue("q", false)), 100, OptionalInt.of(10)));
         play.key(key('5'));
         play.goTo('d');
         assertThat(play.lastFetched()).isEqualTo(2);
+
+        // ] marks the next hint, r's, which g t then shows.
+        play.key(key('5'));
+        play.key(key(']'));
+        assertThat(wide(app)).contains("› No document has r in body");
+        play.goTo('t');
+        assertThat(play.server.last(Methods.GET_TERMS).params())
+                .isEqualTo(
+                        new GetTermsParams("body", Optional.of(new BytesValue("r", false)), 100, OptionalInt.of(10)));
     }
 
     @Test
@@ -2770,7 +2783,7 @@ class AppTest {
 
         assertThat(play.key(key('q'))).isEmpty();
         assertThat(play.key(key('1'))).isEmpty();
-        assertThat(render(app)).contains("type to seek", "⏎/Esc done   Ctrl+U clear", "id from q1");
+        assertThat(render(app)).contains("type to seek", "⏎/Esc done   Ctrl+U clear", "id at q1");
         assertThat(play.key(key(KeyCode.ESCAPE))).isEmpty();
         assertThat(render(app)).contains("3 Terms", "/ seek");
         assertThat(play.key(key('q'))).hasValue(new Action.Quit());
@@ -2825,7 +2838,7 @@ class AppTest {
         assertThat(render(app)).contains("⏎ term's docs");
 
         assertThat(play.key(key(KeyCode.ENTER))).isEmpty();
-        assertThat(render(app)).contains("3 Terms", "id from 2 (/ seeks)", "Postings (2)");
+        assertThat(render(app)).contains("3 Terms", "id at 2 (/ seeks)", "Postings (2)");
     }
 
     /** An index of three documents with the field {@code id}, over the client's sessions, with id's terms "1" and "2". */

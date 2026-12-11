@@ -265,6 +265,12 @@ public final class Search {
     /** The first line of the details panel that is shown. */
     private int detailsScroll;
 
+    /**
+     * The hint marked among those why the explained document doesn't match that jump somewhere
+     * (ADR 0164), which {@code [} and {@code ]} move and {@code g t} or {@code g d} follow.
+     */
+    private int hintCursor;
+
     /** The serial of the last hand-off taken (ADR 0143 §5). */
     private long handedOff;
 
@@ -317,6 +323,9 @@ public final class Search {
             return Optional.empty();
         }
         view = next;
+        if (before == null || !jumpingHints(before).equals(jumpingHints(next))) {
+            hintCursor = 0;
+        }
         if (before == null || before.session() != next.session()) {
             handedOff = next.handOff().map(SearchHandOff::serial).orElse(0L);
             syncLines(next, true);
@@ -593,6 +602,14 @@ public final class Search {
         switch (c) {
             case '/' -> {
                 edit(hasFields(shown), EditLine.QUERY);
+                return Optional.of(consumed);
+            }
+            case '[', ']' -> {
+                int hints = jumpingHints(shown).size();
+                if (hints < 2) {
+                    return Optional.empty();
+                }
+                hintCursor = Math.clamp(hintCursor + (c == ']' ? 1L : -1L), 0, hints - 1);
                 return Optional.of(consumed);
             }
             case 'w' -> {
@@ -1008,6 +1025,7 @@ public final class Search {
                 .keyIf(supports(Feature.EXPLAIN), SHOW, "x", "tui-key-explain")
                 .moreIf(supports(Feature.EXPLAIN), SHOW, "y", "tui-key-explain-doc")
                 .keyIf(pinnable(), SHOW, "P", unpins() ? "tui-key-unpin" : "tui-key-pin")
+                .keyIf(stepsHints(), SHOW, "[/]", "tui-key-hint")
                 .more(SHOW, "t", "tui-key-count")
                 .more(SHOW, "l", "tui-key-stored-fields")
                 .keyIf(view != null && view.scores(), SORT, "s/S", "tui-key-sort")
@@ -1048,16 +1066,38 @@ public final class Search {
         return jumps;
     }
 
-    /** The first hint why the explained document doesn't match that jumps {@code jump} (ADR 0162). */
+    /**
+     * The hint why the explained document doesn't match that jumps {@code jump} (ADR 0162): the marked
+     * one if it does, else the first that does (ADR 0164).
+     */
     private Optional<SearchHint> whyHint(SearchHintJump jump) {
-        return Optional.ofNullable(view)
-                .flatMap(SearchView::explain)
+        List<SearchHint> hints = view == null ? List.of() : jumpingHints(view);
+        if (hintCursor < hints.size() && hints.get(hintCursor).jump() == jump) {
+            return Optional.of(hints.get(hintCursor));
+        }
+        return hints.stream().filter(hint -> hint.jump() == jump).findFirst();
+    }
+
+    /** The hints why the explained document doesn't match that jump somewhere, as {@code g} would. */
+    private static List<SearchHint> jumpingHints(SearchView shown) {
+        return shown.explain()
                 .flatMap(SearchExplain::whyNot)
-                .flatMap(why -> why.hints().stream()
-                        .filter(hint -> hint.jump() == jump
-                                && hint.field().isPresent()
-                                && (jump != SearchHintJump.TERM || hint.term().isPresent()))
-                        .findFirst());
+                .map(why -> why.hints().stream().filter(Search::jumps).toList())
+                .orElse(List.of());
+    }
+
+    /** Whether {@code hint} leads somewhere: to its term on the terms screen, or to its field of the document. */
+    private static boolean jumps(SearchHint hint) {
+        return switch (hint.jump()) {
+            case TERM -> hint.field().isPresent() && hint.term().isPresent();
+            case DOCUMENT_FIELD -> hint.field().isPresent();
+            case NONE -> false;
+        };
+    }
+
+    /** Whether {@code [} and {@code ]} have hints to step through: two or more that jump. */
+    private boolean stepsHints() {
+        return view != null && jumpingHints(view).size() > 1;
     }
 
     /** The explained document; -1 without one. */
@@ -1726,8 +1766,16 @@ public final class Search {
     private List<Line> whyNotLines(SearchWhyNot why) {
         List<Line> lines = new ArrayList<>();
         lines.add(Line.styled(words.t("common-search-why"), Palette.current().heading()));
+        // With hints to step through, the marked one has › for its bullet (ADR 0164).
+        boolean marks = stepsHints();
+        int jumping = 0;
         for (SearchHint hint : why.hints()) {
-            lines.add(Line.from("• " + words.text(hint.message())));
+            boolean marked = false;
+            if (jumps(hint)) {
+                marked = marks && jumping == hintCursor;
+                jumping++;
+            }
+            lines.add(Line.from((marked ? "› " : "• ") + words.text(hint.message())));
         }
         if (why.running()) {
             lines.add(Line.styled(

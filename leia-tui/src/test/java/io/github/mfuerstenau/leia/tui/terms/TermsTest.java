@@ -18,6 +18,7 @@ import io.github.mfuerstenau.leia.protocol.RpcMethod;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsColumn;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsDocument;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsDocumentKind;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowKind;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsView;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
@@ -55,6 +56,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
@@ -322,13 +324,13 @@ class TermsTest {
 
         assertThat(play.key(key('q'))).hasValue(new Terms.Input.Seek("q"));
         assertThat(play.key(key('1'))).hasValue(new Terms.Input.Seek("q1"));
-        assertThat(play.render()).contains("id from q1▏");
+        assertThat(play.render()).contains("id at q1▏");
         play.answer(Methods.GET_TERMS, page(List.of("q1x"), null));
         assertThat(play.render()).contains("q1x");
 
         assertThat(play.key(key(KeyCode.ESCAPE))).hasValue(new Terms.Input.Consumed());
         assertThat(play.terms.prompting()).isFalse();
-        assertThat(play.render()).contains("id from q1 (/ seeks)");
+        assertThat(play.render()).contains("id at q1 (/ seeks)");
     }
 
     @Test
@@ -512,6 +514,28 @@ class TermsTest {
 
         play.terms.leave();
         assertThat(play.render()).doesNotContain("terms only");
+    }
+
+    @Test
+    void anotherScreensTermInNoDocumentShowsTheTermsAroundItWithANote() throws Exception {
+        Play play = loaded();
+
+        play.terms.show(play.session.show("body", TermsRowKind.TERMS, text("lampshade")));
+        play.answer(
+                Methods.GET_TERMS,
+                new GetTermsResult(
+                        Stream.of("lamp", "lamps", "large")
+                                .map(term -> new TermEntry(term, false, 3, 6L))
+                                .toList(),
+                        Optional.empty(),
+                        2));
+
+        // The terms before it above, the focus on them, the note on their bottom border (ADR 0164).
+        String screen = play.render();
+        assertThat(screen).contains("lamp ", "lamps", "large", "lampshade is in no document: the terms around it");
+        assertThat(play.render(60)).contains("┗ lampshade… ┛");
+        play.terms.leave();
+        assertThat(play.render()).doesNotContain("in no document");
     }
 
     @Test

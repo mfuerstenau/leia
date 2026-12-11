@@ -1,5 +1,5 @@
 //! The terms and the index structures (features TE-1 to TE-7 of leia's `docs/ui/features.md`):
-//! the fields that have postings, points or vectors; a field's terms from a typed term on and the
+//! the fields that have postings, points or vectors; a field's terms around a typed term and the
 //! selected term's postings, through the documents' filter where one is set; a point field's BKD
 //! tree down to a leaf's points; a vector field's HNSW graphs, a node's neighbours and the walk
 //! from node to node. All of it is the terms session's `TermsView` (leia's ADR 0140, ADR 0141):
@@ -55,7 +55,7 @@ const NARROW: f32 = 860.0;
 const MIN_HEIGHT: f32 = 420.0;
 const STACKED_HEIGHT: f32 = 420.0;
 
-/// A hand-off to the terms: a field's row of a kind, its terms from a term on.
+/// A hand-off to the terms: a field's row of a kind, its terms around a term.
 #[derive(Clone, Debug)]
 pub struct Show {
     pub field: String,
@@ -2509,12 +2509,12 @@ mod tests {
             value: "the".into(),
             binary: false,
         });
-        assert_eq!(terms_caption(tr, &terms), "22 terms from “the” on");
+        assert_eq!(terms_caption(tr, &terms), "22 terms around “the”");
         terms.more = true;
         terms.size = 100;
         assert_eq!(
             terms_caption(tr, &terms),
-            "100 loaded, more below from “the” on"
+            "100 loaded, more below around “the”"
         );
         assert_eq!(freq_text(tr, -1), NONE);
         assert_eq!(freq_text(tr, 4697), "4,697");

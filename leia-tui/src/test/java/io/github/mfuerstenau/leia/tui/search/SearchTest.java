@@ -1528,18 +1528,28 @@ class SearchTest {
      * in title, and no document has {@code lampx}.
      */
     static void whyNot(SearchPlay search) {
+        whyNot(search, List.of("lampx"));
+    }
+
+    /**
+     * Explains document 42 for {@code +title:red} and a {@code +title:<term>} of each of {@code
+     * nowhere}, which doesn't match: it has {@code Red} in title, and no document has those terms.
+     */
+    static void whyNot(SearchPlay search, List<String> nowhere) {
         Request.WhyNotLeaves leaves = missed(search);
-        List<Request> lookups = search.whyNotLeaves(
-                leaves.explainId(),
-                new GetQueryTermsResult(List.of(
-                        new QueryLeaf("title", QueryLeafKind.TERM, List.of("red"), "title:red", true),
-                        new QueryLeaf("title", QueryLeafKind.TERM, List.of("lampx"), "title:lampx", true))));
+        List<QueryLeaf> leafs = new ArrayList<>();
+        List<TermDocFreq> docFreqs = new ArrayList<>();
+        leafs.add(new QueryLeaf("title", QueryLeafKind.TERM, List.of("red"), "title:red", true));
+        docFreqs.add(new TermDocFreq("red", 2));
+        for (String term : nowhere) {
+            leafs.add(new QueryLeaf("title", QueryLeafKind.TERM, List.of(term), "title:" + term, true));
+            docFreqs.add(new TermDocFreq(term, 0));
+        }
+        List<Request> lookups = search.whyNotLeaves(leaves.explainId(), new GetQueryTermsResult(leafs));
         Request.WhyNotDocFreqs lookup = (Request.WhyNotDocFreqs) lookups.getFirst();
-        Request.WhyNotRebuild rebuild = (Request.WhyNotRebuild) search.whyNotDocFreqs(
-                        lookup.explainId(),
-                        lookup.params(),
-                        new GetTermDocFreqsResult(List.of(new TermDocFreq("red", 2), new TermDocFreq("lampx", 0))))
-                .getFirst();
+        Request.WhyNotRebuild rebuild = (Request.WhyNotRebuild)
+                search.whyNotDocFreqs(lookup.explainId(), lookup.params(), new GetTermDocFreqsResult(docFreqs))
+                        .getFirst();
         assertThat(search.whyNotRebuildStarted(rebuild.explainId(), 9)).isEmpty();
         search.whyNotRebuildProgress(
                 rebuild.explainId(),
@@ -1575,7 +1585,7 @@ class SearchTest {
                 .contains(
                         "Not a hit: it doesn't match the query.",
                         "Why not",
-                        "• The document has Red in title, not red: they differ in case or accents only.",
+                        "› The document has Red in title, not red: they differ in case or accents only.",
                         "• No document has lampx in title: the index may be analyzed otherwise.",
                         "g t shows lampx in title on the terms screen.",
                         "g d shows title of doc 42.",
@@ -1583,6 +1593,55 @@ class SearchTest {
         assertThat(search.jumps()).extracting(GoMenu.Target::does).containsExactly("title of doc 42", "lampx in title");
         assertThat(search.jump(Jump.TERMS)).contains(new Search.Input.ShowTerm("title", "lampx"));
         assertThat(search.jump(Jump.DOCUMENT)).contains(new Search.Input.ShowDocumentField(42, "title"));
+    }
+
+    @Test
+    void stepsThroughTheHintsThatJumpAndGoesWhereTheMarkedOneLeads() {
+        SearchPlay search = searched(2, 2);
+        whyNot(search, List.of("lampx", "lampy"));
+        assertThat(search.keys().text()).contains("[/] hint");
+
+        press(search, ']');
+        press(search, ']');
+
+        assertThat(render(search, 160, 40))
+                .contains(
+                        "• The document has Red in title, not red: they differ in case or accents only.",
+                        "• No document has lampx in title: the index may be analyzed otherwise.",
+                        "› No document has lampy in title: the index may be analyzed otherwise.",
+                        "g t shows lampy in title on the terms screen.",
+                        "g d shows title of doc 42.");
+        assertThat(search.jump(Jump.TERMS)).contains(new Search.Input.ShowTerm("title", "lampy"));
+        // The document's field is the first hint's that leads there.
+        assertThat(search.jump(Jump.DOCUMENT)).contains(new Search.Input.ShowDocumentField(42, "title"));
+        assertThat(search.jumps()).extracting(GoMenu.Target::does).containsExactly("title of doc 42", "lampy in title");
+
+        // Past the last it stays; back to the first, whose term is the first's that leads there.
+        press(search, ']');
+        assertThat(search.jump(Jump.TERMS)).contains(new Search.Input.ShowTerm("title", "lampy"));
+        press(search, '[');
+        press(search, '[');
+        press(search, '[');
+        assertThat(search.jump(Jump.TERMS)).contains(new Search.Input.ShowTerm("title", "lampx"));
+        assertThat(render(search, 160, 40)).contains("› The document has Red");
+
+        // Another explanation starts at its first hint again.
+        press(search, ']');
+        press(search, ']');
+        press(search, KeyCode.DOWN);
+        whyNot(search, List.of("lampx", "lampy"));
+        assertThat(search.jump(Jump.TERMS)).contains(new Search.Input.ShowTerm("title", "lampx"));
+    }
+
+    @Test
+    void oneHintThatJumpsHasNothingToStepThrough() {
+        SearchPlay search = searched(2, 2);
+        whyNot(search, List.of());
+
+        assertThat(search.keys().text()).doesNotContain("[/]");
+        assertThat(render(search, 160, 40))
+                .contains("• The document has Red in title, not red: they differ in case or accents only.")
+                .doesNotContain("› ");
     }
 
     @Test

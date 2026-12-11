@@ -86,6 +86,59 @@ class TermHandlersTest {
     }
 
     @Test
+    void listsTheTermsBeforeTheOneSoughtAheadOfThePage() throws Exception {
+        openIndex();
+
+        // "h" is in no document: "blue" and "green" come before it, "red" is where it would be.
+        assertThat(getTerms.handle(new GetTermsParams("body", Optional.of(text("h")), 1, OptionalInt.of(5))))
+                .isEqualTo(new GetTermsResult(
+                        List.of(
+                                new TermEntry("blue", false, 2, 2),
+                                new TermEntry("green", false, 1, 1),
+                                new TermEntry("red", false, 1, 2)),
+                        Optional.of(text("yellow")),
+                        2));
+        // A term that is there isn't one before itself.
+        assertThat(getTerms.handle(new GetTermsParams("body", Optional.of(text("red")), 10, OptionalInt.of(1))))
+                .isEqualTo(new GetTermsResult(
+                        List.of(
+                                new TermEntry("green", false, 1, 1),
+                                new TermEntry("red", false, 1, 2),
+                                new TermEntry("yellow", false, 1, 1)),
+                        Optional.empty(),
+                        1));
+        // None before the first term, past the last term only those before, nothing asked without a from.
+        assertThat(getTerms.handle(new GetTermsParams("body", Optional.of(text("a")), 1, OptionalInt.of(5)))
+                        .before())
+                .isZero();
+        GetTermsResult past = getTerms.handle(new GetTermsParams("body", Optional.of(text("z")), 1, OptionalInt.of(2)));
+        assertThat(past.terms()).extracting(TermEntry::term).containsExactly("red", "yellow");
+        assertThat(past.before()).isEqualTo(2);
+        assertThat(past.next()).isEmpty();
+        assertThat(getTerms.handle(new GetTermsParams("body", Optional.empty(), 1, OptionalInt.of(5))))
+                .isEqualTo(new GetTermsResult(List.of(new TermEntry("blue", false, 2, 2)), Optional.of(text("green"))));
+        assertThat(getTerms.handle(new GetTermsParams(
+                                "key", Optional.of(new BytesValue("FF", true)), 1, OptionalInt.of(5)))
+                        .before())
+                .isZero();
+    }
+
+    @Test
+    void asksForAtMostMaxBeforeTermsBefore() throws Exception {
+        openIndex();
+
+        for (int before : new int[] {-1, GetTermsParams.MAX_BEFORE + 1}) {
+            assertFails(
+                    () -> getTerms.handle(
+                            new GetTermsParams("body", Optional.of(text("h")), 1, OptionalInt.of(before))),
+                    ErrorCode.INVALID_PARAMS,
+                    "Invalid params: before must be between 0 and 100, not " + before);
+        }
+        assertThat(getTerms.handle(new GetTermsParams("body", Optional.of(text("h")), 1, OptionalInt.of(0))))
+                .isEqualTo(new GetTermsResult(List.of(new TermEntry("red", false, 1, 2)), Optional.of(text("yellow"))));
+    }
+
+    @Test
     void looksUpTheDocFreqOfEachTermInTheOrderAsked() throws Exception {
         openIndex();
 

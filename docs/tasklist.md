@@ -234,9 +234,7 @@ None open.
 
 ## Bugs
 
-From trying SE-15 by hand on the demo index (2026-12-11):
-- [ ] `TERM_NOWHERE`'s jump shows the terms from the missing one on, never the neighbours before it: `g t` (and the GUI's Terms link) on `lampshade` lists `large`, `lazy`, …, and `lamp` above it can't be reached without a new seek (a `TermsEnum` reads forward only).
-- [ ] With several hints, the TUI's `g` menu offers only the first hint's term and field.
+None open.
 
 ## Open questions
 

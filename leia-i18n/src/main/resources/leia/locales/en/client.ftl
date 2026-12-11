@@ -666,6 +666,7 @@ client-analysis-in-index =
 ## The terms screen (ADR 0141).
 client-terms-no-graph = no graph in this segment
 client-terms-walk-start = the walk's first node
+client-terms-in-no-document = { $term } is in no document: the terms around it
 
 ## The analyzer on one line, each part a message (AnalyzerSettings.parts), and the form's values
 

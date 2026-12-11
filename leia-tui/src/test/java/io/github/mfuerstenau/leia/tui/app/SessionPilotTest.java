@@ -517,7 +517,8 @@ class SessionPilotTest {
         }
         pilot.press(KeyCode.ENTER);
         settle();
-        assertThat(screen()).contains("id from doc-2 (/ seeks)", "doc-2").doesNotContain("doc-0");
+        // The terms before the one sought show above it (ADR 0164), the postings are its: doc 2.
+        assertThat(screen()).contains("id at doc-2 (/ seeks)", "doc-0", "doc-2", "│   2     -");
     }
 
     @Test
@@ -559,7 +560,8 @@ class SessionPilotTest {
         pilot.press(KeyCode.DOWN);
         pilot.press(KeyCode.ENTER);
         settle();
-        assertThat(screen()).contains("id from doc-1 (/ seeks)", "Postings (1)").doesNotContain("doc-0");
+        // The terms before it show too (ADR 0164); the postings are its: doc 1.
+        assertThat(screen()).contains("id at doc-1 (/ seeks)", "doc-0", "Postings (1)", "┃   1     -");
     }
 
     @Test

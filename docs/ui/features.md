@@ -291,9 +291,10 @@ Analysis works without an index. An index only adds its fields and their auto st
 - Requires: S3 · flag `TERMS` · data: a field with postings · input: a field of OV-2, or a term of OV-3
 - Methods: `getTerms`; `startTermsScreen`, `getTermsScreen`, `selectTermsRow`, `focusTerms`, `showTermsField`
 
-**TE-2 Seek a term**: show a field's terms from a typed term on.
+**TE-2 Seek a term**: show a field's terms from a typed term on, the 10 terms before it above (ADR 0164).
 - Requires: S3 · flag `TERMS` · input: TE-1, a text
-- Methods: `getTerms`; `seekTerms`
+- Methods: `getTerms` with `before`; `seekTerms`
+- Notes: the selection on the first term from the typed one on. Another screen's term (`showTermsField`) lists the same way; if no document has it, the focus stays on the terms around it and a note says so.
 
 **TE-3 Postings**: the documents that contain a term, deleted ones included, page by page, stepping from one to the next.
 - Requires: S3 · flag `POSTINGS` · input: a term of TE-1
@@ -407,10 +408,10 @@ The search has a mode per kind of query, each enabled by its flags. A query is a
 - Methods: `pinSearchExplain`, `unpinSearchExplain`; the view's `pinned` and `comparison`
 - Notes: the client's: no job of its own. The clauses are matched by their queries; one that matches on one side only is marked. The pin goes with another search, a mode change and the index. The TUI's `P`, the trees side by side from 83 columns; the GUI's pin in the explanation's head (Ctrl+Shift+P), the trees side by side on a wide details pane.
 
-**SE-15 Why not**: why an explained document doesn't match: the likely causes, from the query's terms, the index's fields, the documents of each term and the document's own terms (ADR 0162, ADR 0163).
+**SE-15 Why not**: why an explained document doesn't match: the likely causes, from the query's terms, the index's fields, the documents of each term and the document's own terms (ADR 0162, ADR 0163, ADR 0164).
 - Requires: S3 · flag `EXPLAIN` · input: an explanation of SE-10 that doesn't match, in the classic, standard or term mode; the shown one, not the pinned one
 - Methods: `getQueryTerms`, `getTermDocFreqs`, `startReconstruct`, `getReconstruct`; the view's `explain.whyNot`
-- Notes: the client's, after the explanation: the query's leaves (at most 32), their terms looked up, then one rebuild of the document's terms in their fields, cancelled past 1,000,000 terms. A hint names a missing or unindexed field, a phrase without positions, a term in no document (and beside it, the one the document holds but for case or accents, or as a word of a longer term), a term the document lacks with those like it (case or accents, a word of a longer term, a shared start) or without, a phrase whose terms are there apart, a field the document has no terms in, or what wasn't checked. A term's hint leads to it on the terms (TE-1), the others to the document's field (DO-1). The TUI's `g t` and `g d`; the GUI's Terms and Document links. Esc or Cancel stops it.
+- Notes: the client's, after the explanation: the query's leaves (at most 32), their terms looked up, then one rebuild of the document's terms in their fields, cancelled past 1,000,000 terms. A hint names a missing or unindexed field, a phrase without positions, a term in no document (and beside it, the one the document holds but for case or accents, or as a word of a longer term), a term the document lacks with those like it (case or accents, a word of a longer term, a shared start) or without, a phrase whose terms are there apart, a field the document has no terms in, or what wasn't checked. A term's hint leads to it on the terms (TE-1), the others to the document's field (DO-1). The TUI's `g t` and `g d`, with `[`/`]` marking the hint they follow where several lead somewhere (ADR 0164); the GUI's Terms and Document links. Esc or Cancel stops it.
 
 **SE-11 Highlight**: the passages of the hits, and every match of the query in a stored value.
 - Requires: S3 · flag `HIGHLIGHT` · input: SE-1

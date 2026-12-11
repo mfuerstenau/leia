@@ -58,6 +58,7 @@ import io.github.mfuerstenau.leia.protocol.terms.GetTermsParams;
 import io.github.mfuerstenau.leia.protocol.terms.GetTermsResult;
 import io.github.mfuerstenau.leia.protocol.terms.StartExportTermsParams;
 import io.github.mfuerstenau.leia.protocol.terms.StartFieldTermScanParams;
+import io.github.mfuerstenau.leia.protocol.terms.TermEntry;
 import io.github.mfuerstenau.leia.protocol.terms.TermExportFormat;
 import io.github.mfuerstenau.leia.protocol.terms.TopTerm;
 import java.io.IOException;
@@ -398,6 +399,30 @@ class Lucene3BackendTest {
         assertThat(expected)
                 .contains("t\t7\t6\talpha")
                 .anySatisfy(line -> assertThat(line.split("\t")[2]).isNotEqualTo("0"));
+    }
+
+    @Test
+    void listsTheTermsBeforeEachTermAsTheyCameBeforeIt() throws Exception {
+        open(Path.of(PATH));
+        List<String> all = new ArrayList<>();
+        for (String field : List.of("body", "id")) {
+            List<String> terms = termLines(field).stream()
+                    .map(line -> line.substring(0, line.indexOf('\t')))
+                    .toList();
+            for (int i = 0; i < terms.size(); i++) {
+                GetTermsResult page = backend.call(
+                        Methods.GET_TERMS,
+                        new GetTermsParams(
+                                field, Optional.of(new BytesValue(terms.get(i), false)), 1, OptionalInt.of(3)));
+                assertThat(page.terms())
+                        .as("%s before %s", field, terms.get(i))
+                        .extracting(TermEntry::term)
+                        .containsExactlyElementsOf(terms.subList(Math.max(i - 3, 0), i + 1));
+                assertThat(page.before()).isEqualTo(Math.min(i, 3));
+            }
+            all.addAll(terms);
+        }
+        assertThat(all).hasSizeGreaterThan(8);
     }
 
     /** The lines an export of {@code field} should write: the terms screen's pages, tab-separated. */

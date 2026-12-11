@@ -657,6 +657,7 @@ client-analysis-in-index =
 ## Der Bildschirm der Terms (ADR 0141).
 client-terms-no-graph = kein Graph in diesem Segment
 client-terms-walk-start = erster Knoten des Wegs
+client-terms-in-no-document = { $term } in keinem Dokument: benachbarte Terme
 
 ## Der Analyzer auf einer Zeile, jeder Teil eine Nachricht, und die Werte des Formulars
 
