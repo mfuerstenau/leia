@@ -175,6 +175,67 @@ fn a_tokens_place_and_a_steps_count_read_as_the_tui_has_them() {
 }
 
 #[test]
+fn a_narrow_table_drops_the_type_then_the_offsets_but_keeps_the_term() {
+    use TokenColumn::*;
+    assert_eq!(
+        token_columns(false, 600.0),
+        [Position, Gap, Term, Offsets, Type]
+    );
+    assert_eq!(
+        token_columns(true, 600.0),
+        [Position, Gap, Term, Docs, Gap, Offsets, Type]
+    );
+    assert_eq!(
+        token_columns(true, 400.0),
+        [Position, Gap, Term, Docs, Gap, Offsets]
+    );
+    assert_eq!(token_columns(true, 260.0), [Position, Gap, Term, Docs, Gap]);
+    assert_eq!(token_columns(false, 260.0), [Position, Gap, Term, Offsets]);
+}
+
+#[test]
+fn the_terms_in_no_document_are_amber_and_a_failure_red() {
+    let tr = &crate::words::english();
+    let mut view = analyzed();
+    assert!(in_index_note(tr, &view).is_none(), "no lookup");
+    let summary = |state: &str, missing: i64| {
+        serde_json::json!({
+            "key": "client-analysis-in-index",
+            "args": [
+                {"name": "state", "kind": "TEXT", "value": state},
+                {"name": "missing", "kind": "NUMBER", "value": missing.to_string()},
+                {"name": "terms", "kind": "NUMBER", "value": "9"},
+                {"name": "field", "kind": "TEXT", "value": "body"},
+                {"name": "partial", "kind": "TEXT", "value": "no"},
+                {"name": "max", "kind": "NUMBER", "value": "1000"},
+            ],
+            "fallback": "",
+        })
+    };
+    let in_index = |missing: i64, summary: Value| {
+        serde_json::from_value(serde_json::json!({
+            "field": "body", "checking": false, "terms": 9, "missing": missing,
+            "partial": false, "summary": summary,
+        }))
+        .unwrap()
+    };
+    view.in_index = Some(in_index(2, summary("some", 2)));
+    assert_eq!(
+        in_index_note(tr, &view),
+        Some(("2 of 9 terms not in body".into(), c().amber))
+    );
+    view.in_index = Some(in_index(0, summary("all", 0)));
+    assert_eq!(
+        in_index_note(tr, &view),
+        Some(("every term in body".into(), c().muted_fg))
+    );
+    assert_eq!(
+        (docs_text(0), docs_text(12), docs_text(-1)),
+        ("0".into(), "12".into(), "–".into())
+    );
+}
+
+#[test]
 fn the_text_is_stale_until_analyzed() {
     let view = analyzed();
     let analyzed_text = view.analyzed_text.clone().unwrap();

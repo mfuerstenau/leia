@@ -626,6 +626,7 @@
  ],
  "step": 7,
  "tokens": {
+  "docFreqs": [],
   "list": 3,
   "offset": 0,
   "size": 13,
