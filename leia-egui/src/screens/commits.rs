@@ -25,8 +25,9 @@ use crate::{
     },
     protocol::{
         Commit, CommitFile, CommitsFetch, CommitsJump, CommitsMarkParams, CommitsRowParams,
-        CommitsSegmentParams, CommitsView, FieldFormats, GetCommitResult, Message, OpenIndexResult,
-        Segment, SessionChanged, SessionParams, StartCommitsParams, UnreadableCommit,
+        CommitsSegmentParams, CommitsView, DiskUsage, FieldFormats, GetCommitResult, Message,
+        OpenIndexResult, Segment, SessionChanged, SessionParams, StartCommitsParams,
+        UnreadableCommit,
     },
     rpc::{Call, Client},
     screens::{HandOff, Nav, documents},
@@ -981,20 +982,28 @@ fn details_pane(ui: &mut Ui, view: &CommitsView, subject: Subject, height: f32) 
                         details,
                         view.documents.as_ref(),
                         &view.segment_merge_hints,
+                        view.segment_disk_usage.as_ref(),
                     );
                 }
-                None => commit_details(ui, details, &view.merge_hints, view.reader_open),
+                None => commit_details(
+                    ui,
+                    details,
+                    &view.merge_hints,
+                    view.disk_usage.as_ref(),
+                    view.reader_open,
+                ),
             }
         });
     answer
 }
 
 /// A commit whole: what it is, where it stands to the opened one, what its segments suggest
-/// (CO-4), its user data and its files.
+/// (CO-4), its user data, its bytes by what its files hold (CO-5) and its files.
 fn commit_details(
     ui: &mut Ui,
     details: &GetCommitResult,
     merge_hints: &[Message],
+    disk: Option<&DiskUsage>,
     reader_open: bool,
 ) {
     let tr = &crate::words::tr(ui.ctx());
@@ -1061,6 +1070,10 @@ fn commit_details(
     theme::rule(ui);
     section(ui, &tr.t("common-column-user-data"), "");
     pairs(ui, &sorted(&commit.user_data), 80.0);
+    if let Some(disk) = disk {
+        theme::rule(ui);
+        disk_usage(ui, tr, disk);
+    }
     theme::rule(ui);
     section(
         ui,
@@ -1088,13 +1101,15 @@ fn hints(ui: &mut Ui, tr: &Tr, hints: &[Message]) {
 }
 
 /// A segment whole (CO-2): its documents and the jump to them, versions, generations,
-/// diagnostics, attributes, formats and files; answers whether its documents were asked for.
+/// diagnostics, attributes, formats, its bytes by what its files hold (CO-5) and its files;
+/// answers whether its documents were asked for.
 fn segment_details(
     ui: &mut Ui,
     segment: &Segment,
     details: &GetCommitResult,
     documents: Option<&CommitsJump>,
     merge_hints: &[Message],
+    disk: Option<&DiskUsage>,
 ) -> bool {
     let tr = &crate::words::tr(ui.ctx());
     let version = segment.lucene_version.as_str();
@@ -1328,6 +1343,10 @@ fn segment_details(
         .filter(|f| f.segment.as_deref() == Some(segment.name.as_str()))
         .cloned()
         .collect();
+    if let Some(disk) = disk {
+        theme::rule(ui);
+        disk_usage(ui, tr, disk);
+    }
     theme::rule(ui);
     section(ui, &tr.t("gui-commits-files"), &files_detail(tr, &files_of));
     files(ui, &files_of, false);
@@ -1418,6 +1437,93 @@ fn files(ui: &mut Ui, files: &[CommitFile], with_segment: bool) {
             });
         }
     });
+}
+
+/// The disk usage (CO-5): its size and files beside the heading, a row per group with its name, a
+/// bar of its share, its size and its share, then what compound files and files without a size hide.
+fn disk_usage(ui: &mut Ui, tr: &Tr, usage: &DiskUsage) {
+    section(
+        ui,
+        &tr.t("common-commits-disk-usage"),
+        &disk_detail(tr, usage),
+    );
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 4.0;
+        if usage.groups.is_empty() {
+            theme::label(ui, tr.t("common-none"), 12.0, c().faint_fg, false);
+        }
+        let (name_w, bar_w, size_w, share_w) = disk_columns(ui.available_width());
+        for group in &usage.groups {
+            theme::row(ui, 18.0, |ui| {
+                ui.spacing_mut().item_spacing.x = FILE_GAP;
+                fixed(ui, name_w, Align::Min, |ui| {
+                    theme::truncated(ui, words::text(tr, &group.name), 12.0, c().fg, false);
+                });
+                if bar_w > 0.0 {
+                    fixed(ui, bar_w, Align::Min, |ui| {
+                        share_bar(ui, bar_w, share_width(group.bytes, usage.bytes, bar_w));
+                    });
+                }
+                fixed(ui, size_w, Align::Max, |ui| {
+                    theme::label(ui, size(tr, group.bytes), 12.0, c().muted_fg, false);
+                });
+                fixed(ui, share_w, Align::Max, |ui| {
+                    theme::label(ui, words::text(tr, &group.share), 12.0, c().muted_fg, false);
+                });
+            });
+        }
+        for note in &usage.notes {
+            theme::paragraph(ui, words::text(tr, note), 12.0, c().muted_fg);
+        }
+    });
+}
+
+/// The disk usage's size and files: `1.0 MiB · 42 files`.
+fn disk_detail(tr: &Tr, usage: &DiskUsage) -> String {
+    format!(
+        "{} · {}",
+        size(tr, usage.bytes),
+        crate::format::counted(tr, "common-count-files", usage.files)
+    )
+}
+
+/// The narrowest bar of a share worth drawing; below it, the bar is left out.
+const SHARE_BAR_MIN: f32 = 40.0;
+
+/// The disk usage's columns in `width`: the name's, the bar's (0 without room), the size's and the
+/// share's.
+fn disk_columns(width: f32) -> (f32, f32, f32, f32) {
+    let (name, size, share) = (104.0, 76.0, 36.0);
+    let bar = (width - name - size - share - 3.0 * FILE_GAP).min(160.0);
+    if bar >= SHARE_BAR_MIN {
+        (name, bar, size, share)
+    } else {
+        (
+            (width - size - share - 2.0 * FILE_GAP).max(40.0),
+            0.0,
+            size,
+            share,
+        )
+    }
+}
+
+/// The width of `bytes`' share of `total` on a bar of `width`: 2 at least for any bytes.
+fn share_width(bytes: i64, total: i64, width: f32) -> f32 {
+    if bytes <= 0 || total <= 0 {
+        return 0.0;
+    }
+    (width * bytes as f32 / total as f32).clamp(2.0, width)
+}
+
+/// A bar of a share: `filled` of `width` on its track.
+fn share_bar(ui: &mut Ui, width: f32, filled: f32) {
+    let (rect, _) = ui.allocate_exact_size(vec2(width, 6.0), egui::Sense::hover());
+    let painter = ui.painter();
+    painter.rect_filled(rect, egui::CornerRadius::same(3), c().accent);
+    if filled > 0.0 {
+        let part = egui::Rect::from_min_size(rect.min, vec2(filled, 6.0));
+        painter.rect_filled(part, egui::CornerRadius::same(3), c().blue);
+    }
 }
 
 /// The room between the files' columns.

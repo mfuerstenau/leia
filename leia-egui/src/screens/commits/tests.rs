@@ -8,6 +8,7 @@ use std::{cell::RefCell, sync::mpsc::Sender};
 use serde_json::Value;
 
 use super::*;
+use crate::protocol::{DiskGroup, DiskShare};
 use crate::rpc::{Answer, Method, Pending};
 
 fn segment_1() -> CommitsView {
@@ -401,4 +402,70 @@ fn the_merge_hints_are_the_views() {
         crate::words::text(&tr, &view.merge_hints[0]),
         "12 segments for 40.0 KiB"
     );
+}
+
+/// The demo's `_2` as leia words its disk usage (CO-5): two groups and a note.
+fn disk() -> DiskUsage {
+    let share = |group, name: &str, bytes, files, percent: &str| DiskShare {
+        group,
+        name: crate::words::verbatim(name),
+        bytes,
+        files,
+        share: crate::words::verbatim(percent),
+    };
+    DiskUsage {
+        bytes: 120_000,
+        files: 5,
+        groups: vec![
+            share(DiskGroup::StoredFields, "stored fields", 81_000, 3, "68%"),
+            share(DiskGroup::Postings, "postings", 39_000, 2, "33%"),
+        ],
+        notes: vec![crate::words::verbatim("1 file without a size, left out")],
+    }
+}
+
+#[test]
+fn the_disk_usage_drops_its_bar_before_its_numbers() {
+    let (name, bar, size, share) = disk_columns(400.0);
+    assert!((SHARE_BAR_MIN..=160.0).contains(&bar));
+    assert!(name + bar + size + share + 3.0 * FILE_GAP <= 400.0);
+    let (name, bar, size, share) = disk_columns(240.0);
+    assert_eq!(bar, 0.0, "no room for a bar");
+    assert!(name + size + share + 2.0 * FILE_GAP <= 240.0);
+}
+
+#[test]
+fn a_share_has_a_sliver_at_least_and_never_more_than_its_bar() {
+    assert_eq!(share_width(0, 1000, 100.0), 0.0);
+    assert_eq!(share_width(1, 1_000_000, 100.0), 2.0);
+    assert_eq!(share_width(500, 1000, 100.0), 50.0);
+    assert_eq!(share_width(1000, 1000, 100.0), 100.0);
+    assert_eq!(share_width(5, 0, 100.0), 0.0);
+}
+
+#[test]
+fn the_disk_usage_shows_its_size_and_files_with_its_words() {
+    let tr = crate::words::english();
+    let usage = disk();
+    assert_eq!(disk_detail(&tr, &usage), "117.2 KiB · 5 files");
+    assert_eq!(tr.t("common-commits-disk-usage"), "Disk usage");
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx, crate::theme::Theme::ZincDark, true);
+    for width in [400.0, 200.0] {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                vec2(width, 400.0),
+            )),
+            ..egui::RawInput::default()
+        };
+        let mut height = 0.0;
+        let mut output = ctx.run_ui(input, |ui| {
+            disk_usage(ui, &tr, &usage);
+            height = ui.min_rect().height();
+        });
+        output.textures_delta.clear();
+        // The heading, two groups and the note.
+        assert!(height >= 20.0 + 2.0 * 18.0 + 12.0, "{width}: {height}");
+    }
 }

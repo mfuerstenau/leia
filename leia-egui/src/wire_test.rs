@@ -1537,6 +1537,15 @@ fn the_commits_lead_to_a_segments_documents_and_back_and_need_no_reader() {
     let details = view.commit.as_ref().expect("the opened commit whole");
     assert_eq!(details.commit.generation, view.commits[current].generation);
     assert!(!details.segments.is_empty() && !details.files.is_empty());
+    // The disk usage (CO-5): every file's bytes in a group, the commit's and the selected segment's.
+    let disk = view.disk_usage.as_ref().expect("the commit's disk usage");
+    let bytes: i64 = details.files.iter().filter_map(|f| f.size).sum();
+    assert_eq!(disk.bytes, bytes);
+    assert_eq!(disk.groups.iter().map(|g| g.bytes).sum::<i64>(), bytes);
+    assert!(
+        view.segment_disk_usage.is_some(),
+        "the segment's disk usage"
+    );
 
     // The last segment: its documents are in the reader.
     let last = details.segments.len() - 1;
