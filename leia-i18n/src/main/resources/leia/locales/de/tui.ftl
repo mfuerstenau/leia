@@ -618,6 +618,13 @@ tui-overview-index-docs = { $live } live, { $max } max.
 tui-overview-more = … und { $count } weitere
 tui-overview-skipped = übersprungen:
 tui-overview-more-skipped = … und { $count } weitere übersprungen
+tui-overview-schema = Schema
+tui-overview-schema-differs =
+    { $count ->
+        [one] { $count } Feld zwischen Segmenten verschieden
+       *[other] { $count } Felder zwischen Segmenten verschieden
+    }
+tui-overview-schema-failed = Prüfung fehlgeschlagen: { $error }
 
 ## Der Commits-Bildschirm (4). $key ist der Name einer Taste.
 

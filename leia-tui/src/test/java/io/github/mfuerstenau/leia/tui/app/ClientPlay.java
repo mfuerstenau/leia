@@ -50,6 +50,7 @@ import io.github.mfuerstenau.leia.protocol.document.StoredType;
 import io.github.mfuerstenau.leia.protocol.document.StoredValue;
 import io.github.mfuerstenau.leia.protocol.index.Feature;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
+import io.github.mfuerstenau.leia.protocol.index.GetSchemaDifferencesResult;
 import io.github.mfuerstenau.leia.protocol.index.OpenIndexResult;
 import io.github.mfuerstenau.leia.protocol.index.SkippedIndex;
 import io.github.mfuerstenau.leia.protocol.job.CancelJobResult;
@@ -410,8 +411,17 @@ final class ClientPlay {
         openStats = stats;
         indexChanged(stats, features, false);
         OverviewSession started = new OverviewSession(
-                nextSession++, server, Runnable::run, scheduler, sink, stats, skipped, app.overviewTopN());
+                nextSession++,
+                server,
+                Runnable::run,
+                scheduler,
+                sink,
+                stats,
+                skipped,
+                app.overviewTopN(),
+                features.contains(Feature.SCHEMA_DIFFERENCES));
         session = started;
+        started.start();
         termsSession = new TermsSession(
                 nextSession++, server, Runnable::run, sink, stats.fields(), features, Terms.WINDOW, null);
         documentsSession = new DocumentsSession(nextSession++, server, Runnable::run, scheduler, sink, stats, features);
@@ -1156,6 +1166,12 @@ final class ClientPlay {
     Optional<Action> storedFieldsDone(StoredFields fields) {
         pending(Methods.GET_STORED_FIELDS_SCAN)
                 .complete(new GetStoredFieldsScanResult(fields.segments(), Optional.of(fields)));
+        return deliver();
+    }
+
+    /** The check of the schema across segments answers {@code result} (ADR 0160). */
+    Optional<Action> schemaDifferences(GetSchemaDifferencesResult result) {
+        pending(Methods.GET_SCHEMA_DIFFERENCES).complete(result);
         return deliver();
     }
 
