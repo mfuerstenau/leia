@@ -262,5 +262,6 @@ pub fn feature_name(tr: &crate::i18n::Tr, feature: Feature) -> String {
         Feature::ExportTerms => "gui-feature-export-terms",
         Feature::Reopen => "common-feature-reopen",
         Feature::AutoStopWords => "common-stop-words-title",
+        Feature::SchemaDifferences => "gui-feature-schema-differences",
     })
 }

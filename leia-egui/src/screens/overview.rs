@@ -7,7 +7,7 @@
 //! term, its postings; Search on a top term; the documents that store a field; and a field on the
 //! analysis.
 
-use egui::{Align, Frame, Id, Key, Layout, Margin, Modifiers, Stroke, Ui, vec2};
+use egui::{Align, FontId, Frame, Id, Key, Layout, Margin, Modifiers, Stroke, Ui, vec2};
 
 use crate::{
     format::{self, NONE, num},
@@ -45,6 +45,8 @@ use crate::{
 /// steps, leia-client's `OverviewModel`).
 const TOP_N_STEPS: [i32; 7] = [10, 20, 50, 100, 200, 500, 1000];
 
+/// The room of the mark beside a field whose schema differs (OV-5): its gap and its icon.
+const MARK: f32 = 20.0;
 /// Below this width, the selected field goes below the fields, and the statistics two by two.
 const STACKED: f32 = 860.0;
 
@@ -281,6 +283,7 @@ impl OverviewScreen {
             );
         }
         statistics(ui, &view);
+        schema_callout(ui, tr, &view);
         if view.stats.indexes.len() > 1 || !view.skipped.is_empty() {
             indexes(ui, &view);
         }
@@ -827,6 +830,7 @@ fn statistics(ui: &mut Ui, view: &OverviewView) {
             ),
         },
     );
+    let differ = schema_count(tr, view);
     let segments = (
         tr.t("common-column-segments"),
         num(tr, stats.segment_count),
@@ -845,6 +849,12 @@ fn statistics(ui: &mut Ui, view: &OverviewView) {
             None => format::counted(tr, "gui-overview-in-commits", stats.indexes.len()),
         },
     );
+    // The fields that differ across the segments (OV-5) say so in place of the commit.
+    let segments = match differ {
+        Some(differ) => (segments.0, segments.1, differ),
+        None => segments,
+    };
+    let differs = view.schema.as_ref().is_some_and(|s| s.fields > 0);
     let lucene_title = tr.t("common-column-lucene");
     let lucene = match stats.indexes.first() {
         Some(first) => {
@@ -882,7 +892,13 @@ fn statistics(ui: &mut Ui, view: &OverviewView) {
             tr.t("gui-overview-count-to-know"),
         ),
     };
-    let cards = [documents, segments, lucene, terms];
+    // Only the segments' sub-line can be a warning.
+    let cards = [
+        (documents, false),
+        (segments, differs),
+        (lucene, false),
+        (terms, false),
+    ];
     let per_row = if ui.available_width() < STACKED { 2 } else { 4 };
     let gap = 12.0;
     let width = (ui.available_width() - gap * (per_row as f32 - 1.0)) / per_row as f32;
@@ -891,15 +907,15 @@ fn statistics(ui: &mut Ui, view: &OverviewView) {
         for chunk in cards.chunks(per_row) {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = gap;
-                for (label, value, sub) in chunk {
-                    stat(ui, width, label, value, sub);
+                for ((label, value, sub), warn) in chunk {
+                    stat(ui, width, label, value, sub, *warn);
                 }
             });
         }
     });
 }
 
-fn stat(ui: &mut Ui, width: f32, label: &str, value: &str, sub: &str) {
+fn stat(ui: &mut Ui, width: f32, label: &str, value: &str, sub: &str, warn: bool) {
     Frame::new()
         .fill(c().card)
         .stroke(Stroke::new(1.0, c().border))
@@ -911,9 +927,78 @@ fn stat(ui: &mut Ui, width: f32, label: &str, value: &str, sub: &str) {
                 ui.spacing_mut().item_spacing.y = 4.0;
                 theme::label(ui, label, 12.0, c().muted_fg, true);
                 theme::label(ui, value, 20.0, c().fg, true);
-                theme::truncated(ui, sub, 12.0, c().muted_fg, false);
+                let color = if warn { c().amber } else { c().muted_fg };
+                theme::truncated(ui, sub, 12.0, color, false);
             });
         });
+}
+
+/// How many fields differ across the segments (OV-5), once the check found some.
+fn schema_count(tr: &Tr, view: &OverviewView) -> Option<String> {
+    view.schema
+        .as_ref()
+        .filter(|schema| schema.fields > 0)
+        .map(|schema| format::counted(tr, "gui-overview-schema-differs", schema.fields))
+}
+
+/// The index's own findings across its segments (OV-5), or why the check failed; nothing if
+/// the segments agree.
+fn schema_callout(ui: &mut Ui, tr: &Tr, view: &OverviewView) {
+    let Some(schema) = &view.schema else {
+        return;
+    };
+    if let Some(error) = &schema.error {
+        alert(
+            ui,
+            Kind::Error,
+            &tr.t("gui-overview-schema-failed"),
+            &words::text(tr, error),
+            &[],
+        );
+        return;
+    }
+    if schema.index.is_empty() {
+        return;
+    }
+    Frame::new()
+        .fill(c().card)
+        .stroke(Stroke::new(1.0, c().amber))
+        .corner_radius(8)
+        .inner_margin(Margin::symmetric(14, 12))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 8.0;
+            theme::label(ui, tr.t("gui-overview-schema-index"), 13.0, c().fg, true);
+            findings(ui, tr, &schema.index);
+        });
+}
+
+/// Findings of the schema across segments, each with a warning icon and wrapped beside it.
+fn findings(ui: &mut Ui, tr: &Tr, findings: &[Message]) {
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 6.0;
+        for finding in findings {
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                theme::icon(ui, icons::ALERT_TRIANGLE, 13.0, c().amber);
+                theme::paragraph(ui, words::text(tr, finding), 12.0, c().fg);
+            });
+        }
+    });
+}
+
+/// The selected field's findings across the segments (OV-5), a block of its own before its
+/// top terms; nothing if it agrees.
+fn field_schema(ui: &mut Ui, tr: &Tr, row: &OverviewRow) {
+    if row.schema.is_empty() {
+        return;
+    }
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 8.0;
+        theme::label(ui, tr.t("gui-overview-schema"), 13.0, c().fg, true);
+        findings(ui, tr, &row.schema);
+    });
+    theme::rule(ui);
 }
 
 /// The index directories opened as one, and those skipped with why.
@@ -1050,8 +1135,25 @@ fn fields_table(
                         Col::Number => {
                             theme::label(ui, field.number.to_string(), 12.0, faint, false);
                         }
-                        Col::Name => {
+                        Col::Name if row.schema.is_empty() => {
                             theme::truncated(ui, &field.name, 13.0, fg, false);
+                        }
+                        // Its schema differs across the segments (OV-5): the mark right after
+                        // the name, which is cut short to leave it room.
+                        Col::Name => {
+                            let wide = ui
+                                .painter()
+                                .layout_no_wrap(field.name.clone(), FontId::proportional(13.0), fg)
+                                .size()
+                                .x;
+                            let room = (ui.available_width() - MARK).max(0.0);
+                            ui.allocate_ui_with_layout(
+                                vec2(wide.min(room), ui.available_height()),
+                                Layout::left_to_right(Align::Center),
+                                |ui| theme::truncated(ui, &field.name, 13.0, fg, false),
+                            );
+                            theme::icon(ui, icons::ALERT_TRIANGLE, 12.0, c().amber)
+                                .on_hover_text(tr.t("gui-overview-schema-mark"));
                         }
                         Col::Postings => small(ui, &format::postings(tr, field.index_options)),
                         Col::DocValues => small(ui, &format::doc_values(tr, field.doc_values_type)),
@@ -1185,6 +1287,7 @@ fn details(
         });
     }
     theme::rule(ui);
+    field_schema(ui, tr, row);
     let count_label = tr.t("gui-overview-count-terms");
     let count_button: &[Action<'_>] = if top_terms {
         &[(&count_label, Variant::Primary)]
@@ -1684,6 +1787,7 @@ mod tests {
             field,
             needs_scan,
             scan,
+            schema: vec![],
             stored_docs: None,
             terms_scanned: None,
             unique_terms: (scan == TermScanState::Done).then_some(7),
@@ -1697,6 +1801,7 @@ mod tests {
             descending: true,
             rows,
             scanning: false,
+            schema: None,
             selected_row: selected,
             session: 1,
             skipped: vec![],
@@ -1855,6 +1960,29 @@ mod tests {
         // The top terms of another field, still in the view, aren't this one's.
         done.top_terms.as_mut().unwrap().field = 2;
         assert!(matches!(panel(&done), Panel::Count(None)));
+    }
+
+    #[test]
+    fn the_segments_card_counts_the_fields_whose_schema_differs() {
+        let tr = &crate::words::english();
+        let mut v = view(vec![row(0, TermScanState::NotScanned, true)], Some(0));
+        assert_eq!(schema_count(tr, &v), None);
+        v.schema = Some(crate::protocol::OverviewSchema {
+            error: None,
+            fields: 0,
+            index: vec![crate::words::verbatim("not sorted by the index sort: _1")],
+        });
+        assert_eq!(schema_count(tr, &v), None);
+        v.schema.as_mut().unwrap().fields = 1;
+        assert_eq!(
+            schema_count(tr, &v).as_deref(),
+            Some("1 field differs across segments")
+        );
+        v.schema.as_mut().unwrap().fields = 2;
+        assert_eq!(
+            schema_count(tr, &v).as_deref(),
+            Some("2 fields differ across segments")
+        );
     }
 
     #[test]

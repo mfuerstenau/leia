@@ -621,8 +621,8 @@ tui-overview-more-skipped = … und { $count } weitere übersprungen
 tui-overview-schema = Schema
 tui-overview-schema-differs =
     { $count ->
-        [one] { $count } Feld zwischen Segmenten verschieden
-       *[other] { $count } Felder zwischen Segmenten verschieden
+        [one] { $count } Feld je Segment verschieden
+       *[other] { $count } Felder je Segment verschieden
     }
 tui-overview-schema-failed = Prüfung fehlgeschlagen: { $error }
 

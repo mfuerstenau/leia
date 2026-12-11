@@ -14,8 +14,8 @@
 # JDK is mounted as ~/.jdks/temurin-25. Nothing outside the staging folder changes.
 #
 # Needs: ./gradlew :leia-app:leiaFolder :leia-core:demoIndex :leia-core:mergeHintsIndex
-# :leia-server:analysisModules (and the test indexes of leia-core and leia-lucene3, from their
-# tests), a display (WSLg, X11 or Wayland),
+# :leia-server:analysisModules (and the test indexes of leia-core, leia-lucene3, leia-lucene5 and
+# leia-lucene7, from their tests), a display (WSLg, X11 or Wayland),
 # unshare with unprivileged user namespaces, and cargo; leia-gui is built here with --release.
 # JAVA_HOME (else ~/.gradle/jdks/eclipse_adoptium-25-amd64-linux.2) is the Java 25 leia runs on.
 # SHOTS_DIR keeps the staging folder (a new temporary one, removed afterwards, by default).
@@ -66,6 +66,13 @@ shots() {
     shot overview-nord --screen overview "${demo[@]}" "${nord[@]}" "${counted[@]}"
     shot overview-nord-aurora --screen overview "${demo[@]}" "${aurora[@]}" "${counted[@]}"
     shot overview-compact --screen overview "${demo[@]}" --size 696x1000 "${counted[@]}"
+    # The schema across segments (OV-5), of leia-lucene7's lucene6schema, alone and beside lucene6
+    # F6 three times: the sidebar, the title bar, then the content, whose first stop is the fields.
+    local fields=(--press f6 --press f6 --press f6 --press f7)
+    shot overview-schema --screen overview --open "$IX/lucene6schema" --press ctrl+a "${fields[@]}" \
+        --press arrowdown --press f7 --press arrowdown
+    shot overview-schema-index --screen overview --open "$IX/schema-shards" --size 1280x900 "${fields[@]}" \
+        --press arrowdown
 
     # Terms (TE-1 to TE-7)
     shot terms --screen terms "${demo[@]}" "${body_2024[@]}"
@@ -319,6 +326,11 @@ stage_home() {
     cp -a "$repo/leia-core/build/test-indexes/lucene9" "$home/indexes/lucene9"
     cp -a "$repo/leia-lucene5/build/test-indexes/lucene5" "$home/indexes/lucene5"
     cp -a "$repo/leia-lucene3/build/test-indexes/lucene3" "$home/indexes/lucene3"
+    # Fields indexed differently from one segment to the next (OV-5), alone and as one of two indexes.
+    cp -a "$repo/leia-lucene7/build/test-indexes/lucene6schema" "$home/indexes/lucene6schema"
+    mkdir -p "$home/indexes/schema-shards"
+    cp -a "$repo/leia-lucene7/build/test-indexes/lucene6schema" "$home/indexes/schema-shards/a"
+    cp -a "$repo/leia-lucene7/build/test-indexes/lucene6" "$home/indexes/schema-shards/b"
     cp -a "$repo/leia-server/build/analysis-modules/." "$home/leia-jars/"
     # A folder with no index in it and a non-empty folder.
     mkdir -p "$home/Documents" "$home/exports"

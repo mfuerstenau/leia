@@ -130,6 +130,7 @@ gui-feature-check-index = Check index
 gui-feature-check-levels = Check levels
 gui-feature-check-threads = Check threads
 gui-feature-export-terms = Export terms
+gui-feature-schema-differences = Schema across segments
 
 ## The window shown when leia can't start or ends (its own stderr's lines stay English)
 
@@ -694,6 +695,14 @@ gui-overview-in-commits = { $count ->
     [one] in { $count } commit
    *[other] in { $count } commits
 }
+gui-overview-schema-differs = { $count ->
+    [one] { $count } field differs across segments
+   *[other] { $count } fields differ across segments
+}
+gui-overview-schema-index = The index's segments differ
+gui-overview-schema-failed = The schema across segments couldn't be checked
+gui-overview-schema = Schema across segments
+gui-overview-schema-mark = Its schema differs across segments
 gui-overview-created-by = created by { $major }
 gui-overview-oldest-segment = oldest segment { $version }
 gui-overview-fields-with-postings = { $count ->
