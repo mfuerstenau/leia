@@ -33,6 +33,7 @@ ana=/home/ana
 shots() {
     local demo=(--open "$IX/demo")
     local light=(--theme zinc-light) nord=(--theme nord) aurora=(--theme nord-aurora)
+    local acronym=(--theme acronym)
     local counted=(--press ctrl+a --press ctrl+f --press ctrl+s --press ctrl+s)
     local body_2024=(--press arrowdown --press arrowdown --press arrowdown --press enter --press enter)
     local query=(--press ctrl+f --type 'title:lamp AND body:qu*' --press enter)
@@ -53,6 +54,7 @@ shots() {
     shot open-zinc-light --screen open "${light[@]}"
     shot open-nord --screen open "${nord[@]}"
     shot open-nord-aurora --screen open "${aurora[@]}"
+    shot open-acronym --screen open "${acronym[@]}"
     shot open-failed --screen open --open "$HOME/Documents"
     shot open-opened --screen open "${demo[@]}" "${light[@]}"
     shot open-closed --screen open "${demo[@]}" "${light[@]}" --press ctrl+shift+w
@@ -65,6 +67,7 @@ shots() {
     shot overview-zinc-light --screen overview "${demo[@]}" "${light[@]}" "${counted[@]}"
     shot overview-nord --screen overview "${demo[@]}" "${nord[@]}" "${counted[@]}"
     shot overview-nord-aurora --screen overview "${demo[@]}" "${aurora[@]}" "${counted[@]}"
+    shot overview-acronym --screen overview "${demo[@]}" "${acronym[@]}" "${counted[@]}"
     shot overview-compact --screen overview "${demo[@]}" --size 696x1000 "${counted[@]}"
     # The schema across segments (OV-5), of leia-lucene7's lucene6schema, alone and beside lucene6
     # F6 three times: the sidebar, the title bar, then the content, whose first stop is the fields.
@@ -111,6 +114,7 @@ shots() {
     shot search-zinc-light --screen search "${demo[@]}" "${light[@]}" "${query[@]}"
     shot search-nord --screen search "${demo[@]}" "${nord[@]}" "${query[@]}"
     shot search-nord-aurora --screen search "${demo[@]}" "${aurora[@]}" "${query[@]}"
+    shot search-acronym --screen search "${demo[@]}" "${acronym[@]}" "${query[@]}"
     shot search-compact --screen search "${demo[@]}" --size 680x1040 "${query[@]}"
     shot search-hints --screen search "${demo[@]}" --hints "${query[@]}"
     shot search-explain --screen search "${demo[@]}" "${query[@]}" --press ctrl+x

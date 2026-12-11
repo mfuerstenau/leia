@@ -127,6 +127,12 @@ class IconTest {
                 .isEqualTo(Icons.bundled().find("", "gazelle-solarized-light").rows());
     }
 
+    @Test
+    void theAcronymGazelleIsTheGazelleInTheThemesNavyBluesAndLime() throws Exception {
+        assertThat(recoloured("#00204D", "#92BD11", "#6EB0E5", "#0065E2", "#153D7D"))
+                .isEqualTo(Icons.bundled().find("", "gazelle-acronym").rows());
+    }
+
     private static List<List<Icon.Cell>> recoloured(String... palette) throws Exception {
         List<String> original = List.of("#14070C", "#E5CFA7", "#C7905D", "#9E6038", "#523D38");
         java.util.function.UnaryOperator<Color> map = colour -> Color.hex(palette[

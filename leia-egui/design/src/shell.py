@@ -103,6 +103,11 @@ def footer(s):
 
 
 def sidebar(s):
+    with t.side():
+        return _sidebar(s)
+
+
+def _sidebar(s):
     groups = []
     for title, places in (("Index", INDEX), ("Tools", TOOLS)):
         if s.collapsed:

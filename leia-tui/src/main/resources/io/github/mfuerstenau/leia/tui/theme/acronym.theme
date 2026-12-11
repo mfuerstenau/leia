@@ -1,0 +1,21 @@
+# acronym: navy, blue and lime on white, after a light console look; needs a truecolor terminal
+base          = #00204D on #FFFFFF
+error         = #D92C33
+warning       = #B26B00
+success       = #5E8A0A
+accent        = #0065E2
+jsonKey       = #0065E2
+jsonString    = #5E8A0A
+jsonNumber    = #B26B00
+jsonLiteral   = #153D7D
+match         = #00204D on #C9E265 bold underlined
+muted         = #5C6B82
+border        = #7D8CA3
+borderFocused = #0065E2
+heading       = bold
+label         = bold
+selection     = #FFFFFF on #0065E2
+selectionUnfocused = #00204D on #D3DCEB
+secondary     = italic
+sortMarker    = #153D7D bold
+logo          = gazelle-acronym

@@ -5,7 +5,7 @@
 //!           [--no-reader]
 //!           [--screenshot <png>]
 //!           [--size <w>x<h>] [--collapsed] [--hints] [--native-frame]
-//!           [--theme zinc-dark|zinc-light|nord|nord-aurora] [--zoom <factor>] [--reduced-motion] [--tab <n>]
+//!           [--theme zinc-dark|zinc-light|nord|nord-aurora|acronym] [--zoom <factor>] [--reduced-motion] [--tab <n>]
 //!           [--press <key>] [--type <text>]
 //!           [--remote <destination>] [--remote-leia <command>] [--remote-key <file>]
 //!           [--ssh <program>]
@@ -1472,11 +1472,12 @@ impl App {
         Panel::left("sidebar") // not words: a panel's id
             .exact_size(sidebar)
             .resizable(false)
-            .frame(Frame::new().fill(theme::c().bg))
+            .frame(Frame::new().fill(theme::side().bg))
             .show(ui, |ui| {
-                if let Some(place) =
-                    shell::sidebar(ui, self.place, collapsed, self.frameless, self.facts())
-                {
+                let facts = self.facts();
+                if let Some(place) = theme::in_side(|| {
+                    shell::sidebar(ui, self.place, collapsed, self.frameless, facts)
+                }) {
                     go = Some(place);
                 }
             });

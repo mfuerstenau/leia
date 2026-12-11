@@ -21,6 +21,7 @@ gui-theme-zinc-dark = Zink dunkel
 gui-theme-zinc-light = Zink hell
 gui-theme-nord = Nord
 gui-theme-nord-aurora = Nord Aurora
+gui-theme-acronym = Acronym
 
 ## Die gewählte Sprache (SH-9)
 

@@ -203,7 +203,7 @@ leia [OPTIONS] [INDEX_PATH]
 | `--no-default-jars` | don't load the jars of the default folder |
 | `--directory <fs\|mmap\|nio>` | the Lucene `Directory`: `fs` (default) lets Lucene choose; `Ctrl+D` in the open prompt changes it |
 | `--no-reader` | open without a reader, for an index a reader can't open: only commits and the check work; `Ctrl+N` in the open prompt |
-| `--theme <NAME>` | the colour theme: `dark` (default), `light`, `mono`, `nord`, `nord-aurora`, `solarized-dark`, `solarized-light` (the last four need 24-bit colour), or your own (see [Themes of your own](#themes-of-your-own)); without it, `mono` if `NO_COLOR` is set, else the last choice of `T` |
+| `--theme <NAME>` | the colour theme: `dark` (default), `light`, `mono`, `nord`, `nord-aurora`, `solarized-dark`, `solarized-light`, `acronym` (the last five need 24-bit colour), or your own (see [Themes of your own](#themes-of-your-own)); without it, `mono` if `NO_COLOR` is set, else the last choice of `T` |
 | `--lang <CODE>` | the language: `en` (default) or `de`, or one of your own in `locales/<CODE>/` of the config folder; `de-AT` is `de`; without it, `LEIA_LANG`, else the language saved; a code that is no language's gives English, and one whose files are all broken exits with the reason; `--mcp` and `--rpc` ignore it |
 | `--write-language <CODE>` | write a template of a language of your own, leia's English files, into `locales/<CODE>/` of the config folder, then exit; see [Languages of your own](#languages-of-your-own) |
 | `--mcp` | serve `INDEX_PATH` to an MCP client instead of starting the UI (see [MCP mode](#mcp-mode)) |
@@ -611,7 +611,7 @@ logo          = gazelle
   `gray`, `dark-gray`, the `light-` ones, `bright-white`), 0–255, or `#RRGGBB` (24-bit colour).
 - Modifiers: `bold`, `dim`, `italic`, `underlined`, `reversed`.
 - leia's logos: `gazelle` (`dark`, `light`), `gazelle-aurora` (`nord`, `nord-aurora`), `gazelle-solarized-dark`,
-  `gazelle-solarized-light` and `gazelle-mono`.
+  `gazelle-solarized-light`, `gazelle-acronym` and `gazelle-mono`.
 - A file leia can't read is left out; the log says which line and why.
 
 ### Icons of your own

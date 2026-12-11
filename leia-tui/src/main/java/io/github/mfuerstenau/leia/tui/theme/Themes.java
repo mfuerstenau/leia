@@ -16,7 +16,8 @@ import java.util.stream.Stream;
 
 /**
  * The themes leia knows, in the order {@code T} cycles them (ADR 0096): the bundled {@code dark},
- * {@code light}, {@code mono}, {@code nord}, {@code nord-aurora}, {@code solarized-dark} and {@code solarized-light}, then the user's own from the themes folder.
+ * {@code light}, {@code mono}, {@code nord}, {@code nord-aurora}, {@code solarized-dark}, {@code solarized-light} and
+ * {@code acronym}, then the user's own from the themes folder.
  *
  * @param themes the themes; never empty, and {@code dark} among them
  * @param leftOut the theme files of the user's that were read and refused, with why (ADR 0121)
@@ -35,7 +36,7 @@ public record Themes(List<Theme> themes, List<LeftOut> leftOut) {
 
     /** The bundled themes, resource files beside this class. */
     static final List<String> BUNDLED =
-            List.of("dark", "light", "mono", "nord", "nord-aurora", "solarized-dark", "solarized-light");
+            List.of("dark", "light", "mono", "nord", "nord-aurora", "solarized-dark", "solarized-light", "acronym");
 
     /** The default theme. */
     public static final String DARK_NAME = "dark";
