@@ -50,7 +50,8 @@ It began as a look-and-feel prototype and tries out a flat, minimalist look, the
   documents, one at a time or as their filter;
 - **Commits**: the commits of each index directory, newest first, the opened one marked and an
   unreadable one with why, read again on request; the picker of the index directories when the
-  open path has several; the selected commit whole, its segments in a table and the details of
+  open path has several; the selected commit whole, its segments as a bar by size, each one's
+  deleted share red at its end and a segment chosen on it, and in a table, and the details of
   the commit (counts, user data, files) or of the segment (documents, versions, codec,
   generations, diagnostics, attributes, codec and field formats, files), whichever was chosen
   last; a segment's documents on the documents, pinned, where leia says they are, and a

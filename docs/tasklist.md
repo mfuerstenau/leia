@@ -44,11 +44,6 @@ From the read-only checklist in `docs/luke-features.md` §7. Ordered roughly by 
 
 None open.
 
-## Explorer ideas
-
-From `../lucene-explorer-features.md`, the three easiest, those whose data leia already has:
-- [ ] The segments by size on the commits screen (CO-2): a bar of the selected commit's segments, each as wide as its `sizeInBytes`, its deleted share (`delCount` of `maxDoc`) shaded, a segment chosen from it as from the table; in the TUI a line of blocks, in the GUI a bar above the segments' table. The data is in `commits/Segment.java`; a segment without a size gets the narrowest width.
-
 ## Index converter (ADR 0134)
 
 Goal: a copy of an index of any Lucene that leia reads, written once by a newer runtime (lucene5, lucene7, lucene9, lucene10) through a `CodecReader` bridge and `IndexWriter.addIndexes`, into a new folder. The original stays read-only. Branch `feature/index-converter`.

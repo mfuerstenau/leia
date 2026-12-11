@@ -632,6 +632,7 @@ gui-commits-opened-commit = Geöffneter Commit
 gui-commits-badge-opened = geöffnet
 gui-commits-no-segments-title = Keine Segmente
 gui-commits-no-segments-body = Commit nicht lesbar: Grund in den Details.
+gui-commits-bar-tip = { $name } · { $size } · { $deleted } von { $docs } gelöscht
 gui-commits-segments-span = { $count } · Dokumente 0–{ $last }
 gui-commits-the-commit = Der Commit
 gui-commits-cannot-read = { $file } nicht lesbar

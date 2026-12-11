@@ -154,6 +154,14 @@ class CommitsTest {
                         file("segments_" + generation, null, 300L)));
     }
 
+    /** Commit {@code generation} with {@code count} segments of falling sizes, more than a bar has cells for. */
+    static GetCommitResult manySegments(long generation, int count) {
+        List<Segment> segments = java.util.stream.IntStream.range(0, count)
+                .mapToObj(i -> segment("_" + Integer.toString(i, 36), i * 100, 100, 1L << Math.max(0, 30 - i)))
+                .toList();
+        return new GetCommitResult(commit(generation, true), segments, List.of());
+    }
+
     static GetCommitsResult list(Commit... commits) {
         return new GetCommitsResult(List.of(commits), List.of());
     }
@@ -240,6 +248,40 @@ class CommitsTest {
                 .contains("Segments of segments_4 (2)")
                 .contains("_1     100   400")
                 .contains("Lucene104");
+    }
+
+    @Test
+    void theSegmentsShowAsABarBySizeAboveTheirTable() {
+        CommitsPlay play = loaded();
+        play.press(key(KeyCode.ENTER));
+        play.press(key(KeyCode.DOWN));
+        dev.tamboui.buffer.Buffer buffer =
+                TestScreens.buffer(frame -> play.screen.render(frame, frame.area()), 120, 24);
+        List<String> rows = TestScreens.text(buffer).lines().toList();
+        int title = rows.indexOf(rows.stream()
+                .filter(row -> row.contains("Segments of segments_4 (2)"))
+                .findFirst()
+                .orElseThrow());
+
+        // The two segments are alike in size; _0's 3 deleted of 400 and _1's of 100 each shade a cell.
+        String bar = rows.get(title + 1);
+        assertThat(bar).contains("█░").contains("░").doesNotContain("Name");
+        assertThat(rows.get(title + 2)).contains("Name").contains("Docs");
+        // _1 is selected, in the focused table's selection.
+        assertThat(TestScreens.stylesOf(buffer, "▓"))
+                .isNotEmpty()
+                .containsOnly(io.github.mfuerstenau.leia.tui.widgets.Panels.highlight(true));
+        assertThat(TestScreens.stylesOf(buffer, "░"))
+                .contains(io.github.mfuerstenau.leia.tui.widgets.Panels.highlight(true));
+        assertThat(TestScreens.stylesOf(buffer, "█"))
+                .containsOnly(
+                        io.github.mfuerstenau.leia.tui.theme.Palette.current().accent());
+    }
+
+    @Test
+    void aShortSegmentsPanelLeavesTheBarOut() {
+        String screen = render(loaded(), 120, 10);
+        assertThat(screen).contains("Segments of segments_4 (2)").doesNotContain("░");
     }
 
     @Test
