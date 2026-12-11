@@ -9,7 +9,9 @@
 - where a segment's documents are, as the view says (`documents`): the jump to them, or why there is none:
   no reader, or a segment merged away since the opened commit (DO-6 from CO-2);
 - a document's segment arriving from the documents screen, with Back (CO-3, MK-1);
-- the first place that needs no reader: an index opened without one shows its commits too.
+- the first place that needs no reader: an index opened without one shows its commits too;
+- what a commit's segments suggest, measured against Lucene's TieredMergePolicy (CO-4): the hints in the
+  commit's details, a segment's own in its details, and their count under the segments' head.
 
 The numbers are the demo index's (docs/demo-index.md) and the test indexes' of leia-core, as `leia --rpc`
 answers them.
@@ -64,6 +66,19 @@ FIELD_FORMATS = [("postings", "Lucene104", "binary_key, body, category, id, keyw
 DIAGNOSTICS = [("java.runtime.version", "25.0.4.1+1-LTS"), ("java.vendor", "Eclipse Adoptium"),
                ("lucene.version", "10.6.0"), ("os", "Linux"), ("os.arch", "amd64"), ("source", "flush"),
                ("timestamp", "1795999635850 (2026-11-30 00:47:15 UTC)")]
+
+# leia-core's merge-hints index: 12 segments of 50, 45 of _1 and 8 of each other one deleted.
+HINT_OPENED = ("merge-hints", "Lucene 10.6.0, with a reader")
+HINT_COMMIT = (1, "segments_1", True, 26, 12, 600, 133, "10.6.0", [])
+HINT_SEGMENTS = [(f"_{n}", 50, i * 50, 45 if n == "1" else 8, "3.3 KiB", "10.6.0", "Lucene104", False,
+                  "9e78511d349288c0568a4f9860865b" + f"{i:02x}")
+                 for i, n in enumerate("0123456789ab")]
+MERGE_HINTS = ["133 of 600 documents deleted (23%), more than the 20% TieredMergePolicy allows by default: "
+               "a merge would free about 8.9 KiB",
+               "1 segment more than 20% deleted, which TieredMergePolicy favours for merging",
+               "12 segments for 40.0 KiB, where TieredMergePolicy keeps at most 8 by default; "
+               "12 below its floor of 16.0 MiB"]
+SEGMENT_HINT = "45 of 50 documents deleted (90%), more than 20%: TieredMergePolicy favours it for merging"
 
 INDEXES = ["custom-codec", "custom-formats", "demo", "lucene8", "lucene9"]
 MISSING_CODEC = "Missing codec: the index needs the codec 'LeiaTest', which isn't loaded"
@@ -146,9 +161,21 @@ def segments_table(segments=SEGMENTS, selected=0, focus=False, height=PANES_H - 
     return table("segments", table_header(SEGMENT_COLUMNS, 8), rows, width=LIST_W, height=height, focus=focus)
 
 
-def segments_pane(node, detail="3 · documents 0–499"):
+def segments_pane(node, detail="3 · documents 0–499", hints=0):
     head = row("head", [text("Segments", 13, t.FG, "SemiBold"), text(detail, 12, t.MUTED_FG)], gap=8)
-    return col("segments", [head, node], gap=8, width=LIST_W, sizingH="fixed")
+    parts = [head]
+    if hints:
+        # The count of the commit's merge hints (CO-4), which shows the commit's details when clicked.
+        parts.append(row("merge-hints", [icon("alert-triangle", 13, t.AMBER),
+                                         text(f"{hints} merge hints", 12, t.MUTED_FG)], gap=6))
+    return col("segments", parts + [node], gap=8, width=LIST_W, sizingH="fixed")
+
+
+def merge_hints(hints):
+    """Merge hints (CO-4): each with a warning icon, the text wrapped beside it."""
+    return col("merge-hints", [row(f"hint/{i}", [icon("alert-triangle", 13, t.AMBER), wrapped(h, 12, t.FG)], gap=8,
+                                   sizingH="fill", crossAlign="min")
+                               for i, h in enumerate(hints)], gap=6, sizingH="fill")
 
 
 def pairs(items, key_width=120):
@@ -172,7 +199,8 @@ def details_box(parts, height=PANES_H):
                clip=True)
 
 
-def commit_details(c=COMMITS[0], file_rows=FILES_4, count="42 files · 1.0 MiB", reader=True, height=PANES_H):
+def commit_details(c=COMMITS[0], file_rows=FILES_4, count="42 files · 1.0 MiB", reader=True, height=PANES_H,
+                   hints=()):
     gen, file, opened, version, segs, docs, deleted, lucene, data = c
     head = [row("name", [text(file, 16, t.FG, "SemiBold")] + ([badge("opened", "success")] if opened else []),
                 gap=8),
@@ -180,7 +208,10 @@ def commit_details(c=COMMITS[0], file_rows=FILES_4, count="42 files · 1.0 MiB",
     grid = [prop("Segments", str(segs)), prop("Documents", f"{docs} · {deleted} deleted")]
     if reader:
         grid.append(prop("Reader", "the opened commit" if opened else "not the opened commit"))
-    parts = [col("head", head, gap=4), col("props", grid, gap=4), rule(), section("User data")]
+    parts = [col("head", head, gap=4), col("props", grid, gap=4)]
+    if hints:
+        parts += [rule(), section("Merge hints"), merge_hints(hints)]
+    parts += [rule(), section("User data")]
     parts.append(pairs(data, 80) if data else text("none", 12, t.FAINT_FG))
     parts += [rule(), section("Files", count), files(file_rows)]
     return details_box(parts, height)
@@ -199,7 +230,8 @@ def documents_button(seg, does=True, note=None, hints=False):
     return col("jump", parts, gap=6, sizingH="fill")
 
 
-def segment_details(s=SEGMENTS[1], does=True, note=None, file_rows=None, hints=False, height=PANES_H):
+def segment_details(s=SEGMENTS[1], does=True, note=None, file_rows=None, hints=False, height=PANES_H,
+                    merge=()):
     name, docs, base, deleted, size, lucene, codec, cfs, sid = s
     span = f"Documents {base}–{base + docs - 1}"
     head = [row("name", [text(name, 16, t.FG, "SemiBold"), text(span, 12, t.MUTED_FG)], gap=10),
@@ -208,8 +240,10 @@ def segment_details(s=SEGMENTS[1], does=True, note=None, file_rows=None, hints=F
             prop("Blocks", "no"), prop("Size", size), prop("Sorted by", "document id (no index sort)"),
             prop("Generations", "deletes 1 · field infos – · doc values –"), prop("Overlays", "–"),
             prop("Id", sid)]
-    parts = [col("head", head, gap=4), documents_button(name, does, note, hints), col("props", grid, gap=4),
-             rule(), section("Diagnostics"), pairs(DIAGNOSTICS),
+    parts = [col("head", head, gap=4), documents_button(name, does, note, hints), col("props", grid, gap=4)]
+    if merge:
+        parts.append(merge_hints(merge))
+    parts += [rule(), section("Diagnostics"), pairs(DIAGNOSTICS),
              rule(), section("Attributes"), pairs([("Lucene90StoredFieldsFormat.mode", "BEST_SPEED")], 200),
              rule(), section("Codec formats"), pairs(FORMATS, 96),
              rule(), section("Field formats")]
@@ -239,6 +273,29 @@ def commits_hints():
     return frame("Commits — hints", [header(), commits_table(focus=False),
                                      panes(segments_pane(segments_table(selected=1, focus=True)),
                                            segment_details(hints=True))], hints=True)
+
+
+def commits_merge_hints():
+    """leia-core's merge-hints index (CO-4): its commit's three hints in its details, their count under the
+    segments' head."""
+    t.use("zinc-dark")
+    left = segments_pane(segments_table(HINT_SEGMENTS, 0, focus=False), "12 · documents 0–599", hints=3)
+    return frame("Commits — merge hints", [header("merge-hints · 1 commit · segments_1 opened"),
+                                           commits_table([HINT_COMMIT]),
+                                           panes(left, commit_details(HINT_COMMIT, [], "169 files · 41.1 KiB",
+                                                                      hints=MERGE_HINTS))],
+                 opened=HINT_OPENED)
+
+
+def commits_merge_hint_segment():
+    """Segment _1 of the merge-hints index: its own hint under its deletions."""
+    t.use("zinc-dark")
+    left = segments_pane(segments_table(HINT_SEGMENTS, 1, focus=True), "12 · documents 0–599", hints=3)
+    return frame("Commits — a segment's merge hint", [header("merge-hints · 1 commit · segments_1 opened"),
+                                                      commits_table([HINT_COMMIT], focus=False),
+                                                      panes(left, segment_details(HINT_SEGMENTS[1],
+                                                                                  merge=[SEGMENT_HINT]))],
+                 opened=HINT_OPENED)
 
 
 def commits_segment():
@@ -373,6 +430,8 @@ FRAMES = [
     ("commits-nord", lambda: commits("nord", "Commits, Nord")),
     ("commits-hints", commits_hints),
     ("commits-segment", commits_segment),
+    ("commits-merge-hints", commits_merge_hints),
+    ("commits-merge-hint-segment", commits_merge_hint_segment),
     ("commits-older", commits_older),
     ("commits-merged", commits_merged),
     ("commits-no-reader", commits_no_reader),
