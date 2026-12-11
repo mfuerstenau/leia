@@ -10,7 +10,7 @@
 
 mod forms;
 
-use egui::{Align, Key, Layout, Modifiers, ScrollArea, Ui, text::LayoutJob};
+use egui::{Align, Id, Key, Layout, Modifiers, ScrollArea, Ui, text::LayoutJob};
 
 use crate::widgets::button::{IconButton, Size, menu_item};
 use crate::{
@@ -44,6 +44,7 @@ use crate::{
     theme::{self, Variant, c},
     widgets::{
         alert::{Kind, alert},
+        bar::{self, Side},
         field::{self, TextField, select},
         jobs::{Job, job_row},
         popover::{FormAnswer, form_row, popover_button, popover_form},
@@ -688,7 +689,8 @@ impl SearchScreen {
         line.expect("the line is drawn")
     }
 
-    /// The mode's toggles at the left, its settings' popovers at the right.
+    /// The mode's toggles at the left, its settings' popovers at the right, on a row of their own
+    /// each where they don't fit side by side.
     fn options_bar(
         &mut self,
         ui: &mut Ui,
@@ -698,47 +700,38 @@ impl SearchScreen {
     ) {
         let tr = &crate::words::tr(ui.ctx());
         let open = self.open_form.take();
-        let narrow = ui.available_width() < NARROW;
-        if narrow {
-            theme::row(ui, 34.0, |ui| {
+        bar::two_sided(ui, Id::unique("search-options"), 34.0, |ui, side, items| {
+            if side == Side::Left {
                 ui.spacing_mut().item_spacing.x = 10.0;
-                toggles(ui, view, asks);
-            });
-        }
-        theme::row(ui, 34.0, |ui| {
-            ui.spacing_mut().item_spacing.x = 10.0;
-            if !narrow {
-                toggles(ui, view, asks);
+                toggles(ui, items, view, asks);
+                return;
             }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
-                for form in forms_of(view).into_iter().rev() {
-                    self.popover(ui, view, form, open == Some(form), asks);
+            ui.spacing_mut().item_spacing.x = 8.0;
+            for form in forms_of(view).into_iter().rev() {
+                items.add(ui, |ui| {
+                    self.popover(ui, view, form, open == Some(form), asks)
+                });
+            }
+            if features.contains(&Feature::Explain) && view.mode != SearchMode::Regex {
+                items.add(ui, |ui| self.explain_doc_popover(ui, view, asks));
+            }
+            if view.mode == SearchMode::Knn {
+                let enabled =
+                    view.running.is_none() && view.recall.as_ref().is_none_or(|r| !r.running);
+                let recall = items.add(ui, |ui| {
+                    ui.add_enabled_ui(enabled, |ui| {
+                        theme::small_button(ui, &tr.t("gui-search-check-recall"), Variant::Outline)
+                    })
+                    .inner
+                });
+                let recall = recall.on_hover_text(
+                    tr.t_args("gui-search-check-recall-tip", &[Arg::key("key", "Ctrl+K")]),
+                );
+                keys::cap(&recall, "K");
+                if recall.clicked() {
+                    asks.push(Ask::Recall);
                 }
-                if features.contains(&Feature::Explain) && view.mode != SearchMode::Regex {
-                    self.explain_doc_popover(ui, view, asks);
-                }
-                if view.mode == SearchMode::Knn {
-                    let enabled =
-                        view.running.is_none() && view.recall.as_ref().is_none_or(|r| !r.running);
-                    let recall = ui
-                        .add_enabled_ui(enabled, |ui| {
-                            theme::small_button(
-                                ui,
-                                &tr.t("gui-search-check-recall"),
-                                Variant::Outline,
-                            )
-                        })
-                        .inner
-                        .on_hover_text(
-                            tr.t_args("gui-search-check-recall-tip", &[Arg::key("key", "Ctrl+K")]),
-                        );
-                    keys::cap(&recall, "K");
-                    if recall.clicked() {
-                        asks.push(Ask::Recall);
-                    }
-                }
-            });
+            }
         });
     }
 
@@ -1182,13 +1175,13 @@ fn subtitle(tr: &crate::i18n::Tr, view: &SearchView, opened: &OpenIndexResult) -
 }
 
 /// A mode's toggles: the operator, the count, the highlights, the regex's case and deleted
-/// documents, the doc values' numbers or hex.
-fn toggles(ui: &mut Ui, view: &SearchView, asks: &mut Vec<Ask>) {
+/// documents, the doc values' numbers or hex; each an item of the bar, a label with its control.
+fn toggles(ui: &mut Ui, items: &mut bar::Items, view: &SearchView, asks: &mut Vec<Ask>) {
     let tr = &crate::words::tr(ui.ctx());
     let mode = view.mode;
     if has_operator(mode) {
         let active = usize::from(view.operator == QueryOperator::And);
-        if let Some(i) = theme::segmented(ui, &["OR", "AND"], active) // not words: Lucene's operators
+        if let Some(i) = items.add(ui, |ui| theme::segmented(ui, &["OR", "AND"], active)) // not words: Lucene's operators
             && i != active
         {
             let operator = if i == 1 {
@@ -1199,18 +1192,30 @@ fn toggles(ui: &mut Ui, view: &SearchView, asks: &mut Vec<Ask>) {
             asks.push(Ask::Options(Box::new(move |p| p.operator = operator)));
         }
     }
-    let switch = |ui: &mut Ui, label: &str, on: bool| -> bool {
-        let clicked = theme::switch(ui, on).clicked();
-        theme::label(ui, label, 12.0, c().muted_fg, false);
-        clicked
+    let switch = |ui: &mut Ui, items: &mut bar::Items, label: &str, on: bool| -> bool {
+        items.add(ui, |ui| {
+            let clicked = theme::switch(ui, on).clicked();
+            theme::label(ui, label, 12.0, c().muted_fg, false);
+            clicked
+        })
     };
     match mode {
         SearchMode::Regex => {
-            if switch(ui, &tr.t("gui-search-ignore-case"), view.case_insensitive) {
+            if switch(
+                ui,
+                items,
+                &tr.t("gui-search-ignore-case"),
+                view.case_insensitive,
+            ) {
                 let on = !view.case_insensitive;
                 asks.push(Ask::Options(Box::new(move |p| p.case_insensitive = on)));
             }
-            if switch(ui, &tr.t("gui-search-deleted-too"), view.include_deleted) {
+            if switch(
+                ui,
+                items,
+                &tr.t("gui-search-deleted-too"),
+                view.include_deleted,
+            ) {
                 let on = !view.include_deleted;
                 asks.push(Ask::Options(Box::new(move |p| p.include_deleted = on)));
             }
@@ -1219,7 +1224,7 @@ fn toggles(ui: &mut Ui, view: &SearchView, asks: &mut Vec<Ask>) {
         SearchMode::Knn => return,
         _ => {}
     }
-    if switch(ui, &tr.t("gui-search-exact-count"), view.exact_count) {
+    if switch(ui, items, &tr.t("gui-search-exact-count"), view.exact_count) {
         let on = !view.exact_count;
         asks.push(Ask::Options(Box::new(move |p| p.exact_count = on)));
     }
@@ -1231,24 +1236,28 @@ fn toggles(ui: &mut Ui, view: &SearchView, asks: &mut Vec<Ask>) {
                 .collect();
             let titles: Vec<&str> = names.iter().map(String::as_str).collect();
             let shown = crate::format::number_title(tr, view.number);
-            if let Some(i) = select(ui, "search-number", 150.0, &shown, &titles) {
+            if let Some(i) = items.add(ui, |ui| select(ui, "search-number", 150.0, &shown, &titles))
+            {
                 let number = NUMBERS[i];
                 asks.push(Ask::Options(Box::new(move |p| p.number = number)));
             }
-        } else if switch(ui, &tr.t("gui-viewer-hex"), view.hex) {
+        } else if switch(ui, items, &tr.t("gui-viewer-hex"), view.hex) {
             let on = !view.hex;
             asks.push(Ask::Options(Box::new(move |p| p.hex = on)));
         }
         return;
     }
-    theme::label(ui, tr.t("gui-search-highlights"), 12.0, c().muted_fg, false);
     let names: Vec<String> = HIGHLIGHTS
         .iter()
         .map(|h| highlights_title(tr, *h))
         .collect();
     let titles: Vec<&str> = names.iter().map(String::as_str).collect();
     let shown = highlights_title(tr, view.highlights);
-    if let Some(i) = select(ui, "search-highlights", 170.0, &shown, &titles) {
+    let chosen = items.add(ui, |ui| {
+        theme::label(ui, tr.t("gui-search-highlights"), 12.0, c().muted_fg, false);
+        select(ui, "search-highlights", 170.0, &shown, &titles)
+    });
+    if let Some(i) = chosen {
         let highlights = HIGHLIGHTS[i];
         asks.push(Ask::Options(Box::new(move |p| p.highlights = highlights)));
     }

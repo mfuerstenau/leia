@@ -4,6 +4,7 @@
 
 pub mod alert;
 pub mod bands;
+pub mod bar;
 pub mod browser;
 pub mod button;
 pub mod dialog;
