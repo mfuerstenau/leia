@@ -1002,6 +1002,29 @@
       "x-leia-side": "server"
     },
     {
+      "name": "getQueryTerms",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "query",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/SearchQuery"
+          }
+        }
+      ],
+      "result": {
+        "name": "GetQueryTermsResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetQueryTermsResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/GetQueryTermsParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
       "name": "startHighlight",
       "paramStructure": "by-name",
       "params": [
@@ -11559,6 +11582,33 @@
         ],
         "additionalProperties": false
       },
+      "GetQueryTermsParams": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "$ref": "#/components/schemas/SearchQuery"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
+      },
+      "GetQueryTermsResult": {
+        "type": "object",
+        "properties": {
+          "leaves": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueryLeaf"
+            }
+          }
+        },
+        "required": [
+          "leaves"
+        ],
+        "additionalProperties": false
+      },
       "GetReconstructResult": {
         "type": "object",
         "properties": {
@@ -14503,6 +14553,45 @@
           "JAPANESE_COMPLETION"
         ]
       },
+      "QueryLeaf": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/QueryLeafKind"
+          },
+          "terms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "text": {
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "field",
+          "kind",
+          "terms",
+          "text",
+          "required"
+        ],
+        "additionalProperties": false
+      },
+      "QueryLeafKind": {
+        "type": "string",
+        "enum": [
+          "TERM",
+          "PHRASE",
+          "PATTERN"
+        ]
+      },
       "QueryOperator": {
         "type": "string",
         "enum": [
@@ -15393,6 +15482,9 @@
           },
           "error": {
             "$ref": "#/components/schemas/Message"
+          },
+          "whyNot": {
+            "$ref": "#/components/schemas/SearchWhyNot"
           }
         },
         "required": [
@@ -15523,6 +15615,54 @@
           "QUERY_FIELDS",
           "ANY_FIELD",
           "OFF"
+        ]
+      },
+      "SearchHint": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/SearchHintKind"
+          },
+          "message": {
+            "$ref": "#/components/schemas/Message"
+          },
+          "field": {
+            "type": "string"
+          },
+          "term": {
+            "type": "string"
+          },
+          "jump": {
+            "$ref": "#/components/schemas/SearchHintJump"
+          }
+        },
+        "required": [
+          "kind",
+          "message",
+          "jump"
+        ],
+        "additionalProperties": false
+      },
+      "SearchHintJump": {
+        "type": "string",
+        "enum": [
+          "NONE",
+          "TERM",
+          "DOCUMENT_FIELD"
+        ]
+      },
+      "SearchHintKind": {
+        "type": "string",
+        "enum": [
+          "NO_FIELD",
+          "NOT_INDEXED",
+          "NO_POSITIONS",
+          "TERM_NOWHERE",
+          "TERM_LIKE",
+          "TERM_LACKING",
+          "PHRASE_APART",
+          "FIELD_EMPTY",
+          "NOT_CHECKED"
         ]
       },
       "SearchHitFieldsParams": {
@@ -16585,6 +16725,37 @@
           "hex",
           "settings",
           "busy"
+        ],
+        "additionalProperties": false
+      },
+      "SearchWhyNot": {
+        "type": "object",
+        "properties": {
+          "running": {
+            "type": "boolean"
+          },
+          "scanned": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "hints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchHint"
+            }
+          },
+          "error": {
+            "$ref": "#/components/schemas/Message"
+          }
+        },
+        "required": [
+          "running",
+          "scanned",
+          "hints"
         ],
         "additionalProperties": false
       },

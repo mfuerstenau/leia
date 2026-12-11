@@ -15,7 +15,10 @@ import io.github.mfuerstenau.leia.client.values.ControlChars;
 import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.analysis.Analyzer;
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchWhyNot;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
+import io.github.mfuerstenau.leia.protocol.document.GetReconstructResult;
+import io.github.mfuerstenau.leia.protocol.document.StartReconstructParams;
 import io.github.mfuerstenau.leia.protocol.filter.FilterPattern;
 import io.github.mfuerstenau.leia.protocol.filter.StartFilterParams;
 import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
@@ -34,6 +37,8 @@ import io.github.mfuerstenau.leia.protocol.search.Explanation;
 import io.github.mfuerstenau.leia.protocol.search.FieldMatches;
 import io.github.mfuerstenau.leia.protocol.search.GetExplainResult;
 import io.github.mfuerstenau.leia.protocol.search.GetHighlightResult;
+import io.github.mfuerstenau.leia.protocol.search.GetQueryTermsParams;
+import io.github.mfuerstenau.leia.protocol.search.GetQueryTermsResult;
 import io.github.mfuerstenau.leia.protocol.search.GetSearchResult;
 import io.github.mfuerstenau.leia.protocol.search.GetStoredScanResult;
 import io.github.mfuerstenau.leia.protocol.search.HighlightOptions;
@@ -55,6 +60,8 @@ import io.github.mfuerstenau.leia.protocol.search.StoredScanHit;
 import io.github.mfuerstenau.leia.protocol.search.TermQuery;
 import io.github.mfuerstenau.leia.protocol.search.TotalHitsRelation;
 import io.github.mfuerstenau.leia.protocol.search.ValueHighlight;
+import io.github.mfuerstenau.leia.protocol.terms.GetTermDocFreqsParams;
+import io.github.mfuerstenau.leia.protocol.terms.GetTermDocFreqsResult;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -108,6 +115,25 @@ public final class SearchModel {
          * #explainProgress}.
          */
         record Explain(long explainId, StartExplainParams params, List<Long> cancel) implements Request {}
+
+        /**
+         * Ask for the leaves of the query that explanation {@code explainId} doesn't match (ADR 0162),
+         * reported back with {@link #whyNotLeaves} or {@link #whyNotFailed}.
+         */
+        record WhyNotLeaves(long explainId, GetQueryTermsParams params) implements Request {}
+
+        /**
+         * Look up how many documents hold the terms of a field, for explanation {@code explainId},
+         * reported back with {@link #whyNotDocFreqs} or {@link #whyNotDocFreqsFailed}.
+         */
+        record WhyNotDocFreqs(long explainId, GetTermDocFreqsParams params) implements Request {}
+
+        /**
+         * Start the rebuild of the explained document's terms in some fields, reported back with
+         * {@link #whyNotRebuildStarted} or {@link #whyNotFailed}; its job with {@link
+         * #whyNotRebuildProgress}.
+         */
+        record WhyNotRebuild(long explainId, StartReconstructParams params) implements Request {}
 
         /**
          * Cancel the jobs in {@code cancel}, then start scan {@code scanId} of the stored values,
@@ -360,6 +386,10 @@ public final class SearchModel {
         @Nullable
         Message error;
 
+        /** Why the document doesn't match (ADR 0162), once an explanation that doesn't is in; or null. */
+        @Nullable
+        WhyNotCheck whyNot;
+
         Explain(long id, StartExplainParams params, @Nullable Integer askedAt) {
             this.id = id;
             this.params = params;
@@ -388,10 +418,23 @@ public final class SearchModel {
         public @Nullable Message error() {
             return error;
         }
+
+        /** Why the document doesn't match, as the view shows it; or null. */
+        public @Nullable SearchWhyNot whyNot() {
+            return whyNot == null ? null : whyNot.view();
+        }
+
+        /** Stops the look for why it doesn't match: the job to cancel, if it runs. */
+        Optional<Long> stopWhyNot() {
+            return whyNot == null ? Optional.empty() : whyNot.cancel(CANCELLED);
+        }
     }
 
     /** The fields with postings, in field number order. */
     private final List<String> fields;
+
+    /** The index's fields, for the look for why a document doesn't match (ADR 0162). */
+    private final List<IndexField> indexFields;
 
     private final int maxDoc;
     private Mode mode = Mode.CLASSIC;
@@ -509,6 +552,7 @@ public final class SearchModel {
                 .filter(f -> f.indexOptions() != IndexOptions.NONE)
                 .toList();
         this.fields = searchable.stream().map(IndexField::name).toList();
+        this.indexFields = List.copyOf(indexFields);
         for (int i = 0; i < searchable.size(); i++) {
             IndexOptions options = searchable.get(i).indexOptions();
             if (options == IndexOptions.DOCS_AND_FREQS_AND_POSITIONS
@@ -675,6 +719,15 @@ public final class SearchModel {
                 : Optional.empty();
     }
 
+    /** The job of the look for why a document doesn't match, while it runs: its explanation id and job id. */
+    public Optional<long[]> whyNotJob() {
+        if (explain == null || explain.whyNot == null) {
+            return Optional.empty();
+        }
+        long id = explain.id;
+        return explain.whyNot.job().map(job -> new long[] {id, job});
+    }
+
     /** The regex scan job to poll, while one runs: its scan id and job id. */
     public Optional<long[]> storedScanJob() {
         if (scan == null || scan.job().isEmpty()) {
@@ -702,6 +755,7 @@ public final class SearchModel {
         searchJob().ifPresent(job -> jobs.add(job[1]));
         knnRecallJob().ifPresent(job -> jobs.add(job[1]));
         explainJob().ifPresent(job -> jobs.add(job[1]));
+        whyNotJob().ifPresent(job -> jobs.add(job[1]));
         storedScanJob().ifPresent(job -> jobs.add(job[1]));
         highlightJob().ifPresent(job -> jobs.add(job[1]));
         return jobs;
@@ -718,6 +772,7 @@ public final class SearchModel {
     public boolean running() {
         return running != null
                 || (explain != null && explain.running())
+                || (explain != null && explain.whyNot != null && explain.whyNot.running())
                 || (scan != null && scan.running())
                 || (recall != null && recall.running())
                 || (highlighting != null && highlighting.error == null);
@@ -740,6 +795,9 @@ public final class SearchModel {
         }
         if (explain != null && explain.running()) {
             explain.error = CANCELLED;
+        }
+        if (explain != null) {
+            var _ = explain.stopWhyNot();
         }
         if (highlighting != null && highlighting.error == null) {
             highlighting.error = CANCELLED;
@@ -837,6 +895,9 @@ public final class SearchModel {
         }
         if (explain != null && explain.running()) {
             explain.error = CANCELLED;
+        }
+        if (explain != null) {
+            var _ = explain.stopWhyNot();
         }
         if (highlighting != null && highlighting.error == null) {
             highlighting.error = CANCELLED;
@@ -1392,6 +1453,9 @@ public final class SearchModel {
         }
         List<Long> cancel = new ArrayList<>();
         explainJob().ifPresent(job -> cancel.add(job[1]));
+        if (explain != null) {
+            explain.stopWhyNot().ifPresent(cancel::add);
+        }
         explain = new Explain(nextId++, params, askedAt);
         return Optional.of(new Request.Explain(explain.id, params, cancel));
     }
@@ -1420,10 +1484,63 @@ public final class SearchModel {
         return OptionalLong.empty();
     }
 
-    public void explainProgress(long explainId, GetExplainResult result) {
-        if (explains(explainId)) {
-            result.explanation().ifPresent(explanation -> Objects.requireNonNull(explain).explanation = explanation);
+    /**
+     * The explanation's progress, or its outcome: for one that doesn't match, in a mode with terms,
+     * the request for the query's leaves that starts the look for why (ADR 0162).
+     */
+    public Optional<Request> explainProgress(long explainId, GetExplainResult result) {
+        if (!explains(explainId) || result.explanation().isEmpty()) {
+            return Optional.empty();
         }
+        Explain shown = Objects.requireNonNull(explain);
+        Explanation explanation = result.explanation().get();
+        shown.explanation = explanation;
+        SearchQuery query = shown.params.query();
+        boolean terms = query.classic().isPresent()
+                || query.standard().isPresent()
+                || query.term().isPresent();
+        if (explanation.match() || !terms) {
+            return Optional.empty();
+        }
+        shown.whyNot = new WhyNotCheck(shown.id, shown.params.docId(), indexFields, supports(Feature.RECONSTRUCT));
+        return Optional.of(new Request.WhyNotLeaves(shown.id, new GetQueryTermsParams(query)));
+    }
+
+    /** The look of explanation {@code explainId}, if it is the shown one's. */
+    private Optional<WhyNotCheck> whyNot(long explainId) {
+        return explain != null && explain.id == explainId ? Optional.ofNullable(explain.whyNot) : Optional.empty();
+    }
+
+    /** The query's leaves are in: the lookups or the rebuild to ask for next. */
+    public List<Request> whyNotLeaves(long explainId, GetQueryTermsResult result) {
+        return whyNot(explainId).map(check -> check.leaves(result)).orElse(List.of());
+    }
+
+    /** How many documents hold a field's terms: the rebuild to ask for next, after the last field. */
+    public List<Request> whyNotDocFreqs(long explainId, GetTermDocFreqsParams params, GetTermDocFreqsResult result) {
+        return whyNot(explainId).map(check -> check.docFreqs(params, result)).orElse(List.of());
+    }
+
+    /** A field's lookup failed: the rebuild to ask for next, after the last field. */
+    public List<Request> whyNotDocFreqsFailed(long explainId, GetTermDocFreqsParams params, Message error) {
+        return whyNot(explainId)
+                .map(check -> check.docFreqsFailed(params, error))
+                .orElse(List.of());
+    }
+
+    /** The rebuild's job has started. Returns the job to cancel if the look was replaced or stopped. */
+    public OptionalLong whyNotRebuildStarted(long explainId, long jobId) {
+        return whyNot(explainId).map(check -> check.rebuildStarted(jobId)).orElse(OptionalLong.of(jobId));
+    }
+
+    /** The rebuild's progress, or its outcome: a cancel of a rebuild too large. */
+    public List<Request> whyNotRebuildProgress(long explainId, GetReconstructResult result) {
+        return whyNot(explainId).map(check -> check.rebuildProgress(result)).orElse(List.of());
+    }
+
+    /** A step of the look failed: the hints of what is known, with the error. */
+    public void whyNotFailed(long explainId, Message error) {
+        whyNot(explainId).ifPresent(check -> check.failed(error));
     }
 
     public void explainFailed(long explainId, Message error) {

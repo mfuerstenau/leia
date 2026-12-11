@@ -48,8 +48,8 @@ import java.util.OptionalInt;
  * @param highlighting the search for every match in the value to view
  * @param scan the regex scan, in the regex mode
  * @param recall the recall check, in the KNN mode, until the next search
- * @param busy whether a search, explanation, highlight, scan or check runs, which {@code
- *     cancelSearch} stops
+ * @param busy whether a search, explanation, look for why a document doesn't match (ADR 0162),
+ *     highlight, scan or check runs, which {@code cancelSearch} stops
  * @param document the document of the selection, which {@code g d} shows
  * @param matches the query whose matches a document of the hits shows
  * @param handOff what the screen handed to the documents screen last

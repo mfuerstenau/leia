@@ -15,6 +15,13 @@ import java.util.OptionalInt;
  *     whether it doesn't match (the explanation says so) or matches beyond them
  * @param explanation the explanation, once it is in
  * @param error why it could not be explained
+ * @param whyNot why it doesn't match (SE-15, ADR 0162): present once an explanation that doesn't match
+ *     is in, in the modes with terms, for the explanation shown and not for the pinned one
  */
 public record SearchExplain(
-        int docId, boolean asked, OptionalInt rank, Optional<Explanation> explanation, Optional<Message> error) {}
+        int docId,
+        boolean asked,
+        OptionalInt rank,
+        Optional<Explanation> explanation,
+        Optional<Message> error,
+        Optional<SearchWhyNot> whyNot) {}

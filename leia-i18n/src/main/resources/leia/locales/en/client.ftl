@@ -540,6 +540,32 @@ client-search-total =
     }
 client-search-no-match = No match in { $field } of document { $doc }.
 
+## Why a document doesn't match (SE-15, ADR 0162). $field is a field, $term a term, $phrase a phrase
+## as Lucene writes it, $similar a field's name; $others lists up to 3 of the document's terms,
+## $docs counts documents, $terms terms, $count parts of the query.
+client-search-why-no-field = The index has no field { $field }.
+client-search-why-no-field-case = The index has no field { $field }, but { $similar }.
+client-search-why-not-indexed = { $field } isn't indexed: it has no terms to match.
+client-search-why-no-positions = { $field } has no positions, which { $phrase } needs.
+client-search-why-nowhere = No document has { $term } in { $field }: the index may be analyzed otherwise.
+client-search-why-like-case = The document has { $others } in { $field }, not { $term }: they differ in case or accents only.
+client-search-why-like-whole = The document has { $others } in { $field }, not { $term }: the field looks indexed whole.
+client-search-why-like-stem = The document has { $others } in { $field }, not { $term }: the stemming may differ.
+client-search-why-lacking =
+    The document has no { $term } in { $field }, which { $docs ->
+        [one] one other document has
+       *[other] { $docs } other documents have
+    }.
+client-search-why-phrase-apart = The document has every term of { $phrase }, though not as the phrase.
+client-search-why-field-empty = The document has no terms in { $field }.
+client-search-why-unchecked = The document's terms in { $field } weren't checked: { $terms } terms to go through.
+client-search-why-unchecked-field = The document's terms in { $field } weren't checked.
+client-search-why-more =
+    { $count ->
+        [one] One more part of the query wasn't checked.
+       *[other] { $count } more parts of the query weren't checked.
+    }
+
 ## The search's settings as its details panel sums them up, each a part that the frontend joins
 ## with " · " (ADR 0143 §3).
 client-parser-leading-wildcards = leading wildcards

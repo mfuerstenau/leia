@@ -58,12 +58,16 @@ import io.github.mfuerstenau.leia.protocol.points.PointSegment;
 import io.github.mfuerstenau.leia.protocol.search.ClassicQuery;
 import io.github.mfuerstenau.leia.protocol.search.DocValuesQuery;
 import io.github.mfuerstenau.leia.protocol.search.Explanation;
+import io.github.mfuerstenau.leia.protocol.search.GetQueryTermsParams;
+import io.github.mfuerstenau.leia.protocol.search.GetQueryTermsResult;
 import io.github.mfuerstenau.leia.protocol.search.HighlightOptions;
 import io.github.mfuerstenau.leia.protocol.search.Hit;
 import io.github.mfuerstenau.leia.protocol.search.HitField;
 import io.github.mfuerstenau.leia.protocol.search.KnnQuery;
 import io.github.mfuerstenau.leia.protocol.search.LikeTerm;
 import io.github.mfuerstenau.leia.protocol.search.MoreLikeThisQuery;
+import io.github.mfuerstenau.leia.protocol.search.QueryLeaf;
+import io.github.mfuerstenau.leia.protocol.search.QueryLeafKind;
 import io.github.mfuerstenau.leia.protocol.search.QueryOperator;
 import io.github.mfuerstenau.leia.protocol.search.SearchQuery;
 import io.github.mfuerstenau.leia.protocol.search.SearchResults;
@@ -1251,6 +1255,35 @@ public final class RuntimeResults {
                                 e);
                     }
                 }));
+    }
+
+    /**
+     * {@code getQueryTerms} (ADR 0162): the leaves of a query, as {@link #parsedQuery} parses it. A
+     * leaf with a term that isn't UTF-8 is left out, since the terms are text.
+     */
+    public static GetQueryTermsResult queryTerms(OpenRuntime open, GetQueryTermsParams params) throws RpcException {
+        Search search = open.index().search().orElseThrow(open::notSupported);
+        Search.ParsedQuery query = parsedQuery(open, search, params.query());
+        List<QueryLeaf> leaves = new ArrayList<>();
+        for (Search.QueryLeaf leaf : search.queryTerms(query)) {
+            List<String> terms = new ArrayList<>(leaf.terms().size());
+            for (byte[] term : leaf.terms()) {
+                ByteStrings.Encoded text = ByteStrings.encode(term);
+                if (text.binary()) {
+                    break;
+                }
+                terms.add(text.value());
+            }
+            if (terms.size() == leaf.terms().size()) {
+                leaves.add(new QueryLeaf(
+                        leaf.field(),
+                        QueryLeafKind.valueOf(leaf.kind().name()),
+                        List.copyOf(terms),
+                        leaf.text(),
+                        leaf.required()));
+            }
+        }
+        return new GetQueryTermsResult(List.copyOf(leaves));
     }
 
     /**

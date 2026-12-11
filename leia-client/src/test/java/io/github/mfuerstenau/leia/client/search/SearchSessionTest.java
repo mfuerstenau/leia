@@ -17,6 +17,9 @@ import io.github.mfuerstenau.leia.protocol.app.search.SearchComparison;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchHandOff;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchHandOffKind;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchHighlights;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchHint;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchHintJump;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchHintKind;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchHitList;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchLike;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchList;
@@ -28,9 +31,16 @@ import io.github.mfuerstenau.leia.protocol.app.search.SearchSimilarityKind;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchSortLevel;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchSortTarget;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchView;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchWhyNot;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
+import io.github.mfuerstenau.leia.protocol.document.GetReconstructResult;
+import io.github.mfuerstenau.leia.protocol.document.ReconstructResult;
+import io.github.mfuerstenau.leia.protocol.document.ReconstructSource;
+import io.github.mfuerstenau.leia.protocol.document.ReconstructedField;
+import io.github.mfuerstenau.leia.protocol.document.StartReconstructParams;
 import io.github.mfuerstenau.leia.protocol.document.StoredType;
 import io.github.mfuerstenau.leia.protocol.document.StoredValue;
+import io.github.mfuerstenau.leia.protocol.document.TermVectorTerm;
 import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
 import io.github.mfuerstenau.leia.protocol.index.Feature;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
@@ -54,6 +64,8 @@ import io.github.mfuerstenau.leia.protocol.search.Explanation;
 import io.github.mfuerstenau.leia.protocol.search.FieldMatches;
 import io.github.mfuerstenau.leia.protocol.search.GetExplainResult;
 import io.github.mfuerstenau.leia.protocol.search.GetHighlightResult;
+import io.github.mfuerstenau.leia.protocol.search.GetQueryTermsParams;
+import io.github.mfuerstenau.leia.protocol.search.GetQueryTermsResult;
 import io.github.mfuerstenau.leia.protocol.search.GetSearchResult;
 import io.github.mfuerstenau.leia.protocol.search.GetStoredScanParams;
 import io.github.mfuerstenau.leia.protocol.search.GetStoredScanResult;
@@ -65,6 +77,8 @@ import io.github.mfuerstenau.leia.protocol.search.MatchSpan;
 import io.github.mfuerstenau.leia.protocol.search.OffsetSource;
 import io.github.mfuerstenau.leia.protocol.search.ParserOptions;
 import io.github.mfuerstenau.leia.protocol.search.PointType;
+import io.github.mfuerstenau.leia.protocol.search.QueryLeaf;
+import io.github.mfuerstenau.leia.protocol.search.QueryLeafKind;
 import io.github.mfuerstenau.leia.protocol.search.QueryOperator;
 import io.github.mfuerstenau.leia.protocol.search.SearchResults;
 import io.github.mfuerstenau.leia.protocol.search.Snippet;
@@ -78,6 +92,9 @@ import io.github.mfuerstenau.leia.protocol.search.StoredScanHit;
 import io.github.mfuerstenau.leia.protocol.search.StoredScanResult;
 import io.github.mfuerstenau.leia.protocol.search.TotalHitsRelation;
 import io.github.mfuerstenau.leia.protocol.search.ValueHighlight;
+import io.github.mfuerstenau.leia.protocol.terms.GetTermDocFreqsParams;
+import io.github.mfuerstenau.leia.protocol.terms.GetTermDocFreqsResult;
+import io.github.mfuerstenau.leia.protocol.terms.TermDocFreq;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -85,8 +102,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -989,5 +1008,172 @@ class SearchSessionTest {
         assertThat(session.restore(1).pinned().orElseThrow().docId()).isZero();
         session.reopened(stats(FIELDS, 600), Feature.all());
         assertThat(session.view().pinned()).isEmpty();
+    }
+
+    /** Explains document {@code docId} as job {@code jobId}, which doesn't match. */
+    private SearchSession missed(SearchSession session, int docId, long jobId) throws RpcException {
+        session.explainDocument(docId);
+        server.last(Methods.START_EXPLAIN).complete(new JobStarted(jobId));
+        scheduler.advance(10);
+        server.last(Methods.GET_EXPLAIN)
+                .complete(new GetExplainResult(
+                        Optional.of(new Explanation(false, "0.0", "no matching term", List.of()))));
+        return session;
+    }
+
+    private static final QueryLeaf LAMP = new QueryLeaf("body", QueryLeafKind.TERM, List.of("lamp"), "body:lamp", true);
+
+    /** The rebuild of {@code field} with {@code terms}. */
+    private static GetReconstructResult rebuilt(String field, String... terms) {
+        return new GetReconstructResult(
+                terms.length,
+                OptionalLong.of(terms.length),
+                Optional.of(new ReconstructResult(
+                        List.of(new ReconstructedField(
+                                field,
+                                IndexOptions.DOCS_AND_FREQS_AND_POSITIONS,
+                                ReconstructSource.POSTINGS,
+                                Stream.of(terms)
+                                        .map(term -> new TermVectorTerm(term, false, 1, List.of()))
+                                        .toList(),
+                                List.of())),
+                        1)));
+    }
+
+    private static SearchWhyNot whyNot(SearchView view) {
+        return view.explain().orElseThrow().whyNot().orElseThrow();
+    }
+
+    @Test
+    void aMissLooksForWhyThroughTheQuerysTermsTheirDocumentsAndTheDocumentsTerms() throws RpcException {
+        SearchSession session = missed(searched(session(), 3, 3), 400, 8);
+
+        assertThat(whyNot(session.view()).running()).isTrue();
+        GetQueryTermsParams asked =
+                (GetQueryTermsParams) server.last(Methods.GET_QUERY_TERMS).params();
+        assertThat(asked.query().classic().orElseThrow().expression()).isEqualTo("red");
+        server.last(Methods.GET_QUERY_TERMS).complete(new GetQueryTermsResult(List.of(LAMP)));
+        assertThat(server.last(Methods.GET_TERM_DOC_FREQS).params())
+                .isEqualTo(new GetTermDocFreqsParams("body", List.of("lamp")));
+        server.last(Methods.GET_TERM_DOC_FREQS)
+                .complete(new GetTermDocFreqsResult(List.of(new TermDocFreq("lamp", 4))));
+        assertThat(server.last(Methods.START_RECONSTRUCT).params())
+                .isEqualTo(new StartReconstructParams(400, Optional.of(List.of("body"))));
+        server.last(Methods.START_RECONSTRUCT).complete(new JobStarted(11));
+        assertThat(session.view().busy()).isTrue();
+        scheduler.advance(10);
+        assertThat(server.last(Methods.GET_RECONSTRUCT).params()).isEqualTo(new JobParams(11));
+        server.last(Methods.GET_RECONSTRUCT).complete(rebuilt("body", "Lamp", "table"));
+
+        SearchWhyNot done = whyNot(session.view());
+        assertThat(done.running()).isFalse();
+        assertThat(done.error()).isEmpty();
+        assertThat(done.hints()).singleElement().satisfies(hint -> {
+            assertThat(hint.kind()).isEqualTo(SearchHintKind.TERM_LIKE);
+            assertThat(hint.field()).hasValue("body");
+            assertThat(hint.term()).hasValue("lamp");
+            assertThat(hint.jump()).isEqualTo(SearchHintJump.DOCUMENT_FIELD);
+        });
+        assertThat(session.view().busy()).isFalse();
+    }
+
+    @Test
+    void aMatchAndAQueryWithoutTermsLookForNothing() {
+        SearchSession session = searched(session(), 3, 3);
+        explained(session, 0, 8, red(0, "1.0"));
+
+        assertThat(session.view().explain().orElseThrow().whyNot()).isEmpty();
+        assertThat(server.calls(Methods.GET_QUERY_TERMS)).isEmpty();
+    }
+
+    @Test
+    void aTermInNoDocumentNeedsNoRebuild() throws RpcException {
+        SearchSession session = missed(searched(session(), 3, 3), 400, 8);
+        server.last(Methods.GET_QUERY_TERMS).complete(new GetQueryTermsResult(List.of(LAMP)));
+        server.last(Methods.GET_TERM_DOC_FREQS)
+                .complete(new GetTermDocFreqsResult(List.of(new TermDocFreq("lamp", 0))));
+
+        assertThat(server.calls(Methods.START_RECONSTRUCT)).isEmpty();
+        assertThat(whyNot(session.view()).hints())
+                .extracting(SearchHint::kind)
+                .containsExactly(SearchHintKind.TERM_NOWHERE);
+    }
+
+    @Test
+    void aRebuildTooLargeIsCancelledAndItsFieldsNotChecked() throws RpcException {
+        SearchSession session = missed(searched(session(), 3, 3), 400, 8);
+        server.last(Methods.GET_QUERY_TERMS).complete(new GetQueryTermsResult(List.of(LAMP)));
+        server.last(Methods.GET_TERM_DOC_FREQS)
+                .complete(new GetTermDocFreqsResult(List.of(new TermDocFreq("lamp", 4))));
+        server.last(Methods.START_RECONSTRUCT).complete(new JobStarted(11));
+        scheduler.advance(10);
+
+        server.last(Methods.GET_RECONSTRUCT)
+                .complete(new GetReconstructResult(0, OptionalLong.of(WhyNot.MAX_REBUILD_TERMS + 1), Optional.empty()));
+
+        assertThat(server.last(Methods.CANCEL_JOB).params()).isEqualTo(new JobParams(11));
+        SearchWhyNot done = whyNot(session.view());
+        assertThat(done.running()).isFalse();
+        assertThat(done.total()).hasValue(WhyNot.MAX_REBUILD_TERMS + 1);
+        assertThat(done.hints()).extracting(SearchHint::kind).containsExactly(SearchHintKind.NOT_CHECKED);
+    }
+
+    @Test
+    void aRuntimeWithoutRebuildsLeavesTheFieldsNotChecked() throws RpcException {
+        Set<Feature> features = EnumSet.allOf(Feature.class);
+        features.remove(Feature.RECONSTRUCT);
+        SearchSession session = missed(searched(session(features, 100), 3, 3), 400, 8);
+        server.last(Methods.GET_QUERY_TERMS).complete(new GetQueryTermsResult(List.of(LAMP)));
+        server.last(Methods.GET_TERM_DOC_FREQS)
+                .complete(new GetTermDocFreqsResult(List.of(new TermDocFreq("lamp", 4))));
+
+        assertThat(server.calls(Methods.START_RECONSTRUCT)).isEmpty();
+        assertThat(whyNot(session.view()).hints())
+                .extracting(SearchHint::kind)
+                .containsExactly(SearchHintKind.NOT_CHECKED);
+    }
+
+    @Test
+    void anotherExplanationStopsTheLookAndItsRebuild() throws RpcException {
+        SearchSession session = missed(searched(session(), 3, 3), 400, 8);
+        server.last(Methods.GET_QUERY_TERMS).complete(new GetQueryTermsResult(List.of(LAMP)));
+        server.last(Methods.GET_TERM_DOC_FREQS)
+                .complete(new GetTermDocFreqsResult(List.of(new TermDocFreq("lamp", 4))));
+        server.last(Methods.START_RECONSTRUCT).complete(new JobStarted(11));
+
+        session.explainDocument(401);
+
+        assertThat(server.calls(Methods.CANCEL_JOB))
+                .extracting(call -> call.params())
+                .contains(new JobParams(11));
+        server.last(Methods.START_EXPLAIN).complete(new JobStarted(12));
+        assertThat(session.view().explain().orElseThrow().whyNot()).isEmpty();
+    }
+
+    @Test
+    void aFailedStepShowsWithTheHintsKnown() throws RpcException {
+        SearchSession session = missed(searched(session(), 3, 3), 400, 8);
+
+        server.last(Methods.GET_QUERY_TERMS).fail(new RpcException(ErrorCode.INVALID_QUERY, "no"));
+
+        SearchWhyNot failed = whyNot(session.view());
+        assertThat(failed.running()).isFalse();
+        assertThat(failed.error()).isPresent();
+        assertThat(failed.hints()).isEmpty();
+    }
+
+    @Test
+    void thePinnedExplanationShowsNoLook() throws RpcException {
+        SearchSession session = missed(searched(session(), 3, 3), 400, 8);
+        server.last(Methods.GET_QUERY_TERMS).complete(new GetQueryTermsResult(List.of(LAMP)));
+        server.last(Methods.GET_TERM_DOC_FREQS)
+                .complete(new GetTermDocFreqsResult(List.of(new TermDocFreq("lamp", 0))));
+        session.pinExplain();
+
+        explained(session, 0, 9, red(0, "1.0"));
+
+        SearchView view = session.view();
+        assertThat(view.pinned().orElseThrow().whyNot()).isEmpty();
+        assertThat(view.explain().orElseThrow().whyNot()).isEmpty();
     }
 }

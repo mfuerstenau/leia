@@ -63,8 +63,8 @@ Goal: when an explained document doesn't match (SE-10), say what is probably wro
   
   Also settle the limits (how many terms, how long a rebuild may run) and when this runs (only for a miss, as a job).
 - [x] Runtime: `Search.queryTerms` (interface 32), each runtime walking its query classes, Lucene 9 and 10 visiting what they don't know (the rewritten query's text isn't enough).
-- [ ] Protocol and server: `getQueryTerms`, and the view's `SearchWhyNot`.
-- [ ] Client: a job in `SearchSession` after an explanation that doesn't match. It composes the lookups and puts the hints in `SearchExplain` as `Message`s.
+- [x] Protocol and server: `getQueryTerms`, and the view's `SearchWhyNot` with its `SearchHint`s.
+- [x] Client: `WhyNot` (the hints) and `WhyNotCheck` (the steps: the leaves, their documents, one rebuild of the document's terms), run by `SearchSession` after an explanation that doesn't match; the hints in `SearchExplain.whyNot` as `Message`s.
 - [ ] TUI and GUI: the hints under "doesn't match", with jumps to the term (TE-1) and to the document's field (DO-1).
 - [ ] Docs: SE-15 in `docs/ui/features.md`.
 

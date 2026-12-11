@@ -85,6 +85,8 @@ public final class SearchSession implements ScreenSession {
 
         record Explain(long explainId, long jobId) implements Poll {}
 
+        record WhyNot(long explainId, long jobId) implements Poll {}
+
         record Highlight(long highlightId, long jobId) implements Poll {}
 
         record Scan(long scanId, long jobId) implements Poll {}
@@ -622,6 +624,34 @@ public final class SearchSession implements ScreenSession {
                         jobId -> model.explainStarted(explain.explainId(), jobId),
                         error -> model.explainFailed(explain.explainId(), error));
             }
+            case Request.WhyNotLeaves leaves ->
+                replied(server.call(Methods.GET_QUERY_TERMS, leaves.params()), (result, error) -> {
+                    if (closed) {
+                        return;
+                    }
+                    if (result != null) {
+                        model.whyNotLeaves(leaves.explainId(), result).forEach(this::perform);
+                    } else {
+                        model.whyNotFailed(leaves.explainId(), message(error));
+                    }
+                    changed();
+                });
+            case Request.WhyNotDocFreqs lookup ->
+                replied(server.call(Methods.GET_TERM_DOC_FREQS, lookup.params()), (result, error) -> {
+                    if (closed) {
+                        return;
+                    }
+                    (result != null
+                                    ? model.whyNotDocFreqs(lookup.explainId(), lookup.params(), result)
+                                    : model.whyNotDocFreqsFailed(lookup.explainId(), lookup.params(), message(error)))
+                            .forEach(this::perform);
+                    changed();
+                });
+            case Request.WhyNotRebuild rebuild ->
+                started(
+                        server.call(Methods.START_RECONSTRUCT, rebuild.params()),
+                        jobId -> model.whyNotRebuildStarted(rebuild.explainId(), jobId),
+                        error -> model.whyNotFailed(rebuild.explainId(), error));
             case Request.Highlight highlight -> {
                 highlight.cancel().forEach(this::cancelJob);
                 started(
@@ -733,6 +763,7 @@ public final class SearchSession implements ScreenSession {
         List<Poll> polls = new ArrayList<>();
         model.searchJob().ifPresent(job -> polls.add(new Poll.Search(job[0], job[1])));
         model.explainJob().ifPresent(job -> polls.add(new Poll.Explain(job[0], job[1])));
+        model.whyNotJob().ifPresent(job -> polls.add(new Poll.WhyNot(job[0], job[1])));
         model.highlightJob().ifPresent(job -> polls.add(new Poll.Highlight(job[0], job[1])));
         model.storedScanJob().ifPresent(job -> polls.add(new Poll.Scan(job[0], job[1])));
         model.knnRecallJob().ifPresent(job -> polls.add(new Poll.Recall(job[0], job[1])));
@@ -795,8 +826,16 @@ public final class SearchSession implements ScreenSession {
                     polled(
                             poll,
                             server.call(Methods.GET_EXPLAIN, new JobParams(explain.jobId())),
-                            result -> model.explainProgress(explain.explainId(), result),
+                            result -> model.explainProgress(explain.explainId(), result)
+                                    .ifPresent(this::perform),
                             error -> model.explainFailed(explain.explainId(), error));
+                case Poll.WhyNot whyNot ->
+                    polled(
+                            poll,
+                            server.call(Methods.GET_RECONSTRUCT, new JobParams(whyNot.jobId())),
+                            result -> model.whyNotRebuildProgress(whyNot.explainId(), result)
+                                    .forEach(this::perform),
+                            error -> model.whyNotFailed(whyNot.explainId(), error));
                 case Poll.Highlight highlight ->
                     polled(
                             poll,

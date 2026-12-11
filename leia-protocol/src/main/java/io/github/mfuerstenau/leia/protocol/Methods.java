@@ -70,6 +70,8 @@ import io.github.mfuerstenau.leia.protocol.points.GetPointTreeParams;
 import io.github.mfuerstenau.leia.protocol.points.GetPointTreeResult;
 import io.github.mfuerstenau.leia.protocol.search.GetExplainResult;
 import io.github.mfuerstenau.leia.protocol.search.GetHighlightResult;
+import io.github.mfuerstenau.leia.protocol.search.GetQueryTermsParams;
+import io.github.mfuerstenau.leia.protocol.search.GetQueryTermsResult;
 import io.github.mfuerstenau.leia.protocol.search.GetSearchResult;
 import io.github.mfuerstenau.leia.protocol.search.GetStoredScanParams;
 import io.github.mfuerstenau.leia.protocol.search.GetStoredScanResult;
@@ -365,6 +367,14 @@ public final class Methods {
             new RpcMethod<>("getExplain", JobParams.class, GetExplainResult.class);
 
     /**
+     * The terms, phrases and patterns of a query per field, as parsed and not rewritten, so that the
+     * index isn't read (ADR 0162). A leaf whose terms aren't UTF-8 is left out. Fails as {@code
+     * startSearch} does for a query it can't parse.
+     */
+    public static final RpcMethod<GetQueryTermsParams, GetQueryTermsResult> GET_QUERY_TERMS =
+            new RpcMethod<>("getQueryTerms", GetQueryTermsParams.class, GetQueryTermsResult.class);
+
+    /**
      * Starts a job that finds the matches of a query in every stored value of one field of a document,
      * or of all its stored fields (ADR 0042, ADR 0043), for the viewer and the documents screen to mark
      * them. Fails as {@code startSearch} does, with {@code DOC_NOT_FOUND} for an id outside 0 to maxDoc
@@ -616,6 +626,7 @@ public final class Methods {
             GET_SEARCH,
             START_EXPLAIN,
             GET_EXPLAIN,
+            GET_QUERY_TERMS,
             START_HIGHLIGHT,
             GET_HIGHLIGHT,
             START_STORED_SCAN,

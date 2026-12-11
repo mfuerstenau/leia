@@ -16,7 +16,7 @@ SE-10 explains any document for the search shown. For a document that doesn't ma
 The methods to see them exist:
 
 - `getTermDocFreqs` (ADR 0159) for the query's terms in their fields;
-- the document's terms in a field, from its term vector (`getTermVector`) or a rebuild (`startReconstruct`, ADR 0029);
+- the document's terms in a field, rebuilt from its term vector or the postings (`startReconstruct`, ADR 0029);
 - the fields' flags, which the search screen's model has (OV-2).
 
 What is missing is the query's terms per field. The query's text, as Lucene writes it, isn't enough: `toString` escapes neither terms nor field names, writes synonyms and boosts in forms that vary across Lucene 3 to 10, and a term with a space or a colon reads as two.
@@ -50,9 +50,7 @@ What is missing is the query's terms per field. The query's text, as Lucene writ
 4. **The steps.**
    1. The fields: each leaf's field against the index's fields.
    2. `getTermDocFreqs` per field, for the terms of the leaves.
-   3. The document's terms in the fields whose terms are in some document:
-      - `getTermVector` where the field has term vectors and the document's vector isn't empty;
-      - else one `startReconstruct` over those fields, which is cancelled when its `total` exceeds 1,000,000 terms.
+   3. The document's terms in the indexed fields of the leaves whose terms are in some document, and of the patterns: one `startReconstruct` over those fields. It reads a field's term vector where the document has one, and the postings otherwise. It is cancelled once its `total` exceeds 1,000,000 terms; the fields are then not checked.
    4. The hints, from all the above. The client composes them (`WhyNot`), with no server method of its own.
 5. **The hints,** in this order per leaf, each a `Message` with its field, its term and a jump:
 
@@ -81,7 +79,7 @@ What is missing is the query's terms per field. The query's text, as Lucene writ
    - A frontend jumps with the methods it has:
      - to a term: `showTermsField` and `seekTerms`;
      - to a field of the document: the documents screen's hand-off (`SearchHandOff`, `DOCUMENT`) and `seekDocumentsField`.
-   - A count of documents in a hint is data, not formatted by the language.
+   - A hint's words count documents and terms for people, formatted by the language.
 
 ## Consequences
 
