@@ -30,6 +30,7 @@ import io.github.mfuerstenau.leia.protocol.analysis.Token;
 import io.github.mfuerstenau.leia.protocol.analysis.TokenAttribute;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisAnalyzer;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisComponentsState;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisInIndex;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisStep;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisStepKind;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisTokens;
@@ -690,7 +691,8 @@ public final class Analysis {
         if (selected.truncated()) {
             title += "· " + words.t("tui-analysis-first-only", Arg.number("count", AnalyzeResult.MAX_TOKENS)) + " ";
         }
-        Block block = panel(title, focused);
+        Line inIndex = inIndexLine(shown, area.width() - 4);
+        Block block = inIndex == null ? panel(title, focused) : Panels.panel(title, inIndex, focused);
         if (tokens.tokens().isEmpty()) {
             frame.renderWidget(
                     Paragraph.builder()
@@ -700,34 +702,48 @@ public final class Analysis {
                     area);
             return;
         }
+        List<Integer> docFreqs = tokens.docFreqs();
+        boolean docs = !docFreqs.isEmpty();
         List<Row> rows = new ArrayList<>();
-        for (Token each : tokens.tokens()) {
-            Row row = Row.from(
-                    Cell.from(positionText(each)),
-                    Cell.from(TextFormat.escapeControl(each.term())),
-                    Cell.from(offsets(each)),
-                    Cell.from(TextFormat.escapeControl(each.type())));
+        for (int i = 0; i < tokens.tokens().size(); i++) {
+            Token each = tokens.tokens().get(i);
+            List<Cell> cells = new ArrayList<>(
+                    List.of(Cell.from(positionText(each)), Cell.from(TextFormat.escapeControl(each.term()))));
+            if (docs) {
+                cells.add(docsCell(docFreqs.get(i)));
+            }
+            cells.add(Cell.from(offsets(each)));
+            cells.add(Cell.from(TextFormat.escapeControl(each.type())));
+            Row row = Row.from(cells);
             // Stacked on the token before, such as a synonym.
             rows.add(each.positionIncrement() == 0 ? row.style(Palette.current().secondary()) : row);
         }
         tokenTable.select(tokens.selected() - tokens.offset());
         String offsetsTitle = words.t("common-column-offsets");
         String typeTitle = words.t("common-column-type");
+        String docsTitle = words.t("common-column-docs");
+        List<Cell> header = new ArrayList<>(
+                List.of(Cell.from(words.t("common-column-position")), Cell.from(words.t("common-column-term"))));
+        List<Constraint> widths = new ArrayList<>(List.of(
+                Constraint.length(width(tokens.tokens(), each -> chars(positionText(each)))), Constraint.fill()));
+        if (docs) {
+            header.add(Cell.from(docsTitle));
+            int widest = docFreqs.stream()
+                    .mapToInt(count -> chars(docsText(count)))
+                    .max()
+                    .orElse(0);
+            widths.add(Constraint.length(Math.max(widest, CharWidth.of(docsTitle))));
+        }
+        header.add(Cell.from(offsetsTitle));
+        header.add(Cell.from(typeTitle));
+        widths.add(Constraint.length(
+                Math.max(width(tokens.tokens(), each -> chars(offsets(each))), CharWidth.of(offsetsTitle))));
+        widths.add(Constraint.length(
+                Math.max(width(tokens.tokens(), each -> chars(each.type())), CharWidth.of(typeTitle))));
         Table table = Table.builder()
                 .rows(rows)
-                .header(Row.from(
-                                Cell.from(words.t("common-column-position")),
-                                Cell.from(words.t("common-column-term")),
-                                Cell.from(offsetsTitle),
-                                Cell.from(typeTitle))
-                        .style(Palette.current().heading()))
-                .widths(
-                        Constraint.length(width(tokens.tokens(), each -> chars(positionText(each)))),
-                        Constraint.fill(),
-                        Constraint.length(Math.max(
-                                width(tokens.tokens(), each -> chars(offsets(each))), CharWidth.of(offsetsTitle))),
-                        Constraint.length(
-                                Math.max(width(tokens.tokens(), each -> chars(each.type())), CharWidth.of(typeTitle))))
+                .header(Row.from(header).style(Palette.current().heading()))
+                .widths(widths)
                 .columnSpacing(COLUMN_SPACING)
                 .highlightStyle(highlight(focused))
                 .highlightSymbol("")
@@ -735,6 +751,41 @@ public final class Analysis {
                 .block(block)
                 .build();
         frame.renderStatefulWidget(table, area, tokenTable);
+    }
+
+    /**
+     * Whether the analysis's terms are in the shown field (ADR 0159), at most {@code width} wide: the
+     * summary, in the warning's colours if a term is in no document, or why the lookup failed; null
+     * without one, or while it runs.
+     */
+    private @Nullable Line inIndexLine(AnalysisView shown, int width) {
+        AnalysisInIndex inIndex = shown.inIndex().orElse(null);
+        if (inIndex == null || width < 4) {
+            return null;
+        }
+        String error = words.text(inIndex.error()).orElse(null);
+        if (error != null) {
+            return Line.styled(
+                    " " + Panels.ellipsized(error, width - 2) + " ",
+                    Palette.current().error());
+        }
+        String summary = words.text(inIndex.summary()).orElse(null);
+        if (summary == null) {
+            return null;
+        }
+        String text = " " + Panels.ellipsized(TextFormat.escapeControl(summary), width - 2) + " ";
+        return inIndex.missing() > 0 ? Line.styled(text, Palette.current().warning()) : Line.styled(text, Form.muted());
+    }
+
+    /** How many documents hold a token's term: in the warning's colours for none, a dash for a term not looked up. */
+    private static Cell docsCell(int docFreq) {
+        String text = docsText(docFreq);
+        return docFreq == 0 ? Cell.from(Line.styled(text, Palette.current().warning())) : Cell.from(text);
+    }
+
+    private static String docsText(int docFreq) {
+        // A count of documents is data, not formatted by the language.
+        return docFreq < 0 ? "–" : Integer.toString(docFreq);
     }
 
     /** The widest value of a column, from 3 to 40. */

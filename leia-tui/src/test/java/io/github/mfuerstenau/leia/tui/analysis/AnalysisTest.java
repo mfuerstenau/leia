@@ -217,6 +217,25 @@ class AnalysisTest {
     }
 
     @Test
+    void marksTheLastStepsTermsThatNoDocumentOfTheFieldHolds() {
+        AnalysisPlay play = new AnalysisPlay();
+        play.indexChanged(List.of("body", "title"), null, false);
+        play.analyzeValue("doc 3 · body", "The Fox");
+        play.analyzed(result());
+        play.press(key('f'));
+        play.analyzed(result());
+
+        play.termsLookedUp(0);
+
+        assertThat(play.render(130)).contains("Docs", "no term in body");
+        // An earlier step has no documents.
+        play.press(key(KeyCode.TAB));
+        play.press(key(KeyCode.TAB));
+        play.press(key(KeyCode.UP));
+        assertThat(play.render(130)).doesNotContain("Docs").contains("no term in body");
+    }
+
+    @Test
     void analyzesForAFieldWithItsOwnAnalyzer() {
         AnalysisPlay play = new AnalysisPlay();
         Analysis analysis = play.screen;
