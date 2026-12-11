@@ -388,8 +388,9 @@ single messages. How: [Languages of your own](leia-app/src/dist/README.md#langua
 
 ### Themes
 
-`dark` (default, the terminal's own colours), `light`, `mono` (none), and `nord`,
-`solarized-dark`, `solarized-light` (own background, need 24-bit colour). `--theme <name>` or `T`
+`dark` (default, the terminal's own colours), `light`, `mono` (none), and `nord`, `nord-aurora`,
+`solarized-dark`, `solarized-light`, `acronym` (navy, blue and lime on white) (own background,
+need 24-bit colour). `--theme <name>` or `T`
 on the start screen chooses; without either, `mono` if `NO_COLOR` is set, else the last choice,
 else `dark`.
 

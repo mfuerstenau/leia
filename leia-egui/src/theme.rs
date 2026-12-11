@@ -48,6 +48,8 @@ pub struct Palette {
     pub shadow: Color32,
     /// Built on egui's dark visuals, or its light ones.
     pub dark: bool,
+    /// The sidebar's own colours, where they differ from the content's: what `in_side` draws in.
+    pub side: Option<&'static Palette>,
 }
 
 const fn rgb(hex: u32) -> Color32 {
@@ -79,6 +81,7 @@ const ZINC_DARK: Palette = Palette {
     backdrop: Color32::from_black_alpha(180),
     shadow: Color32::from_black_alpha(128),
     dark: true,
+    side: None,
 };
 
 /// shadcn/ui's zinc, light: the opposite of the dark one.
@@ -106,6 +109,7 @@ const ZINC_LIGHT: Palette = Palette {
     backdrop: Color32::from_black_alpha(80),
     shadow: Color32::from_black_alpha(40),
     dark: false,
+    side: None,
 };
 
 /// Nord (nordtheme.com), as leia's `nord.theme` uses it.
@@ -133,6 +137,7 @@ const NORD: Palette = Palette {
     backdrop: Color32::from_black_alpha(140),
     shadow: Color32::from_black_alpha(110),
     dark: true,
+    side: None,
 };
 
 /// Nord with Aurora's accents in Frost's place: Polar Night, Snow Storm text, Aurora's orange
@@ -145,6 +150,63 @@ const NORD_AURORA: Palette = Palette {
     ..NORD
 };
 
+/// Acronym's sidebar: white and pale blue on navy, the active place a deeper blue, lime for the mark.
+const ACRONYM_SIDE: Palette = Palette {
+    bg: rgb(0x00204d),
+    card: rgb(0x00204d),
+    muted: rgb(0x153d7d),
+    accent: rgb(0x2c4f86),
+    border: rgb(0x24406b),
+    input: rgb(0x3a5580),
+    fg: rgb(0xffffff),
+    muted_fg: rgb(0xc5d3e1),
+    faint_fg: rgb(0x8ea3c0),
+    primary: rgb(0x92bd11),
+    primary_fg: rgb(0x00204d),
+    primary_hover: rgb(0xa6cf2a),
+    red: rgb(0xff6b70),
+    red_soft: rgb(0xffa3a6),
+    red_border: rgb(0x7a1f2c),
+    red_bg: rgb(0x2a1a3a),
+    green: rgb(0x92bd11),
+    amber: rgb(0xf2b84b),
+    blue: rgb(0x6eb0e5),
+    focus: rgb(0x6eb0e5),
+    backdrop: Color32::from_black_alpha(140),
+    shadow: Color32::from_black_alpha(110),
+    dark: true,
+    side: None,
+};
+
+/// Acronym: navy, blue and lime on white, after a light console look, as leia's `acronym.theme`
+/// uses them; the sidebar navy (`ACRONYM_SIDE`). The lime is darkened where it is text.
+const ACRONYM: Palette = Palette {
+    bg: rgb(0xffffff),
+    card: rgb(0xffffff),
+    muted: rgb(0xe8edf5),
+    accent: rgb(0xd3dceb),
+    border: rgb(0xd1dceb),
+    input: rgb(0xb7c4d6),
+    fg: rgb(0x00204d),
+    muted_fg: rgb(0x5c6b82),
+    faint_fg: rgb(0x8c99ad),
+    primary: rgb(0x0065e2),
+    primary_fg: rgb(0xffffff),
+    primary_hover: rgb(0x0f56b8),
+    red: rgb(0xd92c33),
+    red_soft: rgb(0xb4232a),
+    red_border: rgb(0xf5c2c4),
+    red_bg: rgb(0xfdf1f1),
+    green: rgb(0x5e8a0a),
+    amber: rgb(0xb26b00),
+    blue: rgb(0x2d69b9),
+    focus: rgb(0x0065e2),
+    backdrop: Color32::from_black_alpha(80),
+    shadow: Color32::from_black_alpha(40),
+    dark: false,
+    side: Some(&ACRONYM_SIDE),
+};
+
 /// The colour themes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Theme {
@@ -152,14 +214,16 @@ pub enum Theme {
     ZincLight,
     Nord,
     NordAurora,
+    Acronym,
 }
 
 impl Theme {
-    pub const ALL: [Theme; 4] = [
+    pub const ALL: [Theme; 5] = [
         Theme::ZincDark,
         Theme::ZincLight,
         Theme::Nord,
         Theme::NordAurora,
+        Theme::Acronym,
     ];
 
     pub fn name(self, tr: &crate::i18n::Tr) -> String {
@@ -168,6 +232,7 @@ impl Theme {
             Theme::ZincLight => "gui-theme-zinc-light",
             Theme::Nord => "gui-theme-nord",
             Theme::NordAurora => "gui-theme-nord-aurora",
+            Theme::Acronym => "gui-theme-acronym",
         })
     }
 
@@ -178,6 +243,7 @@ impl Theme {
             Theme::ZincLight => "zinc-light",
             Theme::Nord => "nord",              // not words: a slug
             Theme::NordAurora => "nord-aurora", // not words: a slug
+            Theme::Acronym => "acronym",        // not words: a slug
         }
     }
 
@@ -197,21 +263,45 @@ impl Theme {
             Theme::ZincLight => &ZINC_LIGHT,
             Theme::Nord => &NORD,
             Theme::NordAurora => &NORD_AURORA,
+            Theme::Acronym => &ACRONYM,
         }
     }
 }
 
 static THEME: AtomicU8 = AtomicU8::new(0);
 static REDUCED_MOTION: AtomicBool = AtomicBool::new(false);
+static IN_SIDE: AtomicBool = AtomicBool::new(false);
 
 /// The current theme.
 pub fn current() -> Theme {
     Theme::ALL[usize::from(THEME.load(Ordering::Relaxed)) % Theme::ALL.len()]
 }
 
-/// The current theme's colours.
+/// The current theme's colours: the sidebar's own while `in_side` draws.
 pub fn c() -> &'static Palette {
-    current().palette()
+    if IN_SIDE.load(Ordering::Relaxed) {
+        side()
+    } else {
+        current().palette()
+    }
+}
+
+/// The current theme's sidebar colours, the content's where it has none of its own.
+pub fn side() -> &'static Palette {
+    let palette = current().palette();
+    palette.side.unwrap_or(palette)
+}
+
+/// Draws `f` in the sidebar's colours: every `c()` inside it answers `side()`.
+pub fn in_side<R>(f: impl FnOnce() -> R) -> R {
+    struct Reset(bool);
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            IN_SIDE.store(self.0, Ordering::Relaxed);
+        }
+    }
+    let _reset = Reset(IN_SIDE.swap(true, Ordering::Relaxed));
+    f()
 }
 
 /// Switches the theme and the motion, and restyles the app.
@@ -783,5 +873,61 @@ pub fn focus_ring_at(ui: &Ui, response: &Response, rect: Rect, radius: u8) {
             Stroke::new(2.0, c().focus),
             StrokeKind::Inside,
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn contrast(a: Color32, b: Color32) -> f32 {
+        fn luminance(c: Color32) -> f32 {
+            let lin = |v: u8| {
+                let v = f32::from(v) / 255.0;
+                if v <= 0.039_28 {
+                    v / 12.92
+                } else {
+                    ((v + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            0.2126 * lin(c.r()) + 0.7152 * lin(c.g()) + 0.0722 * lin(c.b())
+        }
+        let (la, lb) = (luminance(a), luminance(b));
+        (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+    }
+
+    #[test]
+    fn only_acronym_has_a_sidebar_of_its_own() {
+        for theme in Theme::ALL {
+            assert_eq!(
+                theme.palette().side.is_some(),
+                theme == Theme::Acronym,
+                "{theme:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn acronyms_text_reads_on_its_content_and_on_its_sidebar() {
+        for palette in [&ACRONYM, &ACRONYM_SIDE] {
+            for text in [palette.fg, palette.muted_fg, palette.red, palette.green] {
+                assert!(
+                    contrast(text, palette.bg) >= 4.0,
+                    "{text:?} on {:?}",
+                    palette.bg
+                );
+            }
+            assert!(contrast(palette.faint_fg, palette.bg) >= 2.8);
+            assert!(contrast(palette.primary_fg, palette.primary) >= 4.5);
+        }
+    }
+
+    #[test]
+    fn in_side_is_undone_after_it_even_nested() {
+        in_side(|| {
+            in_side(|| assert!(IN_SIDE.load(Ordering::Relaxed)));
+            assert!(IN_SIDE.load(Ordering::Relaxed));
+        });
+        assert!(!IN_SIDE.load(Ordering::Relaxed));
     }
 }

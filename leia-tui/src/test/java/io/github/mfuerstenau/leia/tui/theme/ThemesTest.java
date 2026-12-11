@@ -42,16 +42,18 @@ class ThemesTest {
     }
 
     @Test
-    void bundlesSevenThemesInTheOrderTCyclesThem() {
+    void bundlesEightThemesInTheOrderTCyclesThem() {
         Themes themes = Themes.bundled();
 
         assertThat(themes.ids())
-                .containsExactly("dark", "light", "mono", "nord", "nord-aurora", "solarized-dark", "solarized-light");
+                .containsExactly(
+                        "dark", "light", "mono", "nord", "nord-aurora", "solarized-dark", "solarized-light", "acronym");
         assertThat(themes.next(themes.find("dark").orElseThrow()).id()).isEqualTo("light");
         assertThat(themes.next(themes.find("nord").orElseThrow()).id()).isEqualTo("nord-aurora");
         assertThat(themes.next(themes.find("nord-aurora").orElseThrow()).id()).isEqualTo("solarized-dark");
         assertThat(themes.next(themes.find("solarized-light").orElseThrow()).id())
-                .isEqualTo("dark");
+                .isEqualTo("acronym");
+        assertThat(themes.next(themes.find("acronym").orElseThrow()).id()).isEqualTo("dark");
     }
 
     @Test
@@ -222,6 +224,32 @@ class ThemesTest {
                         Style.EMPTY.italic(),
                         Style.EMPTY.fg(violet).bold(),
                         icon("gazelle-solarized-light")));
+        Color navy = Color.hex("#00204D");
+        Color primary = Color.hex("#0065E2");
+        Color amber = Color.hex("#B26B00");
+        Color darkLime = Color.hex("#5E8A0A");
+        assertThat(bundled("acronym"))
+                .isEqualTo(new Palette(
+                        Style.EMPTY.fg(navy).bg(Color.hex("#FFFFFF")),
+                        Style.EMPTY.fg(Color.hex("#D92C33")),
+                        Style.EMPTY.fg(amber),
+                        Style.EMPTY.fg(darkLime),
+                        Style.EMPTY.fg(primary),
+                        Style.EMPTY.fg(primary),
+                        Style.EMPTY.fg(darkLime),
+                        Style.EMPTY.fg(amber),
+                        Style.EMPTY.fg(Color.hex("#153D7D")),
+                        Style.EMPTY.fg(navy).bg(Color.hex("#C9E265")).bold().underlined(),
+                        Style.EMPTY.fg(Color.hex("#5C6B82")),
+                        Style.EMPTY.fg(Color.hex("#7D8CA3")),
+                        Style.EMPTY.fg(primary),
+                        Style.EMPTY.bold(),
+                        Style.EMPTY.bold(),
+                        Style.EMPTY.fg(Color.hex("#FFFFFF")).bg(primary),
+                        Style.EMPTY.fg(navy).bg(Color.hex("#D3DCEB")),
+                        Style.EMPTY.italic(),
+                        Style.EMPTY.fg(Color.hex("#153D7D")).bold(),
+                        icon("gazelle-acronym")));
     }
 
     private static Icon icon(String name) {
@@ -258,7 +286,7 @@ class ThemesTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"nord", "nord-aurora", "solarized-dark", "solarized-light"})
+    @ValueSource(strings = {"nord", "nord-aurora", "solarized-dark", "solarized-light", "acronym"})
     void aThemeWithItsOwnBackgroundKeepsMutedTextAndBordersReadable(String id) {
         // Panel titles take the border's colour; #4C566A on #2E3440 is 1.7:1 and all but vanished. The bound is
         // 2.9 for solarized-light, whose base0 #839496 on base3 is 2.93:1 (ADR 0095).
@@ -305,9 +333,13 @@ class ThemesTest {
 
         assertThat(palette.heading()).isEqualTo(Style.EMPTY.bold());
         assertThat(palette.label()).isEqualTo(Style.EMPTY.bold());
+        assertThat(palette.secondary()).isEqualTo(Style.EMPTY.italic());
+        if (id.equals("acronym")) {
+            // Acronym colours its selection, the active item's white on blue (ADR 0165).
+            return;
+        }
         assertThat(palette.selection()).isEqualTo(Style.EMPTY.reversed());
         assertThat(palette.selectionUnfocused()).isEqualTo(Style.EMPTY.bold());
-        assertThat(palette.secondary()).isEqualTo(Style.EMPTY.italic());
     }
 
     @ParameterizedTest
@@ -353,11 +385,11 @@ class ThemesTest {
                         "nord-aurora",
                         "solarized-dark",
                         "solarized-light",
+                        "acronym",
                         "solar",
                         "zen");
         assertThat(themes.find("solar").orElseThrow().palette()).isEqualTo(bundled("light"));
-        assertThat(themes.next(themes.find("solarized-light").orElseThrow()).id())
-                .isEqualTo("solar");
+        assertThat(themes.next(themes.find("acronym").orElseThrow()).id()).isEqualTo("solar");
         assertThat(themes.next(themes.find("zen").orElseThrow()).id()).isEqualTo("dark");
     }
 
@@ -399,7 +431,8 @@ class ThemesTest {
         Themes themes = Themes.bundled().withUserDir(dir);
 
         assertThat(themes.ids())
-                .containsExactly("dark", "light", "mono", "nord", "nord-aurora", "solarized-dark", "solarized-light");
+                .containsExactly(
+                        "dark", "light", "mono", "nord", "nord-aurora", "solarized-dark", "solarized-light", "acronym");
         assertThat(themes.find("nord").orElseThrow().palette().error()).isEqualTo(Style.EMPTY.red());
         // The bundled themes stay as they are.
         assertThat(bundled("nord").error()).isEqualTo(Style.EMPTY.fg(Color.hex("#BF616A")));
@@ -417,7 +450,15 @@ class ThemesTest {
 
         assertThat(themes.ids())
                 .containsExactly(
-                        "dark", "light", "mono", "nord", "nord-aurora", "solarized-dark", "solarized-light", "good");
+                        "dark",
+                        "light",
+                        "mono",
+                        "nord",
+                        "nord-aurora",
+                        "solarized-dark",
+                        "solarized-light",
+                        "acronym",
+                        "good");
     }
 
     @Test

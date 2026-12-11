@@ -156,7 +156,7 @@ class MainTest {
 
         assertThat(err())
                 .contains(
-                        "leia: invalid value 'bogus' for --theme <THEME>: possible values are dark, light, mono, nord, nord-aurora, solarized-dark, solarized-light",
+                        "leia: invalid value 'bogus' for --theme <THEME>: possible values are dark, light, mono, nord, nord-aurora, solarized-dark, solarized-light, acronym",
                         Cli.USAGE);
         assertThat(out()).isEmpty();
     }
@@ -173,7 +173,7 @@ class MainTest {
 
         assertThat(err())
                 .contains(
-                        "possible values are dark, light, mono, nord, nord-aurora, solarized-dark, solarized-light, solar"
+                        "possible values are dark, light, mono, nord, nord-aurora, solarized-dark, solarized-light, acronym, solar"
                                 + System.lineSeparator());
         // A broken theme goes to the log, not the terminal.
         assertThat(err()).doesNotContain("broken");

@@ -650,12 +650,12 @@ public final class RuntimeWindow {
                         .split(area);
         List<Line> lines = new ArrayList<>();
         for (int i = 0; i < texts.size(); i++) {
-            // A present runtime's row is greyed out: it can't be chosen.
+            // A present runtime's row is greyed out: it can't be chosen. The cursor's colours come
+            // last, so that a theme whose selection has colours of its own keeps them readable.
             Style style = shown.rows().get(i).kind() == RuntimesRowKind.PRESENT
                     ? Palette.current().muted()
                     : Style.EMPTY;
-            lines.add(Line.from(Span.styled(
-                    texts.get(i), i == cursor ? Panels.highlight(true).patch(style) : style)));
+            lines.add(Line.from(Span.styled(texts.get(i), i == cursor ? style.patch(Panels.highlight(true)) : style)));
         }
         Rect listInner = listBlock.inner(parts.get(0));
         int listTop = Math.max(cursor - Math.max(listInner.height() - 1, 0), 0);

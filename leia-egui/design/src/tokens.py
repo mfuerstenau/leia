@@ -1,8 +1,11 @@
-"""The design tokens: the three palettes of src/theme.rs, and the font. Change both together.
+"""The design tokens: the palettes of src/theme.rs, and the font. Change both together.
 
 The components read the palette in use through this module's attributes (`t.FG`), so that
-`use("nord")` before a frame is built draws the whole frame in Nord.
+`use("nord")` before a frame is built draws the whole frame in Nord. A palette's `SIDE` is the
+sidebar's own, which `with side():` draws in, as `theme::in_side` does.
 """
+
+from contextlib import contextmanager
 
 PALETTES = {
     # shadcn/ui's zinc, dark: the first look.
@@ -41,6 +44,23 @@ PALETTES = {
         "GREEN": "#a3be8c", "AMBER": "#ebcb8b", "BLUE": "#b48ead", "FOCUS": "#d08770",
         "BACKDROP": "#0000008c", "SHADOW": "#0000006e",
     },
+    # Navy, blue and lime on white, as leia's acronym.theme uses them; the sidebar navy.
+    "acronym": {
+        "BG": "#ffffff", "CARD": "#ffffff", "MUTED": "#e8edf5", "ACCENT": "#d3dceb",
+        "BORDER": "#d1dceb", "INPUT": "#b7c4d6", "FG": "#00204d", "MUTED_FG": "#5c6b82",
+        "FAINT_FG": "#8c99ad", "PRIMARY": "#0065e2", "PRIMARY_FG": "#ffffff", "PRIMARY_HOVER": "#0f56b8",
+        "RED": "#d92c33", "RED_SOFT": "#b4232a", "RED_BORDER": "#f5c2c4", "RED_BG": "#fdf1f1",
+        "GREEN": "#5e8a0a", "AMBER": "#b26b00", "BLUE": "#2d69b9", "FOCUS": "#0065e2",
+        "BACKDROP": "#00000050", "SHADOW": "#00000028",
+        "SIDE": {
+            "BG": "#00204d", "CARD": "#00204d", "MUTED": "#153d7d", "ACCENT": "#2c4f86",
+            "BORDER": "#24406b", "INPUT": "#3a5580", "FG": "#ffffff", "MUTED_FG": "#c5d3e1",
+            "FAINT_FG": "#8ea3c0", "PRIMARY": "#92bd11", "PRIMARY_FG": "#00204d", "PRIMARY_HOVER": "#a6cf2a",
+            "RED": "#ff6b70", "RED_SOFT": "#ffa3a6", "RED_BORDER": "#7a1f2c", "RED_BG": "#2a1a3a",
+            "GREEN": "#92bd11", "AMBER": "#f2b84b", "BLUE": "#6eb0e5", "FOCUS": "#6eb0e5",
+            "BACKDROP": "#0000008c", "SHADOW": "#0000006e",
+        },
+    },
 }
 
 FONT = "Inter"
@@ -52,11 +72,27 @@ RADIUS = 6
 BG = CARD = MUTED = ACCENT = BORDER = INPUT = FG = MUTED_FG = FAINT_FG = PRIMARY = PRIMARY_FG = ""
 PRIMARY_HOVER = RED = RED_SOFT = RED_BORDER = RED_BG = GREEN = AMBER = BLUE = FOCUS = BACKDROP = SHADOW = ""
 THEME = ""
+SIDE = None
 
 
 def use(theme):
     """Draws what is built from now on in this palette."""
-    globals().update(PALETTES[theme], THEME=theme)
+    globals().update({"SIDE": None, **PALETTES[theme]}, THEME=theme)
+
+
+@contextmanager
+def side():
+    """Draws what is built inside it in the sidebar's colours, where the palette has its own."""
+    if SIDE is None:
+        yield
+        return
+    keys = list(SIDE)
+    saved = {k: globals()[k] for k in keys}
+    globals().update(SIDE, SIDE=None)
+    try:
+        yield
+    finally:
+        globals().update(saved, SIDE=PALETTES[THEME]["SIDE"])
 
 
 use("zinc-dark")
