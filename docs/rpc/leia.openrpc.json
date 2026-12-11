@@ -388,6 +388,39 @@
       "x-leia-side": "server"
     },
     {
+      "name": "getTermDocFreqs",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "field",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "terms",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      ],
+      "result": {
+        "name": "GetTermDocFreqsResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetTermDocFreqsResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/GetTermDocFreqsParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
       "name": "getPostings",
       "paramStructure": "by-name",
       "params": [
@@ -6741,6 +6774,42 @@
         ],
         "additionalProperties": false
       },
+      "AnalysisInIndex": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "checking": {
+            "type": "boolean"
+          },
+          "terms": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "missing": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "partial": {
+            "type": "boolean"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/Message"
+          },
+          "error": {
+            "$ref": "#/components/schemas/Message"
+          }
+        },
+        "required": [
+          "field",
+          "checking",
+          "terms",
+          "missing",
+          "partial"
+        ],
+        "additionalProperties": false
+      },
       "AnalysisRowParams": {
         "type": "object",
         "properties": {
@@ -6905,6 +6974,13 @@
             "items": {
               "$ref": "#/components/schemas/Token"
             }
+          },
+          "docFreqs": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
           }
         },
         "required": [
@@ -6912,7 +6988,8 @@
           "offset",
           "size",
           "selected",
-          "tokens"
+          "tokens",
+          "docFreqs"
         ],
         "additionalProperties": false
       },
@@ -7041,6 +7118,9 @@
           },
           "stopWords": {
             "$ref": "#/components/schemas/AnalysisStopWords"
+          },
+          "inIndex": {
+            "$ref": "#/components/schemas/AnalysisInIndex"
           }
         },
         "required": [
@@ -11594,6 +11674,40 @@
           "value",
           "offset",
           "totalLength"
+        ],
+        "additionalProperties": false
+      },
+      "GetTermDocFreqsParams": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "terms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "field",
+          "terms"
+        ],
+        "additionalProperties": false
+      },
+      "GetTermDocFreqsResult": {
+        "type": "object",
+        "properties": {
+          "terms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TermDocFreq"
+            }
+          }
+        },
+        "required": [
+          "terms"
         ],
         "additionalProperties": false
       },
@@ -17361,6 +17475,23 @@
           "SPACE",
           "TAB"
         ]
+      },
+      "TermDocFreq": {
+        "type": "object",
+        "properties": {
+          "term": {
+            "type": "string"
+          },
+          "docFreq": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "term",
+          "docFreq"
+        ],
+        "additionalProperties": false
       },
       "TermEntry": {
         "type": "object",

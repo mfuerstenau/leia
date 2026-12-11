@@ -54,6 +54,7 @@ import io.github.mfuerstenau.leia.server.terms.GetExportTermsHandler;
 import io.github.mfuerstenau.leia.server.terms.GetFieldTermScanHandler;
 import io.github.mfuerstenau.leia.server.terms.GetPositionsHandler;
 import io.github.mfuerstenau.leia.server.terms.GetPostingsHandler;
+import io.github.mfuerstenau.leia.server.terms.GetTermDocFreqsHandler;
 import io.github.mfuerstenau.leia.server.terms.GetTermsHandler;
 import io.github.mfuerstenau.leia.server.terms.StartExportTermsHandler;
 import io.github.mfuerstenau.leia.server.terms.StartFieldTermScanHandler;
@@ -118,6 +119,10 @@ interface HandlerModule {
     @Binds
     @IntoSet
     MethodHandler<?, ?> getTerms(GetTermsHandler handler);
+
+    @Binds
+    @IntoSet
+    MethodHandler<?, ?> getTermDocFreqs(GetTermDocFreqsHandler handler);
 
     @Binds
     @IntoSet

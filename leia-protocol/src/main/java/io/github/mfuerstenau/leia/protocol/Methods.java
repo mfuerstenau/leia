@@ -81,6 +81,8 @@ import io.github.mfuerstenau.leia.protocol.terms.GetPositionsParams;
 import io.github.mfuerstenau.leia.protocol.terms.GetPositionsResult;
 import io.github.mfuerstenau.leia.protocol.terms.GetPostingsParams;
 import io.github.mfuerstenau.leia.protocol.terms.GetPostingsResult;
+import io.github.mfuerstenau.leia.protocol.terms.GetTermDocFreqsParams;
+import io.github.mfuerstenau.leia.protocol.terms.GetTermDocFreqsResult;
 import io.github.mfuerstenau.leia.protocol.terms.GetTermsParams;
 import io.github.mfuerstenau.leia.protocol.terms.GetTermsResult;
 import io.github.mfuerstenau.leia.protocol.terms.StartExportTermsParams;
@@ -269,6 +271,15 @@ public final class Methods {
      */
     public static final RpcMethod<GetTermsParams, GetTermsResult> GET_TERMS =
             new RpcMethod<>("getTerms", GetTermsParams.class, GetTermsResult.class);
+
+    /**
+     * How many documents hold each of some terms of a field, 0 for a term it doesn't have (ADR 0159):
+     * what the analysis checks its tokens against. Fails with {@code NO_INDEX_OPEN}, {@code
+     * FIELD_NOT_FOUND}, {@code NOT_SUPPORTED} for an index without terms, or {@code INVALID_PARAMS}
+     * for more than {@code MAX_TERMS} terms.
+     */
+    public static final RpcMethod<GetTermDocFreqsParams, GetTermDocFreqsResult> GET_TERM_DOC_FREQS =
+            new RpcMethod<>("getTermDocFreqs", GetTermDocFreqsParams.class, GetTermDocFreqsResult.class);
 
     /**
      * A page of the postings of a term: the documents that contain it, from a given document id on,
@@ -577,6 +588,7 @@ public final class Methods {
             START_RECONSTRUCT,
             GET_RECONSTRUCT,
             GET_TERMS,
+            GET_TERM_DOC_FREQS,
             GET_POSTINGS,
             GET_POSITIONS,
             GET_POINT_TREE,
