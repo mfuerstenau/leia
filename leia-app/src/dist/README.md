@@ -417,7 +417,9 @@ segment's documents are, or why they are nowhere, for the frontend to show with
 `showDocumentsSegment`; `showCommitsSegment` goes the other way. Its `mergeHints` and
 `segmentMergeHints` say what the selected commit and segment suggest, measured against the
 defaults of Lucene's `TieredMergePolicy`: too many deleted documents, or more segments than it
-keeps for their sizes. leia only hints; it never merges.
+keeps for their sizes. leia only hints; it never merges. Its `diskUsage` and `segmentDiskUsage`
+group the selected commit's and segment's bytes by what their files hold: postings, stored fields,
+doc values and so on, with a compound file's bytes a group of their own.
 
 So is the check screen, which needs no reader either: `startCheckScreen` answers its first view and
 lists the indexes with the segments of their latest commits, which come with a `sessionChanged`.

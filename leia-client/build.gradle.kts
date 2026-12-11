@@ -47,6 +47,27 @@ dependencies {
     mergeHintsIndex(project(path = ":leia-core", configuration = "mergeHintsIndexElements"))
 }
 
+// The test indexes of every runtime, whose files the disk usage groups (CO-5): Lucene 2.4 and 3.x
+// from leia-lucene3, 4.x and 5.x from leia-lucene5, 6.x and 7.x from leia-lucene7, 8.x from
+// leia-lucene9, each with the completion fields where there are, and Lucene 9 from leia-core.
+val diskUsageIndexes = mapOf(
+    "lucene24" to "leia-lucene3",
+    "lucene3" to "leia-lucene3",
+    "lucene4" to "leia-lucene5",
+    "lucene5" to "leia-lucene5",
+    "lucene6" to "leia-lucene7",
+    "lucene6completion" to "leia-lucene7",
+    "lucene7" to "leia-lucene7",
+    "lucene8" to "leia-lucene9",
+    "lucene8completion" to "leia-lucene9",
+    "lucene8to9" to "leia-lucene9",
+    "lucene9" to "leia-core",
+).mapValues { (name, project) ->
+    configurations.create("${name}TestIndex") { isCanBeConsumed = false }.also {
+        dependencies.add(it.name, dependencies.project(mapOf("path" to ":$project", "configuration" to "${name}TestIndexElements")))
+    }
+}
+
 // The install's tests serve the runtimes' Lucene jars from FakeRepository and write leia's own jars
 // from the class path, as leia.jar embeds them (ADR 0073).
 val runtimeFolders = runtimeFolders()
@@ -59,6 +80,7 @@ sourceSets.test {
 }
 
 tasks.test {
+    useJUnitPlatform { excludeTags("runtimes") }
     val index: FileCollection = demoIndex
     inputs.files(index).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("demoIndex")
     val hinted: FileCollection = mergeHintsIndex
@@ -81,4 +103,32 @@ tasks.test {
             "-Dleia.test.mainClasspath=" + mainClasspath.files.joinToString(File.pathSeparator) { it.name },
         )
     })
+}
+
+// The tests that load the runtimes' folders into the backend, which keeps them for the JVM, so they
+// run in a JVM of their own: the disk usage of every runtime's test indexes (CO-5).
+val runtimesTest = tasks.register<Test>("runtimesTest") {
+    description = "Runs the tests that load the runtimes, in a JVM of their own."
+    group = "verification"
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform { includeTags("runtimes") }
+    // Locals, so that the configuration cache doesn't capture the script.
+    val indexes = (diskUsageIndexes + mapOf("demo" to demoIndex, "merge-hints" to mergeHintsIndex))
+        .mapValues { (_, files) -> files as FileCollection }
+    indexes.forEach { (name, files) ->
+        inputs.files(files).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("index-$name")
+    }
+    val runtimes: FileCollection = files(testRuntimes)
+    inputs.files(runtimes).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("runtimes")
+    // Relative to the test's working directory (this project), so the build cache stays relocatable.
+    val projectPath = projectDir.toPath()
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        indexes.map { (name, files) -> "-Dleia.test.index.$name=" + projectPath.relativize(files.singleFile.toPath()) } +
+            ("-Dleia.test.runtimes=" + projectPath.relativize(runtimes.singleFile.toPath()))
+    })
+}
+
+tasks.check {
+    dependsOn(runtimesTest)
 }

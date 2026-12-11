@@ -154,6 +154,9 @@ shots() {
     # The merge hints (CO-4), of leia-core's merge-hints index
     shot commits-merge-hints --screen commits --open "$IX/merge-hints"
     shot commits-merge-hint-segment --screen commits --open "$IX/merge-hints" --press enter --press arrowdown
+    # The disk usage (CO-5): the demo's segments_4, and Lucene 3.x's segment _0, short enough to show it
+    shot commits-disk-usage --screen commits "${demo[@]}"
+    shot commits-disk-usage-segment --screen commits --open "$IX/lucene3" --size 1280x1440 --press enter
 
     # Check (CH-1 to CH-3)
     shot check --screen check "${demo[@]}"

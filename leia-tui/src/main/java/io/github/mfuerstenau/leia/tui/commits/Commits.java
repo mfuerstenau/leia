@@ -28,6 +28,8 @@ import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsFetch;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsJump;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsView;
+import io.github.mfuerstenau.leia.protocol.app.commits.DiskShare;
+import io.github.mfuerstenau.leia.protocol.app.commits.DiskUsage;
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.commits.CodecFormats;
 import io.github.mfuerstenau.leia.protocol.commits.Commit;
@@ -88,6 +90,12 @@ public final class Commits {
 
     /** Keys in the details are padded to the longest one, up to this width. */
     private static final int KEY_WIDTH = 28;
+
+    /** The widest bar of a group's share of the disk usage (CO-5). */
+    private static final int SHARE_BAR = 20;
+
+    /** The narrowest bar worth drawing; below it, the bar is left out. */
+    private static final int SHARE_BAR_MIN = 4;
 
     /** What a key asks the app for. */
     public sealed interface Input {
@@ -711,11 +719,18 @@ public final class Commits {
                         + words.t(
                                 "tui-commits-segment",
                                 Arg.text("segment", segment.get().name())) + " ";
-                lines = segmentLines(words, segment.get(), result.get(), shown.segmentMergeHints(), width);
+                lines = segmentLines(
+                        words,
+                        segment.get(),
+                        result.get(),
+                        shown.segmentMergeHints(),
+                        shown.segmentDiskUsage().orElse(null),
+                        width);
             }
         } else if (result.isPresent()) {
             title = " " + result.get().commit().segmentsFile() + " ";
-            lines = commitLines(words, result.get(), shown.mergeHints(), shown.readerOpen(), width);
+            lines = commitLines(
+                    words, result.get(), shown.mergeHints(), shown.diskUsage().orElse(null), shown.readerOpen(), width);
         } else {
             Optional<UnreadableCommit> commit = selectedUnreadable(shown);
             if (commit.isPresent()) {
@@ -791,11 +806,17 @@ public final class Commits {
 
     /**
      * The details of a commit: what it is, where it stands to the opened one if {@code readerOpen},
-     * what its segments suggest ({@code mergeHints}, CO-4), its user data and all of its files, laid
-     * out within {@code width}, the panel's inner width.
+     * what its segments suggest ({@code mergeHints}, CO-4), its user data, its bytes by what its files
+     * hold ({@code diskUsage}, CO-5) and all of its files, laid out within {@code width}, the panel's
+     * inner width.
      */
     static List<Line> commitLines(
-            Words words, GetCommitResult details, List<Message> mergeHints, boolean readerOpen, int width) {
+            Words words,
+            GetCommitResult details,
+            List<Message> mergeHints,
+            @Nullable DiskUsage diskUsage,
+            boolean readerOpen,
+            int width) {
         Commit commit = details.commit();
         List<Line> lines = new ArrayList<>();
         lines.add(Line.from(words.t(
@@ -817,6 +838,7 @@ public final class Commits {
                     lines.add(Line.styled(words.text(hint), Palette.current().warning())));
         }
         section(words, lines, words.t("common-column-user-data"), new TreeMap<>(commit.userData()));
+        diskSection(words, lines, diskUsage, width);
         fileSection(words, lines, details.files(), true, width);
         return lines;
     }
@@ -870,12 +892,17 @@ public final class Commits {
 
     /**
      * The details of a segment: its documents and versions, then its diagnostics, attributes, codec
-     * formats, the formats its fields use (ADR 0037) and its files, with what it suggests ({@code
-     * mergeHints}, CO-4) under its deletions. {@code width} is the panel's inner width, which the
-     * fields of a format wrap to.
+     * formats, the formats its fields use (ADR 0037), its bytes by what its files hold ({@code
+     * diskUsage}, CO-5) and its files, with what it suggests ({@code mergeHints}, CO-4) under its
+     * deletions. {@code width} is the panel's inner width, which the fields of a format wrap to.
      */
     static List<Line> segmentLines(
-            Words words, Segment segment, GetCommitResult details, List<Message> mergeHints, int width) {
+            Words words,
+            Segment segment,
+            GetCommitResult details,
+            List<Message> mergeHints,
+            @Nullable DiskUsage diskUsage,
+            int width) {
         String docs = documents(words, segment.docBase(), segment.maxDoc());
         String minVersion = segment.minLuceneVersion()
                 .filter(min -> !min.equals(segment.luceneVersion()))
@@ -936,6 +963,7 @@ public final class Commits {
         List<CommitFile> files = details.files().stream()
                 .filter(file -> file.segment().filter(segment.name()::equals).isPresent())
                 .toList();
+        diskSection(words, lines, diskUsage, width);
         fileSection(words, lines, files, false, width);
         return lines;
     }
@@ -1031,6 +1059,66 @@ public final class Commits {
                 lines.add(Line.from("  " + part));
             }
         }));
+    }
+
+    /**
+     * A blank line, the bold heading "Disk usage", and a row per group of {@code usage} with its size,
+     * its share and a bar of it, then what the groups can't say; nothing without a usage. The bar goes
+     * first when a row doesn't fit {@code width}, and then the name is cut.
+     */
+    private static void diskSection(Words words, List<Line> lines, @Nullable DiskUsage usage, int width) {
+        if (usage == null) {
+            return;
+        }
+        lines.add(Line.empty());
+        lines.add(Line.styled(
+                words.t("common-commits-disk-usage"), Palette.current().heading()));
+        List<DiskShare> groups = usage.groups();
+        if (groups.isEmpty()) {
+            lines.add(Line.styled(words.t("common-none"), Palette.current().muted()));
+        }
+        List<String> names =
+                groups.stream().map(group -> words.text(group.name())).toList();
+        List<String> sizes =
+                groups.stream().map(group -> words.size(group.bytes())).toList();
+        List<String> shares =
+                groups.stream().map(group -> words.text(group.share())).toList();
+        int nameWidth = names.stream().mapToInt(CharWidth::of).max().orElse(0);
+        int sizeWidth = sizes.stream().mapToInt(CharWidth::of).max().orElse(0);
+        int shareWidth = shares.stream().mapToInt(CharWidth::of).max().orElse(0);
+        int numbers = 2 + sizeWidth + 2 + shareWidth;
+        int column = Math.clamp(nameWidth, 1, Math.max(width - numbers, 1));
+        int bar = Math.min(SHARE_BAR, width - column - numbers - 2);
+        for (int i = 0; i < groups.size(); i++) {
+            String name = names.get(i);
+            if (CharWidth.of(name) > column) {
+                name = TextFormat.firstChars(name, Math.max(column - 1, 0));
+            }
+            List<Span> row = new ArrayList<>();
+            row.add(Span.raw(name + " ".repeat(Math.max(column - CharWidth.of(name), 0))));
+            row.add(Span.raw(" ".repeat(2 + sizeWidth - CharWidth.of(sizes.get(i))) + sizes.get(i)));
+            row.add(Span.raw(" ".repeat(2 + shareWidth - CharWidth.of(shares.get(i))) + shares.get(i)));
+            if (bar >= SHARE_BAR_MIN) {
+                row.add(Span.raw("  "));
+                row.add(Span.styled(
+                        "█".repeat(barCells(groups.get(i).bytes(), usage.bytes(), bar)), // not words: a bar
+                        Palette.current().accent()));
+            }
+            lines.add(Line.from(row));
+        }
+        for (Message note : usage.notes()) {
+            for (String part : TextFormat.wrap(words.text(note), Math.max(width, 1), Integer.MAX_VALUE)) {
+                lines.add(Line.styled(part, Palette.current().muted()));
+            }
+        }
+    }
+
+    /** The cells of {@code bytes}' share of {@code total} in a bar of {@code width}: one at least for any bytes. */
+    static int barCells(long bytes, long total, int width) {
+        if (bytes <= 0 || total <= 0) {
+            return 0;
+        }
+        return (int) Math.max(1, Math.round((double) bytes * width / total));
     }
 
     /**

@@ -7,6 +7,7 @@ import io.github.mfuerstenau.leia.client.session.ScriptedBackend;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.RpcException;
+import io.github.mfuerstenau.leia.protocol.app.commits.CommitsView;
 import io.github.mfuerstenau.leia.protocol.commits.GetCommitParams;
 import io.github.mfuerstenau.leia.protocol.commits.GetCommitResult;
 import io.github.mfuerstenau.leia.protocol.commits.GetCommitsParams;
@@ -69,6 +70,11 @@ final class CommitsPlay {
                                 List.of(new ReaderSegment("_0", 0, 400, 400), new ReaderSegment("_1", 400, 100, 100))))
                         .toList(),
                 List.of());
+    }
+
+    /** The session's view now. */
+    CommitsView view() {
+        return session.view();
     }
 
     /** Shows the session's view now. */

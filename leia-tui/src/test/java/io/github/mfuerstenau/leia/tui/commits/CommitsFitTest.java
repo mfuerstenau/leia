@@ -3,6 +3,8 @@ package io.github.mfuerstenau.leia.tui.commits;
 import static io.github.mfuerstenau.leia.tui.TestScreens.key;
 
 import dev.tamboui.tui.event.KeyCode;
+import dev.tamboui.tui.event.KeyEvent;
+import dev.tamboui.tui.event.KeyModifiers;
 import io.github.mfuerstenau.leia.i18n.Lang;
 import io.github.mfuerstenau.leia.tui.FitScenes;
 import java.util.List;
@@ -40,6 +42,10 @@ class CommitsFitTest {
         "directory",
         "can",
         "read",
+        // The disk usage's files, whose extensions begin words.
+        "tim",
+        "vec",
+        "liv",
         // The unit of the larger sizes, which German's "gibt" begins with.
         "GiB"
     };
@@ -87,6 +93,21 @@ class CommitsFitTest {
         hinted.press(key(KeyCode.ENTER));
         hinted.press(key(KeyCode.DOWN));
         check(scenes, "a segment's merge hint", hinted);
+
+        CommitsPlay disk = new CommitsPlay(scenes.words(), List.of("index"), true);
+        disk.listed(0, CommitsTest.list(CommitsTest.commit(4, true)));
+        disk.read(0, CommitsTest.diskUsage(4));
+        disk.press(KeyEvent.ofKey(KeyCode.TAB, KeyModifiers.SHIFT));
+        disk.press(key('G'));
+        CommitsTest.scrollUp(disk, CommitsTest.DISK_USAGE_FILES);
+        check(scenes, "disk usage", disk);
+        disk.press(key(KeyCode.TAB));
+        disk.press(key(KeyCode.ENTER));
+        disk.press(key(KeyCode.DOWN));
+        disk.press(key(KeyCode.TAB));
+        disk.press(key('G'));
+        CommitsTest.scrollUp(disk, CommitsTest.DISK_USAGE_SEGMENT_FILES);
+        check(scenes, "a segment's disk usage", disk);
 
         CommitsPlay several = new CommitsPlay(scenes.words(), List.of("index", "other"), true);
         several.listed(0, CommitsTest.list(CommitsTest.commit(4, true)));

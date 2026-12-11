@@ -356,6 +356,29 @@ client-commits-merge-segment-deletes = { $deleted } von { $docs } Dokumenten gel
         [0] { "" }
        *[other] , { $soft } soft-gelöscht
     }), über { $allowed } %: von TieredMergePolicy bevorzugt zusammengeführt
+## Speicherplatz (CO-5): Bytes eines Commits oder Segments nach Inhalt der Dateien, je Gruppe Name und
+## Anteil ($percent ein Prozentsatz); $count zählt Segmente oder Dateien, $segments Segmente.
+client-commits-disk-postings = Postings
+client-commits-disk-doc-values = DocValues
+client-commits-disk-stored-fields = StoredFields
+client-commits-disk-norms = Norms
+client-commits-disk-points = Points
+client-commits-disk-vectors = KNN-Vektoren
+client-commits-disk-term-vectors = Term Vectors
+client-commits-disk-deletions = Löschungen
+client-commits-disk-compound = Compound-Dateien
+client-commits-disk-other = Sonstiges
+client-commits-disk-share = { $percent } %
+client-commits-disk-share-tiny = <1 %
+client-commits-disk-compound-segments = { $segments ->
+        [one] { $count } von { $segments } Segment in Compound-Datei, Teile nicht unterscheidbar
+       *[other] { $count } von { $segments } Segmenten in Compound-Dateien, Teile nicht unterscheidbar
+    }
+client-commits-disk-compound-segment = in Compound-Datei, Teile nicht unterscheidbar
+client-commits-disk-unsized = { $count ->
+        [one] { $count } Datei ohne Größe, nicht gezählt
+       *[other] { $count } Dateien ohne Größe, nicht gezählt
+    }
 
 ## Das Fenster zum Öffnen (ADR 0150).
 client-open-stats-failed = Statistiken des Index nicht lesbar: { client-failure }

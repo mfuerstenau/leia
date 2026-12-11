@@ -365,6 +365,29 @@ client-commits-merge-segment-deletes = { $deleted } of { $docs } documents delet
         [0] { "" }
        *[other] , { $soft } soft-deleted
     }), more than { $allowed }%: TieredMergePolicy favours it for merging
+## Disk usage (CO-5): a commit's or a segment's bytes grouped by what their files hold, each group's
+## name and share ($percent a percentage); $count counts segments or files, $segments segments.
+client-commits-disk-postings = postings
+client-commits-disk-doc-values = doc values
+client-commits-disk-stored-fields = stored fields
+client-commits-disk-norms = norms
+client-commits-disk-points = points
+client-commits-disk-vectors = KNN vectors
+client-commits-disk-term-vectors = term vectors
+client-commits-disk-deletions = deletions
+client-commits-disk-compound = compound files
+client-commits-disk-other = other
+client-commits-disk-share = { $percent }%
+client-commits-disk-share-tiny = <1%
+client-commits-disk-compound-segments = { $segments ->
+        [one] { $count } of { $segments } segment in a compound file, whose parts can't be told apart
+       *[other] { $count } of { $segments } segments in compound files, whose parts can't be told apart
+    }
+client-commits-disk-compound-segment = in a compound file, whose parts can't be told apart
+client-commits-disk-unsized = { $count ->
+        [one] { $count } file without a size, left out
+       *[other] { $count } files without a size, left out
+    }
 
 ## The open window (ADR 0150).
 client-open-stats-failed = cannot read the index statistics: { client-failure }

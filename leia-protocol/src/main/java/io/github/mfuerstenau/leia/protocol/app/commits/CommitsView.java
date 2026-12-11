@@ -33,6 +33,8 @@ import java.util.Optional;
  *     segments than it keeps for their sizes; empty without a commit, and for one of one segment
  * @param segmentMergeHints what the selected segment suggests, such as a deleted share above what
  *     {@code TieredMergePolicy} allows; empty without a segment
+ * @param diskUsage the selected commit's bytes by what its files hold (CO-5); empty without a commit
+ * @param segmentDiskUsage the selected segment's bytes by what its files hold; empty without a segment
  * @param segmentRow the selected segment of the selected commit; 0 without segments
  * @param documents where the selected segment's documents are, or why they are nowhere; empty
  *     without a selected segment
@@ -54,5 +56,7 @@ public record CommitsView(
         Optional<Message> commitError,
         List<Message> mergeHints,
         List<Message> segmentMergeHints,
+        Optional<DiskUsage> diskUsage,
+        Optional<DiskUsage> segmentDiskUsage,
         int segmentRow,
         Optional<CommitsJump> documents) {}

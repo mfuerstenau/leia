@@ -53,6 +53,10 @@ final class CommitsViews {
                         .flatMap(
                                 result -> model.selectedSegment().map(segment -> MergeHints.ofSegment(segment, result)))
                         .orElse(List.of()),
+                model.selectedResult().map(DiskUsages::ofCommit),
+                model.selectedResult()
+                        .flatMap(result ->
+                                model.selectedSegment().map(segment -> DiskUsages.ofSegment(segment, result))),
                 model.segmentRow(),
                 model.selectedSegment().map(segment -> documents(model.indexRow(), segment, readerSegments)));
     }

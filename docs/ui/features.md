@@ -234,6 +234,11 @@ Analysis works without an index. An index only adds its fields and their auto st
 - Methods: none; the view's `mergeHints` and `segmentMergeHints`, which the client derives from `getCommit`
 - Notes: a commit of one segment gets none. The commit's in its details, a segment's under its deletions. The GUI also shows their count under the segments' bar, which a click turns to the commit's details.
 
+**CO-5 Disk usage by structure**: the selected commit's bytes and the selected segment's, grouped by what their files hold (postings, doc values, stored fields, norms, points, KNN vectors, term vectors, deletions, compound files, other), each group's size and share.
+- Requires: S2 · flag `COMMITS` · input: a commit of CO-1
+- Methods: none; the view's `diskUsage` and `segmentDiskUsage`, which the client derives from `getCommit`'s files
+- Notes: a compound file's parts can't be told apart, so its bytes are a group of their own, and a note says how many segments are in one. A file without a size is left out and noted. Not bytes per field, which Lucene has no API for.
+
 ### 3.7 Check (CH), S2
 
 **CH-1 Check targets**: the indexes of the open path with the segments of their latest commits, each marked to be checked or not.
@@ -525,7 +530,7 @@ graph LR
 | `DOC_VALUES` | SE-6 (with `DOC_VALUES_SEARCH`) |
 | `KNN_VECTORS` | SE-1 (KNN mode), SE-8, SE-9, TE-7 |
 | `KNN_GRAPH` | TE-7 |
-| `COMMITS` | CO-1, CO-2, CO-4 |
+| `COMMITS` | CO-1, CO-2, CO-4, CO-5 |
 | `CLASSIC_SEARCH` | SE-1 (classic mode), SE-2 |
 | `TERM_SEARCH` | SE-1 (term mode), SE-5 |
 | `SCORING` | SE-3 |

@@ -11,7 +11,9 @@
 - a document's segment arriving from the documents screen, with Back (CO-3, MK-1);
 - the first place that needs no reader: an index opened without one shows its commits too;
 - what a commit's segments suggest, measured against Lucene's TieredMergePolicy (CO-4): the hints in the
-  commit's details, a segment's own in its details, and their count under the segments' head.
+  commit's details, a segment's own in its details, and their count under the segments' head;
+- the disk usage of the commit and of the segment (CO-5): their bytes by what the files hold, each group with
+  its size, share and a bar of it, before the files, and what compound files and files without a size hide.
 
 The numbers are the demo index's (docs/demo-index.md) and the test indexes' of leia-core, as `leia --rpc`
 answers them.
@@ -22,7 +24,7 @@ from documents import section
 from overview import OPENED, READER, prop
 from patterns import divider
 from shell import COMPACT, Shell, content, shell
-from ui import (alert, badge, button, capped, col, icon, mono, placeholder_row, push, row, rule, select, spinner,
+from ui import (alert, badge, button, capped, cell, col, icon, mono, placeholder_row, push, row, rule, select, spinner,
                 table, table_header, table_row, text, tooltip, wrapped)
 
 WIDTH = 967
@@ -79,6 +81,20 @@ MERGE_HINTS = ["133 of 600 documents deleted (23%), more than the 20% TieredMerg
                "12 segments for 40.0 KiB, where TieredMergePolicy keeps at most 8 by default; "
                "12 below its floor of 16.0 MiB"]
 SEGMENT_HINT = "45 of 50 documents deleted (90%), more than 20%: TieredMergePolicy favours it for merging"
+
+# segments_4's disk usage, and _2's (CO-5): (group, size, share, fraction of the largest bar).
+DISK_4 = [("compound files", "853.5 KiB", "83%", 0.83), ("stored fields", "79.4 KiB", "8%", 0.08),
+          ("postings", "42.7 KiB", "4%", 0.04), ("term vectors", "30.0 KiB", "3%", 0.03),
+          ("KNN vectors", "8.2 KiB", "1%", 0.01), ("doc values", "6.8 KiB", "1%", 0.01),
+          ("points", "3.5 KiB", "<1%", 0.0), ("norms", "918 B", "<1%", 0.0), ("deletions", "257 B", "<1%", 0.0),
+          ("other", "4.7 KiB", "<1%", 0.0)]
+DISK_4_NOTES = ["2 of 3 segments in compound files, whose parts can't be told apart"]
+DISK_2 = [("stored fields", "79.4 KiB", "45%", 0.45), ("postings", "42.7 KiB", "24%", 0.24),
+          ("term vectors", "30.0 KiB", "17%", 0.17), ("KNN vectors", "8.2 KiB", "5%", 0.05),
+          ("doc values", "6.8 KiB", "4%", 0.04), ("points", "3.5 KiB", "2%", 0.02), ("norms", "918 B", "1%", 0.01),
+          ("deletions", "75 B", "<1%", 0.0), ("other", "3.6 KiB", "2%", 0.02)]
+FILES_2 = [("_2.fdm", "157 B"), ("_2.fdt", "79.2 KiB"), ("_2.fdx", "74 B"), ("_2.fnm", "2.7 KiB"),
+           ("_2.kdd", "2.9 KiB"), ("_2.kdi", "281 B")]
 
 INDEXES = ["custom-codec", "custom-formats", "demo", "lucene8", "lucene9"]
 MISSING_CODEC = "Missing codec: the index needs the codec 'LeiaTest', which isn't loaded"
@@ -178,6 +194,25 @@ def merge_hints(hints):
                                for i, h in enumerate(hints)], gap=6, sizingH="fill")
 
 
+def disk_usage(groups, notes=(), total=None):
+    """The disk usage (CO-5): a row per group, its name, a bar of its share, its size and its share; then the
+    notes, muted. The bar has a cell at least for any bytes."""
+    rows = []
+    for name, size, share, fraction in groups:
+        track = 120
+        bar = {"type": "rectangle", "name": "share", "width": max(2, round(track * fraction)), "height": 6,
+               "props": {"fill": t.BLUE, "cornerRadius": 3}}
+        rows.append(row(f"disk/{name}", [text(name, 12, t.FG, width=104, sizingH="fixed"),
+                                         row("bar", [bar], width=track, height=6, sizingH="fixed", sizingV="fixed",
+                                             gap=0, fill=t.ACCENT, cornerRadius=3),
+                                         cell(text(size, 12, t.MUTED_FG), 64, "max"),
+                                         cell(text(share, 12, t.MUTED_FG), 30, "max")],
+                        gap=8, sizingH="fill"))
+    parts = [section("Disk usage", total)] + rows
+    parts += [wrapped(note, 12, t.MUTED_FG) for note in notes]
+    return col("disk-usage", parts, gap=4, sizingH="fill")
+
+
 def pairs(items, key_width=120):
     return col("kv", [row(f"kv/{k}", [text(k, 12, t.MUTED_FG, width=key_width, sizingH="fixed"),
                                       mono(v, 12, t.FG, sizingH="fill", textAutoResize="height")], gap=8,
@@ -200,7 +235,7 @@ def details_box(parts, height=PANES_H):
 
 
 def commit_details(c=COMMITS[0], file_rows=FILES_4, count="42 files · 1.0 MiB", reader=True, height=PANES_H,
-                   hints=()):
+                   hints=(), disk=None):
     gen, file, opened, version, segs, docs, deleted, lucene, data = c
     head = [row("name", [text(file, 16, t.FG, "SemiBold")] + ([badge("opened", "success")] if opened else []),
                 gap=8),
@@ -213,6 +248,8 @@ def commit_details(c=COMMITS[0], file_rows=FILES_4, count="42 files · 1.0 MiB",
         parts += [rule(), section("Merge hints"), merge_hints(hints)]
     parts += [rule(), section("User data")]
     parts.append(pairs(data, 80) if data else text("none", 12, t.FAINT_FG))
+    if disk:
+        parts += [rule(), disk]
     parts += [rule(), section("Files", count), files(file_rows)]
     return details_box(parts, height)
 
@@ -231,7 +268,7 @@ def documents_button(seg, does=True, note=None, hints=False):
 
 
 def segment_details(s=SEGMENTS[1], does=True, note=None, file_rows=None, hints=False, height=PANES_H,
-                    merge=()):
+                    merge=(), disk=None, scrolled=False):
     name, docs, base, deleted, size, lucene, codec, cfs, sid = s
     span = f"Documents {base}–{base + docs - 1}"
     head = [row("name", [text(name, 16, t.FG, "SemiBold"), text(span, 12, t.MUTED_FG)], gap=10),
@@ -250,8 +287,13 @@ def segment_details(s=SEGMENTS[1], does=True, note=None, file_rows=None, hints=F
     for kind, fmt, fields in FIELD_FORMATS:
         parts.append(col(f"ff/{kind}", [row("k", [text(kind, 12, t.FG, "SemiBold"), mono(fmt, 12, t.BLUE)], gap=8),
                                         wrapped(fields, 12, t.MUTED_FG)], gap=2, sizingH="fill"))
+    if disk:
+        parts += [rule(), disk]
     if file_rows:
         parts += [rule(), section("Files"), files(file_rows, False)]
+    if scrolled:
+        # Scrolled down to the disk usage: what comes before it is above the pane.
+        parts = parts[parts.index(disk):] if disk else parts
     return details_box(parts, height)
 
 
@@ -296,6 +338,26 @@ def commits_merge_hint_segment():
                                                       panes(left, segment_details(HINT_SEGMENTS[1],
                                                                                   merge=[SEGMENT_HINT]))],
                  opened=HINT_OPENED)
+
+
+def commits_disk_usage():
+    """The demo's segments_4 (CO-5): its bytes by what the files hold, after its user data and before its
+    files; two of its three segments are compound, so most of the bytes can't be told apart."""
+    t.use("zinc-dark")
+    disk = disk_usage(DISK_4, DISK_4_NOTES, "1.0 MiB · 42 files")
+    return frame("Commits — disk usage", [header(), commits_table(),
+                                          panes(segments_pane(segments_table()), commit_details(disk=disk))])
+
+
+def commits_disk_usage_segment():
+    """Segment _2, not compound, scrolled down to its disk usage: each structure's bytes, then its files."""
+    t.use("zinc-dark")
+    files_2 = [(name, size, None) for name, size in FILES_2]
+    disk = disk_usage(DISK_2, total="175.1 KiB · 33 files")
+    return frame("Commits — a segment's disk usage",
+                 [header(), commits_table(focus=False),
+                  panes(segments_pane(segments_table(selected=2, focus=True)),
+                        segment_details(SEGMENTS[2], file_rows=files_2, disk=disk, scrolled=True))])
 
 
 def commits_segment():
@@ -432,6 +494,8 @@ FRAMES = [
     ("commits-segment", commits_segment),
     ("commits-merge-hints", commits_merge_hints),
     ("commits-merge-hint-segment", commits_merge_hint_segment),
+    ("commits-disk-usage", commits_disk_usage),
+    ("commits-disk-usage-segment", commits_disk_usage_segment),
     ("commits-older", commits_older),
     ("commits-merged", commits_merged),
     ("commits-no-reader", commits_no_reader),

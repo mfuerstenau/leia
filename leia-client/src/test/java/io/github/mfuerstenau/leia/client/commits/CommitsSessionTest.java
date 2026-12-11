@@ -15,9 +15,12 @@ import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsFetch;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsJump;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsView;
+import io.github.mfuerstenau.leia.protocol.app.commits.DiskGroup;
+import io.github.mfuerstenau.leia.protocol.app.commits.DiskShare;
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionChanged;
 import io.github.mfuerstenau.leia.protocol.commits.Commit;
+import io.github.mfuerstenau.leia.protocol.commits.CommitFile;
 import io.github.mfuerstenau.leia.protocol.commits.GetCommitParams;
 import io.github.mfuerstenau.leia.protocol.commits.GetCommitResult;
 import io.github.mfuerstenau.leia.protocol.commits.GetCommitsParams;
@@ -32,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.OptionalLong;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
@@ -189,6 +193,43 @@ class CommitsSessionTest {
 
         assertThat(first.mergeHints()).isEmpty();
         assertThat(first.segmentMergeHints()).isEmpty();
+    }
+
+    @Test
+    void theViewCarriesTheDiskUsageOfTheCommitAndTheSelectedSegment() {
+        CommitsSession session = session(TWO);
+        session.start();
+        answerList(0, list(commit(4, true)));
+        answerCommit(
+                0,
+                new GetCommitResult(
+                        commit(4, true),
+                        List.of(segment("_0", 0, 250), segment("_1", 250, 250)),
+                        List.of(
+                                new CommitFile("_0.fdt", Optional.of("_0"), OptionalLong.of(300)),
+                                new CommitFile("_1.tim", Optional.of("_1"), OptionalLong.of(100)),
+                                new CommitFile("segments_4", Optional.empty(), OptionalLong.of(100)))));
+
+        CommitsView first = session.view();
+
+        assertThat(first.diskUsage())
+                .hasValueSatisfying(usage -> assertThat(usage.groups())
+                        .extracting(DiskShare::group)
+                        .containsExactly(DiskGroup.STORED_FIELDS, DiskGroup.POSTINGS, DiskGroup.OTHER));
+        assertThat(first.segmentDiskUsage())
+                .hasValueSatisfying(usage -> assertThat(usage.groups())
+                        .extracting(DiskShare::group)
+                        .containsExactly(DiskGroup.STORED_FIELDS));
+        assertThat(session.selectSegment(1).segmentDiskUsage())
+                .hasValueSatisfying(usage -> assertThat(usage.bytes()).isEqualTo(100));
+    }
+
+    @Test
+    void withoutACommitThereIsNoDiskUsage() {
+        CommitsView first = session(TWO).start();
+
+        assertThat(first.diskUsage()).isEmpty();
+        assertThat(first.segmentDiskUsage()).isEmpty();
     }
 
     @Test
