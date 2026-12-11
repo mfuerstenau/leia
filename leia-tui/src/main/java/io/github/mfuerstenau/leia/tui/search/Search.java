@@ -12,6 +12,7 @@ import static io.github.mfuerstenau.leia.tui.widgets.Panels.tailRow;
 import dev.tamboui.layout.Constraint;
 import dev.tamboui.layout.Layout;
 import dev.tamboui.layout.Rect;
+import dev.tamboui.style.Style;
 import dev.tamboui.terminal.Frame;
 import dev.tamboui.text.CharWidth;
 import dev.tamboui.text.Line;
@@ -31,6 +32,8 @@ import io.github.mfuerstenau.leia.client.query.ParserSettings;
 import io.github.mfuerstenau.leia.client.query.ScoringSettings;
 import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsMatchQuery;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchClauseComparison;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchComparison;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchExplain;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchHandOff;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchHighlighting;
@@ -180,6 +183,9 @@ public final class Search {
 
         /** Explains any document for the search shown, a hit or not (SE-10). */
         record ExplainDocument(int docId) implements Op {}
+
+        /** Pins the shown explanation for comparison, or unpins it (ADR 0161). */
+        record Pin() implements Op {}
 
         record View() implements Op {}
 
@@ -375,7 +381,7 @@ public final class Search {
                 regex || view == null || view.scores()
                         ? Optional.empty()
                         : Optional.of(words.t("common-search-scoring"));
-            case 'x', 'y' -> regex ? Optional.empty() : need("common-feature-explain", Feature.EXPLAIN);
+            case 'x', 'y', 'P' -> regex ? Optional.empty() : need("common-feature-explain", Feature.EXPLAIN);
             case 'H' -> regex ? Optional.empty() : need("common-feature-highlight", Feature.HIGHLIGHT);
             case 'v' -> regex ? Optional.empty() : need("common-view", Feature.HIGHLIGHT);
             default -> Optional.empty();
@@ -680,6 +686,9 @@ public final class Search {
             }
             case 'x' -> {
                 return Optional.of(Optional.of(new Op.Explain()));
+            }
+            case 'P' -> {
+                return Optional.of(Optional.of(new Op.Pin()));
             }
             case 'y' -> {
                 if (shown.submitted().isPresent()) {
@@ -989,6 +998,7 @@ public final class Search {
                 .moreIf(highlights, SHOW, "H", "tui-key-highlight")
                 .keyIf(supports(Feature.EXPLAIN), SHOW, "x", "tui-key-explain")
                 .moreIf(supports(Feature.EXPLAIN), SHOW, "y", "tui-key-explain-doc")
+                .keyIf(pinnable(), SHOW, "P", unpins() ? "tui-key-unpin" : "tui-key-pin")
                 .more(SHOW, "t", "tui-key-count")
                 .more(SHOW, "l", "tui-key-stored-fields")
                 .keyIf(view != null && view.scores(), SORT, "s/S", "tui-key-sort")
@@ -1419,16 +1429,71 @@ public final class Search {
         frame.renderWidget(Panels.wrapped(List.of(line), panel(title, focused), area), area);
     }
 
+    /** Whether {@code P} pins or unpins: there is an explanation in, or one pinned (ADR 0161). */
+    private boolean pinnable() {
+        return supports(Feature.EXPLAIN)
+                && view != null
+                && (view.pinned().isPresent()
+                        || view.explain().flatMap(SearchExplain::explanation).isPresent());
+    }
+
+    /** Whether {@code P} unpins, as the session does: nothing else is explained, or the pinned document is. */
+    private boolean unpins() {
+        if (view == null || view.pinned().isEmpty()) {
+            return false;
+        }
+        Optional<SearchExplain> explained =
+                view.explain().filter(e -> e.explanation().isPresent());
+        return explained.isEmpty()
+                || explained.get().docId() == view.pinned().get().docId();
+    }
+
     private void renderDetails(Frame frame, Rect area, SearchView shown) {
         boolean focused = focus == Focus.DETAILS && !editing;
         String title;
         List<Line> lines;
         Optional<SearchExplain> explained = shown.explain();
-        if (explained.isPresent()) {
+        Optional<SearchExplain> pinned = shown.pinned();
+        boolean pinnedOnly = pinned.isPresent()
+                && (explained.isEmpty()
+                        || explained.get().docId() == pinned.get().docId());
+        if (shown.comparison().isPresent() && pinned.isPresent() && explained.isPresent()) {
             title = " "
                     + words.t(
-                            "tui-search-explanation",
-                            Arg.text("doc", Integer.toString(explained.get().docId())))
+                            "tui-search-explanation-compared",
+                            Arg.text("doc", Integer.toString(explained.get().docId())),
+                            Arg.text("pinned", Integer.toString(pinned.get().docId())))
+                    + " ";
+            lines = comparisonLines(
+                    shown.comparison().get(),
+                    pinned.get().explanation().orElseThrow(),
+                    explained.get().explanation().orElseThrow(),
+                    Math.max(area.width() - 2, 0));
+        } else if (pinnedOnly) {
+            title = " "
+                    + words.t(
+                            "tui-search-explanation-pinned",
+                            Arg.text("doc", Integer.toString(pinned.get().docId())))
+                    + " ";
+            lines = new ArrayList<>();
+            lines.add(Line.styled(words.t("tui-search-pinned-hint", Arg.text("key", "x")), Form.muted()));
+            pinned.get().explanation().ifPresent(explanation -> explanationLines(explanation, 0, lines));
+        } else if (explained.isPresent()) {
+            title = " "
+                    + (pinned.isPresent()
+                            ? words.t(
+                                    "tui-search-explanation-compared",
+                                    Arg.text(
+                                            "doc",
+                                            Integer.toString(explained.get().docId())),
+                                    Arg.text(
+                                            "pinned",
+                                            Integer.toString(pinned.get().docId())))
+                            : words.t(
+                                    "tui-search-explanation",
+                                    Arg.text(
+                                            "doc",
+                                            Integer.toString(explained.get().docId()))))
                     + " ";
             lines = new ArrayList<>();
             Optional<String> error = words.text(explained.get().error());
@@ -1466,6 +1531,120 @@ public final class Search {
                         .block(block)
                         .build(),
                 area);
+    }
+
+    /** The narrowest column of a tree beside the other (ADR 0161). */
+    static final int TREE_MIN_WIDTH = 40;
+
+    /** Between the two trees side by side. */
+    private static final String TREE_GAP = " │ ";
+
+    /**
+     * The pinned explanation compared with the shown one, {@code width} columns wide (ADR 0161): the
+     * scores and their difference, a row per clause, then both trees, side by side where each gets
+     * {@link #TREE_MIN_WIDTH} columns, else the pinned one above the shown one.
+     */
+    private List<Line> comparisonLines(SearchComparison comparison, Explanation pinned, Explanation shown, int width) {
+        String pinnedDoc = Integer.toString(comparison.pinnedDoc());
+        String shownDoc = Integer.toString(comparison.shownDoc());
+        List<Line> lines = new ArrayList<>();
+        lines.add(Line.styled(
+                words.t(
+                        "tui-search-compare-scores",
+                        Arg.text("pinned", pinnedDoc),
+                        Arg.text("pinned-score", comparison.pinnedScore()),
+                        Arg.text("shown", shownDoc),
+                        Arg.text("shown-score", comparison.shownScore()),
+                        Arg.text("difference", comparison.difference())),
+                Palette.current().label()));
+        lines.add(Line.empty());
+        lines.addAll(clauseLines(comparison, width));
+        lines.add(Line.empty());
+        List<Line> left = new ArrayList<>();
+        left.add(Line.styled(
+                words.t("tui-search-pinned-doc", Arg.text("doc", pinnedDoc)),
+                Palette.current().heading()));
+        explanationLines(pinned, 0, left);
+        List<Line> right = new ArrayList<>();
+        right.add(Line.styled(
+                words.t("tui-search-shown-doc", Arg.text("doc", shownDoc)),
+                Palette.current().heading()));
+        explanationLines(shown, 0, right);
+        if (width >= 2 * TREE_MIN_WIDTH + TREE_GAP.length()) {
+            int column = (width - TREE_GAP.length()) / 2;
+            for (int i = 0; i < Math.max(left.size(), right.size()); i++) {
+                List<Span> spans = new ArrayList<>(cell(i < left.size() ? left.get(i) : Line.empty(), column));
+                spans.add(Span.styled(TREE_GAP, Form.muted()));
+                spans.addAll(cell(i < right.size() ? right.get(i) : Line.empty(), column));
+                lines.add(Line.from(spans));
+            }
+        } else {
+            lines.addAll(left);
+            lines.add(Line.empty());
+            lines.addAll(right);
+        }
+        return lines;
+    }
+
+    /** {@code line} in {@code width} columns: cut with {@code …}, or padded, in its first span's style. */
+    private static List<Span> cell(Line line, int width) {
+        String text = line.rawContent();
+        Style style =
+                line.spans().isEmpty() ? Style.EMPTY : line.spans().getFirst().style();
+        String shown = Panels.ellipsized(text, width);
+        return List.of(Span.styled(shown + " ".repeat(Math.max(width - CharWidth.of(shown), 0)), style));
+    }
+
+    /**
+     * The clauses compared, a row each: the clause, cut with {@code …} to leave room for the values,
+     * the pinned and the shown value, a {@code –} in the warning's colour where the clause doesn't
+     * match, and the difference.
+     */
+    private List<Line> clauseLines(SearchComparison comparison, int width) {
+        String missing = "–";
+        String[] titles = {
+            words.t("tui-search-compare-clause"),
+            words.t("tui-search-compare-doc", Arg.text("doc", Integer.toString(comparison.pinnedDoc()))),
+            words.t("tui-search-compare-doc", Arg.text("doc", Integer.toString(comparison.shownDoc()))),
+            "Δ" // not words: the difference's sign
+        };
+        int[] widths = new int[4];
+        for (int column = 1; column < 4; column++) {
+            widths[column] = CharWidth.of(titles[column]);
+        }
+        for (SearchClauseComparison clause : comparison.clauses()) {
+            widths[1] = Math.max(widths[1], CharWidth.of(clause.pinned().orElse(missing)));
+            widths[2] = Math.max(widths[2], CharWidth.of(clause.shown().orElse(missing)));
+            widths[3] = Math.max(widths[3], CharWidth.of(clause.difference()));
+        }
+        widths[0] = Math.max(width - widths[1] - widths[2] - widths[3] - 3 * 2, 8);
+        Style heading = Palette.current().heading();
+        List<Line> lines = new ArrayList<>();
+        lines.add(Line.from(
+                Span.styled(Form.padded(Panels.ellipsized(titles[0], widths[0]), widths[0]), heading),
+                Span.styled("  " + padLeft(titles[1], widths[1]), heading),
+                Span.styled("  " + padLeft(titles[2], widths[2]), heading),
+                Span.styled("  " + padLeft(titles[3], widths[3]), heading)));
+        Style warning = Palette.current().warning();
+        for (SearchClauseComparison clause : comparison.clauses()) {
+            String text = TextFormat.escapeControl(clause.clause());
+            lines.add(Line.from(
+                    Span.raw(Form.padded(Panels.ellipsized(text, widths[0]), widths[0])),
+                    valueSpan(clause.pinned(), widths[1], missing, warning),
+                    valueSpan(clause.shown(), widths[2], missing, warning),
+                    Span.raw("  " + padLeft(clause.difference(), widths[3]))));
+        }
+        return lines;
+    }
+
+    private static Span valueSpan(Optional<String> value, int width, String missing, Style warning) {
+        return value.isPresent()
+                ? Span.raw("  " + padLeft(value.get(), width))
+                : Span.styled("  " + padLeft(missing, width), warning);
+    }
+
+    private static String padLeft(String text, int width) {
+        return " ".repeat(Math.max(width - CharWidth.of(text), 0)) + text;
     }
 
     /** Whether a document asked for by its id is a hit, doesn't match, or matches beyond the hits fetched (SE-10). */
