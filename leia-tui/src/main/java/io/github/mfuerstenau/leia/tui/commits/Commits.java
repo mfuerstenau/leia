@@ -82,6 +82,9 @@ public final class Commits {
 
     private static final int COLUMN_SPACING = 2;
 
+    /** The segments panel's inner height from which the bar of their sizes shows: the bar, the header and a row. */
+    private static final int BAR_MIN_INNER = 4;
+
     /** Keys in the details are padded to the longest one, up to this width. */
     private static final int KEY_WIDTH = 28;
 
@@ -670,14 +673,26 @@ public final class Commits {
                         shownColumns))
                 .toList();
         segmentTable.select(shown.segmentRow());
-        Table table = table(rows, focused)
+        Table.Builder table = table(rows, focused)
                 .widths(Arrays.stream(widths, 0, shownColumns)
                         .mapToObj(Constraint::length)
                         .toList())
-                .header(header)
-                .block(block)
-                .build();
-        frame.renderStatefulWidget(table, area, segmentTable);
+                .header(header);
+        // The bar by size above the table, where the table keeps its header and a row (CO-2).
+        Rect inner = block.inner(area);
+        Line bar = inner.height() >= BAR_MIN_INNER
+                ? SegmentBar.line(segments, shown.segmentRow(), focused, inner.width())
+                : null;
+        if (bar == null) {
+            frame.renderStatefulWidget(table.block(block).build(), area, segmentTable);
+            return;
+        }
+        frame.renderWidget(block, area);
+        List<Rect> parts = Layout.vertical()
+                .constraints(Constraint.length(1), Constraint.fill())
+                .split(inner);
+        frame.renderWidget(Paragraph.builder().text(Text.from(bar)).build(), parts.get(0));
+        frame.renderStatefulWidget(table.build(), parts.get(1), segmentTable);
     }
 
     private void renderDetails(Frame frame, Rect area, CommitsView shown) {

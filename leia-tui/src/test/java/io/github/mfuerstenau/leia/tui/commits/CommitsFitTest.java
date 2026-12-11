@@ -39,7 +39,9 @@ class CommitsFitTest {
         "the",
         "directory",
         "can",
-        "read"
+        "read",
+        // The unit of the larger sizes, which German's "gibt" begins with.
+        "GiB"
     };
 
     private static void check(FitScenes scenes, String scene, CommitsPlay play) {
@@ -71,6 +73,12 @@ class CommitsFitTest {
         play.press(key(KeyCode.ESCAPE));
         play.press(key(KeyCode.DOWN));
         check(scenes, "other commit", play);
+
+        CommitsPlay many = new CommitsPlay(scenes.words(), List.of("index"), true);
+        many.listed(0, CommitsTest.list(CommitsTest.commit(4, true)));
+        many.read(0, CommitsTest.manySegments(4, 60));
+        many.press(key(KeyCode.ENTER));
+        check(scenes, "more segments than the bar has cells", many);
 
         CommitsPlay several = new CommitsPlay(scenes.words(), List.of("index", "other"), true);
         several.listed(0, CommitsTest.list(CommitsTest.commit(4, true)));
