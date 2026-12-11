@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-11
 - **Amends:** ADR 0143 (the search screen's session), ADR 0161 (the explanation in the view)
+- **Amended by:** ADR 0163 (a term in no document: its field rebuilt, and the term the document holds like it)
 
 ## Context
 

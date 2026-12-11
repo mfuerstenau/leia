@@ -235,7 +235,6 @@ None open.
 ## Bugs
 
 From trying SE-15 by hand on the demo index (2026-12-11):
-- [ ] A term in no document hides the one the document holds like it: term mode `title:Lamp` explained on doc 344, whose title holds `lamp`, says only "No document has Lamp in title" (`TERM_NOWHERE`), never "has lamp instead" (`TERM_LIKE`). ADR 0162 §4.3 rebuilds only the fields of leaves whose terms are in some document. Proposed: rebuild those fields too, and give `TERM_LIKE` where the document holds a like term, else `TERM_NOWHERE` (amends ADR 0162).
 - [ ] `TERM_NOWHERE`'s jump shows the terms from the missing one on, never the neighbours before it: `g t` (and the GUI's Terms link) on `lampshade` lists `large`, `lazy`, …, and `lamp` above it can't be reached without a new seek (a `TermsEnum` reads forward only).
 - [ ] With several hints, the TUI's `g` menu offers only the first hint's term and field.
 

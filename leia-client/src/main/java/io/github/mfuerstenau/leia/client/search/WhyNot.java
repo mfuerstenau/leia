@@ -95,18 +95,16 @@ final class WhyNot {
         }
 
         /**
-         * The fields to rebuild the document's terms of: the indexed fields of the patterns, and of the
-         * terms some document holds, in the leaves' order.
+         * The fields to rebuild the document's terms of: the indexed fields of the patterns and of the
+         * terms, in the leaves' order; those of the terms no document holds too, for the terms the
+         * document holds like them (ADR 0163).
          */
         List<String> docFields(Map<String, Map<String, Integer>> docFreqs) {
             Set<String> fields = new LinkedHashSet<>();
             for (QueryLeaf leaf : leaves) {
-                if (!indexed(leaf.field())) {
-                    continue;
-                }
-                Map<String, Integer> found = docFreqs.getOrDefault(leaf.field(), Map.of());
-                if (leaf.kind() == QueryLeafKind.PATTERN
-                        || leaf.terms().stream().anyMatch(term -> found.getOrDefault(term, -1) != 0)) {
+                if (indexed(leaf.field())
+                        && (leaf.kind() == QueryLeafKind.PATTERN
+                                || !leaf.terms().isEmpty())) {
                     fields.add(leaf.field());
                 }
             }
@@ -176,30 +174,36 @@ final class WhyNot {
             }
             Set<String> known = docTerms.known().get(field);
             Long unchecked = docTerms.unchecked().get(field);
+            Map<String, Integer> found = docFreqs.getOrDefault(field, Map.of());
             if (known != null && known.isEmpty()) {
-                return Looked.lacking(fieldHint(
+                List<SearchHint> hints = new ArrayList<>();
+                for (String term : leaf.terms()) {
+                    if (nowhere(found, term)) {
+                        hints.add(nowhereHint(field, term));
+                    }
+                }
+                hints.add(fieldHint(
                         SearchHintKind.FIELD_EMPTY,
                         "client-search-why-field-empty",
                         field,
                         SearchHintJump.DOCUMENT_FIELD));
+                return new Looked(Status.LACKING, hints);
             }
             if (leaf.kind() == QueryLeafKind.PATTERN) {
                 return unchecked != null ? Looked.maybe(notChecked(field, unchecked)) : Looked.maybe();
             }
-            Map<String, Integer> found = docFreqs.getOrDefault(field, Map.of());
             List<SearchHint> hints = new ArrayList<>();
             boolean lacking = false;
             boolean unknown = false;
             for (String term : leaf.terms()) {
                 Integer docFreq = found.get(term);
-                if (docFreq != null && docFreq == 0) {
+                if (nowhere(found, term)) {
                     lacking = true;
-                    hints.add(hint(
-                            SearchHintKind.TERM_NOWHERE,
-                            Messages.of("client-search-why-nowhere", Arg.text("term", term), Arg.text("field", field)),
-                            field,
-                            term,
-                            SearchHintJump.TERM));
+                    hints.add(nowhereHint(field, term));
+                    if (known != null) {
+                        likeHint(field, term, known, Likeness.CASE, Likeness.WHOLE)
+                                .ifPresent(hints::add);
+                    }
                 } else if (known == null) {
                     unknown = true;
                     if (unchecked != null) {
@@ -274,12 +278,32 @@ final class WhyNot {
         return hint(SearchHintKind.NOT_CHECKED, message, field, null, SearchHintJump.NONE);
     }
 
-    /** The document lacks {@code term}: the terms it has like it, or how many documents have it. */
-    private static SearchHint lacking(String field, String term, @Nullable Integer docFreq, Set<String> known) {
-        for (Likeness likeness : Likeness.values()) {
+    /** Whether no document holds {@code term}, as {@code found}, its field's lookups, says. */
+    private static boolean nowhere(Map<String, Integer> found, String term) {
+        Integer docFreq = found.get(term);
+        return docFreq != null && docFreq == 0;
+    }
+
+    /** No document holds {@code term} in {@code field}. */
+    private static SearchHint nowhereHint(String field, String term) {
+        return hint(
+                SearchHintKind.TERM_NOWHERE,
+                Messages.of("client-search-why-nowhere", Arg.text("term", term), Arg.text("field", field)),
+                field,
+                term,
+                SearchHintJump.TERM);
+    }
+
+    /**
+     * The terms the document holds like {@code term}, by the first of {@code likenesses} that finds any:
+     * for a term no document holds, only case and accents or a word of a field indexed whole, as a
+     * shared start alone would find too many (ADR 0163).
+     */
+    private static Optional<SearchHint> likeHint(String field, String term, Set<String> known, Likeness... likenesses) {
+        for (Likeness likeness : likenesses) {
             List<String> like = like(term, known, likeness);
             if (!like.isEmpty()) {
-                return hint(
+                return Optional.of(hint(
                         SearchHintKind.TERM_LIKE,
                         Messages.of(
                                 likeness.key,
@@ -288,8 +312,17 @@ final class WhyNot {
                                 Arg.text("term", term)),
                         field,
                         term,
-                        SearchHintJump.DOCUMENT_FIELD);
+                        SearchHintJump.DOCUMENT_FIELD));
             }
+        }
+        return Optional.empty();
+    }
+
+    /** The document lacks {@code term}: the terms it has like it, or how many documents have it. */
+    private static SearchHint lacking(String field, String term, @Nullable Integer docFreq, Set<String> known) {
+        Optional<SearchHint> like = likeHint(field, term, known, Likeness.values());
+        if (like.isPresent()) {
+            return like.get();
         }
         return hint(
                 SearchHintKind.TERM_LACKING,
