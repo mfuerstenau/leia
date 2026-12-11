@@ -883,6 +883,14 @@ final class Lucene3Index implements RuntimeIndex, Documents, Terms, Search {
      * Lucene 5.5 and later answer it.
      */
     @Override
+    public List<QueryLeaf> queryTerms(ParsedQuery parsed) {
+        if (!(parsed instanceof Lucene3Query lucene3)) {
+            throw new IllegalArgumentException("Not a query of this index: " + parsed);
+        }
+        return Lucene3QueryTerms.leaves(lucene3.query);
+    }
+
+    @Override
     public Explanation explain(ParsedQuery parsed, int docId, LongConsumer progress) throws IOException {
         if (!(parsed instanceof Lucene3Query lucene3)) {
             throw new IllegalArgumentException("Not a query of this index: " + parsed);

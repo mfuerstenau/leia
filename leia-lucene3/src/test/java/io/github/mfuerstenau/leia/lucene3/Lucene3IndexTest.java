@@ -9,6 +9,7 @@ import io.github.mfuerstenau.leia.runtime.Commits;
 import io.github.mfuerstenau.leia.runtime.DirectoryKind;
 import io.github.mfuerstenau.leia.runtime.Documents;
 import io.github.mfuerstenau.leia.runtime.LuceneRuntime;
+import io.github.mfuerstenau.leia.runtime.QueryLeaves;
 import io.github.mfuerstenau.leia.runtime.Rebuild;
 import io.github.mfuerstenau.leia.runtime.RuntimeIndex;
 import io.github.mfuerstenau.leia.runtime.Search;
@@ -271,6 +272,17 @@ class Lucene3IndexTest {
             assertThat(results.hits().getFirst().fields()).containsOnlyKeys("id");
             assertThatThrownBy(() -> index.search().orElseThrow().parse("body:(", BODY, standard()))
                     .isInstanceOf(Search.InvalidQueryException.class);
+        }
+    }
+
+    @Test
+    void answersTheQueryTerms() throws Exception {
+        try (RuntimeIndex index = open3()) {
+            Search search = index.search().orElseThrow();
+            assertThat(QueryLeaves.describe(search.queryTerms(search.parse(QueryLeaves.QUERY, BODY, standard()))))
+                    .containsExactlyElementsOf(QueryLeaves.LEAVES);
+            assertThat(QueryLeaves.describe(search.queryTerms(search.term("id", "2".getBytes(StandardCharsets.UTF_8)))))
+                    .containsExactly("id TERM [2] required id:2");
         }
     }
 

@@ -54,7 +54,7 @@ Goal: when an explained document doesn't match (SE-10), say what is probably wro
 - `getTermDocFreqs` (AN-7) for the query's terms in their fields;
 - the document's own terms in that field, from its term vector (DO-4) or a rebuild (DO-5);
 - the field's flags (OV-2).
-- [ ] ADR: the query's terms per field (from the rewritten query, or from the analysis of the query line by the client's analyzer), and the kinds of hint:
+- [x] ADR 0162: the query's terms per field (from the rewritten query, or from the analysis of the query line by the client's analyzer), and the kinds of hint:
   - a term in no document of the field;
   - a term the document lacks while it has a term like it (the same stem or prefix: a stemmer or analyzer mismatch);
   - a field that isn't indexed or isn't tokenized;
@@ -62,7 +62,8 @@ Goal: when an explained document doesn't match (SE-10), say what is probably wro
   - a field the document has no terms in.
   
   Also settle the limits (how many terms, how long a rebuild may run) and when this runs (only for a miss, as a job).
-- [ ] Server or runtime, only if needed: the query's terms per field, if the rewritten query's text isn't enough (`Query.visit` in the runtimes that have it).
+- [x] Runtime: `Search.queryTerms` (interface 32), each runtime walking its query classes, Lucene 9 and 10 visiting what they don't know (the rewritten query's text isn't enough).
+- [ ] Protocol and server: `getQueryTerms`, and the view's `SearchWhyNot`.
 - [ ] Client: a job in `SearchSession` after an explanation that doesn't match. It composes the lookups and puts the hints in `SearchExplain` as `Message`s.
 - [ ] TUI and GUI: the hints under "doesn't match", with jumps to the term (TE-1) and to the document's field (DO-1).
 - [ ] Docs: SE-15 in `docs/ui/features.md`.

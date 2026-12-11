@@ -1175,6 +1175,15 @@ final class Lucene7Index
         return true;
     }
 
+    /** {@inheritDoc} A More-Like-This query has none. */
+    @Override
+    public List<QueryLeaf> queryTerms(ParsedQuery parsed) {
+        if (!(parsed instanceof Lucene7Query lucene7)) {
+            throw new IllegalArgumentException("Not a query of this index: " + parsed);
+        }
+        return Lucene7QueryTerms.leaves(lucene7.query);
+    }
+
     /** {@inheritDoc} It scores with 7.7's default, BM25 with k1 1.2 and b 0.75. */
     @Override
     public Explanation explain(ParsedQuery parsed, int docId, LongConsumer progress) throws IOException {

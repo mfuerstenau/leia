@@ -1195,6 +1195,12 @@ final class Lucene9Index
         return true;
     }
 
+    /** {@inheritDoc} A More-Like-This query has none. */
+    @Override
+    public List<QueryLeaf> queryTerms(ParsedQuery parsed) {
+        return Lucene9QueryTerms.leaves(query(parsed));
+    }
+
     /** {@inheritDoc} It scores with 9.12's default, BM25 with k1 1.2 and b 0.75. */
     @Override
     public Explanation explain(ParsedQuery parsed, int docId, LongConsumer progress) throws IOException {
