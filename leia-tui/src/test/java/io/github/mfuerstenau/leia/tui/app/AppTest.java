@@ -674,7 +674,8 @@ class AppTest {
         play.answered(Methods.GET_TERM_DOC_FREQS, docFreqs);
         play.answered(Methods.GET_TERM_DOC_FREQS, docFreqs);
         assertThat(play.server.last(Methods.START_RECONSTRUCT).params())
-                .isEqualTo(new StartReconstructParams(2, Optional.of(List.of("id"))));
+                .as("body too, for the terms like q the document holds (ADR 0163)")
+                .isEqualTo(new StartReconstructParams(2, Optional.of(List.of("body", "id"))));
         play.jobStarted(Methods.START_RECONSTRUCT);
         play.answered(
                 Methods.GET_RECONSTRUCT,

@@ -122,6 +122,9 @@ shots() {
         --press enter
     shot search-why-not-nowhere --screen search "${demo[@]}" --press ctrl+f --type 'title:lampshade AND body:qu*' \
         --press enter --press ctrl+y --press end --type 7 --press enter
+    # A term in no document, which document 344 holds in lower case (ADR 0163): term mode, Lamp.
+    shot search-why-not-case --screen search "${demo[@]}" --press ctrl+m --press ctrl+m --press ctrl+f --type Lamp \
+        --press enter --press ctrl+y --press end --type 344 --press enter
     # An explanation pinned, then compared with the next hit's (SE-14); wide, the trees side by side.
     local pin=(--press ctrl+x --press ctrl+shift+p)
     shot search-explain-pinned --screen search "${demo[@]}" "${query[@]}" "${pin[@]}"

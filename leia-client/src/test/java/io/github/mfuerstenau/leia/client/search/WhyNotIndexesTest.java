@@ -8,6 +8,7 @@ import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.analysis.Analyzer;
 import io.github.mfuerstenau.leia.protocol.analysis.StandardAnalyzer;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchHint;
+import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.document.GetReconstructResult;
 import io.github.mfuerstenau.leia.protocol.document.ReconstructedField;
 import io.github.mfuerstenau.leia.protocol.document.StartReconstructParams;
@@ -26,6 +27,7 @@ import io.github.mfuerstenau.leia.protocol.search.QueryOperator;
 import io.github.mfuerstenau.leia.protocol.search.SearchQuery;
 import io.github.mfuerstenau.leia.protocol.search.Similarity;
 import io.github.mfuerstenau.leia.protocol.search.StartExplainParams;
+import io.github.mfuerstenau.leia.protocol.search.TermQuery;
 import io.github.mfuerstenau.leia.protocol.terms.GetTermDocFreqsParams;
 import io.github.mfuerstenau.leia.protocol.terms.TermDocFreq;
 import io.github.mfuerstenau.leia.server.LeiaBackend;
@@ -67,6 +69,16 @@ class WhyNotIndexesTest {
         server.close();
     }
 
+    private static SearchQuery term(String field, String term) {
+        return new SearchQuery(
+                Optional.empty(),
+                Optional.empty(),
+                Optional.of(new TermQuery(field, new BytesValue(term, false))),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty());
+    }
+
     private static SearchQuery classic(String expression) {
         Analyzer standard = new Analyzer(
                 Optional.of(new StandardAnalyzer()),
@@ -93,13 +105,17 @@ class WhyNotIndexesTest {
      * index}, each as its kind, field and term, then its English words.
      */
     private static List<String> whyNot(String index, String expression, int doc) throws Exception {
+        return whyNot(index, classic(expression), doc);
+    }
+
+    /** The hints for document {@code doc}, which doesn't match {@code query} in test index {@code index}. */
+    private static List<String> whyNot(String index, SearchQuery query, int doc) throws Exception {
         String path = Path.of(System.getProperty("leia.test.index." + index))
                 .toAbsolutePath()
                 .normalize()
                 .toString();
         server.call(Methods.OPEN_INDEX, new OpenIndexParams(path)).get();
         try {
-            SearchQuery query = classic(expression);
             assertThat(explain(query, doc).match()).as("a miss").isFalse();
             List<IndexField> fields = server.call(Methods.GET_INDEX_STATS, new GetIndexStatsParams())
                     .get()
@@ -182,6 +198,13 @@ class WhyNotIndexesTest {
                 .containsExactly(
                         "NO_FIELD Body - | The index has no field Body, but body.",
                         "NOT_INDEXED price - | price isn't indexed: it has no terms to match.");
+        assertThat(whyNot("demo", term("title", "Lamp"), 344))
+                .as("document 344's title is \"Lamp sport small\", indexed in lower case")
+                .containsExactly(
+                        "TERM_NOWHERE title Lamp | No document has Lamp in title:"
+                                + " the index may be analyzed otherwise.",
+                        "TERM_LIKE title Lamp | The document has lamp in title, not Lamp:"
+                                + " they differ in case or accents only.");
     }
 
     @Test

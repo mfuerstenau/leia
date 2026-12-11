@@ -2,6 +2,7 @@ package io.github.mfuerstenau.leia.client.search;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import io.github.mfuerstenau.leia.client.query.AnalysisSettings;
 import io.github.mfuerstenau.leia.client.query.AnalyzerSettings;
@@ -1087,16 +1088,22 @@ class SearchSessionTest {
     }
 
     @Test
-    void aTermInNoDocumentNeedsNoRebuild() throws RpcException {
+    void aTermInNoDocumentHasItsFieldRebuiltForTheTermsLikeIt() throws RpcException {
         SearchSession session = missed(searched(session(), 3, 3), 400, 8);
         server.last(Methods.GET_QUERY_TERMS).complete(new GetQueryTermsResult(List.of(LAMP)));
         server.last(Methods.GET_TERM_DOC_FREQS)
                 .complete(new GetTermDocFreqsResult(List.of(new TermDocFreq("lamp", 0))));
+        assertThat(server.last(Methods.START_RECONSTRUCT).params())
+                .isEqualTo(new StartReconstructParams(400, Optional.of(List.of("body"))));
+        server.last(Methods.START_RECONSTRUCT).complete(new JobStarted(11));
+        scheduler.advance(10);
+        server.last(Methods.GET_RECONSTRUCT).complete(rebuilt("body", "Lamp", "table"));
 
-        assertThat(server.calls(Methods.START_RECONSTRUCT)).isEmpty();
         assertThat(whyNot(session.view()).hints())
-                .extracting(SearchHint::kind)
-                .containsExactly(SearchHintKind.TERM_NOWHERE);
+                .extracting(SearchHint::kind, SearchHint::jump)
+                .containsExactly(
+                        tuple(SearchHintKind.TERM_NOWHERE, SearchHintJump.TERM),
+                        tuple(SearchHintKind.TERM_LIKE, SearchHintJump.DOCUMENT_FIELD));
     }
 
     @Test

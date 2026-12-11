@@ -93,7 +93,9 @@ class WhyNotTest {
         assertThat(plan.docFields(Map.of("body", Map.of("lamp", 2, "red", 0))))
                 .as("a pattern's field, and the fields of terms some document has")
                 .containsExactly("body", "title");
-        assertThat(plan.docFields(Map.of("body", Map.of("lamp", 0, "red", 0)))).containsExactly("title");
+        assertThat(plan.docFields(Map.of("body", Map.of("lamp", 0, "red", 0))))
+                .as("also of terms no document has, for the terms the document has like them")
+                .containsExactly("body", "title");
     }
 
     @Test
@@ -122,8 +124,50 @@ class WhyNotTest {
                         List.of(term("body", "lamp", true)),
                         Map.of("body", Map.of("lamp", 0)),
                         known(Map.of("body", Set.of("lamps")))))
+                .as("a shared start alone isn't like enough for a term no document has")
                 .containsExactly("TERM_NOWHERE body lamp TERM | No document has lamp in body:"
                         + " the index may be analyzed otherwise.");
+    }
+
+    @Test
+    void namesATermInNoDocumentAndTheOneTheDocumentHoldsLikeIt() {
+        Map<String, Map<String, Integer>> docFreqs = Map.of("title", Map.of("Lamp", 0, "cafe", 0, "lamp", 0));
+
+        assertThat(hints(List.of(term("title", "Lamp", true)), docFreqs, known(Map.of("title", Set.of("lamp", "red")))))
+                .containsExactly(
+                        "TERM_NOWHERE title Lamp TERM | No document has Lamp in title:"
+                                + " the index may be analyzed otherwise.",
+                        "TERM_LIKE title Lamp DOCUMENT_FIELD | The document has lamp in title, not Lamp:"
+                                + " they differ in case or accents only.");
+        assertThat(hints(List.of(term("title", "cafe", true)), docFreqs, known(Map.of("title", Set.of("café")))))
+                .extracting(hint -> hint.substring(0, hint.indexOf(" |")))
+                .containsExactly("TERM_NOWHERE title cafe TERM", "TERM_LIKE title cafe DOCUMENT_FIELD");
+        assertThat(hints(List.of(term("title", "lamp", true)), docFreqs, known(Map.of("title", Set.of("Red Lamp")))))
+                .containsExactly(
+                        "TERM_NOWHERE title lamp TERM | No document has lamp in title:"
+                                + " the index may be analyzed otherwise.",
+                        "TERM_LIKE title lamp DOCUMENT_FIELD | The document has Red Lamp in title, not lamp:"
+                                + " the field looks indexed whole.");
+    }
+
+    @Test
+    void namesATermInNoDocumentBesidesAFieldTheDocumentHasNoTermsIn() {
+        assertThat(hints(
+                        List.of(term("title", "Lamp", true)),
+                        Map.of("title", Map.of("Lamp", 0)),
+                        known(Map.of("title", Set.of()))))
+                .extracting(hint -> hint.substring(0, hint.indexOf(" |")))
+                .containsExactly("TERM_NOWHERE title Lamp TERM", "FIELD_EMPTY title - DOCUMENT_FIELD");
+    }
+
+    @Test
+    void namesATermInNoDocumentAloneWhereTheFieldWasntChecked() {
+        assertThat(hints(
+                        List.of(term("title", "Lamp", true)),
+                        Map.of("title", Map.of("Lamp", 0)),
+                        new WhyNot.DocTerms(Map.of(), Map.of("title", 2_500_000L))))
+                .extracting(hint -> hint.substring(0, hint.indexOf(" |")))
+                .containsExactly("TERM_NOWHERE title Lamp TERM");
     }
 
     @Test
