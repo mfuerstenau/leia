@@ -87,7 +87,8 @@ class OverviewViewsTest {
                 OptionalLong.empty(),
                 Optional.empty(),
                 needsScan,
-                OptionalInt.empty());
+                OptionalInt.empty(),
+                List.of());
     }
 
     @Test
@@ -139,7 +140,8 @@ class OverviewViewsTest {
                         OptionalLong.empty(),
                         Optional.empty(),
                         false,
-                        OptionalInt.empty()));
+                        OptionalInt.empty(),
+                        List.of()));
         assertThat(view.rows().get(1).scan()).isEqualTo(TermScanState.QUEUED);
         assertThat(view.scanning()).isTrue();
         assertThat(view.busy()).isTrue();

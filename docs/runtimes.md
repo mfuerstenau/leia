@@ -49,6 +49,7 @@ The first index of a path decides which Lucene opens it, by the major in its new
 | `EXPORT_TERMS` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `REOPEN` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `AUTO_STOP_WORDS` | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `SCHEMA_DIFFERENCES` | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 1. Only if a field has doc values (ADR 0046 §6).
 2. Only if a field has points (ADR 0048 §3).

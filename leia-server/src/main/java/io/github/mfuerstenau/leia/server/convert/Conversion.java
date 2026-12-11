@@ -232,14 +232,19 @@ final class Conversion {
         }
         warnings.add(new ConvertWarning(ConvertWarningKind.PER_FIELD_FORMATS));
         for (Writer.Warning warning : plan.warnings()) {
-            warnings.add(new ConvertWarning(
-                    switch (warning.kind()) {
-                        case UNSORTED_SEGMENT -> ConvertWarningKind.UNSORTED_SEGMENT;
-                        case HNSW_REBUILT -> ConvertWarningKind.HNSW_REBUILT;
-                    },
-                    Optional.of(warning.subject()),
-                    OptionalInt.empty()));
+            warnings.add(warning(warning));
         }
         return List.copyOf(warnings);
+    }
+
+    /** A writer's warning, as the protocol has it. */
+    static ConvertWarning warning(Writer.Warning warning) {
+        return new ConvertWarning(
+                switch (warning.kind()) {
+                    case UNSORTED_SEGMENT -> ConvertWarningKind.UNSORTED_SEGMENT;
+                    case HNSW_REBUILT -> ConvertWarningKind.HNSW_REBUILT;
+                },
+                Optional.of(warning.subject()),
+                OptionalInt.empty());
     }
 }

@@ -39,6 +39,8 @@ import io.github.mfuerstenau.leia.protocol.index.CloseIndexParams;
 import io.github.mfuerstenau.leia.protocol.index.CloseIndexResult;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsParams;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
+import io.github.mfuerstenau.leia.protocol.index.GetSchemaDifferencesParams;
+import io.github.mfuerstenau.leia.protocol.index.GetSchemaDifferencesResult;
 import io.github.mfuerstenau.leia.protocol.index.OpenIndexParams;
 import io.github.mfuerstenau.leia.protocol.index.OpenIndexResult;
 import io.github.mfuerstenau.leia.protocol.index.ReopenIndexParams;
@@ -122,6 +124,15 @@ public final class Methods {
      */
     public static final RpcMethod<GetIndexStatsParams, GetIndexStatsResult> GET_INDEX_STATS =
             new RpcMethod<>("getIndexStats", GetIndexStatsParams.class, GetIndexStatsResult.class);
+
+    /**
+     * Where a field's schema differs between the segments of each index directory of the open path,
+     * as the converter would unify it, without a target (ADR 0160). Reads only the segments' field
+     * infos, so it is a plain call. Fails with {@code NO_INDEX_OPEN}, {@code NO_READER}, {@code
+     * NOT_SUPPORTED} on a runtime without {@code SCHEMA_DIFFERENCES}, or {@code INDEX_NOT_READABLE}.
+     */
+    public static final RpcMethod<GetSchemaDifferencesParams, GetSchemaDifferencesResult> GET_SCHEMA_DIFFERENCES =
+            new RpcMethod<>("getSchemaDifferences", GetSchemaDifferencesParams.class, GetSchemaDifferencesResult.class);
 
     /**
      * Closes the open index, if any, and stops its jobs. Closing when no index is open is not an
@@ -578,6 +589,7 @@ public final class Methods {
             OPEN_INDEX,
             REOPEN_INDEX,
             GET_INDEX_STATS,
+            GET_SCHEMA_DIFFERENCES,
             CLOSE_INDEX,
             START_FIELD_TERM_SCAN,
             GET_FIELD_TERM_SCAN,

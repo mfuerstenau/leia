@@ -2,6 +2,7 @@ package io.github.mfuerstenau.leia.client.overview;
 
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewRow;
+import io.github.mfuerstenau.leia.protocol.app.overview.OverviewSchema;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewSort;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewStoredFields;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewTopTerms;
@@ -50,7 +51,18 @@ public final class OverviewViews {
                 selected < 0 ? Optional.empty() : topTerms(model, model.order().get(selected), fields),
                 storedFields(model.storedFields()),
                 model.scanning(),
-                model.busy());
+                model.busy(),
+                schema(model));
+    }
+
+    /** Where the schema differs across the segments, once checked (ADR 0160). */
+    private static Optional<OverviewSchema> schema(OverviewModel model) {
+        SchemaText.Words words = model.schema();
+        Message error = model.schemaError();
+        if (words != null) {
+            return Optional.of(new OverviewSchema(words.count(), words.index(), Optional.empty()));
+        }
+        return error == null ? Optional.empty() : Optional.of(new OverviewSchema(0, List.of(), Optional.of(error)));
     }
 
     /**
@@ -91,7 +103,8 @@ public final class OverviewViews {
                 uniqueTerms,
                 error,
                 model.needsScan(field),
-                stored == null ? OptionalInt.empty() : OptionalInt.of(stored.liveDocs()));
+                stored == null ? OptionalInt.empty() : OptionalInt.of(stored.liveDocs()),
+                model.schema() == null ? List.of() : model.schema().field(field.name()));
     }
 
     /** The top terms of field {@code index}, at most the top N shown, once its scan is done. */

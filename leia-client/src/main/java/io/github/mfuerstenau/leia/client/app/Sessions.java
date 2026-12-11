@@ -207,9 +207,18 @@ final class Sessions {
         OpenedIndex.Stamp stamp = opened.stamp();
         GetIndexStatsResult stats = IndexStats.of(server);
         long id = nextId++;
-        OverviewSession session =
-                new OverviewSession(id, server, thread, thread, forward, stats, state.skipped(), topN);
+        OverviewSession session = new OverviewSession(
+                id,
+                server,
+                thread,
+                thread,
+                forward,
+                stats,
+                state.skipped(),
+                topN,
+                state.features().contains(Feature.SCHEMA_DIFFERENCES));
         sessions.put(id, new Entry(session, stamp));
+        session.start();
         return session.view();
     }
 

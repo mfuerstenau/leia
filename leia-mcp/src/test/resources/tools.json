@@ -142,7 +142,8 @@
                 "CHECK_THREADS",
                 "EXPORT_TERMS",
                 "REOPEN",
-                "AUTO_STOP_WORDS"
+                "AUTO_STOP_WORDS",
+                "SCHEMA_DIFFERENCES"
               ]
             },
             "description": "What the runtime that reads the index can do; other tools fail with NOT_SUPPORTED"
@@ -376,7 +377,8 @@
                 "CHECK_THREADS",
                 "EXPORT_TERMS",
                 "REOPEN",
-                "AUTO_STOP_WORDS"
+                "AUTO_STOP_WORDS",
+                "SCHEMA_DIFFERENCES"
               ]
             },
             "description": "What the runtime that reads the index can do; other tools fail with NOT_SUPPORTED"

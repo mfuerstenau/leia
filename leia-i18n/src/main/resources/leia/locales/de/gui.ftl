@@ -126,6 +126,7 @@ gui-feature-check-index = Index-Prüfung
 gui-feature-check-levels = Prüfstufen
 gui-feature-check-threads = Prüf-Threads
 gui-feature-export-terms = Term-Export
+gui-feature-schema-differences = Schema über Segmente
 
 ## Das Fenster, wenn leia nicht startet oder endet (die Zeilen von leias eigenem stderr bleiben englisch)
 
@@ -691,6 +692,14 @@ gui-overview-in-commits = { $count ->
     [one] in { $count } Commit
    *[other] in { $count } Commits
 }
+gui-overview-schema-differs = { $count ->
+    [one] { $count } Feld je Segment verschieden
+   *[other] { $count } Felder je Segment verschieden
+}
+gui-overview-schema-index = Segmente des Index verschieden
+gui-overview-schema-failed = Schema über Segmente nicht prüfbar
+gui-overview-schema = Schema über Segmente
+gui-overview-schema-mark = Schema zwischen Segmenten verschieden
 gui-overview-created-by = erzeugt von { $major }
 gui-overview-oldest-segment = ältestes Segment { $version }
 gui-overview-fields-with-postings = { $count ->

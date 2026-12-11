@@ -1818,7 +1818,8 @@ class AppTest {
                 view.topTerms(),
                 view.storedFields(),
                 view.scanning(),
-                view.busy());
+                view.busy(),
+                view.schema());
     }
 
     @Test
@@ -1881,7 +1882,8 @@ class AppTest {
                 selected.topTerms(),
                 selected.storedFields(),
                 selected.scanning(),
-                selected.busy()));
+                selected.busy(),
+                selected.schema()));
         assertThat(wide(app)).contains("Terms: id");
 
         app.overviewFetched(selected);

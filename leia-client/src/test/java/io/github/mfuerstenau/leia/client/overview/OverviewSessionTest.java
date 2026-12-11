@@ -3,6 +3,7 @@ package io.github.mfuerstenau.leia.client.overview;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.session.ManualScheduler;
 import io.github.mfuerstenau.leia.client.session.RecordingSink;
 import io.github.mfuerstenau.leia.client.session.ScriptedBackend;
@@ -10,19 +11,28 @@ import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
+import io.github.mfuerstenau.leia.protocol.app.overview.OverviewSchema;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewSort;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
 import io.github.mfuerstenau.leia.protocol.app.overview.StoredFieldsScanState;
 import io.github.mfuerstenau.leia.protocol.app.overview.TermScanState;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionChanged;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertChange;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertChangeKind;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertPart;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertWarning;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertWarningKind;
 import io.github.mfuerstenau.leia.protocol.document.GetStoredFieldsScanResult;
 import io.github.mfuerstenau.leia.protocol.document.StartStoredFieldsScanParams;
 import io.github.mfuerstenau.leia.protocol.document.StoredField;
 import io.github.mfuerstenau.leia.protocol.document.StoredFields;
 import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
+import io.github.mfuerstenau.leia.protocol.index.GetSchemaDifferencesParams;
+import io.github.mfuerstenau.leia.protocol.index.GetSchemaDifferencesResult;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
+import io.github.mfuerstenau.leia.protocol.index.IndexSchemaDifferences;
 import io.github.mfuerstenau.leia.protocol.index.TermStats;
 import io.github.mfuerstenau.leia.protocol.job.CancelJobResult;
 import io.github.mfuerstenau.leia.protocol.job.JobParams;
@@ -33,6 +43,7 @@ import io.github.mfuerstenau.leia.protocol.terms.StartFieldTermScanParams;
 import io.github.mfuerstenau.leia.protocol.terms.TopTerm;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -406,5 +417,90 @@ class OverviewSessionTest {
         OverviewView selected = session.selectTerm(9);
 
         assertThat(selected.topTerms().orElseThrow().selected()).isEqualTo(2);
+    }
+
+    /** A session of an index whose runtime has {@code SCHEMA_DIFFERENCES} (ADR 0160), started. */
+    private OverviewSession schemaSession() {
+        OverviewSession schema =
+                new OverviewSession(6, server, Runnable::run, scheduler, sink, STATS, List.of(), 50, true);
+        schema.start();
+        return schema;
+    }
+
+    private static GetSchemaDifferencesResult bodyDiffers() {
+        return new GetSchemaDifferencesResult(List.of(new IndexSchemaDifferences(
+                "/data",
+                List.of(new ConvertChange(
+                        "body", ConvertChangeKind.POSTINGS, "_0", "_1", List.of(ConvertPart.FREQS), IndexOptions.DOCS)),
+                List.of(new ConvertWarning(
+                        ConvertWarningKind.UNSORTED_SEGMENT, Optional.of("_1"), OptionalInt.empty())),
+                List.of())));
+    }
+
+    @Test
+    void withoutTheFeatureTheSchemaIsNotChecked() {
+        session.start();
+
+        assertThat(server.calls(Methods.GET_SCHEMA_DIFFERENCES)).isEmpty();
+        assertThat(session.view().schema()).isEmpty();
+        assertThat(session.view().rows())
+                .allSatisfy(row -> assertThat(row.schema()).isEmpty());
+    }
+
+    @Test
+    void theSchemaIsCheckedOnStartAndItsFindingsShowPerFieldAndForTheIndex() {
+        OverviewSession schema = schemaSession();
+        assertThat(server.last(Methods.GET_SCHEMA_DIFFERENCES).params()).isEqualTo(new GetSchemaDifferencesParams());
+        assertThat(schema.view().schema()).isEmpty();
+
+        server.last(Methods.GET_SCHEMA_DIFFERENCES).complete(bodyDiffers());
+
+        assertThat(sink.changes()).containsExactly(new SessionChanged(6, 2, false));
+        OverviewView view = schema.view();
+        OverviewSchema found = view.schema().orElseThrow();
+        assertThat(found.fields()).isEqualTo(1);
+        assertThat(found.index()).extracting(Messages::english).containsExactly("not sorted by the index sort: _1");
+        assertThat(found.error()).isEmpty();
+        assertThat(view.rows())
+                .filteredOn(row -> OverviewViews.field(view, row).name().equals("body"))
+                .singleElement()
+                .satisfies(row -> assertThat(row.schema())
+                        .extracting(Messages::english)
+                        .containsExactly("freqs in _0, only docs in _1"));
+        assertThat(view.rows())
+                .filteredOn(row -> !OverviewViews.field(view, row).name().equals("body"))
+                .allSatisfy(row -> assertThat(row.schema()).isEmpty());
+    }
+
+    @Test
+    void aReopenChecksAgainAndDropsTheEarlierReply() {
+        OverviewSession schema = schemaSession();
+        GetSchemaDifferencesResult agree = new GetSchemaDifferencesResult(
+                List.of(new IndexSchemaDifferences("/data", List.of(), List.of(), List.of())));
+
+        schema.reopened(STATS);
+
+        assertThat(server.calls(Methods.GET_SCHEMA_DIFFERENCES)).hasSize(2);
+        server.last(Methods.GET_SCHEMA_DIFFERENCES).complete(agree);
+        server.calls(Methods.GET_SCHEMA_DIFFERENCES).getFirst().complete(bodyDiffers());
+        OverviewSchema found = schema.view().schema().orElseThrow();
+        assertThat(found.fields()).isZero();
+        assertThat(found.index()).isEmpty();
+    }
+
+    @Test
+    void notSupportedShowsNothingAndAnotherFailureShowsAsTheChecksError() {
+        OverviewSession schema = schemaSession();
+        server.last(Methods.GET_SCHEMA_DIFFERENCES).fail(new RpcException(ErrorCode.NOT_SUPPORTED, "No copy"));
+        assertThat(schema.view().schema()).isEmpty();
+
+        schema.reopened(STATS);
+        server.last(Methods.GET_SCHEMA_DIFFERENCES)
+                .fail(new RpcException(ErrorCode.INDEX_NOT_READABLE, "Cannot read the index: boom"));
+
+        OverviewSchema failed = schema.view().schema().orElseThrow();
+        assertThat(failed.fields()).isZero();
+        assertThat(failed.error()).isPresent();
+        assertThat(Messages.english(failed.error().orElseThrow())).contains("boom");
     }
 }

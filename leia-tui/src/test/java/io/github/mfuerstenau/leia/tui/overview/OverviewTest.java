@@ -12,15 +12,22 @@ import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.overview.FieldTerm;
 import io.github.mfuerstenau.leia.client.overview.OverviewModel;
 import io.github.mfuerstenau.leia.client.overview.OverviewViews;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertChange;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertChangeKind;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertPart;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertWarning;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertWarningKind;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.document.GetStoredFieldsScanResult;
 import io.github.mfuerstenau.leia.protocol.document.StoredField;
 import io.github.mfuerstenau.leia.protocol.document.StoredFields;
 import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
+import io.github.mfuerstenau.leia.protocol.index.GetSchemaDifferencesResult;
 import io.github.mfuerstenau.leia.protocol.index.IndexCommitStats;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
+import io.github.mfuerstenau.leia.protocol.index.IndexSchemaDifferences;
 import io.github.mfuerstenau.leia.protocol.index.ReaderSegment;
 import io.github.mfuerstenau.leia.protocol.index.SkippedIndex;
 import io.github.mfuerstenau.leia.protocol.index.TermStats;
@@ -33,6 +40,7 @@ import io.github.mfuerstenau.leia.tui.theme.Palette;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
@@ -205,7 +213,7 @@ class OverviewTest {
         GetIndexStatsResult wide = new GetIndexStatsResult(
                 stats.path(), stats.directoryImpl(), 1, 2, 3, List.of(withUserData), stats.fields());
 
-        List<String> lines = Overview.summaryLines(Words.english(), wide, List.of(), 60).stream()
+        List<String> lines = Overview.summaryLines(Words.english(), wide, List.of(), Optional.empty(), 60).stream()
                 .map(Line::rawContent)
                 .toList();
 
@@ -706,5 +714,94 @@ class OverviewTest {
                 .filter(i -> lines.get(i).contains(text))
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("no line with " + text + " in\n" + String.join("\n", lines)));
+    }
+
+    /** The overview's model with the schema checked: {@code body} differs, and a segment is unsorted (ADR 0160). */
+    private static Shown schemaDiffers() {
+        Shown overview = overview(List.of(indexed("id", 0), indexed("body", 1)), 10);
+        long check = overview.model().requestSchema();
+        overview.model()
+                .schemaChecked(
+                        check,
+                        new GetSchemaDifferencesResult(List.of(new IndexSchemaDifferences(
+                                "/data/products",
+                                List.of(
+                                        new ConvertChange(
+                                                "body",
+                                                ConvertChangeKind.POSTINGS,
+                                                "_0",
+                                                "_1",
+                                                List.of(ConvertPart.FREQS),
+                                                IndexOptions.DOCS),
+                                        new ConvertChange(
+                                                "body",
+                                                ConvertChangeKind.NORMS,
+                                                "_1",
+                                                "_2",
+                                                List.of(),
+                                                IndexOptions.NONE)),
+                                List.of(new ConvertWarning(
+                                        ConvertWarningKind.UNSORTED_SEGMENT, Optional.of("_2"), OptionalInt.empty())),
+                                List.of()))));
+        return overview;
+    }
+
+    @Test
+    void theIndexPanelSaysHowManyFieldsDifferAcrossSegmentsAndTheIndexsOwnFindings() {
+        String screen = render(schemaDiffers(), 80, 30);
+
+        assertThat(screen).contains("Schema     1 field differs across segments");
+        assertThat(screen).contains("not sorted by the index sort: _2");
+    }
+
+    @Test
+    void aFieldThatDiffersIsMarkedAndItsFindingsStandBeforeItsTerms() {
+        Shown overview = schemaDiffers();
+        assertThat(lineWith(render(overview, 80, 30), " id")).doesNotContain("≠");
+
+        overview.model().selectRow(1);
+        String screen = render(overview, 80, 30);
+
+        assertThat(lineWith(screen, "body ≠")).isNotNull();
+        int finding = lines(screen).indexOf(lineWith(screen, "freqs in _0, only docs in _1"));
+        int norms = lines(screen).indexOf(lineWith(screen, "norms in _1, omitted in _2"));
+        int counts = lines(screen).indexOf(lineWith(screen, "counts the terms"));
+        assertThat(finding).isLessThan(norms);
+        assertThat(norms).isLessThan(counts);
+    }
+
+    @Test
+    void anIndexWhoseSegmentsAgreeCostsNoLine() {
+        Shown overview = overview(List.of(indexed("id", 0), indexed("body", 1)), 10);
+        long check = overview.model().requestSchema();
+        overview.model()
+                .schemaChecked(
+                        check,
+                        new GetSchemaDifferencesResult(List.of(
+                                new IndexSchemaDifferences("/data/products", List.of(), List.of(), List.of()))));
+
+        String screen = render(overview, 80, 30);
+
+        assertThat(screen).doesNotContain("Schema").doesNotContain("≠");
+    }
+
+    @Test
+    void aFailedCheckSaysSoInTheIndexPanel() {
+        Shown overview = overview(List.of(indexed("id", 0)), 10);
+        long check = overview.model().requestSchema();
+        overview.model().schemaFailed(check, Messages.verbatim("boom"));
+
+        assertThat(render(overview, 80, 30)).contains("Schema     check failed: boom");
+    }
+
+    private static List<String> lines(String screen) {
+        return List.of(screen.split("\n"));
+    }
+
+    private static String lineWith(String screen, String text) {
+        return lines(screen).stream()
+                .filter(line -> line.contains(text))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("no line with " + text + " in\n" + screen));
     }
 }

@@ -626,6 +626,13 @@ tui-overview-index-docs = { $live } live, { $max } max
 tui-overview-more = … and { $count } more
 tui-overview-skipped = skipped:
 tui-overview-more-skipped = … and { $count } more skipped
+tui-overview-schema = Schema
+tui-overview-schema-differs =
+    { $count ->
+        [one] { $count } field differs across segments
+       *[other] { $count } fields differ across segments
+    }
+tui-overview-schema-failed = check failed: { $error }
 
 ## The commits screen (4). $key is a key's name.
 

@@ -131,7 +131,8 @@ class RuntimeFeaturesTest {
                             Feature.STORED_FIELDS,
                             Feature.TERM_VECTORS,
                             Feature.RECONSTRUCT,
-                            Feature.REOPEN));
+                            Feature.REOPEN,
+                            Feature.SCHEMA_DIFFERENCES));
             rows.put(
                     "Terms, postings and positions, export terms",
                     EnumSet.of(Feature.TERMS, Feature.POSTINGS, Feature.POSITIONS, Feature.EXPORT_TERMS));

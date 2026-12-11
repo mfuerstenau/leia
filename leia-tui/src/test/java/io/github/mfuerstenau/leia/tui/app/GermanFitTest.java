@@ -10,13 +10,22 @@ import io.github.mfuerstenau.leia.i18n.LocaleLoader;
 import io.github.mfuerstenau.leia.i18n.Locales;
 import io.github.mfuerstenau.leia.i18n.Origin;
 import io.github.mfuerstenau.leia.i18n.Reason;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertChange;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertChangeKind;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertError;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertErrorKind;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertPart;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertWarning;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertWarningKind;
 import io.github.mfuerstenau.leia.protocol.document.StoredField;
 import io.github.mfuerstenau.leia.protocol.document.StoredFields;
 import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
+import io.github.mfuerstenau.leia.protocol.index.GetSchemaDifferencesResult;
 import io.github.mfuerstenau.leia.protocol.index.IndexCommitStats;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
+import io.github.mfuerstenau.leia.protocol.index.IndexSchemaDifferences;
 import io.github.mfuerstenau.leia.protocol.index.ReaderSegment;
 import io.github.mfuerstenau.leia.protocol.index.TermStats;
 import io.github.mfuerstenau.leia.protocol.terms.FieldTerms;
@@ -30,6 +39,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -114,6 +124,55 @@ class GermanFitTest {
                 Optional.of(new TermStats(1, 1, 1)));
     }
 
+    /** body differs across the segments in every way a field can, and the index in its own (ADR 0160). */
+    private static final GetSchemaDifferencesResult SCHEMA =
+            new GetSchemaDifferencesResult(List.of(new IndexSchemaDifferences(
+                    "/data/idx",
+                    List.of(
+                            new ConvertChange(
+                                    "body",
+                                    ConvertChangeKind.POSTINGS,
+                                    "_0",
+                                    "_2",
+                                    List.of(
+                                            ConvertPart.FREQS,
+                                            ConvertPart.POSITIONS,
+                                            ConvertPart.OFFSETS,
+                                            ConvertPart.PAYLOADS),
+                                    IndexOptions.DOCS),
+                            new ConvertChange(
+                                    "body",
+                                    ConvertChangeKind.POSTINGS,
+                                    "_1",
+                                    "_2",
+                                    List.of(ConvertPart.FREQS),
+                                    IndexOptions.DOCS),
+                            new ConvertChange(
+                                    "body", ConvertChangeKind.NORMS, "_0", "_1", List.of(), IndexOptions.NONE)),
+                    List.of(new ConvertWarning(
+                            ConvertWarningKind.UNSORTED_SEGMENT, Optional.of("_2"), OptionalInt.empty())),
+                    List.of(
+                            new ConvertError(
+                                    ConvertErrorKind.DOC_VALUES_DIFFER,
+                                    Optional.of("body"),
+                                    List.of(),
+                                    Optional.of("_0"),
+                                    Optional.of("_1"),
+                                    Optional.of("NUMERIC"),
+                                    Optional.of("SORTED_NUMERIC"),
+                                    OptionalInt.empty(),
+                                    OptionalInt.empty()),
+                            new ConvertError(
+                                    ConvertErrorKind.TWO_SOFT_DELETES_FIELDS,
+                                    Optional.empty(),
+                                    List.of("id", "body"),
+                                    Optional.empty(),
+                                    Optional.empty(),
+                                    Optional.empty(),
+                                    Optional.empty(),
+                                    OptionalInt.empty(),
+                                    OptionalInt.empty())))));
+
     private static GetIndexStatsResult stats() {
         String path = "/data/idx";
         IndexCommitStats commit = new IndexCommitStats(
@@ -196,6 +255,8 @@ class GermanFitTest {
         play.open(stats());
 
         fits("overview");
+        play.schemaDifferences(SCHEMA);
+        fits("overview with schema differences");
         press(KeyCode.DOWN);
         press(KeyCode.ENTER);
         play.scanStarted();

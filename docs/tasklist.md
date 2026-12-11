@@ -44,6 +44,39 @@ From the read-only checklist in `docs/luke-features.md` §7. Ordered roughly by 
 
 None open.
 
+## From `../lucene-explorer-features.md`
+
+Three ideas from that list that leia lacks or half has, in this order. Each one gets a feature branch of its own: commits on the branch are fine, but nothing is merged into `main` until the user approves it. Each one starts with its ADR and with tests as its specification. It then goes through the layers in the usual order: runtime or server, protocol records and the golden `docs/rpc/leia.openrpc.json`, client session, TUI (its `*FitTest` at 80×24 in `en` and `de`), GUI (design frames first, then egui and `design/shots.sh`). It finishes with `docs/ui/features.md`, the `.ftl` files in both languages, and the README where it lists features.
+
+### SE-14 Explain two documents side by side (branch `feature/explain-compare`)
+
+Goal: show why document A outranks document B. `startExplain` already explains any document against the search shown (SE-10), so this needs no server or runtime change.
+- [ ] ADR: pinning an explanation, what is compared (each score, and the difference by top-level clause, with clauses matched only on one side marked), and when the pin goes (another search, the index closed).
+- [ ] Client: `SearchModel`/`SearchSession` keep a pinned `SearchExplain` next to the current one, plus the comparison by clause. New operations: pin and unpin, and compare a hit with the pinned one.
+- [ ] Protocol: the pinned explanation and the comparison in `SearchView`.
+- [ ] TUI: a key to pin, and the two explanations side by side, or one above the other where 80 columns don't fit both.
+- [ ] GUI: Pin and Compare in the explanation's head; two folded trees side by side, the clauses aligned, the difference per clause.
+- [ ] Docs: SE-14 in `docs/ui/features.md`.
+
+### SE-15 Why a document doesn't match (branch `feature/explain-why-not`, after SE-14, since both change the search session)
+
+Goal: when an explained document doesn't match (SE-10), say what is probably wrong, not only that it doesn't match. The hints come from methods leia already has:
+- `getTermDocFreqs` (AN-7) for the query's terms in their fields;
+- the document's own terms in that field, from its term vector (DO-4) or a rebuild (DO-5);
+- the field's flags (OV-2).
+- [ ] ADR: the query's terms per field (from the rewritten query, or from the analysis of the query line by the client's analyzer), and the kinds of hint:
+  - a term in no document of the field;
+  - a term the document lacks while it has a term like it (the same stem or prefix: a stemmer or analyzer mismatch);
+  - a field that isn't indexed or isn't tokenized;
+  - a phrase over a field that has no positions;
+  - a field the document has no terms in.
+  
+  Also settle the limits (how many terms, how long a rebuild may run) and when this runs (only for a miss, as a job).
+- [ ] Server or runtime, only if needed: the query's terms per field, if the rewritten query's text isn't enough (`Query.visit` in the runtimes that have it).
+- [ ] Client: a job in `SearchSession` after an explanation that doesn't match. It composes the lookups and puts the hints in `SearchExplain` as `Message`s.
+- [ ] TUI and GUI: the hints under "doesn't match", with jumps to the term (TE-1) and to the document's field (DO-1).
+- [ ] Docs: SE-15 in `docs/ui/features.md`.
+
 ## Index converter (ADR 0134)
 
 Goal: a copy of an index of any Lucene that leia reads, written once by a newer runtime (lucene5, lucene7, lucene9, lucene10) through a `CodecReader` bridge and `IndexWriter.addIndexes`, into a new folder. The original stays read-only. Branch `feature/index-converter`.

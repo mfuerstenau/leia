@@ -501,6 +501,52 @@ fn the_overview_counts_a_field_sorts_and_scans_the_stored_fields() {
 }
 
 #[test]
+#[ignore = "needs LEIA, a built leia with its runtimes, and leia-lucene7's test indexes"]
+fn the_overview_says_where_the_schema_differs_across_segments() {
+    let schema = PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../leia-lucene7/build/test-indexes/lucene6schema"
+    ));
+    let schema = schema
+        .canonicalize()
+        .unwrap_or_else(|e| panic!("{}: {e}; ./gradlew build writes it", schema.display()));
+    let client = Client::spawn(&leia(), || {}).unwrap();
+    let mut s = Screens::new(schema.to_string_lossy().into_owned());
+    s.open_index(&client, OpenMode::Reader);
+    s.start_screens(&client);
+    s.settle(&client, |s| {
+        s.overview.view().is_some_and(|v| v.schema.is_some())
+    });
+    let view = s.overview.view().unwrap();
+    let found = view.schema.as_ref().unwrap();
+    assert_eq!((found.fields, found.error.is_none()), (2, true));
+    assert!(found.index.is_empty());
+    let tr = crate::words::english();
+    let findings = |name: &str| -> Vec<String> {
+        view.rows
+            .iter()
+            .find(|r| view.stats.fields[r.field as usize].name == name)
+            .map(|r| {
+                r.schema
+                    .iter()
+                    .map(|m| crate::words::text(&tr, m))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    assert_eq!(
+        findings("body"),
+        [
+            "freqs, positions and offsets in _0, only docs in _2",
+            "freqs in _1, only docs in _2"
+        ]
+    );
+    assert_eq!(findings("title"), ["norms in _0, _2, omitted in _1"]);
+    assert!(findings("id").is_empty());
+    s.overview.close(&client);
+}
+
+#[test]
 #[ignore = "needs LEIA, a built leia with its runtimes, and a Lucene 9 index"]
 fn the_terms_show_postings_seek_open_a_tree_walk_a_graph_and_restore_a_mark() {
     let client = Client::spawn(&leia(), || {}).unwrap();

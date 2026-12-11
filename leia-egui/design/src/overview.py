@@ -6,7 +6,10 @@
   queued;
 - the stored fields scan (OV-4), a job, which fills the Stored column in;
 - the hand-offs: a field to the terms, the analysis and the documents that store it, a top term to the
-  search.
+  search;
+- where a field's schema differs across the segments (OV-5, ADR 0160): the count under Segments, a mark
+  beside each field that differs, its findings in its details, and the index's own findings below the
+  statistics.
 
 The numbers are the demo index's (docs/demo-index.md), as leia counts them.
 """
@@ -15,7 +18,7 @@ import tokens as t
 from patterns import caption, divider, num, page
 from shell import COMPACT, Shell, content, shell
 from ui import (alert, button, capped, card, col, empty_state, icon, job_row, push, row, rule, spinner, table,
-                table_header, table_row, text)
+                table_header, table_row, text, wrapped)
 
 OPENED = ("demo", "Lucene 10.6.0, with a reader")
 READER = {"Open", "Overview", "Terms", "Documents", "Search", "Commits", "Check", "Analysis", "Runtimes", "Jars", "Log"}
@@ -56,9 +59,9 @@ LIST_W, DETAILS_W = 568, 350   # the split: 568 + 24 + 1 + 24 + 350 = 967, the c
 
 
 # --- The statistics (OV-1) --------------------------------------------------------------------------
-def stat(label, value, sub, width):
+def stat(label, value, sub, width, sub_color=None):
     return col(f"stat/{label}", [text(label, 12, t.MUTED_FG, "SemiBold"), text(value, 20, t.FG, "SemiBold"),
-                                 text(sub, 12, t.MUTED_FG)], gap=4, width=width, sizingH="fixed",
+                                 text(sub, 12, sub_color or t.MUTED_FG)], gap=4, width=width, sizingH="fixed",
                padding=[12, 14, 12, 14], cornerRadius=8, fill=t.CARD, stroke=t.BORDER, strokeWeight=1,
                strokeAlign="inside")
 
@@ -129,7 +132,14 @@ def stored_cell(stored, scan):
     return text(num(stored), 13, t.MUTED_FG) if stored is not None else text("—", 13, t.FAINT_FG)
 
 
-def field_cells(f, compact, state, stored_scan, scanned=None, totals=True):
+def name_cell(name, differs=False):
+    """A field's name, with the warning's mark if its schema differs across segments (OV-5)."""
+    if not differs:
+        return text(name, 13, t.FG)
+    return row("name", [text(name, 13, t.FG), icon("alert-triangle", 12, t.AMBER)], gap=6)
+
+
+def field_cells(f, compact, state, stored_scan, scanned=None, totals=True, differs=False):
     number, name, postings, dv, pv, terms, stored = f
     small = lambda s: text(s, 12, t.FAINT_FG if s == "—" else t.MUTED_FG)
     if terms is None:
@@ -138,20 +148,21 @@ def field_cells(f, compact, state, stored_scan, scanned=None, totals=True):
         share = text(f"{terms / TOTAL_TERMS * 100:.2f}", 12, t.MUTED_FG)
     else:
         share = text("?", 13, t.FAINT_FG)
-    cells = [text(str(number), 12, t.FAINT_FG), text(name, 13, t.FG), small(postings)]
+    cells = [text(str(number), 12, t.FAINT_FG), name_cell(name, differs), small(postings)]
     if compact:
         return cells + [terms_cell(state, terms, scanned), stored_cell(stored, stored_scan)]
     return cells + [small(dv), small(pv), terms_cell(state, terms, scanned), share, stored_cell(stored, stored_scan)]
 
 
 def fields_table(fields, selected, width, height, focus, sort="#", descending=False, states=None, stored_scan="done",
-                 compact=False, totals=True, scanned=None):
+                 compact=False, totals=True, scanned=None, differ=()):
     columns = field_columns(width, compact)
     rows = []
     for f in fields:
         state = (states or {}).get(f[1], "done")
         on = f[1] == selected
-        rows.append(table_row(field_cells(f, compact, state, stored_scan, (scanned or {}).get(f[1]), totals), columns,
+        rows.append(table_row(field_cells(f, compact, state, stored_scan, (scanned or {}).get(f[1]), totals,
+                                          f[1] in differ), columns,
                               ("selected" if focus else "unfocused") if on else "normal", padding=7))
     return table("fields", sorted_header(columns, sort, descending), rows, width=width, height=height,
                  scroll=(0.0, 0.5), focus=focus)
@@ -337,6 +348,106 @@ def overview_compact():
                  size=(COMPACT + 56 + 40, 1000), compact=True)
 
 
+# --- The schema across segments (OV-5) ---------------------------------------------------------------
+# lucene6schema (leia-lucene7's test index): three segments of Lucene 6.6.6 that index body and title
+# differently, as Lucene 9 and later refuse.
+SCHEMA_OPENED = ("lucene6schema", "Lucene 7.7.3, with a reader")
+SCHEMA_FIELDS = [
+    (0, "id", "docs", "—", "—", 6, 6),
+    (1, "title", "positions", "—", "—", 9, 6),
+    (2, "body", "offsets", "—", "—", 15, None),
+]
+SCHEMA_TOP = [("the", 6, 12), ("brown", 6, 6), ("dog", 6, 6), ("fox", 6, 6), ("jumps", 6, 6), ("lazy", 6, 6)]
+BODY_SCHEMA = ["freqs, positions and offsets in _0, only docs in _2", "freqs in _1, only docs in _2"]
+
+
+def findings(lines, name="findings"):
+    """The findings of the schema across segments: each with the warning's icon, its text wrapped beside it."""
+    return col(name, [row(f"finding/{i}", [icon("alert-triangle", 13, t.AMBER), wrapped(line, 12, t.FG)], gap=8,
+                          sizingH="fill", crossAlign="min") for i, line in enumerate(lines)], gap=6, sizingH="fill")
+
+
+def schema_block(lines):
+    """The selected field's findings, a block of its own in its details, before its top terms."""
+    return col("schema", [row("title", [text("Schema across segments", 13, t.FG, "SemiBold")]), findings(lines)],
+               gap=8, sizingH="fill")
+
+
+def schema_callout(lines, title="The index's segments differ"):
+    """The index's own findings below the statistics: what isn't one field's."""
+    return col("schema-index", [text(title, 13, t.FG, "SemiBold"), findings(lines)], gap=8, sizingH="fill",
+               padding=[12, 14, 12, 14], cornerRadius=8, fill=t.CARD, stroke=t.AMBER, strokeWeight=1,
+               strokeAlign="inside")
+
+
+def schema_statistics(documents, deleted, segments, segments_sub, lucene, lucene_sub, terms, terms_sub):
+    return row("stats", [stat("Documents", documents, deleted, W4),
+                         stat("Segments", segments, segments_sub, W4, t.AMBER),
+                         stat("Lucene", lucene, lucene_sub, W4),
+                         stat("Terms", terms, terms_sub, W4)], gap=12)
+
+
+def schema_top_terms(width, height):
+    columns = [("#", 32, "min"), ("Term", width - 24 - 32 - 64 - 64, "min"), ("Docs", 64, "max"),
+               ("Freq", 64, "max")]
+    rows = [table_row([text(str(k + 1), 12, t.FAINT_FG), text(term, 13, t.FG), text(num(docs), 13, t.MUTED_FG),
+                       text(num(freq), 13, t.MUTED_FG)], columns, "selected" if k == 0 else "normal", padding=6)
+            for k, (term, docs, freq) in enumerate(SCHEMA_TOP)]
+    head = row("top", [text("Top 6 of 15 terms", 13, t.FG, "SemiBold"), push(),
+                       button("Search “the”", "outline", True, "search")], sizingH="fill")
+    return col("top-terms", [head, table("top-terms", table_header(columns, 9), rows, width=width, height=height)],
+               gap=10, sizingH="fill")
+
+
+def overview_schema():
+    """lucene6schema: two of its three fields differ across the segments. The count under Segments, a mark
+    beside body and title, and body's findings in its details before its top terms."""
+    t.use("zinc-dark")
+    head = col("page", [text("Overview", 20, t.FG, "SemiBold", letterSpacing=-0.2),
+                        text("~/indexes/lucene6schema · MMapDirectory · read by lucene7", 13, t.MUTED_FG)],
+               gap=6, sizingH="fill")
+    stats = schema_statistics("6", "0 deleted · 6 in all", "3", "2 fields differ across segments", "6.6.6",
+                              "created by 6 · oldest segment 6.6.6", "30", "in 3 fields with postings")
+    left = col("fields", [fields_table(SCHEMA_FIELDS, "body", LIST_W, 160, False, differ={"title", "body"}),
+                          caption("3 fields · 30 terms · 6 documents scanned for stored fields")],
+               gap=10, width=LIST_W, sizingH="fixed")
+    details = col("details", [field_head("body", "offsets · norms",
+                                         [("Documents", "6 · 100.0 %"), ("Σ doc freq", "48"),
+                                          ("Σ term freq", "—")]),
+                              rule(),
+                              schema_block(BODY_SCHEMA),
+                              rule(),
+                              schema_top_terms(DETAILS_W, 236)],
+                  gap=14, width=DETAILS_W, sizingH="fixed")
+    body = content([head, stats, split(left, details, 560)], width=967)
+    return shell("Overview — schema across segments",
+                 Shell("Overview", opened=SCHEMA_OPENED, enabled=READER), body, actions=actions())
+
+
+def overview_schema_index():
+    """Two index directories as one: the findings of the index's own, each segment named with its folder,
+    in a callout below the statistics; title differs in a, and is selected."""
+    t.use("zinc-dark")
+    head = col("page", [text("Overview", 20, t.FG, "SemiBold", letterSpacing=-0.2),
+                        text("~/indexes/shards · 2 indexes · MMapDirectory · read by lucene7", 13, t.MUTED_FG)],
+               gap=6, sizingH="fill")
+    stats = schema_statistics("13", "0 deleted · 2 indexes", "5", "1 field differs across segments", "6.6.6",
+                              "created by 6", "?", "Count all to know")
+    callout = schema_callout(["not sorted by the index sort: b/_1, b/_2",
+                              "two parent fields in b: _parent, parent_id"])
+    states = {f[1]: "none" for f in SCHEMA_FIELDS}
+    left = col("fields", [fields_table(SCHEMA_FIELDS, "title", LIST_W, 160, True, states=states, stored_scan="none",
+                                       totals=False, differ={"title"})], gap=10, width=LIST_W, sizingH="fixed")
+    right = details_state(DETAILS_W, "title", "positions · norms",
+                          [("Documents", "13 · 100.0 %"), ("Σ doc freq", "13"), ("Σ term freq", "52")], "count")
+    right["children"].insert(2, schema_block(["norms in a/_0, a/_2, omitted in a/_1"]))
+    right["children"].insert(3, rule())
+    body = content([head, stats, callout, split(left, right, 360)], width=967)
+    return shell("Overview — schema of several indexes",
+                 Shell("Overview", opened=("shards", "Lucene 7.7.3, with a reader"), enabled=READER), body,
+                 actions=actions())
+
+
 FRAMES = [
     ("overview", overview),
     ("overview-zinc-light", lambda: overview("zinc-light", "Overview, zinc light")),
@@ -344,4 +455,6 @@ FRAMES = [
     ("overview-scanning", overview_scanning),
     ("overview-states", overview_states),
     ("overview-compact", overview_compact),
+    ("overview-schema", overview_schema),
+    ("overview-schema-index", overview_schema_index),
 ]

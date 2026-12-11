@@ -12,6 +12,7 @@ import dev.tamboui.style.Style;
 import dev.tamboui.terminal.Frame;
 import dev.tamboui.text.CharWidth;
 import dev.tamboui.text.Line;
+import dev.tamboui.text.Span;
 import dev.tamboui.text.Text;
 import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
@@ -25,7 +26,9 @@ import io.github.mfuerstenau.leia.client.overview.FieldTerm;
 import io.github.mfuerstenau.leia.client.overview.OverviewViews;
 import io.github.mfuerstenau.leia.client.values.IndexFormat;
 import io.github.mfuerstenau.leia.i18n.Arg;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewRow;
+import io.github.mfuerstenau.leia.protocol.app.overview.OverviewSchema;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewSort;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewStoredFields;
 import io.github.mfuerstenau.leia.protocol.app.overview.OverviewTopTerms;
@@ -91,6 +94,12 @@ public final class Overview {
 
     /** The index panel shows at most this many index directories, and as many skipped ones. */
     static final int SUMMARY_INDEXES = 8;
+
+    /** The most findings of the index's own that the index panel lists (ADR 0160). */
+    static final int SUMMARY_SCHEMA = 3;
+
+    /** The mark after the name of a field whose schema differs across segments (ADR 0160). */
+    static final String SCHEMA_MARK = " ≠";
 
     /** Why an index directory was skipped takes at most this many lines. */
     static final int SKIPPED_LINES = 3;
@@ -334,7 +343,7 @@ public final class Overview {
         // Inside the block's left and right border.
         int innerWidth = Math.max(area.width() - 2, 0);
         formatRows();
-        List<Line> summary = summaryLines(words, view.stats(), view.skipped(), innerWidth);
+        List<Line> summary = summaryLines(words, view.stats(), view.skipped(), view.schema(), innerWidth);
         int rows = summary.size();
         List<Rect> parts = Layout.vertical()
                 // The lines plus the block's top and bottom border.
@@ -371,15 +380,22 @@ public final class Overview {
                 header.add(cell(column, title(column), columnWidths[i]));
             }
         }
-        List<Row> rows = fieldRows.stream()
-                .map(texts -> {
-                    List<Cell> cells = new ArrayList<>();
-                    for (int i = 0; i < shown; i++) {
-                        cells.add(cell(COLUMNS.get(i), texts[i], columnWidths[i]));
-                    }
-                    return Row.from(cells);
-                })
-                .toList();
+        List<Row> rows = new ArrayList<>(fieldRows.size());
+        for (int row = 0; row < fieldRows.size(); row++) {
+            String[] texts = fieldRows.get(row);
+            boolean differs = !view.rows().get(row).schema().isEmpty();
+            List<Cell> cells = new ArrayList<>();
+            for (int i = 0; i < shown; i++) {
+                cells.add(
+                        i == NAME_COLUMN && differs
+                                ? Cell.from(Line.from(
+                                        Span.raw(texts[i].substring(0, texts[i].length() - SCHEMA_MARK.length())),
+                                        Span.styled(
+                                                SCHEMA_MARK, Palette.current().warning())))
+                                : cell(COLUMNS.get(i), texts[i], columnWidths[i]));
+            }
+            rows.add(Row.from(cells));
+        }
         // Every column gets the width of its widest cell, and the name the rest of the line.
         List<Constraint> widths = new ArrayList<>();
         for (int i = 0; i < shown; i++) {
@@ -469,12 +485,23 @@ public final class Overview {
                 title += words.t("tui-overview-top-again", Arg.text("key", "⏎"), Arg.number("top", topN)) + " ";
             }
             if (!topTerms.isEmpty()) {
-                Table table = topTermsTable(topTerms)
-                        .highlightStyle(highlight(focused))
-                        .block(panel(title, focused))
-                        .build();
+                Block block = panel(title, focused);
+                Table.Builder table = topTermsTable(topTerms).highlightStyle(highlight(focused));
                 this.topTerms.select(view.topTerms().orElseThrow().selected());
-                frame.renderStatefulWidget(table, area, this.topTerms);
+                if (selected.schema().isEmpty()) {
+                    frame.renderStatefulWidget(table.block(block).build(), area, this.topTerms);
+                    return;
+                }
+                // The field's findings above its top terms, at most half the panel.
+                Rect inner = block.inner(area);
+                frame.renderWidget(block, area);
+                List<Line> findings = Panels.wrap(schemaLines(selected), inner.width());
+                List<Rect> parts = Layout.vertical()
+                        .constraints(
+                                Constraint.length(Math.min(findings.size(), inner.height() / 2)), Constraint.fill())
+                        .split(inner);
+                frame.renderWidget(Paragraph.from(Text.from(findings)), parts.get(0));
+                frame.renderStatefulWidget(table.build(), parts.get(1), this.topTerms);
                 return;
             }
         }
@@ -506,7 +533,17 @@ public final class Overview {
                                 Line.from(words.t("tui-overview-a-counts-all", Arg.text("key", words.keys("a")))))
                         : List.of(Line.from(words.t("tui-overview-no-postings")));
         };
-        frame.renderWidget(Panels.wrapped(message, panel(title, focused), area), area);
+        List<Line> lines = new ArrayList<>(schemaLines(selected));
+        lines.addAll(message);
+        frame.renderWidget(Panels.wrapped(lines, panel(title, focused), area), area);
+    }
+
+    /** Where the schema of {@code row}'s field differs across segments, a line each (ADR 0160). */
+    private List<Line> schemaLines(OverviewRow row) {
+        Style warning = Palette.current().warning();
+        return row.schema().stream()
+                .map(finding -> Line.styled(words.text(finding), warning))
+                .toList();
     }
 
     private Table.Builder topTermsTable(List<TopTerm> topTerms) {
@@ -556,7 +593,12 @@ public final class Overview {
     }
 
     /** The lines of the index panel, {@code width} columns wide inside its border. */
-    static List<Line> summaryLines(Words words, GetIndexStatsResult stats, List<SkippedIndex> skipped, int width) {
+    static List<Line> summaryLines(
+            Words words,
+            GetIndexStatsResult stats,
+            List<SkippedIndex> skipped,
+            Optional<OverviewSchema> schema,
+            int width) {
         int deleted = stats.maxDoc() - stats.numDocs();
         String segments = words.t(
                 "tui-overview-segments",
@@ -595,8 +637,42 @@ public final class Overview {
             lines.add(labelLine(words.t("common-column-segments"), segments));
             lines.add(labelLine(words.t("tui-overview-documents-label"), documents));
         }
+        schema.ifPresent(found -> lines.addAll(schemaLines(words, found, width)));
         if (indexes.size() > 1 || !skipped.isEmpty()) {
             lines.addAll(indexLines(words, stats, skipped, width));
+        }
+        return lines;
+    }
+
+    /**
+     * The line of the schema across segments (ADR 0160): how many fields differ, or why the check
+     * failed, then the index's own findings; none if the segments agree.
+     */
+    private static List<Line> schemaLines(Words words, OverviewSchema schema, int width) {
+        if (schema.fields() == 0 && schema.index().isEmpty() && schema.error().isEmpty()) {
+            return List.of();
+        }
+        Style warning = Palette.current().warning();
+        String label = words.t("tui-overview-schema");
+        int labelWidth = Math.max(CharWidth.of(label), 10) + 1;
+        String value = schema.error()
+                .map(error -> words.t("tui-overview-schema-failed", Arg.text("error", words.text(error))))
+                .orElseGet(() -> words.t("tui-overview-schema-differs", Arg.number("count", schema.fields())));
+        List<Line> lines = new ArrayList<>();
+        lines.add(Line.from(
+                Span.styled(
+                        String.format(Locale.ROOT, "%-10s ", label),
+                        Palette.current().label()),
+                Span.styled(Panels.ellipsized(value, width - labelWidth), warning)));
+        String indent = " ".repeat(labelWidth);
+        List<Message> index = schema.index();
+        for (int i = 0; i < Math.min(index.size(), SUMMARY_SCHEMA); i++) {
+            lines.add(Line.styled(indent + Panels.ellipsized(words.text(index.get(i)), width - labelWidth), warning));
+        }
+        if (index.size() > SUMMARY_SCHEMA) {
+            lines.add(Line.styled(
+                    indent + words.t("tui-overview-more", Arg.number("count", index.size() - SUMMARY_SCHEMA)),
+                    warning));
         }
         return lines;
     }
@@ -734,7 +810,7 @@ public final class Overview {
         }
         return new String[] {
             Integer.toString(field.number()),
-            field.name(),
+            row.schema().isEmpty() ? field.name() : field.name() + SCHEMA_MARK,
             Structures.postings(words, field.indexOptions()),
             IndexFormat.flags(field),
             Structures.docValues(words, field.docValuesType()),

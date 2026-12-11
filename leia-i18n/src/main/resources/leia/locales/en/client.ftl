@@ -108,6 +108,25 @@ client-convert-warning-trie-numerics = Numeric fields of Lucene before 6 are tri
 client-convert-warning-per-field-formats = Per-field formats, such as those of completion fields, become Lucene { $lucene }'s defaults
 client-convert-warning-unsorted-segment = { $segment } isn't sorted by the index sort and is sorted on write
 client-convert-warning-hnsw-rebuilt = { $field }: the HNSW graph is built anew, with Lucene { $lucene }'s default parameters and no quantization
+## Where a field's schema differs across the segments (ADR 0160), worded with the converter's
+## $dropped and $kept. $segments lists the first segments, $more counts the rest; with several
+## indexes, each segment is named with its folder, such as a/_0, and $index is the folder.
+client-schema-segments =
+    { $more ->
+        [0] { $segments }
+       *[other] { $segments } and { $more } more
+    }
+client-schema-postings = { client-convert-dropped } in { client-schema-segments }, only { client-convert-kept } in { $other }
+client-schema-norms = norms in { client-schema-segments }, omitted in { $other }
+client-schema-doc-values = doc values { $value } in { $segment }, { $other-value } in { $other }
+client-schema-points = points of { $value } in { $segment }, { $other-value } in { $other } (dimensions×bytes/indexed dimensions)
+client-schema-vectors = vectors of { $value } in { $segment }, { $other-value } in { $other }
+client-schema-index-sort = index sort { $value } in { $segment }, { $other-value } in { $other }
+client-schema-unsorted = not sorted by the index sort: { client-schema-segments }
+client-schema-two-soft-deletes = two soft-deletes fields: { $fields }
+client-schema-two-soft-deletes-in = two soft-deletes fields in { $index }: { $fields }
+client-schema-two-parents = two parent fields: { $fields }
+client-schema-two-parents-in = two parent fields in { $index }: { $fields }
 ## A phase of the copy of a segment.
 client-convert-error-doc-values-differ = { $field }: doc values { $value } in { $segment } but { $other-value } in { $other }
 client-convert-error-points-differ = { $field }: points of { $value } in { $segment } but { $other-value } in { $other } (dimensions×bytes/indexed dimensions)

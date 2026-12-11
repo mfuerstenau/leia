@@ -8,6 +8,7 @@ import io.github.mfuerstenau.leia.protocol.document.GetStoredFieldsScanResult;
 import io.github.mfuerstenau.leia.protocol.document.StoredField;
 import io.github.mfuerstenau.leia.protocol.document.StoredFields;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
+import io.github.mfuerstenau.leia.protocol.index.GetSchemaDifferencesResult;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.index.SkippedIndex;
 import io.github.mfuerstenau.leia.protocol.terms.FieldTerms;
@@ -121,6 +122,15 @@ public final class OverviewModel {
     /** How often the state changed, for a frontend that formats it ahead. */
     private long changes;
 
+    /** The id of the last check of the schema across segments (ADR 0160); 0 before the first. */
+    private long schemaCheck;
+
+    /** The findings of that check, once it answered. */
+    private SchemaText.@Nullable Words schema;
+
+    /** Why that check failed. */
+    private @Nullable Message schemaError;
+
     /**
      * The overview of an index with these statistics, and the index directories that were found below
      * it but left out, showing the top {@code topN} terms; its scans' ids come from {@code ids}.
@@ -153,6 +163,46 @@ public final class OverviewModel {
                 .findFirst()
                 .ifPresent(reopened::selectRow));
         return reopened;
+    }
+
+    /**
+     * Checks the schema across the segments again (ADR 0160): forgets the last check's outcome, and
+     * returns the id that the reply comes back with, so that a reply of an earlier check is dropped.
+     */
+    public long requestSchema() {
+        schemaCheck = ids.getAsLong();
+        schema = null;
+        schemaError = null;
+        changes++;
+        return schemaCheck;
+    }
+
+    /** Check {@code id} answered {@code result}; dropped unless it is the last check. */
+    public void schemaChecked(long id, GetSchemaDifferencesResult result) {
+        if (id == schemaCheck) {
+            schema = SchemaText.of(result, stats.path());
+            schemaError = null;
+            changes++;
+        }
+    }
+
+    /** Check {@code id} failed; dropped unless it is the last check. */
+    public void schemaFailed(long id, Message error) {
+        if (id == schemaCheck) {
+            schema = null;
+            schemaError = error;
+            changes++;
+        }
+    }
+
+    /** The findings of the last check of the schema, once it answered. */
+    public SchemaText.@Nullable Words schema() {
+        return schema;
+    }
+
+    /** Why the last check of the schema failed. */
+    public @Nullable Message schemaError() {
+        return schemaError;
     }
 
     public GetIndexStatsResult stats() {

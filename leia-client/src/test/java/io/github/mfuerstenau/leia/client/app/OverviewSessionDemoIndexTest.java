@@ -118,15 +118,18 @@ class OverviewSessionDemoIndexTest {
 
     @Test
     void anUnchangedReopenKeepsTheSessionAndAClosedIndexEndsIt() throws Exception {
-        long session = get(app.call(AppMethods.START_OVERVIEW, new StartOverviewParams()))
-                .session();
+        OverviewView started = get(app.call(AppMethods.START_OVERVIEW, new StartOverviewParams()));
+        long session = started.session();
+        // The check of the schema across segments, which the session starts with (ADR 0160).
+        OverviewView checked = awaitView(session, started, view -> view.schema().isPresent());
+        assertThat(checked.schema().orElseThrow().fields()).isZero();
 
         get(app.call(Methods.REOPEN_INDEX, new ReopenIndexParams()));
         OverviewView after = get(app.call(AppMethods.GET_OVERVIEW, new SessionParams(session)));
         get(app.call(Methods.CLOSE_INDEX, new CloseIndexParams()));
         SessionChanged closed = changes.poll(30, TimeUnit.SECONDS);
 
-        assertThat(after.version()).isEqualTo(1);
-        assertThat(closed).isEqualTo(new SessionChanged(session, 1, true));
+        assertThat(after.version()).isEqualTo(checked.version());
+        assertThat(closed).isEqualTo(new SessionChanged(session, checked.version(), true));
     }
 }
