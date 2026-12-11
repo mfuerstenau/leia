@@ -280,6 +280,11 @@ Analysis works without an index. An index only adds its fields and their auto st
 - Methods: `startStoredFieldsScan`, `getStoredFieldsScan`; `scanOverviewStoredFields`, `cancelOverview`
 - Notes: a job, cached by segment id across starts (ADR 0113). Its outcome is input for SE-4 and DO-7.
 
+**OV-5 Schema across segments**: where a field's schema differs between the segments of each index directory, as an index of Lucene 8 or older may have it and Lucene 9 refuses it: postings parts and norms that some segments lack, doc values, points or vectors of two shapes, and the index's own differences, such as two index sorts or unsorted segments (ADR 0160).
+- Requires: S3 · flag `SCHEMA_DIFFERENCES`
+- Methods: `getSchemaDifferences`; none of its own on the screen: the overview's session checks on start and after each reopen (the view's `schema`, each row's `schema`)
+- Notes: the converter's unification (XC-4) without a target, worded with its codes. A plain call: it reads only the segments' field infos. With several indexes, each segment is named with its folder.
+
 ### 3.9 Terms and the index structures (TE), S3
 
 **TE-1 Terms of a field**: the terms of a field in term order, page by page.
@@ -552,5 +557,6 @@ graph LR
 | `EXPORT_TERMS` | XC-1 |
 | `REOPEN` | OP-4 |
 | `AUTO_STOP_WORDS` | AN-5 |
+| `SCHEMA_DIFFERENCES` | OV-5 |
 
 Without a reader, an index has `COMMITS`, `CHECK_INDEX` and, depending on its runtime, `CHECK_LEVELS` and `CHECK_THREADS`: the CO and CH groups and nothing of S3.

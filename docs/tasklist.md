@@ -48,21 +48,6 @@ None open.
 
 Three ideas from that list that leia lacks or half has, in this order. Each one gets a feature branch of its own: commits on the branch are fine, but nothing is merged into `main` until the user approves it. Each one starts with its ADR and with tests as its specification. It then goes through the layers in the usual order: runtime or server, protocol records and the golden `docs/rpc/leia.openrpc.json`, client session, TUI (its `*FitTest` at 80×24 in `en` and `de`), GUI (design frames first, then egui and `design/shots.sh`). It finishes with `docs/ui/features.md`, the `.ftl` files in both languages, and the README where it lists features.
 
-### OV-5 Schema across segments (branch `feature/schema-across-segments`)
-
-Goal: show where a field's schema differs between the segments of the open index, which older Lucenes allowed and Lucene 9 and later refuse. `FieldUnion.plan` (`leia-runtime/…/support/FieldUnion.java`) already finds these differences for the converter's plan (XC-4), so this lane only surfaces them:
-- index options that differ;
-- norms that only some segments have;
-- doc values of two types;
-- points or vectors of two shapes;
-- two index sorts.
-- [ ] ADR: what is shown (the plan's `Change`s and `PlanError`s with no target runtime, the writer's `Warning`s left out), where it is shown, and why a reader is needed (it goes through `RuntimeIndex.Copy`).
-- [ ] Server: a method that runs `FieldUnion.planSources` over the open index's `SegmentSource`s (`RuntimeIndex.copy()`), behind a feature flag where `copy()` is empty. Test it against the test indexes of every runtime, including one whose segments differ.
-- [ ] Protocol and client: the findings as `Message`s, reusing the converter's change and error codes (`ConvertChange`, `ConvertError`, ADR 0155 §7). Put them in `OverviewView`, per field and as a count over all fields, fetched once per index and reopen.
-- [ ] TUI: a field that has findings is marked in the overview's fields table, and its findings show beside its details.
-- [ ] GUI: the same in `overview.rs`, with the count in the statistics.
-- [ ] Docs: OV-5 in `docs/ui/features.md`, and the feature flag in its table.
-
 ### SE-14 Explain two documents side by side (branch `feature/explain-compare`)
 
 Goal: show why document A outranks document B. `startExplain` already explains any document against the search shown (SE-10), so this needs no server or runtime change.

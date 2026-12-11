@@ -374,7 +374,10 @@ own. `startOverview` answers the overview's first view, with an id; each of its 
 The frontend then fetches the view with `getOverview`, if it hasn't a newer one; until it does,
 leia sends no other notification for that session. Opening another index or closing it ends the
 session, with `"closed":true`. `rpc.discover` lists the notifications under
-`x-leia-notifications`.
+`x-leia-notifications`. The overview's `schema`, and each row's, say where a field's schema
+differs between the segments, as an index of Lucene 8 or older may have it: positions in one
+segment and only freqs in another, norms in some. `getSchemaDifferences` answers the same as
+records.
 
 The terms screen is a session too: `startTermsScreen` answers its first view, and its operations,
 such as `selectTermsRow`, `seekTerms`, `openTermsRow` or `stepTermsPosting`, answer the new one. Its
