@@ -42,21 +42,11 @@ The lane is done. What each runtime can do, and how they differ: `docs/runtimes.
 
 From the read-only checklist in `docs/luke-features.md` §7. Ordered roughly by value. Each area will need its own records, handlers and probably an ADR for the cross-cutting parts.
 
-Two ideas from `../lucene-explorer-features.md` cost the client alone. Each works from what `getCommit` already returns, so neither needs a server or runtime method. Each adds a field to `CommitsView`, which the TUI and the GUI draw.
+One idea from `../lucene-explorer-features.md` costs the client alone, as the merge hints did (CO-4, in `tasklist-done.md`). It works from what `getCommit` already returns, so it needs no server or runtime method. It adds a field to `CommitsView`, which the TUI and the GUI draw.
 
-- [ ] Merge hints on the commits screen (CO-4 in `docs/ui/features.md`): what the selected commit's segments suggest, from `Segment`'s `maxDoc`, `delCount`, `softDelCount` and `sizeInBytes`. Only hints, since leia never merges (hard rule 1).
-  - [ ] Decide the rules and their thresholds, with Lucene's `TieredMergePolicy` defaults as the reference:
-    - the deleted share of the commit and of each segment (`TieredMergePolicy`'s `deletesPctAllowed`, 20 % by default);
-    - many small segments beside a few large ones;
-    - a commit of one segment needs no hint.
-  - [ ] `…client.commits`: `CommitsModel` derives the hints, each a `Message` with its numbers as `Arg`s (ADR 0155 §6). `CommitsView` carries them in `CommitsViews`. Update the golden `docs/rpc/leia.openrpc.json`.
-  - [ ] The texts in `client.ftl`, `en` and `de`, with numbers through `count` and `size`.
-  - [ ] TUI: below the segment bar in `…tui.commits`, within 80×24 in both languages (`*FitTest`).
-  - [ ] GUI: `commits.rs` shows them under the bar. Its design frame comes first, then `design/egui-commits*.png`.
-  - [ ] Tests first: `CommitsModel` on a commit with no deletions, with a high deleted share, and with many small segments; the demo index's commits.
 - [ ] Disk usage by structure (CO-5): the commit's bytes and the selected segment's, grouped by what the files hold, from `CommitFile`'s `size` and `segment`.
   - [ ] The groups by extension:
-    - postings: `.tim`, `.tip`, `.tmd`, `.doc`, `.pos`, `.pay`, and the old `.frq`, `.prx`, `.tis`, `.tii`;
+    - postings: `.tim`, `.tip`, `.tmd`, `.doc`, `.pos`, `.pay`, `.psm` (which `Lucene104`'s postings write, seen in the merge-hints index), and the old `.frq`, `.prx`, `.tis`, `.tii`;
     - doc values: `.dvd`, `.dvm`;
     - stored fields: `.fdt`, `.fdx`, `.fdm`;
     - norms: `.nvd`, `.nvm`, and the old `.nrm`;

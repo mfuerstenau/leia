@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-02
 - **Amends:** ADR 0140 (§2: a session that needs an index but no reader, and its reopen)
+- **Revised 2026-12-11** with the merge hints (CO-4): the view's `mergeHints` say what the selected commit's segments suggest, and `segmentMergeHints` what the selected segment does, each a `Message` (ADR 0155 §6). They are measured against the defaults of Lucene's `TieredMergePolicy`, the merge policy of an `IndexWriterConfig` by default: a deleted share above its `deletesPctAllowed` (20 %), of the commit and of a segment, with the soft-deleted documents counted, and more segments than its tiers keep for their sizes, as its `findMerges` counts them, with the floor and the segments per tier of the commit's Lucene (16 MiB from 10.2 on, else 2 MiB; 8 from 10.3 on, else 10). A commit of one segment gets none. The client derives them from the commit that `getCommit` answers whole (`MergeHints`, beside `CommitsViews`), as a pure function of it, so no method and no runtime change; leia only hints and never merges (hard rule 1). The soft-deleted documents count because `TieredMergePolicy` counts those that a retention policy lets go, which leia can't see, and Elasticsearch deletes softly (point 3)
 
 ## Context
 
