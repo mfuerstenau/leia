@@ -30,6 +30,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -348,7 +349,13 @@ public final class TermsSession implements ScreenSession {
                         server.call(
                                 Methods.GET_TERMS,
                                 new GetTermsParams(
-                                        load.field(), Optional.ofNullable(load.from()), TermsModel.TERMS_PAGE)),
+                                        load.field(),
+                                        Optional.ofNullable(load.from()),
+                                        TermsModel.TERMS_PAGE,
+                                        // A sought list starts with the terms before (ADR 0164); a next page doesn't.
+                                        load.more() || load.from() == null
+                                                ? OptionalInt.empty()
+                                                : OptionalInt.of(TermsModel.TERMS_BEFORE))),
                         result -> model.termsLoaded(load, result),
                         error -> model.termsFailed(load, error));
             case Request.LoadPostings load ->

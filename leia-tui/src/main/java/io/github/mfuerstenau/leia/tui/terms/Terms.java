@@ -774,10 +774,20 @@ public final class Terms {
         if (terms.offset() + terms.entries().size() == terms.size()) {
             tailRow(words, terms.more(), error).ifPresent(rows::add);
         }
+        // The session's note, such as that another screen's term is in no document (ADR 0164), on the bottom border.
+        String note = note();
         Table table = table(rows, focused)
                 .widths(Constraint.fill(), Constraint.length(docsWidth), Constraint.length(freqWidth))
                 .header(header)
-                .block(panel(title, focused))
+                .block(
+                        note == null
+                                ? panel(title, focused)
+                                : panel(
+                                        title,
+                                        Line.styled(
+                                                " " + Panels.ellipsized(note, Math.max(area.width() - 4, 1)) + " ",
+                                                Palette.current().muted()),
+                                        focused))
                 .build();
         renderWindow(
                 frame,

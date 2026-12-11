@@ -622,7 +622,7 @@ fn the_terms_show_postings_seek_open_a_tree_walk_a_graph_and_restore_a_mark() {
     s.terms
         .push(client.call::<MarkTerms>(TermsMarkParams { session, mark: 1 }));
 
-    // Seek a later term.
+    // Seek a later term: it is selected, the terms before it above (ADR 0164).
     if !entries[2].binary {
         let text = entries[2].term.clone();
         s.terms.push(client.call::<SeekTerms>(TermsSeekParams {
@@ -631,9 +631,13 @@ fn the_terms_show_postings_seek_open_a_tree_walk_a_graph_and_restore_a_mark() {
         }));
         s.settle(&client, |s| {
             terms_settled(s).is_some_and(|v| {
-                v.terms
-                    .as_ref()
-                    .is_some_and(|t| t.entries.first().is_some_and(|e| e.term == text))
+                v.terms.as_ref().is_some_and(|t| {
+                    t.from.as_ref().is_some_and(|f| f.value == text)
+                        && t.entries
+                            .get((t.selected - t.offset) as usize)
+                            .is_some_and(|e| e.term == text)
+                        && t.entries.first().is_some_and(|e| e.term == entries[0].term)
+                })
             })
         });
     }

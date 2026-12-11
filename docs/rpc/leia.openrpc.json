@@ -389,6 +389,14 @@
             "type": "integer",
             "format": "int32"
           }
+        },
+        {
+          "name": "before",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
         }
       ],
       "result": {
@@ -11889,6 +11897,10 @@
           "limit": {
             "type": "integer",
             "format": "int32"
+          },
+          "before": {
+            "type": "integer",
+            "format": "int32"
           }
         },
         "required": [
@@ -11908,10 +11920,15 @@
           },
           "next": {
             "$ref": "#/components/schemas/BytesValue"
+          },
+          "before": {
+            "type": "integer",
+            "format": "int32"
           }
         },
         "required": [
-          "terms"
+          "terms",
+          "before"
         ],
         "additionalProperties": false
       },

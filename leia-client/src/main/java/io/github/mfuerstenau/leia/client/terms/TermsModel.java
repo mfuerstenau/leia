@@ -3,6 +3,7 @@ package io.github.mfuerstenau.leia.client.terms;
 import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.session.ScrollAnchor;
 import io.github.mfuerstenau.leia.client.values.Optionals;
+import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsColumn;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowKind;
@@ -50,6 +51,12 @@ public final class TermsModel {
 
     /** How many terms one {@code getTerms} call fetches. */
     public static final int TERMS_PAGE = 100;
+
+    /**
+     * How many of the terms before a sought one a first page from it has ahead of it (ADR 0164), so
+     * that the terms around a term in no document show.
+     */
+    public static final int TERMS_BEFORE = 10;
 
     /** How many postings one {@code getPostings} call fetches. */
     public static final int POSTINGS_PAGE = 100;
@@ -339,6 +346,12 @@ public final class TermsModel {
 
     /** The first page of terms asked for last; a reply for another first page is dropped. Null before. */
     private Request.@Nullable LoadTerms wantedFirst;
+
+    /**
+     * The first page of terms that another screen's term asked for (ADR 0164): if the term isn't the
+     * one selected in it, the term is in no document. Null after its reply.
+     */
+    private Request.@Nullable LoadTerms handedOver;
 
     /** The filter of the documents screen, once it is built (ADR 0032). */
     private @Nullable Long filter;
@@ -715,8 +728,27 @@ public final class TermsModel {
                     request.from(),
                     result.terms(),
                     result.next().orElse(null));
+            // The terms before a sought one come first (ADR 0164); past the last term, the last.
+            terms.selected = Math.max(Math.min(result.before(), terms.entries.size() - 1), 0);
+            if (request.equals(handedOver)) {
+                handedOver = null;
+                inNoDocument(terms, Objects.requireNonNull(request.from()));
+            }
         }
         return nextRequest();
+    }
+
+    /**
+     * Where another screen's term {@code term} is in no document, the terms around it show with the
+     * focus on them, not on the postings of another term, and the note says so.
+     */
+    private void inNoDocument(TermList list, BytesValue term) {
+        if (list.selectedTerm().filter(term::equals).isPresent()) {
+            return;
+        }
+        focus = TermsColumn.TERMS;
+        note = Messages.of(
+                "client-terms-in-no-document", Arg.text("term", term.binary() ? "0x" + term.value() : term.value()));
     }
 
     /** Shows why a page of terms could not be fetched. Returns what the screen needs next. */
@@ -1173,6 +1205,7 @@ public final class TermsModel {
         }
         focus = TermsColumn.POSTINGS;
         wantedFirst = new Request.LoadTerms(field, term, false);
+        handedOver = wantedFirst;
         return Optional.of(send(wantedFirst));
     }
 
@@ -1232,6 +1265,7 @@ public final class TermsModel {
         pointTree = mark.pointTree;
         knnTree = mark.knnTree;
         wantedFirst = mark.wantedFirst;
+        handedOver = null;
         wantedTree = mark.wantedTree;
         wantedGraph = mark.wantedGraph;
         wantedNode = null;
@@ -1255,6 +1289,8 @@ public final class TermsModel {
         }
         BytesValue from = text.isEmpty() ? null : new BytesValue(text, false);
         wantedFirst = new Request.LoadTerms(field.get().name(), from, false);
+        handedOver = null;
+        note = null;
         return send(wantedFirst);
     }
 

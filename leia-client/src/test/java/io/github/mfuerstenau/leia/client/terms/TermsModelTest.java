@@ -69,6 +69,14 @@ class TermsModelTest {
                 Optional.ofNullable(next).map(TermsModelTest::text));
     }
 
+    /** A page with the {@code before} terms before its {@code from} ahead of it (ADR 0164). */
+    private static GetTermsResult page(List<String> terms, @Nullable String next, int before) {
+        return new GetTermsResult(
+                terms.stream().map(term -> new TermEntry(term, false, 3, 6L)).toList(),
+                Optional.ofNullable(next).map(TermsModelTest::text),
+                before);
+    }
+
     private static GetPostingsResult postings(List<Integer> docIds, @Nullable Integer nextDoc) {
         return new GetPostingsResult(
                 5,
@@ -199,6 +207,66 @@ class TermsModelTest {
         assertThat(model.termsLoaded(terms("body", "xy", false), page(List.of("xy"), null)))
                 .hasValue(postingsOf("body", "xy", 0, false));
         assertThat(model.terms().from()).isEqualTo(text("xy"));
+    }
+
+    @Test
+    void aSoughtListStartsWithTheTermsBeforeTheSoughtOneAndSelectsIt() {
+        TermsModel model = loaded();
+
+        assertThat(model.seek("m")).hasValue(terms("id", "m", false));
+        assertThat(model.termsLoaded(terms("id", "m", false), page(List.of("k", "l", "m", "n"), "o", 2)))
+                .hasValue(postingsOf("id", "m", 0, false));
+        assertThat(model.terms().selected()).isEqualTo(2);
+        assertThat(model.terms().from()).isEqualTo(text("m"));
+        assertThat(model.note()).isNull();
+        // The next page still continues after the last term.
+        model.selectRow(TermsColumn.TERMS, 3);
+        assertThat(model.termsLoaded(terms("id", "o", true), page(List.of("o"), null)))
+                .hasValue(postingsOf("id", "n", 0, false));
+        assertThat(model.terms().entries()).extracting(TermEntry::term).containsExactly("k", "l", "m", "n", "o");
+    }
+
+    @Test
+    void aSoughtTermPastTheLastSelectsTheLastBeforeIt() {
+        TermsModel model = loaded();
+        model.seek("zz");
+
+        model.termsLoaded(terms("id", "zz", false), page(List.of("y", "z"), null, 2));
+
+        assertThat(model.terms().selected()).isEqualTo(1);
+        assertThat(model.terms().selectedTerm()).hasValue(text("z"));
+    }
+
+    @Test
+    void anotherScreensTermInNoDocumentShowsTheTermsAroundIt() {
+        TermsModel model = loaded();
+        model.show("body", TermsRowKind.TERMS, text("lampshade"));
+
+        assertThat(model.termsLoaded(
+                        terms("body", "lampshade", false), page(List.of("lamp", "lamps", "large"), null, 2)))
+                .hasValue(postingsOf("body", "large", 0, false));
+
+        assertThat(model.focus()).isEqualTo(TermsColumn.TERMS);
+        assertThat(model.terms().selectedTerm()).hasValue(text("large"));
+        assertThat(Objects.requireNonNull(model.note()).key()).isEqualTo("client-terms-in-no-document");
+        assertThat(Objects.requireNonNull(model.note()).fallback())
+                .isEqualTo("lampshade is in no document: the terms around it");
+        // A seek that finds no such term says nothing: it changes with each key.
+        model.seek("lampz");
+        model.termsLoaded(terms("body", "lampz", false), page(List.of("lamps", "large"), null, 1));
+        assertThat(model.note()).isNull();
+    }
+
+    @Test
+    void anotherScreensTermThatIsThereKeepsTheFocusOnItsPostings() {
+        TermsModel model = loaded();
+        model.show("body", TermsRowKind.TERMS, text("m"));
+
+        model.termsLoaded(terms("body", "m", false), page(List.of("k", "l", "m"), null, 2));
+
+        assertThat(model.focus()).isEqualTo(TermsColumn.POSTINGS);
+        assertThat(model.terms().selectedTerm()).hasValue(text("m"));
+        assertThat(model.note()).isNull();
     }
 
     @Test

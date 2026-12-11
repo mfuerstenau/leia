@@ -129,6 +129,7 @@ import io.github.mfuerstenau.leia.server.stored.StoredFieldsCache;
 import io.github.mfuerstenau.leia.server.stored.StoredFieldsScan;
 import io.github.mfuerstenau.leia.server.terms.TermExport;
 import io.github.mfuerstenau.leia.server.terms.TermParams;
+import io.github.mfuerstenau.leia.server.terms.TermsBefore;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -730,24 +731,36 @@ public final class RuntimeResults {
         return new GetTermDocFreqsResult(List.copyOf(found));
     }
 
-    /** {@code getTerms}. Terms are text if they are UTF-8, as Lucene 10's are (ADR 0006). */
+    /**
+     * {@code getTerms}, with the terms just before {@code from} if asked for (ADR 0164). Terms are text
+     * if they are UTF-8, as Lucene 10's are (ADR 0006).
+     */
     public static GetTermsResult terms(OpenRuntime open, GetTermsParams params) throws RpcException {
         Terms terms = open.index().terms().orElseThrow(open::notSupported);
         TermParams.checkLimit(params.limit(), GetTermsParams.MAX_LIMIT);
+        int before = params.before().orElse(0);
+        if (before < 0 || before > GetTermsParams.MAX_BEFORE) {
+            throw new RpcException(
+                    ErrorCode.INVALID_PARAMS,
+                    "Invalid params: before must be between 0 and " + GetTermsParams.MAX_BEFORE + ", not " + before);
+        }
         Optional<BytesValue> fromParam = params.from();
         Optional<byte[]> from = fromParam.isPresent() ? Optional.of(bytes(fromParam.get())) : Optional.empty();
         checkField(open.index(), params.field());
         try {
+            List<Terms.TermEntry> earlier =
+                    from.isPresent() ? TermsBefore.find(terms, params.field(), from.get(), before) : List.of();
             Terms.TermsPage page = terms.terms(params.field(), from.orElse(null), params.limit());
             return new GetTermsResult(
-                    page.terms().stream()
+                    Stream.concat(earlier.stream(), page.terms().stream())
                             .map(term -> {
                                 ByteStrings.Encoded encoded = ByteStrings.encode(term.term());
                                 return new TermEntry(
                                         encoded.value(), encoded.binary(), term.docFreq(), term.totalTermFreq());
                             })
                             .toList(),
-                    Optional.ofNullable(page.next()).map(RuntimeResults::bytesValue));
+                    Optional.ofNullable(page.next()).map(RuntimeResults::bytesValue),
+                    earlier.size());
         } catch (IOException e) {
             throw new RpcException(
                     ErrorCode.INDEX_NOT_READABLE,

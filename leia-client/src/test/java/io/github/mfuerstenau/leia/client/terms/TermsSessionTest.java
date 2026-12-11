@@ -14,6 +14,7 @@ import io.github.mfuerstenau.leia.protocol.app.terms.KnnGraphRowKind;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsColumn;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsOpen;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowKind;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsTermList;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsView;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
@@ -48,6 +49,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
@@ -404,9 +406,52 @@ class TermsSessionTest {
         session.seek("m");
 
         assertThat(server.last(Methods.GET_TERMS).params())
-                .isEqualTo(new GetTermsParams("id", Optional.of(text("m")), TermsModel.TERMS_PAGE));
+                .isEqualTo(new GetTermsParams(
+                        "id", Optional.of(text("m")), TermsModel.TERMS_PAGE, OptionalInt.of(TermsModel.TERMS_BEFORE)));
         server.last(Methods.GET_TERMS).complete(terms(1, null));
         assertThat(session.view().terms().orElseThrow().from()).hasValue(text("m"));
+    }
+
+    @Test
+    void anotherScreensTermInNoDocumentShowsTheTermsBeforeIt() throws RpcException {
+        TermsSession session = loaded(2, 10);
+
+        session.show("body", TermsRowKind.TERMS, text("lampshade"));
+
+        assertThat(server.last(Methods.GET_TERMS).params())
+                .isEqualTo(new GetTermsParams(
+                        "body",
+                        Optional.of(text("lampshade")),
+                        TermsModel.TERMS_PAGE,
+                        OptionalInt.of(TermsModel.TERMS_BEFORE)));
+        server.last(Methods.GET_TERMS)
+                .complete(new GetTermsResult(
+                        Stream.of("apple", "lamp", "lamps", "large", "lazy")
+                                .map(term -> new TermEntry(term, false, 2, 2))
+                                .toList(),
+                        Optional.empty(),
+                        3));
+        TermsView view = session.view();
+        TermsTermList terms = view.terms().orElseThrow();
+        assertThat(terms.selected()).isEqualTo(3);
+        assertThat(terms.entries()).extracting(TermEntry::term).contains("lamps", "large");
+        assertThat(view.focus()).isEqualTo(TermsColumn.TERMS);
+        assertThat(view.note().orElseThrow().key()).isEqualTo("client-terms-in-no-document");
+        assertThat(((GetPostingsParams) server.last(Methods.GET_POSTINGS).params()).term())
+                .isEqualTo(text("large"));
+    }
+
+    @Test
+    void aNextPageAsksForNoTermsBefore() {
+        TermsSession session = loaded(100, 2);
+        server.clear();
+        session.seek("t");
+        server.last(Methods.GET_TERMS).complete(terms(2, "t2"));
+
+        session.selectRow(TermsColumn.TERMS, 1);
+
+        assertThat(server.last(Methods.GET_TERMS).params())
+                .isEqualTo(new GetTermsParams("id", Optional.of(text("t2")), TermsModel.TERMS_PAGE));
     }
 
     @Test
