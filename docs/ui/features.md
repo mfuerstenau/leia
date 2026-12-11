@@ -221,6 +221,7 @@ Analysis works without an index. An index only adds its fields and their auto st
 - Notes: the first session that needs no reader (ADR 0145). An index whose runtime isn't loaded says here which runtime is missing.
 
 **CO-2 Commit details**: one commit whole: its segments with their codec, formats, diagnostics and attributes, and its files.
+- Notes: above the segments' table, a bar of the segments by size, in the table's order, each one's deleted share (`delCount` of `maxDoc`) shaded at its end and the selected one marked; a segment without a size the narrowest, and no bar without sizes. In the TUI a line of blocks that follows the cursor; in the GUI a bar that a click selects from, its size and deletions under the pointer.
 - Requires: S2 · flag `COMMITS` · SX for a codec of its own (`MISSING_CODEC`) · input: a commit of CO-1
 - Methods: `getCommit`; `selectCommitSegment`
 
