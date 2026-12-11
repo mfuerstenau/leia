@@ -12,7 +12,7 @@ mod forms;
 
 use egui::{Align, Key, Layout, Modifiers, ScrollArea, Ui, text::LayoutJob};
 
-use crate::widgets::button::menu_item;
+use crate::widgets::button::{IconButton, Size, menu_item};
 use crate::{
     format::{NONE, num},
     i18n::{Arg, Tr},
@@ -227,6 +227,8 @@ pub struct SearchScreen {
     /// as Ctrl+Y opened it: once the popup is past its sizing pass, which takes no focus.
     explain_doc: String,
     focus_explain_doc: bool,
+    /// Which parts of the explanation shown are open.
+    folds: Folds,
 }
 
 impl SearchScreen {
@@ -560,13 +562,15 @@ impl SearchScreen {
             theme::room_below(ui, MIN_HEIGHT)
         };
         let open_go_to = std::mem::take(&mut self.open_go_to);
+        self.folds.sync(view.explain.as_ref());
+        let folds = &mut self.folds;
         let (list, details) = split::split(
             ui,
             "search", // not words: the split's id
             ui.available_width() - DETAILS_W - 49.0,
             MIN_SIDE,
             |ui| list_pane(ui, &view, height),
-            |ui| details_pane(ui, &view, features, height, open_go_to),
+            |ui| details_pane(ui, &view, features, height, open_go_to, folds),
         );
         asks.extend(list);
         asks.extend(details);
@@ -1865,7 +1869,7 @@ fn asked_explanation(view: &SearchView) -> Option<&SearchExplain> {
 
 /// A document asked for by its id: whether it is a hit, doesn't match or matches beyond the hits
 /// fetched, then its explanation.
-fn asked_details(ui: &mut Ui, explain: &SearchExplain) {
+fn asked_details(ui: &mut Ui, explain: &SearchExplain, folds: &mut Folds) {
     let tr = &crate::words::tr(ui.ctx());
     let doc = explain.doc_id.to_string();
     section(
@@ -1885,12 +1889,12 @@ fn asked_details(ui: &mut Ui, explain: &SearchExplain) {
         theme::paragraph(ui, outcome, 13.0, c().fg);
     }
     theme::rule(ui);
-    explanation_section(ui, explain);
+    explanation_section(ui, explain, folds);
 }
 
-/// An explanation's section: whether it matches and its value, then its tree, its error or that it
-/// runs.
-fn explanation_section(ui: &mut Ui, explain: &SearchExplain) {
+/// An explanation's section: whether it matches and its value, with Expand all and Collapse all
+/// where it has parts, then its tree, its error or that it runs.
+fn explanation_section(ui: &mut Ui, explain: &SearchExplain, folds: &mut Folds) {
     let tr = &crate::words::tr(ui.ctx());
     let detail = explain
         .explanation
@@ -1907,10 +1911,45 @@ fn explanation_section(ui: &mut Ui, explain: &SearchExplain) {
             )
         })
         .unwrap_or_default();
-    section(ui, &tr.t("gui-search-explanation"), &detail);
+    let foldable = explain
+        .explanation
+        .as_ref()
+        .filter(|e| explain.error.is_none() && !e.details.is_empty());
+    let Some(explanation) = foldable else {
+        section(ui, &tr.t("gui-search-explanation"), &detail);
+        return explanation_body(ui, explain, folds);
+    };
+    theme::row(ui, Size::Compact.height(), |ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        theme::label(ui, tr.t("gui-search-explanation"), 13.0, c().fg, true);
+        theme::truncated(ui, &detail, 12.0, c().muted_fg, false);
+        theme::trailing(ui, egui::Id::unique("search-explanation-folds"), |ui| {
+            ui.spacing_mut().item_spacing.x = 2.0;
+            if IconButton::new(icons::LIST_CHEVRONS_UP_DOWN)
+                .show(ui)
+                .on_hover_text(tr.t("gui-search-expand-all"))
+                .clicked()
+            {
+                folds.set_all(explanation, true);
+            }
+            if IconButton::new(icons::LIST_CHEVRONS_DOWN_UP)
+                .show(ui)
+                .on_hover_text(tr.t("gui-search-collapse-all"))
+                .clicked()
+            {
+                folds.set_all(explanation, false);
+            }
+        });
+    });
+    explanation_body(ui, explain, folds);
+}
+
+/// An explanation's tree, its error or that it runs.
+fn explanation_body(ui: &mut Ui, explain: &SearchExplain, folds: &mut Folds) {
+    let tr = &crate::words::tr(ui.ctx());
     match (&explain.error, &explain.explanation) {
         (Some(error), _) => theme::paragraph(ui, words::text(tr, error), 12.0, c().red),
-        (None, Some(explanation)) => explanation_tree(ui, explanation, 0),
+        (None, Some(explanation)) => explanation_tree(ui, explanation, folds),
         (None, None) => {
             theme::row(ui, 20.0, |ui| {
                 theme::spinner(ui, 13.0);
@@ -1939,6 +1978,7 @@ fn details_pane(
     features: &[Feature],
     height: f32,
     open_go_to: bool,
+    folds: &mut Folds,
 ) -> Vec<Ask> {
     let mut asks = Vec::new();
     ScrollArea::vertical()
@@ -1951,8 +1991,8 @@ fn details_pane(
                 SearchList::Scan => scan_details(ui, view, &mut asks),
                 SearchList::Recall => recall_details(ui, view),
                 SearchList::Hits => match asked_explanation(view) {
-                    Some(explain) => asked_details(ui, explain),
-                    None => hit_details(ui, view, features, open_go_to, &mut asks),
+                    Some(explain) => asked_details(ui, explain, folds),
+                    None => hit_details(ui, view, features, open_go_to, folds, &mut asks),
                 },
             }
         });
@@ -1964,6 +2004,7 @@ fn hit_details(
     view: &SearchView,
     features: &[Feature],
     open_go_to: bool,
+    folds: &mut Folds,
     asks: &mut Vec<Ask>,
 ) {
     let tr = &crate::words::tr(ui.ctx());
@@ -2013,7 +2054,7 @@ fn hit_details(
     });
     if let Some(explain) = view.explain.as_ref().filter(|e| e.doc_id == hit.doc_id) {
         theme::rule(ui);
-        explanation_section(ui, explain);
+        explanation_section(ui, explain, folds);
     }
     if !hit.highlights.is_empty() {
         theme::rule(ui);
@@ -2309,29 +2350,197 @@ fn go_to_menu(
     });
 }
 
-fn explanation_tree(ui: &mut Ui, explanation: &Explanation, depth: usize) {
-    ui.horizontal_top(|ui| {
-        ui.add_space(depth as f32 * 14.0);
-        ui.spacing_mut().item_spacing.x = 8.0;
-        let color = if explanation.match_ {
-            c().fg
-        } else {
-            c().faint_fg
+/// Which parts of the explanation shown are open: by default those that match, so that what scores
+/// shows and what doesn't stays out of the way; a part's own choice, by its path of child indexes,
+/// until another explanation shows.
+#[derive(Default)]
+struct Folds {
+    /// The explanation the choices are of, as `fingerprint` says.
+    key: u64,
+    open: std::collections::HashMap<Vec<usize>, bool>,
+}
+
+impl Folds {
+    /// Forgets the choices once another explanation shows: another document's, or another
+    /// search's.
+    fn sync(&mut self, explain: Option<&SearchExplain>) {
+        let key = explain.map_or(0, fingerprint);
+        if key != self.key {
+            self.key = key;
+            self.open.clear();
+        }
+    }
+
+    fn is_open(&self, path: &[usize], node: &Explanation) -> bool {
+        self.open.get(path).copied().unwrap_or(node.match_)
+    }
+
+    fn toggle(&mut self, path: &[usize], root: &Explanation) {
+        let Some(node) = descendant(root, path) else {
+            return;
         };
-        theme::label(ui, &explanation.value, 12.0, color, true);
-        let response = ui.add(
-            egui::Label::new(theme::text(
-                &explanation.description,
-                12.0,
-                c().muted_fg,
-                false,
-            ))
-            .wrap(),
-        );
-        theme::copy_menu(ui, &response, explanation.description.clone());
-    });
-    for detail in &explanation.details {
-        explanation_tree(ui, detail, depth + 1);
+        let open = !self.is_open(path, node);
+        self.open.insert(path.to_vec(), open);
+    }
+
+    /// Opens or folds every part that has parts of its own.
+    fn set_all(&mut self, root: &Explanation, open: bool) {
+        fn walk(folds: &mut Folds, node: &Explanation, path: &mut Vec<usize>, open: bool) {
+            if node.details.is_empty() {
+                return;
+            }
+            folds.open.insert(path.clone(), open);
+            for (i, detail) in node.details.iter().enumerate() {
+                path.push(i);
+                walk(folds, detail, path, open);
+                path.pop();
+            }
+        }
+        self.open.clear();
+        walk(self, root, &mut Vec::new(), open);
+    }
+}
+
+/// An explanation told apart from another: its document, how it was asked for, and every part's
+/// value and description, which another search changes.
+fn fingerprint(explain: &SearchExplain) -> u64 {
+    use std::hash::{Hash, Hasher};
+    fn walk(node: &Explanation, hasher: &mut impl Hasher) {
+        node.match_.hash(hasher);
+        node.value.hash(hasher);
+        node.description.hash(hasher);
+        node.details.len().hash(hasher);
+        for detail in &node.details {
+            walk(detail, hasher);
+        }
+    }
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    explain.doc_id.hash(&mut hasher);
+    explain.asked.hash(&mut hasher);
+    if let Some(explanation) = &explain.explanation {
+        walk(explanation, &mut hasher);
+    }
+    // 0 is no explanation.
+    hasher.finish().max(1)
+}
+
+fn descendant<'a>(root: &'a Explanation, path: &[usize]) -> Option<&'a Explanation> {
+    path.iter().try_fold(root, |node, &i| node.details.get(i))
+}
+
+/// A part of the explanation as a row of its tree.
+struct ExplRow<'a> {
+    node: &'a Explanation,
+    path: Vec<usize>,
+    depth: usize,
+    has_children: bool,
+    open: bool,
+}
+
+/// The rows the tree shows: each part whose ancestors are all open, in order.
+fn explanation_rows<'a>(root: &'a Explanation, folds: &Folds) -> Vec<ExplRow<'a>> {
+    fn walk<'a>(
+        node: &'a Explanation,
+        path: &mut Vec<usize>,
+        folds: &Folds,
+        rows: &mut Vec<ExplRow<'a>>,
+    ) {
+        let has_children = !node.details.is_empty();
+        let open = has_children && folds.is_open(path, node);
+        rows.push(ExplRow {
+            node,
+            path: path.clone(),
+            depth: path.len(),
+            has_children,
+            open,
+        });
+        if open {
+            for (i, detail) in node.details.iter().enumerate() {
+                path.push(i);
+                walk(detail, path, folds, rows);
+                path.pop();
+            }
+        }
+    }
+    let mut rows = Vec::new();
+    walk(root, &mut Vec::new(), folds, &mut rows);
+    rows
+}
+
+/// A fold chevron's side, as high as an explanation's line.
+const CHEVRON: f32 = 16.0;
+
+/// The chevron that opens or folds a part, reached by Tab and pressed by Enter or Space too.
+fn fold_chevron(ui: &mut Ui, open: bool) -> egui::Response {
+    let (rect, response) =
+        ui.allocate_exact_size(egui::vec2(CHEVRON, CHEVRON), egui::Sense::click());
+    let color = if response.hovered() {
+        c().fg
+    } else {
+        c().muted_fg
+    };
+    theme::paint_icon(
+        ui.painter(),
+        rect.center(),
+        if open {
+            icons::CHEVRON_DOWN
+        } else {
+            icons::CHEVRON_RIGHT
+        },
+        13.0,
+        color,
+    );
+    // Inside its line, clear of the value beside it.
+    theme::focus_ring_at(ui, &response, rect.shrink(1.0), 4);
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// The explanation as a tree whose parts fold: a chevron before each part with parts of its own,
+/// and a folded one says how many it hides.
+fn explanation_tree(ui: &mut Ui, explanation: &Explanation, folds: &mut Folds) {
+    let tr = &crate::words::tr(ui.ctx());
+    let mut toggle = None;
+    for row in explanation_rows(explanation, folds) {
+        let node = row.node;
+        ui.horizontal_top(|ui| {
+            ui.add_space(row.depth as f32 * 14.0);
+            ui.spacing_mut().item_spacing.x = 4.0;
+            if row.has_children {
+                let chevron = fold_chevron(ui, row.open).on_hover_text(tr.t(if row.open {
+                    "gui-search-explain-fold-tip"
+                } else {
+                    "gui-search-explain-unfold-tip"
+                }));
+                if chevron.clicked() {
+                    toggle = Some(row.path.clone());
+                }
+            } else {
+                ui.add_space(CHEVRON);
+            }
+            ui.spacing_mut().item_spacing.x = 8.0;
+            let color = if node.match_ { c().fg } else { c().faint_fg };
+            theme::label(ui, &node.value, 12.0, color, true);
+            // A folded part says how many it hides, wrapped with its description.
+            let font = egui::FontId::proportional(12.0);
+            let mut job = LayoutJob::default();
+            job.append(
+                &node.description,
+                0.0,
+                egui::TextFormat::simple(font.clone(), c().muted_fg),
+            );
+            if row.has_children && !row.open {
+                let folded = tr.t_args(
+                    "gui-search-explain-folded",
+                    &[Arg::number("count", node.details.len() as i64)],
+                );
+                job.append(&folded, 8.0, egui::TextFormat::simple(font, c().faint_fg));
+            }
+            let response = ui.add(egui::Label::new(job).wrap());
+            theme::copy_menu(ui, &response, node.description.clone());
+        });
+    }
+    if let Some(path) = toggle {
+        folds.toggle(&path, explanation);
     }
 }
 

@@ -1158,6 +1158,14 @@ gui-search-explain-doc-head = Dokument { $doc }
 gui-search-matches = trifft
 gui-search-matches-not = trifft nicht
 gui-search-explanation = Erklärung
+gui-search-expand-all = Alle aufklappen
+gui-search-collapse-all = Alle zuklappen
+gui-search-explain-fold-tip = Teil zuklappen
+gui-search-explain-unfold-tip = Teile zeigen, aus denen er sich berechnet
+gui-search-explain-folded = { $count ->
+    [one] 1 Teil
+   *[other] { $count } Teile
+}
 gui-search-cannot-view = Treffer nicht anzeigbar: { $error }
 gui-search-finding-matches = Jeder Treffer in { $field }[{ $index }] wird gesucht…
 gui-search-of-document = des Dokuments { $doc }, beste zuerst

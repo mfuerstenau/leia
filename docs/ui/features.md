@@ -379,7 +379,7 @@ The search has a mode per kind of query, each enabled by its flags. A query is a
 **SE-10 Explain**: how a document scores for the query, or why it doesn't match.
 - Requires: S3 · flag `EXPLAIN` · input: a hit of SE-1, or any document by its id against the search shown (SE-1), typed or the one DO-1 shows (its jump `EXPLAIN`, while the search shows a search)
 - Methods: `startExplain`, `getExplain`; `explainSearchHit`, `explainSearchDocument`
-- Notes: a job. A document asked for by its id says whether it is a hit, with its rank, doesn't match, or matches beyond the hits fetched; it shows until the selection moves or another search is shown.
+- Notes: a job. A document asked for by its id says whether it is a hit, with its rank, doesn't match, or matches beyond the hits fetched; it shows until the selection moves or another search is shown. The GUI folds the explanation's tree: the parts that match open, those that don't folded with how many parts they hide, Expand all and Collapse all.
 
 **SE-11 Highlight**: the passages of the hits, and every match of the query in a stored value.
 - Requires: S3 · flag `HIGHLIGHT` · input: SE-1

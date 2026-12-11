@@ -1161,6 +1161,14 @@ gui-search-explain-doc-head = Document { $doc }
 gui-search-matches = matches
 gui-search-matches-not = no match
 gui-search-explanation = Explanation
+gui-search-expand-all = Expand all
+gui-search-collapse-all = Collapse all
+gui-search-explain-fold-tip = Fold this part
+gui-search-explain-unfold-tip = Show the parts it is computed from
+gui-search-explain-folded = { $count ->
+    [one] 1 part
+   *[other] { $count } parts
+}
 gui-search-cannot-view = Can't view the matches: { $error }
 gui-search-finding-matches = Finding every match in { $field }[{ $index }]…
 gui-search-of-document = of document { $doc }, best first
