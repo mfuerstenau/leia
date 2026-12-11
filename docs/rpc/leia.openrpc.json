@@ -4140,6 +4140,54 @@
       "x-leia-side": "client"
     },
     {
+      "name": "pinSearchExplain",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "SearchView",
+        "schema": {
+          "$ref": "#/components/schemas/SearchView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "unpinSearchExplain",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "SearchView",
+        "schema": {
+          "$ref": "#/components/schemas/SearchView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
       "name": "viewSearchHit",
       "paramStructure": "by-name",
       "params": [
@@ -15217,6 +15265,65 @@
         ],
         "additionalProperties": false
       },
+      "SearchClauseComparison": {
+        "type": "object",
+        "properties": {
+          "clause": {
+            "type": "string"
+          },
+          "pinned": {
+            "type": "string"
+          },
+          "shown": {
+            "type": "string"
+          },
+          "difference": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "clause",
+          "difference"
+        ],
+        "additionalProperties": false
+      },
+      "SearchComparison": {
+        "type": "object",
+        "properties": {
+          "pinnedDoc": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "shownDoc": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pinnedScore": {
+            "type": "string"
+          },
+          "shownScore": {
+            "type": "string"
+          },
+          "difference": {
+            "type": "string"
+          },
+          "clauses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchClauseComparison"
+            }
+          }
+        },
+        "required": [
+          "pinnedDoc",
+          "shownDoc",
+          "pinnedScore",
+          "shownScore",
+          "difference",
+          "clauses"
+        ],
+        "additionalProperties": false
+      },
       "SearchDocParams": {
         "type": "object",
         "properties": {
@@ -16445,6 +16552,12 @@
           },
           "handOff": {
             "$ref": "#/components/schemas/SearchHandOff"
+          },
+          "pinned": {
+            "$ref": "#/components/schemas/SearchExplain"
+          },
+          "comparison": {
+            "$ref": "#/components/schemas/SearchComparison"
           }
         },
         "required": [

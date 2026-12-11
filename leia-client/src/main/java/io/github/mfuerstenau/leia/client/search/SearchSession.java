@@ -415,6 +415,18 @@ public final class SearchSession implements ScreenSession {
         return answer();
     }
 
+    /** Pins the shown explanation for comparison, or unpins it (ADR 0161). */
+    public SearchView pinExplain() {
+        model.pinExplanation();
+        return answer();
+    }
+
+    /** Unpins the pinned explanation (ADR 0161). */
+    public SearchView unpinExplain() {
+        model.unpinExplanation();
+        return answer();
+    }
+
     /**
      * Explains document {@code docId} for the search shown, a hit or not (SE-10), unless it is explained
      * already.

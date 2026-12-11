@@ -651,6 +651,17 @@ public final class AppMethods {
             new RpcMethod<>("explainSearchDocument", SearchDocParams.class, SearchView.class);
 
     /**
+     * Pins the shown explanation for comparison once it is in (ADR 0161), or unpins if it is the pinned
+     * one or there is none to pin. The pin goes with another search and with the index.
+     */
+    public static final RpcMethod<SessionParams, SearchView> PIN_SEARCH_EXPLAIN =
+            new RpcMethod<>("pinSearchExplain", SessionParams.class, SearchView.class);
+
+    /** Unpins the pinned explanation (ADR 0161). */
+    public static final RpcMethod<SessionParams, SearchView> UNPIN_SEARCH_EXPLAIN =
+            new RpcMethod<>("unpinSearchExplain", SessionParams.class, SearchView.class);
+
+    /**
      * Finds every match in the value of the selected hit's first passage as a job of the session's, then
      * hands the value to the documents screen (ADR 0042); in the regex mode, the scan's hit at once. Fails
      * with {@code NOT_SUPPORTED} if the index's runtime can't highlight.
@@ -1317,6 +1328,8 @@ public final class AppMethods {
             STEP_SEARCH_HIT,
             EXPLAIN_SEARCH_HIT,
             EXPLAIN_SEARCH_DOCUMENT,
+            PIN_SEARCH_EXPLAIN,
+            UNPIN_SEARCH_EXPLAIN,
             VIEW_SEARCH_HIT,
             CHECK_SEARCH_RECALL,
             FILTER_SEARCH_DOCUMENTS,

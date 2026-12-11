@@ -12,6 +12,8 @@ import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchClauseComparison;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchComparison;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchHandOff;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchHandOffKind;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchHighlights;
@@ -912,5 +914,80 @@ class SearchSessionTest {
         assertThat(sink.changes())
                 .singleElement()
                 .satisfies(change -> assertThat(change.closed()).isTrue());
+    }
+
+    /** A sum over the one clause {@code body:red}, which scores {@code value} in {@code doc}. */
+    private static Explanation red(int doc, String value) {
+        return new Explanation(
+                true,
+                value,
+                "sum of:",
+                List.of(new Explanation(
+                        true, value, "weight(body:red in " + doc + ") [BM25Similarity], result of:", List.of())));
+    }
+
+    /** Selects hit {@code row}, explains it as job {@code jobId} and answers {@code explanation}. */
+    private void explained(SearchSession session, int row, long jobId, Explanation explanation) {
+        session.selectRow(SearchList.HITS, row);
+        session.explain();
+        server.last(Methods.START_EXPLAIN).complete(new JobStarted(jobId));
+        scheduler.advance(10);
+        server.last(Methods.GET_EXPLAIN).complete(new GetExplainResult(Optional.of(explanation)));
+    }
+
+    @Test
+    void aPinnedExplanationIsComparedWithTheOneShownByClause() {
+        SearchSession session = searched(session(), 3, 3);
+        assertThat(session.pinExplain().pinned()).isEmpty();
+        explained(session, 0, 8, red(0, "1.0"));
+
+        SearchView pinned = session.pinExplain();
+
+        assertThat(pinned.pinned().orElseThrow().docId()).isZero();
+        assertThat(pinned.comparison()).isEmpty();
+        explained(session, 1, 9, red(1, "0.25"));
+        SearchView compared = session.view();
+        assertThat(compared.pinned().orElseThrow().docId()).isZero();
+        SearchComparison comparison = compared.comparison().orElseThrow();
+        assertThat(comparison.pinnedDoc()).isZero();
+        assertThat(comparison.shownDoc()).isEqualTo(1);
+        assertThat(comparison.pinnedScore()).isEqualTo("1.0");
+        assertThat(comparison.shownScore()).isEqualTo("0.25");
+        assertThat(comparison.difference()).isEqualTo("+0.75");
+        assertThat(comparison.clauses())
+                .containsExactly(
+                        new SearchClauseComparison("body:red", Optional.of("1.0"), Optional.of("0.25"), "+0.75"));
+
+        // The shown one pinned in its place, then pinned again: unpinned.
+        assertThat(session.pinExplain().pinned().orElseThrow().docId()).isEqualTo(1);
+        assertThat(session.pinExplain().pinned()).isEmpty();
+        session.pinExplain();
+        assertThat(session.unpinExplain().pinned()).isEmpty();
+        assertThat(server.calls(Methods.START_EXPLAIN)).hasSize(2);
+    }
+
+    @Test
+    void aRunningExplanationCantBePinned() {
+        SearchSession session = searched(session(), 3, 3);
+        session.selectRow(SearchList.HITS, 0);
+        session.explain();
+
+        assertThat(session.pinExplain().pinned()).isEmpty();
+    }
+
+    @Test
+    void thePinGoesWithAnotherSearchAndAReopenAndComesBackWithItsMark() {
+        SearchSession session = searched(session(), 3, 3);
+        explained(session, 0, 8, red(0, "1.0"));
+        session.pinExplain();
+        session.mark(1);
+
+        session.submit("blue", "", null);
+
+        assertThat(session.view().pinned()).isEmpty();
+        server.last(Methods.START_SEARCH).complete(new JobStarted(6));
+        assertThat(session.restore(1).pinned().orElseThrow().docId()).isZero();
+        session.reopened(stats(FIELDS, 600), Feature.all());
+        assertThat(session.view().pinned()).isEmpty();
     }
 }

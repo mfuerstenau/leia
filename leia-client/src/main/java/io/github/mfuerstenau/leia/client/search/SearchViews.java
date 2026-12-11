@@ -13,6 +13,8 @@ import io.github.mfuerstenau.leia.client.search.SearchModel.Running;
 import io.github.mfuerstenau.leia.client.search.SearchModel.Submitted;
 import io.github.mfuerstenau.leia.client.session.Slice;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsMatchQuery;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchClauseComparison;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchComparison;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchExplain;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchHandOff;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchHighlighting;
@@ -29,6 +31,7 @@ import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.search.MoreLikeThisQuery;
 import io.github.mfuerstenau.leia.protocol.search.StartSearchParams;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import org.jspecify.annotations.Nullable;
@@ -93,7 +96,26 @@ public final class SearchViews {
                 model.running(),
                 model.document(),
                 matches(model),
-                Optional.ofNullable(handOff));
+                Optional.ofNullable(handOff),
+                Optional.ofNullable(model.pinned()).map(pinned -> explain(model, pinned)),
+                model.comparison().map(comparison -> comparison(model, comparison)));
+    }
+
+    /** The pinned explanation compared with the one shown (ADR 0161). */
+    private static SearchComparison comparison(SearchModel model, ExplainComparison comparison) {
+        return new SearchComparison(
+                Objects.requireNonNull(model.pinned()).params().docId(),
+                model.shownExplanation().orElseThrow().params().docId(),
+                comparison.pinnedScore(),
+                comparison.shownScore(),
+                comparison.difference(),
+                comparison.clauses().stream()
+                        .map(clause -> new SearchClauseComparison(
+                                clause.clause(),
+                                Optional.ofNullable(clause.pinned()),
+                                Optional.ofNullable(clause.shown()),
+                                clause.difference()))
+                        .toList());
     }
 
     /** The mode on the wire. */

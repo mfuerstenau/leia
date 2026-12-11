@@ -479,6 +479,9 @@ public final class SearchModel {
     private @Nullable Running running;
     private @Nullable Explain explain;
 
+    /** The explanation pinned for comparison (ADR 0161), finished; null without one. */
+    private @Nullable Explain pinned;
+
     /** Whether the documents screen waits for the next page to step to its first hit. */
     private boolean stepPending;
 
@@ -763,6 +766,7 @@ public final class SearchModel {
         private final @Nullable Running running;
         private final int selected;
         private final @Nullable Explain explain;
+        private final @Nullable Explain pinned;
         private final @Nullable Highlighting highlighting;
         private final @Nullable StoredScan scan;
         private final long scanId;
@@ -783,6 +787,7 @@ public final class SearchModel {
             this.running = of.running;
             this.selected = of.selected;
             this.explain = of.explain;
+            this.pinned = of.pinned;
             this.highlighting = of.highlighting;
             this.scan = of.scan;
             this.scanId = of.scanId;
@@ -818,6 +823,7 @@ public final class SearchModel {
         submitted = mark.submitted;
         selected = mark.selected;
         explain = mark.explain;
+        pinned = mark.pinned;
         highlighting = mark.highlighting;
         scan = mark.scan;
         scanId = mark.scanId;
@@ -1142,6 +1148,7 @@ public final class SearchModel {
                 highlightOptions());
         List<Long> cancel = jobs();
         explain = null;
+        pinned = null;
         highlighting = null;
         recall = null;
         stepPending = false;
@@ -1219,6 +1226,7 @@ public final class SearchModel {
         submitted = null;
         running = null;
         explain = null;
+        pinned = null;
         highlighting = null;
         stepPending = false;
         selected = -1;
@@ -1521,6 +1529,43 @@ public final class SearchModel {
         if (highlights(highlightId)) {
             Objects.requireNonNull(highlighting).error = error;
         }
+    }
+
+    /**
+     * Pins the shown explanation for comparison once it is in (ADR 0161). If it is the pinned one, or
+     * there is none to pin, unpins instead.
+     */
+    public void pinExplanation() {
+        Explain shown = shownExplanation()
+                .filter(candidate -> candidate.explanation != null)
+                .orElse(null);
+        pinned = shown == null || (pinned != null && pinned.params.equals(shown.params)) ? null : shown;
+    }
+
+    /** Unpins the pinned explanation. */
+    public void unpinExplanation() {
+        pinned = null;
+    }
+
+    /** The explanation pinned for comparison, which belongs to the search shown; or null. */
+    public @Nullable Explain pinned() {
+        return pinned;
+    }
+
+    /**
+     * The pinned explanation compared with the one shown, once both are in and of different documents
+     * (ADR 0161).
+     */
+    public Optional<ExplainComparison> comparison() {
+        Explain shown = shownExplanation().orElse(null);
+        if (pinned == null
+                || pinned.explanation == null
+                || shown == null
+                || shown.explanation == null
+                || shown.params.docId() == pinned.params.docId()) {
+            return Optional.empty();
+        }
+        return Optional.of(ExplainComparison.of(pinned.explanation, shown.explanation));
     }
 
     /**
