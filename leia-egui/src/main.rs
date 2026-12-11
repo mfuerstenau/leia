@@ -1241,6 +1241,9 @@ impl App {
                 if let Some(opened) = self.opened.clone() {
                     self.search.ui(ui, &self.client, &opened);
                 }
+                if let Some(hand_off) = self.search.take_why() {
+                    self.hand_off = Some(hand_off);
+                }
                 None
             }
             Nav::Commits => {

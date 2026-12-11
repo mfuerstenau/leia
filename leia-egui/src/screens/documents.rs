@@ -100,6 +100,8 @@ pub enum Show {
     },
     /// A segment's first document, the segment pinned, from the commits (DO-6 from CO-2).
     Segment { index: i32, segment: String },
+    /// A document's field, from a hint why it doesn't match the search (DO-1 from SE-15).
+    Field { doc_id: i32, field: String },
 }
 
 /// What the documents ask of the other screens.
@@ -267,6 +269,16 @@ impl DocumentsScreen {
                             index,
                             segment,
                         }))
+                }
+                Show::Field { doc_id, field } => {
+                    // leia answers in order: the document, then its field selected.
+                    self.session
+                        .push(client.call::<ShowDocument>(DocumentsDocParams { session, doc_id }));
+                    self.session
+                        .push(client.call::<SeekDocumentsField>(DocumentsSeekParams {
+                            session,
+                            text: field,
+                        }));
                 }
             }
         }
