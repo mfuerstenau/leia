@@ -19,16 +19,17 @@ use crate::{
     icons, keys, marks,
     methods::{
         CancelSearch, CheckSearchRecall, ExplainSearchDocument, ExplainSearchHit,
-        FilterSearchDocuments, MarkSearch, OpenSearchRow, RestoreSearch, ReverseSearchSort,
-        ScrollSearch, SearchDocValues, SearchLike as SearchLikeOf, SearchNearest, SearchTerm,
-        SelectSearchRow, SetSearchField, SetSearchHitFields, SetSearchLike, SetSearchMode,
-        SetSearchOptions, SetSearchParser, SetSearchScoring, SetSearchStoredFields,
-        StartSearchScreen, StepSearchHit, SubmitSearch, ViewSearchHit,
+        FilterSearchDocuments, MarkSearch, OpenSearchRow, PinSearchExplain, RestoreSearch,
+        ReverseSearchSort, ScrollSearch, SearchDocValues, SearchLike as SearchLikeOf,
+        SearchNearest, SearchTerm, SelectSearchRow, SetSearchField, SetSearchHitFields,
+        SetSearchLike, SetSearchMode, SetSearchOptions, SetSearchParser, SetSearchScoring,
+        SetSearchStoredFields, StartSearchScreen, StepSearchHit, SubmitSearch, UnpinSearchExplain,
+        ViewSearchHit,
     },
     protocol::{
         BytesValue, DocValuesNumber, Explanation, Feature, Float32, Float64, Hit, HitHighlight,
         IndexField, KnnRecallMiss, KnnRecallTarget, OffsetSource, OpenIndexResult, QueryOperator,
-        SearchDocParams, SearchDocValuesParams, SearchExplain, SearchFieldParams,
+        SearchComparison, SearchDocParams, SearchDocValuesParams, SearchExplain, SearchFieldParams,
         SearchFilterParams, SearchHandOffKind, SearchHighlights, SearchHitFieldsParams,
         SearchHitList, SearchLike, SearchLikeParams, SearchList, SearchMarkParams, SearchMode,
         SearchModeParams, SearchNearestParams, SearchOptionsParams, SearchParser,
@@ -229,6 +230,8 @@ pub struct SearchScreen {
     focus_explain_doc: bool,
     /// Which parts of the explanation shown are open.
     folds: Folds,
+    /// Which parts of the pinned explanation are open (SE-14).
+    pinned_folds: Folds,
 }
 
 impl SearchScreen {
@@ -462,6 +465,10 @@ impl SearchScreen {
             Ask::Explain => {
                 self.call::<ExplainSearchHit>(client, |session| SessionParams { session });
             }
+            Ask::Pin => self.call::<PinSearchExplain>(client, |session| SessionParams { session }),
+            Ask::Unpin => {
+                self.call::<UnpinSearchExplain>(client, |session| SessionParams { session });
+            }
             Ask::ExplainDoc(doc_id) => {
                 self.call::<ExplainSearchDocument>(client, |session| SearchDocParams {
                     session,
@@ -563,11 +570,15 @@ impl SearchScreen {
         };
         let open_go_to = std::mem::take(&mut self.open_go_to);
         self.folds.sync(view.explain.as_ref());
-        let folds = &mut self.folds;
+        self.pinned_folds.sync(view.pinned.as_ref());
+        let folds = Trees {
+            shown: &mut self.folds,
+            pinned: &mut self.pinned_folds,
+        };
         let (list, details) = split::split(
             ui,
             "search", // not words: the split's id
-            ui.available_width() - DETAILS_W - 49.0,
+            ui.available_width() - details_width(&view, ui.available_width()) - 49.0,
             MIN_SIDE,
             |ui| list_pane(ui, &view, height),
             |ui| details_pane(ui, &view, features, height, open_go_to, folds),
@@ -859,7 +870,7 @@ impl SearchScreen {
     /// The screen's keys, while no field has the keyboard: Ctrl+F the line; Ctrl+M the mode; Ctrl+P
     /// the parser or More-Like-This, Ctrl+S the similarity and sort (with Shift reversed), Ctrl+H
     /// the stored fields per hit; Ctrl+J the hit's Go to; Ctrl+V a hit's value with its matches;
-    /// Ctrl+X its explanation (Ctrl+Y, any document's, is the popover's own); Ctrl+K the recall
+    /// Ctrl+X its explanation (Ctrl+Y, any document's, is the popover's own), Ctrl+Shift+P pins it; Ctrl+K the recall
     /// check, Ctrl+E exact; Ctrl+A AND or OR; Ctrl+I the regex's case; Ctrl+N the doc values'
     /// numbers or hex; Esc stops what runs.
     fn keys_of(
@@ -878,6 +889,11 @@ impl SearchScreen {
             let at = view.modes.iter().position(|m| *m == view.mode).unwrap_or(0);
             if let Some(next) = view.modes.get((at + 1) % view.modes.len().max(1)) {
                 asks.push(Ask::Mode(*next));
+            }
+        } else if pressed(shift, Key::P) {
+            // Before Ctrl+P, which would take it too (SE-14).
+            if features.contains(&Feature::Explain) && pin_state(view).is_some() {
+                asks.push(Ask::Pin);
             }
         } else if pressed(Modifiers::CTRL, Key::P) {
             self.open_form = forms_of(view)
@@ -958,6 +974,9 @@ enum Ask {
     Explain,
     /// Explains any document for the search shown (SE-10).
     ExplainDoc(i32),
+    /// Pins the shown explanation for comparison, or unpins it (SE-14).
+    Pin,
+    Unpin,
     View,
     Recall,
     Filter(bool),
@@ -1362,7 +1381,7 @@ fn hit_list(ui: &mut Ui, view: &SearchView, height: f32) -> Vec<Ask> {
         Column::right("#", Width::Fixed(44.0)),
         Column::right(&titles[0], Width::Fixed(56.0)),
         Column::right(&titles[1], Width::Fixed(72.0)),
-        Column::left("", Width::Fixed(12.0)),
+        Column::left("", Width::Fixed(16.0)),
     ];
     if sorted {
         columns.push(Column::left(&titles[2], Width::Fixed(120.0)));
@@ -1377,6 +1396,7 @@ fn hit_list(ui: &mut Ui, view: &SearchView, height: f32) -> Vec<Ask> {
         more: list.more,
     };
     let source = submitted.like_source;
+    let pinned = view.pinned.as_ref().map(|p| p.doc_id);
     let offset = window.offset;
     let rank = |hit: &Hit| {
         let at = list
@@ -1404,7 +1424,12 @@ fn hit_list(ui: &mut Ui, view: &SearchView, height: f32) -> Vec<Ask> {
                     2 => {
                         theme::label(ui, score_text(&hit.score), 12.0, c().muted_fg, false);
                     }
-                    3 => {}
+                    3 => {
+                        if pinned == Some(hit.doc_id) {
+                            theme::icon(ui, icons::PIN, 11.0, c().fg)
+                                .on_hover_text(tr.t("gui-search-pinned-tip"));
+                        }
+                    }
                     4 => {
                         theme::truncated(ui, sort_text(hit), 12.0, c().fg, false);
                     }
@@ -1869,7 +1894,13 @@ fn asked_explanation(view: &SearchView) -> Option<&SearchExplain> {
 
 /// A document asked for by its id: whether it is a hit, doesn't match or matches beyond the hits
 /// fetched, then its explanation.
-fn asked_details(ui: &mut Ui, explain: &SearchExplain, folds: &mut Folds) {
+fn asked_details(
+    ui: &mut Ui,
+    view: &SearchView,
+    explain: &SearchExplain,
+    folds: Trees<'_>,
+    asks: &mut Vec<Ask>,
+) {
     let tr = &crate::words::tr(ui.ctx());
     let doc = explain.doc_id.to_string();
     section(
@@ -1889,14 +1920,20 @@ fn asked_details(ui: &mut Ui, explain: &SearchExplain, folds: &mut Folds) {
         theme::paragraph(ui, outcome, 13.0, c().fg);
     }
     theme::rule(ui);
-    explanation_section(ui, explain, folds);
+    explained(ui, view, explain, folds, asks);
 }
 
 /// An explanation's section: whether it matches and its value, with Expand all and Collapse all
 /// where it has parts, then its tree, its error or that it runs.
-fn explanation_section(ui: &mut Ui, explain: &SearchExplain, folds: &mut Folds) {
+fn explanation_section(
+    ui: &mut Ui,
+    explain: &SearchExplain,
+    folds: &mut Folds,
+    pin: Option<bool>,
+    asks: &mut Vec<Ask>,
+) {
     let tr = &crate::words::tr(ui.ctx());
-    let detail = explain
+    let mut detail = explain
         .explanation
         .as_ref()
         .map(|e| {
@@ -1911,12 +1948,25 @@ fn explanation_section(ui: &mut Ui, explain: &SearchExplain, folds: &mut Folds) 
             )
         })
         .unwrap_or_default();
+    if pin == Some(true) {
+        detail.push_str(" · ");
+        detail.push_str(&tr.t("gui-search-pinned"));
+    }
     let foldable = explain
         .explanation
         .as_ref()
         .filter(|e| explain.error.is_none() && !e.details.is_empty());
     let Some(explanation) = foldable else {
-        section(ui, &tr.t("gui-search-explanation"), &detail);
+        theme::row(ui, Size::Compact.height(), |ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            theme::label(ui, tr.t("gui-search-explanation"), 13.0, c().fg, true);
+            theme::truncated(ui, &detail, 12.0, c().muted_fg, false);
+            if let Some(pinned) = pin {
+                theme::trailing(ui, egui::Id::unique("search-explanation-pin"), |ui| {
+                    pin_button(ui, pinned, asks);
+                });
+            }
+        });
         return explanation_body(ui, explain, folds);
     };
     theme::row(ui, Size::Compact.height(), |ui| {
@@ -1925,6 +1975,9 @@ fn explanation_section(ui: &mut Ui, explain: &SearchExplain, folds: &mut Folds) 
         theme::truncated(ui, &detail, 12.0, c().muted_fg, false);
         theme::trailing(ui, egui::Id::unique("search-explanation-folds"), |ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
+            if let Some(pinned) = pin {
+                pin_button(ui, pinned, asks);
+            }
             if IconButton::new(icons::LIST_CHEVRONS_UP_DOWN)
                 .show(ui)
                 .on_hover_text(tr.t("gui-search-expand-all"))
@@ -1965,6 +2018,262 @@ fn explanation_body(ui: &mut Ui, explain: &SearchExplain, folds: &mut Folds) {
     }
 }
 
+/// The details' width until the divider is moved: half the page while explanations are compared
+/// (SE-14), for their trees to stand side by side on a wide one.
+fn details_width(view: &SearchView, available: f32) -> f32 {
+    if view.comparison.is_some() {
+        DETAILS_W.max(available * 0.5)
+    } else {
+        DETAILS_W
+    }
+}
+
+/// The two explanations' folds: the shown one's and the pinned one's (SE-14).
+struct Trees<'a> {
+    shown: &'a mut Folds,
+    pinned: &'a mut Folds,
+}
+
+/// Whether the shown explanation can be pinned, `Some(false)`, or is the pinned one,
+/// `Some(true)`; `None` while there is nothing to pin or unpin, as the session decides.
+fn pin_state(view: &SearchView) -> Option<bool> {
+    let shown = view.explain.as_ref().filter(|e| e.explanation.is_some());
+    match (&view.pinned, shown) {
+        (Some(pinned), Some(shown)) => Some(pinned.doc_id == shown.doc_id),
+        (Some(_), None) => Some(true),
+        (None, Some(_)) => Some(false),
+        (None, None) => None,
+    }
+}
+
+/// Pin, or Unpin where the explanation is the pinned one (Ctrl+Shift+P).
+fn pin_button(ui: &mut Ui, pinned: bool, asks: &mut Vec<Ask>) {
+    let tr = &crate::words::tr(ui.ctx());
+    let (glyph, tip, ask) = if pinned {
+        (icons::PIN_OFF, "gui-search-unpin-tip", Ask::Unpin)
+    } else {
+        (icons::PIN, "gui-search-pin-tip", Ask::Pin)
+    };
+    if IconButton::new(glyph)
+        .show(ui)
+        .on_hover_text(tr.t_args(tip, &[Arg::key("key", "Ctrl+Shift+P")]))
+        .clicked()
+    {
+        asks.push(ask);
+    }
+}
+
+/// The shown explanation: compared with the pinned one once both are in (SE-14), else alone,
+/// with Pin or Unpin once it is in.
+fn explained(
+    ui: &mut Ui,
+    view: &SearchView,
+    explain: &SearchExplain,
+    folds: Trees<'_>,
+    asks: &mut Vec<Ask>,
+) {
+    match (&view.comparison, &view.pinned) {
+        (Some(comparison), Some(pinned)) if comparison.shown_doc == explain.doc_id => {
+            compare_section(ui, comparison, pinned, explain, folds, asks);
+        }
+        _ => {
+            let pin = explain.explanation.as_ref().map(|_| {
+                view.pinned
+                    .as_ref()
+                    .is_some_and(|p| p.doc_id == explain.doc_id)
+            });
+            if pin == Some(true) {
+                theme::paragraph(
+                    ui,
+                    crate::words::tr(ui.ctx())
+                        .t_args("gui-search-pinned-hint", &[Arg::key("key", "Ctrl+X")]),
+                    12.0,
+                    c().muted_fg,
+                );
+            }
+            folds.shown.depth = None;
+            explanation_section(ui, explain, folds.shown, pin, asks);
+        }
+    }
+}
+
+/// A hit not explained yet while another is pinned: which one, and Unpin.
+fn pinned_strip(ui: &mut Ui, pinned: &SearchExplain, asks: &mut Vec<Ask>) {
+    let tr = &crate::words::tr(ui.ctx());
+    theme::row(ui, Size::Compact.height(), |ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        theme::icon(ui, icons::PIN, 13.0, c().muted_fg);
+        theme::truncated(
+            ui,
+            tr.t_args(
+                "gui-search-pinned-strip",
+                &[
+                    Arg::text("doc", pinned.doc_id.to_string()),
+                    Arg::key("key", "Ctrl+X"),
+                ],
+            ),
+            12.0,
+            c().muted_fg,
+            false,
+        );
+        theme::trailing(ui, egui::Id::unique("search-pinned-strip"), |ui| {
+            pin_button(ui, true, asks);
+        });
+    });
+}
+
+/// Below this width of the details, the two trees stand one above the other.
+const TREES_SIDE_BY_SIDE: f32 = 560.0;
+
+/// The shown explanation compared with the pinned one (SE-14): both scores and the difference,
+/// a row per clause, a clause of one side only in amber, then both folded trees, side by side
+/// where the details are wide enough.
+fn compare_section(
+    ui: &mut Ui,
+    comparison: &SearchComparison,
+    pinned: &SearchExplain,
+    shown: &SearchExplain,
+    folds: Trees<'_>,
+    asks: &mut Vec<Ask>,
+) {
+    let tr = &crate::words::tr(ui.ctx());
+    let pinned_doc = comparison.pinned_doc.to_string();
+    let shown_doc = comparison.shown_doc.to_string();
+    theme::row(ui, Size::Compact.height(), |ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        theme::label(
+            ui,
+            tr.t_args("gui-search-compare-title", &[Arg::text("doc", &pinned_doc)]),
+            13.0,
+            c().fg,
+            true,
+        );
+        theme::trailing(ui, egui::Id::unique("search-compare-pin"), |ui| {
+            pin_button(ui, true, asks);
+        });
+    });
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 28.0;
+        for (label, value) in [
+            (
+                tr.t_args("gui-search-compare-doc", &[Arg::text("doc", &pinned_doc)]),
+                &comparison.pinned_score,
+            ),
+            (
+                tr.t_args("gui-search-compare-doc", &[Arg::text("doc", &shown_doc)]),
+                &comparison.shown_score,
+            ),
+            ("Δ".to_owned(), &comparison.difference), // not words: the difference's sign
+        ] {
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 2.0;
+                theme::label(ui, label, 12.0, c().muted_fg, false);
+                theme::label(ui, value, 15.0, c().fg, true);
+            });
+        }
+    });
+    clause_table(ui, tr, comparison, &pinned_doc, &shown_doc);
+    let tree = |ui: &mut Ui, title: String, explain: &SearchExplain, folds: &mut Folds| {
+        folds.depth = Some(1);
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 5.0;
+            theme::label(ui, title, 12.0, c().muted_fg, true);
+            if let Some(explanation) = &explain.explanation {
+                explanation_tree(ui, explanation, folds);
+            }
+        });
+    };
+    let pinned_title = tr.t_args(
+        "gui-search-compare-pinned",
+        &[Arg::text("doc", &pinned_doc)],
+    );
+    let shown_title = tr.t_args("gui-search-compare-shown", &[Arg::text("doc", &shown_doc)]);
+    if ui.available_width() >= TREES_SIDE_BY_SIDE {
+        let column = (ui.available_width() - 33.0) / 2.0;
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 16.0;
+            ui.allocate_ui_with_layout(
+                egui::vec2(column, 0.0),
+                Layout::top_down(Align::Min),
+                |ui| tree(ui, pinned_title, pinned, folds.pinned),
+            );
+            ui.separator();
+            ui.allocate_ui_with_layout(
+                egui::vec2(column, 0.0),
+                Layout::top_down(Align::Min),
+                |ui| tree(ui, shown_title, shown, folds.shown),
+            );
+        });
+    } else {
+        tree(ui, pinned_title, pinned, folds.pinned);
+        theme::rule(ui);
+        tree(ui, shown_title, shown, folds.shown);
+    }
+}
+
+/// The rows of the clauses compared: the clause, both values, a dash where one side lacks it,
+/// and the difference; one-sided, as the frontend marks it.
+fn clause_rows(comparison: &SearchComparison) -> Vec<[(String, bool); 4]> {
+    comparison
+        .clauses
+        .iter()
+        .map(|clause| {
+            let value = |v: &Option<String>| {
+                v.clone()
+                    .map_or_else(|| ("–".to_owned(), true), |v| (v, false)) // not words: a dash
+            };
+            [
+                (clause.clause.clone(), false),
+                value(&clause.pinned),
+                value(&clause.shown),
+                (clause.difference.clone(), false),
+            ]
+        })
+        .collect()
+}
+
+/// The clauses compared as a table, a missing value an amber dash.
+fn clause_table(
+    ui: &mut Ui,
+    tr: &Tr,
+    comparison: &SearchComparison,
+    pinned_doc: &str,
+    shown_doc: &str,
+) {
+    let titles = [
+        tr.t("gui-search-compare-clause"),
+        tr.t_args("gui-search-compare-doc", &[Arg::text("doc", pinned_doc)]),
+        tr.t_args("gui-search-compare-doc", &[Arg::text("doc", shown_doc)]),
+        "Δ".to_owned(), // not words: the difference's sign
+    ];
+    let columns = [
+        Column::left(&titles[0], Width::Fill(1.0)),
+        Column::right(&titles[1], Width::Fixed(84.0)),
+        Column::right(&titles[2], Width::Fixed(84.0)),
+        Column::right(&titles[3], Width::Fixed(84.0)),
+    ];
+    let rows = clause_rows(comparison);
+    Table::new("search-compare-clauses", &columns)
+        .height(Height::Auto)
+        .static_rows()
+        .show_copyable(
+            ui,
+            &Window::whole(&rows),
+            |ui, row: &[(String, bool); 4], column, _| {
+                let (text, missing) = &row[column];
+                if column == 0 {
+                    theme::truncated(ui, text, 12.0, c().fg, false);
+                } else if *missing {
+                    theme::label(ui, text, 12.0, c().amber, true);
+                } else {
+                    let color = if column == 3 { c().muted_fg } else { c().fg };
+                    theme::label(ui, text, 12.0, color, false);
+                }
+            },
+            |row| row.iter().map(|(text, _)| text.clone()).collect(),
+        );
+}
+
 /// The selected hit's document: the hit it is, Open and the Go to menu.
 fn selected_hit(view: &SearchView) -> Option<(&SearchHitList, &Hit)> {
     let list = view.submitted.as_ref()?.hits.as_ref()?;
@@ -1978,7 +2287,7 @@ fn details_pane(
     features: &[Feature],
     height: f32,
     open_go_to: bool,
-    folds: &mut Folds,
+    folds: Trees<'_>,
 ) -> Vec<Ask> {
     let mut asks = Vec::new();
     ScrollArea::vertical()
@@ -1991,7 +2300,7 @@ fn details_pane(
                 SearchList::Scan => scan_details(ui, view, &mut asks),
                 SearchList::Recall => recall_details(ui, view),
                 SearchList::Hits => match asked_explanation(view) {
-                    Some(explain) => asked_details(ui, explain, folds),
+                    Some(explain) => asked_details(ui, view, explain, folds, &mut asks),
                     None => hit_details(ui, view, features, open_go_to, folds, &mut asks),
                 },
             }
@@ -2004,7 +2313,7 @@ fn hit_details(
     view: &SearchView,
     features: &[Feature],
     open_go_to: bool,
-    folds: &mut Folds,
+    folds: Trees<'_>,
     asks: &mut Vec<Ask>,
 ) {
     let tr = &crate::words::tr(ui.ctx());
@@ -2054,7 +2363,10 @@ fn hit_details(
     });
     if let Some(explain) = view.explain.as_ref().filter(|e| e.doc_id == hit.doc_id) {
         theme::rule(ui);
-        explanation_section(ui, explain, folds);
+        explained(ui, view, explain, folds, asks);
+    } else if let Some(pinned) = &view.pinned {
+        theme::rule(ui);
+        pinned_strip(ui, pinned, asks);
     }
     if !hit.highlights.is_empty() {
         theme::rule(ui);
@@ -2358,6 +2670,9 @@ struct Folds {
     /// The explanation the choices are of, as `fingerprint` says.
     key: u64,
     open: std::collections::HashMap<Vec<usize>, bool>,
+    /// Below this depth a part that matches is open until chosen otherwise; a tree of a
+    /// comparison (SE-14) opens its root alone, the clauses folded.
+    depth: Option<usize>,
 }
 
 impl Folds {
@@ -2372,7 +2687,10 @@ impl Folds {
     }
 
     fn is_open(&self, path: &[usize], node: &Explanation) -> bool {
-        self.open.get(path).copied().unwrap_or(node.match_)
+        self.open
+            .get(path)
+            .copied()
+            .unwrap_or(node.match_ && self.depth.is_none_or(|depth| path.len() < depth))
     }
 
     fn toggle(&mut self, path: &[usize], root: &Explanation) {

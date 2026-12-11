@@ -402,6 +402,11 @@ The search has a mode per kind of query, each enabled by its flags. A query is a
 - Methods: `startExplain`, `getExplain`; `explainSearchHit`, `explainSearchDocument`
 - Notes: a job. A document asked for by its id says whether it is a hit, with its rank, doesn't match, or matches beyond the hits fetched; it shows until the selection moves or another search is shown. The GUI folds the explanation's tree: the parts that match open, those that don't folded with how many parts they hide, Expand all and Collapse all.
 
+**SE-14 Explanations compared**: why one document outranks another: an explanation pinned and compared with the one shown, each score, the difference, and a row per top-level clause of the query (ADR 0161).
+- Requires: S3 · flag `EXPLAIN` · input: two explanations of SE-10 for the search shown, of different documents
+- Methods: `pinSearchExplain`, `unpinSearchExplain`; the view's `pinned` and `comparison`
+- Notes: the client's: no job of its own. The clauses are matched by their queries; one that matches on one side only is marked. The pin goes with another search, a mode change and the index. The TUI's `P`, the trees side by side from 83 columns; the GUI's pin in the explanation's head (Ctrl+Shift+P), the trees side by side on a wide details pane.
+
 **SE-11 Highlight**: the passages of the hits, and every match of the query in a stored value.
 - Requires: S3 · flag `HIGHLIGHT` · input: SE-1
 - Methods: `startHighlight`, `getHighlight`; `setSearchOptions`, `viewSearchHit`
@@ -547,7 +552,7 @@ graph LR
 | `DOC_VALUES_SEARCH` | SE-1 (doc values mode), SE-6 |
 | `STANDARD_SEARCH` | SE-1 (standard mode), SE-2 |
 | `MORE_LIKE_THIS` | SE-1 (like modes), SE-7 |
-| `EXPLAIN` | SE-10 |
+| `EXPLAIN` | SE-10, SE-14 |
 | `HIGHLIGHT` | SE-11, DO-8 (a hit's matches) |
 | `STORED_SCAN` | SE-1 (regex mode), SE-12 |
 | `STORED_FIELDS` | OV-4 |

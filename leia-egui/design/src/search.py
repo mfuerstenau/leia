@@ -9,6 +9,8 @@
   recall check (SE-9), each a mode of the line;
 - the explanation of a hit (SE-10), a hit's value with every match (SE-11), the regex scan (SE-12), and
   the hits as the documents' filter (SE-13);
+- an explanation pinned and compared with another (SE-14, ADR 0161): the scores, a row per clause, and
+  both trees, side by side on a wide details pane, else one above the other;
 - a hit opened on the documents screen: the walk through the hits, the fields that match.
 
 The numbers are the demo index's (docs/demo-index.md), as `leia --rpc` answers them.
@@ -20,7 +22,8 @@ from documents import header as doc_header
 from overview import OPENED, READER, prop
 from patterns import caption, divider, num
 from shell import COMPACT, H, Shell, content, shell
-from ui import (alert, badge, button, checkbox, col, empty_state, floating, icon, input_field, mono, popup, push,
+from ui import (alert, badge, button, checkbox, col, empty_state, floating, icon, icon_button, input_field, mono,
+                popup, push,
                 row, rule, segmented, select, spinner, switch, table, table_header, table_row, text, tooltip,
                 wrapped)
 
@@ -256,20 +259,21 @@ def match_cell(fields, width_chars=64, source=False):
 
 
 def hits_table(rows, selected, focus=True, sorted_by=None, height=PANES_H - 36, scroll=None, tail=None,
-               columns=None, offset=0):
+               columns=None, offset=0, pinned=None, width=LIST_W):
     columns = columns or hit_columns(sorted_by is not None)
     items = []
     for i, (doc, score, cells) in enumerate(rows):
         st = ("selected" if focus else "unfocused") if doc == selected else "normal"
+        mark = icon("pin", 11, t.FG) if doc == pinned else text("", 12)
         lead = [text(str(offset + i + 1), 12, t.FAINT_FG), text(num(doc), 12, t.FG),
-                text(f"{score:.4f}" if score is not None else "—", 12, t.MUTED_FG), text("", 12)]
+                text(f"{score:.4f}" if score is not None else "—", 12, t.MUTED_FG), mark]
         if sorted_by is not None:
             lead.append(text(sorted_by[i], 12, t.FG))
         items.append(table_row(lead + [cells], columns, st, padding=7))
     if tail:
         items.append(table_row([text("", 12)] * (len(columns) - 1) + [row("tail", [spinner(12), text(tail, 12)],
                                                                          gap=6)], columns, padding=7))
-    return table("hits", table_header(columns, 8), items, width=LIST_W, height=height, scroll=scroll, focus=focus)
+    return table("hits", table_header(columns, 8), items, width=width, height=height, scroll=scroll, focus=focus)
 
 
 def hits_foot(total, took, more=None):
@@ -503,6 +507,117 @@ def search_explaining():
         rule(), row("job", [spinner(14), text("Explaining document 223…", 13, t.FG), push(),
                             button("Cancel", "ghost", True)], gap=8, sizingH="fill")])
     return base(name="Search — explaining", right=right)
+
+
+# --- An explanation pinned and compared (SE-14) ----------------------------------------------------------
+# Document 344 for the same query: title:lamp scores less, body:qu* alike.
+EXPLAIN_344 = [
+    (0, True, "2.6397614", "sum of:"),
+    (1, True, "1.6397614", "weight(title:lamp in 44) [BM25Similarity], result of:"),
+    (1, True, "1.0", "body:qu*"),
+]
+# Document 12, asked for by its id: it doesn't match title:lamp.
+EXPLAIN_12 = [
+    (0, False, "0.0", "Failure to meet condition(s) of required/prohibited clause(s)"),
+    (1, False, "0.0", "no match on required clause (title:lamp)"),
+    (1, True, "1.0", "body:qu*"),
+]
+FOLDED_223 = [node for node in EXPLAIN_223 if node[0] <= 1]
+
+
+def tree_rows(nodes):
+    """A tree folded to its clauses: a chevron where a node has parts."""
+    out = []
+    for depth, match, value, desc in nodes:
+        lead = [icon("chevron-down" if depth == 0 else ("chevron-right" if "result of" in desc else "dot"), 12,
+                     t.FAINT_FG)]
+        out.append(row("node", lead + [text(value, 12, t.FG if match else t.RED, "SemiBold"),
+                                       text(desc, 12, t.MUTED_FG)], gap=6, padding=[0, 0, 0, depth * 14],
+                       sizingH="fill", clip=True))
+    return out
+
+
+def tree_block(title, nodes):
+    return col(f"tree/{title}", [text(title, 12, t.MUTED_FG, "SemiBold")] + tree_rows(nodes), gap=5,
+               sizingH="fill", clip=True)
+
+
+def clause_table(rows, pinned, shown, width):
+    """The clauses compared: the clause, both values and the difference; a value missing is a dash in amber."""
+    columns = [("Clause", width - 24 - 3 * 76, "min"), (f"Doc {pinned}", 76, "max"), (f"Doc {shown}", 76, "max"),
+               ("Δ", 76, "max")]
+    items = []
+    for clause, p, s_, d in rows:
+        cell = lambda v: text(v, 12, t.FG) if v else text("–", 12, t.AMBER, "SemiBold")
+        items.append(table_row([mono(clause, 12, t.FG), cell(p), cell(s_), text(d, 12, t.MUTED_FG)], columns,
+                               padding=6))
+    return table("clauses", table_header(columns, 7), items, width=width)
+
+
+def compare_section(pinned, shown, scores, rows, trees, width, side_by_side):
+    head = section(f"Compared with Doc {pinned}", None,
+                   [icon_button("pin-off")])
+    p_score, s_score, diff = scores
+    numbers = row("scores", [col("pinned", [text(f"Doc {pinned}", 12, t.MUTED_FG), text(p_score, 15, t.FG, "SemiBold")],
+                                 gap=2),
+                             col("shown", [text(f"Doc {shown}", 12, t.MUTED_FG), text(s_score, 15, t.FG, "SemiBold")],
+                                 gap=2),
+                             col("diff", [text("Δ", 12, t.MUTED_FG), text(diff, 15, t.FG, "SemiBold")], gap=2)],
+                  gap=28)
+    left, right = tree_block(f"Pinned · Doc {pinned}", trees[0]), tree_block(f"Shown · Doc {shown}", trees[1])
+    both = (row("trees", [left, divider(), right], gap=16, sizingH="fill", crossAlign="min") if side_by_side
+            else col("trees", [left, rule(), right], gap=12, sizingH="fill"))
+    return col("compare", [head, numbers, clause_table(rows, pinned, shown, width), both], gap=12,
+               sizingH="fill")
+
+
+def search_explain_pinned():
+    """Document 223 explained and pinned: the pin in its row and the explanation's head, Unpin beside it."""
+    t.use("zinc-dark")
+    bar = query_block(query_bar(), options_bar(classic_toggles(), settings_buttons()))
+    table_node = hits_table(classic_rows(), 223, pinned=223)
+    left = hits_pane(table_node, hits_foot("10 hits", 20, "all fetched"))
+    right = details([
+        hit_head(223, "hit 1 of 10 · score 2.8514"),
+        hit_actions(explain=False),
+        rule(), section("Explanation", "matches · 2.8514276 · pinned", [icon_button("pin-off")]),
+        text("Explain another hit to compare it with this one (Ctrl+X).", 12, t.MUTED_FG),
+        col("tree", tree_rows(FOLDED_223), gap=5, sizingH="fill")])
+    return frame("Search — explanation pinned", [header(), bar, panes(left, right)])
+
+
+def search_explain_compare():
+    """Hit 344 explained beside the pinned 223, the details pane dragged wide: the trees side by side."""
+    t.use("zinc-dark")
+    wide = 600
+    narrow = 967 - 24 - 1 - 24 - wide
+    bar = query_block(query_bar(), options_bar(classic_toggles(), settings_buttons()))
+    columns = [("#", 30, "max"), ("Doc", 44, "max"), ("Score", 60, "max"), ("", 14, "min"),
+               ("Matches", narrow - 24 - 30 - 44 - 60 - 14, "min")]
+    rows = [(doc, score, match_cell(fields, 22)) for doc, score, fields in HITS]
+    table_node = hits_table(rows, 344, focus=False, pinned=223, columns=columns, width=narrow)
+    left = col("hits", [table_node, hits_foot("10 hits", 20)], gap=10, width=narrow, sizingH="fixed")
+    compare = compare_section(223, 344, ("2.8514276", "2.6397614", "+0.2116662"),
+                              [("title:lamp", "1.8514276", "1.6397614", "+0.2116662"), ("body:qu*", "1.0", "1.0", "0")],
+                              (FOLDED_223, EXPLAIN_344), wide, True)
+    right = col("details", [hit_head(344, "hit 2 of 10 · score 2.6398"), hit_actions(explain=False), rule(), compare],
+                gap=12, width=wide, sizingH="fixed", height=PANES_H, sizingV="fixed", clip=True)
+    return frame("Search — explanations compared", [header(), bar, panes(left, right)])
+
+
+def search_explain_compare_compact():
+    """Document 12, asked for by its id, against the pinned 223 in the usual details pane: the trees stacked,
+    title:lamp a clause of the pinned one only."""
+    t.use("zinc-dark")
+    bar = query_block(query_bar(), options_bar(classic_toggles(), settings_buttons()))
+    table_node = hits_table(classic_rows(), 223, focus=False, pinned=223)
+    left = hits_pane(table_node, hits_foot("10 hits", 20, "all fetched"))
+    compare = compare_section(223, 12, ("2.8514276", "0.0", "+2.8514276"),
+                              [("title:lamp", "1.8514276", None, "+1.8514276"), ("body:qu*", "1.0", "1.0", "0")],
+                              (FOLDED_223, EXPLAIN_12), DETAILS_W, False)
+    right = details([section("Doc 12", None), text("Not a hit: it doesn't match the query.", 13, t.FG), rule(),
+                     compare])
+    return frame("Search — explanations compared, stacked", [header(), bar, panes(left, right)])
 
 
 def search_docvalues():
@@ -774,6 +889,9 @@ FRAMES = [
     ("search-go-to", search_go_to),
     ("search-explain", search_explain),
     ("search-explaining", search_explaining),
+    ("search-explain-pinned", search_explain_pinned),
+    ("search-explain-compare", search_explain_compare),
+    ("search-explain-compare-compact", search_explain_compare_compact),
     ("search-like", search_like),
     ("search-docvalues", search_docvalues),
     ("search-knn", search_knn),

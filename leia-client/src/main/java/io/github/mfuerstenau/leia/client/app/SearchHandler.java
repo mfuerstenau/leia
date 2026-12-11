@@ -104,6 +104,12 @@ final class SearchHandler {
                     supports(Feature.EXPLAIN, "explain a document");
                     return session.explainDocument(params.docId());
                 }),
+                AppHandler.of(
+                        AppMethods.PIN_SEARCH_EXPLAIN,
+                        params -> sessions.search(params.session()).pinExplain()),
+                AppHandler.of(
+                        AppMethods.UNPIN_SEARCH_EXPLAIN,
+                        params -> sessions.search(params.session()).unpinExplain()),
                 AppHandler.of(AppMethods.VIEW_SEARCH_HIT, params -> {
                     SearchSession session = sessions.search(params.session());
                     if (session.mode() != SearchMode.REGEX) {

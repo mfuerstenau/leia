@@ -64,4 +64,20 @@ class SearchFitTest {
         }
         scenes.assertFit();
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "de"})
+    void aPinnedExplanationAndItsComparisonFit(String code) {
+        FitScenes scenes = new FitScenes(new Lang(code), "title", "body", "red", "sum", "of", "weight", "score");
+        SearchPlay search = SearchTest.searched(new SearchPlay(scenes.words(), fields(), 500), 2, 2);
+        SearchTest.explained(search, SearchTest.redIn(0, "1.5"));
+        search.handleKey(key('P'));
+        scenes.body("pinned", frame -> search.render(frame, frame.area()));
+        scenes.footer("pinned", search.keys());
+        search.handleKey(key(KeyCode.DOWN));
+        SearchTest.explained(search, SearchTest.redIn(1, "0.5"));
+        scenes.body("compared", frame -> search.render(frame, frame.area()));
+        scenes.footer("compared", search.keys());
+        scenes.assertFit();
+    }
 }

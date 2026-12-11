@@ -129,6 +129,10 @@ final class SearchPlay {
             case Search.Op.Step step -> model.step(step.forward());
             case Search.Op.Explain _ -> model.explainSelected();
             case Search.Op.ExplainDocument doc -> model.explainDocument(doc.docId());
+            case Search.Op.Pin _ -> {
+                model.pinExplanation();
+                yield Optional.empty();
+            }
             case Search.Op.View _ -> model.view();
             case Search.Op.CheckRecall _ -> model.mode() == Mode.KNN ? model.startRecall() : Optional.empty();
             case Search.Op.Filter filter -> model.filter(filter.withDeleted());

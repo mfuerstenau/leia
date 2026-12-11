@@ -23,18 +23,19 @@ use crate::{
         ExplainSearchDocument, ExplainSearchHit, FilterDocuments, FilterSearchDocuments,
         FilterTerms, FocusTerms, FormatValues, GetRuntimesWindow, InstallRuntimes, MarkCommits,
         MarkDocuments, MarkSearch, MarkTerms, OpenIndexPath, OpenSearchRow, OpenTermsRow,
-        ReadCommitsAgain, RebuildDocumentsField, RestoreCommits, RestoreDocuments, RestoreSearch,
-        RestoreTerms, RunCheck, ScanOverviewFields, ScanOverviewStoredFields, ScrollAnalysis,
-        ScrollCheckOutput, ScrollSearch, ScrollTerms, SearchTerm, SeekTerms, SelectAnalysisStep,
-        SelectAnalysisToken, SelectCommitSegment, SelectDocumentsRow, SelectOverviewField,
-        SelectSearchRow, SelectTermsRow, SetAnalysisField, SetCheckLevel, ShowCommitsSegment,
-        ShowDocument, ShowDocumentsHit, ShowDocumentsSearchHit, ShowDocumentsSegment,
-        ShowTermsField, SortOverview, StartAnalysisScreen, StartAnalysisStopWords,
-        StartCheckScreen, StartCommitsScreen, StartConvertWindow, StartDocumentsScreen,
-        StartExportWindow, StartOpenWindow, StartOverview, StartRuntimesWindow, StartSearchScreen,
-        StartTermsScreen, StepDocument, StepSearchHit, StepTermsPosting, StreamExport,
-        SubmitAnalysis, SubmitSearch, ToggleCheck, TryAnalysisAnalyzer, Version, WalkBackTerms,
-        WriteConvertCopy, WriteExport,
+        PinSearchExplain, ReadCommitsAgain, RebuildDocumentsField, RestoreCommits,
+        RestoreDocuments, RestoreSearch, RestoreTerms, RunCheck, ScanOverviewFields,
+        ScanOverviewStoredFields, ScrollAnalysis, ScrollCheckOutput, ScrollSearch, ScrollTerms,
+        SearchTerm, SeekTerms, SelectAnalysisStep, SelectAnalysisToken, SelectCommitSegment,
+        SelectDocumentsRow, SelectOverviewField, SelectSearchRow, SelectTermsRow, SetAnalysisField,
+        SetCheckLevel, ShowCommitsSegment, ShowDocument, ShowDocumentsHit, ShowDocumentsSearchHit,
+        ShowDocumentsSegment, ShowTermsField, SortOverview, StartAnalysisScreen,
+        StartAnalysisStopWords, StartCheckScreen, StartCommitsScreen, StartConvertWindow,
+        StartDocumentsScreen, StartExportWindow, StartOpenWindow, StartOverview,
+        StartRuntimesWindow, StartSearchScreen, StartTermsScreen, StepDocument, StepSearchHit,
+        StepTermsPosting, StreamExport, SubmitAnalysis, SubmitSearch, ToggleCheck,
+        TryAnalysisAnalyzer, UnpinSearchExplain, Version, WalkBackTerms, WriteConvertCopy,
+        WriteExport,
     },
     protocol::{
         AnalysisAnalyzer, AnalysisAnalyzerKind, AnalysisAnalyzerParams, AnalysisComponent,
@@ -1186,6 +1187,14 @@ fn the_search_submits_scrolls_explains_hands_off_walks_filters_and_restores_a_ma
         assert!(!explain.asked);
         assert!(explain.explanation.unwrap().match_);
 
+        // Pinned (SE-14), to compare the next explanation with.
+        s.search
+            .push(client.call::<PinSearchExplain>(SessionParams { session }));
+        s.settle(&client, |s| {
+            search_settled(s).is_some_and(|v| v.pinned.as_ref().is_some_and(|p| p.doc_id == first))
+        });
+        assert!(s.search.view().unwrap().comparison.is_none());
+
         // Any document by its id (SE-10): here the second hit, while the first is selected.
         let second = hits(&s).unwrap().hits[1].doc_id;
         s.search
@@ -1202,6 +1211,23 @@ fn the_search_submits_scrolls_explains_hands_off_walks_filters_and_restores_a_ma
         assert!(asked.asked);
         assert_eq!(asked.rank, Some(2));
         assert!(asked.explanation.unwrap().match_);
+
+        // Compared with the pinned first hit, clause by clause, then unpinned.
+        let compared = s
+            .search
+            .view()
+            .unwrap()
+            .comparison
+            .clone()
+            .expect("a comparison");
+        assert_eq!((compared.pinned_doc, compared.shown_doc), (first, second));
+        assert!(!compared.clauses.is_empty());
+        assert!(!compared.difference.is_empty());
+        s.search
+            .push(client.call::<UnpinSearchExplain>(SessionParams { session }));
+        s.settle(&client, |s| {
+            search_settled(s).is_some_and(|v| v.pinned.is_none())
+        });
     }
 
     // Enter: the hit handed to the documents, which walk the hits from it.

@@ -933,6 +933,7 @@ public final class Session {
             case Search.Op.Explain _ -> backend.call(AppMethods.EXPLAIN_SEARCH_HIT, new SessionParams(session));
             case Search.Op.ExplainDocument doc ->
                 backend.call(AppMethods.EXPLAIN_SEARCH_DOCUMENT, new SearchDocParams(session, doc.docId()));
+            case Search.Op.Pin _ -> backend.call(AppMethods.PIN_SEARCH_EXPLAIN, new SessionParams(session));
             case Search.Op.View _ -> backend.call(AppMethods.VIEW_SEARCH_HIT, new SessionParams(session));
             case Search.Op.CheckRecall _ -> backend.call(AppMethods.CHECK_SEARCH_RECALL, new SessionParams(session));
             case Search.Op.Filter filter ->

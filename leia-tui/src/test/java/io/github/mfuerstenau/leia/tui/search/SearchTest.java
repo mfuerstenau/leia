@@ -378,7 +378,11 @@ class SearchTest {
 
     /** A search for {@code red} whose first page is in: hits 0 to {@code count - 1} of {@code totalHits}. */
     private static SearchPlay searched(int count, long totalHits) {
-        SearchPlay search = search();
+        return searched(search(), count, totalHits);
+    }
+
+    /** {@code search} with the hits of {@code red}, {@code count} of {@code totalHits}, for the fit tests too. */
+    static SearchPlay searched(SearchPlay search, int count, long totalHits) {
         press(search, '/');
         typed(search, "red");
         long id = started(press(search, KeyCode.ENTER).orElseThrow()).searchId();
@@ -1922,5 +1926,70 @@ class SearchTest {
                         .params()
                         .query())
                 .isEqualTo(classic("red", "title", QueryOperator.OR));
+    }
+
+    /** {@code title:red} in a sum, scoring {@code value} in {@code doc}, with a detail below. */
+    static Explanation redIn(int doc, String value) {
+        return new Explanation(
+                true,
+                value,
+                "sum of:",
+                List.of(new Explanation(
+                        true,
+                        value,
+                        "weight(title:red in " + doc + ") [BM25Similarity], result of:",
+                        List.of(new Explanation(
+                                true, value, "score(freq=1.0), computed as boost * idf * tf from:", List.of())))));
+    }
+
+    /** Explains the selected hit, which answers {@code explanation}. */
+    static void explained(SearchPlay search, Explanation explanation) {
+        Request.Explain explain = (Request.Explain) press(search, 'x').orElseThrow();
+        search.explainStarted(explain.explainId(), 4);
+        search.explainProgress(explain.explainId(), new GetExplainResult(Optional.of(explanation)));
+    }
+
+    @Test
+    void pinsAnExplanationAndComparesItWithTheNextSideBySide() {
+        SearchPlay search = searched(2, 2);
+        assertThat(TestScreens.allKeys(search.keys())).doesNotContain("P pin");
+        explained(search, redIn(0, "1.5"));
+        assertThat(TestScreens.allKeys(search.keys())).contains("P pin");
+
+        assertThat(press(search, 'P')).isEmpty();
+
+        assertThat(TestScreens.allKeys(search.keys())).contains("P unpin");
+        assertThat(render(search, 140, 40))
+                .contains(
+                        "Explanation of doc 0 · pinned", "x on another hit compares it with this one.", "1.5  sum of:");
+        press(search, KeyCode.DOWN);
+        explained(search, redIn(1, "0.5"));
+        assertThat(TestScreens.allKeys(search.keys())).contains("P pin");
+        String screen = render(search, 140, 40);
+        assertThat(screen)
+                .contains("Explanation of doc 1 · pinned 0", "doc 0: 1.5 · doc 1: 0.5 · Δ +1", "Clause", "title:red");
+        // Both trees on one line each, the pinned one at the left.
+        assertThat(screen.lines().filter(line -> line.contains("1.5  sum of:") && line.contains("0.5  sum of:")))
+                .hasSize(1);
+        assertThat(screen.lines().filter(line -> line.contains("title:red") && line.contains("+1")))
+                .hasSize(1);
+    }
+
+    @Test
+    void aNarrowPanelStacksTheTwoTreesWithTheirHeadings() {
+        SearchPlay search = searched(2, 2);
+        explained(search, redIn(0, "1.5"));
+        press(search, 'P');
+        press(search, KeyCode.DOWN);
+        explained(search, new Explanation(false, "0.0", "no matching term", List.of()));
+
+        String screen = render(search, 80, 60);
+
+        assertThat(screen).contains("Pinned: doc 0", "Shown: doc 1", "doc 0: 1.5 · doc 1: 0.0 · Δ +1.5");
+        assertThat(screen.lines().filter(line -> line.contains("1.5  sum of:") && line.contains("0.0  no matching")))
+                .isEmpty();
+        // title:red matches only in the pinned document.
+        assertThat(screen.lines().filter(line -> line.contains("title:red") && line.contains("–")))
+                .hasSize(1);
     }
 }

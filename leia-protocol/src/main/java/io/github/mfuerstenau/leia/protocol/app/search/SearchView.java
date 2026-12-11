@@ -53,6 +53,9 @@ import java.util.OptionalInt;
  * @param document the document of the selection, which {@code g d} shows
  * @param matches the query whose matches a document of the hits shows
  * @param handOff what the screen handed to the documents screen last
+ * @param pinned the explanation pinned for comparison (ADR 0161), until another search
+ * @param comparison the pinned explanation compared with the one shown, once both are in and of
+ *     different documents
  */
 public record SearchView(
         long session,
@@ -91,4 +94,6 @@ public record SearchView(
         boolean busy,
         OptionalInt document,
         Optional<DocumentsMatchQuery> matches,
-        Optional<SearchHandOff> handOff) {}
+        Optional<SearchHandOff> handOff,
+        Optional<SearchExplain> pinned,
+        Optional<SearchComparison> comparison) {}
