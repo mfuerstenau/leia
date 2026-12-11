@@ -39,8 +39,12 @@ dependencies {
 // The demo index that leia-core's build writes (docs/demo-index.md).
 val demoIndex = configurations.create("demoIndex") { isCanBeConsumed = false }
 
+// The index with every merge hint of the commits screen (CO-4).
+val mergeHintsIndex = configurations.create("mergeHintsIndex") { isCanBeConsumed = false }
+
 dependencies {
     demoIndex(project(path = ":leia-core", configuration = "demoIndexElements"))
+    mergeHintsIndex(project(path = ":leia-core", configuration = "mergeHintsIndexElements"))
 }
 
 // The install's tests serve the runtimes' Lucene jars from FakeRepository and write leia's own jars
@@ -57,6 +61,8 @@ sourceSets.test {
 tasks.test {
     val index: FileCollection = demoIndex
     inputs.files(index).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("demoIndex")
+    val hinted: FileCollection = mergeHintsIndex
+    inputs.files(hinted).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("mergeHintsIndex")
     val runtimes: FileCollection = files(testRuntimes)
     val lucene10: FileCollection = files(testLucene10Folder)
     inputs.files(runtimes).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("runtimes")
@@ -69,6 +75,7 @@ tasks.test {
     jvmArgumentProviders.add(CommandLineArgumentProvider {
         listOf(
             "-Dleia.test.index.demo=" + projectPath.relativize(index.singleFile.toPath()),
+            "-Dleia.test.index.merge-hints=" + projectPath.relativize(hinted.singleFile.toPath()),
             "-Dleia.test.runtimes=" + projectPath.relativize(runtimes.singleFile.toPath()),
             "-Dleia.test.lucene10=" + projectPath.relativize(lucene10.singleFile.toPath()),
             "-Dleia.test.mainClasspath=" + mainClasspath.files.joinToString(File.pathSeparator) { it.name },

@@ -229,3 +229,23 @@ artifacts {
         builtBy(demoIndexTask)
     }
 }
+
+// An index with every merge hint of the commits screen (CO-4): many small segments, many deletions.
+// ./gradlew :leia-core:mergeHintsIndex writes it to build/test-indexes/merge-hints.
+val mergeHintsIndexTask = tasks.register<JavaExec>("mergeHintsIndex") {
+    description = "Writes an index with every merge hint of the commits screen."
+    group = "leia"
+    classpath = demoIndex.runtimeClasspath
+    mainClass = "io.github.mfuerstenau.leia.core.MergeHintsIndexWriter"
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
+    val indexDir = testIndexesDir.map { it.dir("merge-hints") }
+    outputs.dir(indexDir).withPropertyName("index")
+    argumentProviders.add(CommandLineArgumentProvider { listOf(indexDir.get().asFile.absolutePath) })
+}
+
+val mergeHintsIndexElements = configurations.consumable("mergeHintsIndexElements")
+artifacts {
+    add(mergeHintsIndexElements.name, testIndexesDir.map { it.dir("merge-hints") }) {
+        builtBy(mergeHintsIndexTask)
+    }
+}
