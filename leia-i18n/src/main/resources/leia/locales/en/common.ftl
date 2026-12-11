@@ -370,6 +370,7 @@ common-commits-lucene-codec = Lucene { $version } · codec { $codec }
 common-commits-deleted = { $count } deleted
 common-commits-soft-deleted = { $count } soft-deleted
 common-commits-merge-hints = Merge hints
+common-commits-disk-usage = Disk usage
 common-unknown = unknown
 common-commits-no-index-sort = document id (no index sort)
 common-commits-diagnostics = Diagnostics

@@ -8152,6 +8152,12 @@
               "$ref": "#/components/schemas/Message"
             }
           },
+          "diskUsage": {
+            "$ref": "#/components/schemas/DiskUsage"
+          },
+          "segmentDiskUsage": {
+            "$ref": "#/components/schemas/DiskUsage"
+          },
           "segmentRow": {
             "type": "integer",
             "format": "int32"
@@ -8777,6 +8783,83 @@
           "MMAP",
           "NIO"
         ]
+      },
+      "DiskGroup": {
+        "type": "string",
+        "enum": [
+          "POSTINGS",
+          "DOC_VALUES",
+          "STORED_FIELDS",
+          "NORMS",
+          "POINTS",
+          "VECTORS",
+          "TERM_VECTORS",
+          "DELETIONS",
+          "COMPOUND",
+          "OTHER"
+        ]
+      },
+      "DiskShare": {
+        "type": "object",
+        "properties": {
+          "group": {
+            "$ref": "#/components/schemas/DiskGroup"
+          },
+          "name": {
+            "$ref": "#/components/schemas/Message"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "files": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "share": {
+            "$ref": "#/components/schemas/Message"
+          }
+        },
+        "required": [
+          "group",
+          "name",
+          "bytes",
+          "files",
+          "share"
+        ],
+        "additionalProperties": false
+      },
+      "DiskUsage": {
+        "type": "object",
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "files": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiskShare"
+            }
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Message"
+            }
+          }
+        },
+        "required": [
+          "bytes",
+          "files",
+          "groups",
+          "notes"
+        ],
+        "additionalProperties": false
       },
       "DocSort": {
         "type": "object",
