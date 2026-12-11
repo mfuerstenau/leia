@@ -231,7 +231,7 @@ common-analysis-doc-value = Doc { $doc } · { $field }
 
 ## Die Worte, die beide Frontends gleich zeigen
 
-common-column-docs = Doumente
+common-column-docs = Dokumente
 common-column-doc = Dokument
 common-column-size = Größe
 common-column-deleted = Gelöscht
