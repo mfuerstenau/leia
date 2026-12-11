@@ -76,6 +76,8 @@ val testIndexFiles = mapOf(
     "lucene7" to lucene7TestFiles("lucene7TestIndex", "lucene7TestIndexElements"),
     // A completion field, whose postings format is in runtimes/lucene7's lucene-suggest.
     "lucene6completion" to lucene7TestFiles("lucene6completionTestIndex", "lucene6completionTestIndexElements"),
+    // Fields indexed differently from one segment to the next (OV-5, ADR 0160).
+    "lucene6schema" to lucene7TestFiles("lucene6schemaTestIndex", "lucene6schemaTestIndexElements"),
     // Written by leia-lucene9's build, read with its Lucene 9.12 (ADR 0049); leia-core's
     // own lucene8 stays for its tests that Lucene 10 refuses it.
     "lucene8" to lucene9TestFiles("lucene8TestIndex", "lucene8TestIndexElements"),

@@ -20,7 +20,8 @@ luceneRuntime {
     // Pilot tests: two commits, a plain and a compound segment, a deletion, offsets, payloads, doc
     // values of every type and points in one and two dimensions; 6.x adds trie-encoded numeric terms
     // and an index sort, 7.x soft deletes. lucene6completion has a completion field, whose postings
-    // format is in lucene-suggest.
+    // format is in lucene-suggest. lucene6schema indexes two fields differently from one segment to
+    // the next, which Lucene 9 and later refuse (OV-5, ADR 0160).
     testIndex(
         "lucene6",
         "io.github.mfuerstenau.leia.lucene7.Lucene6IndexWriter",
@@ -38,5 +39,11 @@ luceneRuntime {
         "io.github.mfuerstenau.leia.lucene7.Lucene6CompletionIndexWriter",
         libs.lucene6.core,
         libs.lucene6.suggest,
+    )
+    testIndex(
+        "lucene6schema",
+        "io.github.mfuerstenau.leia.lucene7.Lucene6SchemaIndexWriter",
+        libs.lucene6.core,
+        libs.lucene6.analyzers.common,
     )
 }
