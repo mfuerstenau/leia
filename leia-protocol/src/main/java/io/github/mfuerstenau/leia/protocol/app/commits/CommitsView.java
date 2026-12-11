@@ -28,6 +28,11 @@ import java.util.Optional;
  * @param details where the fetch of the selected commit is; {@code NOT_LOADED} also without one
  * @param commit the selected commit whole, with its segments and files
  * @param commitError why the selected commit could not be read
+ * @param mergeHints what the selected commit's segments suggest, measured against the defaults of
+ *     Lucene's {@code TieredMergePolicy} (CO-4): a deleted share above what it allows, and more
+ *     segments than it keeps for their sizes; empty without a commit, and for one of one segment
+ * @param segmentMergeHints what the selected segment suggests, such as a deleted share above what
+ *     {@code TieredMergePolicy} allows; empty without a segment
  * @param segmentRow the selected segment of the selected commit; 0 without segments
  * @param documents where the selected segment's documents are, or why they are nowhere; empty
  *     without a selected segment
@@ -47,5 +52,7 @@ public record CommitsView(
         CommitsFetch details,
         Optional<GetCommitResult> commit,
         Optional<Message> commitError,
+        List<Message> mergeHints,
+        List<Message> segmentMergeHints,
         int segmentRow,
         Optional<CommitsJump> documents) {}

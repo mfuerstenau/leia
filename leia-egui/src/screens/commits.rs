@@ -1,4 +1,4 @@
-//! The commits (features CO-1 to CO-3 of leia's `docs/ui/features.md`): the commits of each index
+//! The commits (features CO-1 to CO-4 of leia's `docs/ui/features.md`): the commits of each index
 //! directory of the open path, newest first, the opened one marked and an unreadable one with why;
 //! the selected commit whole, its segments in a table and the details of the commit or of the
 //! segment, whichever was chosen last. All of it is the commits session's `CommitsView` (leia's
@@ -7,7 +7,8 @@
 //! It is the first place that needs no reader: an index opened without one shows its commits too.
 //! The view says where a segment's documents are, or why they are nowhere; Enter on a segment, or
 //! its Documents button, hands it to the documents, pinned (DO-6). The documents hand a document's
-//! segment back (CO-3).
+//! segment back (CO-3). What the segments suggest, measured against Lucene's TieredMergePolicy, is
+//! in the details of the commit and of a segment, and its count under the segments' head (CO-4).
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -24,8 +25,8 @@ use crate::{
     },
     protocol::{
         Commit, CommitFile, CommitsFetch, CommitsJump, CommitsMarkParams, CommitsRowParams,
-        CommitsSegmentParams, CommitsView, FieldFormats, GetCommitResult, OpenIndexResult, Segment,
-        SessionChanged, SessionParams, StartCommitsParams, UnreadableCommit,
+        CommitsSegmentParams, CommitsView, FieldFormats, GetCommitResult, Message, OpenIndexResult,
+        Segment, SessionChanged, SessionParams, StartCommitsParams, UnreadableCommit,
     },
     rpc::{Call, Client},
     screens::{HandOff, Nav, documents},
@@ -61,6 +62,8 @@ const MAX_MARKS: usize = 64;
 const BAR_H: f32 = 14.0;
 const BAR_MIN: f32 = 4.0;
 const BAR_GAP: f32 = 2.0;
+/// The line of the commit's merge hints under the segments' head (CO-4).
+const SUMMARY_H: f32 = 18.0;
 
 /// A hand-off to the commits.
 #[derive(Clone, Debug, PartialEq)]
@@ -609,12 +612,23 @@ fn segments_pane(
         .ok()
         .filter(|r| *r < segments.len());
     let bar = size_bar(ui, segments, selected);
+    if hints_summary(ui, tr, &view.merge_hints) {
+        // The commit's details show the hints: they follow the commits' table, as on a click there.
+        ui.memory_mut(|m| m.request_focus(commits_table_id()));
+    }
     let window = Window {
         list: view.commit.as_ref().map_or(0, |c| c.commit.generation),
         selected,
         ..Window::whole(segments)
     };
-    let room = height - 28.0 - bar.map_or(0.0, |_| BAR_H + 8.0);
+    let room = height
+        - 28.0
+        - bar.map_or(0.0, |_| BAR_H + 8.0)
+        - if view.merge_hints.is_empty() {
+            0.0
+        } else {
+            SUMMARY_H + 8.0
+        };
     let table_height = if HEADER + 1.0 + segments.len() as f32 * ROW <= room {
         Height::Auto
     } else {
@@ -666,6 +680,32 @@ fn segments_pane(
         ui.memory_mut(|m| m.request_focus(segments_table_id()));
     }
     answer
+}
+
+/// The count of the commit's merge hints (CO-4), a warning icon before it; nothing without any.
+/// Answers whether it was clicked, which shows the commit's details with them.
+fn hints_summary(ui: &mut Ui, tr: &Tr, hints: &[Message]) -> bool {
+    if hints.is_empty() {
+        return false;
+    }
+    let count = i64::try_from(hints.len()).unwrap_or(i64::MAX);
+    theme::row(ui, SUMMARY_H, |ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        let icon = theme::icon(ui, icons::ALERT_TRIANGLE, 13.0, c().amber);
+        let label = theme::label(
+            ui,
+            tr.t_args("gui-commits-merge-summary", &[Arg::number("count", count)]),
+            12.0,
+            c().muted_fg,
+            false,
+        );
+        let response = icon
+            .union(label)
+            .interact(egui::Sense::CLICK)
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .on_hover_text(tr.t("gui-commits-merge-summary-tip"));
+        response.clicked()
+    })
 }
 
 /// The segments as a bar (CO-2), each as wide as its size and its deleted share red at its end,
@@ -935,16 +975,28 @@ fn details_pane(ui: &mut Ui, view: &CommitsView, subject: Subject, height: f32) 
             ui.spacing_mut().item_spacing.y = 10.0;
             match shown {
                 Some(segment) => {
-                    answer.jump = segment_details(ui, segment, details, view.documents.as_ref());
+                    answer.jump = segment_details(
+                        ui,
+                        segment,
+                        details,
+                        view.documents.as_ref(),
+                        &view.segment_merge_hints,
+                    );
                 }
-                None => commit_details(ui, details, view.reader_open),
+                None => commit_details(ui, details, &view.merge_hints, view.reader_open),
             }
         });
     answer
 }
 
-/// A commit whole: what it is, where it stands to the opened one, its user data and its files.
-fn commit_details(ui: &mut Ui, details: &GetCommitResult, reader_open: bool) {
+/// A commit whole: what it is, where it stands to the opened one, what its segments suggest
+/// (CO-4), its user data and its files.
+fn commit_details(
+    ui: &mut Ui,
+    details: &GetCommitResult,
+    merge_hints: &[Message],
+    reader_open: bool,
+) {
     let tr = &crate::words::tr(ui.ctx());
     let commit = &details.commit;
     ui.vertical(|ui| {
@@ -1001,6 +1053,11 @@ fn commit_details(ui: &mut Ui, details: &GetCommitResult, reader_open: bool) {
             pair(ui, &tr.t("common-reader"), &reader, 92.0, false);
         }
     });
+    if !merge_hints.is_empty() {
+        theme::rule(ui);
+        section(ui, &tr.t("common-commits-merge-hints"), "");
+        hints(ui, tr, merge_hints);
+    }
     theme::rule(ui);
     section(ui, &tr.t("common-column-user-data"), "");
     pairs(ui, &sorted(&commit.user_data), 80.0);
@@ -1013,6 +1070,23 @@ fn commit_details(ui: &mut Ui, details: &GetCommitResult, reader_open: bool) {
     files(ui, &details.files, true);
 }
 
+/// Merge hints (CO-4), each with a warning icon and wrapped beside it; nothing without any.
+fn hints(ui: &mut Ui, tr: &Tr, hints: &[Message]) {
+    if hints.is_empty() {
+        return;
+    }
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 6.0;
+        for hint in hints {
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                theme::icon(ui, icons::ALERT_TRIANGLE, 13.0, c().amber);
+                theme::paragraph(ui, words::text(tr, hint), 12.0, c().fg);
+            });
+        }
+    });
+}
+
 /// A segment whole (CO-2): its documents and the jump to them, versions, generations,
 /// diagnostics, attributes, formats and files; answers whether its documents were asked for.
 fn segment_details(
@@ -1020,6 +1094,7 @@ fn segment_details(
     segment: &Segment,
     details: &GetCommitResult,
     documents: Option<&CommitsJump>,
+    merge_hints: &[Message],
 ) -> bool {
     let tr = &crate::words::tr(ui.ctx());
     let version = segment.lucene_version.as_str();
@@ -1165,6 +1240,7 @@ fn segment_details(
             true,
         );
     });
+    hints(ui, tr, merge_hints);
     theme::rule(ui);
     section(ui, &tr.t("common-commits-diagnostics"), "");
     let diagnostics: Vec<(String, String)> = sorted(&segment.diagnostics)

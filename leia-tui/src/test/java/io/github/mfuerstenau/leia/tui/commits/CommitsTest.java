@@ -14,6 +14,7 @@ import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.values.Optionals;
 import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsJump;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.commits.CodecFormats;
 import io.github.mfuerstenau.leia.protocol.commits.Commit;
 import io.github.mfuerstenau.leia.protocol.commits.CommitFile;
@@ -158,6 +159,46 @@ class CommitsTest {
     static GetCommitResult manySegments(long generation, int count) {
         List<Segment> segments = java.util.stream.IntStream.range(0, count)
                 .mapToObj(i -> segment("_" + Integer.toString(i, 36), i * 100, 100, 1L << Math.max(0, 30 - i)))
+                .toList();
+        return new GetCommitResult(commit(generation, true), segments, List.of());
+    }
+
+    /** {@code segment} with {@code deleted} of its documents deleted. */
+    private static Segment withDeleted(Segment s, int deleted) {
+        return new Segment(
+                s.name(),
+                s.id(),
+                s.maxDoc(),
+                s.docBase(),
+                deleted,
+                s.softDelCount(),
+                s.delGen(),
+                s.fieldInfosGen(),
+                s.docValuesGen(),
+                s.overlayFields(),
+                s.overlayLayers(),
+                s.luceneVersion(),
+                s.minLuceneVersion(),
+                s.codec(),
+                s.formats(),
+                s.fieldFormats(),
+                s.fieldInfosError(),
+                s.compound(),
+                s.hasBlocks(),
+                s.indexSort(),
+                s.sizeInBytes(),
+                s.diagnostics(),
+                s.attributes());
+    }
+
+    /**
+     * Commit {@code generation} with every merge hint (CO-4): 12 small segments of 100 documents, 30
+     * of each deleted but 90 of {@code _1}'s.
+     */
+    static GetCommitResult mergeHints(long generation) {
+        List<Segment> segments = java.util.stream.IntStream.range(0, 12)
+                .mapToObj(i -> segment("_" + Integer.toString(i, 36), i * 100, 100, 100_000L))
+                .map(s -> withDeleted(s, s.name().equals("_1") ? 90 : 30))
                 .toList();
         return new GetCommitResult(commit(generation, true), segments, List.of());
     }
@@ -400,7 +441,7 @@ class CommitsTest {
 
     private static String firstLine(Segment segment) {
         GetCommitResult details = new GetCommitResult(commit(4, true), List.of(segment), List.of());
-        return Commits.segmentLines(Words.english(), segment, details, 80)
+        return Commits.segmentLines(Words.english(), segment, details, List.of(), 80)
                 .getFirst()
                 .rawContent();
     }
@@ -413,7 +454,7 @@ class CommitsTest {
     private static List<String> segmentHead(String version, int overlayFields, int overlayLayers) {
         Segment segment = segment("_0", 0, 400, 2048, List.of(), null, version, overlayFields, overlayLayers);
         GetCommitResult details = new GetCommitResult(commit(4, true), List.of(segment), List.of());
-        return Commits.segmentLines(Words.english(), segment, details, 80).stream()
+        return Commits.segmentLines(Words.english(), segment, details, List.of(), 80).stream()
                 .map(Line::rawContent)
                 .limit(5)
                 .toList();
@@ -462,14 +503,72 @@ class CommitsTest {
     }
 
     @Test
+    void theMergeHintsFollowWhereTheCommitStands() {
+        CommitsPlay play = new CommitsPlay(List.of("index"), true);
+        play.listed(0, list(commit(4, true)));
+        play.read(0, mergeHints(4));
+
+        String commit = render(play, 160, 40);
+
+        assertThat(commit)
+                .contains("Merge hints")
+                .contains("420 of 1,200 documents deleted (35%)")
+                .contains("12 segments more than 20% deleted")
+                .contains("12 segments for 1.1 MiB");
+        play.press(key(KeyCode.ENTER));
+        play.press(key(KeyCode.DOWN));
+        assertThat(render(play, 160, 40)).doesNotContain("Merge hints").contains("90 of 100 documents deleted (90%)");
+    }
+
+    @Test
+    void theCommitsHintsComeBeforeItsUserData() {
+        List<Message> hints = List.of(Messages.of(
+                "client-commits-merge-segments-deletes", Arg.number("count", 2), Arg.number("allowed", 20)));
+
+        List<String> lines = Commits.commitLines(Words.english(), details(4, true), hints, true, 80).stream()
+                .map(Line::rawContent)
+                .toList();
+
+        assertThat(lines)
+                .containsSubsequence(
+                        "The opened commit.",
+                        "",
+                        "Merge hints",
+                        "2 segments more than 20% deleted, which TieredMergePolicy favours for merging",
+                        "",
+                        "User data");
+        assertThat(Commits.commitLines(Words.english(), details(4, true), List.of(), true, 80))
+                .extracting(Line::rawContent)
+                .doesNotContain("Merge hints");
+    }
+
+    @Test
+    void aSegmentsHintComesUnderItsDeletions() {
+        GetCommitResult details = mergeHints(4);
+        List<Message> hints = List.of(Messages.of(
+                "client-commits-merge-segment-deletes",
+                Arg.number("deleted", 90),
+                Arg.number("docs", 100),
+                Arg.number("percent", 90),
+                Arg.number("soft", 0),
+                Arg.number("allowed", 20)));
+
+        List<Line> lines =
+                Commits.segmentLines(Words.english(), details.segments().get(1), details, hints, 80);
+
+        assertThat(lines.get(0).rawContent()).startsWith("Documents 100–199 · 90 deleted");
+        assertThat(lines.get(1).rawContent()).startsWith("90 of 100 documents deleted (90%)");
+    }
+
+    @Test
     void withoutAReaderACommitIsNotSaidToBeOpenedOrNot() {
-        assertThat(Commits.commitLines(Words.english(), details(4, true), false, 80))
+        assertThat(Commits.commitLines(Words.english(), details(4, true), List.of(), false, 80))
                 .extracting(Line::rawContent)
                 .noneMatch(line -> line.contains("opened commit"));
-        assertThat(Commits.commitLines(Words.english(), details(3, false), false, 80))
+        assertThat(Commits.commitLines(Words.english(), details(3, false), List.of(), false, 80))
                 .extracting(Line::rawContent)
                 .noneMatch(line -> line.contains("opened commit"));
-        assertThat(Commits.commitLines(Words.english(), details(3, false), true, 80))
+        assertThat(Commits.commitLines(Words.english(), details(3, false), List.of(), true, 80))
                 .extracting(Line::rawContent)
                 .contains("Not the opened commit: its documents are not shown on the other screens.");
     }
@@ -477,7 +576,7 @@ class CommitsTest {
     @Test
     void theSegmentDetailsGroupTheFieldsByFormat() {
         GetCommitResult details = details(4, true);
-        assertThat(Commits.segmentLines(Words.english(), details.segments().getFirst(), details, 80))
+        assertThat(Commits.segmentLines(Words.english(), details.segments().getFirst(), details, List.of(), 80))
                 .extracting(Line::rawContent)
                 .containsSubsequence(
                         "Field formats",
@@ -518,21 +617,21 @@ class CommitsTest {
     void theFilesKeepTheirSizeOnTheirRow() {
         GetCommitResult details = longNames();
         // Wide enough for every column.
-        assertThat(rows(Commits.commitLines(Words.english(), details, true, 80)))
+        assertThat(rows(Commits.commitLines(Words.english(), details, List.of(), true, 80)))
                 .containsExactly(
                         "_0.cfe" + " ".repeat(29) + "    842 B  _0",
                         "_2_Lucene99HnswVectorsFormat_0.vemf  1.2 KiB  _2",
                         "_2.si" + " ".repeat(30) + "    400 B  _2",
                         "segments_4" + " ".repeat(25) + "    300 B");
         // Too narrow for the segments, which the names start with anyway.
-        assertThat(rows(Commits.commitLines(Words.english(), details, true, 45)))
+        assertThat(rows(Commits.commitLines(Words.english(), details, List.of(), true, 45)))
                 .containsExactly(
                         "_0.cfe" + " ".repeat(29) + "    842 B",
                         "_2_Lucene99HnswVectorsFormat_0.vemf  1.2 KiB",
                         "_2.si" + " ".repeat(30) + "    400 B",
                         "segments_4" + " ".repeat(25) + "    300 B");
         // Too narrow for the long name, which wraps in its column.
-        List<String> narrow = rows(Commits.commitLines(Words.english(), details, true, 38));
+        List<String> narrow = rows(Commits.commitLines(Words.english(), details, List.of(), true, 38));
         assertThat(narrow)
                 .containsExactly(
                         "_0.cfe" + " ".repeat(23) + "    842 B",
@@ -541,7 +640,7 @@ class CommitsTest {
                         "_2.si" + " ".repeat(24) + "    400 B",
                         "segments_4" + " ".repeat(19) + "    300 B");
         assertThat(narrow).allMatch(row -> row.length() <= 38);
-        assertThat(rows(Commits.segmentLines(Words.english(), details.segments().getLast(), details, 38)))
+        assertThat(rows(Commits.segmentLines(Words.english(), details.segments().getLast(), details, List.of(), 38)))
                 .containsExactly(
                         "_2_Lucene99HnswVectorsFormat_  1.2 KiB", "0.vemf", "_2.si" + " ".repeat(24) + "    400 B");
 
@@ -560,7 +659,7 @@ class CommitsTest {
                 .toList();
         Segment segment = segment("_0", 0, 1, 2048, fields, null);
         GetCommitResult details = new GetCommitResult(commit(4, true), List.of(segment), List.of());
-        List<String> lines = Commits.segmentLines(Words.english(), segment, details, 24).stream()
+        List<String> lines = Commits.segmentLines(Words.english(), segment, details, List.of(), 24).stream()
                 .map(Line::rawContent)
                 .toList();
         int header = lines.indexOf("postings  Lucene104");
@@ -574,7 +673,7 @@ class CommitsTest {
     void theKindOfAFormatIsBoldAndTheFormatCyan() {
         GetCommitResult details = details(4, true);
         List<Line> lines =
-                Commits.segmentLines(Words.english(), details.segments().getFirst(), details, 80);
+                Commits.segmentLines(Words.english(), details.segments().getFirst(), details, List.of(), 80);
         int header = lines.stream().map(Line::rawContent).toList().indexOf("KNN vectors  Lucene99HnswVectorsFormat");
         assertThat(lines.get(header).spans())
                 .extracting(Span::content, Span::style)
@@ -595,7 +694,7 @@ class CommitsTest {
                 List.of(new FieldFormats("stored", Optional.empty(), Optional.empty(), Optional.empty())),
                 null);
         GetCommitResult details = new GetCommitResult(commit(4, true), List.of(segment), List.of());
-        assertThat(Commits.segmentLines(Words.english(), segment, details, 80))
+        assertThat(Commits.segmentLines(Words.english(), segment, details, List.of(), 80))
                 .extracting(Line::rawContent)
                 .containsSubsequence("Field formats", "none", "", "Files (0, 0 B)");
     }
@@ -604,7 +703,7 @@ class CommitsTest {
     void theSegmentDetailsSayWhyTheFieldInfosCouldNotBeRead() {
         Segment segment = segment("_0", 0, 1, 2048, List.of(), "Corrupt index, missing file: _0.fnm");
         GetCommitResult details = new GetCommitResult(commit(4, true), List.of(segment), List.of());
-        List<Line> lines = Commits.segmentLines(Words.english(), segment, details, 80);
+        List<Line> lines = Commits.segmentLines(Words.english(), segment, details, List.of(), 80);
         Line error = lines.get(lines.indexOf(Line.styled("Field formats", Style.EMPTY.bold())) + 1);
         assertThat(error.rawContent()).isEqualTo("Could not be read: Corrupt index, missing file: _0.fnm");
         assertThat(error.spans()).extracting(Span::style).containsOnly(Style.EMPTY.red());

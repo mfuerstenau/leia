@@ -13,8 +13,9 @@
 # (~/indexes), the jars (~/leia-jars), a seeded history of recent paths and empty XDG folders; the
 # JDK is mounted as ~/.jdks/temurin-25. Nothing outside the staging folder changes.
 #
-# Needs: ./gradlew :leia-app:leiaFolder :leia-core:demoIndex :leia-server:analysisModules (and the
-# test indexes of leia-core and leia-lucene3, from their tests), a display (WSLg, X11 or Wayland),
+# Needs: ./gradlew :leia-app:leiaFolder :leia-core:demoIndex :leia-core:mergeHintsIndex
+# :leia-server:analysisModules (and the test indexes of leia-core and leia-lucene3, from their
+# tests), a display (WSLg, X11 or Wayland),
 # unshare with unprivileged user namespaces, and cargo; leia-gui is built here with --release.
 # JAVA_HOME (else ~/.gradle/jdks/eclipse_adoptium-25-amd64-linux.2) is the Java 25 leia runs on.
 # SHOTS_DIR keeps the staging folder (a new temporary one, removed afterwards, by default).
@@ -150,6 +151,9 @@ shots() {
     shot commits-older --screen commits "${demo[@]}" --press arrowdown --press arrowdown --press arrowdown
     shot commits-no-reader --screen commits "${demo[@]}" --no-reader --press enter --press arrowdown
     shot commits-indexes --screen commits --open "$IX/test-indexes" --no-reader
+    # The merge hints (CO-4), of leia-core's merge-hints index
+    shot commits-merge-hints --screen commits --open "$IX/merge-hints"
+    shot commits-merge-hint-segment --screen commits --open "$IX/merge-hints" --press enter --press arrowdown
 
     # Check (CH-1 to CH-3)
     shot check --screen check "${demo[@]}"
@@ -306,6 +310,9 @@ stage_home() {
     cp "$egui/target/release/leia-gui" "$home/leia/"
     cp -a "$repo/leia-core/build/test-indexes/demo" "$home/indexes/demo"
     cp -a "$repo/leia-core/build/test-indexes" "$home/indexes/test-indexes"
+    # The merge hints' index on its own, so that the folder of test indexes stays as its shots show it.
+    rm -rf "$home/indexes/test-indexes/merge-hints"
+    cp -a "$repo/leia-core/build/test-indexes/merge-hints" "$home/indexes/merge-hints"
     cp -a "$repo/leia-core/build/test-indexes/lucene9" "$home/indexes/lucene9"
     cp -a "$repo/leia-lucene5/build/test-indexes/lucene5" "$home/indexes/lucene5"
     cp -a "$repo/leia-lucene3/build/test-indexes/lucene3" "$home/indexes/lucene3"

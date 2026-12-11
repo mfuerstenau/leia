@@ -8140,6 +8140,18 @@
           "commitError": {
             "$ref": "#/components/schemas/Message"
           },
+          "mergeHints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Message"
+            }
+          },
+          "segmentMergeHints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Message"
+            }
+          },
           "segmentRow": {
             "type": "integer",
             "format": "int32"
@@ -8160,6 +8172,8 @@
           "unreadable",
           "commitRow",
           "details",
+          "mergeHints",
+          "segmentMergeHints",
           "segmentRow"
         ],
         "additionalProperties": false

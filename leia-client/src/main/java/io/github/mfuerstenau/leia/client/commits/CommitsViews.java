@@ -48,6 +48,11 @@ final class CommitsViews {
                 details instanceof CommitsModel.Fetched.Failed<GetCommitResult>(Message error)
                         ? Optional.of(error)
                         : Optional.empty(),
+                model.selectedResult().map(MergeHints::ofCommit).orElse(List.of()),
+                model.selectedResult()
+                        .flatMap(
+                                result -> model.selectedSegment().map(segment -> MergeHints.ofSegment(segment, result)))
+                        .orElse(List.of()),
                 model.segmentRow(),
                 model.selectedSegment().map(segment -> documents(model.indexRow(), segment, readerSegments)));
     }

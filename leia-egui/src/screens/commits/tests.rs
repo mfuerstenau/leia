@@ -331,3 +331,74 @@ fn the_pointer_finds_its_segment_across_the_gaps() {
     assert_eq!(segment_at(&widths, 2.0, 34.0), Some(2));
     assert_eq!(segment_at(&widths, 2.0, 40.0), None);
 }
+
+/// Draws the count of `hints` (CO-4) with `events`: the room it took, and whether it was clicked.
+fn summary_frame(
+    ctx: &egui::Context,
+    hints: &[Message],
+    events: Vec<egui::Event>,
+) -> (egui::Rect, bool) {
+    let input = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            vec2(600.0, 200.0),
+        )),
+        events,
+        ..egui::RawInput::default()
+    };
+    let tr = crate::words::english();
+    let mut out = (egui::Rect::NOTHING, false);
+    let mut output = ctx.run_ui(input, |ui| {
+        let clicked = hints_summary(ui, &tr, hints);
+        out = (ui.min_rect(), clicked);
+    });
+    output.textures_delta.clear();
+    out
+}
+
+#[test]
+fn the_merge_hints_count_shows_only_with_hints_and_a_click_answers() {
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx, crate::theme::Theme::ZincDark, true);
+    let (none, clicked) = summary_frame(&ctx, &[], vec![]);
+    assert_eq!(none.height(), 0.0, "no room without hints");
+    assert!(!clicked);
+
+    let hints = [
+        crate::words::verbatim("a hint"),
+        crate::words::verbatim("another"),
+    ];
+    let (rect, clicked) = summary_frame(&ctx, &hints, vec![]);
+    assert_eq!(rect.height(), SUMMARY_H);
+    assert!(!clicked);
+    let at = egui::pos2(rect.left() + 6.0, rect.center().y);
+    let press = |pressed| egui::Event::PointerButton {
+        pos: at,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    summary_frame(
+        &ctx,
+        &hints,
+        vec![egui::Event::PointerMoved(at), press(true)],
+    );
+    let (_, clicked) = summary_frame(&ctx, &hints, vec![press(false)]);
+    assert!(clicked, "a click on the count shows the commit's details");
+}
+
+#[test]
+fn the_merge_hints_are_the_views() {
+    let mut view = segment_1();
+    assert!(view.merge_hints.is_empty() && view.segment_merge_hints.is_empty());
+    view.merge_hints = vec![crate::words::verbatim("12 segments for 40.0 KiB")];
+    let tr = crate::words::english();
+    assert_eq!(
+        tr.t_args("gui-commits-merge-summary", &[Arg::number("count", 1)]),
+        "1 merge hint"
+    );
+    assert_eq!(
+        crate::words::text(&tr, &view.merge_hints[0]),
+        "12 segments for 40.0 KiB"
+    );
+}

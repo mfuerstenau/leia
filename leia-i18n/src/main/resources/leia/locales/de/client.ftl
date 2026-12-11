@@ -336,6 +336,26 @@ client-check-level-slow = langsam
 client-commits-documents = Dokumente von { $segment }
 client-commits-no-reader = ohne Reader geöffnet: keine Dokumente zu zeigen
 client-commits-not-in-commit = { $segment } nicht im geöffneten Commit
+## Merge hints (CO-4): what a commit's segments suggest, measured against the defaults of Lucene's
+## TieredMergePolicy. $deleted and $docs count documents, $soft the soft-deleted among the deleted,
+## $percent and $allowed are percentages, $reclaim, $size and $floor sizes.
+client-commits-merge-deletes = { $deleted } von { $docs } Dokumenten gelöscht ({ $percent } %{ $soft ->
+        [0] { "" }
+       *[other] , { $soft } soft-gelöscht
+    }), mehr als die { $allowed } %, die TieredMergePolicy standardmäßig zulässt
+client-commits-merge-deletes-reclaim = { client-commits-merge-deletes }: Zusammenführen gäbe etwa { $reclaim } frei
+client-commits-merge-segments-deletes = { $count ->
+        [one] { $count } Segment über { $allowed } % gelöscht, von TieredMergePolicy bevorzugt zusammengeführt
+       *[other] { $count } Segmente über { $allowed } % gelöscht, von TieredMergePolicy bevorzugt zusammengeführt
+    }
+client-commits-merge-too-many = { $count } Segmente für { $size }, TieredMergePolicy behält standardmäßig höchstens { $allowed }{ $small ->
+        [0] { "" }
+       *[other] ; { $small } unter seiner Untergrenze von { $floor }
+    }
+client-commits-merge-segment-deletes = { $deleted } von { $docs } Dokumenten gelöscht ({ $percent } %{ $soft ->
+        [0] { "" }
+       *[other] , { $soft } soft-gelöscht
+    }), über { $allowed } %: von TieredMergePolicy bevorzugt zusammengeführt
 
 ## Das Fenster zum Öffnen (ADR 0150).
 client-open-stats-failed = Statistiken des Index nicht lesbar: { client-failure }

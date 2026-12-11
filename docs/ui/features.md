@@ -229,6 +229,11 @@ Analysis works without an index. An index only adds its fields and their auto st
 - Requires: S3 · input: a document of DO-1
 - Methods: `showCommitsSegment`
 
+**CO-4 Merge hints**: what the selected commit's segments suggest, measured against the defaults of Lucene's `TieredMergePolicy`: a deleted share above the 20 % it allows, of the commit and of each segment, soft deletes counted, and more segments than its tiers keep for their sizes. Only hints: leia never merges.
+- Requires: S2 · flag `COMMITS` · input: a commit of CO-1
+- Methods: none; the view's `mergeHints` and `segmentMergeHints`, which the client derives from `getCommit`
+- Notes: a commit of one segment gets none. The commit's in its details, a segment's under its deletions. The GUI also shows their count under the segments' bar, which a click turns to the commit's details.
+
 ### 3.7 Check (CH), S2
 
 **CH-1 Check targets**: the indexes of the open path with the segments of their latest commits, each marked to be checked or not.
@@ -520,7 +525,7 @@ graph LR
 | `DOC_VALUES` | SE-6 (with `DOC_VALUES_SEARCH`) |
 | `KNN_VECTORS` | SE-1 (KNN mode), SE-8, SE-9, TE-7 |
 | `KNN_GRAPH` | TE-7 |
-| `COMMITS` | CO-1, CO-2 |
+| `COMMITS` | CO-1, CO-2, CO-4 |
 | `CLASSIC_SEARCH` | SE-1 (classic mode), SE-2 |
 | `TERM_SEARCH` | SE-1 (term mode), SE-5 |
 | `SCORING` | SE-3 |

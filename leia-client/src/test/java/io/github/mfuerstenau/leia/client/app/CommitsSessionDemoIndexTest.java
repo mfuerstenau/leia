@@ -15,6 +15,7 @@ import io.github.mfuerstenau.leia.protocol.app.commits.CommitsJump;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsRowParams;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsView;
 import io.github.mfuerstenau.leia.protocol.app.commits.StartCommitsParams;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionChanged;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionParams;
 import io.github.mfuerstenau.leia.protocol.commits.Commit;
@@ -40,13 +41,14 @@ import org.junit.jupiter.api.Timeout;
 /**
  * The commits screen's session over the real backend (ADR 0140, ADR 0145), as a frontend drives it:
  * the demo index's commits with a reader, where a segment's documents are, and the same commits
- * without a reader.
+ * without a reader; and the merge hints of an index written to have every one (CO-4).
  */
 @Timeout(value = 60, unit = TimeUnit.SECONDS)
 class CommitsSessionDemoIndexTest {
 
     private static LeiaBackend server;
     private static String demo;
+    private static String mergeHints;
 
     private final BlockingQueue<SessionChanged> changes = new LinkedBlockingQueue<>();
     private AppBackend app;
@@ -55,6 +57,10 @@ class CommitsSessionDemoIndexTest {
     static void start() throws RpcException {
         server = LeiaBackend.start(null, List.of());
         demo = Path.of(System.getProperty("leia.test.index.demo"))
+                .toAbsolutePath()
+                .normalize()
+                .toString();
+        mergeHints = Path.of(System.getProperty("leia.test.index.merge-hints"))
                 .toAbsolutePath()
                 .normalize()
                 .toString();
@@ -125,6 +131,40 @@ class CommitsSessionDemoIndexTest {
         CommitsView last = get(
                 app.call(AppMethods.SELECT_COMMIT_SEGMENT, new CommitsRowParams(view.session(), Integer.MAX_VALUE)));
         assertThat(last.segmentRow()).isEqualTo(opened.segmentCount() - 1);
+        // 3 small segments, 13 of 500 deleted: nothing to suggest.
+        assertThat(view.mergeHints()).isEmpty();
+        assertThat(last.segmentMergeHints()).isEmpty();
+    }
+
+    @Test
+    void showsEveryMergeHintOfTheIndexWrittenForThem() throws Exception {
+        get(app.call(Methods.OPEN_INDEX, new OpenIndexParams(mergeHints)));
+
+        CommitsView view = awaitView(
+                get(app.call(AppMethods.START_COMMITS_SCREEN, new StartCommitsParams())),
+                CommitsSessionDemoIndexTest::loaded);
+
+        // 12 segments of 50, 45 of _1 and 8 of each other one deleted: 133 of 600.
+        assertThat(view.mergeHints())
+                .extracting(Message::key)
+                .containsExactly(
+                        "client-commits-merge-deletes-reclaim",
+                        "client-commits-merge-segments-deletes",
+                        "client-commits-merge-too-many");
+        assertThat(view.mergeHints().getFirst().fallback())
+                .startsWith("133 of 600 documents deleted (23%), more than the 20% TieredMergePolicy allows");
+        assertThat(view.mergeHints().get(1).fallback()).startsWith("1 segment more than 20% deleted");
+        assertThat(view.mergeHints().get(2).fallback())
+                .contains("12 segments for ")
+                .contains("keeps at most 8 by default; 12 below its floor of 16.0 MiB");
+        assertThat(view.segmentMergeHints()).isEmpty();
+
+        CommitsView second = get(app.call(AppMethods.SELECT_COMMIT_SEGMENT, new CommitsRowParams(view.session(), 1)));
+        assertThat(second.commit().orElseThrow().segments().get(1).name()).isEqualTo("_1");
+        assertThat(second.segmentMergeHints())
+                .extracting(Message::fallback)
+                .containsExactly(
+                        "45 of 50 documents deleted (90%), more than 20%: TieredMergePolicy favours it for merging");
     }
 
     @Test

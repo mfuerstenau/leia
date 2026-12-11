@@ -15,6 +15,7 @@ import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsFetch;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsJump;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsView;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionChanged;
 import io.github.mfuerstenau.leia.protocol.commits.Commit;
 import io.github.mfuerstenau.leia.protocol.commits.GetCommitParams;
@@ -154,6 +155,40 @@ class CommitsSessionTest {
                 .hasValue(CommitsJump.to(0, "_0", Messages.of("client-commits-documents", Arg.text("segment", "_0"))));
         // Coalesced: one notification until a view was taken.
         assertThat(sink.changes()).hasSize(1);
+    }
+
+    @Test
+    void theViewCarriesTheMergeHintsOfTheCommitAndTheSelectedSegment() {
+        CommitsSession session = session(TWO);
+        session.start();
+        answerList(0, list(commit(4, true)));
+        // 100 of 500 deleted is allowed, but 100 of _1's 250 is not.
+        answerCommit(
+                0,
+                details(
+                        4,
+                        true,
+                        MergeHintsTest.segment("_0", 250, 0, 0, 2048L),
+                        MergeHintsTest.segment("_1", 250, 80, 20, 2048L)));
+
+        CommitsView first = session.view();
+
+        assertThat(first.mergeHints())
+                .extracting(Message::key)
+                .containsExactly("client-commits-merge-segments-deletes");
+        assertThat(first.segmentMergeHints()).isEmpty();
+        assertThat(session.selectSegment(1).segmentMergeHints())
+                .extracting(Message::key)
+                .containsExactly("client-commits-merge-segment-deletes");
+        assertThat(session.selectCommit(0).mergeHints()).hasSize(1);
+    }
+
+    @Test
+    void withoutACommitThereAreNoMergeHints() {
+        CommitsView first = session(TWO).start();
+
+        assertThat(first.mergeHints()).isEmpty();
+        assertThat(first.segmentMergeHints()).isEmpty();
     }
 
     @Test

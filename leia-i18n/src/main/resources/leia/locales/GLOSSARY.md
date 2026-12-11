@@ -33,6 +33,7 @@ German is written as microcopy, a terse functional language (decided 2026-12-07)
 | stored (a field, a value) | StoredFields, StoredField, Stored Value(s); "stored" as a flag or predicate ("nur stored", "12 stored"), like "live" | Lucene's domain word, kept. Decided 2026-12-07. |
 | saved (a setting, a file) | gespeichert | Only for this sense, never for stored fields. |
 | deleted, soft-deleted | gelöscht, soft-gelöscht | Reviewed. |
+| merge (segments), merge hint | zusammenführen, Hinweis zum Zusammenführen | As the converter's "Zusammenführen zu einem Segment"; Lucene's `TieredMergePolicy` keeps its name. New 2026-12-11. |
 | user data (of a commit) | User Data | Reviewed. |
 | term frequency, document frequency | Termfrequenz, Dokumentfrequenz | Reviewed. |
 | reconstruct, rebuild (a field from the index) | rekonstruieren | Reviewed. |
