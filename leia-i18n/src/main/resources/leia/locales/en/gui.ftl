@@ -636,6 +636,11 @@ gui-commits-badge-opened = opened
 gui-commits-no-segments-title = No segments
 gui-commits-no-segments-body = This commit can't be read: the details say why.
 gui-commits-bar-tip = { $name } · { $size } · { $deleted } of { $docs } deleted
+gui-commits-merge-summary = { $count ->
+        [one] { $count } merge hint
+       *[other] { $count } merge hints
+    }
+gui-commits-merge-summary-tip = What the segments suggest, in the commit's details
 gui-commits-segments-span = { $count } · documents 0–{ $last }
 gui-commits-the-commit = The commit
 gui-commits-cannot-read = { $file } can't be read
