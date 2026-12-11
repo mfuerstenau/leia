@@ -365,6 +365,7 @@ common-reader = Reader
 common-commits-lucene-codec = Lucene { $version } · Codec { $codec }
 common-commits-deleted = { $count } gelöscht
 common-commits-soft-deleted = { $count } soft-gelöscht
+common-commits-merge-hints = Hinweise zum Zusammenführen
 common-unknown = unbekannt
 common-commits-no-index-sort = Dokument-ID (keine Index-Sortierung)
 common-commits-diagnostics = Diagnose
