@@ -80,6 +80,14 @@ class CommitsFitTest {
         many.press(key(KeyCode.ENTER));
         check(scenes, "more segments than the bar has cells", many);
 
+        CommitsPlay hinted = new CommitsPlay(scenes.words(), List.of("index"), true);
+        hinted.listed(0, CommitsTest.list(CommitsTest.commit(4, true)));
+        hinted.read(0, CommitsTest.mergeHints(4));
+        check(scenes, "merge hints", hinted);
+        hinted.press(key(KeyCode.ENTER));
+        hinted.press(key(KeyCode.DOWN));
+        check(scenes, "a segment's merge hint", hinted);
+
         CommitsPlay several = new CommitsPlay(scenes.words(), List.of("index", "other"), true);
         several.listed(0, CommitsTest.list(CommitsTest.commit(4, true)));
         several.read(0, CommitsTest.details(4, true));

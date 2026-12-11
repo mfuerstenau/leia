@@ -28,6 +28,7 @@ import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsFetch;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsJump;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsView;
+import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.commits.CodecFormats;
 import io.github.mfuerstenau.leia.protocol.commits.Commit;
 import io.github.mfuerstenau.leia.protocol.commits.CommitFile;
@@ -710,11 +711,11 @@ public final class Commits {
                         + words.t(
                                 "tui-commits-segment",
                                 Arg.text("segment", segment.get().name())) + " ";
-                lines = segmentLines(words, segment.get(), result.get(), width);
+                lines = segmentLines(words, segment.get(), result.get(), shown.segmentMergeHints(), width);
             }
         } else if (result.isPresent()) {
             title = " " + result.get().commit().segmentsFile() + " ";
-            lines = commitLines(words, result.get(), shown.readerOpen(), width);
+            lines = commitLines(words, result.get(), shown.mergeHints(), shown.readerOpen(), width);
         } else {
             Optional<UnreadableCommit> commit = selectedUnreadable(shown);
             if (commit.isPresent()) {
@@ -790,9 +791,11 @@ public final class Commits {
 
     /**
      * The details of a commit: what it is, where it stands to the opened one if {@code readerOpen},
-     * its user data and all of its files, laid out within {@code width}, the panel's inner width.
+     * what its segments suggest ({@code mergeHints}, CO-4), its user data and all of its files, laid
+     * out within {@code width}, the panel's inner width.
      */
-    static List<Line> commitLines(Words words, GetCommitResult details, boolean readerOpen, int width) {
+    static List<Line> commitLines(
+            Words words, GetCommitResult details, List<Message> mergeHints, boolean readerOpen, int width) {
         Commit commit = details.commit();
         List<Line> lines = new ArrayList<>();
         lines.add(Line.from(words.t(
@@ -805,6 +808,13 @@ public final class Commits {
                 + words.t("common-commits-deleted", Arg.number("count", commit.delCount()))));
         if (readerOpen) {
             lines.add(Line.from(words.t(commit.current() ? "tui-commits-opened" : "tui-commits-not-opened")));
+        }
+        if (!mergeHints.isEmpty()) {
+            lines.add(Line.empty());
+            lines.add(Line.styled(
+                    words.t("common-commits-merge-hints"), Palette.current().heading()));
+            mergeHints.forEach(hint ->
+                    lines.add(Line.styled(words.text(hint), Palette.current().warning())));
         }
         section(words, lines, words.t("common-column-user-data"), new TreeMap<>(commit.userData()));
         fileSection(words, lines, details.files(), true, width);
@@ -860,10 +870,12 @@ public final class Commits {
 
     /**
      * The details of a segment: its documents and versions, then its diagnostics, attributes, codec
-     * formats, the formats its fields use (ADR 0037) and its files. {@code width} is the panel's
-     * inner width, which the fields of a format wrap to.
+     * formats, the formats its fields use (ADR 0037) and its files, with what it suggests ({@code
+     * mergeHints}, CO-4) under its deletions. {@code width} is the panel's inner width, which the
+     * fields of a format wrap to.
      */
-    static List<Line> segmentLines(Words words, Segment segment, GetCommitResult details, int width) {
+    static List<Line> segmentLines(
+            Words words, Segment segment, GetCommitResult details, List<Message> mergeHints, int width) {
         String docs = documents(words, segment.docBase(), segment.maxDoc());
         String minVersion = segment.minLuceneVersion()
                 .filter(min -> !min.equals(segment.luceneVersion()))
@@ -876,6 +888,8 @@ public final class Commits {
                 + (CommitText.atLeast(version, 7, 4)
                         ? " · " + words.t("common-commits-soft-deleted", Arg.number("count", segment.softDelCount()))
                         : "")));
+        mergeHints.forEach(hint ->
+                lines.add(Line.styled(words.text(hint), Palette.current().warning())));
         lines.add(Line.from(words.t(
                 "common-commits-lucene-codec",
                 Arg.text("version", version + minVersion),
