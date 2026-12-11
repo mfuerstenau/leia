@@ -137,6 +137,7 @@ class Lucene5BackendTest {
                         Feature.TOP_TERMS,
                         Feature.EXPORT_TERMS,
                         Feature.AUTO_STOP_WORDS,
+                        Feature.SCHEMA_DIFFERENCES,
                         Feature.CLASSIC_SEARCH,
                         Feature.TERM_SEARCH,
                         Feature.FILTER,

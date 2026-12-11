@@ -88,6 +88,21 @@
       "x-leia-side": "server"
     },
     {
+      "name": "getSchemaDifferences",
+      "paramStructure": "by-name",
+      "params": [ ],
+      "result": {
+        "name": "GetSchemaDifferencesResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetSchemaDifferencesResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/GetSchemaDifferencesParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
       "name": "closeIndex",
       "paramStructure": "by-name",
       "params": [ ],
@@ -10223,7 +10238,8 @@
           "CHECK_THREADS",
           "EXPORT_TERMS",
           "REOPEN",
-          "AUTO_STOP_WORDS"
+          "AUTO_STOP_WORDS",
+          "SCHEMA_DIFFERENCES"
         ]
       },
       "FieldAnalyzer": {
@@ -11542,6 +11558,26 @@
         ],
         "additionalProperties": false
       },
+      "GetSchemaDifferencesParams": {
+        "type": "object",
+        "properties": { },
+        "additionalProperties": false
+      },
+      "GetSchemaDifferencesResult": {
+        "type": "object",
+        "properties": {
+          "indexes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IndexSchemaDifferences"
+            }
+          }
+        },
+        "required": [
+          "indexes"
+        ],
+        "additionalProperties": false
+      },
       "GetSearchResult": {
         "type": "object",
         "properties": {
@@ -12141,6 +12177,39 @@
           "DOCS_AND_FREQS_AND_POSITIONS_AND_OFFSETS",
           "DOCS_AND_CUSTOM_FREQS"
         ]
+      },
+      "IndexSchemaDifferences": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConvertChange"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConvertWarning"
+            }
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConvertError"
+            }
+          }
+        },
+        "required": [
+          "path",
+          "changes",
+          "warnings",
+          "errors"
+        ],
+        "additionalProperties": false
       },
       "InferEncoding": {
         "type": "object",
@@ -13671,12 +13740,19 @@
           "storedDocs": {
             "type": "integer",
             "format": "int32"
+          },
+          "schema": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Message"
+            }
           }
         },
         "required": [
           "field",
           "scan",
-          "needsScan"
+          "needsScan",
+          "schema"
         ],
         "additionalProperties": false
       },
@@ -13715,6 +13791,29 @@
         "required": [
           "session",
           "fields"
+        ],
+        "additionalProperties": false
+      },
+      "OverviewSchema": {
+        "type": "object",
+        "properties": {
+          "fields": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "index": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Message"
+            }
+          },
+          "error": {
+            "$ref": "#/components/schemas/Message"
+          }
+        },
+        "required": [
+          "fields",
+          "index"
         ],
         "additionalProperties": false
       },
@@ -13872,6 +13971,9 @@
           },
           "busy": {
             "type": "boolean"
+          },
+          "schema": {
+            "$ref": "#/components/schemas/OverviewSchema"
           }
         },
         "required": [

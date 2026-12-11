@@ -1,6 +1,7 @@
 package io.github.mfuerstenau.leia.protocol.app.overview;
 
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
+import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
@@ -17,6 +18,8 @@ import java.util.OptionalLong;
  *     fewer top terms than the view shows
  * @param storedDocs the live documents with a stored value in the field, once the stored fields are
  *     scanned and some document stores one
+ * @param schema where the field's schema differs across the segments (ADR 0160); empty if it
+ *     agrees or the schema wasn't checked
  */
 public record OverviewRow(
         int field,
@@ -25,4 +28,10 @@ public record OverviewRow(
         OptionalLong uniqueTerms,
         Optional<Message> error,
         boolean needsScan,
-        OptionalInt storedDocs) {}
+        OptionalInt storedDocs,
+        List<Message> schema) {
+
+    public OverviewRow {
+        schema = List.copyOf(schema);
+    }
+}

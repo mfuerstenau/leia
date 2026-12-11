@@ -230,6 +230,9 @@ public final class RuntimeResults {
         if (index.rebuild().isPresent()) {
             features.add(Feature.RECONSTRUCT);
         }
+        if (index.copy().isPresent()) {
+            features.add(Feature.SCHEMA_DIFFERENCES);
+        }
         if (index.knn().isPresent() && index.fields().stream().anyMatch(field -> field.vectors() != null)) {
             features.add(Feature.KNN_VECTORS);
         }

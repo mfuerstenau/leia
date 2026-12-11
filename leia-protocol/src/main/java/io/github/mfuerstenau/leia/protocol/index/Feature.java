@@ -89,7 +89,9 @@ public enum Feature {
     /** {@code reopenIndex}. */
     REOPEN,
     /** {@code startAutoStopWords}. */
-    AUTO_STOP_WORDS;
+    AUTO_STOP_WORDS,
+    /** {@code getSchemaDifferences} (ADR 0160). */
+    SCHEMA_DIFFERENCES;
 
     /** Every feature: an index whose runtime has every group, with every kind of data. */
     public static Set<Feature> all() {

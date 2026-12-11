@@ -13,6 +13,7 @@ import io.github.mfuerstenau.leia.server.check.StartCheckIndexHandler;
 import io.github.mfuerstenau.leia.server.commits.GetCommitHandler;
 import io.github.mfuerstenau.leia.server.commits.GetCommitsHandler;
 import io.github.mfuerstenau.leia.server.convert.GetConvertHandler;
+import io.github.mfuerstenau.leia.server.convert.GetSchemaDifferencesHandler;
 import io.github.mfuerstenau.leia.server.convert.PlanConvertHandler;
 import io.github.mfuerstenau.leia.server.convert.StartConvertHandler;
 import io.github.mfuerstenau.leia.server.document.GetDocumentHandler;
@@ -123,6 +124,10 @@ interface HandlerModule {
     @Binds
     @IntoSet
     MethodHandler<?, ?> getTermDocFreqs(GetTermDocFreqsHandler handler);
+
+    @Binds
+    @IntoSet
+    MethodHandler<?, ?> getSchemaDifferences(GetSchemaDifferencesHandler handler);
 
     @Binds
     @IntoSet

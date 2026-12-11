@@ -25,6 +25,8 @@ import java.util.OptionalLong;
  * @param storedFields the scan of the stored fields, once one was started
  * @param scanning whether a term scan runs
  * @param busy whether a scan runs, of terms or of the stored fields: {@code cancelOverview} stops it
+ * @param schema where the schema differs across the segments (ADR 0160), once checked; absent
+ *     before, and for a runtime without {@code SCHEMA_DIFFERENCES}
  */
 public record OverviewView(
         long session,
@@ -40,4 +42,5 @@ public record OverviewView(
         Optional<OverviewTopTerms> topTerms,
         Optional<OverviewStoredFields> storedFields,
         boolean scanning,
-        boolean busy) {}
+        boolean busy,
+        Optional<OverviewSchema> schema) {}

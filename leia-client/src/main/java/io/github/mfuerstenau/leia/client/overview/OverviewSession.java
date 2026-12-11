@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.client.overview;
 
+import io.github.mfuerstenau.leia.client.errors.Errors;
 import io.github.mfuerstenau.leia.client.jobs.JobPoller;
 import io.github.mfuerstenau.leia.client.jobs.PollCadence;
 import io.github.mfuerstenau.leia.client.session.Failures;
@@ -17,12 +18,14 @@ import io.github.mfuerstenau.leia.protocol.app.overview.OverviewView;
 import io.github.mfuerstenau.leia.protocol.app.overview.StartOverviewParams;
 import io.github.mfuerstenau.leia.protocol.document.StartStoredFieldsScanParams;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
+import io.github.mfuerstenau.leia.protocol.index.GetSchemaDifferencesParams;
 import io.github.mfuerstenau.leia.protocol.index.SkippedIndex;
 import io.github.mfuerstenau.leia.protocol.job.JobParams;
 import io.github.mfuerstenau.leia.protocol.job.JobStarted;
 import io.github.mfuerstenau.leia.protocol.terms.StartFieldTermScanParams;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -59,6 +62,9 @@ public final class OverviewSession implements ScreenSession {
     private final ViewVersion version;
     private final JobPoller<Poll> poller = new JobPoller<>();
 
+    /** Whether the index's runtime checks the schema across segments (ADR 0160). */
+    private final boolean schemaDifferences;
+
     private OverviewModel model;
 
     /** The ids of the model's scans, which go on across reopens, so that a reply of an earlier one is dropped. */
@@ -89,6 +95,24 @@ public final class OverviewSession implements ScreenSession {
             GetIndexStatsResult stats,
             List<SkippedIndex> skipped,
             int topN) {
+        this(id, server, clientThread, scheduler, sink, stats, skipped, topN, false);
+    }
+
+    /**
+     * As above, and whether the index's runtime has {@code SCHEMA_DIFFERENCES}, so that {@link
+     * #start} and each reopen check the schema across the segments (ADR 0160).
+     */
+    public OverviewSession(
+            long id,
+            Backend server,
+            Executor clientThread,
+            Scheduler scheduler,
+            NotificationSink sink,
+            GetIndexStatsResult stats,
+            List<SkippedIndex> skipped,
+            int topN,
+            boolean schemaDifferences) {
+        this.schemaDifferences = schemaDifferences;
         this.id = id;
         this.server = server;
         this.clientThread = clientThread;
@@ -100,6 +124,11 @@ public final class OverviewSession implements ScreenSession {
     @Override
     public long id() {
         return id;
+    }
+
+    /** Starts the session's own work: the check of the schema across the segments, where there is one. */
+    public void start() {
+        checkSchema();
     }
 
     /** The view now, which the frontend takes: the next change is notified again. */
@@ -180,6 +209,7 @@ public final class OverviewSession implements ScreenSession {
     @Override
     public void reopened(GetIndexStatsResult stats) {
         model = model.reopened(stats);
+        checkSchema();
         changed();
     }
 
@@ -239,7 +269,33 @@ public final class OverviewSession implements ScreenSession {
                 content.topTerms(),
                 content.storedFields(),
                 content.scanning(),
-                content.busy());
+                content.busy(),
+                content.schema());
+    }
+
+    /**
+     * Asks the server where the schema differs across the segments (ADR 0160), unless the runtime
+     * can't. {@code NOT_SUPPORTED} shows nothing; another failure shows as the check's error.
+     */
+    private void checkSchema() {
+        if (!schemaDifferences) {
+            return;
+        }
+        long check = model.requestSchema();
+        replied(server.call(Methods.GET_SCHEMA_DIFFERENCES, new GetSchemaDifferencesParams()), (result, error) -> {
+            if (closed) {
+                return;
+            }
+            if (result != null) {
+                model.schemaChecked(check, result);
+            } else {
+                RpcException expected = Errors.expected(Objects.requireNonNull(error));
+                if (expected == null || expected.code() != ErrorCode.NOT_SUPPORTED) {
+                    model.schemaFailed(check, Failures.of(error, "The schema check"));
+                }
+            }
+            changed();
+        });
     }
 
     private void perform(OverviewModel.Request request) {
