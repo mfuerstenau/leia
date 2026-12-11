@@ -42,7 +42,36 @@ The lane is done. What each runtime can do, and how they differ: `docs/runtimes.
 
 From the read-only checklist in `docs/luke-features.md` §7. Ordered roughly by value. Each area will need its own records, handlers and probably an ADR for the cross-cutting parts.
 
-None open.
+Two ideas from `../lucene-explorer-features.md` cost the client alone. Each works from what `getCommit` already returns, so neither needs a server or runtime method. Each adds a field to `CommitsView`, which the TUI and the GUI draw.
+
+- [ ] Merge hints on the commits screen (CO-4 in `docs/ui/features.md`): what the selected commit's segments suggest, from `Segment`'s `maxDoc`, `delCount`, `softDelCount` and `sizeInBytes`. Only hints, since leia never merges (hard rule 1).
+  - [ ] Decide the rules and their thresholds, with Lucene's `TieredMergePolicy` defaults as the reference:
+    - the deleted share of the commit and of each segment (`TieredMergePolicy`'s `deletesPctAllowed`, 20 % by default);
+    - many small segments beside a few large ones;
+    - a commit of one segment needs no hint.
+  - [ ] `…client.commits`: `CommitsModel` derives the hints, each a `Message` with its numbers as `Arg`s (ADR 0155 §6). `CommitsView` carries them in `CommitsViews`. Update the golden `docs/rpc/leia.openrpc.json`.
+  - [ ] The texts in `client.ftl`, `en` and `de`, with numbers through `count` and `size`.
+  - [ ] TUI: below the segment bar in `…tui.commits`, within 80×24 in both languages (`*FitTest`).
+  - [ ] GUI: `commits.rs` shows them under the bar. Its design frame comes first, then `design/egui-commits*.png`.
+  - [ ] Tests first: `CommitsModel` on a commit with no deletions, with a high deleted share, and with many small segments; the demo index's commits.
+- [ ] Disk usage by structure (CO-5): the commit's bytes and the selected segment's, grouped by what the files hold, from `CommitFile`'s `size` and `segment`.
+  - [ ] The groups by extension:
+    - postings: `.tim`, `.tip`, `.tmd`, `.doc`, `.pos`, `.pay`, and the old `.frq`, `.prx`, `.tis`, `.tii`;
+    - doc values: `.dvd`, `.dvm`;
+    - stored fields: `.fdt`, `.fdx`, `.fdm`;
+    - norms: `.nvd`, `.nvm`, and the old `.nrm`;
+    - points: `.kdd`, `.kdi`, `.kdm`, `.dii`, `.dim`;
+    - vectors: `.vec`, `.vex`, `.vem`, `.veq`, `.vemq`;
+    - term vectors: `.tvd`, `.tvx`, `.tvm`;
+    - deletions: `.liv`, `.del`;
+    - compound: `.cfs`, `.cfe` (Segment's `compound`), which can't be broken down further;
+    - the rest: `segments_N`, `.si`, `.fnm` and unknown extensions.
+    The table lives in the client, checked against the codecs of Lucene 3.6 to 10.
+  - [ ] `…client.commits`: the groups with bytes and share, for the commit and for the selected segment, in `CommitsView`. A file without a size counts as unknown. Update the schema.
+  - [ ] The group names and texts in `client.ftl`, `en` and `de`.
+  - [ ] TUI and GUI: a breakdown in the commit's or the segment's details, whichever is shown, with a note when compound files hide the parts. Fit tests and design frames as above.
+  - [ ] Tests first: the grouping over a fake commit (each extension, a compound segment, a file without a size, an unknown extension), then over the test indexes of every runtime.
+  - Not this task: bytes per field. Lucene has no API for that, so each runtime would need an analyzer like Elasticsearch's `IndexDiskUsageAnalyzer`.
 
 ## Index converter (ADR 0134)
 
