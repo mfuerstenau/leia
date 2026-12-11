@@ -597,6 +597,17 @@ client-analysis-stop-words =
 client-stop-words-unsupported = Automatische Stoppwörter: { client-analysis-unsupported }
 client-stop-words-index-changed = Angehalten: Index geändert.
 client-stop-words-stopped = Angehalten.
+## Ob die Terme der Analyse im gezeigten Feld sind (ADR 0159): $state ist all, none oder some gefunden,
+## $missing der $terms nachgeschlagenen in keinem Dokument; $partial ist yes, wenn nur die ersten $max.
+client-analysis-in-index =
+    { $state ->
+        [all] alle Terme in { $field }
+        [none] kein Term in { $field }
+       *[some] { $missing } von { $terms } Termen nicht in { $field }
+    }{ $partial ->
+        [yes] { " " }· nur die ersten { $max } Terme
+       *[no] { "" }
+    }
 
 ## Der Bildschirm der Terms (ADR 0141).
 client-terms-no-graph = kein Graph in diesem Segment

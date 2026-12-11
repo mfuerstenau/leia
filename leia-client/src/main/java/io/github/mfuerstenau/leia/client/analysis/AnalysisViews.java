@@ -83,7 +83,8 @@ final class AnalysisViews {
                         model.stopWordsRunning(),
                         model.stopWordsScanned(),
                         Optional.ofNullable(model.foundStopWords()),
-                        Optional.ofNullable(model.stopWordsMessage())));
+                        Optional.ofNullable(model.stopWordsMessage())),
+                model.inIndex());
     }
 
     private static AnalysisComponents components(AnalysisModel model) {
@@ -121,6 +122,7 @@ final class AnalysisViews {
         List<Token> all = tokens.get();
         int selected = model.selectedTokenIndex();
         Slice slice = Slice.around(anchor.centre(list, selected), all.size(), window);
-        return Optional.of(new AnalysisTokens(list, slice.from(), all.size(), selected, slice.of(all)));
+        List<Token> shown = slice.of(all);
+        return Optional.of(new AnalysisTokens(list, slice.from(), all.size(), selected, shown, model.docFreqs(shown)));
     }
 }
