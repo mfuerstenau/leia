@@ -403,7 +403,9 @@ record (`setSearchParser`, `setSearchScoring`) that the view carries for the fro
 What the screen hands to the documents screen, a hit, a value to view or a filter, is in the view's
 `handOff` with a serial, for the frontend to show once. `pinSearchExplain` keeps the shown
 explanation; once another document is explained, the view's `comparison` says why one outranks
-the other: both scores, the difference and each clause of the query on either side.
+the other: both scores, the difference and each clause of the query on either side. An explanation
+that doesn't match carries `whyNot`: the client looks up the query's terms (`getQueryTerms`), how
+many documents hold them and the document's own terms, and names the likely causes as hints.
 
 So is the analysis screen, which needs no index: `startAnalysisScreen` answers its first view and
 fetches the components a custom analyzer is built from. Its operations, such as `submitAnalysis`,

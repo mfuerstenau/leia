@@ -117,6 +117,11 @@ shots() {
     # search-explain-doc: End only waits a frame, for the popover's field to take the focus.
     shot search-explain-doc --screen search "${demo[@]}" "${query[@]}" --press ctrl+y --press end --type 7 \
         --press enter
+    # Why document 7 doesn't match (SE-15): what it holds instead, then a term in no document.
+    shot search-why-not --screen search "${demo[@]}" "${query[@]}" --press ctrl+y --press end --type 7 \
+        --press enter
+    shot search-why-not-nowhere --screen search "${demo[@]}" --press ctrl+f --type 'title:lampshade AND body:qu*' \
+        --press enter --press ctrl+y --press end --type 7 --press enter
     # An explanation pinned, then compared with the next hit's (SE-14); wide, the trees side by side.
     local pin=(--press ctrl+x --press ctrl+shift+p)
     shot search-explain-pinned --screen search "${demo[@]}" "${query[@]}" "${pin[@]}"

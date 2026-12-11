@@ -2201,10 +2201,7 @@ fn why_hint(
                 tr.t("gui-search-why-document"),
                 tr.t_args(
                     "gui-search-why-document-tip",
-                    &[
-                        Arg::text("field", field),
-                        Arg::text("doc", doc.to_string()),
-                    ],
+                    &[Arg::text("field", field), Arg::text("doc", doc.to_string())],
                 ),
                 Ask::WhyField(doc, field.clone()),
             ))

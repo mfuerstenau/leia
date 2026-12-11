@@ -48,27 +48,6 @@ None open.
 
 Three ideas from that list that leia lacks or half has, in this order. Each one gets a feature branch of its own: commits on the branch are fine, but nothing is merged into `main` until the user approves it. Each one starts with its ADR and with tests as its specification. It then goes through the layers in the usual order: runtime or server, protocol records and the golden `docs/rpc/leia.openrpc.json`, client session, TUI (its `*FitTest` at 80×24 in `en` and `de`), GUI (design frames first, then egui and `design/shots.sh`). It finishes with `docs/ui/features.md`, the `.ftl` files in both languages, and the README where it lists features.
 
-### SE-15 Why a document doesn't match (branch `feature/explain-why-not`, after SE-14, since both change the search session)
-
-Goal: when an explained document doesn't match (SE-10), say what is probably wrong, not only that it doesn't match. The hints come from methods leia already has:
-- `getTermDocFreqs` (AN-7) for the query's terms in their fields;
-- the document's own terms in that field, from its term vector (DO-4) or a rebuild (DO-5);
-- the field's flags (OV-2).
-- [x] ADR 0162: the query's terms per field (from the rewritten query, or from the analysis of the query line by the client's analyzer), and the kinds of hint:
-  - a term in no document of the field;
-  - a term the document lacks while it has a term like it (the same stem or prefix: a stemmer or analyzer mismatch);
-  - a field that isn't indexed or isn't tokenized;
-  - a phrase over a field that has no positions;
-  - a field the document has no terms in.
-  
-  Also settle the limits (how many terms, how long a rebuild may run) and when this runs (only for a miss, as a job).
-- [x] Runtime: `Search.queryTerms` (interface 32), each runtime walking its query classes, Lucene 9 and 10 visiting what they don't know (the rewritten query's text isn't enough).
-- [x] Protocol and server: `getQueryTerms`, and the view's `SearchWhyNot` with its `SearchHint`s.
-- [x] Client: `WhyNot` (the hints) and `WhyNotCheck` (the steps: the leaves, their documents, one rebuild of the document's terms), run by `SearchSession` after an explanation that doesn't match; the hints in `SearchExplain.whyNot` as `Message`s.
-- [x] TUI: the hints under "doesn't match", `g t` to the term (TE-1) and `g d` to the document's field (DO-1).
-- [ ] GUI: the hints under "doesn't match", with links to the term (TE-1) and to the document's field (DO-1); frames first.
-- [ ] Docs: SE-15 in `docs/ui/features.md`.
-
 ## Index converter (ADR 0134)
 
 Goal: a copy of an index of any Lucene that leia reads, written once by a newer runtime (lucene5, lucene7, lucene9, lucene10) through a `CodecReader` bridge and `IndexWriter.addIndexes`, into a new folder. The original stays read-only. Branch `feature/index-converter`.
