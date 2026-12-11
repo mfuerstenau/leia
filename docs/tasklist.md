@@ -48,16 +48,6 @@ None open.
 
 Three ideas from that list that leia lacks or half has, in this order. Each one gets a feature branch of its own: commits on the branch are fine, but nothing is merged into `main` until the user approves it. Each one starts with its ADR and with tests as its specification. It then goes through the layers in the usual order: runtime or server, protocol records and the golden `docs/rpc/leia.openrpc.json`, client session, TUI (its `*FitTest` at 80×24 in `en` and `de`), GUI (design frames first, then egui and `design/shots.sh`). It finishes with `docs/ui/features.md`, the `.ftl` files in both languages, and the README where it lists features.
 
-### SE-14 Explain two documents side by side (branch `feature/explain-compare`)
-
-Goal: show why document A outranks document B. `startExplain` already explains any document against the search shown (SE-10), so this needs no server or runtime change.
-- [ ] ADR: pinning an explanation, what is compared (each score, and the difference by top-level clause, with clauses matched only on one side marked), and when the pin goes (another search, the index closed).
-- [ ] Client: `SearchModel`/`SearchSession` keep a pinned `SearchExplain` next to the current one, plus the comparison by clause. New operations: pin and unpin, and compare a hit with the pinned one.
-- [ ] Protocol: the pinned explanation and the comparison in `SearchView`.
-- [ ] TUI: a key to pin, and the two explanations side by side, or one above the other where 80 columns don't fit both.
-- [ ] GUI: Pin and Compare in the explanation's head; two folded trees side by side, the clauses aligned, the difference per clause.
-- [ ] Docs: SE-14 in `docs/ui/features.md`.
-
 ### SE-15 Why a document doesn't match (branch `feature/explain-why-not`, after SE-14, since both change the search session)
 
 Goal: when an explained document doesn't match (SE-10), say what is probably wrong, not only that it doesn't match. The hints come from methods leia already has:

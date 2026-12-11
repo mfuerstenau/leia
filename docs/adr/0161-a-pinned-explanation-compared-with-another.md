@@ -26,7 +26,7 @@ SE-10 explains any document for the search shown, one at a time. Asking why docu
 4. **Values are data.** The scores and values are Lucene's, as the explanation writes them. The difference is `pinned − shown`, computed in decimal from those texts, with a `+` when positive, and a missing value counts as 0. Neither frontend formats them by the language.
 5. **The frontends.**
    - The TUI: `P` pins or unpins. The details panel shows the scores and the difference, the clause table, then both trees, side by side where each gets 40 columns, else one under the other.
-   - The GUI: Pin and Unpin in the explanation's head, Ctrl+Shift+P (Ctrl+Shift+X is the Jars place's), and a pin mark on the pinned document's row among the hits. A Compare section holds the scores, the clause table and the two folded trees, side by side or stacked on a narrow page.
+   - The GUI: Pin and Unpin in the explanation's head, Ctrl+Shift+P (Ctrl+Shift+X is the Jars place's), and a pin mark on the pinned document's row among the hits. A Compare section holds the scores, the clause table and the two trees, folded to their clauses. The details pane starts at half the page while a comparison shows, until its divider is dragged, and the trees stand side by side where it is 560 px wide, else one above the other.
 
 ## Consequences
 

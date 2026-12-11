@@ -401,7 +401,9 @@ such as `submitSearch`, `setSearchMode`, `selectSearchRow`, `explainSearchHit` o
 selection, as the terms do. A setting, such as the parser's options or the sort, goes as a whole
 record (`setSearchParser`, `setSearchScoring`) that the view carries for the frontend's form to edit.
 What the screen hands to the documents screen, a hit, a value to view or a filter, is in the view's
-`handOff` with a serial, for the frontend to show once.
+`handOff` with a serial, for the frontend to show once. `pinSearchExplain` keeps the shown
+explanation; once another document is explained, the view's `comparison` says why one outranks
+the other: both scores, the difference and each clause of the query on either side.
 
 So is the analysis screen, which needs no index: `startAnalysisScreen` answers its first view and
 fetches the components a custom analyzer is built from. Its operations, such as `submitAnalysis`,

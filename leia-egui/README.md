@@ -203,6 +203,7 @@ Hold Ctrl to see them. The keys are the TUI's, so that both frontends teach the 
 | Ctrl+P, Ctrl+S, Ctrl+H | the parser or More-Like-This, the similarity and sort, the stored fields per hit, as popovers (Search) |
 | Ctrl+Shift+S | reverse the first sort level (Search) |
 | Ctrl+X, Ctrl+V | explain the selected hit, view its value with every match (Search) |
+| Ctrl+Shift+P | pin the explanation, or unpin it; another hit explained is compared with it, clause by clause (Search) |
 | Ctrl+K, Ctrl+E | the recall check, exact or approximate (Search, nearest vectors) |
 | Ctrl+A, Ctrl+I, Ctrl+N | AND or OR, the regex's case, the doc values' number format or hex (Search) |
 | Ctrl+[, Ctrl+] | also the walk through a search's hits (Documents, from a hit) |
