@@ -45,8 +45,8 @@ It began as a look-and-feel prototype and tries out a flat, minimalist look, the
   field, from the overview; and the viewer of a value whole, in a dialog: text, hex, JSON
   pretty-printed or split at delimiters, a cut value fetched whole;
 - **Search**: a query line in each mode the index has, its toggles and its settings as popovers,
-  the hits as a window that scrolls apart from the selection, a hit's highlights, explanation and
-  value with every match, the regex scan and the recall check as jobs, and the hits handed to the
+  the hits as a window that scrolls apart from the selection, a hit's highlights, explanation (a
+  tree whose parts that match are open and the others folded) and value with every match, the regex scan and the recall check as jobs, and the hits handed to the
   documents, one at a time or as their filter;
 - **Commits**: the commits of each index directory, newest first, the opened one marked and an
   unreadable one with why, read again on request; the picker of the index directories when the

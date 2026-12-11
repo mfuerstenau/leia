@@ -328,3 +328,136 @@ fn a_click_opens_a_settings_popover_and_another_closes_it() {
     h.click();
     assert!(!h.open(), "a second click closes it");
 }
+
+fn node(match_: bool, value: &str, details: Vec<Explanation>) -> Explanation {
+    Explanation {
+        description: format!("part {value}"),
+        details,
+        match_,
+        value: value.into(),
+    }
+}
+
+/// A sum that matches, with a clause that matches (two leaves) and one that doesn't (a leaf below).
+fn tree() -> Explanation {
+    node(
+        true,
+        "2.5",
+        vec![
+            node(
+                true,
+                "2.5",
+                vec![node(true, "1.0", vec![]), node(true, "2.5", vec![])],
+            ),
+            node(false, "0.0", vec![node(false, "0", vec![])]),
+        ],
+    )
+}
+
+fn explain(doc_id: i32, explanation: Explanation) -> SearchExplain {
+    SearchExplain {
+        doc_id,
+        asked: false,
+        rank: Some(1),
+        explanation: Some(explanation),
+        error: None,
+    }
+}
+
+fn paths(rows: &[ExplRow]) -> Vec<Vec<usize>> {
+    rows.iter().map(|r| r.path.clone()).collect()
+}
+
+#[test]
+fn the_parts_that_match_are_open_and_the_others_folded() {
+    let tree = tree();
+    let rows = explanation_rows(&tree, &Folds::default());
+    assert_eq!(
+        paths(&rows),
+        vec![
+            Vec::<usize>::new(),
+            vec![0],
+            vec![0, 0],
+            vec![0, 1],
+            vec![1]
+        ]
+    );
+    assert_eq!(
+        rows.iter().map(|r| r.depth).collect::<Vec<_>>(),
+        vec![0, 1, 2, 2, 1]
+    );
+    assert!(rows[0].open && rows[1].open);
+    let folded = &rows[4];
+    assert!(folded.has_children && !folded.open);
+    assert_eq!(folded.node.value, "0.0");
+}
+
+#[test]
+fn a_leaf_has_nothing_to_fold() {
+    let tree = tree();
+    let rows = explanation_rows(&tree, &Folds::default());
+    assert!(!rows[2].has_children && !rows[3].has_children);
+    let leaf = node(false, "0", vec![]);
+    let rows = explanation_rows(&leaf, &Folds::default());
+    assert_eq!(rows.len(), 1);
+    assert!(!rows[0].has_children);
+}
+
+#[test]
+fn a_toggle_opens_or_folds_one_part() {
+    let tree = tree();
+    let mut folds = Folds::default();
+    folds.toggle(&[1], &tree);
+    assert_eq!(
+        paths(&explanation_rows(&tree, &folds)),
+        vec![
+            Vec::<usize>::new(),
+            vec![0],
+            vec![0, 0],
+            vec![0, 1],
+            vec![1],
+            vec![1, 0]
+        ]
+    );
+    folds.toggle(&[0], &tree);
+    assert_eq!(
+        paths(&explanation_rows(&tree, &folds)),
+        vec![Vec::<usize>::new(), vec![0], vec![1], vec![1, 0]]
+    );
+    folds.toggle(&[], &tree);
+    assert_eq!(
+        paths(&explanation_rows(&tree, &folds)),
+        vec![Vec::<usize>::new()]
+    );
+}
+
+#[test]
+fn expand_all_and_collapse_all() {
+    let tree = tree();
+    let mut folds = Folds::default();
+    folds.set_all(&tree, true);
+    assert_eq!(explanation_rows(&tree, &folds).len(), 6);
+    folds.set_all(&tree, false);
+    let rows = explanation_rows(&tree, &folds);
+    assert_eq!(paths(&rows), vec![Vec::<usize>::new()]);
+    assert!(!rows[0].open);
+}
+
+#[test]
+fn another_explanation_starts_folded_anew_and_the_same_keeps_its_folds() {
+    let tree = tree();
+    let mut folds = Folds::default();
+    folds.sync(Some(&explain(7, tree.clone())));
+    folds.set_all(&tree, true);
+    // The same explanation, fetched again with a newer view.
+    folds.sync(Some(&explain(7, tree.clone())));
+    assert_eq!(explanation_rows(&tree, &folds).len(), 6);
+    // Another document's.
+    folds.sync(Some(&explain(8, tree.clone())));
+    assert_eq!(explanation_rows(&tree, &folds).len(), 5);
+    // Another search's, for the same document.
+    folds.set_all(&tree, true);
+    let other = node(true, "3.0", tree.details.clone());
+    folds.sync(Some(&explain(8, other.clone())));
+    assert_eq!(explanation_rows(&other, &folds).len(), 5);
+}

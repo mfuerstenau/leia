@@ -36,6 +36,10 @@ pub const ARROW_DOWN: &str = "\u{e042}";
 pub const DATABASE: &str = "\u{e0ad}";
 pub const ARROW_LEFT: &str = "\u{e048}";
 pub const LIST_TREE: &str = "\u{e408}";
+/// Every part of a tree opened.
+pub const LIST_CHEVRONS_UP_DOWN: &str = "\u{e696}";
+/// Every part of a tree folded.
+pub const LIST_CHEVRONS_DOWN_UP: &str = "\u{e694}";
 pub const WAYPOINTS: &str = "\u{e542}";
 pub const CIRCLE_DOT: &str = "\u{e345}";
 pub const ELLIPSIS: &str = "\u{e0b6}";
