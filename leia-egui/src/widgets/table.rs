@@ -130,6 +130,8 @@ pub struct TableResponse {
     pub select: Option<usize>,
     /// Enter or a double click: what the view says the selection leads to.
     pub activate: Option<usize>,
+    /// Whether a double click, not Enter, activated the row.
+    pub double: bool,
     /// A sortable column's header was clicked: sort by it, or turn its sort around.
     pub sort: Option<usize>,
     /// The list was scrolled past its window, or to the row that says more are loading: this is
@@ -393,6 +395,7 @@ impl<'c> Table<'c> {
                     }
                     if self.selectable && (response.double_clicked() || (double && at.is_some())) {
                         out.activate = Some(i);
+                        out.double = true;
                     }
                     if let (Some(texts), Some(at)) = (texts, at.filter(|_| secondary))
                         && let Some(r) = in_slice(i, window.offset, window.rows.len())
@@ -1153,7 +1156,22 @@ mod interaction {
         // Until the view answers, the keys go on from what was asked.
         assert_eq!(h.frame(vec![key(Key::ArrowDown)], &window).select, Some(5));
         assert_eq!(h.frame(vec![key(Key::End)], &window).select, Some(999));
-        assert_eq!(h.frame(vec![key(Key::Enter)], &window).activate, Some(999));
+        let enter = h.frame(vec![key(Key::Enter)], &window);
+        assert_eq!((enter.activate, enter.double), (Some(999), false));
+    }
+
+    #[test]
+    fn a_double_click_activates_its_row_and_says_so() {
+        let rows = rows(101);
+        let window = window(&rows, 1000, 0);
+        let mut h = Harness::new();
+        h.frame(vec![], &window);
+        let at = h.row_at(5);
+        h.frame(vec![Event::PointerMoved(at), press(at, true)], &window);
+        // The second press within egui's double click's time, the harness's frames being 0.2 s.
+        h.frame(vec![press(at, false), press(at, true)], &window);
+        let answer = h.frame(vec![press(at, false)], &window);
+        assert_eq!((answer.activate, answer.double), (Some(5), true));
     }
 
     #[test]

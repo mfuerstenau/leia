@@ -127,6 +127,7 @@ fn a_scroll_and_a_select_and_enter_ask_in_that_order() {
         scroll: Some(140),
         select: Some(3),
         activate: Some(3),
+        double: false,
         sort: None,
     };
     let asks = asks_of(SearchList::Hits, &response);

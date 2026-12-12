@@ -9,8 +9,11 @@
 use std::ops::Range;
 
 use egui::{
-    Align, Color32, FontId, Frame, Key, Layout, Margin, Modifiers, ScrollArea, Stroke, Ui,
-    text::LayoutJob,
+    Align, Color32, CursorIcon, Event, FontId, Frame, Key, Layout, Margin, Modifiers, Pos2, Rect,
+    ScrollArea, Sense, Stroke, Ui, Vec2,
+    containers::scroll_area::{DragScroll, ScrollSource},
+    text::{CCursor, LayoutJob},
+    vec2,
 };
 
 use crate::{
@@ -29,6 +32,7 @@ use crate::{
         field::TextField,
         popover::{FormAnswer, form_row, popover_button, popover_form},
         states,
+        text_select::{Selection, Spot, select_by_pointer},
     },
 };
 
@@ -772,6 +776,8 @@ pub fn hex_row(bytes: &[u8], row: usize, per_row: usize) -> (String, String, Str
 pub struct Wrapped {
     pub rows: Vec<Line>,
     pub match_rows: Vec<usize>,
+    /// Whether a row's line goes on in the next row: the wrap broke it, not the value.
+    pub continued: Vec<bool>,
 }
 
 pub fn wrap(lines: &[Line], columns: usize) -> Wrapped {
@@ -798,13 +804,109 @@ pub fn wrap(lines: &[Line], columns: usize) -> Wrapped {
                 }
                 if used >= columns && !rest.is_empty() {
                     out.rows.push(std::mem::take(&mut row));
+                    out.continued.push(true);
                     used = 0;
                 }
             }
         }
         out.rows.push(row);
+        out.continued.push(false);
     }
     out
+}
+
+/// A hex row as it shows: its offset, its bytes in hex and as ASCII.
+pub fn hex_text(bytes: &[u8], row: usize, per_row: usize) -> String {
+    let (offset, hex, ascii) = hex_row(bytes, row, per_row);
+    format!("{offset}  {hex} {ascii}")
+}
+
+/// The text from `from` to `to` of `rows`, each row's line ending after it unless it is
+/// `continued`: a copy of the selection has the value's line ends, not the wrap's.
+pub fn selected_text(rows: &[String], continued: &[bool], from: Spot, to: Spot) -> String {
+    let mut out = String::new();
+    let Some(last) = rows.len().checked_sub(1) else {
+        return out;
+    };
+    let end_line = to.line.min(last);
+    for (i, row) in rows.iter().enumerate().take(end_line + 1).skip(from.line) {
+        let len = row.chars().count();
+        let start = if i == from.line {
+            from.column.min(len)
+        } else {
+            0
+        };
+        let end = if i == to.line {
+            to.column.min(len)
+        } else {
+            len
+        };
+        out.extend(row.chars().skip(start).take(end.saturating_sub(start)));
+        if i < end_line && !continued.get(i).copied().unwrap_or(false) {
+            out.push('\n');
+        }
+    }
+    out
+}
+
+/// The rows of the body, in the mode shown: hex rows made as they are drawn, or the text's.
+enum Rows<'a> {
+    Hex { bytes: &'a [u8], per_row: usize },
+    Text(&'a [Line]),
+}
+
+impl Rows<'_> {
+    fn count(&self) -> usize {
+        match self {
+            Rows::Hex { bytes, per_row } => bytes.len().div_ceil(*per_row).max(1),
+            Rows::Text(rows) => rows.len(),
+        }
+    }
+
+    /// Row `row` laid out in its colours.
+    fn job(&self, row: usize, font: &FontId) -> LayoutJob {
+        let mut job = LayoutJob::default();
+        match self {
+            Rows::Hex { bytes, per_row } => {
+                let (offset, hex, ascii) = hex_row(bytes, row, *per_row);
+                append(&mut job, &offset, c().faint_fg, font);
+                append(&mut job, "  ", c().fg, font);
+                append(&mut job, &hex, c().fg, font);
+                append(&mut job, " ", c().fg, font);
+                append(&mut job, &ascii, c().muted_fg, font);
+            }
+            Rows::Text(rows) => {
+                for (style, piece) in rows.get(row).map_or(&[][..], Vec::as_slice) {
+                    append(&mut job, piece, color(*style), font);
+                    if *style == Style::Match
+                        && let Some(last) = job.sections.last_mut()
+                    {
+                        last.format.background = c().amber.gamma_multiply(0.35);
+                    }
+                }
+            }
+        }
+        job
+    }
+}
+
+/// The characters of row `line`, `len` long, that the selection from `from` to `to` covers, and
+/// whether it goes on past the row's end, into the rows below.
+fn row_band(line: usize, from: Spot, to: Spot, len: usize) -> Option<(usize, usize, bool)> {
+    if line < from.line || line > to.line {
+        return None;
+    }
+    let start = if line == from.line {
+        from.column.min(len)
+    } else {
+        0
+    };
+    let (end, past) = if line == to.line {
+        (to.column.min(len), false)
+    } else {
+        (len, true)
+    };
+    (end > start || past).then_some((start, end, past))
 }
 
 /// What the viewer's foot says of the shown value: why it can't be shown whole, why not in the
@@ -965,6 +1067,16 @@ pub struct Viewer {
     focus_go_to: bool,
     /// The matches marked, by value: what `highlight` compares the view's with.
     marked: Vec<Marked>,
+    /// The text selected, by row and column of the rows shown.
+    selection: Option<Selection>,
+    /// The columns the rows were wrapped at last, and the body's scroll after the last frame.
+    columns: usize,
+    offset: Vec2,
+    /// A scroll the drag of a selection past the body's edge asks for.
+    scroll_by: Option<f32>,
+    /// Where the rows were drawn last, and how high one is.
+    pane: Rect,
+    row_height: f32,
 }
 
 /// A value's matches as marked: its index, its count of matches and the spans.
@@ -1012,6 +1124,12 @@ impl Viewer {
             go_to_error: None,
             focus_go_to: false,
             marked: Vec::new(),
+            selection: None,
+            columns: 80,
+            offset: Vec2::ZERO,
+            scroll_by: None,
+            pane: Rect::NOTHING,
+            row_height: 0.0,
         }
     }
 
@@ -1051,6 +1169,7 @@ impl Viewer {
         self.values = values;
         self.fetch = None;
         self.cache = None;
+        self.selection = None;
         self.marked = Vec::new();
         self.go_to = doc_id.to_string();
         self.go_to_error = None;
@@ -1199,10 +1318,12 @@ impl Viewer {
         self.mode = mode;
         self.scroll_to = Some(0);
         self.message = None;
+        self.selection = None;
     }
 
     fn show(&mut self, index: usize) {
         self.current = index;
+        self.selection = None;
         self.scroll_to = Some(0);
         self.match_index = 0;
         self.to_match = !self.values[index].matches.is_empty();
@@ -1259,6 +1380,59 @@ impl Viewer {
         });
     }
 
+    /// Selects every row of the value shown.
+    fn select_all(&mut self) {
+        // As many rows as there are: a copy takes those it finds.
+        self.selection = Some(Selection::all(usize::MAX));
+    }
+
+    /// The text selected, if any.
+    fn selected(&mut self, tr: &Tr) -> Option<String> {
+        let (from, to) = self.selection.filter(|s| !s.is_empty())?.ordered();
+        if self.values.is_empty() {
+            return None;
+        }
+        let (rows, continued) = self.rows_text(tr);
+        let text = selected_text(&rows, &continued, from, to);
+        (!text.is_empty()).then_some(text)
+    }
+
+    /// The rows of the value shown as text, and which of them go on in the next.
+    fn rows_text(&mut self, tr: &Tr) -> (Vec<String>, Vec<bool>) {
+        if self.mode == Mode::Hex {
+            let per_row = if self.columns >= WIDE_HEX { 16 } else { 8 };
+            let bytes = &self.values[self.current].content.bytes;
+            let rows: Vec<String> = (0..bytes.len().div_ceil(per_row).max(1))
+                .map(|row| hex_text(bytes, row, per_row))
+                .collect();
+            let continued = vec![false; rows.len()];
+            return (rows, continued);
+        }
+        let columns = self.columns;
+        let (wrapped, ..) = self.wrapped(tr, columns);
+        let rows = wrapped
+            .rows
+            .iter()
+            .map(|row| row.iter().map(|(_, piece)| piece.as_str()).collect())
+            .collect();
+        (rows, wrapped.continued.clone())
+    }
+
+    /// Ctrl+C: the text selected, else the whole value as it is shown.
+    fn copy_selected(&mut self, ctx: &egui::Context) {
+        let tr = &crate::words::tr(ctx);
+        match self.selected(tr) {
+            Some(text) => {
+                self.message = Some(tr.t_args(
+                    "gui-viewer-copied-selection",
+                    &[Arg::size("size", text.len() as i64)],
+                ));
+                ctx.copy_text(text);
+            }
+            None => self.copy(ctx),
+        }
+    }
+
     /// The shown value formatted in the mode and wrapped at `columns`, formatted again only when
     /// it changed.
     fn wrapped(&mut self, tr: &Tr, columns: usize) -> (&Wrapped, Option<&str>, Option<&str>) {
@@ -1287,6 +1461,14 @@ impl Viewer {
     /// Draws the viewer over everything; answers whether it closes.
     pub fn show_modal(&mut self, ctx: &egui::Context, client: &impl Call) -> Answer {
         self.fetch(client);
+        // Esc lets go of a selection first, before the dialog reads it as its close.
+        if self.selection.is_some_and(|s| !s.is_empty())
+            && !egui::Popup::is_any_open(ctx)
+            && !crate::keys::typing(ctx)
+            && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
+        {
+            self.selection = None;
+        }
         let mut answer = Answer::default();
         let content = ctx.content_rect();
         let width = WIDTH.min(content.width() - 96.0);
@@ -1438,6 +1620,7 @@ impl Viewer {
                     self.draft = draft;
                     match form {
                         Some(FormAnswer::Apply) => {
+                            self.selection = None;
                             self.delimiters = self.draft.clone();
                             answer.delimiters = Some(self.delimiters.clone());
                             self.scroll_to = Some(0);
@@ -1458,7 +1641,8 @@ impl Viewer {
         });
     }
 
-    /// The value in its mode, a page of rows at a time; answers what the mode couldn't do.
+    /// The value in its mode, a page of rows at a time, its text selected by the pointer; answers
+    /// what the mode couldn't do.
     fn body(&mut self, ui: &mut Ui, height: f32) -> (Option<String>, Option<String>) {
         let font = FontId::monospace(13.0);
         let row_height = ui.fonts_mut(|f| f.row_height(&font)) + 3.0;
@@ -1475,56 +1659,102 @@ impl Viewer {
                 ui.set_width(ui.available_width());
                 ui.spacing_mut().item_spacing.y = 0.0;
                 let columns = ((ui.available_width() - 16.0) / char_width) as usize;
+                if columns != self.columns {
+                    // The rows wrap anew: what was selected is elsewhere.
+                    self.columns = columns;
+                    self.selection = None;
+                }
+                let pane_rect =
+                    Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), height - 24.0));
+                self.pane = pane_rect;
+                self.row_height = row_height;
+                let pane = ui.interact(
+                    pane_rect,
+                    egui::Id::unique(("leia-viewer-text", self.current)),
+                    Sense::click_and_drag(),
+                );
+                let text_rows;
+                let bytes;
+                let mut target = None;
+                let rows = if self.mode == Mode::Hex {
+                    bytes = self.values[self.current].content.bytes.clone();
+                    let per_row = if columns >= WIDE_HEX { 16 } else { 8 };
+                    Rows::Hex {
+                        bytes: &bytes,
+                        per_row,
+                    }
+                } else {
+                    let match_index = self.match_index;
+                    let tr = &crate::words::tr(ui.ctx());
+                    let (wrapped, found, said) = self.wrapped(tr, columns);
+                    notice = said.map(str::to_owned);
+                    detail = found.map(str::to_owned);
+                    target = wrapped.match_rows.get(match_index).copied();
+                    text_rows = wrapped.rows.clone();
+                    Rows::Text(&text_rows)
+                };
+                let count = rows.count().max(1);
+
+                // The selection, by the pointer, in characters of the rows as they are laid out.
+                if pane.hovered() || pane.dragged() {
+                    ui.ctx().set_cursor_icon(CursorIcon::Text);
+                }
+                let ctx = ui.ctx().clone();
+                let offset = self.offset;
+                let to_spot = |p: Pos2| {
+                    let y = p.y - pane_rect.top() + offset.y;
+                    let line = ((y / row_height).floor().max(0.0) as usize).min(count - 1);
+                    let galley = ctx.fonts_mut(|f| f.layout_job(rows.job(line, &font)));
+                    let x = p.x - pane_rect.left() + offset.x;
+                    let column = galley
+                        .cursor_from_pos(vec2(x, galley.size().y / 2.0))
+                        .index
+                        .0;
+                    Spot { line, column }
+                };
+                let pointed = select_by_pointer(ui, &pane, &mut self.selection, to_spot);
+                if let Some(p) = pointed.dragged_to {
+                    if p.y < pane_rect.top() {
+                        self.scroll_by = Some(-row_height);
+                    } else if p.y > pane_rect.bottom() {
+                        self.scroll_by = Some(row_height);
+                    }
+                    if self.scroll_by.is_some() {
+                        ui.ctx().request_repaint();
+                    }
+                }
+
                 let mut area = ScrollArea::both()
                     .id_salt(("viewer", self.current))
-                    .auto_shrink([false, false]);
+                    .auto_shrink([false, false])
+                    // A drag selects.
+                    .scroll_source(ScrollSource {
+                        drag: DragScroll::Never,
+                        ..ScrollSource::default()
+                    });
                 if let Some(row) = self.scroll_to.take() {
                     area = area.vertical_scroll_offset(row as f32 * row_height);
+                } else if let Some(by) = self.scroll_by.take() {
+                    area = area.vertical_scroll_offset((self.offset.y + by).max(0.0));
                 }
-                if self.mode == Mode::Hex {
-                    let bytes = self.values[self.current].content.bytes.clone();
-                    let per_row = if columns >= WIDE_HEX { 16 } else { 8 };
-                    let rows = bytes.len().div_ceil(per_row).max(1);
-                    area.show_rows(ui, row_height, rows, |ui, range| {
-                        for row in range {
-                            let (offset, hex, ascii) = hex_row(&bytes, row, per_row);
-                            let mut job = LayoutJob::default();
-                            append(&mut job, &offset, c().faint_fg, &font);
-                            append(&mut job, "  ", c().fg, &font);
-                            append(&mut job, &hex, c().fg, &font);
-                            append(&mut job, " ", c().fg, &font);
-                            append(&mut job, &ascii, c().muted_fg, &font);
-                            paint_row(ui, job, row_height);
-                        }
-                    });
-                    return;
-                }
-                let match_index = self.match_index;
-                let to_match = self.to_match;
-                let tr = &crate::words::tr(ui.ctx());
-                let (wrapped, found, said) = self.wrapped(tr, columns);
-                notice = said.map(str::to_owned);
-                detail = found.map(str::to_owned);
-                let rows = wrapped.rows.clone();
-                let target = wrapped.match_rows.get(match_index).copied();
-                if to_match && let Some(row) = target {
+                if self.to_match
+                    && let Some(row) = target
+                {
                     area = area.vertical_scroll_offset(row.saturating_sub(2) as f32 * row_height);
                     self.to_match = false;
                 }
-                area.show_rows(ui, row_height, rows.len().max(1), |ui, range| {
+                let selection = self
+                    .selection
+                    .filter(|s| !s.is_empty())
+                    .map(Selection::ordered);
+                let fill = ui.visuals().selection.bg_fill;
+                let output = area.show_rows(ui, row_height, rows.count(), |ui, range| {
                     for row in range {
-                        let mut job = LayoutJob::default();
-                        for (style, piece) in rows.get(row).map_or(&[][..], Vec::as_slice) {
-                            append(&mut job, piece, color(*style), &font);
-                            if *style == Style::Match
-                                && let Some(last) = job.sections.last_mut()
-                            {
-                                last.format.background = c().amber.gamma_multiply(0.35);
-                            }
-                        }
-                        paint_row(ui, job, row_height);
+                        let band = selection.map(|(from, to)| (row, from, to));
+                        paint_row(ui, rows.job(row, &font), row_height, band, fill, char_width);
                     }
                 });
+                self.offset = output.state.clamped_offset();
             });
         (notice, detail)
     }
@@ -1600,7 +1830,7 @@ impl Viewer {
                     if pin.clicked() {
                         self.asked = Some(ViewerStep::Pin(!browse.pinned));
                     }
-                    if shell::icon_button(ui, icons::CHEVRONS_RIGHT)
+                    if super::outline_icon(ui, icons::CHEVRONS_RIGHT, false, true)
                         .on_hover_text(
                             tr.t_args("gui-documents-segment-next", &[Arg::key("key", "Ctrl+.")]),
                         )
@@ -1608,7 +1838,7 @@ impl Viewer {
                     {
                         self.asked = Some(ViewerStep::Segment(true));
                     }
-                    if shell::icon_button(ui, icons::CHEVRONS_LEFT)
+                    if super::outline_icon(ui, icons::CHEVRONS_LEFT, false, true)
                         .on_hover_text(
                             tr.t_args("gui-documents-segment-before", &[Arg::key("key", "Ctrl+,")]),
                         )
@@ -1659,6 +1889,12 @@ impl Viewer {
             return;
         }
         let pressed = |key, modifiers| ctx.input_mut(|i| i.consume_key(modifiers, key));
+        // Ctrl+C comes as a copy, not as a key.
+        if !self.values.is_empty()
+            && ctx.input(|i| i.events.iter().any(|e| matches!(e, Event::Copy)))
+        {
+            self.copy_selected(ctx);
+        }
         if pressed(Key::ArrowRight, Modifiers::NONE) {
             self.step(true);
         } else if pressed(Key::ArrowLeft, Modifiers::NONE) {
@@ -1690,12 +1926,12 @@ impl Viewer {
         }
     }
 
-    /// The keys of a value shown: Ctrl+C copies, M and Shift+M the matches; T, H, J and D the
-    /// modes.
+    /// The keys of a value shown: Ctrl+A selects it all, M and Shift+M the matches; T, H, J and D
+    /// the modes.
     fn value_keys(&mut self, ctx: &egui::Context) {
         let pressed = |key, modifiers| ctx.input_mut(|i| i.consume_key(modifiers, key));
-        if pressed(Key::C, Modifiers::CTRL) {
-            self.copy(ctx);
+        if pressed(Key::A, Modifiers::COMMAND) {
+            self.select_all();
         } else if pressed(Key::M, Modifiers::SHIFT) {
             self.step_match(false);
         } else if pressed(Key::M, Modifiers::NONE) {
@@ -1736,10 +1972,36 @@ fn go_to(tr: &Tr, typed: &str, max_doc: i32) -> Result<i32, String> {
 }
 
 /// A row of the value, `height` high, as wide as its text: the area scrolls sideways to it.
-fn paint_row(ui: &mut Ui, job: LayoutJob, height: f32) {
+/// With `band`, its row and the selection's start and end, the characters selected are behind a
+/// band of `fill`, a character more where the selection goes on below.
+fn paint_row(
+    ui: &mut Ui,
+    job: LayoutJob,
+    height: f32,
+    band: Option<(usize, Spot, Spot)>,
+    fill: Color32,
+    char_width: f32,
+) {
     let galley = ui.fonts_mut(|f| f.layout_job(job));
     let width = galley.size().x.max(ui.available_width());
     let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
+    let len = galley.text().chars().count();
+    if let Some((row, from, to)) = band
+        && let Some((start, end, past)) = row_band(row, from, to, len)
+    {
+        let left = rect.left() + galley.pos_from_cursor(CCursor::new(start)).min.x;
+        let right = rect.left()
+            + galley.pos_from_cursor(CCursor::new(end)).min.x
+            + if past { char_width } else { 0.0 };
+        ui.painter().rect_filled(
+            Rect::from_min_max(
+                egui::pos2(left, rect.top()),
+                egui::pos2(right, rect.bottom()),
+            ),
+            0.0,
+            fill,
+        );
+    }
     let top = rect.top() + (height - galley.size().y) / 2.0;
     ui.painter()
         .galley(egui::pos2(rect.left(), top), galley, c().fg);
@@ -2046,5 +2308,212 @@ mod tests {
         let tr = &crate::words::english();
         assert_eq!(go_to(tr, " 3 ", 5), Ok(3));
         assert_eq!(go_to(tr, "5", 5), Err("Enter a number from 0 to 4.".into()));
+    }
+    fn spot(line: usize, column: usize) -> Spot {
+        Spot { line, column }
+    }
+
+    #[test]
+    fn a_wrapped_row_says_that_its_line_goes_on() {
+        let lines = vec![
+            vec![(Style::Plain, "abcdefghij".to_owned())],
+            vec![(Style::Plain, "xy".to_owned())],
+        ];
+        let wrapped = wrap(&lines, 8);
+        assert_eq!(plain(&wrapped.rows), vec!["abcdefgh", "ij", "xy"]);
+        assert_eq!(wrapped.continued, vec![true, false, false]);
+    }
+
+    #[test]
+    fn a_selection_copies_the_value_without_the_wraps_newlines() {
+        let rows: Vec<String> = ["abcdefgh", "ij", "xy"].map(String::from).to_vec();
+        let continued = [true, false, false];
+        assert_eq!(
+            selected_text(&rows, &continued, spot(0, 6), spot(2, 1)),
+            "ghij\nx"
+        );
+        assert_eq!(
+            selected_text(&rows, &continued, spot(1, 0), spot(1, 1)),
+            "i"
+        );
+        // The end of a row, or past it, takes its line's end.
+        assert_eq!(
+            selected_text(&rows, &continued, spot(1, 1), spot(2, usize::MAX)),
+            "j\nxy"
+        );
+    }
+
+    #[test]
+    fn a_hex_rows_text_is_what_the_row_shows() {
+        let bytes: Vec<u8> = (0x41..0x41 + 18).collect();
+        let (offset, hex, ascii) = hex_row(&bytes, 1, 16);
+        assert_eq!(hex_text(&bytes, 1, 16), format!("{offset}  {hex} {ascii}"));
+    }
+
+    #[test]
+    fn the_selection_goes_with_what_it_selected() {
+        let tr = &crate::words::english();
+        let mut viewer = Viewer::new(
+            4,
+            "body".into(),
+            texts(&["first line\nsecond", "b"]),
+            0,
+            Delimiters::default(),
+        );
+        viewer.columns = 80;
+        viewer.select_all();
+        assert_eq!(viewer.selected(tr), Some("first line\nsecond".to_owned()));
+        viewer.selection = Some(Selection {
+            anchor: spot(0, 6),
+            cursor: spot(1, 3),
+        });
+        assert_eq!(viewer.selected(tr), Some("line\nsec".to_owned()));
+        viewer.set_mode(Mode::Hex);
+        assert_eq!(viewer.selection, None);
+        viewer.select_all();
+        viewer.show(1);
+        assert_eq!(viewer.selection, None);
+        viewer.select_all();
+        viewer.follow(5, texts(&["c"]), false, None);
+        assert_eq!(viewer.selection, None);
+        // Nothing selected copies nothing of its own: the copy takes the whole value.
+        assert_eq!(viewer.selected(tr), None);
+    }
+    mod dialog {
+        use super::*;
+        use crate::{rpc::Method, theme::Theme};
+        use egui::{OutputCommand, PointerButton, RawInput};
+
+        /// Answers nothing: the values shown aren't cut, so the viewer calls nothing.
+        struct Silent;
+
+        impl Call for Silent {
+            fn call<M: Method>(&self, _: M::Params) -> Pending<M::Result> {
+                Pending::channel().1
+            }
+        }
+
+        struct Harness {
+            ctx: egui::Context,
+            time: f64,
+            viewer: Viewer,
+        }
+
+        impl Harness {
+            fn new(values: Vec<Value>) -> Self {
+                let ctx = egui::Context::default();
+                theme::apply(&ctx, Theme::ZincDark, true);
+                let viewer = Viewer::new(4, "body".into(), values, 0, Delimiters::default());
+                Self {
+                    ctx,
+                    time: 0.0,
+                    viewer,
+                }
+            }
+
+            /// A frame with `events`; answers the viewer's answer and what was copied.
+            fn frame(&mut self, events: Vec<Event>) -> (Answer, Option<String>) {
+                self.time += 0.05;
+                let input = RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1200.0, 800.0))),
+                    time: Some(self.time),
+                    events,
+                    ..RawInput::default()
+                };
+                let mut answer = None;
+                let viewer = &mut self.viewer;
+                let mut output = self.ctx.run_ui(input, |ui| {
+                    answer = Some(viewer.show_modal(ui.ctx(), &Silent));
+                });
+                output.textures_delta.clear();
+                let copied = output
+                    .platform_output
+                    .commands
+                    .iter()
+                    .find_map(|c| match c {
+                        OutputCommand::CopyText(text) => Some(text.clone()),
+                        _ => None,
+                    });
+                (answer.unwrap_or_default(), copied)
+            }
+
+            /// Frames until the dialog has its place: its first ones size it.
+            fn settle(&mut self) {
+                for _ in 0..5 {
+                    self.frame(vec![]);
+                }
+            }
+
+            /// The point before column `column` of row `row`, in characters of the monospace font.
+            fn at(&self, row: usize, column: usize) -> Pos2 {
+                let font = FontId::monospace(13.0);
+                let width = self.ctx.fonts_mut(|f| f.glyph_width(&font, 'M'));
+                let pane = self.viewer.pane;
+                let height = self.viewer.row_height;
+                egui::pos2(
+                    pane.left() + column as f32 * width,
+                    pane.top() + (row as f32 + 0.5) * height,
+                )
+            }
+        }
+
+        fn button(at: Pos2, pressed: bool) -> Event {
+            Event::PointerButton {
+                pos: at,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            }
+        }
+
+        fn key(key: Key) -> Event {
+            Event::Key {
+                key,
+                physical_key: Some(key),
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            }
+        }
+
+        fn escape() -> Event {
+            key(Key::Escape)
+        }
+
+        #[test]
+        fn a_drag_selects_ctrl_c_copies_it_and_esc_lets_go_before_it_closes() {
+            let mut h = Harness::new(texts(&["first line\nsecond"]));
+            h.settle();
+            let (from, to) = (h.at(0, 6), h.at(1, 3));
+            h.frame(vec![Event::PointerMoved(from), button(from, true)]);
+            h.frame(vec![Event::PointerMoved(from + vec2(0.0, 10.0))]);
+            h.frame(vec![Event::PointerMoved(to)]);
+            h.frame(vec![button(to, false)]);
+            let (_, copied) = h.frame(vec![Event::Copy]);
+            assert_eq!(copied.as_deref(), Some("line\nsec"));
+
+            let (answer, _) = h.frame(vec![escape()]);
+            assert!(!answer.close);
+            // Without a selection, Ctrl+C copies the whole value, and Esc closes.
+            let (_, copied) = h.frame(vec![Event::Copy]);
+            assert_eq!(copied.as_deref(), Some("first line\nsecond"));
+            let (answer, _) = h.frame(vec![escape()]);
+            assert!(answer.close);
+        }
+
+        #[test]
+        fn a_selection_in_hex_copies_its_rows_as_they_show() {
+            let blob = Value::stored(0, &stored("4142430a", StoredType::Binary, true));
+            let mut h = Harness::new(vec![blob]);
+            h.frame(vec![Event::Text("h".into()), key(Key::H)]);
+            h.settle();
+            let at = h.at(0, 10);
+            for _ in 0..2 {
+                h.frame(vec![Event::PointerMoved(at), button(at, true)]);
+                h.frame(vec![button(at, false)]);
+            }
+            let (_, copied) = h.frame(vec![Event::Copy]);
+            assert_eq!(copied, Some(hex_text(&[0x41, 0x42, 0x43, 0x0a], 0, 16)));
+        }
     }
 }

@@ -17,3 +17,4 @@ pub mod recent;
 pub mod split;
 pub mod states;
 pub mod table;
+pub mod text_select;

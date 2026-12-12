@@ -429,13 +429,24 @@ impl DocumentsScreen {
             Ask::ClearFilter => {
                 self.call::<ClearDocumentsFilter>(client, |session| SessionParams { session });
             }
-            Ask::View(index) => self.open_viewer(tr, view, index),
+            Ask::View(index) => {
+                if let Some(row) = view.selected_row.and_then(|r| usize::try_from(r).ok()) {
+                    self.open_viewer_on(tr, view, row, index);
+                }
+            }
+            Ask::ViewRow(row) => self.open_viewer_on(tr, view, row, 0),
         }
     }
 
-    /// Opens the viewer on the selected field's values, from the one at `index` on.
-    fn open_viewer(&mut self, tr: &crate::i18n::Tr, view: &DocumentsView, index: usize) {
-        let Some(row) = selected_row(view) else {
+    /// Opens the viewer on the values of the field in row `row`, from the one at `index` on.
+    fn open_viewer_on(
+        &mut self,
+        tr: &crate::i18n::Tr,
+        view: &DocumentsView,
+        row: usize,
+        index: usize,
+    ) {
+        let Some(row) = view.rows.get(row) else {
             return;
         };
         let values = self.values_of(tr, view, &row.field);
@@ -654,7 +665,7 @@ impl DocumentsScreen {
             "documents", // not words: the split's id
             ui.available_width() - DETAILS_W - 49.0,
             MIN_SIDE,
-            |ui| fields_pane(ui, &view, values, height, &mut seek),
+            |ui| fields_pane(ui, &view, features, values, height, &mut seek),
             |ui| details(ui, &view, features, values, height),
         );
         if seek != self.seek {
@@ -726,8 +737,8 @@ impl DocumentsScreen {
         open: bool,
     ) -> (Option<i32>, Option<(i32, usize, usize)>) {
         let ask = self.follow(tr, view);
-        if open {
-            self.open_viewer(tr, view, 0);
+        if open && let Some(row) = view.selected_row.and_then(|r| usize::try_from(r).ok()) {
+            self.open_viewer_on(tr, view, row, 0);
         }
         let select = match ask {
             Some(Ask::Select(row)) => i32::try_from(row).ok(),
@@ -814,6 +825,9 @@ enum Ask {
     ClearFilter,
     /// The viewer, from the selected field's value with this index on.
     View(usize),
+    /// The viewer on this row's values, which a double click asks while the row's selection may
+    /// still be on its way.
+    ViewRow(usize),
 }
 
 enum DetailsAsk {
@@ -1432,6 +1446,7 @@ fn table_id() -> egui::Id {
 fn fields_pane(
     ui: &mut Ui,
     view: &DocumentsView,
+    features: &[Feature],
     values: &ValueTexts,
     height: f32,
     seek: &mut String,
@@ -1453,8 +1468,8 @@ fn fields_pane(
     if let Some(row) = response.select {
         asks.push(Ask::Select(row));
     }
-    if response.activate.is_some() {
-        asks.push(Ask::OpenRow);
+    if let Some(row) = response.activate {
+        asks.push(activate_ask(view, features, row, response.double));
     }
     if let Some(column) = response.sort {
         let sort = if column == 0 {
@@ -1866,9 +1881,23 @@ fn schema_props(tr: &crate::i18n::Tr, field: &IndexField) -> Vec<(String, String
 
 /// Whether the selected field has values for the viewer.
 fn selected_has_values(view: &DocumentsView) -> bool {
-    selected_row(view).is_some_and(|r| {
-        !r.field.stored.is_empty() || r.field.doc_values.is_some() || r.field.vector.is_some()
-    })
+    selected_row(view).is_some_and(has_values)
+}
+
+/// Whether a row's field has values for the viewer.
+fn has_values(row: &DocumentsRow) -> bool {
+    !row.field.stored.is_empty() || row.field.doc_values.is_some() || row.field.vector.is_some()
+}
+
+/// What a row activated asks: a double click views its values, if it has some that can be read;
+/// Enter, and a double click on a row without them, loads its term vector, as the TUI's Enter does.
+fn activate_ask(view: &DocumentsView, features: &[Feature], row: usize, double: bool) -> Ask {
+    let viewable = view.rows.get(row).is_some_and(has_values);
+    if double && viewable && features.contains(&Feature::StoredValues) {
+        Ask::ViewRow(row)
+    } else {
+        Ask::OpenRow
+    }
 }
 
 /// Whether the selected field can be rebuilt: the feature, and postings or points to rebuild from.
@@ -2856,7 +2885,7 @@ mod tests {
         let mut screen = DocumentsScreen::default();
         let first = view(0, 1, &[("body", &["a", "b"])]);
         screen.follow(tr, &first);
-        screen.open_viewer(tr, &first, 1);
+        screen.open_viewer_on(tr, &first, 0, 1);
         assert_eq!(screen.viewer.as_ref().map(Viewer::shows), Some((0, 1, 2)));
 
         assert_eq!(
@@ -2880,7 +2909,7 @@ mod tests {
         let mut first = view(0, 1, &[("id", &["doc-0"]), ("body", &["a"])]);
         first.selected_row = Some(1);
         screen.follow(tr, &first);
-        screen.open_viewer(tr, &first, 0);
+        screen.open_viewer_on(tr, &first, 1, 0);
 
         let next = view(1, 2, &[("id", &["doc-1"]), ("body", &["b"])]);
         assert_eq!(screen.follow(tr, &next), Some(Ask::Select(1)));
@@ -2929,5 +2958,26 @@ mod tests {
         let browse = browse(tr, &shown);
         assert_eq!(browse.place, "deleted · segment _0 pinned");
         assert!(browse.segments && browse.pinned && !browse.walk);
+    }
+    #[test]
+    fn a_double_click_views_a_fields_values_and_enter_loads_its_term_vector() {
+        let shown = view(0, 1, &[("id", &["doc-0"]), ("note", &[])]);
+        let all = [Feature::StoredValues];
+        assert_eq!(activate_ask(&shown, &all, 0, true), Ask::ViewRow(0));
+        assert_eq!(activate_ask(&shown, &all, 0, false), Ask::OpenRow);
+        // Nothing to view, or no reading of stored values: the term vector, as before.
+        assert_eq!(activate_ask(&shown, &all, 1, true), Ask::OpenRow);
+        assert_eq!(activate_ask(&shown, &[], 0, true), Ask::OpenRow);
+    }
+
+    #[test]
+    fn a_double_click_views_its_row_while_another_is_still_selected() {
+        let tr = &crate::words::english();
+        let mut screen = DocumentsScreen::default();
+        let shown = view(0, 1, &[("id", &["doc-0"]), ("body", &["a", "b"])]);
+        screen.follow(tr, &shown);
+        screen.open_viewer_on(tr, &shown, 1, 0);
+        assert_eq!(screen.viewer.as_ref().map(Viewer::field), Some("body"));
+        assert_eq!(screen.viewer.as_ref().map(Viewer::shows), Some((0, 0, 2)));
     }
 }

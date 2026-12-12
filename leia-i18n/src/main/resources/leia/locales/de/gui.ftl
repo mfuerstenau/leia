@@ -926,6 +926,7 @@ gui-viewer-match = Treffer { $index } von { $count }
 gui-viewer-text-shows = Text zeigt sie
 gui-viewer-not-copied = Nicht kopiert: ganzer Wert noch nicht da.
 gui-viewer-copied = { $size } als { $as } kopiert.
+gui-viewer-copied-selection = { $size } der Auswahl kopiert.
 gui-viewer-detail = Dokument { $doc } · { $kind } · { $size }
 gui-viewer-cut = gekürzt
 gui-viewer-copy-tip = Wert kopieren, wie gezeigt ({ $key })
