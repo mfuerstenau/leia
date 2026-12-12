@@ -100,7 +100,7 @@ impl Failure {
                 tr.t("gui-failure-help-log"),
             ],
             Endpoint::Remote(target) => vec![
-                remote_screen::hint(tr, reason(&self.lines, self.status()), target),
+                remote_screen::hint(tr, reason(&self.lines, self.status()), target, &self.lines),
                 tr.t("gui-failure-help-remote"),
             ],
         }
@@ -337,5 +337,20 @@ mod tests {
             ),
         );
         assert!(changed.hints(tr)[0].contains("ssh-keygen -R index-host"));
+        let told = Failure::ended(
+            &remote,
+            &ended(
+                &[
+                    "  remove with:",
+                    "  ssh-keygen -f '/home/ana/.ssh/known_hosts' -R index-host.example",
+                    "Host key for index-host.example has changed and you have requested strict checking.",
+                ],
+                "exit status: 255",
+            ),
+        );
+        assert!(
+            told.hints(tr)[0]
+                .contains("ssh-keygen -f '/home/ana/.ssh/known_hosts' -R index-host.example")
+        );
     }
 }

@@ -109,6 +109,20 @@ impl RemoteTarget {
         }
     }
 
+    /// The command that removes the host's old key from known_hosts: the one ssh's lines name,
+    /// with the file and the name only ssh knows for an alias, else `ssh-keygen -R` with the host
+    /// as known_hosts writes it.
+    pub fn keygen_command(&self, lines: &[String]) -> String {
+        lines
+            .iter()
+            .map(|l| l.trim())
+            .find(|l| l.starts_with("ssh-keygen ") && l.contains(" -R "))
+            .map_or_else(
+                || format!("ssh-keygen -R {}", self.known_host()),
+                str::to_owned,
+            )
+    }
+
     /// ssh's arguments, before the program: what keeps a dead connection from hanging, `-v`, and
     /// the destination after `--`, so that nothing in it is taken for an option.
     pub fn ssh_args(&self) -> Vec<String> {
@@ -396,6 +410,32 @@ mod tests {
         assert_eq!(
             RemoteTarget::new("ssh://ana@h:22", "", false).host(),
             "ana@h:22"
+        );
+    }
+
+    #[test]
+    fn the_keygen_command_is_ssh_s_own_where_it_says_one() {
+        // An alias whose HostName and Port are in ~/.ssh/config, its own UserKnownHostsFile:
+        // only ssh knows the file and the name known_hosts has, and it says them.
+        let alias = RemoteTarget::new("leia-sshd", "", false);
+        let lines: Vec<String> = [
+            "Offending ED25519 key in /home/ana/.ssh/hosts:3",
+            "  remove with:",
+            "  ssh-keygen -f '/home/ana/.ssh/hosts' -R '[localhost]:2222'",
+            "Host key for [localhost]:2222 has changed and you have requested strict checking.",
+            "Host key verification failed.",
+        ]
+        .map(String::from)
+        .to_vec();
+        assert_eq!(
+            alias.keygen_command(&lines),
+            "ssh-keygen -f '/home/ana/.ssh/hosts' -R '[localhost]:2222'"
+        );
+        // Without it, as known_hosts writes the destination.
+        assert_eq!(alias.keygen_command(&[]), "ssh-keygen -R leia-sshd");
+        assert_eq!(
+            RemoteTarget::new("ssh://ana@index-host:2222", "", false).keygen_command(&[]),
+            "ssh-keygen -R [index-host]:2222"
         );
     }
 

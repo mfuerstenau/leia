@@ -412,17 +412,20 @@ pub fn problem_words(tr: &Tr, problem: Problem) -> String {
 pub fn failure_words(tr: &Tr, failed: &Failed) -> (String, String) {
     let host = Arg::text("host", &failed.target.destination);
     let title = tr.t_args("gui-remote-failed", std::slice::from_ref(&host));
-    (title, hint(tr, failed.reason, &failed.target))
+    (
+        title,
+        hint(tr, failed.reason, &failed.target, &failed.lines),
+    )
 }
 
-/// What helps, for a reason.
-pub fn hint(tr: &Tr, reason: Reason, target: &RemoteTarget) -> String {
+/// What helps, for a reason; ssh's last lines name the command for a changed host key.
+pub fn hint(tr: &Tr, reason: Reason, target: &RemoteTarget, lines: &[String]) -> String {
     let key = match reason {
         Reason::NoSsh => "gui-remote-hint-no-ssh",
         Reason::HostKeyChanged => {
             return tr.t_args(
                 "gui-remote-hint-host-key-changed",
-                &[Arg::text("host", target.known_host())],
+                &[Arg::text("command", target.keygen_command(lines))],
             );
         }
         Reason::HostKeyRefused => "gui-remote-hint-host-key-refused",
