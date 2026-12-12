@@ -201,16 +201,7 @@ Goal: the modules are layered and checked by the build, and the frontends talk t
 
 ## Remote mode (ADR 0157)
 
-leia-gui over `ssh <host> leia --rpc` landed (SH-11; see `tasklist-done.md`), with the fake-ssh wire tests. Left to check by hand, with a real ssh:
-- [ ] `ssh localhost` with key authentication through the agent: connect, open an index, Disconnect.
-- [ ] An unknown host (an alias with a fresh `UserKnownHostsFile` in `~/.ssh/config`): the host-key dialog, Trust and connect.
-- [ ] Password authentication against a throw-away sshd container: the password dialog, a wrong password's failure.
-- [ ] sshd killed mid-session: the failure window with Reconnect and Back to local.
-- [ ] A changed host key: the failure with `ssh-keygen -R`.
-- [ ] `leia-gui --remote <host>` with no local leia on `PATH`.
-- [ ] A key file that is not in the agent (with a passphrase: its dialog), and `ssh://user@host:2222` against the sshd container on another port.
-- [ ] Windows' `ssh.exe`: whether it honours `SSH_ASKPASS_REQUIRE=force`; if not, a WARNING in the connection's log that points to key authentication.
-- [ ] ADR 0158 over a real ssh: a field's terms of a large index exported to this computer (the fetch's progress, Cancel mid-fetch leaves no `.leia-part`), `~/.cache/leia/exports/` on the host empty after Close, and the Converter blocked until Disconnect.
+The lane is done, real ssh included (`leia-egui/tools/sshd/`, see `tasklist-done.md`).
 
 ## MCP mode
 

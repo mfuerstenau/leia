@@ -688,6 +688,16 @@ Tasks:
   - `~` is leia's home, from `listDirectory("~")` for each leia, in what the GUI shows and in `addJars`' path;
   - ssh's questions as dialogs (the host's key, a password, a confirmation, a notice), no answer logged or kept;
   - the words in `gui.ftl` and `common.ftl`, `en` and `de`; the `remote` pattern and the `remote-*` shots through a fake ssh; the fake-ssh wire tests; ADR 0157, `docs/ui/features.md`, `AGENTS.md`, the GUI's README, `THIRD-PARTY.md`.
+- [x] Checked by hand over a real OpenSSH, 2026-12-12 (`leia-egui/tools/sshd/`: a throw-away sshd in a podman container with leia, Temurin 25, the test indexes and a 2,000,000-term index, its keys and aliases in `target/sshd/`):
+  - the agent's key (`explicit agent` in Verbose ssh's `debug1:` lines, which the Connection log shows): connect, open `/data/demo`, Disconnect to a local leia;
+  - an unknown host: the host-key dialog, Trust writes known_hosts, Cancel says the key wasn't trusted;
+  - a password: its dialog connects, three wrong ones end in "No key or password was accepted";
+  - sshd killed mid-session: the failure window, Reconnect refused while down (`Connection refused`), connects once sshd is back, Back to local;
+  - a changed host key: the hint said `ssh-keygen -R leia-sshd`, which removes nothing for an alias or another `UserKnownHostsFile`; it now gives ssh's own `ssh-keygen -f '…' -R '[localhost]:2222'` (`RemoteTarget::keygen_command`), else `-R` with the host as before;
+  - the release build without any leia (`--remote`, no script beside it, no `LEIA`, a bare `PATH`): connects without a local leia; Disconnect shows the failure window, which connects again;
+  - a key file not in the agent over `ssh://ana@127.0.0.1:2222`: the host-key dialog, then the passphrase's;
+  - Windows' `ssh.exe` (OpenSSH for Windows 9.5p2) honours `SSH_ASKPASS_REQUIRE=force`: the host-key and the password dialogs of `leia-gui.exe`, then connected; no WARNING needed;
+  - ADR 0158: `key`'s terms of the big index to this computer, "Fetching x of y" in the dialog and the title bar's jobs, Cancel mid-fetch leaves no `.leia-part`, the file byte for byte the index's (SHA-256 against `BigIndex`'s), the host's `exports/` empty after Close, the Converter blocked while remote. The jobs popover drew a long done text over the job's label; it now wraps below it, and a job row cuts both short (`widgets/jobs.rs`).
 - [x] Misc: a theme `nord-aurora`, in the TUI and the GUI: Nord's Polar Night and Snow Storm text with Aurora's accents in Frost's place, orange `#D08770` leading (accent, focused border, the GUI's primary and focus ring, 4.4:1) and purple `#B48EAD` second (JSON keys, sort marker, the GUI's info `blue`); the logo `gazelle-aurora`; after `nord` in `T`'s and Ctrl+T's cycle; seven bundled TUI themes, four GUI palettes, `gui-theme-nord-aurora` in `en` and `de`, `design/`'s tokens and `*-nord-aurora` shots (ADR 0095)
 
 ## Explorer ideas

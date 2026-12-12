@@ -188,8 +188,29 @@ fn a_failure_says_the_host_and_what_helps() {
     let (title, body) = failure_words(tr, &failed);
     assert_eq!(title, "Couldn't connect to ssh://ana@index-host:2222");
     assert!(body.contains("ssh-keygen -R [index-host]:2222"), "{body}");
-    assert!(hint(tr, Reason::NoLeia, &target()).contains("~/leia/leia"));
-    assert!(hint(tr, Reason::NoSsh, &target()).contains("--ssh"));
+    assert!(hint(tr, Reason::NoLeia, &target(), &[]).contains("~/leia/leia"));
+    assert!(hint(tr, Reason::NoSsh, &target(), &[]).contains("--ssh"));
+}
+
+#[test]
+fn a_changed_key_s_hint_is_ssh_s_own_command() {
+    let tr = &english();
+    let failed = Failed {
+        target: RemoteTarget::new("leia-sshd", "leia", false),
+        reason: Reason::HostKeyChanged,
+        lines: vec![
+            "  remove with:".into(),
+            "  ssh-keygen -f '/home/ana/.ssh/hosts' -R '[localhost]:2222'".into(),
+            "Host key verification failed.".into(),
+        ],
+        status: Some("exit status: 255".into()),
+    };
+    let (_, body) = failure_words(tr, &failed);
+    assert!(
+        body.contains("ssh-keygen -f '/home/ana/.ssh/hosts' -R '[localhost]:2222'"),
+        "{body}"
+    );
+    assert!(!body.contains("-R leia-sshd"), "{body}");
 }
 
 #[test]

@@ -1,0 +1,33 @@
+# A throw-away host for checking remote mode (ADR 0157, ADR 0158) over a real OpenSSH.
+# Built by sshd.sh from a context it fills: java/ (Temurin 25), leia/ (leia-app/build/leia with its
+# runtimes), indexes/ (leia-core's test indexes), BigIndex.java and authorized_keys.
+FROM docker.io/library/debian:bookworm-slim
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends openssh-server procps \
+ && rm -rf /var/lib/apt/lists/* \
+ && mkdir -p /run/sshd \
+ && useradd --create-home --shell /bin/bash ana
+
+COPY java/ /opt/java/
+COPY leia/ /opt/leia/
+COPY indexes/ /data/
+COPY BigIndex.java /opt/gen/BigIndex.java
+
+# The command leia-gui runs by default, `leia`, as an installed leia would be on PATH.
+RUN printf '#!/bin/sh\nexport JAVA_HOME=/opt/java\nexec /opt/leia/leia "$@"\n' > /usr/local/bin/leia \
+ && chmod 755 /usr/local/bin/leia \
+ && /opt/java/bin/java -cp '/opt/leia/runtimes/lucene10/*' /opt/gen/BigIndex.java /data/big \
+ && chmod -R a+rX /data /opt/leia
+
+COPY authorized_keys /home/ana/.ssh/authorized_keys
+RUN chown -R ana:ana /home/ana/.ssh && chmod 700 /home/ana/.ssh && chmod 600 /home/ana/.ssh/authorized_keys \
+ && printf 'PasswordAuthentication yes\nKbdInteractiveAuthentication no\nPermitRootLogin no\n' \
+      > /etc/ssh/sshd_config.d/leia.conf
+
+# Last, so that a new password doesn't rebuild the layers above.
+ARG PASSWORD
+RUN echo "ana:${PASSWORD}" | chpasswd
+
+EXPOSE 22
+CMD ["/usr/sbin/sshd", "-D", "-e"]
