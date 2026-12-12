@@ -9,12 +9,15 @@ import dev.tamboui.style.Style;
 import dev.tamboui.text.Line;
 import dev.tamboui.text.Span;
 import dev.tamboui.tui.event.KeyCode;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsWalk;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.document.StoredType;
 import io.github.mfuerstenau.leia.protocol.document.StoredValue;
 import io.github.mfuerstenau.leia.protocol.search.MatchSpan;
+import io.github.mfuerstenau.leia.protocol.search.ValueHighlight;
 import io.github.mfuerstenau.leia.tui.Osc52;
 import io.github.mfuerstenau.leia.tui.TestScreens;
+import io.github.mfuerstenau.leia.tui.documents.Viewer.Browse;
 import io.github.mfuerstenau.leia.tui.documents.Viewer.ByteRange;
 import io.github.mfuerstenau.leia.tui.documents.Viewer.Delimiters;
 import io.github.mfuerstenau.leia.tui.documents.Viewer.Event;
@@ -25,6 +28,7 @@ import io.github.mfuerstenau.leia.tui.documents.Viewer.Split;
 import io.github.mfuerstenau.leia.tui.documents.Viewer.Value;
 import io.github.mfuerstenau.leia.tui.text.Words;
 import io.github.mfuerstenau.leia.tui.theme.Palette;
+import io.github.mfuerstenau.leia.tui.widgets.Jump;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalLong;
@@ -233,8 +237,8 @@ class ViewerTest {
         assertThat(render(viewer, 80, 5)).contains("7f f8 00 00 00 00 00 00");
         viewer.handleKey(key(KeyCode.RIGHT));
         assertThat(render(viewer, 80, 5)).contains("sorted numeric doc value · 8 B", "40 04 00 00 00 00 00 00");
-        // The last value: → stays.
-        assertThat(viewer.handleKey(key(KeyCode.RIGHT))).isEmpty();
+        // The last value: → asks for the next document.
+        assertThat(viewer.handleKey(key(KeyCode.RIGHT))).hasValue(new Event.StepDocument(true));
         viewer.handleKey(key('h'));
         assertThat(render(viewer, 80, 5)).contains("│2.5");
         // Bytes that are not UTF-8 as text.
@@ -493,5 +497,116 @@ class ViewerTest {
         assertThat(value.kind()).isEqualTo("binary doc value");
         assertThat(value.content().kind()).isEqualTo(Viewer.Content.Kind.BYTES);
         assertThat(value.content().bytes()).containsExactly((byte) 0xff);
+    }
+
+    // Browsing the documents from the viewer.
+
+    @Test
+    void rollsOverToTheNextAndPreviousDocumentAtTheEndsOfTheValues() {
+        Viewer viewer = viewer(Value.stored(0, text("a")), Value.stored(1, text("b")));
+
+        assertThat(viewer.handleKey(key(KeyCode.LEFT))).hasValue(new Event.StepDocument(false));
+        assertThat(viewer.handleKey(key(KeyCode.RIGHT))).isEmpty();
+        assertThat(render(viewer, 80, 5)).contains("#4 · body · 2 of 2", "│b");
+        assertThat(viewer.handleKey(key(KeyCode.RIGHT))).hasValue(new Event.StepDocument(true));
+        assertThat(viewer.handleKey(key(KeyCode.LEFT))).isEmpty();
+        assertThat(render(viewer, 80, 5)).contains("│a");
+    }
+
+    @Test
+    void followsAnotherDocumentKeepingHowItShowsTheValues() {
+        String lines = IntStream.rangeClosed(1, 50).mapToObj(n -> "line " + n).collect(Collectors.joining("\n"));
+        Viewer viewer = viewer(Value.stored(0, text(lines)));
+        viewer.handleKey(key('J'));
+        render(viewer, 40, 12);
+        viewer.handleKey(key(KeyCode.PAGE_DOWN));
+
+        viewer.follow(7, List.of(Value.stored(0, text(lines)), Value.stored(1, text("x"))), false, List.of());
+
+        assertThat(viewer.mode()).isEqualTo(Mode.JSON);
+        assertThat(viewer.docId()).isEqualTo(7);
+        assertThat(render(viewer, 40, 12)).contains("#7 · body · 1 of 2", "rows 1–10 of 50");
+
+        // Back from another document: its last value.
+        viewer.follow(6, List.of(Value.stored(0, text("y")), Value.stored(1, text("z"))), true, List.of());
+        assertThat(render(viewer, 40, 12)).contains("#6 · body · 2 of 2", "│z");
+    }
+
+    @Test
+    void saysThatADocumentHasNothingInTheFieldAndStepsOn() {
+        Viewer viewer = viewer(Value.stored(0, text("a")));
+
+        viewer.follow(9, List.of(), false, List.of());
+
+        assertThat(render(viewer, 80, 6)).contains("#9 · body", "Document 9 has nothing in body.");
+        assertThat(viewer.fetch()).isEmpty();
+        assertThat(viewer.handleKey(key('y'))).isEmpty();
+        assertThat(viewer.handleKey(key('h'))).isEmpty();
+        assertThat(viewer.handleKey(key('J'))).isEmpty();
+        assertThat(viewer.jump(Jump.ANALYSIS)).isEmpty();
+        assertThat(TestScreens.allKeys(viewer.keys()))
+                .contains("←→", "i go to doc", "Esc close")
+                .doesNotContain("m/M", "t text", "h hex", "y copy", "Space");
+        assertThat(render(viewer, 80, 6)).contains("Document 9 has nothing in body.");
+        assertThat(viewer.handleKey(key(KeyCode.LEFT))).hasValue(new Event.StepDocument(false));
+        assertThat(viewer.handleKey(key(KeyCode.RIGHT))).hasValue(new Event.StepDocument(true));
+
+        viewer.follow(10, List.of(Value.stored(0, text("back"))), false, List.of());
+        assertThat(render(viewer, 80, 6)).contains("│back").doesNotContain("nothing");
+    }
+
+    @Test
+    void walksStepsSegmentsAndGoesToADocumentAsTheDocumentsScreenDoes() {
+        Viewer viewer = viewer(Value.stored(0, text("a")));
+        // Without a walk or segments, their keys do nothing.
+        assertThat(viewer.handleKey(key('['))).isEmpty();
+        assertThat(viewer.handleKey(key('P'))).isEmpty();
+        assertThat(viewer.handleKey(key('<'))).isEmpty();
+        assertThat(viewer.keys().text()).contains("i").doesNotContain("[ ]", "< >");
+        assertThat(viewer.handleKey(key('i'))).hasValue(new Event.AskDocument());
+
+        viewer.browse(new Browse("filter red: 3 of 12", DocumentsWalk.TERM_DOCS, true, false));
+
+        assertThat(viewer.handleKey(key('['))).hasValue(new Event.Walk(false));
+        assertThat(viewer.handleKey(key(']'))).hasValue(new Event.Walk(true));
+        assertThat(viewer.handleKey(key('<'))).hasValue(new Event.StepSegment(false));
+        assertThat(viewer.handleKey(key('>'))).hasValue(new Event.StepSegment(true));
+        assertThat(viewer.handleKey(key('P'))).hasValue(new Event.Pin());
+        assertThat(TestScreens.allKeys(viewer.keys())).contains("[ ] term docs", "< > segment", "P pin segment");
+        assertThat(render(viewer, 100, 5)).contains("filter red: 3 of 12");
+    }
+
+    @Test
+    void dropsTheWholeValueOfTheDocumentBefore() {
+        Viewer viewer = new Viewer(
+                Words.english(), 4, "body", List.of(Value.stored(0, cut("abc", 70_000))), Delimiters.DEFAULT);
+        assertThat(viewer.fetch()).hasValue(new Event.Fetch(4, "body", 0));
+
+        viewer.follow(5, List.of(Value.stored(0, cut("def", 70_000))), false, List.of());
+        assertThat(viewer.fetch()).hasValue(new Event.Fetch(5, "body", 0));
+        viewer.loaded(4, "body", 0, text("of four"));
+
+        assertThat(render(viewer, 80, 6)).contains("│def", "fetching it whole").doesNotContain("of four");
+        viewer.loaded(5, "body", 0, text("of five"));
+        assertThat(render(viewer, 80, 6)).contains("│of five");
+    }
+
+    @Test
+    void marksMatchesThatComeAfterTheDocument() {
+        Viewer viewer = viewer(Value.stored(0, text("a")));
+        viewer.follow(5, List.of(Value.stored(0, text("a red line"))), false, List.of());
+        assertThat(viewer.keys().text()).doesNotContain("m/M");
+
+        viewer.highlight(List.of(new ValueHighlight(0, 1, List.of(new MatchSpan(2, 5)))));
+
+        assertThat(viewer.keys().text()).contains("m/M");
+        assertThat(render(viewer, 80, 6)).contains("match 1 of 1");
+        // A document that follows with its matches opens on the first value that has one.
+        viewer.follow(
+                6,
+                List.of(Value.stored(0, text("none")), Value.stored(1, text("red"))),
+                false,
+                List.of(new ValueHighlight(1, 1, List.of(new MatchSpan(0, 3)))));
+        assertThat(render(viewer, 80, 6)).contains("#6 · body · 2 of 2", "match 1 of 1");
     }
 }

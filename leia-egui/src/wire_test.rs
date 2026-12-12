@@ -1042,6 +1042,57 @@ fn the_documents_step_rebuild_show_a_posting_walk_filter_and_restore_a_mark() {
     s.terms.close(&client);
 }
 
+#[test]
+#[ignore = "needs LEIA, a built leia with its runtimes, and a Lucene 9 index"]
+fn the_viewer_follows_its_field_through_the_documents() {
+    let tr = &crate::words::english();
+    let client = Client::spawn(&leia(), || {}).unwrap();
+    let mut s = Screens::new(index());
+    s.open_index(&client, OpenMode::Reader);
+    s.documents.ensure_started(&client, |c| {
+        c.call::<StartDocumentsScreen>(StartDocumentsParams { doc_id: None })
+    });
+    s.settle(&client, |s| documents_settled(s).is_some_and(|v| v.loaded));
+    let session = s.documents.id().unwrap();
+    let view = s.documents.view().unwrap().clone();
+    let stored = view
+        .rows
+        .iter()
+        .position(|r| !r.field.stored.is_empty())
+        .expect("a stored field");
+    s.documents
+        .push(client.call::<SelectDocumentsRow>(DocumentsRowParams {
+            session,
+            row: stored as i32,
+        }));
+    s.settle(&client, |s| {
+        documents_settled(s).is_some_and(|v| v.selected_row == Some(stored as i32))
+    });
+    let mut screen = documents::DocumentsScreen::default();
+    let (_, shows) = screen.viewing(tr, s.documents.view().unwrap(), true);
+    assert_eq!(shows.map(|(doc, ..)| doc), Some(0));
+
+    // The viewer's step past its last value: the next document, its field in the viewer.
+    s.documents
+        .push(client.call::<StepDocument>(DocumentsStepParams {
+            session,
+            forward: true,
+        }));
+    s.settle(&client, |s| {
+        documents_settled(s).is_some_and(|v| v.doc_id == 1)
+    });
+    let next = s.documents.view().unwrap();
+    let (select, shows) = screen.viewing(tr, next, false);
+    let (doc, current, count) = shows.expect("the viewer stays open");
+    assert_eq!((doc, current), (1, 0));
+    let field = &view.rows[stored].field.name;
+    let values = next.rows.iter().find(|r| &r.field.name == field);
+    assert_eq!(count, values.map_or(0, |r| r.field.stored.len()));
+    // The session kept the field selected by its name.
+    assert_eq!(select, None);
+    s.documents.close(&client);
+}
+
 /// A stored field of the document shown.
 fn view_stored_field(s: &Screens) -> String {
     s.documents

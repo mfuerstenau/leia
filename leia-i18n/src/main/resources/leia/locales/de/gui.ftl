@@ -926,6 +926,7 @@ gui-viewer-match = Treffer { $index } von { $count }
 gui-viewer-text-shows = Text zeigt sie
 gui-viewer-not-copied = Nicht kopiert: ganzer Wert noch nicht da.
 gui-viewer-copied = { $size } als { $as } kopiert.
+gui-viewer-copied-selection = { $size } der Auswahl kopiert.
 gui-viewer-detail = Dokument { $doc } · { $kind } · { $size }
 gui-viewer-cut = gekürzt
 gui-viewer-copy-tip = Wert kopieren, wie gezeigt ({ $key })
@@ -934,6 +935,10 @@ gui-viewer-delimiters-body = Wo der Wert in Elemente und ein Element in Schlüss
 gui-viewer-value-of = Wert { $index } von { $count }
 gui-viewer-next = Nächster Wert ({ $key })
 gui-viewer-previous = Wert davor ({ $key })
+gui-viewer-detail-nothing = Dokument { $doc }
+gui-viewer-nothing-title = Nichts in { $field }
+gui-viewer-nothing-body = Dokument { $doc } hat keinen Wert in diesem Feld. { $before } und { $next } blättern weiter.
+gui-viewer-pinned = Segment { $segment } angeheftet
 
 ## Die Analyse (AN-1 bis AN-6). $step ist der Name einer Komponente, $why leias Worte.
 

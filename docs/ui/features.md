@@ -328,6 +328,7 @@ Analysis works without an index. An index only adds its fields and their auto st
 **DO-2 A stored value whole**: one stored value, however long, to view or copy.
 - Requires: S3 · flag `STORED_VALUES` · input: a value of DO-1
 - Methods: `getStoredValue`
+- Notes: the viewer walks the documents as DO-6 does, on its field: past the field's last or first value to the next or previous document, which may have nothing in the field. In the GUI, a double click on a field opens it, and its text, in every mode, is selected by the pointer or Ctrl+A and copied by Ctrl+C.
 
 **DO-3 Value decoding**: the raw numbers of doc values and the bytes of points decoded as numbers, dates and the like, with the encoding the stored values confirm.
 - Requires: S0 (the decoding is the client's) · data: doc values or points in the field · input: DO-1
@@ -345,7 +346,7 @@ Analysis works without an index. An index only adds its fields and their auto st
 **DO-6 Walk the documents**: step to the previous or next document, within a pinned segment, or through a filter's matches; step from segment to segment.
 - Requires: S3 · flag `DOCUMENTS` · input: DO-1; a filter of DO-7; a segment of OV-1 or CO-2
 - Methods: `stepFilter`; `stepDocument`, `stepDocumentsSegment`, `pinDocumentsSegment`, `showDocumentsSegment`
-- Notes: the walk can also follow the postings of TE-3 or the hits of SE-1 (DO-8).
+- Notes: the walk can also follow the postings of TE-3 or the hits of SE-1 (DO-8). Every step also works from the value viewer of DO-2.
 
 **DO-7 Document filter**: the documents that match a query, to walk and to mark postings by.
 - Requires: S3 · flag `FILTER` · input: a query (typed, in SE-1's syntax), or SE-13, or the documents that store a field (OV-4)

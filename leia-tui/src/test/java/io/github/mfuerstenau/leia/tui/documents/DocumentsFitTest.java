@@ -3,6 +3,7 @@ package io.github.mfuerstenau.leia.tui.documents;
 import static io.github.mfuerstenau.leia.tui.TestScreens.key;
 
 import dev.tamboui.tui.event.KeyCode;
+import io.github.mfuerstenau.leia.client.documents.DocumentsModel;
 import io.github.mfuerstenau.leia.i18n.Lang;
 import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
 import io.github.mfuerstenau.leia.tui.FitScenes;
@@ -71,6 +72,35 @@ class DocumentsFitTest {
             scenes.footer("key " + c, each.keys());
             each.handleKey(key(KeyCode.ESCAPE));
         }
+        scenes.assertFit();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "de"})
+    void theViewerFitsAsItStepsThroughTheDocuments(String code) {
+        FitScenes scenes = new FitScenes(new Lang(code), DATA);
+        DocumentsPlay play = play(scenes)
+                .withSegments(List.of(
+                        new DocumentsModel.SegmentStart(0, "_0", 0, 2, 2),
+                        new DocumentsModel.SegmentStart(0, "_1", 2, 3, 3)));
+        play.loaded(DocumentsTest.document(0));
+        play.handleKey(key(KeyCode.DOWN));
+        play.handleKey(key('v'));
+        check(scenes, "the viewer", play);
+        play.handleKey(key('P'));
+        play.handleKey(key(KeyCode.RIGHT));
+        play.handleKey(key(KeyCode.RIGHT));
+        play.loaded(DocumentsTest.document(1, true));
+        check(scenes, "the viewer on the next, deleted document of a pinned segment", play);
+        play.handleKey(key(KeyCode.RIGHT));
+        play.handleKey(key(KeyCode.RIGHT));
+        check(scenes, "the viewer at the end of the pinned segment", play);
+        play.handleKey(key('P'));
+        play.handleKey(key(KeyCode.RIGHT));
+        play.loaded(DocumentsTest.document(2, false, List.of(DocumentsTest.string("doc-2")), List.of(), null));
+        check(scenes, "the viewer on a document with nothing in its field", play);
+        play.handleKey(key('i'));
+        scenes.popup("the go-to prompt over the viewer", frame -> play.documents.render(frame, frame.area()));
         scenes.assertFit();
     }
 }

@@ -16,6 +16,8 @@ use egui::{
 };
 
 use crate::i18n::{Arg, Tr};
+use crate::widgets::text_select::select_by_pointer;
+pub use crate::widgets::text_select::{Selection, Spot};
 use crate::{
     theme::{self, c},
     widgets::{
@@ -66,53 +68,6 @@ pub struct OutputResponse {
     /// The selection went onto the clipboard: the lines copied, of the lines selected, which are
     /// more where the selection reaches past the lines the view carries.
     pub copied: Option<(usize, usize)>,
-}
-
-/// A place in the report: a line and a column, in characters.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Spot {
-    pub line: usize,
-    pub column: usize,
-}
-
-/// A selection: where it started and where it ends now, either way round.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Selection {
-    pub anchor: Spot,
-    pub cursor: Spot,
-}
-
-impl Selection {
-    fn at(spot: Spot) -> Self {
-        Self {
-            anchor: spot,
-            cursor: spot,
-        }
-    }
-
-    /// A whole line.
-    fn line(line: usize) -> Self {
-        Self {
-            anchor: Spot { line, column: 0 },
-            cursor: Spot {
-                line,
-                column: usize::MAX,
-            },
-        }
-    }
-
-    /// Its start and its end.
-    pub fn ordered(self) -> (Spot, Spot) {
-        if self.anchor <= self.cursor {
-            (self.anchor, self.cursor)
-        } else {
-            (self.cursor, self.anchor)
-        }
-    }
-
-    fn is_empty(self) -> bool {
-        self.anchor == self.cursor
-    }
 }
 
 /// What the pane remembers of a report between frames.
@@ -277,13 +232,7 @@ impl<'a> Output<'a> {
                 memory.follow = Some(follow);
             }
             if report.count > 0 && ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::A)) {
-                memory.selection = Some(Selection {
-                    anchor: Spot::default(),
-                    cursor: Spot {
-                        line: report.count - 1,
-                        column: usize::MAX,
-                    },
-                });
+                memory.selection = Some(Selection::all(report.count));
             }
             if memory.selection.is_some()
                 && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
@@ -305,27 +254,15 @@ impl<'a> Output<'a> {
             ui.ctx().set_cursor_icon(CursorIcon::Text);
         }
         let to_spot = |p: Pos2| spot_at(p - rect.min + memory.offset, char_width, report.count);
-        let shift = ui.input(|i| i.modifiers.shift);
         if report.count > 0 {
-            if pane.drag_started()
-                && let Some(origin) = ui.input(|i| i.pointer.press_origin())
-            {
-                let at = to_spot(origin);
-                memory.selection = Some(match memory.selection {
-                    Some(s) if shift => Selection { cursor: at, ..s },
-                    _ => Selection::at(at),
-                });
-                // Lines that come at the end would move what is selected.
-                if follow {
-                    follow = false;
-                    memory.follow = Some(false);
-                }
+            let pointed = select_by_pointer(ui, &pane, &mut memory.selection, to_spot);
+            // Lines that come at the end would move what is selected.
+            if pointed.started && follow {
+                follow = false;
+                memory.follow = Some(false);
             }
-            if pane.dragged()
-                && let Some(p) = ui.input(|i| i.pointer.latest_pos())
-                && let Some(selection) = &mut memory.selection
-            {
-                selection.cursor = to_spot(p);
+            // A drag past the top or the bottom scrolls.
+            if let Some(p) = pointed.dragged_to {
                 let past = if p.y < rect.top() {
                     -LINE
                 } else if p.y > rect.bottom() - BAR_ROOM {
@@ -338,21 +275,6 @@ impl<'a> Output<'a> {
                     wanted = Some(vec2(memory.offset.x, y));
                     ui.ctx().request_repaint();
                 }
-            }
-            if pane.double_clicked()
-                && let Some(p) = pane.interact_pointer_pos()
-            {
-                memory.selection = Some(Selection::line(to_spot(p).line));
-            } else if pane.clicked()
-                && let Some(p) = pane.interact_pointer_pos()
-            {
-                memory.selection = match memory.selection {
-                    Some(s) if shift => Some(Selection {
-                        cursor: to_spot(p),
-                        ..s
-                    }),
-                    _ => None,
-                };
             }
         }
         if fresh

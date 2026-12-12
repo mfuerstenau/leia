@@ -52,7 +52,7 @@ use crate::{
 };
 
 use super::{Nav, analysis, commits, search, terms};
-use viewer::{Delimiters, Viewer};
+use viewer::{Browse, Delimiters, Viewer, ViewerStep};
 
 /// The details' width until the divider is moved, and the least of either side.
 const DETAILS_W: f32 = 350.0;
@@ -144,6 +144,8 @@ pub struct DocumentsScreen {
     go_to_shown: Option<i32>,
     values: ValueTexts,
     viewer: Option<Viewer>,
+    /// Whether the viewer shows the next document from its last value: it stepped back into it.
+    viewer_at_last: bool,
     /// The delimiters last applied in the viewer, for the next one.
     delimiters: Delimiters,
     /// The serial of the value the view last asked to open, and the documents shown count.
@@ -427,16 +429,27 @@ impl DocumentsScreen {
             Ask::ClearFilter => {
                 self.call::<ClearDocumentsFilter>(client, |session| SessionParams { session });
             }
-            Ask::View(index) => self.open_viewer(tr, view, index),
+            Ask::View(index) => {
+                if let Some(row) = view.selected_row.and_then(|r| usize::try_from(r).ok()) {
+                    self.open_viewer_on(tr, view, row, index);
+                }
+            }
+            Ask::ViewRow(row) => self.open_viewer_on(tr, view, row, 0),
         }
     }
 
-    /// Opens the viewer on the selected field's values, from the one at `index` on.
-    fn open_viewer(&mut self, tr: &crate::i18n::Tr, view: &DocumentsView, index: usize) {
-        let Some(row) = selected_row(view) else {
+    /// Opens the viewer on the values of the field in row `row`, from the one at `index` on.
+    fn open_viewer_on(
+        &mut self,
+        tr: &crate::i18n::Tr,
+        view: &DocumentsView,
+        row: usize,
+        index: usize,
+    ) {
+        let Some(row) = view.rows.get(row) else {
             return;
         };
-        let values = viewer::values_of(tr, &row.field, |n| self.values.number(n, view.numbers));
+        let values = self.values_of(tr, view, &row.field);
         if values.is_empty() {
             return;
         }
@@ -448,11 +461,8 @@ impl DocumentsScreen {
             self.delimiters.clone(),
         );
         // A search hit's matches in the field: marked, the value asked for shown.
-        let found = view
-            .matches
-            .as_ref()
-            .and_then(|m| m.selected.as_ref())
-            .filter(|m| m.field == row.field.name);
+        let found = found_in(view, &row.field.name);
+        viewer = viewer.marked_as(found);
         if let Some(found) = found {
             let at = i32::try_from(index).unwrap_or(0);
             let mut values: Vec<_> = found.values.iter().collect();
@@ -473,11 +483,47 @@ impl DocumentsScreen {
         self.viewer = Some(viewer);
     }
 
-    /// A new document shown drops the viewer; a value the view asks to open opens it, once.
-    fn follow(&mut self, tr: &crate::i18n::Tr, view: &DocumentsView) {
-        if view.shown != self.shown {
-            self.shown = view.shown;
-            self.viewer = None;
+    /// A field's values as the viewer shows them, the doc values' numbers in the view's format.
+    fn values_of(
+        &self,
+        tr: &crate::i18n::Tr,
+        view: &DocumentsView,
+        field: &crate::protocol::DocumentField,
+    ) -> Vec<viewer::Value> {
+        viewer::values_of(tr, field, |n| self.values.number(n, view.numbers))
+    }
+
+    /// A new document shown shows the viewer's field in it (ADR 0142 §6), and matches that come
+    /// later are marked; a value the view asks to open opens it, once. Answers the selection of the
+    /// viewer's field, which a document that hid it left.
+    fn follow(&mut self, tr: &crate::i18n::Tr, view: &DocumentsView) -> Option<Ask> {
+        let mut ask = None;
+        let another = view.shown != self.shown;
+        self.shown = view.shown;
+        if let Some(field) = self.viewer.as_ref().map(|v| v.field().to_owned()) {
+            let found = found_in(view, &field);
+            if another {
+                let row = view.rows.iter().position(|r| r.field.name == field);
+                let values =
+                    row.map_or_else(Vec::new, |r| self.values_of(tr, view, &view.rows[r].field));
+                let at_last = std::mem::take(&mut self.viewer_at_last);
+                if let Some(viewer) = &mut self.viewer {
+                    viewer.follow(view.doc_id, values, at_last, found);
+                }
+                // The selection follows the viewer's field, so that its matches come and closing
+                // ends on it; but a term hit's field is selected on purpose.
+                if let Some(row) = row
+                    && view.selected_row != i32::try_from(row).ok()
+                    && !view.hit_shown
+                {
+                    ask = Some(Ask::Select(row));
+                }
+            } else if let Some(viewer) = &mut self.viewer {
+                viewer.highlight(found);
+            }
+            if let Some(viewer) = &mut self.viewer {
+                viewer.browse(browse(tr, view));
+            }
         }
         if self.go_to_shown != Some(view.doc_id) {
             self.go_to_shown = Some(view.doc_id);
@@ -489,9 +535,9 @@ impl DocumentsScreen {
         {
             self.opened_serial = open.serial;
             if let Some(row) = view.rows.iter().find(|r| r.field.name == open.field) {
-                let values =
-                    viewer::values_of(tr, &row.field, |n| self.values.number(n, view.numbers));
+                let values = self.values_of(tr, view, &row.field);
                 if !values.is_empty() {
+                    let found = found_in(view, &open.field);
                     let spans = open
                         .spans
                         .iter()
@@ -510,11 +556,16 @@ impl DocumentsScreen {
                         open.index,
                         spans,
                         usize::try_from(open.match_count).unwrap_or(0),
-                    );
+                    )
+                    .marked_as(found);
                     self.viewer = Some(viewer);
+                    if let Some(viewer) = &mut self.viewer {
+                        viewer.browse(browse(tr, view));
+                    }
                 }
             }
         }
+        ask
     }
 
     /// Draws the documents of `opened`; answers what it asks of the other screens.
@@ -543,11 +594,17 @@ impl DocumentsScreen {
         if !self.search_ready {
             search_first(&mut view.jumps);
         }
-        self.follow(tr, &view);
+        let select = self.follow(tr, &view);
         self.ask_values(client, &view);
         let features = &opened.features;
-        let mut asks: Vec<Ask> = Vec::new();
+        let mut asks: Vec<Ask> = select.into_iter().collect();
         let mut out = None;
+        // The documents' Go to line is under the viewer: Ctrl+G goes to the viewer's.
+        if let Some(viewer) = &mut self.viewer
+            && ui.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::G))
+        {
+            viewer.focus_go_to();
+        }
 
         header(ui, &view, &mut self.go_to, &mut self.go_to_error, &mut asks);
         if let Some(error) = &self.session.error {
@@ -608,7 +665,7 @@ impl DocumentsScreen {
             "documents", // not words: the split's id
             ui.available_width() - DETAILS_W - 49.0,
             MIN_SIDE,
-            |ui| fields_pane(ui, &view, values, height, &mut seek),
+            |ui| fields_pane(ui, &view, features, values, height, &mut seek),
             |ui| details(ui, &view, features, values, height),
         );
         if seek != self.seek {
@@ -637,6 +694,15 @@ impl DocumentsScreen {
             }
             if answer.close {
                 self.viewer = None;
+            } else if let Some(step) = answer.step {
+                match viewer_ask(&view, step) {
+                    Some(Ok(ask)) => {
+                        self.viewer_at_last = step == ViewerStep::Document(false);
+                        self.act(tr, client, &view, ask);
+                    }
+                    Some(Err(walk)) => out = Some(walk),
+                    None => {}
+                }
             }
         }
         out
@@ -657,6 +723,84 @@ impl DocumentsScreen {
             points.extend(result.points.iter().map(|p| (rebuild.field.as_str(), p)));
         }
         self.values.ask(client, &points, &numbers);
+    }
+}
+
+#[cfg(test)]
+impl DocumentsScreen {
+    /// For the wire tests: takes `view` as a frame does, with the viewer opened on its selected
+    /// field first if `open`; answers the selection it asks for and what the viewer shows.
+    pub(crate) fn viewing(
+        &mut self,
+        tr: &crate::i18n::Tr,
+        view: &DocumentsView,
+        open: bool,
+    ) -> (Option<i32>, Option<(i32, usize, usize)>) {
+        let ask = self.follow(tr, view);
+        if open && let Some(row) = view.selected_row.and_then(|r| usize::try_from(r).ok()) {
+            self.open_viewer_on(tr, view, row, 0);
+        }
+        let select = match ask {
+            Some(Ask::Select(row)) => i32::try_from(row).ok(),
+            _ => None,
+        };
+        (select, self.viewer.as_ref().map(Viewer::shows))
+    }
+}
+
+/// What the viewer's step asks of the session, or of the screen that walks; none where the view has
+/// nothing to step through.
+fn viewer_ask(view: &DocumentsView, step: ViewerStep) -> Option<Result<Ask, Out>> {
+    Some(match step {
+        ViewerStep::Document(forward) => Ok(Ask::Step(forward)),
+        ViewerStep::Walk(forward) => {
+            view.walk?;
+            Err(Out::Walk { forward })
+        }
+        ViewerStep::Segment(forward) => Ok(Ask::StepSegment(forward)),
+        ViewerStep::Pin(pinned) => {
+            if view.segments.is_empty() {
+                return None;
+            }
+            Ok(Ask::Pin(pinned))
+        }
+        ViewerStep::Show(doc_id) => Ok(Ask::Show(doc_id)),
+    })
+}
+
+/// The search hit's matches in `field`, if it is the selected one.
+fn found_in<'a>(view: &'a DocumentsView, field: &str) -> Option<&'a FieldMatches> {
+    view.matches
+        .as_ref()
+        .and_then(|m| m.selected.as_ref())
+        .filter(|m| m.field == field)
+}
+
+/// How the viewer steps through the documents, as the view says: what it is in, and its walk.
+fn browse(tr: &crate::i18n::Tr, view: &DocumentsView) -> Browse {
+    let mut place: Vec<String> = Vec::new();
+    if view.deleted {
+        place.push(tr.t("common-deleted"));
+    }
+    if let Some(segment) = view
+        .pinned
+        .and_then(|s| view.segments.get(usize::try_from(s).ok()?))
+    {
+        place.push(tr.t_args("gui-viewer-pinned", &[Arg::text("segment", &segment.name)]));
+    }
+    if let Some(note) = words::opt(tr, &view.note) {
+        place.push(note);
+    }
+    if let Some(filter) = &view.filter {
+        place.push(words::text(tr, &filter.title));
+    }
+    Browse {
+        place: place.join(" · "),
+        walk: view.walk.is_some(),
+        segments: !view.segments.is_empty(),
+        pinned: view.pinned.is_some(),
+        filtered: view.filter.is_some(),
+        max_doc: view.max_doc,
     }
 }
 
@@ -681,6 +825,9 @@ enum Ask {
     ClearFilter,
     /// The viewer, from the selected field's value with this index on.
     View(usize),
+    /// The viewer on this row's values, which a double click asks while the row's selection may
+    /// still be on its way.
+    ViewRow(usize),
 }
 
 enum DetailsAsk {
@@ -1299,6 +1446,7 @@ fn table_id() -> egui::Id {
 fn fields_pane(
     ui: &mut Ui,
     view: &DocumentsView,
+    features: &[Feature],
     values: &ValueTexts,
     height: f32,
     seek: &mut String,
@@ -1320,8 +1468,8 @@ fn fields_pane(
     if let Some(row) = response.select {
         asks.push(Ask::Select(row));
     }
-    if response.activate.is_some() {
-        asks.push(Ask::OpenRow);
+    if let Some(row) = response.activate {
+        asks.push(activate_ask(view, features, row, response.double));
     }
     if let Some(column) = response.sort {
         let sort = if column == 0 {
@@ -1733,9 +1881,23 @@ fn schema_props(tr: &crate::i18n::Tr, field: &IndexField) -> Vec<(String, String
 
 /// Whether the selected field has values for the viewer.
 fn selected_has_values(view: &DocumentsView) -> bool {
-    selected_row(view).is_some_and(|r| {
-        !r.field.stored.is_empty() || r.field.doc_values.is_some() || r.field.vector.is_some()
-    })
+    selected_row(view).is_some_and(has_values)
+}
+
+/// Whether a row's field has values for the viewer.
+fn has_values(row: &DocumentsRow) -> bool {
+    !row.field.stored.is_empty() || row.field.doc_values.is_some() || row.field.vector.is_some()
+}
+
+/// What a row activated asks: a double click views its values, if it has some that can be read;
+/// Enter, and a double click on a row without them, loads its term vector, as the TUI's Enter does.
+fn activate_ask(view: &DocumentsView, features: &[Feature], row: usize, double: bool) -> Ask {
+    let viewable = view.rows.get(row).is_some_and(has_values);
+    if double && viewable && features.contains(&Feature::StoredValues) {
+        Ask::ViewRow(row)
+    } else {
+        Ask::OpenRow
+    }
 }
 
 /// Whether the selected field can be rebuilt: the feature, and postings or points to rebuild from.
@@ -2416,7 +2578,9 @@ fn rebuild_section(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::protocol::{BytesValue, DocValues, DocValuesType, Float32, StoredType, StoredValue};
+    use crate::protocol::{
+        BytesValue, DocValues, DocValuesType, DocumentsSegment, Float32, StoredType, StoredValue,
+    };
 
     fn field(name: &str) -> DocumentField {
         DocumentField {
@@ -2677,5 +2841,143 @@ mod tests {
             "36 fields, the empty hidden"
         );
         assert_eq!(fields_caption(tr, 1, 0, false), "1 field");
+    }
+    /// A view of document `doc_id`, the `shown`th, with the stored `fields`, each `(name, values)`.
+    fn view(doc_id: i32, shown: i64, fields: &[(&str, &[&str])]) -> DocumentsView {
+        let rows: Vec<serde_json::Value> = fields
+            .iter()
+            .map(|(name, values)| {
+                let stored: Vec<_> = values
+                    .iter()
+                    .map(|v| serde_json::json!({"binary": false, "type": "STRING", "value": v}))
+                    .collect();
+                serde_json::json!({
+                    "empty": values.is_empty(),
+                    "field": {"hasTermVector": false, "name": name, "stored": stored},
+                    "flags": "---S----",
+                    "matched": false,
+                })
+            })
+            .collect();
+        serde_json::from_value(serde_json::json!({
+            "createdVersionMajor": 10, "deleted": false, "descending": false, "docId": doc_id,
+            "fields": rows.len(), "hideEmpty": false, "hitShown": false, "jumps": [],
+            "loaded": true, "loading": false, "maxDoc": 5, "numbers": "LONG", "rebuilding": false,
+            "rows": rows, "segments": [], "selectedRow": 0, "session": 1, "shown": shown,
+            "sort": "NUMBER", "version": shown,
+        }))
+        .expect("a documents view")
+    }
+
+    fn segment(name: &str, doc_base: i32, max_doc: i32) -> DocumentsSegment {
+        DocumentsSegment {
+            doc_base,
+            index: 0,
+            max_doc,
+            name: name.into(),
+            num_docs: max_doc,
+        }
+    }
+
+    #[test]
+    fn the_viewer_follows_its_field_into_another_document() {
+        let tr = &crate::words::english();
+        let mut screen = DocumentsScreen::default();
+        let first = view(0, 1, &[("body", &["a", "b"])]);
+        screen.follow(tr, &first);
+        screen.open_viewer_on(tr, &first, 0, 1);
+        assert_eq!(screen.viewer.as_ref().map(Viewer::shows), Some((0, 1, 2)));
+
+        assert_eq!(
+            screen.follow(tr, &view(1, 2, &[("body", &["c", "d", "e"])])),
+            None
+        );
+        assert_eq!(screen.viewer.as_ref().map(Viewer::shows), Some((1, 0, 3)));
+        // Back into a document: on its last value.
+        screen.viewer_at_last = true;
+        screen.follow(tr, &view(0, 3, &[("body", &["a", "b"])]));
+        assert_eq!(screen.viewer.as_ref().map(Viewer::shows), Some((0, 1, 2)));
+        // A document without the field keeps the viewer open, on nothing.
+        screen.follow(tr, &view(2, 4, &[("id", &["doc-2"])]));
+        assert_eq!(screen.viewer.as_ref().map(Viewer::shows), Some((2, 0, 0)));
+    }
+
+    #[test]
+    fn the_viewer_selects_its_field_where_the_selection_left_it() {
+        let tr = &crate::words::english();
+        let mut screen = DocumentsScreen::default();
+        let mut first = view(0, 1, &[("id", &["doc-0"]), ("body", &["a"])]);
+        first.selected_row = Some(1);
+        screen.follow(tr, &first);
+        screen.open_viewer_on(tr, &first, 1, 0);
+
+        let next = view(1, 2, &[("id", &["doc-1"]), ("body", &["b"])]);
+        assert_eq!(screen.follow(tr, &next), Some(Ask::Select(1)));
+        // A term hit's field is selected on purpose.
+        let mut hit = view(2, 3, &[("id", &["doc-2"]), ("body", &["c"])]);
+        hit.hit_shown = true;
+        assert_eq!(screen.follow(tr, &hit), None);
+    }
+
+    #[test]
+    fn the_viewers_steps_are_the_documents_screens() {
+        let mut shown = view(0, 1, &[("body", &["a"])]);
+        let ask = |view: &DocumentsView, step| match viewer_ask(view, step) {
+            Some(Ok(ask)) => Some(Some(ask)),
+            Some(Err(Out::Walk { forward: true })) => Some(None),
+            _ => None,
+        };
+        assert_eq!(
+            ask(&shown, ViewerStep::Document(false)),
+            Some(Some(Ask::Step(false)))
+        );
+        assert_eq!(ask(&shown, ViewerStep::Show(3)), Some(Some(Ask::Show(3))));
+        assert_eq!(ask(&shown, ViewerStep::Walk(true)), None);
+        assert_eq!(ask(&shown, ViewerStep::Pin(true)), None);
+        shown.walk = Some(DocumentsWalk::TermDocs);
+        shown.segments = vec![segment("_0", 0, 3), segment("_1", 3, 2)];
+        assert_eq!(ask(&shown, ViewerStep::Walk(true)), Some(None));
+        assert_eq!(
+            ask(&shown, ViewerStep::Pin(true)),
+            Some(Some(Ask::Pin(true)))
+        );
+        assert_eq!(
+            ask(&shown, ViewerStep::Segment(true)),
+            Some(Some(Ask::StepSegment(true)))
+        );
+    }
+
+    #[test]
+    fn the_viewer_says_where_the_steps_go() {
+        let tr = &crate::words::english();
+        let mut shown = view(1, 1, &[("body", &["a"])]);
+        assert_eq!(browse(tr, &shown).place, "");
+        shown.deleted = true;
+        shown.segments = vec![segment("_0", 0, 3)];
+        shown.pinned = Some(0);
+        let browse = browse(tr, &shown);
+        assert_eq!(browse.place, "deleted · segment _0 pinned");
+        assert!(browse.segments && browse.pinned && !browse.walk);
+    }
+    #[test]
+    fn a_double_click_views_a_fields_values_and_enter_loads_its_term_vector() {
+        let shown = view(0, 1, &[("id", &["doc-0"]), ("note", &[])]);
+        let all = [Feature::StoredValues];
+        assert_eq!(activate_ask(&shown, &all, 0, true), Ask::ViewRow(0));
+        assert_eq!(activate_ask(&shown, &all, 0, false), Ask::OpenRow);
+        // Nothing to view, or no reading of stored values: the term vector, as before.
+        assert_eq!(activate_ask(&shown, &all, 1, true), Ask::OpenRow);
+        assert_eq!(activate_ask(&shown, &[], 0, true), Ask::OpenRow);
+    }
+
+    #[test]
+    fn a_double_click_views_its_row_while_another_is_still_selected() {
+        let tr = &crate::words::english();
+        let mut screen = DocumentsScreen::default();
+        let shown = view(0, 1, &[("id", &["doc-0"]), ("body", &["a", "b"])]);
+        screen.follow(tr, &shown);
+        screen.open_viewer_on(tr, &shown, 1, 0);
+        assert_eq!(screen.viewer.as_ref().map(Viewer::field), Some("body"));
+        assert_eq!(screen.viewer.as_ref().map(Viewer::shows), Some((0, 0, 2)));
     }
 }

@@ -513,7 +513,7 @@ ends in `? keys`. Every screen gives these keys one meaning:
 | `s` `S` | sort: the next column, the other direction. On the search screen, `s` sets the similarity and the sort, and `S` reverses the hits' order |
 | `g` | go to another screen with the selection: `t` terms, `s` search, `a` analysis, `c` commit, `d` document, `m` similar documents, `n` nearest vectors, `x` the document explained for the search shown, `g` the top. The menu lists the jumps the selection allows |
 | `b` `B` | browse the documents through a filter, or clear it |
-| `v` `y` `E` `r` | view a value, copy, export, again (read, list or analyze again) |
+| `v` `y` `E` `r` | view a value, copy, export, again (read, list or analyze again). The viewer steps through the documents as their screen does: `←` `→` past the field's last or first value, `[` `]`, `<` `>`, `P` and `i` |
 | `n` `t` `h` `f` `F` | the number format, the point format, hex, the field |
 
 Every text input edits alike: `←` `→` `Home` `End` move, `Backspace` `Delete` delete, `Ctrl+U`

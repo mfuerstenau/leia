@@ -325,6 +325,11 @@ final class DocumentsPlay {
         return opened.flatMap(this::perform);
     }
 
+    /** What the screen asked for when the model's view was handed to it last, such as a row to select. */
+    Optional<Documents.Input> opened() {
+        return opened;
+    }
+
     Optional<Walk> walk() {
         return model.walk();
     }
@@ -469,8 +474,9 @@ final class DocumentsPlay {
         return documents.seeking();
     }
 
+    /** The footer's keys: the viewer's while it is open, as the app shows them. */
     Keys keys() {
-        return documents.keys();
+        return documents.viewer().map(Viewer::keys).orElseGet(documents::keys);
     }
 
     List<GoMenu.Target> jumps() {

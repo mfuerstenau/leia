@@ -18,7 +18,7 @@ import java.util.OptionalInt;
  * @param maxDoc the documents of the index, deleted ones included
  * @param docId the document shown, or the one that could not be read
  * @param shown how many documents were shown so far: when it changes, a frontend drops what it showed
- *     of the one before, such as its value viewer and its scroll
+ *     of the one before, such as its scroll, and its value viewer shows its field in the new one
  * @param loaded whether a document is shown
  * @param deleted whether the document shown is deleted
  * @param error why {@code docId} could not be read
