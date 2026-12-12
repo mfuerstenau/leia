@@ -1,5 +1,5 @@
 <p align="center">
-    <img src="https://badgen.net/badge/Version/1.1.0/blue" />
+    <img src="https://badgen.net/badge/Version/1.2.0/blue" />
     <img src="https://badgen.net/badge/State/Stable/green" />
     <img src="https://badgen.net/badge/License/Apache 2.0/blue" />
     <img src="https://badgen.net/badge/JDK%2fJRE/25/blue" />
@@ -11,9 +11,12 @@
 A **read-only Lucene index inspector** for the terminal and the desktop, as an alternative to
 [Luke](https://github.com/apache/lucene/tree/main/lucene/luke), the tool that ships with Lucene.
 
-![welcome screen](/docs/screenshots/overview.png "overview tab - this is nord theme, can look different on  your terminal")
+![the TUI's overview](/docs/screenshots/overview.png "the TUI's overview tab, nord theme; it can look different in your terminal")
 
-![the GUI's overview](/leia-egui/design/egui-overview.png "leia-gui, the desktop GUI, zinc dark")
+<p>
+  <a href="/leia-egui/design/egui-overview-nord-aurora.png"><img src="/leia-egui/design/egui-overview-nord-aurora.png" alt="leia-gui's overview, Nord Aurora theme" title="leia-gui, the desktop GUI, Nord Aurora" width="49%"></a>
+  <a href="/leia-egui/design/egui-overview-acronym.png"><img src="/leia-egui/design/egui-overview-acronym.png" alt="leia-gui's overview, Acronym theme" title="leia-gui, the desktop GUI, Acronym" width="49%"></a>
+</p>
 
 - **Read-only:** never opens an `IndexWriter` on an index, never takes its write lock, never
   changes a file in the index directory. Safe to point at a live index. The one thing leia writes
@@ -32,19 +35,23 @@ A **read-only Lucene index inspector** for the terminal and the desktop, as an a
 
 ## What it shows
 
-- **Overview:** commit, segments, document counts, the Lucene versions that wrote the index, user data.
+- **Overview:** commit, segments, document counts, the Lucene versions that wrote the index, user data,
+  and where a field's schema differs across segments.
 - **Fields:** index options, norms, payloads, term vectors, doc values, points, vectors, postings
   statistics; on request each field's term count and top terms.
 - **Documents:** one at a time, deleted ones included: stored values, norms, doc values, vectors,
   term vectors, and the terms and points a field was indexed with; a viewer for text, hex, JSON or
-  delimited values.
-- **Terms:** a field's terms with frequencies, their postings with positions, offsets and payloads;
-  a point field's BKD tree and a vector field's HNSW graphs.
+  delimited values, which steps through the documents on its field.
+- **Terms:** a field's terms with frequencies, from a sought one with the terms just before it, their
+  postings with positions, offsets and payloads; a point field's BKD tree and a vector field's HNSW
+  graphs.
 - **Commits:** every commit with its segments, codecs, formats, diagnostics, attributes, files and
-  doc values overlays.
+  doc values overlays; the segments by size, merge hints, and the disk usage by what the files hold.
 - **Search:** classic or standard syntax, a term, doc values, KNN, More-Like-This, or a regex over
-  stored values; similarity and sort, highlighting, explanations, and a filter for the documents screen.
-- **Analysis:** a standard, preset or custom analyzer, step by step, with every token attribute.
+  stored values; similarity and sort, highlighting, and a filter for the documents screen;
+  explanations of any document, two of them compared, and why a document doesn't match.
+- **Analysis:** a standard, preset or custom analyzer, step by step, with every token attribute, and
+  in how many documents of the field each term is.
 - **Check:** Lucene's `CheckIndex` at three levels, read-only, also without a reader.
 - **Export:** a field's terms with their document frequencies, or a document as JSON.
 - **Copy:** the index written anew in a newer Lucene, from Lucene 2.4 to 10 in one pass.
@@ -107,7 +114,8 @@ with `--rpc`, so it needs a Java 25 as `leia` does.
 - It has what the TUI has: open, overview, terms, documents, search, commits, check, analysis,
   export, the converter, runtimes, jars, log and About.
 - **Keys:** hold `Ctrl` for a moment to see the shortcuts, the TUI's keys with `Ctrl`.
-- **Look:** the palette button chooses the theme (zinc dark, zinc light, Nord), the zoom, reduced
+- **Look:** the palette button chooses the theme (zinc dark, zinc light, Nord, Nord Aurora,
+  Acronym), the zoom, reduced
   motion and the language.
 - **Options:** `--open <path>`, `--no-reader`, `--theme`, `--zoom`, `--reduced-motion`, `--lang`,
   `--native-frame`, `--leia <script>` to run another leia, and `--remote`, `--remote-leia`,

@@ -58,7 +58,7 @@ reopens it (Ctrl+Shift+R) or closes it (Ctrl+Shift+W).
   Ctrl+D the runtimes, Ctrl+B folds the sidebar. Tab and Shift+Tab move between the controls, F6
   between the sidebar, the title bar and the content, Enter or Space presses.
 - **Look:** the palette button in the title bar chooses the theme (zinc dark, zinc light, Nord,
-  Nord Aurora; Ctrl+T), the zoom (75 to 200 %; Ctrl +, Ctrl −, Ctrl 0) and reduced motion. The choice is kept in
+  Nord Aurora, Acronym; Ctrl+T), the zoom (75 to 200 %; Ctrl +, Ctrl −, Ctrl 0) and reduced motion. The choice is kept in
   `~/.config/leia-egui/settings` (`$XDG_CONFIG_HOME/leia-egui/settings`).
 - **Language:** the same popup chooses the language, English, German or one of your own (see
   [Languages of your own](#languages-of-your-own)), and switches at once. It is kept in leia's

@@ -16,7 +16,7 @@ It began as a look-and-feel prototype and tries out a flat, minimalist look, the
   the shortcuts work (see below);
 - **responsive**: the content keeps its width up to the window's and is centred, and below 640 px
   of content it is compact: smaller margins, stacked columns, the runtimes' table folded;
-- **themes**: zinc dark, zinc light, Nord and Nord Aurora, from the title bar's Appearance button or Ctrl+T,
+- **themes**: zinc dark, zinc light, Nord, Nord Aurora and Acronym, from the title bar's Appearance button or Ctrl+T,
   kept between runs;
 - **keyboard-only use**: Tab and Shift+Tab reach every control in the order it is seen, with a
   focus ring that shows only when the focus came from the keyboard; F6 jumps between the sidebar,
@@ -143,7 +143,7 @@ cargo run -- --remote ana@index-host --remote-leia '~/leia/leia' --remote-key ~/
 | `--collapsed` | starts with the sidebar as a rail |
 | `--hints` | shows the keyboard hints all the time, for screenshots |
 | `--native-frame` | keeps the window manager's title bar and frame instead of the window's own |
-| `--theme zinc-dark\|zinc-light\|nord\|nord-aurora` | the colour theme, for this run |
+| `--theme zinc-dark\|zinc-light\|nord\|nord-aurora\|acronym` | the colour theme, for this run |
 | `--lang <code>` | the language, for this run and not saved: `en`, `de` or one of the user's that leia's `getLanguages` reports; without it, `LEIA_LANG`, else the language saved, else `en`; an unknown code gives English, says so on stderr and in About |
 | `--zoom <factor>` | the zoom, 0.75 to 2, for this run |
 | `--reduced-motion` | no animations, no smooth scrolling, a still spinner |
