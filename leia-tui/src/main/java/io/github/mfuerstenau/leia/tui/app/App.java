@@ -1744,12 +1744,12 @@ public final class App {
 
     /**
      * What the documents screen does with a key that isn't one of the app's (ADR 0140). While an
-     * operation of its session waits for its answer, the key waits too; the prompts and the viewer
-     * take their keys at once.
+     * operation of its session waits for its answer, the key waits too, also the viewer's, which may
+     * step to another document; the lines typed into take their keys at once.
      */
     private Optional<Action> documentsKey(KeyEvent key) {
         Documents shown = Objects.requireNonNull(documents);
-        if (!shown.prompting() && documentsWaiting()) {
+        if (!shown.typing() && documentsWaiting()) {
             documentsCalls.hold(key);
             return Optional.empty();
         }

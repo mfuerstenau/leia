@@ -242,6 +242,9 @@ public final class Documents {
     /** The delimiters the viewer last split values at, for the next viewer. */
     private Viewer.Delimiters delimiters = Viewer.Delimiters.DEFAULT;
 
+    /** Whether the viewer shows the next document from its last value: it stepped back into it. */
+    private boolean viewerAtLast;
+
     /** The serial of the value to view that the viewer opened on last (ADR 0142). */
     private long openedValue;
 
@@ -307,10 +310,11 @@ public final class Documents {
 
     /**
      * Shows {@code shown}, unless it is of another session or not newer than the one shown: another
-     * document closes the viewer and scrolls the details back up. A value that {@code
-     * viewDocumentsMatches} asked for opens in the viewer.
+     * document scrolls the details back up, and the viewer shows its field in it (ADR 0142). A value
+     * that {@code viewDocumentsMatches} asked for opens in the viewer.
      *
-     * @return the viewer's fetch of that value whole, if it is cut
+     * @return the viewer's fetch of that value whole, if it is cut, or the selection of the viewer's
+     *     field, which the selection left in a document that hid it
      */
     public Optional<Input> show(DocumentsView shown) {
         DocumentsView before = view;
@@ -318,10 +322,8 @@ public final class Documents {
             return Optional.empty();
         }
         view = shown;
-        if (before == null || before.shown() != shown.shown()) {
-            closeViewer();
-            detailsScroll = 0;
-        } else if (!before.selectedRow().equals(shown.selectedRow())) {
+        boolean another = before == null || before.shown() != shown.shown();
+        if (before == null || another || !before.selectedRow().equals(shown.selectedRow())) {
             detailsScroll = 0;
         }
         if (shown.rows().isEmpty()) {
@@ -332,7 +334,73 @@ public final class Documents {
             openedValue = open.get().serial();
             return openValue(open.get());
         }
-        return Optional.empty();
+        Viewer shownViewer = viewer;
+        if (shownViewer == null) {
+            return Optional.empty();
+        }
+        shownViewer.browse(browse(shown));
+        Optional<FieldMatches> matches = fieldMatches(shown, shownViewer.field());
+        if (another || before == null) {
+            OptionalInt row = rowOf(shown, shownViewer.field());
+            shownViewer.follow(
+                    shown.docId(),
+                    row.isPresent()
+                            ? viewerValues(shown.rows().get(row.getAsInt()).field())
+                            : List.of(),
+                    viewerAtLast,
+                    matches.map(FieldMatches::values).orElse(List.of()));
+            viewerAtLast = false;
+            // The selection follows the viewer's field, so that its matches come and Esc ends on it;
+            // but a term hit's field is selected on purpose.
+            if (row.isPresent() && !shown.selectedRow().equals(row) && !shown.hitShown()) {
+                return Optional.of(new Input.SelectRow(row.getAsInt()));
+            }
+        } else if (matches.isPresent() && !matches.equals(fieldMatches(before, shownViewer.field()))) {
+            shownViewer.highlight(matches.get().values());
+        }
+        return shownViewer.fetch().flatMap(this::viewerInput);
+    }
+
+    /** The row of {@code field} in {@code shown}, if it shows it. */
+    private static OptionalInt rowOf(DocumentsView shown, String field) {
+        List<DocumentsRow> rows = shown.rows();
+        for (int i = 0; i < rows.size(); i++) {
+            if (rows.get(i).field().name().equals(field)) {
+                return OptionalInt.of(i);
+            }
+        }
+        return OptionalInt.empty();
+    }
+
+    /** The matches of the search hit in {@code field}, if it is the selected one and has some. */
+    private static Optional<FieldMatches> fieldMatches(DocumentsView shown, String field) {
+        return shown.matches()
+                .flatMap(DocumentsMatches::selected)
+                .filter(matches ->
+                        matches.field().equals(field) && !matches.values().isEmpty());
+    }
+
+    /** How the viewer steps through the documents, as the view says: what it is in, and its walk. */
+    private Viewer.Browse browse(DocumentsView shown) {
+        String pinned = shown.pinned().isPresent()
+                ? words.t(
+                        "tui-documents-pinned-segment",
+                        Arg.text(
+                                "segment",
+                                shown.segments().get(shown.pinned().getAsInt()).name()))
+                : null;
+        String where = Stream.of(
+                        shown.deleted() ? words.t("common-deleted") : null,
+                        pinned,
+                        words.text(shown.note()).orElse(null),
+                        shown.filter().map(filter -> words.text(filter.title())).orElse(null))
+                .filter(Objects::nonNull)
+                .collect(Collectors.joining(" · "));
+        return new Viewer.Browse(
+                where,
+                shown.walk().orElse(null),
+                !shown.segments().isEmpty(),
+                shown.pinned().isPresent());
     }
 
     /** Opens the viewer on the value that {@code viewDocumentsMatches} asked for, with its matches. */
@@ -352,8 +420,9 @@ public final class Documents {
                 open.index(),
                 open.spans(),
                 open.matchCount());
+        opened.browse(browse(Objects.requireNonNull(view)));
         viewer = opened;
-        return opened.fetch().flatMap(Documents::viewerInput);
+        return opened.fetch().flatMap(this::viewerInput);
     }
 
     public void storedValueLoaded(int docId, String field, int index, StoredValue value) {
@@ -392,6 +461,15 @@ public final class Documents {
     /** Whether the go-to-document prompt, the field seek or the viewer takes the keys, Esc included. */
     public boolean prompting() {
         return prompt != null || seek != null || viewer != null;
+    }
+
+    /**
+     * Whether a line takes the keys as they are typed: the go-to-document prompt, the field seek or
+     * the viewer's delimiter form. The viewer's other keys may step to another document, so they
+     * wait for the operation before them, as the screen's own do.
+     */
+    public boolean typing() {
+        return prompt != null || seek != null || (viewer != null && viewer.typing());
     }
 
     /** Whether the field seek takes the keys. */
@@ -466,8 +544,9 @@ public final class Documents {
                         found.get().values().getFirst().valueIndex(),
                         found.get().values())
                 : new Viewer(words, view.docId(), field.get().name(), values, delimiters);
+        opened.browse(browse(view));
         viewer = opened;
-        return opened.fetch().flatMap(Documents::viewerInput);
+        return opened.fetch().flatMap(this::viewerInput);
     }
 
     /** A field's stored values and doc values, as the viewer shows them. */
@@ -501,14 +580,15 @@ public final class Documents {
      * details. The jumps to other screens are {@link #jump}'s (ADR 0120).
      */
     public Optional<Input> handleKey(KeyEvent key) {
+        // The viewer's i opens the prompt over it.
+        if (prompt != null) {
+            return docIdPromptKey(key);
+        }
         if (viewer != null) {
             return viewerKey(key);
         }
         if (seek != null) {
             return seekKey(key);
-        }
-        if (prompt != null) {
-            return docIdPromptKey(key);
         }
         note = null;
         if (view == null) {
@@ -543,7 +623,7 @@ public final class Documents {
         if (event.isPresent() && event.get() instanceof Viewer.Event.Close) {
             closeViewer();
         }
-        return event.flatMap(Documents::viewerInput).or(() -> Optional.of(new Input.Consumed()));
+        return event.flatMap(this::viewerInput).or(() -> Optional.of(new Input.Consumed()));
     }
 
     private Optional<Input> docIdPromptKey(KeyEvent key) {
@@ -721,7 +801,7 @@ public final class Documents {
      */
     public Optional<Input> jump(Jump jump) {
         if (viewer != null) {
-            return viewer.jump(jump).flatMap(Documents::viewerInput);
+            return viewer.jump(jump).flatMap(this::viewerInput);
         }
         note = null;
         Optional<DocumentsJump> found = view == null
@@ -824,9 +904,27 @@ public final class Documents {
         return OptionalInt.empty();
     }
 
-    /** What a viewer event asks of the caller. */
-    private static Optional<Input> viewerInput(Viewer.Event event) {
+    /** What a viewer event asks of the caller: the documents' steps as the screen's own keys ask them. */
+    private Optional<Input> viewerInput(Viewer.Event event) {
+        DocumentsView shown = view;
         return switch (event) {
+            case Viewer.Event.StepDocument step -> {
+                viewerAtLast = !step.forward();
+                yield Optional.of(new Input.Step(step.forward()));
+            }
+            case Viewer.Event.Walk walk ->
+                shown == null ? Optional.empty() : shown.walk().map(kind -> new Input.Walk(kind, walk.forward()));
+            case Viewer.Event.StepSegment step -> Optional.of(new Input.StepSegment(step.forward()));
+            case Viewer.Event.Pin _ ->
+                shown == null || shown.segments().isEmpty()
+                        ? Optional.empty()
+                        : Optional.of(new Input.Pin(shown.pinned().isEmpty()));
+            case Viewer.Event.AskDocument _ -> {
+                if (maxDoc() > 0) {
+                    prompt = new DocIdPrompt();
+                }
+                yield Optional.of(new Input.Consumed());
+            }
             case Viewer.Event.Fetch fetch ->
                 Optional.of(new Input.FetchValue(fetch.docId(), fetch.field(), fetch.index()));
             case Viewer.Event.Copy copy -> Optional.of(new Input.Copy(copy.text()));
@@ -858,11 +956,12 @@ public final class Documents {
                         .split(bottom);
         renderFields(frame, panels.get(0));
         renderDetails(frame, panels.get(1));
-        if (prompt != null) {
-            renderPrompt(frame, area, prompt, maxDoc());
-        }
         if (viewer != null) {
             viewer.render(frame, area);
+        }
+        // Over the viewer too, whose i asks for it.
+        if (prompt != null) {
+            renderPrompt(frame, area, prompt, maxDoc());
         }
     }
 

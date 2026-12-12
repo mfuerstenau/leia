@@ -105,7 +105,7 @@ class DocumentsTest {
         return field(name, null, List.of(), null, false);
     }
 
-    private static StoredValue string(String value) {
+    static StoredValue string(String value) {
         return new StoredValue(StoredType.STRING, value, false);
     }
 
@@ -123,7 +123,7 @@ class DocumentsTest {
                 rankValues());
     }
 
-    private static GetDocumentResult document(
+    static GetDocumentResult document(
             int docId, boolean deleted, List<StoredValue> id, List<StoredValue> body, @Nullable DocValues rank) {
         return new GetDocumentResult(
                 docId,
@@ -740,10 +740,11 @@ class DocumentsTest {
         documents.handleKey(key(KeyCode.ENTER));
         assertThat(render(documents, 100, 20)).contains("│2  0");
 
-        // Also when another document closes the viewer.
+        // Also on another document.
         documents.handleKey(key('d'));
         documents.handleKey(key('c'));
         documents.handleKey(key(KeyCode.ENTER));
+        documents.handleKey(key(KeyCode.ESCAPE));
         documents.loaded(document(1));
         documents.handleKey(key('v'));
         documents.handleKey(key('d'));
@@ -861,9 +862,10 @@ class DocumentsTest {
         assertThat(documents.handleKey(key(KeyCode.RIGHT))).hasValue(new Documents.Input.FetchValue(2, "body", 1));
         documents.storedValueLoaded(2, "body", 1, string("second, whole"));
         assertThat(render(documents, 100, 20)).contains("│second, whole");
-        // Another document closes the viewer.
+        // Another document shows its field in the viewer, from its first value.
         documents.loaded(document(3));
-        assertThat(documents.viewer()).isEmpty();
+        assertThat(documents.viewer()).isPresent();
+        assertThat(render(documents, 100, 20)).contains("#3 · body · 1 of 2", "│red blue");
     }
 
     @Test
@@ -1633,5 +1635,148 @@ class DocumentsTest {
         documents.reconstructFailed(7, "Job cancelled");
         assertThat(render(documents, 140, 50)).contains("cannot rebuild it: Job cancelled");
         assertThat(documents.handleKey(key('I'))).contains(new Request.Reconstruct(1, "id", List.of()));
+    }
+
+    // Browsing the documents from the viewer.
+
+    @Test
+    void theViewerStepsThroughTheDocumentsOnItsField() {
+        DocumentsPlay documents = documents();
+        documents.loaded(document(0));
+        documents.handleKey(key('v'));
+        assertThat(render(documents, 100, 20)).contains("#0 · id · 1 of 1", "│doc-0");
+
+        assertThat(documents.handleKey(key(KeyCode.RIGHT))).isEqualTo(load(1));
+        documents.loaded(document(1));
+
+        assertThat(documents.viewer()).isPresent();
+        assertThat(render(documents, 100, 20)).contains("#1 · id · 1 of 1", "│doc-1");
+        assertThat(documents.handleKey(key(KeyCode.LEFT))).isEqualTo(load(0));
+        documents.loaded(document(0));
+        assertThat(render(documents, 100, 20)).contains("│doc-0");
+        // Esc leaves it on the document it stepped to.
+        documents.handleKey(key(KeyCode.ESCAPE));
+        assertThat(documents.viewer()).isEmpty();
+        assertThat(render(documents, 100, 20)).contains("#0 of 0–4");
+    }
+
+    @Test
+    void theViewerRollsOverTheValuesIntoTheNextAndThePreviousDocument() {
+        DocumentsPlay documents = documents();
+        documents.loaded(document(0));
+        documents.handleKey(key(KeyCode.DOWN));
+        documents.handleKey(key('v'));
+
+        assertThat(documents.handleKey(key(KeyCode.RIGHT))).isEmpty();
+        assertThat(render(documents, 100, 20)).contains("#0 · body · 2 of 2");
+        assertThat(documents.handleKey(key(KeyCode.RIGHT))).isEqualTo(load(1));
+        documents.loaded(document(1));
+        assertThat(render(documents, 100, 20)).contains("#1 · body · 1 of 2");
+
+        // Back into a document: on its last value.
+        assertThat(documents.handleKey(key(KeyCode.LEFT))).isEqualTo(load(0));
+        documents.loaded(document(0));
+        assertThat(render(documents, 100, 20)).contains("#0 · body · 2 of 2", "│second");
+    }
+
+    @Test
+    void theViewerKeepsItsFieldThroughADocumentWithNothingInIt() {
+        DocumentsPlay documents = documents();
+        documents.loaded(document(0));
+        documents.handleKey(key(KeyCode.DOWN));
+        documents.handleKey(key('e'));
+        documents.handleKey(key('v'));
+
+        documents.handleKey(key(KeyCode.RIGHT));
+        documents.handleKey(key(KeyCode.RIGHT));
+        documents.loaded(new GetDocumentResult(
+                1,
+                false,
+                List.of(
+                        field("id", null, List.of(string("doc-1")), null, false),
+                        empty("body"),
+                        field("rank", null, List.of(), rankValues(), false),
+                        empty("extra"))));
+        assertThat(documents.viewer()).isPresent();
+        assertThat(render(documents, 100, 20)).contains("Document 1 has nothing in body.");
+
+        assertThat(documents.handleKey(key(KeyCode.RIGHT))).isEqualTo(load(2));
+        documents.loaded(document(2));
+        assertThat(render(documents, 100, 20)).contains("#2 · body · 1 of 2");
+        // The empty fields are hidden, so the selection had left body: it goes back to it.
+        assertThat(documents.opened()).hasValue(new Documents.Input.SelectRow(1));
+    }
+
+    @Test
+    void theViewerGoesToADocumentId() {
+        DocumentsPlay documents = documents();
+        documents.loaded(document(0));
+        documents.handleKey(key('v'));
+
+        assertThat(documents.handleKey(key('i'))).isEmpty();
+        assertThat(render(documents, 100, 20)).contains("Go to document", "0 to 4");
+        documents.handleKey(key('3'));
+        assertThat(documents.handleKey(key(KeyCode.ENTER))).isEqualTo(load(3));
+        documents.loaded(document(3));
+
+        assertThat(render(documents, 100, 20)).contains("#3 · id", "│doc-3");
+        // Esc closes the prompt, not the viewer.
+        documents.handleKey(key('i'));
+        documents.handleKey(key(KeyCode.ESCAPE));
+        assertThat(documents.viewer()).isPresent();
+    }
+
+    @Test
+    void theViewerStepsThroughTheMatchesOfAFilter() {
+        DocumentsPlay documents = documents();
+        documents.loaded(document(0));
+        documents.startFilter("red", filterParams(false), 0);
+        documents.filterStarted(1, 9);
+        documents.filterProgress(1, built(9, 2));
+        documents.filterStepped(1, new StepFilterParams(9, 0, true), FilterStep.NEAREST, new FilterMatch(1, 0));
+        documents.loaded(document(1));
+        documents.handleKey(key('v'));
+        assertThat(render(documents, 100, 20)).contains("#1 · id", "filter red: 1 of 2");
+
+        assertThat(documents.handleKey(key(KeyCode.RIGHT))).isEqualTo(step(9, 2, true, FilterStep.MOVE));
+        documents.filterStepped(1, new StepFilterParams(9, 2, true), FilterStep.MOVE, new FilterMatch(3, 1));
+        documents.loaded(document(3));
+
+        assertThat(render(documents, 100, 20)).contains("#3 · id", "│doc-3", "filter red: 2 of 2");
+    }
+
+    @Test
+    void theViewerPinsTheSegmentAndSaysWhenItEnds() {
+        DocumentsPlay documents = segmented();
+        documents.loaded(document(0));
+        documents.handleKey(key('v'));
+
+        documents.handleKey(key('P'));
+        assertThat(render(documents, 100, 20)).contains("segment _0");
+        assertThat(documents.handleKey(key(KeyCode.RIGHT))).isEqualTo(load(1));
+        documents.loaded(document(1));
+        assertThat(documents.handleKey(key(KeyCode.RIGHT))).isEmpty();
+
+        assertThat(documents.viewer()).isPresent();
+        assertThat(render(documents, 100, 20)).contains("#1 · id", "last document of _0");
+        assertThat(documents.handleKey(key('>'))).isEqualTo(load(2));
+    }
+
+    @Test
+    void theViewerWalksThroughTheDocumentsOfATerm() {
+        DocumentsPlay documents = documents();
+        documents.showHit(hit("body", 2, 1));
+        documents.loaded(document(2));
+        documents.handleKey(key('v'));
+        assertThat(TestScreens.allKeys(documents.viewer().orElseThrow().keys())).contains("[ ] term docs");
+
+        assertThat(documents.handleKey(key(']'))).hasValue(new Documents.Input.Walk(DocumentsWalk.TERM_DOCS, true));
+        // The terms screen hands the next posting over.
+        documents.showHit(hit("body", 4, 2));
+        documents.loaded(document(4));
+
+        assertThat(render(documents, 100, 20)).contains("#4 · body · 1 of 2");
+        assertThat(documents.opened()).isEmpty();
+        assertThat(documents.handleKey(key('['))).hasValue(new Documents.Input.Walk(DocumentsWalk.TERM_DOCS, false));
     }
 }

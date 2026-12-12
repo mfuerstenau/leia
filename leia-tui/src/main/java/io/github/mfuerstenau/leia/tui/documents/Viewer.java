@@ -19,6 +19,7 @@ import io.github.mfuerstenau.leia.client.i18n.InvalidInput;
 import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.values.Optionals;
 import io.github.mfuerstenau.leia.i18n.Arg;
+import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsWalk;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.document.GetDocumentResult;
 import io.github.mfuerstenau.leia.protocol.document.KnnVector;
@@ -58,7 +59,9 @@ import tools.jackson.databind.json.JsonMapper;
  * screen, as text, as a hex dump, as pretty-printed JSON, or split at a delimiter. A stored value
  * that {@code getDocument} cut (ADR 0008) is fetched whole when it is shown. A value from the regex
  * scan shows its matches highlighted in the text mode, and {@code m}/{@code M} jump between them
- * (ADR 0027).
+ * (ADR 0027). It steps through the documents as the documents screen does: ←/→ past the field's
+ * last or first value, {@code [}/{@code ]}, {@code <}/{@code >}, {@code P} and {@code i} ask for
+ * them, and {@link #follow} shows the field of the document that came (ADR 0142).
  */
 public final class Viewer {
 
@@ -109,6 +112,35 @@ public final class Viewer {
         record Help() implements Event {}
 
         record Close() implements Event {}
+
+        /** ←/→ past the last or the first value: the next or the previous document, as ←/→ step them. */
+        record StepDocument(boolean forward) implements Event {}
+
+        /** {@code [}/{@code ]}: the previous or next document of the documents screen's walk. */
+        record Walk(boolean forward) implements Event {}
+
+        /** {@code <}/{@code >}: the first document of the previous or next segment. */
+        record StepSegment(boolean forward) implements Event {}
+
+        /** {@code P}: pins the document's segment, or unpins it. */
+        record Pin() implements Event {}
+
+        /** {@code i}: asks for a document id to go to. */
+        record AskDocument() implements Event {}
+    }
+
+    /**
+     * How the documents screen steps through the documents, as its view says.
+     *
+     * @param where what the viewer's title says about it, such as the filter's position; may be empty
+     * @param walk what {@code [}/{@code ]} step through; null if nothing
+     * @param segments whether the index has segments to step through and pin
+     * @param pinned whether a segment is pinned
+     */
+    public record Browse(String where, @Nullable DocumentsWalk walk, boolean segments, boolean pinned) {
+
+        /** Neither a walk nor segments, and nothing to say. */
+        public static final Browse NONE = new Browse("", null, false, false);
     }
 
     /** How the shown value is shown. */
@@ -623,10 +655,13 @@ public final class Viewer {
         }
     }
 
-    private final int docId;
+    private int docId;
     private final String field;
-    private final List<Value> values;
+    /** The field's values in the document shown; empty if it has none. */
+    private List<Value> values;
+
     private int current;
+    private Browse browse = Browse.NONE;
     private Mode mode;
     private Delimiters delimiters;
 
@@ -704,17 +739,7 @@ public final class Viewer {
             int index,
             List<ValueHighlight> highlights) {
         Viewer viewer = new Viewer(words, docId, field, values, delimiters);
-        for (ValueHighlight highlight : highlights) {
-            for (Value value : values) {
-                if (value.stored == highlight.valueIndex()) {
-                    value.matches = highlight.spans().stream()
-                            .filter(span -> span.start() >= 0 && span.end() >= 0)
-                            .map(span -> new ByteRange(span.start(), span.end()))
-                            .toList();
-                    value.matchCount = Math.max(highlight.matchCount(), 0);
-                }
-            }
-        }
+        viewer.mark(highlights);
         for (int i = 0; i < values.size(); i++) {
             if (values.get(i).stored == index) {
                 viewer.current = i;
@@ -726,8 +751,76 @@ public final class Viewer {
         return viewer;
     }
 
+    /**
+     * Shows the field in document {@code docId}, which another step brought: its {@code values},
+     * which may be empty, from the first one on, or the last with {@code atLast}, and with the
+     * matches of {@code highlights} marked, from the first value that has one on. The mode and the
+     * delimiters stay. {@link #fetch} then fetches the value, if it is cut.
+     */
+    public void follow(int docId, List<Value> values, boolean atLast, List<ValueHighlight> highlights) {
+        this.docId = docId;
+        this.values = List.copyOf(values);
+        current = atLast ? Math.max(values.size() - 1, 0) : 0;
+        mark(highlights);
+        if (!atLast && !highlights.isEmpty()) {
+            for (int i = 0; i < values.size(); i++) {
+                if (values.get(i).stored == highlights.getFirst().valueIndex()) {
+                    current = i;
+                    break;
+                }
+            }
+        }
+        message = null;
+        if (values.isEmpty()) {
+            scroll = 0;
+            wrapped = null;
+        } else {
+            show(current);
+        }
+    }
+
+    /** Marks the matches of {@code highlights}, which came after the document. */
+    public void highlight(List<ValueHighlight> highlights) {
+        mark(highlights);
+        wrapped = null;
+        matchIndex = 0;
+        toMatch = !values.isEmpty() && !values.get(current).matches.isEmpty();
+    }
+
+    private void mark(List<ValueHighlight> highlights) {
+        for (ValueHighlight highlight : highlights) {
+            for (Value value : values) {
+                if (value.stored == highlight.valueIndex()) {
+                    value.matches = highlight.spans().stream()
+                            .filter(span -> span.start() >= 0 && span.end() >= 0)
+                            .map(span -> new ByteRange(span.start(), span.end()))
+                            .toList();
+                    value.matchCount = Math.max(highlight.matchCount(), 0);
+                }
+            }
+        }
+    }
+
+    /** How the documents screen steps through the documents now. */
+    public void browse(Browse browse) {
+        this.browse = browse;
+    }
+
+    /** The document whose values are shown. */
+    public int docId() {
+        return docId;
+    }
+
+    /** The field whose values are shown. */
+    public String field() {
+        return field;
+    }
+
     /** Fetches the shown value whole, if it is cut and not fetched yet. */
     public Optional<Event> fetch() {
+        if (values.isEmpty()) {
+            return Optional.empty();
+        }
         Value value = values.get(current);
         if (value.stored < 0 || value.fullLength == null || value.fetching || value.error != null) {
             return Optional.empty();
@@ -770,6 +863,11 @@ public final class Viewer {
         return delimiters;
     }
 
+    /** Whether the delimiter form is open, which takes the keys as they are typed. */
+    public boolean typing() {
+        return form != null;
+    }
+
     /** The keys of the delimiter form while it is open, which takes every key; empty otherwise. */
     public Optional<String> promptKeys() {
         return form != null
@@ -785,8 +883,20 @@ public final class Viewer {
     /** The keys of the viewer (ADR 0120). */
     public Keys keys() {
         return Keys.builder(words)
-                .key(MOVE, "←→", "tui-key-value")
-                .keyIf(!values.get(current).matches.isEmpty(), MOVE, "m/M", "tui-key-next-previous-match")
+                .key(MOVE, "←→", "tui-key-value-or-doc")
+                .keyIf(
+                        browse.walk() != null,
+                        MOVE,
+                        "[ ]",
+                        browse.walk() == DocumentsWalk.TERM_DOCS ? "tui-key-term-docs" : "tui-key-hits")
+                .key(MOVE, "i", "tui-key-go-to-doc")
+                .keyIf(
+                        !values.isEmpty() && !values.get(current).matches.isEmpty(),
+                        MOVE,
+                        "m/M",
+                        "tui-key-next-previous-match")
+                .moreIf(browse.segments(), MOVE, "< >", "tui-key-segment")
+                .moreIf(browse.segments(), MOVE, "P", browse.pinned() ? "tui-key-unpin-segment" : "tui-key-pin-segment")
                 .more(MOVE, "Space", "tui-key-page")
                 .key(SHOW, "t", "tui-key-text")
                 .key(SHOW, "h", "tui-key-hex")
@@ -806,7 +916,7 @@ public final class Viewer {
     /** What {@code jump} does from the viewer: {@code g a} analyzes the shown value. */
     public Optional<Event> jump(Jump jump) {
         message = null;
-        if (jump != Jump.ANALYSIS) {
+        if (jump != Jump.ANALYSIS || values.isEmpty()) {
             return Optional.empty();
         }
         Value value = values.get(current);
@@ -819,7 +929,6 @@ public final class Viewer {
             formKey(key);
             return Optional.empty();
         }
-        Value value = values.get(current);
         switch (key.code()) {
             case ESCAPE -> {
                 return Optional.of(new Event.Close());
@@ -848,9 +957,26 @@ public final class Viewer {
                     case '?' -> {
                         return Optional.of(new Event.Help());
                     }
+                    case '[', ']' -> {
+                        return browse.walk() != null
+                                ? Optional.of(new Event.Walk(key.codePoint() == ']'))
+                                : Optional.empty();
+                    }
+                    case '<', '>' -> {
+                        return browse.segments()
+                                ? Optional.of(new Event.StepSegment(key.codePoint() == '>'))
+                                : Optional.empty();
+                    }
+                    case 'P' -> {
+                        return browse.segments() ? Optional.of(new Event.Pin()) : Optional.empty();
+                    }
+                    case 'i' -> {
+                        return Optional.of(new Event.AskDocument());
+                    }
                     case 'm', 'M' -> {
-                        if (!value.matches.isEmpty()) {
-                            int last = value.matches.size() - 1;
+                        List<ByteRange> matches = values.isEmpty() ? List.of() : values.get(current).matches;
+                        if (!matches.isEmpty()) {
+                            int last = matches.size() - 1;
                             matchIndex = key.codePoint() == 'm'
                                     ? Math.min(matchIndex + 1, last)
                                     : Math.max(matchIndex - 1, 0);
@@ -881,7 +1007,7 @@ public final class Viewer {
 
     private Optional<Event> previous() {
         if (current == 0) {
-            return Optional.empty();
+            return Optional.of(new Event.StepDocument(false));
         }
         show(current - 1);
         return fetch();
@@ -889,7 +1015,7 @@ public final class Viewer {
 
     private Optional<Event> next() {
         if (current + 1 >= values.size()) {
-            return Optional.empty();
+            return Optional.of(new Event.StepDocument(true));
         }
         show(current + 1);
         return fetch();
@@ -949,6 +1075,9 @@ public final class Viewer {
      * or the items one per line.
      */
     private Optional<Event> copy() {
+        if (values.isEmpty()) {
+            return Optional.empty();
+        }
         Value value = values.get(current);
         if (value.fullLength != null) {
             message = words.t("tui-viewer-not-copied");
@@ -973,10 +1102,15 @@ public final class Viewer {
     }
 
     public void render(Frame frame, Rect area) {
+        String where = browse.where().isEmpty() ? "" : "· " + browse.where() + " ";
+        if (values.isEmpty()) {
+            renderNothing(frame, area, " #" + docId + " · " + field + " " + where);
+            return;
+        }
         Value value = values.get(current);
-        String title = " " + field + " · "
+        String title = " #" + docId + " · " + field + " · "
                 + words.t("tui-viewer-of", Arg.number("index", current + 1L), Arg.number("count", values.size()))
-                + " · " + value.kind + " · " + words.size(value.size()) + " ";
+                + " · " + value.kind + " · " + words.size(value.size()) + " " + where;
         Block.Builder block = Panels.box()
                 .title(title)
                 .borderStyle(Palette.current().base().patch(Palette.current().heading()));
@@ -1028,6 +1162,26 @@ public final class Viewer {
         if (form != null) {
             renderForm(frame, area, form);
         }
+    }
+
+    /** The document has nothing in the field: says so, and that the steps go on. */
+    private void renderNothing(Frame frame, Rect area, String title) {
+        Block block = Panels.box()
+                .title(title)
+                .borderStyle(Palette.current().base().patch(Palette.current().heading()))
+                .build();
+        Panels.clear(frame, area);
+        frame.renderWidget(
+                Paragraph.builder()
+                        .text(Text.from(Line.styled(
+                                words.t(
+                                        "tui-viewer-nothing",
+                                        Arg.text("doc", Integer.toString(docId)),
+                                        Arg.text("field", field)),
+                                muted())))
+                        .block(block)
+                        .build(),
+                area);
     }
 
     /** Scrolls to the match that {@code m} or {@code M} chose, once the text has it. */
