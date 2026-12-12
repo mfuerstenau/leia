@@ -26,7 +26,7 @@ Indexes often live on a server, under an Elasticsearch or OpenSearch whose `lib/
    - Each question becomes a dialog, sorted by its text and `SSH_ASKPASS_PROMPT`: the host's key to trust (Trust and connect answers `yes`), a password or passphrase (a masked field), a confirmation, or a notice such as "touch your security key", shown until ssh withdraws it. Any other question, such as a one-time code, gets a field with Show.
    - ssh's question shows as ssh wrote it, English, as the OS's messages stay (ADR 0155).
    - No answer is logged, kept or saved: the field is overwritten once sent. The connection's log says what was asked and whether it was answered.
-   - A changed host key makes ssh refuse on its own. The GUI says so, with `ssh-keygen -R <host>`.
+   - A changed host key makes ssh refuse on its own. The GUI says so, with ssh's own `ssh-keygen -f <file> -R <host>` where ssh's lines name it (an alias's `HostName` and `Port`, another `UserKnownHostsFile`), else `ssh-keygen -R <host>` (revised 2026-12-12).
 3. **Connect before switching, one leia at a time.**
    - The attempt runs beside the local leia. It is a `version` call through ssh, and it switches only once that answers, so a failed or cancelled attempt leaves the GUI as it was.
    - The switch builds the app's per-leia state anew: its sessions, the open index, Back's places and the runtimes. It keeps the look, the sidebar and the language. The leia before is ended on a thread of its own: closing its stdin ends it, through ssh too.
@@ -48,7 +48,7 @@ Indexes often live on a server, under an Elasticsearch or OpenSearch whose `lib/
 - A remote index is inspected as a local one, with that machine's runtimes, jars, `--server`, history and caches. Every byte goes through ssh's encrypted channel. Nothing listens on the network but the loopback port of an attempt, while it lasts.
 - ssh's askpass needs OpenSSH 8.4 or newer for `SSH_ASKPASS_REQUIRE`. Older ssh, and Windows' ssh if it ignores the variable, can't ask: key authentication with an agent works still, and the failure says what ssh said.
 - leia and leia-gui of different versions may disagree on the protocol. The warning says so; the schema's types fail loudly where they do.
-- The fake-ssh wire tests (`wire_test.rs`) run the helper through a stub that asks as OpenSSH does, then runs leia. `design/shots.sh` shows the dialogs with the same stub. Real ssh is checked by hand.
+- The fake-ssh wire tests (`wire_test.rs`) run the helper through a stub that asks as OpenSSH does, then runs leia. `design/shots.sh` shows the dialogs with the same stub. Real ssh is checked by hand against a throw-away sshd in a container, `leia-egui/tools/sshd/` (2026-12-12: Linux's OpenSSH 9.6 and Windows' 9.5p2).
 
 ## Alternatives considered
 
