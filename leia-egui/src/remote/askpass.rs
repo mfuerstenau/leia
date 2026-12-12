@@ -72,6 +72,28 @@ pub fn classify(text: &str, hint: Option<&str>) -> Kind {
     }
 }
 
+/// What a [`Kind::Secret`] question asks for, which its dialog's title names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Secret {
+    Password,
+    /// A key's passphrase.
+    Passphrase,
+    /// A security key's PIN.
+    Pin,
+}
+
+/// Tells what a secret question of ssh's asks for, by its text: a password unless it says otherwise.
+pub fn secret(text: &str) -> Secret {
+    let text = text.to_lowercase();
+    if text.contains("passphrase") {
+        Secret::Passphrase
+    } else if text.contains("enter pin") {
+        Secret::Pin
+    } else {
+        Secret::Password
+    }
+}
+
 /// A question, as the UI shows it: ssh's own text, English as ssh's messages are.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Prompt {
@@ -318,6 +340,24 @@ mod tests {
         ED25519 key fingerprint is SHA256:3dpVNkFp0hBRfSvvL5HuUUprIMsY7jZFfKVKiq0vLIM.\n\
         This key is not known by any other names.\n\
         Are you sure you want to continue connecting (yes/no/[fingerprint])? ";
+
+    #[test]
+    fn tells_a_password_from_a_passphrase_and_a_pin() {
+        assert_eq!(secret("ana@index-host's password: "), Secret::Password);
+        assert_eq!(secret("(ana@index-host) Password: "), Secret::Password);
+        assert_eq!(
+            secret("Enter passphrase for key '/home/ana/.ssh/id_ed25519': "),
+            Secret::Passphrase
+        );
+        assert_eq!(
+            secret("Bad passphrase, try again for /home/ana/.ssh/id_ed25519: "),
+            Secret::Passphrase
+        );
+        assert_eq!(
+            secret("Enter PIN for ED25519-SK key /home/ana/.ssh/id_ed25519_sk: "),
+            Secret::Pin
+        );
+    }
 
     #[test]
     fn sorts_openssh_s_questions() {

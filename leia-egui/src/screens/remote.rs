@@ -737,7 +737,11 @@ pub fn prompt_dialog(
         Kind::Secret | Kind::Other => {
             let secret = prompt.kind == Kind::Secret;
             let title = tr.t(if secret {
-                "gui-askpass-secret-title"
+                match askpass::secret(&prompt.text) {
+                    askpass::Secret::Password => "gui-askpass-password-title",
+                    askpass::Secret::Passphrase => "gui-askpass-passphrase-title",
+                    askpass::Secret::Pin => "gui-askpass-pin-title",
+                }
             } else {
                 "gui-askpass-question-title"
             });
