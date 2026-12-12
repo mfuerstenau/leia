@@ -937,6 +937,10 @@ gui-viewer-delimiters-body = Where the value splits into items, and an item into
 gui-viewer-value-of = value { $index } of { $count }
 gui-viewer-next = The next value ({ $key })
 gui-viewer-previous = The value before ({ $key })
+gui-viewer-detail-nothing = document { $doc }
+gui-viewer-nothing-title = Nothing in { $field }
+gui-viewer-nothing-body = Document { $doc } has no value in this field. { $before } and { $next } step on through the documents.
+gui-viewer-pinned = segment { $segment } pinned
 
 ## The analysis (AN-1 to AN-6). $step is a component's name, $why leia's words.
 

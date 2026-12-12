@@ -108,6 +108,8 @@ shots() {
         --press ctrl+f --type blob --press enter --press ctrl+v --press h
     shot documents-viewer-json --screen documents "${demo[@]}" --press ctrl+g --type 42 --press enter \
         --press ctrl+f --type _source --press enter --press ctrl+v --press j
+    shot documents-viewer-browse --screen documents "${demo[@]}" --press ctrl+g --type 42 --press enter \
+        --press ctrl+f --type blob --press enter --press ctrl+v --press ctrl+p --press arrowright
 
     # Search (SE-1 to SE-13)
     shot search --screen search "${demo[@]}" "${query[@]}"

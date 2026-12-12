@@ -882,6 +882,8 @@ public final class Viewer {
 
     /** The keys of the viewer (ADR 0120). */
     public Keys keys() {
+        // A document with nothing in the field has no value to show or copy.
+        boolean any = !values.isEmpty();
         return Keys.builder(words)
                 .key(MOVE, "←→", "tui-key-value-or-doc")
                 .keyIf(
@@ -897,12 +899,12 @@ public final class Viewer {
                         "tui-key-next-previous-match")
                 .moreIf(browse.segments(), MOVE, "< >", "tui-key-segment")
                 .moreIf(browse.segments(), MOVE, "P", browse.pinned() ? "tui-key-unpin-segment" : "tui-key-pin-segment")
-                .more(MOVE, "Space", "tui-key-page")
-                .key(SHOW, "t", "tui-key-text")
-                .key(SHOW, "h", "tui-key-hex")
-                .key(SHOW, "J", "tui-key-json")
-                .key(SHOW, "d", "tui-key-delimited")
-                .key(DO, "y", "tui-key-copy")
+                .moreIf(any, MOVE, "Space", "tui-key-page")
+                .keyIf(any, SHOW, "t", "tui-key-text")
+                .keyIf(any, SHOW, "h", "tui-key-hex")
+                .keyIf(any, SHOW, "J", "tui-key-json")
+                .keyIf(any, SHOW, "d", "tui-key-delimited")
+                .keyIf(any, DO, "y", "tui-key-copy")
                 // Before the app's g and ?, which follow in groups of their own.
                 .key(DO, "Esc", "tui-key-close")
                 .build();

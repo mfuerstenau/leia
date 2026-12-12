@@ -3,7 +3,8 @@
 //! document's fetch cut is fetched whole with `getStoredValue` once it is shown. It shows a value as
 //! text, as a hex dump of its bytes, as JSON pretty-printed, or split into items at delimiters, and
 //! marks the matches of a search hit. It is the frontend's, as leia's ADR 0142 §5 says: the TUI's
-//! `Viewer` in Rust.
+//! `Viewer` in Rust. It steps through the documents as the documents screen does, past its
+//! field's last or first value too, and shows its field in each document that comes (§6).
 
 use std::ops::Range;
 
@@ -17,15 +18,17 @@ use crate::{
     icons,
     methods::GetStoredValue,
     protocol::{
-        BytesValue, DocumentField, Float32, GetStoredValueParams, GetStoredValueResult, KnnVector,
-        StoredType, StoredValue, VectorEncoding,
+        BytesValue, DocumentField, FieldMatches, Float32, GetStoredValueParams,
+        GetStoredValueResult, KnnVector, StoredType, StoredValue, ValueHighlight, VectorEncoding,
     },
     rpc::{Call, Pending},
     shell,
     theme::{self, Variant, c},
     widgets::{
+        button::Size,
         field::TextField,
         popover::{FormAnswer, form_row, popover_button, popover_form},
+        states,
     },
 };
 
@@ -897,11 +900,45 @@ pub struct Answer {
     pub close: bool,
     /// The delimiters applied, for the next viewer to open with.
     pub delimiters: Option<Delimiters>,
+    /// A step through the documents, as the documents screen's own keys ask it.
+    pub step: Option<ViewerStep>,
+}
+
+/// A step through the documents that the viewer asks of the documents screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ViewerStep {
+    /// The next or the previous document, through the filter and the pinned segment: ←/→ past
+    /// the field's last or first value.
+    Document(bool),
+    /// The next or previous posting of the hit's term, or hit of the search.
+    Walk(bool),
+    /// The first document of the next or the previous segment.
+    Segment(bool),
+    /// The segment pinned, or unpinned.
+    Pin(bool),
+    /// A document by its number.
+    Show(i32),
+}
+
+/// How the documents screen steps through the documents, as its view says.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Browse {
+    /// What the head says about it, such as the filter's position; may be empty.
+    pub place: String,
+    /// Whether Ctrl+[ and Ctrl+] walk a term's postings or a search's hits.
+    pub walk: bool,
+    /// Whether the index has segments to step through and pin.
+    pub segments: bool,
+    pub pinned: bool,
+    /// Whether the steps go through a filter's matches.
+    pub filtered: bool,
+    pub max_doc: i32,
 }
 
 pub struct Viewer {
     doc_id: i32,
     field: String,
+    /// The field's values in the document shown; empty if it has none.
     values: Vec<Value>,
     current: usize,
     mode: Mode,
@@ -918,7 +955,20 @@ pub struct Viewer {
     fetch: Option<(i32, Pending<GetStoredValueResult>)>,
     /// The shown value formatted and wrapped, for its key.
     cache: Option<(CacheKey, Wrapped, Option<String>, Option<String>)>,
+    browse: Browse,
+    /// A step through the documents that a key or a button asked for this frame.
+    asked: Option<ViewerStep>,
+    /// The Go to line as typed, and why it can't go there.
+    go_to: String,
+    go_to_error: Option<String>,
+    /// Whether the next frame puts the focus on the Go to line: Ctrl+G.
+    focus_go_to: bool,
+    /// The matches marked, by value: what `highlight` compares the view's with.
+    marked: Vec<Marked>,
 }
+
+/// A value's matches as marked: its index, its count of matches and the spans.
+type Marked = (i32, i32, Vec<(i32, i32)>);
 
 #[derive(Clone, Debug, PartialEq)]
 struct CacheKey {
@@ -956,7 +1006,120 @@ impl Viewer {
             scroll_to: None,
             fetch: None,
             cache: None,
+            browse: Browse::default(),
+            asked: None,
+            go_to: doc_id.to_string(),
+            go_to_error: None,
+            focus_go_to: false,
+            marked: Vec::new(),
         }
+    }
+
+    /// The document, the value shown and how many there are.
+    #[cfg(test)]
+    pub fn shows(&self) -> (i32, usize, usize) {
+        (self.doc_id, self.current, self.values.len())
+    }
+
+    /// The field whose values are shown.
+    pub fn field(&self) -> &str {
+        &self.field
+    }
+
+    /// How the documents screen steps through the documents now.
+    pub fn browse(&mut self, browse: Browse) {
+        self.browse = browse;
+    }
+
+    /// Puts the focus on the Go to line, which the documents screen's Ctrl+G asks for.
+    pub fn focus_go_to(&mut self) {
+        self.focus_go_to = true;
+    }
+
+    /// Shows the field in document `doc_id`, which another step brought: its `values`, which may
+    /// be empty, from the first on, or the last with `at_last`, with the matches of `found`
+    /// marked, from the first value that has one on. The mode and the delimiters stay; a fetch of
+    /// the document before is dropped.
+    pub fn follow(
+        &mut self,
+        doc_id: i32,
+        values: Vec<Value>,
+        at_last: bool,
+        found: Option<&FieldMatches>,
+    ) {
+        self.doc_id = doc_id;
+        self.values = values;
+        self.fetch = None;
+        self.cache = None;
+        self.marked = Vec::new();
+        self.go_to = doc_id.to_string();
+        self.go_to_error = None;
+        self.mark(found);
+        let first_match = self.values.iter().position(|v| !v.matches.is_empty());
+        let current = match (at_last, first_match) {
+            (true, _) => self.values.len().saturating_sub(1),
+            (false, Some(at)) => at,
+            (false, None) => 0,
+        };
+        if self.values.is_empty() {
+            self.current = 0;
+            self.scroll_to = Some(0);
+            self.match_index = 0;
+            self.to_match = false;
+            self.message = None;
+        } else {
+            self.show(current);
+        }
+    }
+
+    /// Marks the matches of `found`, which came after the document; the same matches again do
+    /// nothing.
+    pub fn highlight(&mut self, found: Option<&FieldMatches>) {
+        if self.mark(found) {
+            self.cache = None;
+            self.match_index = 0;
+            self.to_match = self
+                .values
+                .get(self.current)
+                .is_some_and(|v| !v.matches.is_empty());
+        }
+    }
+
+    /// Takes `found` as the matches it was opened with, so that `highlight` marks only others.
+    pub fn marked_as(mut self, found: Option<&FieldMatches>) -> Self {
+        self.marked = marked(found);
+        self
+    }
+
+    /// Marks the matches of `found` on the values; answers whether they differ from those marked.
+    fn mark(&mut self, found: Option<&FieldMatches>) -> bool {
+        let highlights: &[ValueHighlight] = found.map_or(&[], |f| &f.values);
+        let marked = marked(found);
+        if marked == self.marked {
+            return false;
+        }
+        for value in &mut self.values {
+            value.matches = Vec::new();
+            value.match_count = 0;
+        }
+        for highlight in highlights {
+            if let Some(value) = self
+                .values
+                .iter_mut()
+                .find(|v| v.stored == Some(highlight.value_index))
+            {
+                value.matches = highlight
+                    .spans
+                    .iter()
+                    .filter_map(|s| {
+                        Some(usize::try_from(s.start).ok()?..usize::try_from(s.end).ok()?)
+                    })
+                    .collect();
+                value.match_count = usize::try_from(highlight.match_count).unwrap_or(0);
+            }
+        }
+        self.marked = marked;
+        true
     }
 
     /// Views `values` from the stored value with index `stored` on, as text with `spans`, byte
@@ -987,7 +1150,9 @@ impl Viewer {
         if self.fetch.is_some() {
             return;
         }
-        let value = &mut self.values[self.current];
+        let Some(value) = self.values.get_mut(self.current) else {
+            return;
+        };
         let Some(index) = value.stored else {
             return;
         };
@@ -1052,11 +1217,13 @@ impl Viewer {
         };
         if next < self.values.len() {
             self.show(next);
+        } else {
+            self.asked = Some(ViewerStep::Document(forward));
         }
     }
 
     fn step_match(&mut self, forward: bool) {
-        let count = self.values[self.current].matches.len();
+        let count = self.values.get(self.current).map_or(0, |v| v.matches.len());
         if count == 0 {
             return;
         }
@@ -1073,7 +1240,9 @@ impl Viewer {
 
     fn copy(&mut self, ctx: &egui::Context) {
         let tr = &crate::words::tr(ctx);
-        let value = &self.values[self.current];
+        let Some(value) = self.values.get(self.current) else {
+            return;
+        };
         self.message = Some(match copy_text(tr, value, self.mode, &self.delimiters) {
             Ok(text) => {
                 let said = tr.t_args(
@@ -1138,8 +1307,13 @@ impl Viewer {
                 self.head(ui, &mut answer);
                 let foot = 32.0;
                 let body = ui.available_height() - foot - 14.0;
-                let (notice, detail) = self.body(ui, body);
-                self.foot(ui, notice.as_deref(), detail.as_deref());
+                if self.values.is_empty() {
+                    self.nothing(ui, body);
+                    self.foot(ui, None, None);
+                } else {
+                    let (notice, detail) = self.body(ui, body);
+                    self.foot(ui, notice.as_deref(), detail.as_deref());
+                }
             });
         if modal.should_close() && !egui::Popup::is_any_open(ctx) {
             answer.close = true;
@@ -1147,24 +1321,70 @@ impl Viewer {
         if !answer.close {
             self.keys(ctx);
         }
+        answer.step = self.asked.take();
         answer
+    }
+
+    /// The document has nothing in the field: says so, and that the steps go on.
+    fn nothing(&mut self, ui: &mut Ui, height: f32) {
+        let tr = &crate::words::tr(ui.ctx());
+        Frame::new()
+            .fill(c().bg)
+            .stroke(Stroke::new(1.0, c().border))
+            .corner_radius(8)
+            .inner_margin(Margin::symmetric(14, 12))
+            .show(ui, |ui| {
+                ui.set_height(height - 24.0);
+                ui.set_width(ui.available_width());
+                ui.add_space((height / 2.0 - 90.0).max(0.0));
+                states::empty_state(
+                    ui,
+                    icons::INBOX,
+                    &tr.t_args(
+                        "gui-viewer-nothing-title",
+                        &[Arg::text("field", &self.field)],
+                    ),
+                    &tr.t_args(
+                        "gui-viewer-nothing-body",
+                        &[
+                            Arg::text("doc", self.doc_id.to_string()),
+                            Arg::key("before", "←"),
+                            Arg::key("next", "→"),
+                        ],
+                    ),
+                    &[],
+                );
+            });
     }
 
     fn head(&mut self, ui: &mut Ui, answer: &mut Answer) {
         let tr = &crate::words::tr(ui.ctx());
-        let value = &self.values[self.current];
-        let mut detail = tr.t_args(
-            "gui-viewer-detail",
-            &[
-                Arg::text("doc", self.doc_id.to_string()),
-                Arg::text("kind", &value.kind),
-                Arg::size("size", value.size()),
-            ],
-        );
-        if value.full_length.is_some() {
-            detail.push_str(", ");
-            detail.push_str(&tr.t("gui-viewer-cut"));
+        let mut detail = match self.values.get(self.current) {
+            Some(value) => {
+                let mut detail = tr.t_args(
+                    "gui-viewer-detail",
+                    &[
+                        Arg::text("doc", self.doc_id.to_string()),
+                        Arg::text("kind", &value.kind),
+                        Arg::size("size", value.size()),
+                    ],
+                );
+                if value.full_length.is_some() {
+                    detail.push_str(", ");
+                    detail.push_str(&tr.t("gui-viewer-cut"));
+                }
+                detail
+            }
+            None => tr.t_args(
+                "gui-viewer-detail-nothing",
+                &[Arg::text("doc", self.doc_id.to_string())],
+            ),
+        };
+        if !self.browse.place.is_empty() {
+            detail.push_str(" · ");
+            detail.push_str(&self.browse.place);
         }
+        let any = !self.values.is_empty();
         theme::row(ui, 40.0, |ui| {
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
@@ -1178,6 +1398,9 @@ impl Viewer {
                     .clicked()
                 {
                     answer.close = true;
+                }
+                if !any {
+                    return;
                 }
                 if theme::small_button(ui, &tr.t("gui-action-copy"), Variant::Ghost)
                     .on_hover_text(tr.t_args("gui-viewer-copy-tip", &[Arg::key("key", "Ctrl+C")]))
@@ -1308,27 +1531,36 @@ impl Viewer {
 
     fn foot(&mut self, ui: &mut Ui, notice: Option<&str>, detail: Option<&str>) {
         let tr = &crate::words::tr(ui.ctx());
-        let value = &self.values[self.current];
-        let status = self
-            .message
-            .clone()
-            .unwrap_or_else(|| status(tr, value, self.mode, notice, self.match_index));
+        let status = match (&self.message, self.values.get(self.current)) {
+            (Some(message), _) => message.clone(),
+            (None, Some(value)) => status(tr, value, self.mode, notice, self.match_index),
+            (None, None) => String::new(),
+        };
         // What the mode found, such as the items, when nothing else needs saying.
         let status = match detail {
             Some(detail) if status.is_empty() => detail.to_owned(),
             _ => status,
         };
         let count = self.values.len();
+        let browse = self.browse.clone();
         theme::row(ui, 32.0, |ui| {
             theme::truncated(ui, &status, 12.0, c().muted_fg, false);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
+                // Past the last or the first value, the next or the previous document.
+                let last = self.current + 1 >= count;
+                let next_tip = match (last, browse.filtered) {
+                    (false, _) => "gui-viewer-next",
+                    (true, false) => "gui-documents-next",
+                    (true, true) => "gui-documents-filter-next",
+                };
+                if shell::icon_button(ui, icons::CHEVRON_RIGHT)
+                    .on_hover_text(tr.t_args(next_tip, &[Arg::key("key", "→")]))
+                    .clicked()
+                {
+                    self.step(true);
+                }
                 if count > 1 {
-                    let next = ui
-                        .add_enabled_ui(self.current + 1 < count, |ui| {
-                            shell::icon_button(ui, icons::CHEVRON_RIGHT)
-                        })
-                        .inner;
                     theme::label(
                         ui,
                         tr.t_args(
@@ -1342,29 +1574,86 @@ impl Viewer {
                         c().muted_fg,
                         false,
                     );
-                    let previous = ui
-                        .add_enabled_ui(self.current > 0, |ui| {
-                            shell::icon_button(ui, icons::CHEVRON_LEFT)
-                        })
-                        .inner;
-                    if next
-                        .on_hover_text(tr.t_args("gui-viewer-next", &[Arg::key("key", "→")]))
-                        .clicked()
-                    {
-                        self.step(true);
-                    }
-                    if previous
-                        .on_hover_text(tr.t_args("gui-viewer-previous", &[Arg::key("key", "←")]))
-                        .clicked()
-                    {
-                        self.step(false);
-                    }
                 }
+                let previous_tip = match (self.current > 0, browse.filtered) {
+                    (true, _) => "gui-viewer-previous",
+                    (false, false) => "gui-documents-before",
+                    (false, true) => "gui-documents-filter-before",
+                };
+                if shell::icon_button(ui, icons::CHEVRON_LEFT)
+                    .on_hover_text(tr.t_args(previous_tip, &[Arg::key("key", "←")]))
+                    .clicked()
+                {
+                    self.step(false);
+                }
+                ui.add_space(8.0);
+                if browse.segments {
+                    let pin = super::outline_icon(ui, icons::PIN, browse.pinned, true)
+                        .on_hover_text(tr.t_args(
+                            if browse.pinned {
+                                "gui-documents-unpin"
+                            } else {
+                                "gui-documents-pin"
+                            },
+                            &[Arg::key("key", "Ctrl+P")],
+                        ));
+                    if pin.clicked() {
+                        self.asked = Some(ViewerStep::Pin(!browse.pinned));
+                    }
+                    if shell::icon_button(ui, icons::CHEVRONS_RIGHT)
+                        .on_hover_text(
+                            tr.t_args("gui-documents-segment-next", &[Arg::key("key", "Ctrl+.")]),
+                        )
+                        .clicked()
+                    {
+                        self.asked = Some(ViewerStep::Segment(true));
+                    }
+                    if shell::icon_button(ui, icons::CHEVRONS_LEFT)
+                        .on_hover_text(
+                            tr.t_args("gui-documents-segment-before", &[Arg::key("key", "Ctrl+,")]),
+                        )
+                        .clicked()
+                    {
+                        self.asked = Some(ViewerStep::Segment(false));
+                    }
+                    ui.add_space(8.0);
+                }
+                self.go_to_line(ui, browse.max_doc);
+                theme::label(ui, tr.t("gui-documents-go-to"), 12.0, c().muted_fg, false);
             });
         });
     }
 
-    /// ←/→ the values, Ctrl+C copies, M and Shift+M the matches; T, H, J and D the modes.
+    /// The Go to line: Enter shows the document typed, or says which numbers there are.
+    fn go_to_line(&mut self, ui: &mut Ui, max_doc: i32) {
+        let tr = &crate::words::tr(ui.ctx());
+        let line = TextField::new("viewer-go-to", &mut self.go_to)
+            .size(Size::Small)
+            .width(78.0)
+            .error(self.go_to_error.is_some())
+            .show(ui);
+        let line = match self.go_to_error.as_deref() {
+            Some(error) => line.on_hover_text(error),
+            None => line
+                .on_hover_text(tr.t_args("gui-documents-go-to-tip", &[Arg::key("key", "Ctrl+G")])),
+        };
+        if std::mem::take(&mut self.focus_go_to) {
+            line.request_focus();
+        }
+        if line.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+            match go_to(tr, &self.go_to, max_doc) {
+                Ok(doc) => {
+                    self.go_to_error = None;
+                    self.asked = Some(ViewerStep::Show(doc));
+                }
+                Err(why) => self.go_to_error = Some(why),
+            }
+        }
+    }
+
+    /// ←/→ the values, and past their ends the documents; Ctrl+[ and Ctrl+] the walk, Ctrl+, and
+    /// Ctrl+. the segments, Ctrl+P pins one, as on the documents screen; Ctrl+C copies, M and
+    /// Shift+M the matches; T, H, J and D the modes.
     fn keys(&mut self, ctx: &egui::Context) {
         if crate::keys::typing(ctx) || egui::Popup::is_any_open(ctx) {
             return;
@@ -1374,7 +1663,38 @@ impl Viewer {
             self.step(true);
         } else if pressed(Key::ArrowLeft, Modifiers::NONE) {
             self.step(false);
-        } else if pressed(Key::C, Modifiers::CTRL) {
+        } else if pressed(Key::OpenBracket, Modifiers::CTRL) {
+            if self.browse.walk {
+                self.asked = Some(ViewerStep::Walk(false));
+            }
+        } else if pressed(Key::CloseBracket, Modifiers::CTRL) {
+            if self.browse.walk {
+                self.asked = Some(ViewerStep::Walk(true));
+            }
+        } else if pressed(Key::Comma, Modifiers::CTRL) {
+            if self.browse.segments {
+                self.asked = Some(ViewerStep::Segment(false));
+            }
+        } else if pressed(Key::Period, Modifiers::CTRL) {
+            if self.browse.segments {
+                self.asked = Some(ViewerStep::Segment(true));
+            }
+        } else if pressed(Key::P, Modifiers::CTRL) {
+            if self.browse.segments {
+                self.asked = Some(ViewerStep::Pin(!self.browse.pinned));
+            }
+        } else if pressed(Key::G, Modifiers::CTRL) {
+            self.focus_go_to = true;
+        } else if !self.values.is_empty() {
+            self.value_keys(ctx);
+        }
+    }
+
+    /// The keys of a value shown: Ctrl+C copies, M and Shift+M the matches; T, H, J and D the
+    /// modes.
+    fn value_keys(&mut self, ctx: &egui::Context) {
+        let pressed = |key, modifiers| ctx.input_mut(|i| i.consume_key(modifiers, key));
+        if pressed(Key::C, Modifiers::CTRL) {
             self.copy(ctx);
         } else if pressed(Key::M, Modifiers::SHIFT) {
             self.step_match(false);
@@ -1389,6 +1709,29 @@ impl Viewer {
         } else if pressed(Key::D, Modifiers::NONE) {
             self.set_mode(Mode::Delimited);
         }
+    }
+}
+
+/// The matches of `found` by value, to tell them from others.
+fn marked(found: Option<&FieldMatches>) -> Vec<Marked> {
+    found
+        .map_or(&[][..], |f| &f.values)
+        .iter()
+        .map(|h| {
+            let spans = h.spans.iter().map(|s| (s.start, s.end)).collect();
+            (h.value_index, h.match_count, spans)
+        })
+        .collect()
+}
+
+/// The document that the Go to line asks for, or why not.
+fn go_to(tr: &Tr, typed: &str, max_doc: i32) -> Result<i32, String> {
+    match typed.trim().parse::<i32>() {
+        Ok(doc) if (0..max_doc).contains(&doc) => Ok(doc),
+        _ => Err(tr.t_args(
+            "common-documents-enter-number",
+            &[Arg::number("last", i64::from(max_doc - 1))],
+        )),
     }
 }
 
@@ -1620,5 +1963,88 @@ mod tests {
             "Match 2 of 2 (2 of 5 marked); Text shows them"
         );
         assert!(copy_text(tr, &value, Mode::Hex, &Delimiters::default()).unwrap() == "616263");
+    }
+    fn texts(texts: &[&str]) -> Vec<Value> {
+        texts
+            .iter()
+            .zip(0..)
+            .map(|(t, i)| Value::stored(i, &stored(t, StoredType::String, false)))
+            .collect()
+    }
+
+    #[test]
+    fn the_steps_roll_over_into_the_next_and_the_previous_document() {
+        let mut viewer = Viewer::new(
+            4,
+            "body".into(),
+            texts(&["a", "b"]),
+            0,
+            Delimiters::default(),
+        );
+        viewer.step(false);
+        assert_eq!(viewer.asked.take(), Some(ViewerStep::Document(false)));
+        viewer.step(true);
+        assert_eq!((viewer.current, viewer.asked.take()), (1, None));
+        viewer.step(true);
+        assert_eq!(viewer.asked.take(), Some(ViewerStep::Document(true)));
+    }
+
+    #[test]
+    fn another_document_keeps_how_the_values_show() {
+        let mut viewer = Viewer::new(4, "body".into(), texts(&["a"]), 0, Delimiters::default());
+        viewer.set_mode(Mode::Hex);
+        viewer.message = Some("Copied".into());
+        viewer.follow(7, texts(&["x", "y", "z"]), true, None);
+        assert_eq!(
+            (viewer.doc_id, viewer.current, viewer.mode),
+            (7, 2, Mode::Hex)
+        );
+        assert_eq!(viewer.message, None);
+        viewer.follow(8, texts(&["x", "y"]), false, None);
+        assert_eq!(viewer.current, 0);
+    }
+
+    #[test]
+    fn a_document_with_nothing_in_the_field_keeps_the_viewer_open() {
+        let mut viewer = Viewer::new(4, "body".into(), texts(&["a"]), 0, Delimiters::default());
+        viewer.follow(9, Vec::new(), false, None);
+        assert!(viewer.values.is_empty());
+        viewer.step_match(true);
+        viewer.step(true);
+        assert_eq!(viewer.asked.take(), Some(ViewerStep::Document(true)));
+        viewer.step(false);
+        assert_eq!(viewer.asked.take(), Some(ViewerStep::Document(false)));
+        viewer.follow(10, texts(&["back"]), false, None);
+        assert_eq!(viewer.values.len(), 1);
+    }
+
+    #[test]
+    fn matches_mark_the_value_that_has_them_once_they_come() {
+        let mut viewer = Viewer::new(4, "body".into(), texts(&["a"]), 0, Delimiters::default());
+        let found = |index: i32| FieldMatches {
+            field: "body".into(),
+            offset_source: crate::protocol::OffsetSource::Analysis,
+            truncated: false,
+            values: vec![ValueHighlight {
+                match_count: 1,
+                spans: vec![crate::protocol::MatchSpan { start: 0, end: 3 }],
+                value_index: index,
+            }],
+        };
+        viewer.follow(5, texts(&["none", "red"]), false, Some(&found(1)));
+        assert_eq!(viewer.current, 1);
+        assert_eq!(viewer.values[1].matches, vec![0..3]);
+        viewer.follow(6, texts(&["red"]), false, None);
+        assert!(viewer.values[0].matches.is_empty());
+        viewer.highlight(Some(&found(0)));
+        assert_eq!(viewer.values[0].matches, vec![0..3]);
+        assert!(viewer.to_match);
+    }
+
+    #[test]
+    fn the_go_to_line_says_which_numbers_there_are() {
+        let tr = &crate::words::english();
+        assert_eq!(go_to(tr, " 3 ", 5), Ok(3));
+        assert_eq!(go_to(tr, "5", 5), Err("Enter a number from 0 to 4.".into()));
     }
 }

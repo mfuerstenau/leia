@@ -544,7 +544,9 @@ class ViewerTest {
         assertThat(viewer.handleKey(key('h'))).isEmpty();
         assertThat(viewer.handleKey(key('J'))).isEmpty();
         assertThat(viewer.jump(Jump.ANALYSIS)).isEmpty();
-        assertThat(viewer.keys().text()).doesNotContain("m/M");
+        assertThat(TestScreens.allKeys(viewer.keys()))
+                .contains("←→", "i go to doc", "Esc close")
+                .doesNotContain("m/M", "t text", "h hex", "y copy", "Space");
         assertThat(render(viewer, 80, 6)).contains("Document 9 has nothing in body.");
         assertThat(viewer.handleKey(key(KeyCode.LEFT))).hasValue(new Event.StepDocument(false));
         assertThat(viewer.handleKey(key(KeyCode.RIGHT))).hasValue(new Event.StepDocument(true));
