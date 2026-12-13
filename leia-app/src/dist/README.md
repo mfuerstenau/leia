@@ -2,7 +2,8 @@
 
 leia is a **read-only Lucene index inspector** for the terminal and the desktop, an alternative to
 [Luke](https://github.com/apache/lucene/tree/main/lucene/luke), the Swing tool that ships with
-Lucene.
+Lucene. Website: [mfuerstenau.github.io/leia-pages](https://mfuerstenau.github.io/leia-pages/)
+(also in [German](https://mfuerstenau.github.io/leia-pages/de/)).
 
 - **Shows** an index's fields, documents, terms, postings, points, doc values, vectors with their
   HNSW graphs, and commits; searches it, explains scores, analyzes text and checks the index.

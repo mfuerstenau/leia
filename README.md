@@ -4,12 +4,16 @@
     <img src="https://badgen.net/badge/License/Apache 2.0/blue" />
     <img src="https://badgen.net/badge/JDK%2fJRE/25/blue" />
     <img src="https://badgen.net/badge/Lucene/2-10/blue" />
+    <a href="https://mfuerstenau.github.io/leia-pages/"><img src="https://badgen.net/badge/Website/leia-pages/orange" /></a>
 </p>
 
 # leia
 
 A **read-only Lucene index inspector** for the terminal and the desktop, as an alternative to
 [Luke](https://github.com/apache/lucene/tree/main/lucene/luke), the tool that ships with Lucene.
+An overview of what it does is on its website,
+[mfuerstenau.github.io/leia-pages](https://mfuerstenau.github.io/leia-pages/), in English and
+[German](https://mfuerstenau.github.io/leia-pages/de/).
 
 ![the TUI's overview](/docs/screenshots/overview.png "the TUI's overview tab, nord theme; it can look different in your terminal")
 
