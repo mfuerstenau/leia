@@ -17,6 +17,9 @@ import io.github.mfuerstenau.leia.protocol.app.convert.ConvertView;
 import io.github.mfuerstenau.leia.protocol.app.convert.ConvertWindowState;
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionChanged;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertDocValues;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertDocValuesKind;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertDocValuesOutcome;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPhase;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertResult;
@@ -471,5 +474,48 @@ class ConvertSessionTest {
         assertThat(view.version()).isEqualTo(version);
         assertThat(view.state()).isEqualTo(ConvertWindowState.RUNNING);
         assertThat(server.calls(Methods.PLAN_CONVERT)).isEmpty();
+    }
+
+    @Test
+    void docValuesToDeriveAreSentWithThePlanAndTheCopyAndWordedAsTheyGo() {
+        ConvertSession session = planned();
+        List<ConvertDocValues> docValues = List.of(new ConvertDocValues("id", ConvertDocValuesKind.SORTED));
+
+        ConvertView asked = session.setDocValues(docValues);
+
+        assertThat(asked.docValues()).isEqualTo(docValues);
+        assertThat(asked.docValuesText().stream().map(Message::fallback))
+                .containsExactly("id: SORTED doc values from its terms");
+        assertThat(asked.plan()).isEmpty();
+        assertThat(asked.busy()).isTrue();
+        assertThat(server.last(Methods.PLAN_CONVERT).params()).isEqualTo(new PlanConvertParams("lucene10", docValues));
+        server.last(Methods.PLAN_CONVERT)
+                .complete(new PlanConvertResult(
+                        TARGETS, Optional.of(ConvertModelTest.planDeriving(LUCENE10, docValues))));
+
+        ConvertView planned = session.view();
+        assertThat(planned.derivable()).isEqualTo(ConvertModelTest.DERIVABLE);
+        assertThat(planned.startable()).isTrue();
+        session.write("/data/copy");
+        assertThat(((StartConvertParams) server.last(Methods.START_CONVERT).params()).docValues())
+                .isEqualTo(docValues);
+        server.last(Methods.START_CONVERT).complete(new JobStarted(9));
+        scheduler.advance(10);
+        server.last(Methods.GET_CONVERT)
+                .complete(new GetConvertResult(
+                        0,
+                        1,
+                        Optional.of(ConvertPhase.COMMIT),
+                        0,
+                        Optional.of(new ConvertResult(
+                                "/data/copy",
+                                "10.6.0",
+                                1,
+                                10,
+                                List.of(),
+                                List.of(new ConvertDocValuesOutcome("id", ConvertDocValuesKind.SORTED, 10, 0, 0))))));
+
+        assertThat(session.view().docValuesText().stream().map(Message::fallback))
+                .containsExactly("id: 10 documents with a value");
     }
 }

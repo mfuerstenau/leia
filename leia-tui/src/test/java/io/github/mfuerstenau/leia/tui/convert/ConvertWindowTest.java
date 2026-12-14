@@ -8,6 +8,9 @@ import dev.tamboui.tui.event.KeyCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertChange;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertChangeKind;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertDerivable;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertDocValues;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertDocValuesKind;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertError;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertErrorKind;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
@@ -17,9 +20,12 @@ import io.github.mfuerstenau.leia.protocol.convert.ConvertPlan;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertResult;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertSegments;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertTarget;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertTermEncoding;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertTermValues;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertWarning;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertWarningKind;
 import io.github.mfuerstenau.leia.protocol.convert.GetConvertResult;
+import io.github.mfuerstenau.leia.protocol.convert.PlanConvertParams;
 import io.github.mfuerstenau.leia.protocol.convert.StartConvertParams;
 import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
 import io.github.mfuerstenau.leia.protocol.job.JobParams;
@@ -260,5 +266,85 @@ class ConvertWindowTest {
         // The TUI adds its key, which the view's text leaves to the frontend.
         assertThat(play.render()).contains("D on the start screen installs");
         assertThat(play.window.busy()).isFalse();
+    }
+
+    static final List<ConvertDerivable> DERIVABLE = List.of(
+            new ConvertDerivable("id", ConvertTermEncoding.TEXT, ConvertTermValues.SINGLE),
+            new ConvertDerivable("price", ConvertTermEncoding.TRIE_INT, ConvertTermValues.UNKNOWN),
+            new ConvertDerivable("tag", ConvertTermEncoding.TEXT, ConvertTermValues.SEVERAL));
+
+    /** The plan of {@code target} whose fields {@link #DERIVABLE} can have doc values derived, deriving {@code docValues}. */
+    static ConvertPlan planDeriving(ConvertTarget target, List<ConvertDocValues> docValues) {
+        ConvertPlan plain = plan(target, List.of());
+        return new ConvertPlan(
+                target,
+                plain.segments(),
+                plain.documents(),
+                plain.deletedDocuments(),
+                plain.norms(),
+                plain.changes(),
+                plain.warnings(),
+                plain.errors(),
+                DERIVABLE,
+                docValues);
+    }
+
+    @Test
+    void ctrlVChoosesTheDocValuesToDeriveAndTheCopyIsPlannedAndWrittenWithThem() {
+        ConvertPlay play = new ConvertPlay(null, Path.of("/work"));
+        play.targets(TARGETS);
+        play.planned(planDeriving(LUCENE10, List.of()));
+        assertThat(play.render()).contains("Doc values none derived   Ctrl+V");
+
+        assertThat(play.press(ctrl('v'))).isEqualTo(new ConvertWindow.Input.Consumed());
+        assertThat(play.render())
+                .contains("Doc values to derive from terms", "id", "text, one per doc", "trie ints", "several per doc");
+        play.press(key(' '));
+        play.press(key(KeyCode.DOWN));
+        play.press(key(KeyCode.RIGHT));
+        play.press(key(KeyCode.RIGHT));
+        play.press(key(KeyCode.LEFT));
+        play.press(key(KeyCode.ENTER));
+        assertThat(play.render()).contains("Write as", "Type a field name");
+        "price_dv".chars().forEach(c -> play.press(key((char) c)));
+        play.press(key(KeyCode.ENTER));
+        play.press(key(KeyCode.DOWN));
+        play.press(key(' '));
+        play.press(key(KeyCode.DELETE));
+        assertThat(play.render()).contains("SORTED", "INT     → price_dv");
+        assertThat(play.server.pending(Methods.PLAN_CONVERT))
+                .as("nothing asked while the list is open")
+                .isEmpty();
+
+        List<ConvertDocValues> chosen = List.of(
+                new ConvertDocValues("id", ConvertDocValuesKind.SORTED),
+                new ConvertDocValues("price", ConvertDocValuesKind.INT, "price_dv"));
+        assertThat(play.press(key(KeyCode.ESCAPE))).isEqualTo(new ConvertWindow.Op.DocValues(chosen));
+        assertThat(play.server.last(Methods.PLAN_CONVERT).params())
+                .isEqualTo(new PlanConvertParams("lucene10", chosen));
+        play.planned(planDeriving(LUCENE10, chosen));
+        assertThat(play.render())
+                .contains(
+                        "Doc values 2 fields derived from terms",
+                        "id: SORTED doc values from its terms",
+                        "price: NUMERIC ints doc values from its terms, as price_dv");
+
+        play.press(ctrl('v'));
+        assertThat(play.press(key(KeyCode.ESCAPE)))
+                .as("unchanged, nothing to plan")
+                .isEqualTo(new ConvertWindow.Input.Consumed());
+        play.press(key(KeyCode.ENTER));
+        assertThat(play.starting().docValues()).isEqualTo(chosen);
+    }
+
+    @Test
+    void ctrlVSaysWhenNoFieldCanHaveDocValuesDerived() {
+        ConvertPlay play = planned();
+
+        play.press(ctrl('v'));
+
+        assertThat(play.render()).contains("No field without doc values has terms");
+        play.press(key(KeyCode.ESCAPE));
+        assertThat(play.render()).contains("10 documents in 2 segments");
     }
 }

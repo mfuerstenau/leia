@@ -99,6 +99,42 @@ client-convert-warning-trie-numerics = Numerische Felder vor Lucene 6 sind Trie-
 client-convert-warning-per-field-formats = Formate pro Feld, etwa von Completion-Feldern, werden zum Standard von Lucene { $lucene }
 client-convert-warning-unsorted-segment = { $segment } nicht nach Index-Sortierung sortiert; wird beim Schreiben sortiert
 client-convert-warning-hnsw-rebuilt = { $field }: HNSW-Graph wird neu aufgebaut, mit Standardparametern von Lucene { $lucene }, ohne Quantisierung
+## Aus den Terms eines Felds abgeleitete DocValues (ADR 0166). $kind sind die verlangten DocValues,
+## $encoding wie die Terms des Felds ihre Werte halten, je ein Code des Clients.
+client-convert-warning-doc-values-several = { $field }: Dokument mit mehreren Terms erhält den letzten in Term-Reihenfolge als DocValue
+client-convert-warning-doc-values-unchecked = { $field }: mehrere Terms pro Dokument erst beim Kopieren gezählt
+client-convert-warning-doc-values-fixed-schema = { $field }: Lucene { $lucene } lehnt spätere Dokumente mit { $field } ohne diese DocValues ab; ihr Writer muss sie ergänzen
+client-convert-warning-doc-values-later-docs = { $field }: später hinzugefügte Dokumente ohne Wert, außer ihr Writer ergänzt ihn
+client-convert-doc-values-kind =
+    { $kind ->
+        [sorted] SORTED
+        [int] NUMERIC-Ints
+        [long] NUMERIC-Longs
+        [float] NUMERIC-Floats
+        [double] NUMERIC-Doubles
+       *[other] { $kind }
+    }
+client-convert-term-encoding =
+    { $encoding ->
+        [text] Text
+        [trie_int] Trie-codierten Ints
+        [trie_long] Trie-codierten Longs
+       *[other] { $encoding }
+    }
+client-convert-doc-values = { $field }: DocValues { client-convert-doc-values-kind } aus seinen Terms
+client-convert-doc-values-into = { $field }: DocValues { client-convert-doc-values-kind } aus seinen Terms, als { $into }
+client-convert-doc-values-outcome =
+    { $field }: { $documents ->
+        [one] { $documents } Dokument mit Wert
+       *[other] { $documents } Dokumente mit Wert
+    }{ $several ->
+        [0] { "" }
+       *[other] , { $several } mit mehreren Terms
+    }{ $skipped ->
+        [0] { "" }
+        [one] , { $skipped } Term keine Zahl
+       *[other] , { $skipped } Terms keine Zahlen
+    }
 ## Wo sich das Schema eines Felds zwischen Segmenten unterscheidet (ADR 0160), mit $dropped und
 ## $kept des Konverters. $segments nennt die ersten Segmente, $more zählt die übrigen; bei mehreren
 ## Indexen trägt jedes Segment seinen Ordner, etwa a/_0, und $index ist der Ordner.
@@ -132,6 +168,11 @@ client-convert-error-parent-unsupported = { $field }: Parent-Feld für Dokumentb
 client-convert-error-index-sort-unsupported = Index-Sortierung, in Lucene { $lucene } nicht unterstützt
 client-convert-error-too-many-point-dimensions = { $field }: Points mit { $dimensions } Dimensionen, Lucene { $lucene } erlaubt max. { $max }
 client-convert-error-too-many-vector-dimensions = { $field }: Vektoren mit { $dimensions } Dimensionen, Lucene { $lucene } erlaubt max. { $max }
+client-convert-error-doc-values-not-indexed = { $field }: in keinem Segment indexiert, keine Terms für DocValues
+client-convert-error-doc-values-present = { $field }: hat schon DocValues
+client-convert-error-doc-values-name-taken = { $field }: Feld existiert schon, nicht als Ziel abgeleiteter DocValues nutzbar
+client-convert-error-doc-values-twice = { $fields }: Ziel zweier abgeleiteter DocValues
+client-convert-error-doc-values-kind = { $field }: { client-convert-doc-values-kind } nicht aus { client-convert-term-encoding } in { $segment } ableitbar
 client-convert-phase-norms = Norms
 client-convert-phase-postings = Terms und Postings
 client-convert-phase-doc-values = DocValues

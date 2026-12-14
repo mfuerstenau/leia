@@ -115,6 +115,7 @@ tui-key-mode = mode
 tui-key-more-like-this = more like this
 tui-key-more-like-this-settings = More Like This settings
 tui-key-move = move
+tui-key-name = name
 tui-key-nearest = nearest
 tui-key-next-previous-match = next/previous match
 tui-key-next-previous-panel = next / previous panel
@@ -459,6 +460,25 @@ tui-convert-no-targets = { $error }: { $key } on the start screen installs them
 tui-convert-type-folder = Type the folder
 tui-convert-stop-hint = { $key } stops it, and nothing of the copy is left
 tui-convert-stopped = Stopped.
+tui-convert-doc-values = Doc values
+tui-convert-doc-values-count = { $count ->
+    [0] none derived
+    [one] { $count } field derived from terms
+   *[other] { $count } fields derived from terms
+}
+tui-convert-dv-title = Doc values to derive from terms, for the sorts of old FieldCaches
+tui-convert-dv-nothing = No field without doc values has terms to derive them from.
+tui-convert-dv-name = Write as
+tui-convert-dv-type-name = Type a field name, empty for its own
+tui-convert-dv-terms = { $encoding ->
+    [trie_int] trie ints
+    [trie_long] trie longs
+   *[text] text
+}{ $values ->
+    [single] , one per doc
+    [several] , several per doc
+   *[other] { "" }
+}
 
 ## The check screen (7). $key is a key's name; the output's title says which of its $lines are shown.
 

@@ -21,6 +21,7 @@ import io.github.mfuerstenau.leia.protocol.app.commits.CommitsRowParams;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsSegmentParams;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsView;
 import io.github.mfuerstenau.leia.protocol.app.commits.StartCommitsParams;
+import io.github.mfuerstenau.leia.protocol.app.convert.ConvertDocValuesParams;
 import io.github.mfuerstenau.leia.protocol.app.convert.ConvertOptionsParams;
 import io.github.mfuerstenau.leia.protocol.app.convert.ConvertTargetParams;
 import io.github.mfuerstenau.leia.protocol.app.convert.ConvertView;
@@ -1001,6 +1002,14 @@ public final class AppMethods {
             new RpcMethod<>("setConvertOptions", ConvertOptionsParams.class, ConvertView.class);
 
     /**
+     * Sets the doc values the copy derives from indexed fields' terms, all of them (ADR 0166), and
+     * asks for the plan anew, which checks them; only in the form. The plan's {@code derivable} lists
+     * the fields they can come from.
+     */
+    public static final RpcMethod<ConvertDocValuesParams, ConvertView> SET_CONVERT_DOC_VALUES =
+            new RpcMethod<>("setConvertDocValues", ConvertDocValuesParams.class, ConvertView.class);
+
+    /**
      * Starts the copy into the folder, if its plan is in and has no errors. The session polls it, and
      * notifies as it goes on; a folder the server refuses is the view's {@code startError}.
      */
@@ -1378,6 +1387,7 @@ public final class AppMethods {
             GET_CONVERT_WINDOW,
             CHOOSE_CONVERT_TARGET,
             SET_CONVERT_OPTIONS,
+            SET_CONVERT_DOC_VALUES,
             WRITE_CONVERT_COPY,
             STOP_CONVERT_COPY,
             BACK_CONVERT_WINDOW,

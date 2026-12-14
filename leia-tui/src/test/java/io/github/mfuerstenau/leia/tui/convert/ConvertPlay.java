@@ -72,6 +72,7 @@ final class ConvertPlay {
                         case ConvertWindow.Op.Choose choose -> session.chooseTarget(choose.runtime(), choose.folder());
                         case ConvertWindow.Op.Options options ->
                             session.setOptions(options.segments(), options.norms());
+                        case ConvertWindow.Op.DocValues docValues -> session.setDocValues(docValues.docValues());
                         case ConvertWindow.Op.Write write -> session.write(write.folder());
                         case ConvertWindow.Op.Stop _ -> session.stop();
                         case ConvertWindow.Op.Back _ -> session.back();

@@ -27,6 +27,9 @@ final class ConvertHandler {
                         params -> sessions.convert(params.session())
                                 .setOptions(params.segments(), params.norms().orElse(null))),
                 AppHandler.of(
+                        AppMethods.SET_CONVERT_DOC_VALUES,
+                        params -> sessions.convert(params.session()).setDocValues(params.docValues())),
+                AppHandler.of(
                         AppMethods.WRITE_CONVERT_COPY,
                         params -> sessions.convert(params.session()).write(params.folder())),
                 AppHandler.of(

@@ -13,6 +13,7 @@ import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.NotificationSink;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.app.convert.ConvertView;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertDocValues;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertSegments;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertTarget;
@@ -130,6 +131,12 @@ public final class ConvertSession implements ScreenSession {
         return answer();
     }
 
+    /** The doc values to derive from fields' terms, all of them (ADR 0166); plans anew; only in the form. */
+    public ConvertView setDocValues(List<ConvertDocValues> docValues) {
+        model.setDocValues(docValues).ifPresent(this::perform);
+        return answer();
+    }
+
     /** Starts the copy into {@code folder}, as typed, if its plan is in and has no errors. */
     public ConvertView write(String folder) {
         model.start(folder).ifPresent(this::perform);
@@ -222,7 +229,7 @@ public final class ConvertSession implements ScreenSession {
 
     private void perform(Request request) {
         switch (request) {
-            case Request.Plan plan -> plan(new PlanConvertParams(plan.runtime()));
+            case Request.Plan plan -> plan(new PlanConvertParams(plan.runtime(), plan.docValues()));
             case Request.Start start ->
                 replied(server.call(Methods.START_CONVERT, start.params()), (job, error) -> {
                     if (closed) {

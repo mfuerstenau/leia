@@ -5,23 +5,40 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertDerivable;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertDocValues;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertDocValuesKind;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertDocValuesOutcome;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertErrorKind;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPlan;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertResult;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertSegments;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertTarget;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertTermEncoding;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertTermValues;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertWarning;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertWarningKind;
 import io.github.mfuerstenau.leia.protocol.convert.GetConvertResult;
 import io.github.mfuerstenau.leia.protocol.convert.PlanConvertParams;
 import io.github.mfuerstenau.leia.protocol.convert.PlanConvertResult;
 import io.github.mfuerstenau.leia.protocol.convert.StartConvertParams;
+import io.github.mfuerstenau.leia.protocol.document.BytesValue;
+import io.github.mfuerstenau.leia.protocol.document.DocValues;
+import io.github.mfuerstenau.leia.protocol.document.DocumentField;
+import io.github.mfuerstenau.leia.protocol.document.GetDocumentParams;
+import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsParams;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
 import io.github.mfuerstenau.leia.protocol.index.OpenIndexParams;
 import io.github.mfuerstenau.leia.protocol.job.JobParams;
+import io.github.mfuerstenau.leia.protocol.search.SearchResults;
+import io.github.mfuerstenau.leia.protocol.search.SortMissing;
+import io.github.mfuerstenau.leia.protocol.search.SortSelector;
+import io.github.mfuerstenau.leia.protocol.search.SortType;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.stream.Stream;
@@ -185,5 +202,98 @@ class ConvertBackendTest {
             // It finished first: then it is whole.
             assertThat(out.resolve("segments_1")).exists();
         }
+    }
+
+    /** The fields of {@code docId} by name. */
+    private java.util.Map<String, DocumentField> fields(int docId) throws Exception {
+        return backend.call(Methods.GET_DOCUMENT, new GetDocumentParams(docId)).fields().stream()
+                .collect(java.util.stream.Collectors.toMap(DocumentField::name, field -> field));
+    }
+
+    @Test
+    void aLucene3IndexSortsAgainOnItsDerivedDocValues() throws Exception {
+        open(testIndex("lucene3"));
+        List<ConvertDocValues> docValues = List.of(
+                new ConvertDocValues("id", ConvertDocValuesKind.SORTED),
+                new ConvertDocValues("tag", ConvertDocValuesKind.SORTED, "tag_dv"),
+                new ConvertDocValues("price", ConvertDocValuesKind.INT));
+
+        ConvertPlan plan = backend.call(Methods.PLAN_CONVERT, new PlanConvertParams(LUCENE10, docValues))
+                .plan()
+                .orElseThrow();
+        assertThat(plan.errors()).isEmpty();
+        assertThat(plan.docValues()).isEqualTo(docValues);
+        assertThat(plan.derivable())
+                .contains(
+                        new ConvertDerivable("id", ConvertTermEncoding.TEXT, ConvertTermValues.UNKNOWN),
+                        new ConvertDerivable("price", ConvertTermEncoding.TRIE_INT, ConvertTermValues.UNKNOWN));
+        assertThat(plan.warnings())
+                .contains(
+                        new ConvertWarning(
+                                ConvertWarningKind.DOC_VALUES_FIXED_SCHEMA, Optional.of("id"), OptionalInt.empty()),
+                        new ConvertWarning(
+                                ConvertWarningKind.DOC_VALUES_LATER_DOCS, Optional.of("tag_dv"), OptionalInt.empty()),
+                        new ConvertWarning(
+                                ConvertWarningKind.DOC_VALUES_UNCHECKED, Optional.of("price"), OptionalInt.empty()));
+
+        Path out = temp.resolve("lucene3-sorted");
+        ConvertResult result = convert(
+                new StartConvertParams(out.toString(), LUCENE10, Optional.empty(), Optional.empty(), docValues));
+
+        assertThat(result.docValues())
+                .containsExactly(
+                        new ConvertDocValuesOutcome("id", ConvertDocValuesKind.SORTED, 6, 0, 0),
+                        new ConvertDocValuesOutcome("tag_dv", ConvertDocValuesKind.SORTED, 6, 0, 0),
+                        new ConvertDocValuesOutcome("price", ConvertDocValuesKind.INT, 6, 0, 0));
+        open(out);
+        for (int docId = 0; docId < result.documents(); docId++) {
+            java.util.Map<String, DocumentField> fields = fields(docId);
+            String id = fields.get("id").stored().getFirst().value();
+            int number = Integer.parseInt(id);
+            assertThat(fields.get("id").docValues().orElseThrow())
+                    .isEqualTo(new DocValues(DocValuesType.SORTED, List.of(), List.of(new BytesValue(id, false))));
+            assertThat(fields.get("tag_dv").docValues().orElseThrow().values())
+                    .containsExactly(new BytesValue(number % 2 == 0 ? "even" : "odd", false));
+            assertThat(fields.get("tag").docValues())
+                    .as("the field derived from keeps its schema")
+                    .isEmpty();
+            assertThat(fields.get("price").docValues().orElseThrow())
+                    .isEqualTo(new DocValues(DocValuesType.NUMERIC, List.of(number * 10L), List.of()));
+        }
+
+        SearchResults byPrice = backend.search(RuntimeScorings.sorted(
+                RealBackend.BM25,
+                RuntimeScorings.field("price", SortType.INT, true, SortSelector.MIN, SortMissing.DEFAULT)));
+        assertThat(byPrice.hits().stream()
+                        .map(hit -> hit.sortValues().getFirst().number().orElseThrow())
+                        .toList())
+                .containsExactly("70", "60", "50", "40", "30", "10");
+        SearchResults byId = backend.search(RuntimeScorings.sorted(
+                RealBackend.BM25,
+                RuntimeScorings.field("id", SortType.STRING, false, SortSelector.MIN, SortMissing.DEFAULT)));
+        assertThat(byId.hits()).hasSize(6);
+    }
+
+    @Test
+    void derivedDocValuesThatDontFitAreRefusedBeforeTheStart() throws Exception {
+        open(testIndex("lucene3"));
+        List<ConvertDocValues> docValues = List.of(new ConvertDocValues("price", ConvertDocValuesKind.SORTED));
+
+        ConvertPlan plan = backend.call(Methods.PLAN_CONVERT, new PlanConvertParams(LUCENE10, docValues))
+                .plan()
+                .orElseThrow();
+
+        assertThat(plan.errors()).singleElement().satisfies(error -> {
+            assertThat(error.kind()).isEqualTo(ConvertErrorKind.DOC_VALUES_KIND);
+            assertThat(error.field()).contains("price");
+            assertThat(error.value()).contains("TRIE_INT");
+            assertThat(error.otherValue()).contains("SORTED");
+        });
+        Path out = temp.resolve("refused");
+        backend.fails(
+                Methods.START_CONVERT,
+                new StartConvertParams(out.toString(), LUCENE10, Optional.empty(), Optional.empty(), docValues),
+                ErrorCode.INVALID_PARAMS);
+        assertThat(out).doesNotExist();
     }
 }

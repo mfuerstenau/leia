@@ -1,6 +1,8 @@
 package io.github.mfuerstenau.leia.protocol.app.convert;
 
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertDerivable;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertDocValues;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPlan;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertResult;
@@ -28,6 +30,9 @@ import java.util.Optional;
  * @param norms what becomes of the norms: as chosen, else as the plan proposes
  * @param normsChoosable whether the norms can be chosen: once the plan is in
  * @param normsText the norms in words, such as {@code computed anew}
+ * @param docValues the doc values to derive from fields' terms, as chosen (ADR 0166)
+ * @param derivable the fields they can come from, as the last plan said; empty before one
+ * @param docValuesText the doc values chosen in words, or once the copy is done, what it derived
  * @param plan the plan of the runtime chosen; absent until it is in
  * @param planSummary the plan's documents and segments in words
  * @param changes what the fields lose to fit one schema, in words
@@ -58,6 +63,9 @@ public record ConvertView(
         ConvertNorms norms,
         boolean normsChoosable,
         Message normsText,
+        List<ConvertDocValues> docValues,
+        List<ConvertDerivable> derivable,
+        List<Message> docValuesText,
         Optional<ConvertPlan> plan,
         Optional<Message> planSummary,
         List<Message> changes,

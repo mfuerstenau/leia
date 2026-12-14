@@ -39,6 +39,35 @@
     "args": [],
     "fallback": "computed anew"
   },
+  "docValues": [],
+  "derivable": [
+    {
+      "field": "id",
+      "encoding": "TEXT",
+      "values": "SINGLE"
+    },
+    {
+      "field": "body",
+      "encoding": "TEXT",
+      "values": "SEVERAL"
+    },
+    {
+      "field": "tag",
+      "encoding": "TEXT",
+      "values": "SINGLE"
+    },
+    {
+      "field": "price",
+      "encoding": "TRIE_INT",
+      "values": "UNKNOWN"
+    },
+    {
+      "field": "time",
+      "encoding": "TRIE_LONG",
+      "values": "UNKNOWN"
+    }
+  ],
+  "docValuesText": [],
   "plan": {
     "target": {
       "runtime": "lucene7",
@@ -65,7 +94,35 @@
         "kind": "PER_FIELD_FORMATS"
       }
     ],
-    "errors": []
+    "errors": [],
+    "derivable": [
+      {
+        "field": "id",
+        "encoding": "TEXT",
+        "values": "SINGLE"
+      },
+      {
+        "field": "body",
+        "encoding": "TEXT",
+        "values": "SEVERAL"
+      },
+      {
+        "field": "tag",
+        "encoding": "TEXT",
+        "values": "SINGLE"
+      },
+      {
+        "field": "price",
+        "encoding": "TRIE_INT",
+        "values": "UNKNOWN"
+      },
+      {
+        "field": "time",
+        "encoding": "TRIE_LONG",
+        "values": "UNKNOWN"
+      }
+    ],
+    "docValues": []
   },
   "planSummary": {
     "key": "client-convert-plan-summary",

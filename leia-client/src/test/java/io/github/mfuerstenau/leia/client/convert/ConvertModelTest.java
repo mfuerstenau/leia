@@ -7,6 +7,9 @@ import io.github.mfuerstenau.leia.client.convert.ConvertModel.State;
 import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertChange;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertChangeKind;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertDerivable;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertDocValues;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertDocValuesKind;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertError;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertErrorKind;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
@@ -16,6 +19,8 @@ import io.github.mfuerstenau.leia.protocol.convert.ConvertPlan;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertResult;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertSegments;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertTarget;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertTermEncoding;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertTermValues;
 import io.github.mfuerstenau.leia.protocol.convert.GetConvertResult;
 import io.github.mfuerstenau.leia.protocol.convert.PlanConvertResult;
 import io.github.mfuerstenau.leia.protocol.convert.StartConvertParams;
@@ -278,5 +283,61 @@ class ConvertModelTest {
         assertThat(model.busy()).isFalse();
         assertThat(model.chooseTarget("lucene9", "/data/index-lucene10")).hasValue(new Request.Plan("lucene9"));
         assertThat(model.error()).isNull();
+    }
+
+    static final List<ConvertDerivable> DERIVABLE = List.of(
+            new ConvertDerivable("id", ConvertTermEncoding.TEXT, ConvertTermValues.SINGLE),
+            new ConvertDerivable("price", ConvertTermEncoding.TRIE_INT, ConvertTermValues.UNKNOWN));
+
+    /** The plan of {@code target} that derives {@code docValues}. */
+    static ConvertPlan planDeriving(ConvertTarget target, List<ConvertDocValues> docValues) {
+        ConvertPlan plain = plan(target, List.of());
+        return new ConvertPlan(
+                target,
+                plain.segments(),
+                plain.documents(),
+                plain.deletedDocuments(),
+                plain.norms(),
+                plain.changes(),
+                plain.warnings(),
+                plain.errors(),
+                DERIVABLE,
+                docValues);
+    }
+
+    @Test
+    void docValuesToDeriveArePlannedAnewAndGoIntoTheCopy() {
+        ConvertModel model = planned();
+        List<ConvertDocValues> docValues = List.of(
+                new ConvertDocValues("id", ConvertDocValuesKind.SORTED),
+                new ConvertDocValues("price", ConvertDocValuesKind.INT, "price_dv"));
+        model.planned(new PlanConvertResult(TARGETS, Optional.of(planDeriving(LUCENE10, List.of()))));
+        assertThat(model.derivable()).isEqualTo(DERIVABLE);
+
+        assertThat(model.setDocValues(docValues)).hasValue(new Request.Plan("lucene10", docValues));
+        assertThat(model.docValues()).isEqualTo(docValues);
+        assertThat(model.plan()).isNull();
+        assertThat(model.derivable()).as("kept while the plan is asked for").isEqualTo(DERIVABLE);
+        assertThat(model.startable()).isFalse();
+        assertThat(model.setDocValues(docValues)).as("chosen already").isEmpty();
+
+        assertThat(model.planned(new PlanConvertResult(TARGETS, Optional.of(planDeriving(LUCENE10, List.of())))))
+                .as("a plan for the doc values before is dropped")
+                .isEmpty();
+        assertThat(model.plan()).isNull();
+        model.planned(new PlanConvertResult(TARGETS, Optional.of(planDeriving(LUCENE10, docValues))));
+        assertThat(model.plan()).isNotNull();
+
+        assertThat(start(model, "/data/index-lucene10").docValues()).isEqualTo(docValues);
+    }
+
+    @Test
+    void anotherRuntimeIsPlannedWithTheDocValuesChosen() {
+        ConvertModel model = planned();
+        List<ConvertDocValues> docValues = List.of(new ConvertDocValues("id", ConvertDocValuesKind.SORTED));
+        model.setDocValues(docValues);
+
+        assertThat(model.chooseTarget("lucene9", "/data/index-lucene10"))
+                .hasValue(new Request.Plan("lucene9", docValues));
     }
 }

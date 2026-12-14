@@ -318,7 +318,8 @@ public final class Main {
                             convert.target(),
                             convert.runtime(),
                             convert.segments(),
-                            convert.norms()),
+                            convert.norms(),
+                            convert.docValues()),
                     out,
                     err);
         }

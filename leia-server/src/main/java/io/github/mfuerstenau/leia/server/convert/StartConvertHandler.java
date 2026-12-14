@@ -4,12 +4,14 @@ import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.RpcMethod;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertDocValues;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertDocValuesOutcome;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPlan;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertResult;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertSegments;
-import io.github.mfuerstenau.leia.protocol.convert.ConvertWarning;
 import io.github.mfuerstenau.leia.protocol.convert.StartConvertParams;
 import io.github.mfuerstenau.leia.protocol.job.JobStarted;
+import io.github.mfuerstenau.leia.runtime.SegmentSource;
 import io.github.mfuerstenau.leia.runtime.Writer;
 import io.github.mfuerstenau.leia.server.MethodHandler;
 import io.github.mfuerstenau.leia.server.index.CurrentIndex;
@@ -54,7 +56,7 @@ public final class StartConvertHandler implements MethodHandler<StartConvertPara
     public JobStarted handle(StartConvertParams params) throws RpcException {
         Conversion.Source source = Conversion.source(currentIndex.runtime());
         Conversion.Target target = Conversion.target(runtimes, source, params.runtime());
-        ConvertPlan plan = Conversion.plan(source, target);
+        ConvertPlan plan = Conversion.plan(source, target, params.docValues());
         if (!plan.errors().isEmpty()) {
             throw new RpcException(
                     ErrorCode.INVALID_PARAMS,
@@ -85,7 +87,7 @@ public final class StartConvertHandler implements MethodHandler<StartConvertPara
                         + target.writer().luceneVersion(),
                 ConvertResult.class,
                 progress,
-                scan -> convert(source, target, folder, options, plan.warnings(), progress, scan));
+                scan -> convert(source, target, folder, options, plan, progress, scan));
         return new JobStarted(jobId);
     }
 
@@ -94,7 +96,7 @@ public final class StartConvertHandler implements MethodHandler<StartConvertPara
             Conversion.Target target,
             ConvertFolder folder,
             Writer.Options options,
-            List<ConvertWarning> warnings,
+            ConvertPlan plan,
             ConvertProgress progress,
             ScanProgress scan)
             throws RpcException {
@@ -103,14 +105,20 @@ public final class StartConvertHandler implements MethodHandler<StartConvertPara
             progress.report(segment, phase, done);
             scan.scanned(steps.incrementAndGet());
         };
+        DerivingSegment.Tally tally = new DerivingSegment.Tally();
+        List<SegmentSource> segments = DocValuesDerivation.derive(
+                source.segments(), plan.docValues(), tally, _ -> scan.scanned(steps.incrementAndGet()));
         try {
-            Writer.Result result = target.writer().write(folder.path(), source.segments(), options, report);
+            Writer.Result result = target.writer().write(folder.path(), segments, options, report);
             return new ConvertResult(
                     folder.path().toString(),
                     target.writer().luceneVersion(),
                     result.segments(),
                     result.docs(),
-                    warnings);
+                    plan.warnings(),
+                    plan.docValues().stream()
+                            .map(request -> outcome(request, tally.counts(request.written())))
+                            .toList());
         } catch (IOException | RuntimeException | LinkageError e) {
             folder.clean();
             CancellationException cancelled = cancellation(e);
@@ -119,6 +127,11 @@ public final class StartConvertHandler implements MethodHandler<StartConvertPara
             }
             throw failure(source, folder, e);
         }
+    }
+
+    private static ConvertDocValuesOutcome outcome(ConvertDocValues request, TermValues.Counts counts) {
+        return new ConvertDocValuesOutcome(
+                request.written(), request.kind(), counts.documents(), counts.several(), counts.skipped());
     }
 
     /** The cancellation that {@code e} is, or that caused it inside the writer. */

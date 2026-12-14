@@ -4,6 +4,8 @@ import io.github.mfuerstenau.leia.catalog.RuntimeCatalog;
 import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.runtimes.Mirrors;
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertDocValues;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertDocValuesKind;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertSegments;
 import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
@@ -51,7 +53,8 @@ import org.jspecify.annotations.Nullable;
  * @param rpc {@code --rpc}: serve every method of leia, the server's and the client's, as JSON-RPC
  *     on stdin and stdout to a frontend in another process (ADR 0138); with no {@code INDEX_PATH},
  *     and none of the options but {@code --jar}, {@code --server} and {@code --no-default-jars}
- * @param convert {@code --convert} with {@code --to}, {@code --segments} and {@code --norms}: write a
+ * @param convert {@code --convert} with {@code --to}, {@code --segments}, {@code --norms} and {@code
+ *     --doc-values}: write a
  *     copy of {@code INDEX_PATH} with a newer runtime and exit (ADR 0134); null without it
  * @param writeLanguage {@code --write-language}: write the template of a language of the user's own,
  *     English's files, into the config folder and exit (ADR 0155 §8); a code that {@link Main} checks;
@@ -84,12 +87,25 @@ record Cli(
      *
      * @param segments {@code --segments}; null for one for each segment
      * @param norms {@code --norms}; null for the plan's default
+     * @param docValues {@code --doc-values}, in the order given: doc values to derive from fields'
+     *     terms (ADR 0166)
      */
     record Convert(
             Path target,
             String runtime,
             @Nullable ConvertSegments segments,
-            @Nullable ConvertNorms norms) {}
+            @Nullable ConvertNorms norms,
+            List<ConvertDocValues> docValues) {
+
+        Convert {
+            docValues = List.copyOf(docValues);
+        }
+
+        /** Without doc values to derive. */
+        Convert(Path target, String runtime, @Nullable ConvertSegments segments, @Nullable ConvertNorms norms) {
+            this(target, runtime, segments, norms, List.of());
+        }
+    }
 
     static final String USAGE = "Usage: leia [OPTIONS] [INDEX_PATH]";
 
@@ -183,6 +199,12 @@ record Cli(
                       With --convert: copy them, or recompute them from each field's length, as the
                       new Lucene does; recompute is the default for an index created before
                       Lucene 7 copied to Lucene 7 or later [possible values: copy, recompute]
+                  --doc-values <FIELD>:<KIND>[:<NAME>]
+                      With --convert, doc values derived from FIELD's terms, as Lucene's FieldCache
+                      read them for a sort before doc values: KIND is sorted, int, long, float or
+                      double, from text or trie-encoded numbers; a document with several terms
+                      gets the last. Under NAME, a field the index doesn't have, else under FIELD
+                      itself. Can be repeated
                   --theme <THEME>
                       The colours: dark, the terminal's own; light, for a light background; mono,
                       none at all; nord, the Nord palette, nord-aurora, Nord with Aurora's
@@ -297,6 +319,7 @@ record Cli(
         private @Nullable String to;
         private @Nullable ConvertSegments segments;
         private @Nullable ConvertNorms norms;
+        private final List<ConvertDocValues> docValues = new ArrayList<>();
         private @Nullable String writeLanguage;
 
         Parser(String[] args) {
@@ -344,6 +367,7 @@ record Cli(
                 case "--to" -> to = writer(value(name, inline, "<FOLDER>"));
                 case "--segments" -> segments = segments(value(name, inline, "<HOW>"));
                 case "--norms" -> norms = norms(value(name, inline, "<HOW>"));
+                case "--doc-values" -> docValues.add(docValues(value(name, inline, "<FIELD>:<KIND>[:<NAME>]")));
                 case "--directory" -> {
                     directory = directory(value(name, inline, "<IMPL>"));
                     directoryGiven = true;
@@ -379,7 +403,8 @@ record Cli(
                             || convert != null
                             || to != null
                             || segments != null
-                            || norms != null)) {
+                            || norms != null
+                            || !docValues.isEmpty())) {
                 throw new UsageException(
                         "--write-language takes no INDEX_PATH and no other option but --lang: it writes a template"
                                 + " and exits");
@@ -434,8 +459,8 @@ record Cli(
                 throw new UsageException("--download-url goes only with --download-runtimes; in leia, m in the"
                         + " window of D chooses a mirror");
             }
-            if (convert == null && (to != null || segments != null || norms != null)) {
-                throw new UsageException("--to, --segments and --norms go only with --convert");
+            if (convert == null && (to != null || segments != null || norms != null || !docValues.isEmpty())) {
+                throw new UsageException("--to, --segments, --norms and --doc-values go only with --convert");
             }
             if (convert != null
                     && (mcp
@@ -472,7 +497,7 @@ record Cli(
                     mcpRoots,
                     mcpPin,
                     rpc,
-                    convert == null || to == null ? null : new Convert(convert, to, segments, norms),
+                    convert == null || to == null ? null : new Convert(convert, to, segments, norms, docValues),
                     writeLanguage);
         }
 
@@ -539,6 +564,44 @@ record Cli(
                 default ->
                     throw new UsageException(
                             "invalid value '" + value + "' for --norms <HOW>: possible values are copy, recompute");
+            };
+        }
+
+        /**
+         * {@code <FIELD>:<KIND>[:<NAME>]}, read from the right, so that a field's name may hold a colon:
+         * the last part is the kind, or the one before it with the name after it.
+         */
+        private static ConvertDocValues docValues(String value) throws UsageException {
+            String[] parts = value.split(":", -1);
+            if (parts.length >= 2) {
+                ConvertDocValuesKind last = docValuesKind(parts[parts.length - 1]);
+                if (last != null) {
+                    String field = String.join(":", java.util.Arrays.copyOf(parts, parts.length - 1));
+                    if (!field.isEmpty()) {
+                        return new ConvertDocValues(field, last);
+                    }
+                }
+            }
+            if (parts.length >= 3) {
+                ConvertDocValuesKind kind = docValuesKind(parts[parts.length - 2]);
+                String field = String.join(":", java.util.Arrays.copyOf(parts, parts.length - 2));
+                String name = parts[parts.length - 1];
+                if (kind != null && !field.isEmpty() && !name.isEmpty()) {
+                    return new ConvertDocValues(field, kind, name);
+                }
+            }
+            throw new UsageException("invalid value '" + value + "' for --doc-values <FIELD>:<KIND>[:<NAME>]: KIND is"
+                    + " sorted, int, long, float or double, as in id:sorted or price:int:price_dv");
+        }
+
+        private static @Nullable ConvertDocValuesKind docValuesKind(String value) {
+            return switch (value) {
+                case "sorted" -> ConvertDocValuesKind.SORTED;
+                case "int" -> ConvertDocValuesKind.INT;
+                case "long" -> ConvertDocValuesKind.LONG;
+                case "float" -> ConvertDocValuesKind.FLOAT;
+                case "double" -> ConvertDocValuesKind.DOUBLE;
+                default -> null;
             };
         }
 

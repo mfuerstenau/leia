@@ -27,5 +27,18 @@ public enum ConvertErrorKind {
     /** The field {@code field}'s points have {@code dimensions}, more than the copy's Lucene's {@code max}. */
     TOO_MANY_POINT_DIMENSIONS,
     /** The field {@code field}'s vectors have {@code dimensions}, more than the copy's Lucene's {@code max}. */
-    TOO_MANY_VECTOR_DIMENSIONS
+    TOO_MANY_VECTOR_DIMENSIONS,
+    /** Doc values are to be derived from {@code field}, which no segment indexes (ADR 0166). */
+    DOC_VALUES_NOT_INDEXED,
+    /** Doc values are to be derived from {@code field}, which has doc values already. */
+    DOC_VALUES_PRESENT,
+    /** Derived doc values are to be written under {@code field}, which the index has. */
+    DOC_VALUES_NAME_TAKEN,
+    /** Derived doc values are to be written twice under the one field of {@code fields}. */
+    DOC_VALUES_TWICE,
+    /**
+     * The doc values {@code otherValue} (a {@link ConvertDocValuesKind}) can't come from {@code
+     * field}'s terms in {@code segment}, which are {@code value} (a {@link ConvertTermEncoding}).
+     */
+    DOC_VALUES_KIND
 }

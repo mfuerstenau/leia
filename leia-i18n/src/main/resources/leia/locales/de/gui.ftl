@@ -592,6 +592,27 @@ gui-convert-plan-errors = Kopie kann nicht geschrieben werden
 gui-convert-summary = { $segments } · Norms { $norms }
 gui-convert-summary-keep = Segmente beibehalten
 gui-convert-summary-one = ein Segment
+gui-convert-dv = DocValues aus Terms
+gui-convert-dv-hint = Für Sortierungen alter Lucene-Versionen auf Terms: Kopie leitet DocValues einmalig daraus ab. Bei mehreren Terms je Dokument gilt der letzte in Term-Reihenfolge.
+gui-convert-dv-nothing = Kein Feld ohne DocValues hat Terms zum Ableiten.
+gui-convert-dv-none = Keine
+gui-convert-dv-write-as = Schreiben als
+gui-convert-dv-kind = { $kind ->
+    [sorted] SORTED
+    [int] NUMERIC, int
+    [long] NUMERIC, long
+    [float] NUMERIC, float
+   *[double] NUMERIC, double
+}
+gui-convert-dv-terms = { $encoding ->
+    [trie_int] Trie-Ints
+    [trie_long] Trie-Longs
+   *[text] Text
+}{ $values ->
+    [single] , einer je Dokument
+    [several] , mehrere je Dokument
+   *[other] { "" }
+}
 
 ## Die Prüfung (CH-1 bis CH-3). $key ist der Name einer Taste.
 

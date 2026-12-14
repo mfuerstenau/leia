@@ -64,6 +64,7 @@ Goal: a copy of an index of any Lucene that leia reads, written once by a newer 
 - [x] Cross-loader test: every test index to every eligible target (31), compared and checked; the source files unchanged (`ConvertRoundTripTest`)
 - [x] Docs: `runtimes.md`, the README's section, options and key, the CLI contract and architecture in `AGENTS.md`
 - [ ] Later: an open path with several indexes, mirrored below the target folder
+- [ ] Later: points derived from trie terms (ADR 0166 §7)
 
 ## Layers and the UI seam (ADR 0136)
 

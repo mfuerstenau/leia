@@ -8,6 +8,8 @@
 //! stops a running copy, and the copy's job removes what it wrote. Done, Open the copy opens it in
 //! place of the index; Write another starts a session anew.
 
+use std::collections::HashMap;
+
 use egui::{Key, Modifiers, Ui};
 
 use crate::widgets::browser::Browse;
@@ -15,13 +17,15 @@ use crate::{
     i18n::{Arg, Tr},
     icons, keys,
     methods::{
-        BackConvertWindow, ChooseConvertTarget, SetConvertOptions, StartConvertWindow,
-        StopConvertCopy, WriteConvertCopy,
+        BackConvertWindow, ChooseConvertTarget, SetConvertDocValues, SetConvertOptions,
+        StartConvertWindow, StopConvertCopy, WriteConvertCopy,
     },
     protocol::{
+        ConvertDerivable, ConvertDocValues, ConvertDocValuesKind, ConvertDocValuesParams,
         ConvertNorms, ConvertOptionsParams, ConvertSegments, ConvertTarget, ConvertTargetParams,
-        ConvertView, ConvertWindowState, ConvertWriteParams, GetConvertResult, SessionChanged,
-        SessionParams, StartConvertWindowParams,
+        ConvertTermEncoding, ConvertTermValues, ConvertView, ConvertWindowState,
+        ConvertWriteParams, GetConvertResult, SessionChanged, SessionParams,
+        StartConvertWindowParams,
     },
     rpc::Call,
     screens::{Nav, export::footer},
@@ -29,7 +33,8 @@ use crate::{
     theme::{self, Variant, c},
     widgets::{
         alert::{Kind, alert, field_error},
-        field::select,
+        button::Size,
+        field::{Select, TextField, select},
         jobs::{Job, job_row},
         path::{PathField, PathLook},
     },
@@ -57,6 +62,9 @@ pub enum Out {
     Runtimes,
 }
 
+/// A field's doc values to derive: its kind, and the name to write them under, none for its own.
+type Derive = (String, ConvertDocValuesKind, Option<String>);
+
 /// What the page asks of the session in a frame.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Ask {
@@ -64,6 +72,8 @@ enum Ask {
     Choose(String),
     /// The segments and the norms, both absolute.
     Options(ConvertSegments, ConvertNorms),
+    /// The doc values to derive from terms, all of them (leia's ADR 0166).
+    DocValues(Vec<Derive>),
     Write,
     Stop,
     Back,
@@ -78,6 +88,9 @@ pub struct Converter {
     folder_of: Option<i64>,
     /// The view whose refused folder gave the line the focus back, once.
     refused: Option<(i64, i64)>,
+    /// The Write as lines of the doc values to derive, by field, as typed; the session's.
+    names: HashMap<String, String>,
+    names_of: Option<i64>,
 }
 
 impl Default for Converter {
@@ -87,6 +100,8 @@ impl Default for Converter {
             folder: PathField::new("convert-folder"),
             folder_of: None,
             refused: None,
+            names: HashMap::new(),
+            names_of: None,
         }
     }
 }
@@ -158,6 +173,12 @@ impl Converter {
     pub fn poll(&mut self, client: &impl Call, changes: &[SessionChanged]) {
         self.session.update(client, changes);
         if let Some(view) = self.session.view()
+            && self.names_of != Some(view.session)
+        {
+            self.names_of = Some(view.session);
+            self.names.clear();
+        }
+        if let Some(view) = self.session.view()
             && self.folder_of != Some(view.session)
             && !view.folder.is_empty()
         {
@@ -198,6 +219,19 @@ impl Converter {
                     session,
                     segments: *segments,
                     norms: choosable.then_some(*norms),
+                })
+            }
+            Ask::DocValues(doc_values) => {
+                client.call::<SetConvertDocValues>(ConvertDocValuesParams {
+                    session,
+                    doc_values: doc_values
+                        .iter()
+                        .map(|(field, kind, into)| ConvertDocValues {
+                            field: field.clone(),
+                            kind: *kind,
+                            into: into.clone(),
+                        })
+                        .collect(),
                 })
             }
             Ask::Write => {
@@ -373,6 +407,7 @@ impl Converter {
     ) {
         let tr = &crate::words::tr(ui.ctx());
         options(ui, tr, view, asks);
+        self.doc_values(ui, tr, view, asks);
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 6.0;
             theme::label(ui, tr.t("common-convert-into"), 12.0, c().muted_fg, false);
@@ -428,6 +463,192 @@ impl Converter {
             });
         });
     }
+}
+
+impl Converter {
+    /// The fields whose terms doc values can be derived from, each with the kind chosen and the
+    /// name to write them under (leia's ADR 0166); nothing before the first plan.
+    fn doc_values(&mut self, ui: &mut Ui, tr: &Tr, view: &ConvertView, asks: &mut Vec<Ask>) {
+        if view.derivable.is_empty() {
+            if view.plan.is_some() {
+                theme::label(
+                    ui,
+                    tr.t("gui-convert-dv-nothing"),
+                    12.0,
+                    c().muted_fg,
+                    false,
+                );
+            }
+            return;
+        }
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 6.0;
+            theme::label(ui, tr.t("gui-convert-dv"), 12.0, c().muted_fg, false);
+            theme::paragraph(ui, tr.t("gui-convert-dv-hint"), 12.0, c().muted_fg);
+            let none = tr.t("gui-convert-dv-none");
+            ui.add_enabled_ui(!view.busy, |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("convert-dv")
+                    .max_height(240.0)
+                    .show(ui, |ui| {
+                        egui::Grid::new("convert-dv-grid")
+                            .num_columns(4)
+                            .spacing([16.0, 6.0])
+                            .show(ui, |ui| {
+                                for key in [
+                                    "common-column-field",
+                                    "common-column-terms",
+                                    "common-column-doc-values",
+                                    "gui-convert-dv-write-as",
+                                ] {
+                                    theme::label(ui, tr.t(key), 12.0, c().muted_fg, false);
+                                }
+                                ui.end_row();
+                                for row in &view.derivable {
+                                    self.doc_values_row(ui, tr, view, row, &none, asks);
+                                    ui.end_row();
+                                }
+                            });
+                    });
+            });
+        });
+    }
+
+    fn doc_values_row(
+        &mut self,
+        ui: &mut Ui,
+        tr: &Tr,
+        view: &ConvertView,
+        row: &ConvertDerivable,
+        none: &str,
+        asks: &mut Vec<Ask>,
+    ) {
+        let asked = view.doc_values.iter().find(|d| d.field == row.field);
+        theme::truncated(ui, &row.field, 13.0, c().fg, false);
+        theme::label(ui, terms_text(tr, row), 12.0, c().muted_fg, false);
+        let allowed = kinds(row.encoding);
+        let names: Vec<String> = std::iter::once(none.to_owned())
+            .chain(allowed.iter().map(|k| kind_text(tr, *k)))
+            .collect();
+        let options: Vec<&str> = names.iter().map(String::as_str).collect();
+        let shown = asked.map_or_else(|| none.to_owned(), |d| kind_text(tr, d.kind));
+        let into = asked.and_then(|d| d.into.clone());
+        if let Some(i) = Select::new(("convert-dv-kind", &row.field), &shown, &options)
+            .width(170.0)
+            .size(Size::Small)
+            .show(ui)
+        {
+            let kind = i.checked_sub(1).map(|k| allowed[k]);
+            if kind != asked.map(|d| d.kind) {
+                asks.push(Ask::DocValues(with_choice(
+                    &view.doc_values,
+                    &row.field,
+                    kind,
+                    into.clone(),
+                )));
+            }
+        }
+        let line = self
+            .names
+            .entry(row.field.clone())
+            .or_insert_with(|| into.clone().unwrap_or_default());
+        let typed = ui
+            .add_enabled_ui(asked.is_some(), |ui| {
+                TextField::new(("convert-dv-into", &row.field), line)
+                    .hint(&row.field)
+                    .size(Size::Small)
+                    .width(200.0)
+                    .show(ui)
+            })
+            .inner;
+        if typed.lost_focus()
+            && let Some(asked) = asked
+        {
+            let name = written_as(&row.field, line);
+            if name != asked.into {
+                asks.push(Ask::DocValues(with_choice(
+                    &view.doc_values,
+                    &row.field,
+                    Some(asked.kind),
+                    name,
+                )));
+            }
+        }
+    }
+}
+
+/// The kinds of doc values that terms of `encoding` can become, the likeliest first.
+fn kinds(encoding: ConvertTermEncoding) -> &'static [ConvertDocValuesKind] {
+    use ConvertDocValuesKind::{Double, Float, Int, Long, Sorted};
+    match encoding {
+        ConvertTermEncoding::Text => &[Sorted, Long, Int, Double, Float],
+        ConvertTermEncoding::TrieInt => &[Int, Float],
+        ConvertTermEncoding::TrieLong => &[Long, Double],
+    }
+}
+
+/// "SORTED", "NUMERIC, long".
+fn kind_text(tr: &Tr, kind: ConvertDocValuesKind) -> String {
+    let kind = match kind {
+        ConvertDocValuesKind::Sorted => "sorted", // not words: a selector of gui.ftl
+        ConvertDocValuesKind::Int => "int",       // not words: a selector of gui.ftl
+        ConvertDocValuesKind::Long => "long",     // not words: a selector of gui.ftl
+        ConvertDocValuesKind::Float => "float",   // not words: a selector of gui.ftl
+        ConvertDocValuesKind::Double => "double", // not words: a selector of gui.ftl
+    };
+    tr.t_args("gui-convert-dv-kind", &[Arg::text("kind", kind)])
+}
+
+/// "text, one per doc", "trie ints".
+fn terms_text(tr: &Tr, row: &ConvertDerivable) -> String {
+    let encoding = match row.encoding {
+        ConvertTermEncoding::Text => "text", // not words: a selector of gui.ftl
+        ConvertTermEncoding::TrieInt => "trie_int",
+        ConvertTermEncoding::TrieLong => "trie_long",
+    };
+    let values = match row.values {
+        ConvertTermValues::Single => "single", // not words: a selector of gui.ftl
+        ConvertTermValues::Several => "several", // not words: a selector of gui.ftl
+        ConvertTermValues::Unknown => "unknown", // not words: a selector of gui.ftl
+    };
+    tr.t_args(
+        "gui-convert-dv-terms",
+        &[Arg::text("encoding", encoding), Arg::text("values", values)],
+    )
+}
+
+/// The name a Write as line asks for: none for the field's own, empty or its name.
+fn written_as(field: &str, line: &str) -> Option<String> {
+    let name = line.trim();
+    (!name.is_empty() && name != field).then(|| name.to_owned())
+}
+
+/// The doc values asked for with `field`'s now `kind` under `into`, in place, or dropped for none.
+fn with_choice(
+    asked: &[ConvertDocValues],
+    field: &str,
+    kind: Option<ConvertDocValuesKind>,
+    into: Option<String>,
+) -> Vec<Derive> {
+    let chosen = kind.map(|kind| (field.to_owned(), kind, into));
+    let mut out: Vec<Derive> = Vec::with_capacity(asked.len() + 1);
+    let mut placed = false;
+    for d in asked {
+        if d.field == field {
+            if let Some(c) = &chosen
+                && !placed
+            {
+                out.push(c.clone());
+            }
+            placed = true;
+        } else {
+            out.push((d.field.clone(), d.kind, d.into.clone()));
+        }
+    }
+    if !placed && let Some(c) = chosen {
+        out.push(c);
+    }
+    out
 }
 
 /// "Lucene 10.6.0 (lucene10)".

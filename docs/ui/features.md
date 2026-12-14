@@ -445,9 +445,9 @@ The search has a mode per kind of query, each enabled by its flags. A query is a
 - Requires: as XC-2, without the file
 - Methods: `copyExport`
 
-**XC-4 Convert a copy**: write a copy of the open index with a newer runtime into a new, empty folder, with its plan first: the schema's changes, what isn't carried over, and the errors that stop it.
-- Requires: S3 · S1 for the target runtime, no older than the index's newest segment · an open path with one index · input: a target runtime, the options (segments, norms), a folder outside every index folder (SH-8)
-- Methods: `planConvert`, `startConvert`, `getConvert`; `startConvertWindow`, `getConvertWindow`, `chooseConvertTarget`, `setConvertOptions`, `writeConvertCopy`, `stopConvertCopy`, `backConvertWindow`
+**XC-4 Convert a copy**: write a copy of the open index with a newer runtime into a new, empty folder, with its plan first: the schema's changes, what isn't carried over, and the errors that stop it. Doc values can be derived from the terms of fields that have none, for the sorts that old Lucene ran on terms, each `SORTED` or `NUMERIC` under its own name or another, with the documents that had several terms counted (ADR 0166).
+- Requires: S3 · S1 for the target runtime, no older than the index's newest segment · an open path with one index · input: a target runtime, the options (segments, norms), the doc values to derive, a folder outside every index folder (SH-8)
+- Methods: `planConvert`, `startConvert`, `getConvert`; `startConvertWindow`, `getConvertWindow`, `chooseConvertTarget`, `setConvertOptions`, `setConvertDocValues`, `writeConvertCopy`, `stopConvertCopy`, `backConvertWindow`
 - Notes: a job. The only place leia writes an index (hard rule 1). A failure or cancel removes what it wrote. Also `--convert` on the command line. The GUI's needs a leia on this computer: in remote mode (SH-11) the place is blocked, with Disconnect (ADR 0158).
 
 ### 3.13 Marks (MK)

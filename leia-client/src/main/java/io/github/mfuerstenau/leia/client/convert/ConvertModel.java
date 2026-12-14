@@ -4,6 +4,8 @@ import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.platform.PathCompletion;
 import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertDerivable;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertDocValues;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPlan;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertResult;
@@ -50,8 +52,21 @@ public final class ConvertModel {
     /** What the session has to do for the window. */
     public sealed interface Request {
 
-        /** Ask for the plan of a copy by {@code runtime}, and report back with {@link #planned} or {@link #planFailed}. */
-        record Plan(String runtime) implements Request {}
+        /**
+         * Ask for the plan of a copy by {@code runtime} that derives {@code docValues}, and report back
+         * with {@link #planned} or {@link #planFailed}.
+         */
+        record Plan(String runtime, List<ConvertDocValues> docValues) implements Request {
+
+            public Plan {
+                docValues = List.copyOf(docValues);
+            }
+
+            /** Without doc values to derive. */
+            public Plan(String runtime) {
+                this(runtime, List.of());
+            }
+        }
 
         /** Start the copy, and report back with {@link #started} or {@link #startFailed}. */
         record Start(StartConvertParams params) implements Request {}
@@ -82,6 +97,12 @@ public final class ConvertModel {
     private int selected;
     private @Nullable ConvertPlan plan;
     private ConvertSegments segments = ConvertSegments.KEEP;
+
+    /** The doc values to derive from fields' terms (ADR 0166). */
+    private List<ConvertDocValues> docValues = List.of();
+
+    /** The fields they can come from, as the last plan said, kept while the next is asked for. */
+    private List<ConvertDerivable> derivable = List.of();
 
     /** The norms chosen; null for the plan's default. */
     private @Nullable ConvertNorms norms;
@@ -157,6 +178,16 @@ public final class ConvertModel {
         return plan == null ? ConvertNorms.COPY : plan.norms();
     }
 
+    /** The doc values to derive from fields' terms, as the frontend chose them (ADR 0166). */
+    public List<ConvertDocValues> docValues() {
+        return docValues;
+    }
+
+    /** The fields doc values can be derived from, as the last plan said; empty before one. */
+    public List<ConvertDerivable> derivable() {
+        return derivable;
+    }
+
     /** Whether the norms can be chosen: once the plan says which it proposes. */
     public boolean normsChoosable() {
         return plan != null;
@@ -226,11 +257,18 @@ public final class ConvertModel {
             return Optional.empty();
         }
         Optional<ConvertPlan> answered = planned.plan();
-        if (answered.isPresent() && answered.get().target().runtime().equals(target.runtime())) {
+        if (answered.isPresent()
+                && answered.get().target().runtime().equals(target.runtime())
+                && answered.get().docValues().equals(docValues)) {
             plan = answered.get();
+            derivable = plan.derivable();
             return Optional.empty();
         }
-        return Optional.of(new Request.Plan(target.runtime()));
+        if (answered.isPresent() && answered.get().target().runtime().equals(target.runtime())) {
+            // An answer for doc values since changed: the plan of those asked for last follows.
+            return Optional.empty();
+        }
+        return Optional.of(new Request.Plan(target.runtime(), docValues));
     }
 
     /** Asking for the targets or a plan failed. */
@@ -261,7 +299,7 @@ public final class ConvertModel {
         norms = null;
         error = null;
         startError = null;
-        return Optional.of(new Request.Plan(runtime));
+        return Optional.of(new Request.Plan(runtime, docValues));
     }
 
     /** One segment for each or all merged into one, and the norms, or null for the plan's; the norms once the plan is in. */
@@ -273,6 +311,23 @@ public final class ConvertModel {
         if (plan != null) {
             this.norms = norms;
         }
+    }
+
+    /**
+     * Derives {@code docValues} from fields' terms (ADR 0166), and asks for the plan anew, which checks
+     * them; nothing if they are those chosen already, or outside the form.
+     */
+    public Optional<Request> setDocValues(List<ConvertDocValues> docValues) {
+        ConvertTarget target = target();
+        List<ConvertDocValues> chosen = List.copyOf(docValues);
+        if (state != State.FORM || target == null || chosen.equals(this.docValues)) {
+            return Optional.empty();
+        }
+        this.docValues = chosen;
+        plan = null;
+        error = null;
+        startError = null;
+        return Optional.of(new Request.Plan(target.runtime(), chosen));
     }
 
     /** Starts the copy into {@code folder}, as typed, resolved, if it can start. */
@@ -296,8 +351,8 @@ public final class ConvertModel {
         state = State.STARTING;
         startError = null;
         this.path = path.normalize().toString();
-        return Optional.of(new Request.Start(
-                new StartConvertParams(this.path, target.runtime(), Optional.of(segments), Optional.of(norms()))));
+        return Optional.of(new Request.Start(new StartConvertParams(
+                this.path, target.runtime(), Optional.of(segments), Optional.of(norms()), docValues)));
     }
 
     /** The copy's job runs; returns its cancel if the copy no longer waits for it. */
@@ -393,7 +448,7 @@ public final class ConvertModel {
                 plan = null;
                 norms = null;
                 error = null;
-                yield Optional.of(new Request.Plan(target.runtime()));
+                yield Optional.of(new Request.Plan(target.runtime(), docValues));
             }
             case LOADING, STOPPED, DONE, FAILED -> Optional.empty();
         };

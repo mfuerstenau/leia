@@ -3,6 +3,8 @@ package io.github.mfuerstenau.leia.app;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.mfuerstenau.leia.protocol.convert.ConvertDocValues;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertDocValuesKind;
 import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
@@ -353,7 +355,7 @@ class CliTest {
         assertThatThrownBy(() -> Cli.parse("--convert", "/tmp/copy", "--to", "lucene10"))
                 .hasMessageContaining("needs --to <FOLDER> and the INDEX_PATH");
         assertThatThrownBy(() -> Cli.parse("--to", "lucene10", "idx"))
-                .hasMessage("--to, --segments and --norms go only with --convert");
+                .hasMessage("--to, --segments, --norms and --doc-values go only with --convert");
         assertThatThrownBy(() -> Cli.parse("--convert", "c", "--to", "lucene3", "idx"))
                 .hasMessage("invalid value 'lucene3' for --to <FOLDER>: possible values are lucene10, lucene9,"
                         + " lucene7, lucene5");
@@ -363,5 +365,40 @@ class CliTest {
                 .hasMessageContaining("--convert takes none of --mcp");
         assertThatThrownBy(() -> Cli.parse("--convert", "c", "--to", "lucene10", "--no-reader", "idx"))
                 .hasMessageContaining("--convert takes none of");
+    }
+
+    @Test
+    void parsesTheDocValuesToDeriveFromTheRight() throws Exception {
+        Cli cli = Cli.parse(
+                "--convert",
+                "c",
+                "--to",
+                "lucene10",
+                "--doc-values",
+                "id:sorted",
+                "--doc-values=price:int:price_dv",
+                "--doc-values",
+                "a:b:long",
+                "--doc-values",
+                "x:y:double:x_dv",
+                "idx");
+
+        assertThat(cli.convert().docValues())
+                .containsExactly(
+                        new ConvertDocValues("id", ConvertDocValuesKind.SORTED),
+                        new ConvertDocValues("price", ConvertDocValuesKind.INT, "price_dv"),
+                        new ConvertDocValues("a:b", ConvertDocValuesKind.LONG),
+                        new ConvertDocValues("x:y", ConvertDocValuesKind.DOUBLE, "x_dv"));
+    }
+
+    @Test
+    void refusesDocValuesOfNoKindOrWithoutAConversion() {
+        for (String value : new String[] {"id", "id:text", ":sorted", "id:sorted:", "id:text:x"}) {
+            assertThatThrownBy(() -> Cli.parse("--convert", "c", "--to", "lucene10", "--doc-values", value, "idx"))
+                    .as(value)
+                    .hasMessageStartingWith("invalid value '" + value + "' for --doc-values <FIELD>:<KIND>[:<NAME>]");
+        }
+        assertThatThrownBy(() -> Cli.parse("--doc-values", "id:sorted", "idx"))
+                .hasMessage("--to, --segments, --norms and --doc-values go only with --convert");
     }
 }

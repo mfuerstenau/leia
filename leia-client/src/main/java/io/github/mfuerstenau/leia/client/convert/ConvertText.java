@@ -4,7 +4,10 @@ import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertChange;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertDocValues;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertDocValuesOutcome;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertError;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertErrorKind;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPart;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPhase;
@@ -98,6 +101,17 @@ public final class ConvertText {
                         "client-convert-warning-hnsw-rebuilt",
                         Arg.text("field", subject),
                         Arg.text("lucene", luceneVersion));
+            case DOC_VALUES_SEVERAL ->
+                Messages.of("client-convert-warning-doc-values-several", Arg.text("field", subject));
+            case DOC_VALUES_UNCHECKED ->
+                Messages.of("client-convert-warning-doc-values-unchecked", Arg.text("field", subject));
+            case DOC_VALUES_FIXED_SCHEMA ->
+                Messages.of(
+                        "client-convert-warning-doc-values-fixed-schema",
+                        Arg.text("field", subject),
+                        Arg.text("lucene", luceneVersion));
+            case DOC_VALUES_LATER_DOCS ->
+                Messages.of("client-convert-warning-doc-values-later-docs", Arg.text("field", subject));
         };
     }
 
@@ -112,6 +126,10 @@ public final class ConvertText {
         error.other().ifPresent(other -> args.add(Arg.text("other", other)));
         error.value().ifPresent(value -> args.add(Arg.text("value", value)));
         error.otherValue().ifPresent(value -> args.add(Arg.text("other-value", value)));
+        if (error.kind() == ConvertErrorKind.DOC_VALUES_KIND) {
+            error.value().ifPresent(value -> args.add(Arg.text("encoding", code(value))));
+            error.otherValue().ifPresent(value -> args.add(Arg.text("kind", code(value))));
+        }
         error.dimensions().ifPresent(dimensions -> args.add(Arg.number("dimensions", dimensions)));
         error.max().ifPresent(max -> args.add(Arg.number("max", max)));
         String key = switch (error.kind()) {
@@ -128,6 +146,11 @@ public final class ConvertText {
             case INDEX_SORT_UNSUPPORTED -> "client-convert-error-index-sort-unsupported";
             case TOO_MANY_POINT_DIMENSIONS -> "client-convert-error-too-many-point-dimensions";
             case TOO_MANY_VECTOR_DIMENSIONS -> "client-convert-error-too-many-vector-dimensions";
+            case DOC_VALUES_NOT_INDEXED -> "client-convert-error-doc-values-not-indexed";
+            case DOC_VALUES_PRESENT -> "client-convert-error-doc-values-present";
+            case DOC_VALUES_NAME_TAKEN -> "client-convert-error-doc-values-name-taken";
+            case DOC_VALUES_TWICE -> "client-convert-error-doc-values-twice";
+            case DOC_VALUES_KIND -> "client-convert-error-doc-values-kind";
         };
         switch (error.kind()) {
             case POINTS_UNSUPPORTED,
@@ -142,11 +165,41 @@ public final class ConvertText {
                     VECTORS_DIFFER,
                     INDEX_SORT_DIFFERS,
                     TWO_SOFT_DELETES_FIELDS,
-                    TWO_PARENT_FIELDS -> {
+                    TWO_PARENT_FIELDS,
+                    DOC_VALUES_NOT_INDEXED,
+                    DOC_VALUES_PRESENT,
+                    DOC_VALUES_NAME_TAKEN,
+                    DOC_VALUES_TWICE,
+                    DOC_VALUES_KIND -> {
                 // about the source's segments, not the copy's Lucene
             }
         }
         return Messages.of(key, args);
+    }
+
+    /** A code that a message selects by: an enum constant's name in lower case, such as {@code trie_int}. */
+    private static String code(String name) {
+        return name.toLowerCase(Locale.ROOT);
+    }
+
+    /** The doc values a copy derives from a field's terms (ADR 0166), such as {@code id: SORTED doc values …}. */
+    public static Message docValues(ConvertDocValues request) {
+        Arg field = Arg.text("field", request.field());
+        Arg kind = Arg.text("kind", code(request.kind().name()));
+        return request.into()
+                .filter(into -> !into.equals(request.field()))
+                .map(into -> Messages.of("client-convert-doc-values-into", field, kind, Arg.text("into", into)))
+                .orElseGet(() -> Messages.of("client-convert-doc-values", field, kind));
+    }
+
+    /** What a copy derived for a field: the documents with a value, with several terms, the terms skipped. */
+    public static Message docValuesOutcome(ConvertDocValuesOutcome outcome) {
+        return Messages.of(
+                "client-convert-doc-values-outcome",
+                Arg.text("field", outcome.field()),
+                Arg.number("documents", outcome.documents()),
+                Arg.number("several", outcome.several()),
+                Arg.number("skipped", outcome.skipped()));
     }
 
     /** What happens to the norms: {@code copied} or {@code computed anew}. */

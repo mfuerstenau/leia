@@ -13,6 +13,9 @@
     "args": [],
     "fallback": "copied"
   },
+  "docValues": [],
+  "derivable": [],
+  "docValuesText": [],
   "changes": [],
   "warnings": [],
   "errors": [],

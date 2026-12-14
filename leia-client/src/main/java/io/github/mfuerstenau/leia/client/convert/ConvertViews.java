@@ -33,6 +33,9 @@ final class ConvertViews {
                 model.norms(),
                 model.normsChoosable(),
                 ConvertText.norms(model.norms()),
+                model.docValues(),
+                model.derivable(),
+                docValuesText(model, result),
                 Optional.ofNullable(plan),
                 Optional.ofNullable(plan).map(ConvertText::planSummary),
                 plan == null
@@ -56,6 +59,16 @@ final class ConvertViews {
                 Optional.ofNullable(result),
                 Optional.ofNullable(result).map(ConvertText::written),
                 state == ConvertModel.State.STOPPED ? Optional.ofNullable(model.stopped()) : Optional.empty());
+    }
+
+    /** The doc values chosen in words, or what the copy derived once it is done (ADR 0166). */
+    private static List<Message> docValuesText(ConvertModel model, @Nullable ConvertResult result) {
+        if (result != null) {
+            return result.docValues().stream()
+                    .map(ConvertText::docValuesOutcome)
+                    .toList();
+        }
+        return model.docValues().stream().map(ConvertText::docValues).toList();
     }
 
     /** What isn't carried over: as the copy's outcome says once it is done, else as its plan says. */

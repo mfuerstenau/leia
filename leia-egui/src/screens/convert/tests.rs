@@ -1,6 +1,7 @@
 //! The Converter's own decisions, on views that a real leia answered on leia-lucene5's test
 //! index (the JSON beside this file, the paths shortened): loading, the plan for lucene10 and for
-//! lucene7, a plan on its way, a folder refused, the copy running and done.
+//! lucene7, a plan on its way, a folder refused, the copy running and done, and doc values to derive
+//! from terms (leia's ADR 0166).
 
 use serde_json::Value;
 
@@ -16,6 +17,7 @@ fn view(name: &str) -> ConvertView {
         "refused" => include_str!("refused.json"),
         "running" => include_str!("running.json"),
         "done" => include_str!("done.json"),
+        "deriving" => include_str!("lucene5-deriving.json"),
         _ => panic!("no view {name}"),
     };
     serde_json::from_str(json).expect("the view reads")
@@ -227,5 +229,120 @@ fn done_it_says_where_the_copy_is() {
     assert_eq!(
         done.result.as_ref().map(|r| r.path.as_str()),
         Some("/data/exports/copy5")
+    );
+}
+
+#[test]
+fn the_doc_values_to_derive_go_whole_each_field_in_its_place() {
+    let deriving = view("deriving");
+    assert_eq!(deriving.derivable.len(), 5);
+    assert_eq!(deriving.doc_values.len(), 2);
+    let id = |kind| ("id".to_owned(), kind, None);
+    let price = (
+        "price".to_owned(),
+        ConvertDocValuesKind::Int,
+        Some("price_dv".to_owned()),
+    );
+
+    assert_eq!(
+        with_choice(
+            &deriving.doc_values,
+            "id",
+            Some(ConvertDocValuesKind::Long),
+            None
+        ),
+        [id(ConvertDocValuesKind::Long), price.clone()],
+        "in its place"
+    );
+    assert_eq!(
+        with_choice(&deriving.doc_values, "id", None, None),
+        [price.clone()],
+        "none drops it"
+    );
+    assert_eq!(
+        with_choice(
+            &deriving.doc_values,
+            "tag",
+            Some(ConvertDocValuesKind::Sorted),
+            None
+        ),
+        [
+            id(ConvertDocValuesKind::Sorted),
+            price.clone(),
+            ("tag".to_owned(), ConvertDocValuesKind::Sorted, None)
+        ],
+        "a new one last"
+    );
+
+    let calls = Recorder::default();
+    let mut window = started(&calls, "deriving");
+    window.act(&calls, &Ask::DocValues(vec![price]));
+    assert_eq!(calls.names(), ["setConvertDocValues"]);
+    assert_eq!(
+        calls.params(0)["docValues"],
+        serde_json::json!([{"field": "price", "kind": "INT", "into": "price_dv"}])
+    );
+}
+
+#[test]
+fn a_write_as_line_of_the_fields_own_name_or_none_asks_for_none() {
+    assert_eq!(written_as("price", "  "), None);
+    assert_eq!(written_as("price", " price "), None);
+    assert_eq!(
+        written_as("price", " price_dv "),
+        Some("price_dv".to_owned())
+    );
+}
+
+#[test]
+fn a_field_offers_the_kinds_its_terms_can_be_and_says_what_they_are() {
+    let tr = &crate::words::english();
+    let deriving = view("deriving");
+    let rows: Vec<(String, String, Vec<String>)> = deriving
+        .derivable
+        .iter()
+        .map(|row| {
+            (
+                row.field.clone(),
+                terms_text(tr, row),
+                kinds(row.encoding)
+                    .iter()
+                    .map(|k| kind_text(tr, *k))
+                    .collect(),
+            )
+        })
+        .collect();
+    let row = |field: &str, terms: &str, kinds: &[&str]| {
+        (
+            field.to_owned(),
+            terms.to_owned(),
+            kinds.iter().map(|k| (*k).to_owned()).collect::<Vec<_>>(),
+        )
+    };
+    let text = [
+        "SORTED",
+        "NUMERIC, long",
+        "NUMERIC, int",
+        "NUMERIC, double",
+        "NUMERIC, float",
+    ];
+    assert_eq!(
+        rows,
+        [
+            row("id", "Text, one per doc", &text),
+            row("body", "Text, several per doc", &text),
+            row("tag", "Text, one per doc", &text),
+            row("price", "Trie ints", &["NUMERIC, int", "NUMERIC, float"]),
+            row("time", "Trie longs", &["NUMERIC, long", "NUMERIC, double"]),
+        ]
+    );
+    assert_eq!(
+        deriving
+            .warnings
+            .iter()
+            .map(|w| crate::words::text(tr, w))
+            .filter(|w| w.contains("price_dv"))
+            .collect::<Vec<_>>(),
+        ["price_dv: a document added later has no value unless its writer adds one"]
     );
 }
