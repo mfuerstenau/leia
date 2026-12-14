@@ -19,7 +19,7 @@ An overview of what it does is on its website,
 
 <p>
   <a href="/leia-egui/design/egui-overview-nord-aurora.png"><img src="/leia-egui/design/egui-overview-nord-aurora.png" alt="leia-gui's overview, Nord Aurora theme" title="leia-gui, the desktop GUI, Nord Aurora" width="49%"></a>
-  <a href="/leia-egui/design/egui-overview-acronym.png"><img src="/leia-egui/design/egui-overview-acronym.png" alt="leia-gui's overview, Acronym theme" title="leia-gui, the desktop GUI, Acronym" width="49%"></a>
+  <a href="/leia-egui/design/egui-search-nord-aurora.png"><img src="/leia-egui/design/egui-search-nord-aurora.png" alt="leia-gui's search with highlighted hits, Nord Aurora theme" title="leia-gui, the desktop GUI, search, Nord Aurora" width="49%"></a>
 </p>
 
 - **Read-only:** never opens an `IndexWriter` on an index, never takes its write lock, never
