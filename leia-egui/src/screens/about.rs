@@ -182,6 +182,20 @@ impl AboutWindow {
                 ),
             );
         }
+        if let Some(used) = crate::renderer::used() {
+            let mut text = tr.t_args(
+                "gui-about-renderer-value",
+                &[
+                    Arg::text("backend", &used.backend),
+                    Arg::text("adapter", &used.adapter),
+                    Arg::text("choice", used.choice.slug()),
+                ],
+            );
+            if used.remote {
+                text = format!("{text} · {}", tr.t("gui-about-remote-session")); // not words: joins two texts
+            }
+            pair(ui, &tr.t("gui-about-renderer"), &text);
+        }
         pair(ui, &tr.t("common-language"), &facts.language.text(tr));
         let warnings = facts
             .language

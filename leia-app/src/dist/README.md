@@ -69,6 +69,9 @@ reopens it (Ctrl+Shift+R) or closes it (Ctrl+Shift+W).
 - **Options:** `--leia <script>` runs another leia, `--theme`, `--zoom` and `--reduced-motion` set
   the look for one run, `--lang` the language (else `LEIA_LANG`, else the one saved), and
   `--native-frame` keeps the window manager's title bar.
+- **Remote Desktop:** in a Windows Remote Desktop session the GUI draws the window another way,
+  since the usual one flickers there. Should it still flicker, try `--renderer dx12-nowait`,
+  `--renderer vulkan` or `--renderer gl` (or `LEIA_GUI_RENDERER`); About shows what draws it.
 
 ### Remote
 
