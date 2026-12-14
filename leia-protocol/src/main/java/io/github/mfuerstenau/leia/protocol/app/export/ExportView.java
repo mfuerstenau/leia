@@ -1,6 +1,7 @@
 package io.github.mfuerstenau.leia.protocol.app.export;
 
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
+import io.github.mfuerstenau.leia.protocol.app.session.SessionView;
 import io.github.mfuerstenau.leia.protocol.terms.TermDelimiter;
 import io.github.mfuerstenau.leia.protocol.terms.TermExportFormat;
 import java.util.Optional;
@@ -66,4 +67,5 @@ public record ExportView(
         Optional<String> writtenPath,
         Optional<Message> doneText,
         Optional<String> copy,
-        OptionalLong streamedSize) {}
+        OptionalLong streamedSize)
+        implements SessionView {}

@@ -36,19 +36,19 @@ public sealed interface Action {
 
     /**
      * Start the session of an open window (ADR 0150), from {@code path} with {@code mode} if given,
-     * and report back with {@link App#openStarted} or {@link App#openCallFailed}.
+     * and report back with {@link App#openStarted} or {@link ScreenLink#failed}.
      */
     record StartOpenWindow(@Nullable String path, @Nullable OpenMode mode) implements Action {}
 
     /**
      * Fetch the view of the open window's session (ADR 0150), and report back with {@link
-     * App#openFetched} or {@link App#openFetchFailed}.
+     * ScreenLink#fetched} or {@link ScreenLink#fetchFailed}.
      */
     record FetchOpen(long session) implements Action {}
 
     /**
-     * Ask the open window's session for {@code op}, and report back with {@link App#openAnswered} or
-     * {@link App#openCallFailed}.
+     * Ask the open window's session for {@code op}, and report back with {@link ScreenLink#answered} or
+     * {@link ScreenLink#failed}.
      */
     record OpenOp(long session, PathPrompt.Op op) implements Action {}
 
@@ -71,13 +71,13 @@ public sealed interface Action {
 
     /**
      * Fetch the view of the overview's screen session (ADR 0140), and report back with {@link
-     * App#overviewFetched} or {@link App#overviewFetchFailed}.
+     * ScreenLink#fetched} or {@link ScreenLink#fetchFailed}.
      */
     record FetchOverview(long session) implements Action {}
 
     /**
-     * Select this row of the overview's fields, and report back with {@link App#overviewAnswered} or
-     * {@link App#overviewFailed}, as every operation of the overview's session does.
+     * Select this row of the overview's fields, and report back with {@link ScreenLink#answered} or
+     * {@link ScreenLink#failed}, as every operation of the overview's session does.
      */
     record SelectOverviewField(long session, int row) implements Action {}
 
@@ -102,25 +102,25 @@ public sealed interface Action {
 
     /**
      * Fetch the view of the commits screen's session (ADR 0145), and report back with {@link
-     * App#commitsFetched} or {@link App#commitsFetchFailed}.
+     * ScreenLink#fetched} or {@link ScreenLink#fetchFailed}.
      */
     record FetchCommits(long session) implements Action {}
 
     /**
-     * Ask the commits screen's session for {@code op}, and report back with {@link App#commitsAnswered}
-     * or {@link App#commitsFailed}.
+     * Ask the commits screen's session for {@code op}, and report back with {@link ScreenLink#answered}
+     * or {@link ScreenLink#failed}.
      */
     record CommitsOp(long session, Commits.Op op) implements Action {}
 
     /**
      * Fetch the view of the terms screen's session (ADR 0140), and report back with {@link
-     * App#termsFetched} or {@link App#termsFetchFailed}.
+     * ScreenLink#fetched} or {@link ScreenLink#fetchFailed}.
      */
     record FetchTerms(long session) implements Action {}
 
     /**
-     * Select this row of a column of the terms screen, and report back with {@link App#termsAnswered}
-     * or {@link App#termsFailed}, as every operation of the terms screen's session does.
+     * Select this row of a column of the terms screen, and report back with {@link ScreenLink#answered}
+     * or {@link ScreenLink#failed}, as every operation of the terms screen's session does.
      */
     record SelectTermsRow(long session, TermsColumn column, int row) implements Action {}
 
@@ -172,13 +172,13 @@ public sealed interface Action {
 
     /**
      * Fetch the view of the documents screen's session (ADR 0140, ADR 0142), and report back with
-     * {@link App#documentsFetched} or {@link App#documentsFetchFailed}.
+     * {@link ScreenLink#fetched} or {@link ScreenLink#fetchFailed}.
      */
     record FetchDocuments(long session) implements Action {}
 
     /**
-     * Show this document, and report back with {@link App#documentsAnswered} or {@link
-     * App#documentsFailed}, as every operation of the documents screen's session does.
+     * Show this document, and report back with {@link ScreenLink#answered} or {@link
+     * ScreenLink#failed}, as every operation of the documents screen's session does.
      */
     record ShowDocument(long session, int docId) implements Action {}
 
@@ -258,19 +258,19 @@ public sealed interface Action {
 
     /**
      * Start the session of an export window (ADR 0149), and report back with {@link
-     * App#exportStarted} or {@link App#exportCallFailed}.
+     * ScreenLink#startAnswered} or {@link ScreenLink#failed}.
      */
     record StartExportWindow(StartExportWindowParams params) implements Action {}
 
     /**
      * Fetch the view of the export window's session (ADR 0149), and report back with {@link
-     * App#exportFetched} or {@link App#exportFetchFailed}.
+     * ScreenLink#fetched} or {@link ScreenLink#fetchFailed}.
      */
     record FetchExport(long session) implements Action {}
 
     /**
-     * Ask the export window's session for {@code op}, and report back with {@link App#exportAnswered}
-     * or {@link App#exportCallFailed}.
+     * Ask the export window's session for {@code op}, and report back with {@link ScreenLink#answered}
+     * or {@link ScreenLink#failed}.
      */
     record ExportOp(long session, ExportPrompt.Op op) implements Action {}
 
@@ -282,19 +282,19 @@ public sealed interface Action {
 
     /**
      * Start the session of the window of {@code W} (ADR 0134, ADR 0147), and report back with {@link
-     * App#convertStarted} or {@link App#convertFailed}.
+     * ScreenLink#startAnswered} or {@link ScreenLink#failed}.
      */
     record StartConvertWindow() implements Action {}
 
     /**
      * Fetch the view of the convert window's session (ADR 0147), and report back with {@link
-     * App#convertFetched} or {@link App#convertFetchFailed}.
+     * ScreenLink#fetched} or {@link ScreenLink#fetchFailed}.
      */
     record FetchConvert(long session) implements Action {}
 
     /**
-     * Ask the convert window's session for {@code op}, and report back with {@link App#convertAnswered}
-     * or {@link App#convertFailed}.
+     * Ask the convert window's session for {@code op}, and report back with {@link ScreenLink#answered}
+     * or {@link ScreenLink#failed}.
      */
     record ConvertOp(long session, ConvertWindow.Op op) implements Action {}
 
@@ -309,43 +309,43 @@ public sealed interface Action {
 
     /**
      * Fetch the view of the analysis screen's session (ADR 0144), and report back with {@link
-     * App#analysisFetched} or {@link App#analysisFetchFailed}.
+     * ScreenLink#fetched} or {@link ScreenLink#fetchFailed}.
      */
     record FetchAnalysis(long session) implements Action {}
 
     /**
      * Ask the analysis screen's session for {@code op}, and report back with {@link
-     * App#analysisAnswered} or {@link App#analysisFailed}.
+     * ScreenLink#answered} or {@link ScreenLink#failed}.
      */
     record AnalysisOp(long session, Analysis.Op op) implements Action {}
 
     /**
      * Fetch the view of the search screen's session (ADR 0143), and report back with {@link
-     * App#searchFetched} or {@link App#searchFetchFailed}.
+     * ScreenLink#fetched} or {@link ScreenLink#fetchFailed}.
      */
     record FetchSearch(long session) implements Action {}
 
     /**
-     * Ask the search screen's session for {@code op}, and report back with {@link App#searchAnswered}
-     * or {@link App#searchFailed}, as every operation of the search screen's session does.
+     * Ask the search screen's session for {@code op}, and report back with {@link ScreenLink#answered}
+     * or {@link ScreenLink#failed}, as every operation of the search screen's session does.
      */
     record SearchOp(long session, Search.Op op) implements Action {}
 
     /**
      * Start the check screen's session, as the screen is first shown (ADR 0146), and report back with
-     * {@link App#checkStarted} or {@link App#checkFailed}.
+     * {@link ScreenLink#startAnswered} or {@link ScreenLink#failed}.
      */
     record StartCheckScreen() implements Action {}
 
     /**
      * Fetch the view of the check screen's session (ADR 0146), and report back with {@link
-     * App#checkFetched} or {@link App#checkFetchFailed}.
+     * ScreenLink#fetched} or {@link ScreenLink#fetchFailed}.
      */
     record FetchCheck(long session) implements Action {}
 
     /**
-     * Ask the check screen's session for {@code op}, and report back with {@link App#checkAnswered} or
-     * {@link App#checkFailed}.
+     * Ask the check screen's session for {@code op}, and report back with {@link ScreenLink#answered} or
+     * {@link ScreenLink#failed}.
      */
     record CheckOp(long session, Check.Op op) implements Action {}
 
@@ -373,38 +373,38 @@ public sealed interface Action {
     }
 
     /**
-     * Start the runtimes window's session (ADR 0148), and report back with {@link App#runtimesStarted}
-     * or {@link App#runtimesFailed}.
+     * Start the runtimes window's session (ADR 0148), and report back with {@link ScreenLink#startAnswered}
+     * or {@link ScreenLink#failed}.
      */
     record StartRuntimesWindow() implements Action {}
 
     /**
      * Fetch the view of the runtimes window's session (ADR 0148), and report back with {@link
-     * App#runtimesFetched} or {@link App#runtimesFetchFailed}.
+     * ScreenLink#fetched} or {@link ScreenLink#fetchFailed}.
      */
     record FetchRuntimes(long session) implements Action {}
 
     /**
      * Ask the runtimes window's session for {@code op}, and report back with {@link
-     * App#runtimesAnswered} or {@link App#runtimesFailed}.
+     * ScreenLink#answered} or {@link ScreenLink#failed}.
      */
     record RuntimesOp(long session, RuntimeWindow.Op op) implements Action {}
 
     /**
-     * Start the log window's session (ADR 0151), and report back with {@link App#logStarted} or {@link
-     * App#logFailed}.
+     * Start the log window's session (ADR 0151), and report back with {@link ScreenLink#startAnswered} or {@link
+     * ScreenLink#failed}.
      */
     record StartLogWindow() implements Action {}
 
     /**
-     * Fetch the view of the log window's session (ADR 0151), and report back with {@link App#logFetched}
-     * or {@link App#logFetchFailed}.
+     * Fetch the view of the log window's session (ADR 0151), and report back with {@link ScreenLink#fetched}
+     * or {@link ScreenLink#fetchFailed}.
      */
     record FetchLog(long session) implements Action {}
 
     /**
-     * Ask the log window's session for {@code op}, and report back with {@link App#logAnswered} or
-     * {@link App#logFailed}.
+     * Ask the log window's session for {@code op}, and report back with {@link ScreenLink#answered} or
+     * {@link ScreenLink#failed}.
      */
     record LogOp(long session, LogWindow.Op op) implements Action {}
 }

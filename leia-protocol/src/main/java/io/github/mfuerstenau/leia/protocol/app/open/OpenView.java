@@ -2,6 +2,7 @@ package io.github.mfuerstenau.leia.protocol.app.open;
 
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
+import io.github.mfuerstenau.leia.protocol.app.session.SessionView;
 import io.github.mfuerstenau.leia.protocol.index.DirectoryImpl;
 import io.github.mfuerstenau.leia.protocol.index.OpenIndexResult;
 import io.github.mfuerstenau.leia.protocol.index.OpenMode;
@@ -43,7 +44,8 @@ public record OpenView(
         Optional<ErrorCode> errorCode,
         boolean offerNoReader,
         boolean indexClosed,
-        Optional<OpenIndexResult> opened) {
+        Optional<OpenIndexResult> opened)
+        implements SessionView {
 
     public OpenView {
         recent = List.copyOf(recent);

@@ -1,6 +1,7 @@
 package io.github.mfuerstenau.leia.protocol.app.commits;
 
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
+import io.github.mfuerstenau.leia.protocol.app.session.SessionView;
 import io.github.mfuerstenau.leia.protocol.commits.Commit;
 import io.github.mfuerstenau.leia.protocol.commits.GetCommitResult;
 import io.github.mfuerstenau.leia.protocol.commits.UnreadableCommit;
@@ -59,4 +60,5 @@ public record CommitsView(
         Optional<DiskUsage> diskUsage,
         Optional<DiskUsage> segmentDiskUsage,
         int segmentRow,
-        Optional<CommitsJump> documents) {}
+        Optional<CommitsJump> documents)
+        implements SessionView {}

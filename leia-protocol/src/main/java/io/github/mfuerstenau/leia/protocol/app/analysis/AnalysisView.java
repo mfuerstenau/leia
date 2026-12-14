@@ -1,6 +1,7 @@
 package io.github.mfuerstenau.leia.protocol.app.analysis;
 
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
+import io.github.mfuerstenau.leia.protocol.app.session.SessionView;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -64,4 +65,5 @@ public record AnalysisView(
         Optional<AnalysisTokens> tokens,
         Optional<AnalysisTried> tried,
         AnalysisStopWords stopWords,
-        Optional<AnalysisInIndex> inIndex) {}
+        Optional<AnalysisInIndex> inIndex)
+        implements SessionView {}

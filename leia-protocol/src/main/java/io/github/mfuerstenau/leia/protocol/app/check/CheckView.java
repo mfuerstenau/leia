@@ -1,6 +1,7 @@
 package io.github.mfuerstenau.leia.protocol.app.check;
 
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
+import io.github.mfuerstenau.leia.protocol.app.session.SessionView;
 import java.util.List;
 import java.util.Optional;
 
@@ -54,4 +55,5 @@ public record CheckView(
         boolean follow,
         int anchor,
         int offset,
-        List<CheckOutputLine> lines) {}
+        List<CheckOutputLine> lines)
+        implements SessionView {}

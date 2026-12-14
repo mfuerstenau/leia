@@ -1,6 +1,7 @@
 package io.github.mfuerstenau.leia.protocol.app.terms;
 
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
+import io.github.mfuerstenau.leia.protocol.app.session.SessionView;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -60,4 +61,5 @@ public record TermsView(
         Optional<TermsDocument> document,
         Optional<TermsSearch> search,
         Optional<String> exportField,
-        Optional<TermsDocValues> docValues) {}
+        Optional<TermsDocValues> docValues)
+        implements SessionView {}

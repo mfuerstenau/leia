@@ -1,6 +1,7 @@
 package io.github.mfuerstenau.leia.protocol.app.runtimes;
 
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
+import io.github.mfuerstenau.leia.protocol.app.session.SessionView;
 import io.github.mfuerstenau.leia.protocol.jars.RuntimeFolder;
 import java.util.List;
 import java.util.Optional;
@@ -53,4 +54,5 @@ public record RuntimesView(
         Optional<InstallOutcome> outcome,
         List<RuntimesLine> loadLines,
         boolean reopen,
-        List<RuntimeFolder> runtimes) {}
+        List<RuntimeFolder> runtimes)
+        implements SessionView {}

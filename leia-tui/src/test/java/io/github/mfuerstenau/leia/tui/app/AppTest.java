@@ -809,7 +809,7 @@ class AppTest {
         ClientPlay play = played(app);
         play.key(key(KeyCode.DOWN));
         assertThat(app.handleKey(key(KeyCode.ENTER))).hasValue(new Action.ScanOverviewFields(1, List.of("body")));
-        app.overviewFailed(null);
+        app.overviewLink.failed(null);
         play.key(key(KeyCode.ENTER));
         play.scan(terms("body", 1, new TopTerm("ff", true, 1, 1)));
         app.handleKey(key(KeyCode.TAB));
@@ -975,7 +975,7 @@ class AppTest {
         // The window takes the keys, and holds them until its session answers: Esc closes it then.
         assertThat(app.handleKey(key(KeyCode.ESCAPE))).isEmpty();
         assertThat(TestScreens.render(app::render, 160, 40)).contains(" Download runtimes ");
-        assertThat(app.runtimesStarted(runtimesView(
+        assertThat(app.runtimesLink.startAnswered(runtimesView(
                         1, RuntimesWindowState.PLANNING, everyState().runtimes(), List.of())))
                 .hasValue(new Action.CloseSession(7));
         assertThat(TestScreens.render(app::render, 160, 40)).doesNotContain(" Download runtimes ");
@@ -987,7 +987,7 @@ class AppTest {
         App app = app().withRuntimeFolders(RuntimesDirs.of(Path.of("/opt/leia/runtimes")));
         app.handleKey(key('D'));
 
-        assertThat(app.runtimesFailed("runtimes/ can't be written")).isEmpty();
+        assertThat(app.runtimesLink.failed("runtimes/ can't be written")).isEmpty();
 
         assertThat(TestScreens.render(app::render, 160, 30))
                 .contains("Cannot download runtimes: runtimes/ can't be written")
@@ -1190,12 +1190,12 @@ class AppTest {
         App app = app().withRuntimeFolders(RuntimesDirs.of(Path.of("/opt/leia/runtimes")));
         app.runtimesLoaded(everyState());
         app.handleKey(key('D'));
-        app.runtimesStarted(
+        app.runtimesLink.startAnswered(
                 runtimesView(1, RuntimesWindowState.PLANNING, everyState().runtimes(), List.of()));
 
         // The session's work is notified, and the window fetches its view.
         assertThat(app.sessionChanged(new SessionChanged(7, 2, false))).hasValue(new Action.FetchRuntimes(7));
-        app.runtimesFetched(runtimesView(
+        app.runtimesLink.fetched(runtimesView(
                 2,
                 RuntimesWindowState.DONE,
                 List.of(new RuntimeFolder("lucene9", List.of(8), RuntimeState.LOADED, "9.12.3", null)),
@@ -1354,13 +1354,13 @@ class AppTest {
         ClientPlay play = new ClientPlay(appWithFields());
         App app = play.app;
         assertThat(app.handleKey(key('W'))).hasValue(new Action.StartConvertWindow());
-        app.convertStarted(convertView(1, ConvertWindowState.FORM, null));
+        app.convertLink.startAnswered(convertView(1, ConvertWindowState.FORM, null));
         assertThat(app.handleKey(key(KeyCode.ENTER)))
                 .hasValue(new Action.ConvertOp(3, new ConvertWindow.Op.Write("/data/idx-lucene10")));
-        app.convertAnswered(convertView(2, ConvertWindowState.STARTING, null));
+        app.convertLink.answered(convertView(2, ConvertWindowState.STARTING, null));
         assertThat(app.converting()).isTrue();
         assertThat(app.sessionChanged(new SessionChanged(3, 3, false))).hasValue(new Action.FetchConvert(3));
-        app.convertFetched(convertView(
+        app.convertLink.fetched(convertView(
                 3, ConvertWindowState.DONE, new ConvertResult("/data/idx-lucene10", "10.6.0", 1, 0, List.of())));
         assertThat(app.converting()).isFalse();
 
@@ -1375,19 +1375,19 @@ class AppTest {
         app.handleKey(key('W'));
         // Before its session answered, Esc waits, and closes the window once it is there.
         assertThat(app.handleKey(key(KeyCode.ESCAPE))).isEmpty();
-        assertThat(app.convertStarted(convertView(1, ConvertWindowState.FORM, null)))
+        assertThat(app.convertLink.startAnswered(convertView(1, ConvertWindowState.FORM, null)))
                 .hasValue(new Action.CloseSession(3));
         assertThat(render(app)).doesNotContain("Write a copy in a newer Lucene");
 
         app.handleKey(key('W'));
-        app.convertStarted(convertView(1, ConvertWindowState.FORM, null));
+        app.convertLink.startAnswered(convertView(1, ConvertWindowState.FORM, null));
         assertThat(app.handleKey(ctrl('s')))
                 .hasValue(
                         new Action.ConvertOp(3, new ConvertWindow.Op.Options(ConvertSegments.ONE, ConvertNorms.COPY)));
         assertThat(app.handleKey(key(KeyCode.ESCAPE))).isEmpty();
         assertThat(render(app)).contains("Write a copy in a newer Lucene");
 
-        assertThat(app.convertAnswered(convertView(2, ConvertWindowState.FORM, null)))
+        assertThat(app.convertLink.answered(convertView(2, ConvertWindowState.FORM, null)))
                 .hasValue(new Action.CloseSession(3));
         assertThat(app.converting()).isFalse();
     }
@@ -1396,7 +1396,7 @@ class AppTest {
     void theConvertWindowGoesWithItsSession() {
         App app = appWithFields();
         app.handleKey(key('W'));
-        app.convertStarted(convertView(1, ConvertWindowState.RUNNING, null));
+        app.convertLink.startAnswered(convertView(1, ConvertWindowState.RUNNING, null));
         assertThat(render(app)).contains("Write a copy in a newer Lucene");
 
         app.sessionChanged(new SessionChanged(3, 2, true));
@@ -1962,7 +1962,7 @@ class AppTest {
         assertThat(app.overviewWaiting()).isTrue();
 
         // The answer takes the next key, against the view that it brought.
-        Optional<Action> next = app.overviewAnswered(play.session().selectField(1));
+        Optional<Action> next = app.overviewLink.answered(play.session().selectField(1));
         assertThat(next).hasValue(new Action.SelectOverviewField(1, 2));
         play.perform(next);
 
@@ -1976,9 +1976,9 @@ class AppTest {
         ClientPlay play = played(app);
         OverviewView selected = play.session().selectField(2);
 
-        app.overviewFetched(version(selected, 1));
+        app.overviewLink.fetched(version(selected, 1));
         assertThat(wide(app)).contains("Terms: id");
-        app.overviewFetched(new OverviewView(
+        app.overviewLink.fetched(new OverviewView(
                 9,
                 9,
                 selected.stats(),
@@ -1996,7 +1996,7 @@ class AppTest {
                 selected.schema()));
         assertThat(wide(app)).contains("Terms: id");
 
-        app.overviewFetched(selected);
+        app.overviewLink.fetched(selected);
         assertThat(wide(app)).contains("Terms: rank");
     }
 
@@ -2015,8 +2015,8 @@ class AppTest {
         assertThat(app.sessionChanged(new SessionChanged(2, 9, false))).hasValue(new Action.FetchTerms(2));
 
         // Version 6 came meanwhile, so it is fetched next.
-        assertThat(app.overviewFetched(version(view, 5))).hasValue(new Action.FetchOverview(1));
-        assertThat(app.overviewFetched(version(view, 6))).isEmpty();
+        assertThat(app.overviewLink.fetched(version(view, 5))).hasValue(new Action.FetchOverview(1));
+        assertThat(app.overviewLink.fetched(version(view, 6))).isEmpty();
         assertThat(app.overviewWaiting()).isFalse();
         assertThat(app.sessionChanged(new SessionChanged(1, 6, false))).isEmpty();
     }
@@ -2134,7 +2134,7 @@ class AppTest {
         assertThat(app.handleKey(key(KeyCode.ESCAPE))).isEmpty();
 
         // The answer, a scan that runs, takes the Esc that waited for it.
-        Optional<Action> cancel = app.overviewAnswered(play.session().scanFields(List.of("id", "body")));
+        Optional<Action> cancel = app.overviewLink.answered(play.session().scanFields(List.of("id", "body")));
         assertThat(cancel).hasValue(new Action.CancelOverview(1));
     }
 
@@ -2165,7 +2165,7 @@ class AppTest {
         assertThat(TestScreens.render(app::render, 140, 30)).contains("id: 30 terms, top 0 (⏎ top 50)");
         // A scan for 20 isn't enough any more.
         assertThat(app.handleKey(key(KeyCode.ENTER))).hasValue(new Action.ScanOverviewFields(1, List.of("id")));
-        app.overviewFailed(null);
+        app.overviewLink.failed(null);
 
         // The top N is kept for another index.
         play.key(key('+'));

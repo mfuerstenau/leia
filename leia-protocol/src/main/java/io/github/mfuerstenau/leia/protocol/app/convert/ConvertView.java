@@ -1,6 +1,7 @@
 package io.github.mfuerstenau.leia.protocol.app.convert;
 
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
+import io.github.mfuerstenau.leia.protocol.app.session.SessionView;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertDerivable;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertDocValues;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
@@ -79,4 +80,5 @@ public record ConvertView(
         Optional<Message> progressText,
         Optional<ConvertResult> result,
         Optional<Message> writtenText,
-        Optional<Message> stoppedText) {}
+        Optional<Message> stoppedText)
+        implements SessionView {}
