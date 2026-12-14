@@ -113,4 +113,38 @@ class DocValuesBackendTest {
                 GetDocValuesComparisonResult::comparison);
         assertThat(comparison).isEqualTo(new DocValuesComparison("category", 6, 0, 0, List.of(), List.of(), 0, 0));
     }
+
+    /** The demo's {@code city}: the city as written in the terms, its sort key lowercased in the doc values. */
+    @Test
+    void theDemoIndexsCityHasItsSortKeyLowercased() throws Exception {
+        open("demo");
+
+        GetDocValuesResult page =
+                backend.call(Methods.GET_DOC_VALUES, new GetDocValuesParams("city", Optional.empty(), 100));
+        assertThat(page.values())
+                .extracting(entry -> entry.value().value())
+                .containsExactly("berlin", "hamburg", "köln", "münchen", "wien", "zürich");
+
+        DocValuesComparison comparison = backend.job(
+                Methods.START_DOC_VALUES_COMPARISON,
+                new StartDocValuesComparisonParams("city", 10),
+                Methods.GET_DOC_VALUES_COMPARISON,
+                GetDocValuesComparisonResult::comparison);
+        assertThat(comparison)
+                .isEqualTo(new DocValuesComparison(
+                        "city",
+                        0,
+                        6,
+                        6,
+                        texts("berlin", "hamburg", "köln", "münchen", "wien", "zürich"),
+                        texts("Berlin", "Hamburg", "Köln", "München", "Wien", "Zürich"),
+                        6,
+                        0));
+    }
+
+    private static List<BytesValue> texts(String... values) {
+        return java.util.Arrays.stream(values)
+                .map(value -> new BytesValue(value, false))
+                .toList();
+    }
 }

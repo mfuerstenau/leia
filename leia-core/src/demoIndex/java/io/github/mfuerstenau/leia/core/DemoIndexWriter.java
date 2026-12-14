@@ -420,6 +420,10 @@ public final class DemoIndexWriter {
         doc.add(new StoredField("mixed", i / 7d));
         doc.add(new StoredField("mixed", new BytesRef(key)));
         doc.add(new StoredField("mixed", "{\"doc\":" + i + "}"));
+        // The city as it is written, and its sort key normalized: the terms and the doc values of
+        // one field differ (ADR 0167). Derived from the city, so no other value moves.
+        doc.add(new StringField("city", city, Field.Store.NO));
+        doc.add(new SortedDocValuesField("city", new BytesRef(city.toLowerCase(Locale.ROOT))));
 
         // Sparse and empty fields.
         if (i % 10 == 3) {
