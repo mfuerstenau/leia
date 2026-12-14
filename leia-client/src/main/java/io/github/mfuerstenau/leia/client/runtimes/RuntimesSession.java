@@ -5,7 +5,7 @@ import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.jobs.PollCadence;
 import io.github.mfuerstenau.leia.client.session.Failures;
 import io.github.mfuerstenau.leia.client.session.Scheduler;
-import io.github.mfuerstenau.leia.client.session.ScreenSession;
+import io.github.mfuerstenau.leia.client.session.ViewSession;
 import io.github.mfuerstenau.leia.client.session.ViewVersion;
 import io.github.mfuerstenau.leia.protocol.Backend;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
@@ -19,9 +19,7 @@ import io.github.mfuerstenau.leia.protocol.jars.GetRuntimesParams;
 import io.github.mfuerstenau.leia.protocol.jars.LoadRuntimesParams;
 import java.util.List;
 import java.util.Objects;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
-import java.util.function.BiConsumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.jspecify.annotations.Nullable;
@@ -38,28 +36,21 @@ import org.jspecify.annotations.Nullable;
  * <p>Not thread-safe: everything runs on the client's thread, which {@code clientThread} and {@code
  * scheduler} run the replies and the polls on.
  */
-public final class RuntimesSession implements ScreenSession {
+public final class RuntimesSession extends ViewSession<RuntimesView> {
 
     private static final Logger LOG = Logger.getLogger(RuntimesSession.class.getName());
 
-    private final long id;
     private final Backend server;
     private final RuntimeService service;
-    private final Executor clientThread;
     private final Scheduler scheduler;
-    private final ViewVersion version;
     private final RunningInstall running;
     private final Runnable extensionsChanged;
     private final RuntimesModel model = new RuntimesModel(List.of());
-
-    /** What the view showed last, without its version. */
-    private @Nullable RuntimesView shown;
 
     /** Whether polls of the install are scheduled, and how many there were of it. */
     private boolean polling;
 
     private int polls;
-    private boolean closed;
 
     /**
      * @param id the session's id
@@ -81,25 +72,18 @@ public final class RuntimesSession implements ScreenSession {
             NotificationSink sink,
             RunningInstall running,
             Runnable extensionsChanged) {
-        this.id = id;
+        super(id, sink, clientThread);
+        this.scheduler = scheduler;
         this.server = server;
         this.service = service;
-        this.clientThread = clientThread;
-        this.scheduler = scheduler;
-        this.version = new ViewVersion(id, sink);
         this.running = running;
         this.extensionsChanged = extensionsChanged;
-    }
-
-    @Override
-    public long id() {
-        return id;
     }
 
     /** Reads the runtimes' states, then plans them, and answers the first view. */
     public RuntimesView start() {
         replied(server.call(Methods.GET_RUNTIMES, new GetRuntimesParams()), (result, error) -> {
-            if (closed) {
+            if (isClosed()) {
                 return;
             }
             if (result == null) {
@@ -115,7 +99,7 @@ public final class RuntimesSession implements ScreenSession {
     }
 
     private void planned(RuntimeService.@Nullable Plans plans, @Nullable Throwable error) {
-        if (closed) {
+        if (isClosed()) {
             return;
         }
         if (plans != null) {
@@ -225,7 +209,7 @@ public final class RuntimesSession implements ScreenSession {
                 if (result != null && !result.loaded().isEmpty()) {
                     extensionsChanged.run();
                 }
-                if (closed) {
+                if (isClosed()) {
                     return;
                 }
                 if (result != null) {
@@ -287,45 +271,30 @@ public final class RuntimesSession implements ScreenSession {
     /** Closes the session, which cancels its install. */
     @Override
     public void close() {
-        closed = true;
+        markClosed();
         model.cancel();
     }
 
     @Override
     public void ended() {
-        closed = true;
+        markClosed();
         model.cancel();
-        version.closed();
+        super.ended();
     }
 
-    /** The view, as an operation's answer: a new version if it changed, handed out. */
-    private RuntimesView answer() {
-        RuntimesView content = RuntimesViews.of(model, service.install(), id, 0);
-        if (!content.equals(shown)) {
-            shown = content;
-            version.next();
-        }
-        version.handedOut();
-        watch();
-        return RuntimesViews.of(model, service.install(), id, version.version());
+    @Override
+    protected RuntimesView view(long version) {
+        return RuntimesViews.of(model, service.install(), id(), version);
     }
 
-    /** After a reply or a poll: a new version, notified, if the view changed. */
-    private void changed() {
-        if (closed) {
-            return;
-        }
-        RuntimesView content = RuntimesViews.of(model, service.install(), id, 0);
-        if (!content.equals(shown)) {
-            shown = content;
-            version.changed();
-        }
+    @Override
+    protected void afterEvent() {
         watch();
     }
 
     /** Polls the install while it runs: first at short intervals, then at {@link PollCadence#INTERVAL}. */
     private void watch() {
-        if (closed || polling || !model.installing()) {
+        if (isClosed() || polling || !model.installing()) {
             return;
         }
         polling = true;
@@ -336,7 +305,7 @@ public final class RuntimesSession implements ScreenSession {
     private void schedulePoll() {
         scheduler.after(PollCadence.after(polls), () -> {
             polls++;
-            if (closed || !model.installing()) {
+            if (isClosed() || !model.installing()) {
                 polling = false;
                 return;
             }
@@ -344,11 +313,5 @@ public final class RuntimesSession implements ScreenSession {
             changed();
             schedulePoll();
         });
-    }
-
-    /** Runs {@code reply} with the outcome of {@code call} on the client's thread. */
-    private <R> void replied(CompletableFuture<R> call, BiConsumer<@Nullable R, @Nullable Throwable> reply) {
-        // The reply handles the failure itself.
-        var _ = call.whenCompleteAsync(reply, clientThread);
     }
 }

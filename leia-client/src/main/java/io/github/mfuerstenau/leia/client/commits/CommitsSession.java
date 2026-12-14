@@ -2,7 +2,7 @@ package io.github.mfuerstenau.leia.client.commits;
 
 import io.github.mfuerstenau.leia.client.commits.CommitsModel.Request;
 import io.github.mfuerstenau.leia.client.session.Failures;
-import io.github.mfuerstenau.leia.client.session.ScreenSession;
+import io.github.mfuerstenau.leia.client.session.ViewSession;
 import io.github.mfuerstenau.leia.client.session.ViewVersion;
 import io.github.mfuerstenau.leia.protocol.Backend;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
@@ -24,7 +24,6 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
-import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -40,15 +39,12 @@ import org.jspecify.annotations.Nullable;
  * <p>Not thread-safe: everything runs on the client's thread, which {@code clientThread} runs the
  * replies on. Its calls go to the server directly, which answers them in order, as the model needs.
  */
-public final class CommitsSession implements ScreenSession {
+public final class CommitsSession extends ViewSession<CommitsView> {
 
     /** How many marks a session keeps; an older one is forgotten. */
     public static final int MAX_MARKS = 64;
 
-    private final long id;
     private final Backend server;
-    private final Executor clientThread;
-    private final ViewVersion version;
     private final CommitsModel model;
 
     /** The open reader's segments of each index directory, in order; null without a reader. */
@@ -61,11 +57,6 @@ public final class CommitsSession implements ScreenSession {
             return size() > MAX_MARKS;
         }
     };
-
-    /** What the view showed last, without its version. */
-    private @Nullable CommitsView shown;
-
-    private boolean closed;
 
     /**
      * The commits screen of these index directories, as shown.
@@ -85,17 +76,10 @@ public final class CommitsSession implements ScreenSession {
             NotificationSink sink,
             List<String> indexes,
             @Nullable GetIndexStatsResult stats) {
-        this.id = id;
+        super(id, sink, clientThread);
         this.server = server;
-        this.clientThread = clientThread;
-        this.version = new ViewVersion(id, sink);
         this.model = new CommitsModel(indexes, stats != null);
         this.readerSegments = readerSegments(stats);
-    }
-
-    @Override
-    public long id() {
-        return id;
     }
 
     /** Fetches what the first view lacks, and answers it. */
@@ -194,13 +178,12 @@ public final class CommitsSession implements ScreenSession {
 
     @Override
     public void close() {
-        closed = true;
+        markClosed();
     }
 
     @Override
-    public void ended() {
-        closed = true;
-        version.closed();
+    protected CommitsView view(long version) {
+        return CommitsViews.of(model, id(), version, readerSegments);
     }
 
     /** @throws RpcException {@code INVALID_PARAMS} unless {@code index} is a position among the index directories */
@@ -221,34 +204,6 @@ public final class CommitsSession implements ScreenSession {
                 .map(IndexCommitStats::segments)
                 .map(segments -> segments.stream().map(ReaderSegment::name).collect(Collectors.toUnmodifiableSet()))
                 .toList();
-    }
-
-    /** The view, as an operation's answer: a new version if it changed, handed out. */
-    private CommitsView answer() {
-        CommitsView content = CommitsViews.of(model, id, 0, readerSegments);
-        if (!content.equals(shown)) {
-            shown = content;
-            version.next();
-        }
-        version.handedOut();
-        return withVersion();
-    }
-
-    /** After a reply: a new version, notified, if the view changed. */
-    private void changed() {
-        if (closed) {
-            return;
-        }
-        CommitsView content = CommitsViews.of(model, id, 0, readerSegments);
-        if (!content.equals(shown)) {
-            shown = content;
-            version.changed();
-        }
-    }
-
-    /** The view with its version now. */
-    private CommitsView withVersion() {
-        return CommitsViews.of(model, id, version.version(), readerSegments);
     }
 
     private void perform(Request request) {
@@ -282,7 +237,7 @@ public final class CommitsSession implements ScreenSession {
             Function<R, Optional<Request>> loaded,
             Function<Message, Optional<Request>> failed) {
         replied(call, (result, error) -> {
-            if (closed) {
+            if (isClosed()) {
                 return;
             }
             Optional<Request> next = result != null
@@ -291,12 +246,6 @@ public final class CommitsSession implements ScreenSession {
             next.ifPresent(this::perform);
             changed();
         });
-    }
-
-    /** Runs {@code reply} with the outcome of {@code call} on the client's thread. */
-    private <R> void replied(CompletableFuture<R> call, BiConsumer<@Nullable R, @Nullable Throwable> reply) {
-        // The reply handles the failure itself.
-        var _ = call.whenCompleteAsync(reply, clientThread);
     }
 
     /** A reply of the model that asks for no fetch. */

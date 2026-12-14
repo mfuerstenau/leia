@@ -1,7 +1,7 @@
 package io.github.mfuerstenau.leia.client.log;
 
 import io.github.mfuerstenau.leia.client.session.Scheduler;
-import io.github.mfuerstenau.leia.client.session.ScreenSession;
+import io.github.mfuerstenau.leia.client.session.ViewSession;
 import io.github.mfuerstenau.leia.client.session.ViewVersion;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.NotificationSink;
@@ -27,14 +27,12 @@ import org.jspecify.annotations.Nullable;
  * <p>Not thread-safe: everything runs on the client's thread, which {@code scheduler} runs the
  * looks on.
  */
-public final class LogSession implements ScreenSession {
+public final class LogSession extends ViewSession<LogView> {
 
     /** How often the session looks for new records. */
     public static final Duration REFRESH = Duration.ofMillis(100);
 
-    private final long id;
     private final Scheduler scheduler;
-    private final ViewVersion version;
     private final LogModel model;
     private final int window;
 
@@ -50,16 +48,12 @@ public final class LogSession implements ScreenSession {
     /** The records for the clipboard, until a view hands them out. */
     private @Nullable LogCopy copy;
 
-    /** What the view showed last, without its version. */
-    private @Nullable LogView shown;
-
     /** The buffer's serial and the level logged at that {@link #shown} was made with. */
     private long seenSerial = -1;
 
     private @Nullable Level seenLogged;
 
     private boolean looking;
-    private boolean closed;
 
     /**
      * The log window of {@code model}'s records.
@@ -73,9 +67,9 @@ public final class LogSession implements ScreenSession {
      */
     public LogSession(
             long id, Scheduler scheduler, NotificationSink sink, LogModel model, int window, Consumer<Level> chosen) {
-        this.id = id;
+        // It makes no calls, so it has no replies to run on the client.
+        super(id, sink, Runnable::run);
         this.scheduler = scheduler;
-        this.version = new ViewVersion(id, sink);
         this.model = model;
         this.window = window;
         this.chosen = chosen;
@@ -88,11 +82,6 @@ public final class LogSession implements ScreenSession {
                     ErrorCode.INVALID_PARAMS,
                     "window must be from 1 to " + StartLogWindowParams.MAX_WINDOW + ", not " + window);
         }
-    }
-
-    @Override
-    public long id() {
-        return id;
     }
 
     /** Answers the first view, and looks for new records from now on. */
@@ -135,55 +124,36 @@ public final class LogSession implements ScreenSession {
         // The records are the same.
     }
 
-    /** Closes the session: it looks for no more records. */
+    /** The view handed out, with the copy, which goes. */
     @Override
-    public void close() {
-        closed = true;
-    }
-
-    @Override
-    public void ended() {
-        closed = true;
-        version.closed();
-    }
-
-    /** The view, as an operation's answer: a new version if it changed, handed out with the copy, which goes. */
-    private LogView answer() {
-        LogView content = content(0);
-        if (!content.equals(shown)) {
-            shown = content;
-            version.next();
-        }
-        version.handedOut();
-        LogView view = content(version.version());
+    protected LogView stamped(LogView content, long version) {
+        LogView view = view(version);
         copy = null;
         return view;
     }
 
-    /** After a look: a new version, notified, if the view changed. */
-    private void changed() {
-        LogView content = content(0);
-        if (!content.equals(shown)) {
-            shown = content;
-            version.changed();
-        }
+    /** Closes the session: it looks for no more records. */
+    @Override
+    public void close() {
+        markClosed();
     }
 
-    private LogView content(long version) {
+    @Override
+    protected LogView view(long version) {
         seenSerial = model.buffer().serial();
         seenLogged = model.buffer().logged();
-        return LogViews.of(model, id, version, new LogViews.Output(follow, top, window), copy);
+        return LogViews.of(model, id(), version, new LogViews.Output(follow, top, window), copy);
     }
 
     /** Looks for new records every {@link #REFRESH} until closed; only a new record or level makes a new view. */
     private void look() {
-        if (looking || closed) {
+        if (looking || isClosed()) {
             return;
         }
         looking = true;
         scheduler.after(REFRESH, () -> {
             looking = false;
-            if (closed) {
+            if (isClosed()) {
                 return;
             }
             LogBuffer buffer = model.buffer();

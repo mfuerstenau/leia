@@ -2,11 +2,10 @@ package io.github.mfuerstenau.leia.client.export;
 
 import io.github.mfuerstenau.leia.client.export.ExportModel.Request;
 import io.github.mfuerstenau.leia.client.i18n.Messages;
-import io.github.mfuerstenau.leia.client.jobs.JobPoller;
 import io.github.mfuerstenau.leia.client.jobs.PollCadence;
 import io.github.mfuerstenau.leia.client.session.Failures;
+import io.github.mfuerstenau.leia.client.session.JobSession;
 import io.github.mfuerstenau.leia.client.session.Scheduler;
-import io.github.mfuerstenau.leia.client.session.ScreenSession;
 import io.github.mfuerstenau.leia.client.session.ViewVersion;
 import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.Backend;
@@ -35,9 +34,7 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
-import java.util.function.BiConsumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.jspecify.annotations.Nullable;
@@ -59,7 +56,7 @@ import org.jspecify.annotations.Nullable;
  * <p>Not thread-safe: everything runs on the client's thread, which {@code clientThread} and {@code
  * scheduler} run the replies and the polls on.
  */
-public final class ExportSession implements ScreenSession {
+public final class ExportSession extends JobSession<ExportView, Long> {
 
     private static final Logger LOG = Logger.getLogger(ExportSession.class.getName());
 
@@ -77,13 +74,7 @@ public final class ExportSession implements ScreenSession {
         }
     }
 
-    private final long id;
-    private final Backend server;
     private final DocumentExporter exporter;
-    private final Executor clientThread;
-    private final Scheduler scheduler;
-    private final ViewVersion version;
-    private final JobPoller<Long> poller = new JobPoller<>();
     private final ExportModel model;
     private final @Nullable Path cwd;
     private final @Nullable Path exports;
@@ -94,12 +85,6 @@ public final class ExportSession implements ScreenSession {
 
     /** The document's export while it starts or runs; or null. */
     private @Nullable ExportJob job;
-
-    /** What the view showed last, without its version. */
-    private @Nullable ExportView shown;
-
-    private boolean ticking;
-    private boolean closed;
 
     /**
      * The export window of {@code model} for the index opened as {@code index}.
@@ -125,12 +110,8 @@ public final class ExportSession implements ScreenSession {
             Index index,
             @Nullable Path cwd,
             @Nullable Path exports) {
-        this.id = id;
-        this.server = server;
+        super(id, server, clientThread, scheduler, sink);
         this.exporter = exporter;
-        this.clientThread = clientThread;
-        this.scheduler = scheduler;
-        this.version = new ViewVersion(id, sink);
         this.model = model;
         this.index = index;
         this.cwd = cwd;
@@ -149,11 +130,6 @@ public final class ExportSession implements ScreenSession {
             Index index,
             @Nullable Path cwd) {
         this(id, server, exporter, clientThread, scheduler, sink, model, index, cwd, null);
-    }
-
-    @Override
-    public long id() {
-        return id;
     }
 
     /** The first view, with the default file. */
@@ -289,17 +265,17 @@ public final class ExportSession implements ScreenSession {
     /** Closes the session, which stops its export. */
     @Override
     public void close() {
-        closed = true;
+        markClosed();
         model.cancel().ifPresent(this::perform);
         dropStream();
     }
 
     @Override
     public void ended() {
-        closed = true;
+        markClosed();
         model.cancel().ifPresent(this::perform);
         dropStream();
-        version.closed();
+        super.ended();
     }
 
     /**
@@ -367,42 +343,11 @@ public final class ExportSession implements ScreenSession {
         }
     }
 
-    /** The view, as an operation's answer: a new version if it changed, handed out with the copy, which goes. */
-    private ExportView answer() {
-        settleStream();
-        ExportView content = ExportViews.of(model, id, 0, cwd);
-        if (!content.equals(shown)) {
-            shown = content;
-            version.next();
-        }
-        version.handedOut();
-        watch();
-        ExportView view = ExportViews.of(model, id, version.version(), cwd);
-        if (view.copy().isPresent()) {
-            model.copyTaken();
-        }
-        return view;
-    }
-
-    /** After a reply or a poll: a new version, notified, if the view changed. */
-    private void changed() {
-        if (closed) {
-            return;
-        }
-        settleStream();
-        ExportView content = ExportViews.of(model, id, 0, cwd);
-        if (!content.equals(shown)) {
-            shown = content;
-            version.changed();
-        }
-        watch();
-    }
-
     private void perform(Request request) {
         switch (request) {
             case Request.Terms terms ->
                 replied(server.call(Methods.START_EXPORT_TERMS, terms.params()), (started, error) -> {
-                    if (closed) {
+                    if (isClosed()) {
                         if (started != null) {
                             cancelJob(started.jobId());
                         }
@@ -443,16 +388,13 @@ public final class ExportSession implements ScreenSession {
                 index.path(),
                 target));
         job = started;
-        // The handler takes the outcome itself; done() never completes exceptionally.
-        var _ = started.done()
-                .whenCompleteAsync(
-                        (done, _) -> {
-                            if (job == started && !closed && done != null) {
-                                take(started, done);
-                                changed();
-                            }
-                        },
-                        clientThread);
+        // done() never completes exceptionally.
+        replied(started.done(), (done, _) -> {
+            if (job == started && !isClosed() && done != null) {
+                take(started, done);
+                changed();
+            }
+        });
     }
 
     /** Takes how far the document's export {@code from} is. */
@@ -477,25 +419,8 @@ public final class ExportSession implements ScreenSession {
         return error != null ? error : Messages.of("client-export-failed");
     }
 
-    private void cancelJob(long jobId) {
-        replied(server.call(Methods.CANCEL_JOB, new JobParams(jobId)), (_, error) -> {
-            if (error != null) {
-                LOG.log(Level.FINE, error, () -> "Cannot cancel job " + jobId);
-            }
-        });
-    }
-
-    /** Runs {@code reply} with the outcome of {@code call} on the client's thread. */
-    private <R> void replied(CompletableFuture<R> call, BiConsumer<@Nullable R, @Nullable Throwable> reply) {
-        // The reply handles the failure itself.
-        var _ = call.whenCompleteAsync(reply, clientThread);
-    }
-
-    /** What to poll now: the terms job, or the document's export. */
-    private List<Long> polls() {
-        if (closed) {
-            return List.of();
-        }
+    @Override
+    protected List<Long> polls() {
         Long terms = model.termsJob();
         if (terms != null) {
             return List.of(terms);
@@ -503,71 +428,46 @@ public final class ExportSession implements ScreenSession {
         return job != null ? List.of(DOCUMENT_POLL) : List.of();
     }
 
-    /** After each event: a new round of first polls if the export changed, and the tick after them. */
-    private void watch() {
-        if (poller.watch(polls())) {
-            scheduleFirstPoll();
-        }
+    @Override
+    protected ExportView view(long version) {
+        settleStream();
+        return ExportViews.of(model, id(), version, cwd);
     }
 
-    private void scheduleFirstPoll() {
-        if (!poller.firstPollsLeft()) {
-            scheduleTick();
-            return;
+    /** The view handed out; a copy for the clipboard goes out once. */
+    @Override
+    protected ExportView stamped(ExportView content, long version) {
+        ExportView view = ExportViews.of(model, id(), version, cwd);
+        if (view.copy().isPresent()) {
+            model.copyTaken();
         }
-        long round = poller.round();
-        scheduler.after(PollCadence.FIRST_INTERVAL, () -> {
-            if (!closed && poller.firstPollDue(round)) {
-                poll();
-                scheduleFirstPoll();
-            }
-        });
+        return view;
     }
 
-    /** Polls every {@link PollCadence#INTERVAL} while the export runs, outside a round of first polls. */
-    private void scheduleTick() {
-        if (ticking || polls().isEmpty()) {
-            return;
-        }
-        ticking = true;
-        scheduler.after(PollCadence.INTERVAL, () -> {
-            ticking = false;
-            if (closed) {
-                return;
-            }
-            if (!poller.firstPollsLeft()) {
-                poll();
-            }
-            scheduleTick();
-        });
-    }
-
-    private void poll() {
-        for (Long poll : polls()) {
+    /** Polls the terms' export on the server, and takes the document's from its job here. */
+    @Override
+    protected void pollAll() {
+        for (Long poll : current()) {
             if (poll == DOCUMENT_POLL) {
                 ExportJob running = job;
                 if (running != null) {
                     take(running, running.snapshot());
                     changed();
                 }
-                continue;
+            } else if (send(poll)) {
+                poll(poll);
             }
-            if (!poller.send(poll)) {
-                continue;
-            }
-            long jobId = poll;
-            replied(server.call(Methods.GET_EXPORT_TERMS, new JobParams(jobId)), (result, error) -> {
-                poller.returned(jobId);
-                if (closed) {
-                    return;
-                }
-                if (result != null) {
-                    model.termsProgress(jobId, result);
-                } else {
-                    model.failed(Failures.of(error, "A terms export"));
-                }
-                changed();
-            });
         }
+    }
+
+    @Override
+    protected void poll(Long jobId) {
+        polled(jobId, server.call(Methods.GET_EXPORT_TERMS, new JobParams(jobId)), (result, error) -> {
+            if (result != null) {
+                model.termsProgress(jobId, result);
+            } else {
+                model.failed(Failures.of(error, "A terms export"));
+            }
+        });
     }
 }

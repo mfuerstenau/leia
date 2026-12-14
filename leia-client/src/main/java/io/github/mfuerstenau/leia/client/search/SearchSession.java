@@ -2,7 +2,6 @@ package io.github.mfuerstenau.leia.client.search;
 
 import io.github.mfuerstenau.leia.client.documents.DocumentsSession;
 import io.github.mfuerstenau.leia.client.i18n.Messages;
-import io.github.mfuerstenau.leia.client.jobs.JobPoller;
 import io.github.mfuerstenau.leia.client.jobs.PollCadence;
 import io.github.mfuerstenau.leia.client.query.AnalysisSettings;
 import io.github.mfuerstenau.leia.client.query.HitFields;
@@ -13,8 +12,8 @@ import io.github.mfuerstenau.leia.client.search.SearchModel.Highlights;
 import io.github.mfuerstenau.leia.client.search.SearchModel.Mode;
 import io.github.mfuerstenau.leia.client.search.SearchModel.Request;
 import io.github.mfuerstenau.leia.client.session.Failures;
+import io.github.mfuerstenau.leia.client.session.JobSession;
 import io.github.mfuerstenau.leia.client.session.Scheduler;
-import io.github.mfuerstenau.leia.client.session.ScreenSession;
 import io.github.mfuerstenau.leia.client.session.ViewVersion;
 import io.github.mfuerstenau.leia.protocol.Backend;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
@@ -52,10 +51,8 @@ import java.util.OptionalLong;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
-import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.LongFunction;
-import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -72,7 +69,7 @@ import org.jspecify.annotations.Nullable;
  * <p>Not thread-safe: everything runs on the client's thread, which {@code clientThread} and {@code
  * scheduler} run the replies and the polls on.
  */
-public final class SearchSession implements ScreenSession {
+public final class SearchSession extends JobSession<SearchView, SearchSession.Poll> {
 
     private static final Logger LOG = Logger.getLogger(SearchSession.class.getName());
 
@@ -80,7 +77,7 @@ public final class SearchSession implements ScreenSession {
     public static final int MAX_MARKS = 64;
 
     /** A job to poll, with the id of what the model knows it as. */
-    private sealed interface Poll {
+    sealed interface Poll {
         record Search(long searchId, long jobId) implements Poll {}
 
         record Explain(long explainId, long jobId) implements Poll {}
@@ -94,12 +91,6 @@ public final class SearchSession implements ScreenSession {
         record Recall(long recallId, long jobId) implements Poll {}
     }
 
-    private final long id;
-    private final Backend server;
-    private final Executor clientThread;
-    private final Scheduler scheduler;
-    private final ViewVersion version;
-    private final JobPoller<Poll> poller = new JobPoller<>();
     private final int window;
 
     private SearchModel model;
@@ -120,12 +111,6 @@ public final class SearchSession implements ScreenSession {
 
     private long nextSerial = 1;
 
-    /** What the view showed last, without its version. */
-    private @Nullable SearchView shown;
-
-    private boolean ticking;
-    private boolean closed;
-
     /**
      * The search screen of an index with these statistics, which can do {@code features}.
      *
@@ -145,11 +130,7 @@ public final class SearchSession implements ScreenSession {
             GetIndexStatsResult stats,
             Set<Feature> features,
             int window) {
-        this.id = id;
-        this.server = server;
-        this.clientThread = clientThread;
-        this.scheduler = scheduler;
-        this.version = new ViewVersion(id, sink);
+        super(id, server, clientThread, scheduler, sink);
         this.window = window;
         this.model = new SearchModel(stats.fields(), stats.maxDoc()).withFeatures(features);
         this.schema = schema(stats.fields());
@@ -182,11 +163,6 @@ public final class SearchSession implements ScreenSession {
                         field.vectorSimilarity(),
                         Optional.empty()))
                 .toList();
-    }
-
-    @Override
-    public long id() {
-        return id;
     }
 
     /** The mode the query line is read in. */
@@ -564,47 +540,17 @@ public final class SearchSession implements ScreenSession {
     /** Closes the session at the frontend's asking: stops its jobs, and notifies nothing. */
     @Override
     public void close() {
-        if (closed) {
+        if (isClosed()) {
             return;
         }
-        closed = true;
+        markClosed();
         model.cancel().forEach(this::cancelJob);
     }
 
     /** The session ended because the index was closed or another opened, whose server stopped its jobs: says so. */
     @Override
-    public void ended() {
-        closed = true;
-        version.closed();
-    }
-
-    /** The view, as an operation's answer: a new version if it changed, handed out. */
-    private SearchView answer() {
-        SearchView content = content();
-        if (!content.equals(shown)) {
-            shown = content;
-            version.next();
-        }
-        version.handedOut();
-        watch();
-        return SearchViews.of(model, id, version.version(), window, handOff);
-    }
-
-    /** After the session's own work: a new version, notified, if the view changed. */
-    private void changed() {
-        if (closed) {
-            return;
-        }
-        SearchView content = content();
-        if (!content.equals(shown)) {
-            shown = content;
-            version.changed();
-        }
-        watch();
-    }
-
-    private SearchView content() {
-        return SearchViews.of(model, id, 0, window, handOff);
+    protected SearchView view(long version) {
+        return SearchViews.of(model, id(), version, window, handOff);
     }
 
     /** Performs what the model asks of the server, or hands it to the documents screen through the view. */
@@ -626,7 +572,7 @@ public final class SearchSession implements ScreenSession {
             }
             case Request.WhyNotLeaves leaves ->
                 replied(server.call(Methods.GET_QUERY_TERMS, leaves.params()), (result, error) -> {
-                    if (closed) {
+                    if (isClosed()) {
                         return;
                     }
                     if (result != null) {
@@ -638,7 +584,7 @@ public final class SearchSession implements ScreenSession {
                 });
             case Request.WhyNotDocFreqs lookup ->
                 replied(server.call(Methods.GET_TERM_DOC_FREQS, lookup.params()), (result, error) -> {
-                    if (closed) {
+                    if (isClosed()) {
                         return;
                     }
                     (result != null
@@ -721,7 +667,7 @@ public final class SearchSession implements ScreenSession {
     private void started(
             CompletableFuture<JobStarted> call, LongFunction<OptionalLong> started, Consumer<Message> failed) {
         replied(call, (job, error) -> {
-            if (closed) {
+            if (isClosed()) {
                 if (job != null) {
                     cancelJob(job.jobId());
                 }
@@ -736,30 +682,13 @@ public final class SearchSession implements ScreenSession {
         });
     }
 
-    private void cancelJob(long jobId) {
-        replied(server.call(Methods.CANCEL_JOB, new JobParams(jobId)), (_, error) -> {
-            if (error != null) {
-                LOG.log(Level.FINE, error, () -> "Cannot cancel job " + jobId);
-            }
-        });
-    }
-
-    /** Runs {@code reply} with the outcome of {@code call} on the client's thread. */
-    private <R> void replied(CompletableFuture<R> call, BiConsumer<@Nullable R, @Nullable Throwable> reply) {
-        // The reply handles the failure itself.
-        var _ = call.whenCompleteAsync(reply, clientThread);
-    }
-
     /** How a failure shows in the view. */
     private static Message message(@Nullable Throwable error) {
         return Failures.of(error, "A search");
     }
 
-    /** The jobs to poll now. */
-    private List<Poll> polls() {
-        if (closed) {
-            return List.of();
-        }
+    @Override
+    protected List<Poll> polls() {
         List<Poll> polls = new ArrayList<>();
         model.searchJob().ifPresent(job -> polls.add(new Poll.Search(job[0], job[1])));
         model.explainJob().ifPresent(job -> polls.add(new Poll.Explain(job[0], job[1])));
@@ -770,109 +699,61 @@ public final class SearchSession implements ScreenSession {
         return polls;
     }
 
-    /** After each event: a new round of first polls if the jobs changed, and the tick after them. */
-    private void watch() {
-        if (poller.watch(polls())) {
-            scheduleFirstPoll();
-        }
-    }
-
-    private void scheduleFirstPoll() {
-        if (!poller.firstPollsLeft()) {
-            scheduleTick();
-            return;
-        }
-        long round = poller.round();
-        scheduler.after(PollCadence.FIRST_INTERVAL, () -> {
-            if (!closed && poller.firstPollDue(round)) {
-                poll();
-                scheduleFirstPoll();
-            }
-        });
-    }
-
-    /** Polls every {@link PollCadence#INTERVAL} while there are jobs, outside a round of first polls. */
-    private void scheduleTick() {
-        if (ticking || polls().isEmpty()) {
-            return;
-        }
-        ticking = true;
-        scheduler.after(PollCadence.INTERVAL, () -> {
-            ticking = false;
-            if (closed) {
-                return;
-            }
-            if (!poller.firstPollsLeft()) {
-                poll();
-            }
-            scheduleTick();
-        });
-    }
-
-    private void poll() {
-        for (Poll poll : polls()) {
-            if (!poller.send(poll)) {
-                continue;
-            }
-            switch (poll) {
-                case Poll.Search search ->
-                    polled(
-                            poll,
-                            server.call(Methods.GET_SEARCH, new JobParams(search.jobId())),
-                            result -> model.searchProgress(search.searchId(), result)
-                                    .ifPresent(this::perform),
-                            error -> model.searchFailed(search.searchId(), error));
-                case Poll.Explain explain ->
-                    polled(
-                            poll,
-                            server.call(Methods.GET_EXPLAIN, new JobParams(explain.jobId())),
-                            result -> model.explainProgress(explain.explainId(), result)
-                                    .ifPresent(this::perform),
-                            error -> model.explainFailed(explain.explainId(), error));
-                case Poll.WhyNot whyNot ->
-                    polled(
-                            poll,
-                            server.call(Methods.GET_RECONSTRUCT, new JobParams(whyNot.jobId())),
-                            result -> model.whyNotRebuildProgress(whyNot.explainId(), result)
-                                    .forEach(this::perform),
-                            error -> model.whyNotFailed(whyNot.explainId(), error));
-                case Poll.Highlight highlight ->
-                    polled(
-                            poll,
-                            server.call(Methods.GET_HIGHLIGHT, new JobParams(highlight.jobId())),
-                            result -> model.highlightProgress(highlight.highlightId(), result)
-                                    .ifPresent(this::perform),
-                            error -> model.highlightFailed(highlight.highlightId(), error));
-                case Poll.Scan scan ->
-                    polled(
-                            poll,
-                            server.call(
-                                    Methods.GET_STORED_SCAN,
-                                    new GetStoredScanParams(scan.jobId(), model.storedScanFromHit())),
-                            result -> model.storedScanProgress(scan.scanId(), result),
-                            error -> model.storedScanFailed(scan.scanId(), error));
-                case Poll.Recall recall ->
-                    polled(
-                            poll,
-                            server.call(Methods.GET_KNN_RECALL, new JobParams(recall.jobId())),
-                            result -> model.knnRecallProgress(recall.recallId(), result),
-                            error -> model.knnRecallFailed(recall.recallId(), error));
-            }
+    @Override
+    protected void poll(Poll poll) {
+        switch (poll) {
+            case Poll.Search search ->
+                polled(
+                        poll,
+                        server.call(Methods.GET_SEARCH, new JobParams(search.jobId())),
+                        result ->
+                                model.searchProgress(search.searchId(), result).ifPresent(this::perform),
+                        error -> model.searchFailed(search.searchId(), error));
+            case Poll.Explain explain ->
+                polled(
+                        poll,
+                        server.call(Methods.GET_EXPLAIN, new JobParams(explain.jobId())),
+                        result -> model.explainProgress(explain.explainId(), result)
+                                .ifPresent(this::perform),
+                        error -> model.explainFailed(explain.explainId(), error));
+            case Poll.WhyNot whyNot ->
+                polled(
+                        poll,
+                        server.call(Methods.GET_RECONSTRUCT, new JobParams(whyNot.jobId())),
+                        result -> model.whyNotRebuildProgress(whyNot.explainId(), result)
+                                .forEach(this::perform),
+                        error -> model.whyNotFailed(whyNot.explainId(), error));
+            case Poll.Highlight highlight ->
+                polled(
+                        poll,
+                        server.call(Methods.GET_HIGHLIGHT, new JobParams(highlight.jobId())),
+                        result -> model.highlightProgress(highlight.highlightId(), result)
+                                .ifPresent(this::perform),
+                        error -> model.highlightFailed(highlight.highlightId(), error));
+            case Poll.Scan scan ->
+                polled(
+                        poll,
+                        server.call(
+                                Methods.GET_STORED_SCAN,
+                                new GetStoredScanParams(scan.jobId(), model.storedScanFromHit())),
+                        result -> model.storedScanProgress(scan.scanId(), result),
+                        error -> model.storedScanFailed(scan.scanId(), error));
+            case Poll.Recall recall ->
+                polled(
+                        poll,
+                        server.call(Methods.GET_KNN_RECALL, new JobParams(recall.jobId())),
+                        result -> model.knnRecallProgress(recall.recallId(), result),
+                        error -> model.knnRecallFailed(recall.recallId(), error));
         }
     }
 
     private <R> void polled(Poll poll, CompletableFuture<R> call, Consumer<R> progress, Consumer<Message> failed) {
-        replied(call, (result, error) -> {
-            poller.returned(poll);
-            if (closed) {
-                return;
-            }
+        polled(poll, call, (result, error) -> {
             if (result != null) {
                 progress.accept(result);
             } else {
                 failed.accept(message(error));
             }
-            changed();
         });
     }
 }

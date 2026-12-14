@@ -1,11 +1,10 @@
 package io.github.mfuerstenau.leia.client.convert;
 
 import io.github.mfuerstenau.leia.client.convert.ConvertModel.Request;
-import io.github.mfuerstenau.leia.client.jobs.JobPoller;
 import io.github.mfuerstenau.leia.client.jobs.PollCadence;
 import io.github.mfuerstenau.leia.client.session.Failures;
+import io.github.mfuerstenau.leia.client.session.JobSession;
 import io.github.mfuerstenau.leia.client.session.Scheduler;
-import io.github.mfuerstenau.leia.client.session.ScreenSession;
 import io.github.mfuerstenau.leia.client.session.ViewVersion;
 import io.github.mfuerstenau.leia.protocol.Backend;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
@@ -24,9 +23,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
-import java.util.function.BiConsumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Stream;
@@ -42,23 +39,11 @@ import org.jspecify.annotations.Nullable;
  * <p>Not thread-safe: everything runs on the client's thread, which {@code clientThread} and {@code
  * scheduler} run the replies and the polls on.
  */
-public final class ConvertSession implements ScreenSession {
+public final class ConvertSession extends JobSession<ConvertView, Long> {
 
     private static final Logger LOG = Logger.getLogger(ConvertSession.class.getName());
 
-    private final long id;
-    private final Backend server;
-    private final Executor clientThread;
-    private final Scheduler scheduler;
-    private final ViewVersion version;
-    private final JobPoller<Long> poller = new JobPoller<>();
     private final ConvertModel model;
-
-    /** What the view showed last, without its version. */
-    private @Nullable ConvertView shown;
-
-    private boolean ticking;
-    private boolean closed;
 
     /**
      * The convert window of the index opened as {@code index}.
@@ -81,17 +66,8 @@ public final class ConvertSession implements ScreenSession {
             String index,
             @Nullable Path home,
             @Nullable Path cwd) {
-        this.id = id;
-        this.server = server;
-        this.clientThread = clientThread;
-        this.scheduler = scheduler;
-        this.version = new ViewVersion(id, sink);
+        super(id, server, clientThread, scheduler, sink);
         this.model = new ConvertModel(index, home, cwd);
-    }
-
-    @Override
-    public long id() {
-        return id;
     }
 
     /** Asks for the runtimes that can write a copy, and answers the first view. */
@@ -157,7 +133,7 @@ public final class ConvertSession implements ScreenSession {
                     return;
                 }
                 String folder = model.stoppedTooLate();
-                if (!closed && result != null && !result.cancelled() && folder != null && hasCommit(folder)) {
+                if (!isClosed() && result != null && !result.cancelled() && folder != null && hasCommit(folder)) {
                     model.writtenBeforeStop();
                     changed();
                 }
@@ -192,39 +168,8 @@ public final class ConvertSession implements ScreenSession {
     /** Closes the session, which stops its copy. */
     @Override
     public void close() {
-        closed = true;
+        markClosed();
         model.cancel().ifPresent(this::perform);
-    }
-
-    @Override
-    public void ended() {
-        closed = true;
-        version.closed();
-    }
-
-    /** The view, as an operation's answer: a new version if it changed, handed out. */
-    private ConvertView answer() {
-        ConvertView content = ConvertViews.of(model, id, 0);
-        if (!content.equals(shown)) {
-            shown = content;
-            version.next();
-        }
-        version.handedOut();
-        watch();
-        return ConvertViews.of(model, id, version.version());
-    }
-
-    /** After a reply or a poll: a new version, notified, if the view changed. */
-    private void changed() {
-        if (closed) {
-            return;
-        }
-        ConvertView content = ConvertViews.of(model, id, 0);
-        if (!content.equals(shown)) {
-            shown = content;
-            version.changed();
-        }
-        watch();
     }
 
     private void perform(Request request) {
@@ -232,7 +177,7 @@ public final class ConvertSession implements ScreenSession {
             case Request.Plan plan -> plan(new PlanConvertParams(plan.runtime(), plan.docValues()));
             case Request.Start start ->
                 replied(server.call(Methods.START_CONVERT, start.params()), (job, error) -> {
-                    if (closed) {
+                    if (isClosed()) {
                         if (job != null) {
                             cancelJob(job.jobId());
                         }
@@ -252,7 +197,7 @@ public final class ConvertSession implements ScreenSession {
     /** Asks for the targets, and the plan of the runtime {@code params} names, if any. */
     private void plan(PlanConvertParams params) {
         replied(server.call(Methods.PLAN_CONVERT, params), (planned, error) -> {
-            if (closed) {
+            if (isClosed()) {
                 return;
             }
             if (planned != null) {
@@ -264,81 +209,25 @@ public final class ConvertSession implements ScreenSession {
         });
     }
 
-    private void cancelJob(long jobId) {
-        replied(server.call(Methods.CANCEL_JOB, new JobParams(jobId)), (_, error) -> {
-            if (error != null) {
-                LOG.log(Level.FINE, error, () -> "Cannot cancel job " + jobId);
-            }
-        });
-    }
-
-    /** Runs {@code reply} with the outcome of {@code call} on the client's thread. */
-    private <R> void replied(CompletableFuture<R> call, BiConsumer<@Nullable R, @Nullable Throwable> reply) {
-        // The reply handles the failure itself.
-        var _ = call.whenCompleteAsync(reply, clientThread);
+    @Override
+    protected ConvertView view(long version) {
+        return ConvertViews.of(model, id(), version);
     }
 
     /** The copy to poll now. */
-    private List<Long> polls() {
-        return closed ? List.of() : model.job().map(List::of).orElse(List.of());
+    @Override
+    protected List<Long> polls() {
+        return model.job().map(List::of).orElse(List.of());
     }
 
-    /** After each event: a new round of first polls if the job changed, and the tick after them. */
-    private void watch() {
-        if (poller.watch(polls())) {
-            scheduleFirstPoll();
-        }
-    }
-
-    private void scheduleFirstPoll() {
-        if (!poller.firstPollsLeft()) {
-            scheduleTick();
-            return;
-        }
-        long round = poller.round();
-        scheduler.after(PollCadence.FIRST_INTERVAL, () -> {
-            if (!closed && poller.firstPollDue(round)) {
-                poll();
-                scheduleFirstPoll();
+    @Override
+    protected void poll(Long jobId) {
+        polled(jobId, server.call(Methods.GET_CONVERT, new JobParams(jobId)), (result, error) -> {
+            if (result != null) {
+                model.progress(jobId, result);
+            } else {
+                model.copyFailed(jobId, Failures.of(error, "A copy"));
             }
         });
-    }
-
-    /** Polls every {@link PollCadence#INTERVAL} while the copy runs, outside a round of first polls. */
-    private void scheduleTick() {
-        if (ticking || polls().isEmpty()) {
-            return;
-        }
-        ticking = true;
-        scheduler.after(PollCadence.INTERVAL, () -> {
-            ticking = false;
-            if (closed) {
-                return;
-            }
-            if (!poller.firstPollsLeft()) {
-                poll();
-            }
-            scheduleTick();
-        });
-    }
-
-    private void poll() {
-        for (Long jobId : polls()) {
-            if (!poller.send(jobId)) {
-                continue;
-            }
-            replied(server.call(Methods.GET_CONVERT, new JobParams(jobId)), (result, error) -> {
-                poller.returned(jobId);
-                if (closed) {
-                    return;
-                }
-                if (result != null) {
-                    model.progress(jobId, result);
-                } else {
-                    model.copyFailed(jobId, Failures.of(error, "A copy"));
-                }
-                changed();
-            });
-        }
     }
 }

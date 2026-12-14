@@ -3,12 +3,11 @@ package io.github.mfuerstenau.leia.client.analysis;
 import io.github.mfuerstenau.leia.client.analysis.AnalysisModel.Request;
 import io.github.mfuerstenau.leia.client.errors.Errors;
 import io.github.mfuerstenau.leia.client.i18n.Messages;
-import io.github.mfuerstenau.leia.client.jobs.JobPoller;
 import io.github.mfuerstenau.leia.client.jobs.PollCadence;
 import io.github.mfuerstenau.leia.client.query.AnalyzerSettings;
 import io.github.mfuerstenau.leia.client.session.Failures;
+import io.github.mfuerstenau.leia.client.session.JobSession;
 import io.github.mfuerstenau.leia.client.session.Scheduler;
-import io.github.mfuerstenau.leia.client.session.ScreenSession;
 import io.github.mfuerstenau.leia.client.session.ScrollAnchor;
 import io.github.mfuerstenau.leia.client.session.ViewVersion;
 import io.github.mfuerstenau.leia.protocol.Backend;
@@ -32,11 +31,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
-import java.util.function.BiConsumer;
-import java.util.logging.Level;
-import java.util.logging.Logger;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -50,22 +45,14 @@ import org.jspecify.annotations.Nullable;
  * <p>Not thread-safe: everything runs on the client's thread, which {@code clientThread} and {@code
  * scheduler} run the replies and the polls on.
  */
-public final class AnalysisSession implements ScreenSession {
-
-    private static final Logger LOG = Logger.getLogger(AnalysisSession.class.getName());
+public final class AnalysisSession extends JobSession<AnalysisView, AnalysisSession.Poll> {
 
     /** The search for auto stop words to poll, with the id the model knows it by. */
-    private record Poll(long searchId, long jobId) {}
+    record Poll(long searchId, long jobId) {}
 
     /** Which tokens a view's window shows: the analysis and its step. */
     private record ListKey(AnalysisModel.@Nullable Shown shown, int step) {}
 
-    private final long id;
-    private final Backend server;
-    private final Executor clientThread;
-    private final Scheduler scheduler;
-    private final ViewVersion version;
-    private final JobPoller<Poll> poller = new JobPoller<>();
     private final int window;
     private final AnalysisModel model;
 
@@ -84,12 +71,6 @@ public final class AnalysisSession implements ScreenSession {
 
     /** Where the frontend scrolled the tokens to (ADR 0153). */
     private final ScrollAnchor anchor = new ScrollAnchor();
-
-    /** What the view showed last, without its version. */
-    private @Nullable AnalysisView shown;
-
-    private boolean ticking;
-    private boolean closed;
 
     /**
      * The analysis screen, with the indexed fields of the open index, none without one, and why it
@@ -115,11 +96,7 @@ public final class AnalysisSession implements ScreenSession {
             List<String> fields,
             @Nullable Message unsupported,
             int window) {
-        this.id = id;
-        this.server = server;
-        this.clientThread = clientThread;
-        this.scheduler = scheduler;
-        this.version = new ViewVersion(id, sink);
+        super(id, server, clientThread, scheduler, sink);
         this.window = window;
         this.model = new AnalysisModel(shared);
         model.indexChanged(fields, unsupported);
@@ -140,11 +117,6 @@ public final class AnalysisSession implements ScreenSession {
                 .filter(field -> field.indexOptions() != IndexOptions.NONE)
                 .map(IndexField::name)
                 .toList();
-    }
-
-    @Override
-    public long id() {
-        return id;
     }
 
     /** Whether {@code source}, which changed the client's analysis, is this session. */
@@ -315,47 +287,23 @@ public final class AnalysisSession implements ScreenSession {
     /** Closes the session at the frontend's asking: stops its job, and notifies nothing. */
     @Override
     public void close() {
-        if (closed) {
+        if (isClosed()) {
             return;
         }
         model.stopStopWords().ifPresent(this::perform);
-        closed = true;
+        markClosed();
     }
 
     /** The session ended; only {@code closeSession} ends one of the analysis screen, which outlives the index. */
     @Override
     public void ended() {
         close();
-        version.closed();
+        super.ended();
     }
 
-    /** The view, as an operation's answer: a new version if it changed, handed out. */
-    private AnalysisView answer() {
-        AnalysisView content = content();
-        if (!content.equals(shown)) {
-            shown = content;
-            version.next();
-        }
-        version.handedOut();
-        watch();
-        return AnalysisViews.of(model, id, version.version(), window, listId(), anchor, analyzing > 0, tried);
-    }
-
-    /** After the session's own work: a new version, notified, if the view changed. */
-    private void changed() {
-        if (closed) {
-            return;
-        }
-        AnalysisView content = content();
-        if (!content.equals(shown)) {
-            shown = content;
-            version.changed();
-        }
-        watch();
-    }
-
-    private AnalysisView content() {
-        return AnalysisViews.of(model, id, 0, window, listId(), anchor, analyzing > 0, tried);
+    @Override
+    protected AnalysisView view(long version) {
+        return AnalysisViews.of(model, id(), version, window, listId(), anchor, analyzing > 0, tried);
     }
 
     /** The id of the tokens' list: new with each analysis and each step selected. */
@@ -404,7 +352,7 @@ public final class AnalysisSession implements ScreenSession {
             }
             case Request.StartAutoStopWords start ->
                 replied(server.call(Methods.START_AUTO_STOP_WORDS, start.params()), (job, error) -> {
-                    if (closed) {
+                    if (isClosed()) {
                         if (job != null) {
                             cancelJob(job.jobId());
                         }
@@ -432,91 +380,26 @@ public final class AnalysisSession implements ScreenSession {
         }
     }
 
-    private void cancelJob(long jobId) {
-        replied(server.call(Methods.CANCEL_JOB, new JobParams(jobId)), (_, error) -> {
-            if (error != null) {
-                LOG.log(Level.FINE, error, () -> "Cannot cancel job " + jobId);
-            }
-        });
-    }
-
-    /** Runs {@code reply} with the outcome of {@code call} on the client's thread, unless the session is closed. */
-    private <R> void replied(CompletableFuture<R> call, BiConsumer<@Nullable R, @Nullable Throwable> reply) {
-        // The reply handles the failure itself.
-        var _ = call.whenCompleteAsync(reply, clientThread);
-    }
-
     /** How a failure shows in the view. */
     private static Message message(@Nullable Throwable error) {
         return Failures.of(error, "An analysis");
     }
 
-    /** The job to poll now. */
-    private List<Poll> polls() {
-        if (closed) {
-            return List.of();
-        }
+    @Override
+    protected List<Poll> polls() {
         return model.autoStopWordsJob()
                 .map(job -> List.of(new Poll(job[0], job[1])))
                 .orElse(List.of());
     }
 
-    /** After each event: a new round of first polls if the job changed, and the tick after them. */
-    private void watch() {
-        if (poller.watch(polls())) {
-            scheduleFirstPoll();
-        }
-    }
-
-    private void scheduleFirstPoll() {
-        if (!poller.firstPollsLeft()) {
-            scheduleTick();
-            return;
-        }
-        long round = poller.round();
-        scheduler.after(PollCadence.FIRST_INTERVAL, () -> {
-            if (!closed && poller.firstPollDue(round)) {
-                poll();
-                scheduleFirstPoll();
+    @Override
+    protected void poll(Poll poll) {
+        polled(poll, server.call(Methods.GET_AUTO_STOP_WORDS, new JobParams(poll.jobId())), (result, error) -> {
+            if (result != null) {
+                model.autoStopWordsProgress(poll.searchId(), result).ifPresent(this::perform);
+            } else {
+                model.autoStopWordsFailed(poll.searchId(), message(error));
             }
         });
-    }
-
-    /** Polls every {@link PollCadence#INTERVAL} while the job runs, outside a round of first polls. */
-    private void scheduleTick() {
-        if (ticking || polls().isEmpty()) {
-            return;
-        }
-        ticking = true;
-        scheduler.after(PollCadence.INTERVAL, () -> {
-            ticking = false;
-            if (closed) {
-                return;
-            }
-            if (!poller.firstPollsLeft()) {
-                poll();
-            }
-            scheduleTick();
-        });
-    }
-
-    private void poll() {
-        for (Poll poll : polls()) {
-            if (!poller.send(poll)) {
-                continue;
-            }
-            replied(server.call(Methods.GET_AUTO_STOP_WORDS, new JobParams(poll.jobId())), (result, error) -> {
-                poller.returned(poll);
-                if (closed) {
-                    return;
-                }
-                if (result != null) {
-                    model.autoStopWordsProgress(poll.searchId(), result).ifPresent(this::perform);
-                } else {
-                    model.autoStopWordsFailed(poll.searchId(), message(error));
-                }
-                changed();
-            });
-        }
     }
 }
