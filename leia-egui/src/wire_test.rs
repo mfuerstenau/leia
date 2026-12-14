@@ -19,10 +19,11 @@ use crate::screens::export::local::{Fetch, State as FetchState};
 use crate::{
     methods::{
         AnalyzeAnalysisValue, ArrangeDocuments, CancelCheck, CheckRuntimesSection,
-        ClearAnalysisStopWords, ClearDocumentsFilter, CloseIndex, CloseSession, CopyExport,
-        ExplainSearchDocument, ExplainSearchHit, FilterDocuments, FilterSearchDocuments,
-        FilterTerms, FocusTerms, FormatValues, GetRuntimesWindow, InstallRuntimes, MarkCommits,
-        MarkDocuments, MarkSearch, MarkTerms, OpenIndexPath, OpenSearchRow, OpenTermsRow,
+        ClearAnalysisStopWords, ClearDocumentsFilter, CloseIndex, CloseSession,
+        CompareTermsDocValues, CopyExport, CountTermsDocValues, ExplainSearchDocument,
+        ExplainSearchHit, FilterDocuments, FilterSearchDocuments, FilterTerms, FocusTerms,
+        FormatValues, GetRuntimesWindow, InstallRuntimes, MarkCommits, MarkDocuments, MarkSearch,
+        MarkTerms, NumberTermsDocValues, OpenIndexPath, OpenSearchRow, OpenTermsRow,
         PinSearchExplain, ReadCommitsAgain, RebuildDocumentsField, RestoreCommits,
         RestoreDocuments, RestoreSearch, RestoreTerms, RunCheck, ScanOverviewFields,
         ScanOverviewStoredFields, ScrollAnalysis, ScrollCheckOutput, ScrollSearch, ScrollTerms,
@@ -44,7 +45,7 @@ use crate::{
         AnalysisView, BytesValue, CheckLevelParams, CheckListing, CheckMark, CheckScrollParams,
         CheckState, CheckToggleParams, CheckTone, CheckView, CloseIndexParams, CommitsFetch,
         CommitsMarkParams, CommitsRowParams, CommitsSegmentParams, CommitsView, ConvertView,
-        ConvertWindowState, ConvertWriteParams, CustomAnalyzer, DocValuesNumber,
+        ConvertWindowState, ConvertWriteParams, CustomAnalyzer, DocValuesNumber, DocValuesType,
         DocumentsArrangeParams, DocumentsDocParams, DocumentsFilterParams, DocumentsHitParams,
         DocumentsJumpKind, DocumentsMarkParams, DocumentsRebuildState, DocumentsRowParams,
         DocumentsSearchHitParams, DocumentsSegmentParams, DocumentsSort, DocumentsStepParams,
@@ -59,9 +60,9 @@ use crate::{
         StartConvertWindowParams, StartDocumentsParams, StartExportWindowParams, StartFilterParams,
         StartOpenWindowParams, StartOverviewParams, StartRuntimesWindowParams,
         StartSearchScreenParams, StartTermsParams, StoredFieldsScanState, TermsColumn,
-        TermsFilterParams, TermsFocusParams, TermsMarkParams, TermsOpen, TermsRowKind,
-        TermsRowParams, TermsScrollParams, TermsSeekParams, TermsShowParams, TermsStepParams,
-        TermsView, VersionParams,
+        TermsFilterParams, TermsFocusParams, TermsMarkParams, TermsNumberParams, TermsOpen,
+        TermsRowKind, TermsRowParams, TermsScrollParams, TermsSeekParams, TermsShowParams,
+        TermsStepParams, TermsView, VersionParams,
     },
     rpc::{Call, Client},
     screens::{documents, search},
@@ -786,6 +787,200 @@ fn the_terms_show_postings_seek_open_a_tree_walk_a_graph_and_restore_a_mark() {
         })
     });
     assert_eq!(s.terms.view().unwrap().focus, TermsColumn::Postings);
+    s.terms.close(&client);
+}
+
+/// The demo index (`./gradlew :leia-core:demoIndex`): `LEIA_DEMO_INDEX`, else this repository's.
+fn demo_index() -> String {
+    let path = std::env::var_os("LEIA_DEMO_INDEX").map_or_else(
+        || {
+            PathBuf::from(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../leia-core/build/test-indexes/demo"
+            ))
+        },
+        PathBuf::from,
+    );
+    let path = path.canonicalize().unwrap_or_else(|e| {
+        panic!(
+            "{}: {e}; ./gradlew :leia-core:demoIndex writes it",
+            path.display()
+        )
+    });
+    path.to_string_lossy().into_owned()
+}
+
+#[test]
+#[ignore = "needs LEIA, a built leia with its runtimes, and the demo index"]
+fn the_terms_list_count_and_compare_a_fields_doc_values() {
+    let client = Client::spawn(&leia(), || {}).unwrap();
+    let mut s = Screens::new(demo_index());
+    s.open_index(&client, OpenMode::Reader);
+    s.terms.ensure_started(&client, |c| {
+        c.call::<StartTermsScreen>(StartTermsParams {
+            window: Some(100),
+            filter: None,
+        })
+    });
+    s.settle(&client, |s| s.terms.id().is_some());
+    let session = s.terms.id().unwrap();
+    let rows = s.terms.view().unwrap().rows.clone();
+    let row = |sorted: bool| {
+        rows.iter()
+            .find(|r| {
+                r.kind == TermsRowKind::DocValues
+                    && matches!(
+                        r.field.doc_values_type,
+                        DocValuesType::Sorted | DocValuesType::SortedSet
+                    ) == sorted
+                    && (!sorted || r.field.terms.is_some())
+                    && (sorted
+                        || matches!(
+                            r.field.doc_values_type,
+                            DocValuesType::Numeric | DocValuesType::SortedNumeric
+                        ))
+            })
+            .map(|r| r.field.name.clone())
+    };
+    let sorted = row(true).expect("a sorted doc values field with terms");
+    let numeric = row(false).expect("a numeric doc values field");
+
+    // A sorted field's values, in order, each with its segments (TE-8).
+    s.terms.push(client.call::<ShowTermsField>(TermsShowParams {
+        session,
+        field: sorted.clone(),
+        kind: TermsRowKind::DocValues,
+        term: None,
+    }));
+    s.settle(&client, |s| {
+        terms_settled(s).is_some_and(|v| {
+            v.doc_values
+                .as_ref()
+                .and_then(|d| d.values.as_ref())
+                .is_some_and(|l| l.entries.len() > 1)
+        })
+    });
+    let docs = s.terms.view().unwrap().doc_values.clone().unwrap();
+    assert!(docs.can_compare);
+    let values = docs.values.unwrap();
+    assert!(values.entries.iter().all(|e| e.segments > 0));
+    assert!(
+        values
+            .entries
+            .windows(2)
+            .all(|w| w[0].value.value < w[1].value.value)
+    );
+    let search = docs.search.expect("the selected value's search");
+    assert_eq!(search.field, sorted);
+    assert_eq!(search.values, vec![values.entries[0].value.value.clone()]);
+
+    // Seek the second value.
+    let second = values.entries[1].value.value.clone();
+    s.terms.push(client.call::<SeekTerms>(TermsSeekParams {
+        session,
+        text: second.clone(),
+    }));
+    s.settle(&client, |s| {
+        terms_settled(s).is_some_and(|v| {
+            v.doc_values
+                .as_ref()
+                .and_then(|d| d.search.as_ref())
+                .is_some_and(|search| search.values == vec![second.clone()])
+        })
+    });
+
+    // Counted (TE-9), then compared with its terms (TE-10), each a job.
+    s.terms
+        .push(client.call::<CountTermsDocValues>(SessionParams { session }));
+    s.settle(&client, |s| {
+        terms_settled(s).is_some_and(|v| {
+            v.doc_values
+                .as_ref()
+                .and_then(|d| d.stats.as_ref())
+                .is_some_and(|st| !st.running)
+        })
+    });
+    let stats = s
+        .terms
+        .view()
+        .unwrap()
+        .doc_values
+        .clone()
+        .unwrap()
+        .stats
+        .unwrap();
+    assert!(stats.error.is_none(), "{:?}", stats.error);
+    let counted = stats.stats.expect("the count");
+    assert!(counted.documents > 0 && counted.distinct >= values.entries.len() as i64);
+    assert!(!counted.top.is_empty());
+
+    s.terms
+        .push(client.call::<CompareTermsDocValues>(SessionParams { session }));
+    s.settle(&client, |s| {
+        terms_settled(s).is_some_and(|v| {
+            v.doc_values
+                .as_ref()
+                .and_then(|d| d.comparison.as_ref())
+                .is_some_and(|c| !c.running)
+        })
+    });
+    let comparison = s
+        .terms
+        .view()
+        .unwrap()
+        .doc_values
+        .clone()
+        .unwrap()
+        .comparison
+        .unwrap();
+    assert!(comparison.error.is_none(), "{:?}", comparison.error);
+    assert!(comparison.summary.is_some());
+    assert!(comparison.comparison.expect("the comparison").both > 0);
+
+    // A numeric field lists nothing, counts its numbers, and reads them as the number chosen.
+    s.terms.push(client.call::<ShowTermsField>(TermsShowParams {
+        session,
+        field: numeric.clone(),
+        kind: TermsRowKind::DocValues,
+        term: None,
+    }));
+    s.settle(&client, |s| {
+        terms_settled(s).is_some_and(|v| v.doc_values.as_ref().is_some_and(|d| d.field == numeric))
+    });
+    let docs = s.terms.view().unwrap().doc_values.clone().unwrap();
+    assert!(!docs.can_compare && docs.values.is_none());
+    s.terms
+        .push(client.call::<CountTermsDocValues>(SessionParams { session }));
+    s.settle(&client, |s| {
+        terms_settled(s).is_some_and(|v| {
+            v.doc_values
+                .as_ref()
+                .and_then(|d| d.stats.as_ref())
+                .is_some_and(|st| !st.running)
+        })
+    });
+    let stats = s
+        .terms
+        .view()
+        .unwrap()
+        .doc_values
+        .clone()
+        .unwrap()
+        .stats
+        .unwrap();
+    assert!(stats.min.is_some() && stats.max.is_some() && !stats.numbers.is_empty());
+    s.terms
+        .push(client.call::<NumberTermsDocValues>(TermsNumberParams {
+            session,
+            number: DocValuesNumber::Double,
+        }));
+    s.settle(&client, |s| {
+        terms_settled(s).is_some_and(|v| {
+            v.doc_values
+                .as_ref()
+                .is_some_and(|d| d.number == DocValuesNumber::Double)
+        })
+    });
     s.terms.close(&client);
 }
 
