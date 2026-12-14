@@ -543,6 +543,162 @@
       "x-leia-side": "server"
     },
     {
+      "name": "getDocValues",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "field",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "from",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/BytesValue"
+          }
+        },
+        {
+          "name": "limit",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        {
+          "name": "before",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "GetDocValuesResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetDocValuesResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/GetDocValuesParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "startDocValuesStats",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "field",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "topN",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "JobStarted",
+        "schema": {
+          "$ref": "#/components/schemas/JobStarted"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/StartDocValuesStatsParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "getDocValuesStats",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "jobId",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "GetDocValuesStatsResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetDocValuesStatsResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/JobParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "startDocValuesComparison",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "field",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "sample",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      ],
+      "result": {
+        "name": "JobStarted",
+        "schema": {
+          "$ref": "#/components/schemas/JobStarted"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/StartDocValuesComparisonParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
+      "name": "getDocValuesComparison",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "jobId",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "GetDocValuesComparisonResult",
+        "schema": {
+          "$ref": "#/components/schemas/GetDocValuesComparisonResult"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/JobParams"
+      },
+      "x-leia-side": "server"
+    },
+    {
       "name": "getPointTree",
       "paramStructure": "by-name",
       "params": [
@@ -9047,6 +9203,58 @@
         ],
         "additionalProperties": false
       },
+      "DocValueCount": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "$ref": "#/components/schemas/BytesValue"
+          },
+          "documents": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "value",
+          "documents"
+        ],
+        "additionalProperties": false
+      },
+      "DocValueEntry": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "$ref": "#/components/schemas/BytesValue"
+          },
+          "segments": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "value",
+          "segments"
+        ],
+        "additionalProperties": false
+      },
+      "DocValueNumberCount": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "documents": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "value",
+          "documents"
+        ],
+        "additionalProperties": false
+      },
       "DocValues": {
         "type": "object",
         "properties": {
@@ -9071,6 +9279,57 @@
           "type",
           "numbers",
           "values"
+        ],
+        "additionalProperties": false
+      },
+      "DocValuesComparison": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "both": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "onlyDocValues": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "onlyTerms": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "firstOnlyDocValues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BytesValue"
+            }
+          },
+          "firstOnlyTerms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BytesValue"
+            }
+          },
+          "lowercaseChecked": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lowercaseTerms": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "field",
+          "both",
+          "onlyDocValues",
+          "onlyTerms",
+          "firstOnlyDocValues",
+          "firstOnlyTerms",
+          "lowercaseChecked",
+          "lowercaseTerms"
         ],
         "additionalProperties": false
       },
@@ -9130,6 +9389,76 @@
         "required": [
           "includeLower",
           "includeUpper"
+        ],
+        "additionalProperties": false
+      },
+      "DocValuesStats": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/DocValuesType"
+          },
+          "documents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "several": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "values": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "distinct": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "distinctCut": {
+            "type": "boolean"
+          },
+          "top": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocValueCount"
+            }
+          },
+          "topNumbers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocValueNumberCount"
+            }
+          },
+          "min": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "max": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "shortest": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "longest": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "field",
+          "type",
+          "documents",
+          "several",
+          "values",
+          "distinct",
+          "distinctCut",
+          "top",
+          "topNumbers"
         ],
         "additionalProperties": false
       },
@@ -10911,6 +11240,89 @@
           "segment",
           "segments",
           "done"
+        ],
+        "additionalProperties": false
+      },
+      "GetDocValuesComparisonResult": {
+        "type": "object",
+        "properties": {
+          "read": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "comparison": {
+            "$ref": "#/components/schemas/DocValuesComparison"
+          }
+        },
+        "required": [
+          "read"
+        ],
+        "additionalProperties": false
+      },
+      "GetDocValuesParams": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "from": {
+            "$ref": "#/components/schemas/BytesValue"
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "before": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "field",
+          "limit"
+        ],
+        "additionalProperties": false
+      },
+      "GetDocValuesResult": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/DocValuesType"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocValueEntry"
+            }
+          },
+          "next": {
+            "$ref": "#/components/schemas/BytesValue"
+          },
+          "before": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "type",
+          "values",
+          "before"
+        ],
+        "additionalProperties": false
+      },
+      "GetDocValuesStatsResult": {
+        "type": "object",
+        "properties": {
+          "documentsRead": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/DocValuesStats"
+          }
+        },
+        "required": [
+          "documentsRead"
         ],
         "additionalProperties": false
       },
@@ -17269,6 +17681,40 @@
       "StartConvertWindowParams": {
         "type": "object",
         "properties": { },
+        "additionalProperties": false
+      },
+      "StartDocValuesComparisonParams": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "sample": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "field",
+          "sample"
+        ],
+        "additionalProperties": false
+      },
+      "StartDocValuesStatsParams": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "topN": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "field",
+          "topN"
+        ],
         "additionalProperties": false
       },
       "StartDocumentExportParams": {
