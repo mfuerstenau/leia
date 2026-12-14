@@ -2,6 +2,7 @@ package io.github.mfuerstenau.leia.lucene7.convert;
 
 import io.github.mfuerstenau.leia.runtime.SegmentSource;
 import io.github.mfuerstenau.leia.runtime.Writer;
+import io.github.mfuerstenau.leia.runtime.support.WriteTracker;
 import java.io.IOException;
 import org.apache.lucene.codecs.PointsReader;
 import org.apache.lucene.index.FieldInfo;
@@ -17,9 +18,9 @@ final class BridgePoints extends PointsReader {
 
     private final SegmentSource source;
     private final FieldInfos infos;
-    private final Tracker tracker;
+    private final WriteTracker tracker;
 
-    BridgePoints(SegmentSource source, FieldInfos infos, Tracker tracker) {
+    BridgePoints(SegmentSource source, FieldInfos infos, WriteTracker tracker) {
         this.source = source;
         this.infos = infos;
         this.tracker = tracker;

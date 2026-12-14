@@ -2,6 +2,7 @@ package io.github.mfuerstenau.leia.lucene5.convert;
 
 import io.github.mfuerstenau.leia.runtime.SegmentSource;
 import io.github.mfuerstenau.leia.runtime.Writer;
+import io.github.mfuerstenau.leia.runtime.support.WriteTracker;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -30,11 +31,11 @@ final class BridgeDocValues extends DocValuesProducer {
     private static final long[] NONE = new long[0];
 
     private final SegmentSource source;
-    private final Tracker tracker;
+    private final WriteTracker tracker;
     private @Nullable String field;
     private @Nullable Loaded loaded;
 
-    BridgeDocValues(SegmentSource source, Tracker tracker) {
+    BridgeDocValues(SegmentSource source, WriteTracker tracker) {
         this.source = source;
         this.tracker = tracker;
     }

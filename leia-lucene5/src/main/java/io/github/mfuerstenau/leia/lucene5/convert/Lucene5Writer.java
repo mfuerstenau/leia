@@ -4,6 +4,7 @@ import io.github.mfuerstenau.leia.runtime.SegmentSource;
 import io.github.mfuerstenau.leia.runtime.SegmentSource.FieldSpec;
 import io.github.mfuerstenau.leia.runtime.Writer;
 import io.github.mfuerstenau.leia.runtime.support.FieldUnion;
+import io.github.mfuerstenau.leia.runtime.support.WriteTracker;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -87,7 +88,7 @@ public final class Lucene5Writer implements Writer {
             try {
                 for (int i = 0; i < sources.size(); i++) {
                     writer.addIndexes(
-                            new BridgeReader(sources.get(i), schema, options.norms(), new Tracker(i, progress)));
+                            new BridgeReader(sources.get(i), schema, options.norms(), new WriteTracker(i, progress)));
                 }
                 if (options.segments() == Segments.ONE) {
                     progress.report(sources.size() - 1, Phase.MERGE, 0);

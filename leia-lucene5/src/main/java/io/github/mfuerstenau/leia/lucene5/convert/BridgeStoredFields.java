@@ -3,6 +3,7 @@ package io.github.mfuerstenau.leia.lucene5.convert;
 import io.github.mfuerstenau.leia.runtime.RuntimeIndex.StoredValue;
 import io.github.mfuerstenau.leia.runtime.SegmentSource;
 import io.github.mfuerstenau.leia.runtime.Writer;
+import io.github.mfuerstenau.leia.runtime.support.WriteTracker;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -16,9 +17,9 @@ final class BridgeStoredFields extends StoredFieldsReader {
 
     private final SegmentSource source;
     private final FieldInfos infos;
-    private final Tracker tracker;
+    private final WriteTracker tracker;
 
-    BridgeStoredFields(SegmentSource source, FieldInfos infos, Tracker tracker) {
+    BridgeStoredFields(SegmentSource source, FieldInfos infos, WriteTracker tracker) {
         this.source = source;
         this.infos = infos;
         this.tracker = tracker;

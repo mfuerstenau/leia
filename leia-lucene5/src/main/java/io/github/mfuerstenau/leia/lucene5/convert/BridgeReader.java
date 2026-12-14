@@ -3,6 +3,7 @@ package io.github.mfuerstenau.leia.lucene5.convert;
 import io.github.mfuerstenau.leia.runtime.SegmentSource;
 import io.github.mfuerstenau.leia.runtime.SegmentSource.FieldSpec;
 import io.github.mfuerstenau.leia.runtime.Writer;
+import io.github.mfuerstenau.leia.runtime.support.WriteTracker;
 import java.io.IOException;
 import java.util.Map;
 import org.apache.lucene.codecs.DocValuesProducer;
@@ -34,7 +35,7 @@ final class BridgeReader extends CodecReader {
     private final BridgeStoredFields stored;
     private final @Nullable BridgeTermVectors termVectors;
 
-    BridgeReader(SegmentSource source, Map<String, FieldSpec> schema, Writer.Norms normsMode, Tracker tracker)
+    BridgeReader(SegmentSource source, Map<String, FieldSpec> schema, Writer.Norms normsMode, WriteTracker tracker)
             throws IOException {
         this.source = source;
         FieldInfo[] fields = source.fields().stream()

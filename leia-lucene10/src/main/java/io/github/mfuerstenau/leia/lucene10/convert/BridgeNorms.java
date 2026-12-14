@@ -2,6 +2,7 @@ package io.github.mfuerstenau.leia.lucene10.convert;
 
 import io.github.mfuerstenau.leia.runtime.SegmentSource;
 import io.github.mfuerstenau.leia.runtime.Writer;
+import io.github.mfuerstenau.leia.runtime.support.WriteTracker;
 import java.io.IOException;
 import org.apache.lucene.codecs.NormsProducer;
 import org.apache.lucene.index.DocValues;
@@ -25,12 +26,12 @@ final class BridgeNorms extends NormsProducer {
 
     private final SegmentSource source;
     private final Writer.Norms mode;
-    private final Tracker tracker;
+    private final WriteTracker tracker;
     private @Nullable String field;
     private long[] values = new long[0];
     private FixedBitSet docs = new FixedBitSet(0);
 
-    BridgeNorms(SegmentSource source, Writer.Norms mode, Tracker tracker) {
+    BridgeNorms(SegmentSource source, Writer.Norms mode, WriteTracker tracker) {
         this.source = source;
         this.mode = mode;
         this.tracker = tracker;
