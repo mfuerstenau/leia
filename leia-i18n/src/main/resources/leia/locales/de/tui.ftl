@@ -106,6 +106,7 @@ tui-key-mode = Modus
 tui-key-more-like-this = More Like This
 tui-key-more-like-this-settings = More-Like-This-Einstellungen
 tui-key-move = bewegen
+tui-key-name = Name
 tui-key-nearest = nächste
 tui-key-next-previous-match = nächster/voriger Treffer
 tui-key-next-previous-panel = nächstes / voriges Feld
@@ -449,6 +450,25 @@ tui-convert-no-targets = { $error }: { $key } auf dem Startbildschirm installier
 tui-convert-type-folder = Ordner eingeben
 tui-convert-stop-hint = { $key } bricht ab und entfernt die Kopie
 tui-convert-stopped = Abgebrochen.
+tui-convert-doc-values = DocValues
+tui-convert-doc-values-count = { $count ->
+    [0] keine abgeleitet
+    [one] { $count } Feld aus Terms abgeleitet
+   *[other] { $count } Felder aus Terms abgeleitet
+}
+tui-convert-dv-title = DocValues aus Terms ableiten, für Sortierungen alter FieldCaches
+tui-convert-dv-nothing = Kein Feld ohne DocValues hat Terms zum Ableiten.
+tui-convert-dv-name = Feldname
+tui-convert-dv-type-name = Feldname eingeben, leer für eigenen
+tui-convert-dv-terms = { $encoding ->
+    [trie_int] Trie-Ints
+    [trie_long] Trie-Longs
+   *[text] Text
+}{ $values ->
+    [single] , einer je Dokument
+    [several] , mehrere je Dokument
+   *[other] { "" }
+}
 
 ## Der Check-Bildschirm (7). $key ist der Name einer Taste; der Titel der Ausgabe sagt, welche ihrer
 ## $lines gezeigt werden.

@@ -35,6 +35,7 @@ import io.github.mfuerstenau.leia.protocol.app.commits.CommitsRowParams;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsSegmentParams;
 import io.github.mfuerstenau.leia.protocol.app.commits.CommitsView;
 import io.github.mfuerstenau.leia.protocol.app.commits.StartCommitsParams;
+import io.github.mfuerstenau.leia.protocol.app.convert.ConvertDocValuesParams;
 import io.github.mfuerstenau.leia.protocol.app.convert.ConvertOptionsParams;
 import io.github.mfuerstenau.leia.protocol.app.convert.ConvertTargetParams;
 import io.github.mfuerstenau.leia.protocol.app.convert.ConvertView;
@@ -1141,6 +1142,9 @@ public final class Session {
                 backend.call(
                         AppMethods.SET_CONVERT_OPTIONS,
                         new ConvertOptionsParams(session, options.segments(), options.norms()));
+            case ConvertWindow.Op.DocValues docValues ->
+                backend.call(
+                        AppMethods.SET_CONVERT_DOC_VALUES, new ConvertDocValuesParams(session, docValues.docValues()));
             case ConvertWindow.Op.Write write ->
                 backend.call(AppMethods.WRITE_CONVERT_COPY, new ConvertWriteParams(session, write.folder()));
             case ConvertWindow.Op.Stop _ -> backend.call(AppMethods.STOP_CONVERT_COPY, new SessionParams(session));

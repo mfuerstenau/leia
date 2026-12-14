@@ -18,7 +18,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 /** The converter's window fits 80 by 24 in every bundled language, in each of its states (ADR 0155). */
 class ConvertFitTest {
 
-    private static final String[] DATA = {"body", "lucene", "index", "rank"};
+    private static final String[] DATA = {"body", "lucene", "index", "rank", "price", "tag"};
 
     private static void check(FitScenes scenes, String scene, ConvertPlay play) {
         scenes.body(scene, frame -> play.window.render(frame, frame.area()));
@@ -45,6 +45,27 @@ class ConvertFitTest {
         play.press(ctrl('t'));
         play.planned(ConvertWindowTest.plan(ConvertWindowTest.LUCENE9, List.of(ConvertWindowTest.TWO_TYPES)));
         check(scenes, "plan with an error", play);
+
+        ConvertPlay deriving = new ConvertPlay(scenes.words(), null, Path.of("/work"));
+        deriving.targets(ConvertWindowTest.TARGETS);
+        deriving.planned(ConvertWindowTest.planDeriving(ConvertWindowTest.LUCENE10, List.of()));
+        deriving.press(ctrl('v'));
+        check(scenes, "doc values to derive", deriving);
+        deriving.press(key(' '));
+        deriving.press(key(KeyCode.DOWN));
+        deriving.press(key(' '));
+        deriving.press(key(KeyCode.ENTER));
+        check(scenes, "doc values, a name typed", deriving);
+        deriving.press(key(KeyCode.ESCAPE));
+        deriving.press(key(KeyCode.ESCAPE));
+        deriving.planned(ConvertWindowTest.planDeriving(
+                ConvertWindowTest.LUCENE10, deriving.window.view().docValues()));
+        check(scenes, "plan with doc values", deriving);
+        ConvertPlay nothing = new ConvertPlay(scenes.words(), null, Path.of("/work"));
+        nothing.targets(ConvertWindowTest.TARGETS);
+        nothing.planned(ConvertWindowTest.plan(ConvertWindowTest.LUCENE10, List.of()));
+        nothing.press(ctrl('v'));
+        check(scenes, "no doc values to derive", nothing);
 
         ConvertPlay running = new ConvertPlay(scenes.words(), null, Path.of("/work"));
         running.targets(ConvertWindowTest.TARGETS);

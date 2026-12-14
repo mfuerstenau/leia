@@ -17,6 +17,7 @@ import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.app.convert.ConvertView;
 import io.github.mfuerstenau.leia.protocol.app.convert.ConvertWindowState;
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertDocValues;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPlan;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertResult;
@@ -76,6 +77,9 @@ public final class ConvertWindow {
         /** The segments, and the norms or null for the plan's. */
         record Options(ConvertSegments segments, @Nullable ConvertNorms norms) implements Op {}
 
+        /** The doc values to derive from terms (ADR 0166), which replans. */
+        record DocValues(List<ConvertDocValues> docValues) implements Op {}
+
         /** Write the copy into {@code folder}. */
         record Write(String folder) implements Op {}
 
@@ -97,6 +101,9 @@ public final class ConvertWindow {
 
     /** The names that Tab found, while more than one matched; or null. */
     private @Nullable CompletionList list;
+
+    /** The list of Ctrl+V, the doc values to derive, while it is open; or null. */
+    private @Nullable DocValuesPicker picker;
 
     /** @param home what {@code ~} stands for in Tab's completion */
     public ConvertWindow(Words words, @Nullable Path home) {
@@ -131,6 +138,7 @@ public final class ConvertWindow {
         }
         if (next.state() != ConvertWindowState.FORM) {
             list = null;
+            picker = null;
         }
     }
 
@@ -169,6 +177,14 @@ public final class ConvertWindow {
     }
 
     private Input formKey(ConvertView shown, KeyEvent key) {
+        DocValuesPicker choosing = picker;
+        if (choosing != null) {
+            if (!choosing.handleKey(key)) {
+                return new Input.Consumed();
+            }
+            picker = null;
+            return choosing.changed() ? new Op.DocValues(choosing.chosen()) : new Input.Consumed();
+        }
         if (listKey(key)) {
             return new Input.Consumed();
         }
@@ -234,11 +250,16 @@ public final class ConvertWindow {
     }
 
     /**
-     * Ctrl+T the next runtime, Ctrl+S the segments, Ctrl+N the norms; empty for the other Ctrl keys,
-     * which edit the folder.
+     * Ctrl+T the next runtime, Ctrl+S the segments, Ctrl+N the norms, Ctrl+V the doc values to
+     * derive; empty for the other Ctrl keys, which edit the folder.
      */
     private Optional<Input> ctrlKey(ConvertView shown, int c) {
         return switch (c) {
+            case 'v' -> {
+                list = null;
+                picker = new DocValuesPicker(words, shown.derivable(), shown.docValues());
+                yield Optional.of(new Input.Consumed());
+            }
             case 't' ->
                 Optional.of(nextTarget(shown)
                         .<Input>map(next -> new Op.Choose(next.runtime(), input.text()))
@@ -275,9 +296,14 @@ public final class ConvertWindow {
     public void render(Frame frame, Rect area) {
         int width = Math.clamp((long) area.width() - 4, 0, MAX_WIDTH);
         int innerWidth = Math.max(width - 2, 1);
-        List<Line> lines = Panels.wrap(lines(innerWidth), innerWidth);
+        DocValuesPicker choosing = picker;
         ConvertWindowState state = view == null ? ConvertWindowState.LOADING : view.state();
         boolean form = state == ConvertWindowState.FORM || state == ConvertWindowState.STARTING;
+        if (choosing != null && form) {
+            renderPicker(frame, area, choosing, width, innerWidth);
+            return;
+        }
+        List<Line> lines = Panels.wrap(lines(innerWidth), innerWidth);
         int inputRows = form ? 1 : 0;
         CompletionList open = form ? list : null;
         int listRows = open == null ? 0 : open.rows(area.height() - 2 - inputRows - lines.size());
@@ -300,11 +326,38 @@ public final class ConvertWindow {
         frame.renderWidget(Paragraph.from(Text.from(lines)), parts.get(2));
     }
 
+    /** The list of Ctrl+V in place of the form, with the name being typed above it. */
+    private void renderPicker(Frame frame, Rect area, DocValuesPicker choosing, int width, int innerWidth) {
+        LineInput name = choosing.name();
+        int inputRows = name == null ? 0 : 1;
+        int rows = Math.max(area.height() - 2 - inputRows, 1);
+        List<Line> lines = choosing.lines(innerWidth, rows);
+        int height = Math.min(inputRows + lines.size() + 2, area.height());
+        Rect popup = Panels.centered(area, width, height);
+        Panels.clear(frame, popup);
+        Block block =
+                Panels.box().title(" " + words.t("tui-convert-title") + " ").build();
+        Rect inner = block.inner(popup);
+        frame.renderWidget(block, popup);
+        List<Rect> parts = Layout.vertical()
+                .constraints(Constraint.length(inputRows), Constraint.fill())
+                .split(inner);
+        if (name != null) {
+            renderInput(frame, parts.get(0), name, words.t("tui-convert-dv-name"), true);
+        }
+        frame.renderWidget(Paragraph.from(Text.from(lines)), parts.get(1));
+    }
+
     /** The folder's input after its label, with the cursor while it can be edited. */
     private void renderInput(Frame frame, Rect row, boolean editable) {
+        renderInput(frame, row, input, words.t("common-convert-into"), editable);
+    }
+
+    /** {@code line} after {@code label}, with the cursor while it can be edited. */
+    private static void renderInput(Frame frame, Rect row, LineInput line, String label, boolean editable) {
         int columns = Math.max(row.width() - LABEL_WIDTH, 1);
-        LineInput.Visible visible = input.visible(columns);
-        frame.renderWidget(Paragraph.from(Panels.labelLine(words.t("common-convert-into"), visible.text())), row);
+        LineInput.Visible visible = line.visible(columns);
+        frame.renderWidget(Paragraph.from(Panels.labelLine(label, visible.text())), row);
         if (editable && row.width() > LABEL_WIDTH) {
             frame.setCursorPosition(row.x() + LABEL_WIDTH + visible.cursorColumn(), row.y());
         }
@@ -381,6 +434,14 @@ public final class ConvertWindow {
         lines.add(Panels.labelLine(
                 words.t("common-convert-norms"),
                 words.text(shown.normsText()) + (shown.normsChoosable() ? "   " + words.keys("Ctrl+N") : "")));
+        lines.add(Panels.labelLine(
+                words.t("tui-convert-doc-values"),
+                words.t(
+                                "tui-convert-doc-values-count",
+                                Arg.number("count", shown.docValues().size())) + "   " + words.keys("Ctrl+V")));
+        for (Message docValues : shown.docValuesText()) {
+            lines.add(Line.from(Span.styled("· ", palette.muted()), Span.raw(words.text(docValues))));
+        }
         lines.add(Line.empty());
         Optional<ConvertPlan> plan = shown.plan();
         if (plan.isEmpty() && shown.target().isPresent() && shown.error().isEmpty()) {
