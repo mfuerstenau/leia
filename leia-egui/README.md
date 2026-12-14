@@ -144,7 +144,8 @@ cargo run -- --remote ana@index-host --remote-leia '~/leia/leia' --remote-key ~/
 | `--collapsed` | starts with the sidebar as a rail |
 | `--hints` | shows the keyboard hints all the time, for screenshots |
 | `--native-frame` | keeps the window manager's title bar and frame instead of the window's own |
-| `--renderer auto\|dx12\|dx12-nowait\|dx12-visual\|vulkan\|gl` | what draws the window (else `LEIA_GUI_RENDERER`, else `auto`): `auto` is wgpu's own choice, but in a Windows Remote Desktop session DX12 through DirectComposition without the frame-latency wait (see below); About shows the backend and adapter |
+| `--renderer auto\|dx12\|vulkan\|gl` | the wgpu backend to prefer, for this run (else `LEIA_GUI_RENDERER`, else the one saved, else `auto`); see below |
+| `-h`, `--help` | prints the options and quits; a release on Windows prints to the console it was started from |
 | `--theme zinc-dark\|zinc-light\|nord\|nord-aurora\|acronym` | the colour theme, for this run |
 | `--lang <code>` | the language, for this run and not saved: `en`, `de` or one of the user's that leia's `getLanguages` reports; without it, `LEIA_LANG`, else the language saved, else `en`; an unknown code gives English, says so on stderr and in About |
 | `--zoom <factor>` | the zoom, 0.75 to 2, for this run |
@@ -153,9 +154,9 @@ cargo run -- --remote ana@index-host --remote-leia '~/leia/leia' --remote-key ~/
 | `--type <text>` | (repeatable) types a text into the focused field, in its order among the `--press`es: `--screen search --open <index> --press ctrl+f --type "title:lamp" --press enter` |
 | `--press <key>` | (repeatable) presses a key once nothing runs, after the Tabs, for screenshots of what it leads to: `ctrl+a`, `ctrl+shift+s`, `tab`, `arrowdown`, `enter`; for example the overview counted and sorted, `--screen overview --open <index> --press ctrl+a --press ctrl+f --press ctrl+s --press ctrl+s` |
 
-The theme, the zoom and reduced motion chosen in the app, and the hosts connected to, are kept in
-`$XDG_CONFIG_HOME/leia-egui/settings` (else `~/.config/leia-egui/settings`), as `key = value`
-lines. The language chosen there is leia's, saved through `setLanguage` in the `language` file of
+The theme, the zoom, reduced motion and the renderer chosen in the app, and the hosts connected
+to, are kept in `$XDG_CONFIG_HOME/leia-egui/settings` (else `~/.config/leia-egui/settings`, on
+Windows `%APPDATA%\leia-egui\settings`), as `key = value` lines. The language chosen there is leia's, saved through `setLanguage` in the `language` file of
 leia's config folder, which the TUI's `N` shares. A flag beats the file and isn't saved. Without a choice of its own, reduced motion follows
 GNOME's `enable-animations`, where `gsettings` is there.
 
@@ -176,14 +177,14 @@ The window draws its own title bar: drag it to move the window, double-click it 
 resize from the edges. Should a compositor not move or resize a window without decorations,
 `--native-frame` gives the window manager's frame back.
 
-Over Windows Remote Desktop, a DX12 swapchain made from the window and waited on through its
-frame-latency object flickers on every frame, and more with a dialog open. In a remote session
-(`GetSystemMetrics(SM_REMOTESESSION)`), `auto` therefore presents through DirectComposition,
-without the wait (`src/renderer.rs`). Should that still flicker, `--renderer dx12-nowait`,
-`vulkan` or `gl` try the other paths, and wgpu's own `WGPU_BACKEND`,
-`WGPU_DX12_PRESENTATION_SYSTEM` (`hwnd`, `visual`) and
-`WGPU_DX12_USE_FRAME_LATENCY_WAITABLE_OBJECT` (`none`, `wait`, `dontwait`) win over the field they
-name.
+The renderer (`src/renderer.rs`): on Windows, wgpu chooses among DX12, Vulkan and OpenGL, the most
+powerful adapter first. Over Remote Desktop that may be Vulkan, whose frames flicker there, the more
+with a dialog open, and DX12 and OpenGL don't; in a remote session
+(`GetSystemMetrics(SM_REMOTESESSION)`), `auto` therefore prefers DX12, then OpenGL. Appearance's
+Renderer, or `--renderer`, prefers another, from the next start, since eframe makes its renderer
+once; Appearance and About show the backend and adapter in use. A choice is a preference: without
+an adapter of it, the most powerful there is draws, so that a saved one can't keep the GUI from
+starting. wgpu's own `WGPU_BACKEND` still limits the backends there are.
 
 ### Shortcuts
 

@@ -1,0 +1,44 @@
+leia-gui: leia's GUI, a read-only Lucene index inspector, over `leia --rpc`
+
+Usage: leia-gui [OPTIONS]
+
+leia:
+  --leia <script>          the leia to run (else $LEIA, else leia beside leia-gui)
+  --open <path>            opens an index at the start
+  --no-reader              --open opens it without a reader: only its commits and the check
+
+Remote (over the system's ssh):
+  --remote <destination>   connects at the start to leia on a host: user@host, an alias or
+                           ssh://user@host:port
+  --remote-leia <command>  the command that runs leia on the host (leia)
+  --remote-key <file>      a private key on this machine, tried alone
+  --ssh <program>          the ssh program (else $LEIA_GUI_SSH, else ssh on PATH)
+
+Look (each for this run; Appearance saves them):
+  --theme <name>           zinc-dark, zinc-light, nord, nord-aurora or acronym
+  --lang <code>            the language: en, de or one of your own (else $LEIA_LANG, else
+                           the one saved, else en)
+  --zoom <factor>          0.75 to 2
+  --reduced-motion         no animations
+  --renderer <choice>      what draws the window: auto, dx12 (Windows), vulkan or gl (else
+                           $LEIA_GUI_RENDERER, else the one saved, else auto); auto prefers
+                           DX12, then OpenGL, in a Remote Desktop session; a backend
+                           missing falls back to the best there is
+  --native-frame           keeps the window manager's title bar and frame
+  --collapsed              starts with the sidebar as a rail
+  --size <w>x<h>           the window's size (1280x800)
+
+Screenshots:
+  --screen <place>         the place to start on: open, overview, terms, ..., log, remote, or
+                           patterns
+  --pattern <name>         with --screen patterns, the pattern to start on
+  --screenshot <png>       once nothing has run for a second, saves the window and quits
+  --hints                  shows the keyboard hints all the time
+  --tab <n>                presses Tab n times
+  --press <key>            (repeatable) presses a key once nothing runs: ctrl+a, tab, enter
+  --type <text>            (repeatable) types a text into the focused field
+
+  -h, --help               prints this and quits
+
+Settings: $XDG_CONFIG_HOME/leia-egui/settings (~/.config/leia-egui/settings;
+%APPDATA%\leia-egui\settings on Windows).

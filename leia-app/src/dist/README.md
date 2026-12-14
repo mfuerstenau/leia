@@ -62,16 +62,18 @@ reopens it (Ctrl+Shift+R) or closes it (Ctrl+Shift+W).
   between the sidebar, the title bar and the content, Enter or Space presses.
 - **Look:** the palette button in the title bar chooses the theme (zinc dark, zinc light, Nord,
   Nord Aurora, Acronym; Ctrl+T), the zoom (75 to 200 %; Ctrl +, Ctrl −, Ctrl 0) and reduced motion. The choice is kept in
-  `~/.config/leia-egui/settings` (`$XDG_CONFIG_HOME/leia-egui/settings`).
+  `~/.config/leia-egui/settings` (`$XDG_CONFIG_HOME/leia-egui/settings`; on Windows
+  `%APPDATA%\leia-egui\settings`).
 - **Language:** the same popup chooses the language, English, German or one of your own (see
   [Languages of your own](#languages-of-your-own)), and switches at once. It is kept in leia's
   `language` file, which `N` on the TUI's start screen saves too.
 - **Options:** `--leia <script>` runs another leia, `--theme`, `--zoom` and `--reduced-motion` set
   the look for one run, `--lang` the language (else `LEIA_LANG`, else the one saved), and
   `--native-frame` keeps the window manager's title bar.
-- **Remote Desktop:** in a Windows Remote Desktop session the GUI draws the window another way,
-  since the usual one flickers there. Should it still flicker, try `--renderer dx12-nowait`,
-  `--renderer vulkan` or `--renderer gl` (or `LEIA_GUI_RENDERER`); About shows what draws it.
+- **Renderer:** the same popup chooses what draws the window, Automatic, DX12 (Windows), Vulkan
+  or OpenGL, from the next start, and shows the one in use. Automatic takes DX12 or OpenGL in a
+  Windows Remote Desktop session, where Vulkan flickers; `--renderer` chooses for one run.
+- **Help:** `leia-gui --help` lists the options.
 
 ### Remote
 

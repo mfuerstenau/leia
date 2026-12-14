@@ -186,7 +186,7 @@ impl AboutWindow {
             let mut text = tr.t_args(
                 "gui-about-renderer-value",
                 &[
-                    Arg::text("backend", &used.backend),
+                    Arg::text("backend", crate::renderer::backend_name(used.backend)),
                     Arg::text("adapter", &used.adapter),
                     Arg::text("choice", used.choice.slug()),
                 ],

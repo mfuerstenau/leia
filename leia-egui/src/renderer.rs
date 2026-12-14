@@ -1,51 +1,46 @@
-//! How the window is drawn: wgpu's backend and, on DX12, how a frame reaches the screen.
+//! How the window is drawn: the wgpu backend preferred, chosen in Appearance or by `--renderer`.
 //!
-//! Over Remote Desktop, a DX12 swapchain made from the window's HWND, waited on through its
-//! frame-latency object, flickers on every frame; locally it doesn't. In a remote session the GUI
-//! therefore presents through DirectComposition, the path browsers take, without the waitable
-//! object. `--renderer` (or `LEIA_GUI_RENDERER`) chooses another, and wgpu's own `WGPU_BACKEND`,
-//! `WGPU_DX12_PRESENTATION_SYSTEM` and `WGPU_DX12_USE_FRAME_LATENCY_WAITABLE_OBJECT` still win over
-//! the field they name.
+//! On Windows, wgpu chooses among DX12, Vulkan and GL, the adapter with the most power first.
+//! Over Remote Desktop that may be Vulkan, whose frames flicker there, the more with a dialog
+//! open; DX12 and GL don't. In a remote session, `auto` therefore prefers DX12, then GL.
+//!
+//! A choice is a preference, never a restriction: without an adapter of the backend preferred,
+//! the GUI takes the best there is, so that a saved choice can't keep it from starting. Its
+//! renderer is made once, at the start, so a choice applies from the next one. wgpu's own
+//! `WGPU_BACKEND` still limits the backends there are.
 
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use eframe::egui_wgpu::{WgpuConfiguration, WgpuSetup};
-use eframe::wgpu::{Backends, Dx12SwapchainKind, Dx12UseFrameLatencyWaitableObject};
+use eframe::wgpu::{self, Backend, DeviceType};
 
-/// The renderer chosen on the command line.
+/// The renderer chosen.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Choice {
-    /// wgpu's own choice locally; in a remote session, DX12 through DirectComposition.
+    /// wgpu's own choice; in a remote session, DX12, then GL.
     #[default]
     Auto,
-    /// DX12, its swapchain from the window, waited on: wgpu's default.
     Dx12,
-    /// DX12, its swapchain from the window, not waited on.
-    Dx12NoWait,
-    /// DX12 through DirectComposition, not waited on.
-    Dx12Visual,
     Vulkan,
     Gl,
 }
 
 impl Choice {
-    pub const ALL: [Choice; 6] = [
-        Choice::Auto,
-        Choice::Dx12,
-        Choice::Dx12NoWait,
-        Choice::Dx12Visual,
-        Choice::Vulkan,
-        Choice::Gl,
-    ];
+    pub const ALL: [Choice; 4] = [Choice::Auto, Choice::Dx12, Choice::Vulkan, Choice::Gl];
+
+    /// The choices this system can have: DX12 only on Windows.
+    pub fn offered() -> impl Iterator<Item = Choice> {
+        Self::ALL
+            .into_iter()
+            .filter(|c| cfg!(windows) || *c != Choice::Dx12)
+    }
 
     pub fn slug(self) -> &'static str {
         match self {
-            Choice::Auto => "auto",              // not words: the command line's name
-            Choice::Dx12 => "dx12",              // not words: the command line's name
-            Choice::Dx12NoWait => "dx12-nowait", // not words: the command line's name
-            Choice::Dx12Visual => "dx12-visual", // not words: the command line's name
-            Choice::Vulkan => "vulkan",          // not words: the command line's name
-            Choice::Gl => "gl",                  // not words: the command line's name
+            Choice::Auto => "auto",     // not words: the command line's name
+            Choice::Dx12 => "dx12",     // not words: the command line's name
+            Choice::Vulkan => "vulkan", // not words: the command line's name
+            Choice::Gl => "gl",         // not words: the command line's name
         }
     }
 
@@ -53,81 +48,73 @@ impl Choice {
         Self::ALL.into_iter().find(|c| c.slug() == slug)
     }
 
-    /// What this choice sets, in a remote session or not; `None` leaves wgpu's default.
-    fn plan(self, remote: bool) -> Plan {
-        let dx12 = |presentation, waitable| Plan {
-            backends: Some(Backends::DX12),
-            presentation: Some(presentation),
-            waitable: Some(waitable),
-        };
+    /// The backend a choice names, `None` for `Auto`.
+    pub fn backend(self) -> Option<Backend> {
         match self {
-            Choice::Auto if remote => Plan {
-                backends: None,
-                presentation: Some(Dx12SwapchainKind::DxgiFromVisual),
-                waitable: Some(Dx12UseFrameLatencyWaitableObject::None),
-            },
-            Choice::Auto => Plan::default(),
-            Choice::Dx12 => dx12(
-                Dx12SwapchainKind::DxgiFromHwnd,
-                Dx12UseFrameLatencyWaitableObject::Wait,
-            ),
-            Choice::Dx12NoWait => dx12(
-                Dx12SwapchainKind::DxgiFromHwnd,
-                Dx12UseFrameLatencyWaitableObject::None,
-            ),
-            Choice::Dx12Visual => dx12(
-                Dx12SwapchainKind::DxgiFromVisual,
-                Dx12UseFrameLatencyWaitableObject::None,
-            ),
-            Choice::Vulkan => Plan {
-                backends: Some(Backends::VULKAN),
-                ..Plan::default()
-            },
-            Choice::Gl => Plan {
-                backends: Some(Backends::GL),
-                ..Plan::default()
-            },
+            Choice::Auto => None,
+            Choice::Dx12 => Some(Backend::Dx12),
+            Choice::Vulkan => Some(Backend::Vulkan),
+            Choice::Gl => Some(Backend::Gl),
+        }
+    }
+
+    /// The backends preferred, the first first, in a remote session or not; empty leaves the
+    /// choice to wgpu.
+    fn preferred(self, remote: bool) -> &'static [Backend] {
+        match self {
+            Choice::Auto if remote => &[Backend::Dx12, Backend::Gl],
+            Choice::Auto => &[],
+            Choice::Dx12 => &[Backend::Dx12],
+            Choice::Vulkan => &[Backend::Vulkan],
+            Choice::Gl => &[Backend::Gl],
         }
     }
 }
 
-/// The fields a choice sets.
-#[derive(Debug, Default)]
-struct Plan {
-    backends: Option<Backends>,
-    presentation: Option<Dx12SwapchainKind>,
-    waitable: Option<Dx12UseFrameLatencyWaitableObject>,
-}
-
-/// wgpu's options for a choice, in a remote session or not; `env` reads an environment variable,
-/// whose `WGPU_*` keep the field they name.
-pub fn wgpu_options(
-    choice: Choice,
-    remote: bool,
-    env: impl Fn(&str) -> Option<String>,
-) -> WgpuConfiguration {
+/// wgpu's options for a choice, in a remote session or not.
+pub fn wgpu_options(choice: Choice, remote: bool) -> WgpuConfiguration {
     let mut options = WgpuConfiguration::default();
-    let plan = choice.plan(remote);
-    if let WgpuSetup::CreateNew(create) = &mut options.wgpu_setup {
-        let instance = &mut create.instance_descriptor;
-        if let Some(backends) = plan.backends
-            && env("WGPU_BACKEND").is_none()
-        {
-            instance.backends = backends;
-        }
-        let dx12 = &mut instance.backend_options.dx12;
-        if let Some(presentation) = plan.presentation
-            && env("WGPU_DX12_PRESENTATION_SYSTEM").is_none()
-        {
-            dx12.presentation_system = presentation;
-        }
-        if let Some(waitable) = plan.waitable
-            && env("WGPU_DX12_USE_FRAME_LATENCY_WAITABLE_OBJECT").is_none()
-        {
-            dx12.latency_waitable_object = waitable;
-        }
+    let preferred = choice.preferred(remote);
+    if let WgpuSetup::CreateNew(create) = &mut options.wgpu_setup
+        && !preferred.is_empty()
+    {
+        create.native_adapter_selector = Some(Arc::new(move |adapters, surface| {
+            let usable: Vec<&wgpu::Adapter> = adapters
+                .iter()
+                .filter(|a| surface.is_none_or(|s| a.is_surface_supported(s)))
+                .collect();
+            let kinds: Vec<(Backend, DeviceType)> = usable
+                .iter()
+                .map(|a| {
+                    let info = a.get_info();
+                    (info.backend, info.device_type)
+                })
+                .collect();
+            pick(&kinds, preferred)
+                .map(|i| usable[i].clone())
+                .ok_or_else(|| "no adapter can draw the window".to_owned()) // not words: wgpu's error, English
+        }));
     }
     options
+}
+
+/// The adapter to take of `kinds`: one of the first backend preferred that has one, else of any,
+/// the one with the most power first, as wgpu's default asks.
+fn pick(kinds: &[(Backend, DeviceType)], preferred: &[Backend]) -> Option<usize> {
+    let power = |kind: DeviceType| match kind {
+        DeviceType::DiscreteGpu => 0,
+        DeviceType::IntegratedGpu => 1,
+        DeviceType::VirtualGpu => 2,
+        DeviceType::Other => 3,
+        DeviceType::Cpu => 4,
+    };
+    let rank = |backend: Backend| {
+        preferred
+            .iter()
+            .position(|p| *p == backend)
+            .unwrap_or(preferred.len())
+    };
+    (0..kinds.len()).min_by_key(|&i| (rank(kinds[i].0), power(kinds[i].1)))
 }
 
 /// Whether the GUI runs in a Remote Desktop session.
@@ -149,21 +136,32 @@ pub fn remote_session() -> bool {
     false
 }
 
-/// What draws the window, as About shows it.
+/// What draws the window, as About and Appearance show it.
 #[derive(Clone, Debug)]
 pub struct Used {
-    /// wgpu's backend: `Dx12`, `Vulkan`, `Gl`.
-    pub backend: String,
+    pub backend: Backend,
     /// The adapter's name.
     pub adapter: String,
+    /// The choice it was made with.
     pub choice: Choice,
     pub remote: bool,
+}
+
+/// A backend as people know it: `DX12`, `Vulkan`, `OpenGL`.
+pub fn backend_name(backend: Backend) -> String {
+    match backend {
+        Backend::Dx12 => "DX12".into(),     // not words: a product's name
+        Backend::Vulkan => "Vulkan".into(), // not words: a product's name
+        Backend::Gl => "OpenGL".into(),     // not words: a product's name
+        Backend::Metal => "Metal".into(),   // not words: a product's name
+        other => format!("{other:?}"),
+    }
 }
 
 static USED: OnceLock<Used> = OnceLock::new();
 static CHOSEN: OnceLock<(Choice, bool)> = OnceLock::new();
 
-/// Keeps the choice made at start, for About.
+/// Keeps the choice made at start.
 pub fn chose(choice: Choice, remote: bool) {
     let _ = CHOSEN.set((choice, remote));
 }
@@ -179,7 +177,7 @@ pub fn note(frame: &eframe::Frame) {
     let info = state.adapter.get_info();
     let (choice, remote) = CHOSEN.get().copied().unwrap_or_default();
     let _ = USED.set(Used {
-        backend: format!("{:?}", info.backend),
+        backend: info.backend,
         adapter: info.name,
         choice,
         remote,
@@ -195,13 +193,12 @@ pub fn used() -> Option<&'static Used> {
 mod tests {
     use super::*;
 
-    fn none(_: &str) -> Option<String> {
-        None
-    }
+    const DISCRETE: DeviceType = DeviceType::DiscreteGpu;
+    const CPU: DeviceType = DeviceType::Cpu;
 
-    fn setup(options: &WgpuConfiguration) -> &eframe::wgpu::InstanceDescriptor {
-        match &options.wgpu_setup {
-            WgpuSetup::CreateNew(create) => &create.instance_descriptor,
+    fn selects(choice: Choice, remote: bool) -> bool {
+        match &wgpu_options(choice, remote).wgpu_setup {
+            WgpuSetup::CreateNew(create) => create.native_adapter_selector.is_some(),
             WgpuSetup::Existing(_) => panic!("a new instance"),
         }
     }
@@ -215,73 +212,58 @@ mod tests {
     }
 
     #[test]
-    fn auto_locally_is_wgpus_default() {
-        assert_eq!(
-            format!("{:?}", Choice::Auto.plan(false)),
-            format!("{:?}", Plan::default())
-        );
-        let default = WgpuConfiguration::default();
-        let options = wgpu_options(Choice::Auto, false, none);
-        assert_eq!(setup(&options).backends, setup(&default).backends);
+    fn dx12_is_offered_on_windows_alone() {
+        let offered: Vec<_> = Choice::offered().collect();
+        assert_eq!(offered.contains(&Choice::Dx12), cfg!(windows));
+        assert_eq!(offered[0], Choice::Auto);
     }
 
     #[test]
-    fn auto_remotely_presents_through_directcomposition_without_waiting() {
-        let options = wgpu_options(Choice::Auto, true, none);
-        let instance = setup(&options);
-        let dx12 = &instance.backend_options.dx12;
-        assert_eq!(dx12.presentation_system, Dx12SwapchainKind::DxgiFromVisual);
-        assert!(matches!(
-            dx12.latency_waitable_object,
-            Dx12UseFrameLatencyWaitableObject::None
-        ));
-        // The other backends stay, should DX12 not be there.
-        let default = WgpuConfiguration::default();
-        assert_eq!(instance.backends, setup(&default).backends);
-    }
-
-    #[test]
-    fn a_backend_chosen_is_the_only_one() {
-        for (choice, backends) in [
-            (Choice::Dx12, Backends::DX12),
-            (Choice::Dx12NoWait, Backends::DX12),
-            (Choice::Dx12Visual, Backends::DX12),
-            (Choice::Vulkan, Backends::VULKAN),
-            (Choice::Gl, Backends::GL),
-        ] {
-            for remote in [false, true] {
-                let options = wgpu_options(choice, remote, none);
-                assert_eq!(setup(&options).backends, backends, "{choice:?}");
-            }
+    fn auto_locally_leaves_the_adapter_to_wgpu() {
+        assert!(!selects(Choice::Auto, false));
+        assert!(selects(Choice::Auto, true));
+        for choice in [Choice::Dx12, Choice::Vulkan, Choice::Gl] {
+            assert!(selects(choice, false), "{choice:?}");
         }
-        let options = wgpu_options(Choice::Dx12NoWait, false, none);
-        let dx12 = &setup(&options).backend_options.dx12;
-        assert_eq!(dx12.presentation_system, Dx12SwapchainKind::DxgiFromHwnd);
-        assert!(matches!(
-            dx12.latency_waitable_object,
-            Dx12UseFrameLatencyWaitableObject::None
-        ));
     }
 
     #[test]
-    fn wgpus_variables_keep_their_field() {
-        let env = |name: &str| (name == "WGPU_BACKEND").then(|| "vulkan".to_owned());
-        let default = WgpuConfiguration::default();
-        let options = wgpu_options(Choice::Gl, false, env);
-        // The default read WGPU_BACKEND as this process has it; the choice left it alone.
-        assert_eq!(setup(&options).backends, setup(&default).backends);
-        let env = |name: &str| {
-            (name == "WGPU_DX12_USE_FRAME_LATENCY_WAITABLE_OBJECT").then(|| "wait".to_owned())
-        };
-        let options = wgpu_options(Choice::Auto, true, env);
-        let dx12 = &setup(&options).backend_options.dx12;
-        assert_eq!(dx12.presentation_system, Dx12SwapchainKind::DxgiFromVisual);
-        assert_eq!(
-            format!("{:?}", dx12.latency_waitable_object),
-            format!(
-                "{:?}",
-                setup(&default).backend_options.dx12.latency_waitable_object
-            )
-        );
+    fn auto_remotely_prefers_dx12_then_gl_over_vulkan() {
+        let preferred = Choice::Auto.preferred(true);
+        let kinds = [
+            (Backend::Vulkan, DISCRETE),
+            (Backend::Gl, DISCRETE),
+            (Backend::Dx12, CPU),
+        ];
+        assert_eq!(pick(&kinds, preferred), Some(2));
+        let kinds = [(Backend::Vulkan, DISCRETE), (Backend::Gl, DISCRETE)];
+        assert_eq!(pick(&kinds, preferred), Some(1));
+    }
+
+    #[test]
+    fn a_backend_missing_falls_back_to_the_most_powerful() {
+        let kinds = [
+            (Backend::Gl, CPU),
+            (Backend::Vulkan, DISCRETE),
+            (Backend::Vulkan, CPU),
+        ];
+        assert_eq!(pick(&kinds, Choice::Dx12.preferred(false)), Some(1));
+        assert_eq!(pick(&[], Choice::Dx12.preferred(false)), None);
+    }
+
+    #[test]
+    fn of_the_backend_preferred_the_most_powerful() {
+        let kinds = [
+            (Backend::Dx12, CPU),
+            (Backend::Vulkan, DISCRETE),
+            (Backend::Dx12, DISCRETE),
+        ];
+        assert_eq!(pick(&kinds, Choice::Dx12.preferred(false)), Some(2));
+    }
+
+    #[test]
+    fn backends_have_their_names() {
+        assert_eq!(backend_name(Backend::Gl), "OpenGL");
+        assert_eq!(backend_name(Backend::Dx12), "DX12");
     }
 }
