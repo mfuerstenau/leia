@@ -14,7 +14,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * A sorted field's doc values and its terms read side by side in byte order (ADR 0167): what is in
- * both, what is in one only, and whether the values only in the doc values are terms once lowercased.
+ * both, what is in one only, and whether what is in one only is in the other once lowercased, either
+ * way round.
  * JDK-only, over two page readers, so that it needs no pass over the documents.
  */
 public final class TermsWalk {
@@ -32,10 +33,10 @@ public final class TermsWalk {
         Page read(byte @Nullable [] from, int limit) throws IOException;
     }
 
-    /** Whether a term is in the field, for the lowercase check. */
+    /** Whether an entry is on one side, for the lowercase check. */
     @FunctionalInterface
     public interface Lookup {
-        boolean isTerm(byte[] term) throws IOException;
+        boolean contains(byte[] entry) throws IOException;
     }
 
     /**
@@ -43,6 +44,8 @@ public final class TermsWalk {
      *
      * @param lowercaseChecked of the values only in the doc values, how many were looked up lowercased
      * @param lowercaseTerms of those, how many are a term once lowercased
+     * @param termsLowercaseChecked of the terms only in the terms, how many were looked up lowercased
+     * @param lowercaseValues of those, how many are a value once lowercased
      */
     public record Outcome(
             long both,
@@ -51,22 +54,28 @@ public final class TermsWalk {
             List<byte[]> firstOnlyDocValues,
             List<byte[]> firstOnlyTerms,
             long lowercaseChecked,
-            long lowercaseTerms) {}
+            long lowercaseTerms,
+            long termsLowercaseChecked,
+            long lowercaseValues) {}
 
     private final Side docValues;
     private final Side terms;
-    private final Lookup lookup;
+    private final Lookup isTerm;
+    private final Lookup isValue;
     private final int sample;
     private final int maxLowercase;
 
     /**
+     * @param isTerm whether an entry is a term
+     * @param isValue whether an entry is a doc value
      * @param sample how many of the first values only in either side to keep
-     * @param maxLowercase how many of the values only in the doc values to look up lowercased
+     * @param maxLowercase how many of the entries only in either side to look up lowercased, per side
      */
-    public TermsWalk(Side docValues, Side terms, Lookup lookup, int sample, int maxLowercase) {
+    public TermsWalk(Side docValues, Side terms, Lookup isTerm, Lookup isValue, int sample, int maxLowercase) {
         this.docValues = docValues;
         this.terms = terms;
-        this.lookup = lookup;
+        this.isTerm = isTerm;
+        this.isValue = isValue;
         this.sample = sample;
         this.maxLowercase = maxLowercase;
     }
@@ -82,6 +91,8 @@ public final class TermsWalk {
         List<byte[]> firstOnlyTerms = new ArrayList<>();
         long lowercaseChecked = 0;
         long lowercaseTerms = 0;
+        long termsLowercaseChecked = 0;
+        long lowercaseValues = 0;
         long reported = 0;
         while (values.current() != null || words.current() != null) {
             byte[] value = values.current();
@@ -94,7 +105,7 @@ public final class TermsWalk {
                 if (lowercaseChecked < maxLowercase) {
                     lowercaseChecked++;
                     byte @Nullable [] lower = lowercase(value);
-                    if (lower != null && lookup.isTerm(lower)) {
+                    if (lower != null && isTerm.contains(lower)) {
                         lowercaseTerms++;
                     }
                 }
@@ -103,6 +114,13 @@ public final class TermsWalk {
                 onlyTerms++;
                 if (firstOnlyTerms.size() < sample) {
                     firstOnlyTerms.add(term);
+                }
+                if (termsLowercaseChecked < maxLowercase) {
+                    termsLowercaseChecked++;
+                    byte @Nullable [] lower = lowercase(term);
+                    if (lower != null && isValue.contains(lower)) {
+                        lowercaseValues++;
+                    }
                 }
                 words.advance();
             } else {
@@ -124,7 +142,9 @@ public final class TermsWalk {
                 List.copyOf(firstOnlyDocValues),
                 List.copyOf(firstOnlyTerms),
                 lowercaseChecked,
-                lowercaseTerms);
+                lowercaseTerms,
+                termsLowercaseChecked,
+                lowercaseValues);
     }
 
     /** A value lowercased, if it is UTF-8 and lowercasing changes it; null otherwise. */

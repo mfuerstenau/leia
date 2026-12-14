@@ -111,7 +111,8 @@ class DocValuesBackendTest {
                 new StartDocValuesComparisonParams("category", 10),
                 Methods.GET_DOC_VALUES_COMPARISON,
                 GetDocValuesComparisonResult::comparison);
-        assertThat(comparison).isEqualTo(new DocValuesComparison("category", 6, 0, 0, List.of(), List.of(), 0, 0));
+        assertThat(comparison)
+                .isEqualTo(new DocValuesComparison("category", 6, 0, 0, List.of(), List.of(), 0, 0, 0, 0));
     }
 
     /** The demo's {@code city}: the city as written in the terms, its sort key lowercased in the doc values. */
@@ -139,7 +140,9 @@ class DocValuesBackendTest {
                         texts("berlin", "hamburg", "köln", "münchen", "wien", "zürich"),
                         texts("Berlin", "Hamburg", "Köln", "München", "Wien", "Zürich"),
                         6,
-                        0));
+                        0,
+                        6,
+                        6));
     }
 
     private static List<BytesValue> texts(String... values) {

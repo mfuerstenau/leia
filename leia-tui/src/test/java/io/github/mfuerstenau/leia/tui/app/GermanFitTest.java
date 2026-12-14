@@ -371,8 +371,10 @@ class GermanFitTest {
                                 0,
                                 2,
                                 2,
-                                List.of(new BytesValue("Red", false), new BytesValue("Blue", false)),
-                                List.of(new BytesValue("red", false), new BytesValue("blue", false)),
+                                List.of(new BytesValue("blue", false), new BytesValue("red", false)),
+                                List.of(new BytesValue("Blue", false), new BytesValue("Red", false)),
+                                2,
+                                0,
                                 2,
                                 1))));
         fits("doc values counted and compared");

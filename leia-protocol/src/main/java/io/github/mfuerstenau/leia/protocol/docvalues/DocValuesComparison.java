@@ -17,6 +17,10 @@ import java.util.List;
  *     the first {@code MAX_LOWERCASE_CHECKED}
  * @param lowercaseTerms of those, how many are a term once lowercased: the terms are the values with a
  *     lowercasing analyzer or normalizer
+ * @param termsLowercaseChecked of {@code onlyTerms}, how many the comparison looked up once lowercased;
+ *     the first {@code MAX_LOWERCASE_CHECKED}
+ * @param lowercaseValues of those, how many are a value once lowercased: the doc values are a sort key
+ *     of the terms, lowercased
  */
 public record DocValuesComparison(
         String field,
@@ -26,8 +30,10 @@ public record DocValuesComparison(
         List<BytesValue> firstOnlyDocValues,
         List<BytesValue> firstOnlyTerms,
         long lowercaseChecked,
-        long lowercaseTerms) {
+        long lowercaseTerms,
+        long termsLowercaseChecked,
+        long lowercaseValues) {
 
-    /** The most values only in the doc values that are looked up once lowercased. */
+    /** The most entries only in either side that are looked up once lowercased, per side. */
     public static final int MAX_LOWERCASE_CHECKED = 10_000;
 }

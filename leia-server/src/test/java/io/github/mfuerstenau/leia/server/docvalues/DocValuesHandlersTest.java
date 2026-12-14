@@ -166,7 +166,9 @@ class DocValuesHandlersTest {
                         List.of(new BytesValue("Acme", false), new BytesValue("Bolt", false)),
                         List.of(new BytesValue("acme", false), new BytesValue("bolt", false)),
                         3,
-                        3));
+                        3,
+                        3,
+                        0));
         assertFails(() -> startComparison.handle(new StartDocValuesComparisonParams("n", 2)), ErrorCode.INVALID_PARAMS);
         assertFails(
                 () -> startComparison.handle(new StartDocValuesComparisonParams("brand", 101)),

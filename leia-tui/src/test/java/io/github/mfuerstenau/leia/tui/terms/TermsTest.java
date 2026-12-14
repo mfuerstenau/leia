@@ -845,7 +845,9 @@ class TermsTest {
                                 List.of(text("Acme"), text("Bolt")),
                                 List.of(text("acme"), text("bolt")),
                                 2,
-                                2))));
+                                2,
+                                2,
+                                0))));
         assertThat(play.render(120, 24))
                 .contains("In both", "Doc values only", "Terms only", "dv only: Acme, Bolt", "terms only: acme, bolt");
     }

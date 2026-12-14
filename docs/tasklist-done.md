@@ -750,3 +750,4 @@ Goal: a field's doc values as a whole, beside its terms, its point tree and its 
 - [x] TUI: the row, its values, `s`, `=`, `t`, Enter and Esc
 - [x] GUI: the row, its values, the count (Ctrl+A) and the comparison (Ctrl+K), a wire test over the demo index
 - [x] Docs: `docs/ui/features.md` TE-8 to TE-10, `AGENTS.md`, the README
+- [x] The demo index's `city`, its sort key lowercased in its doc values, and the comparison's lowercase check both ways

@@ -194,7 +194,7 @@ class TermsSessionDocValuesTest {
         server.last(Methods.START_DOC_VALUES_COMPARISON).complete(new JobStarted(6));
         scheduler.advance(10);
         DocValuesComparison comparison =
-                new DocValuesComparison("brand", 1, 2, 2, List.of(text("Acme")), List.of(text("acme")), 2, 2);
+                new DocValuesComparison("brand", 1, 2, 2, List.of(text("Acme")), List.of(text("acme")), 2, 2, 2, 0);
         server.last(Methods.GET_DOC_VALUES_COMPARISON)
                 .complete(new GetDocValuesComparisonResult(4, Optional.of(comparison)));
 

@@ -157,6 +157,11 @@ final class DocValuesReads {
                     List<Terms.TermEntry> page = terms.terms(field, term, 1).terms();
                     return !page.isEmpty() && Arrays.equals(page.getFirst().term(), term);
                 },
+                value -> {
+                    List<DocValuesBrowse.ValueEntry> page =
+                            browse.values(field, value, 1).values();
+                    return !page.isEmpty() && Arrays.equals(page.getFirst().value(), value);
+                },
                 sample,
                 DocValuesComparison.MAX_LOWERCASE_CHECKED);
         TermsWalk.Outcome outcome;
@@ -173,7 +178,9 @@ final class DocValuesReads {
                 values(outcome.firstOnlyDocValues()),
                 values(outcome.firstOnlyTerms()),
                 outcome.lowercaseChecked(),
-                outcome.lowercaseTerms());
+                outcome.lowercaseTerms(),
+                outcome.termsLowercaseChecked(),
+                outcome.lowercaseValues());
     }
 
     private static List<BytesValue> values(List<byte[]> values) {

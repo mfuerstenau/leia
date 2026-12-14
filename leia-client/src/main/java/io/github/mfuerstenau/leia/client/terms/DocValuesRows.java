@@ -327,6 +327,17 @@ public final class DocValuesRows {
         if (comparison.lowercaseChecked() > 0 && comparison.lowercaseTerms() == comparison.lowercaseChecked()) {
             return Messages.of("client-terms-doc-values-lowercased");
         }
+        if (comparison.termsLowercaseChecked() > 0
+                && comparison.lowercaseValues() == comparison.termsLowercaseChecked()) {
+            return Messages.of("client-terms-doc-values-values-lowercased");
+        }
+        // Partly either way: the side with more of them found once lowercased.
+        if (comparison.lowercaseValues() > comparison.lowercaseTerms()) {
+            return Messages.of(
+                    "client-terms-doc-values-values-lowercased-some",
+                    Arg.number("lower", comparison.lowercaseValues()),
+                    Arg.number("checked", comparison.termsLowercaseChecked()));
+        }
         if (comparison.lowercaseTerms() > 0) {
             return Messages.of(
                     "client-terms-doc-values-lowercased-some",

@@ -229,7 +229,8 @@ Cross-screen navigation (ADR 0052), through the `g` menu (ADR 0120), which lists
 - **Doc values on the terms screen (ADR 0167):** `category dv` lists its 6 values; `s` counts them
   (486 documents, `toys` 105 most), `=` compares them with the terms: all 6 in both. `city dv`
   lists the lowercased sort keys (`berlin` … `zürich`), and `=` finds none of them in the terms,
-  6 only in the doc values and 6 (`Berlin` … `Zürich`) only in the terms. `Enter` on a value
+  6 only in the doc values and 6 (`Berlin` … `Zürich`) only in the terms, and says the doc values
+  are the terms lowercased. `Enter` on a value
   searches its documents in doc values mode. `price dv` lists nothing; `s` counts its numbers and
   `t` reads them as doubles.
 - **The number keys forget:** after a jump, `2` (or any of `1`–`7`) clears the way back, and

@@ -9422,6 +9422,14 @@
           "lowercaseTerms": {
             "type": "integer",
             "format": "int64"
+          },
+          "termsLowercaseChecked": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lowercaseValues": {
+            "type": "integer",
+            "format": "int64"
           }
         },
         "required": [
@@ -9432,7 +9440,9 @@
           "firstOnlyDocValues",
           "firstOnlyTerms",
           "lowercaseChecked",
-          "lowercaseTerms"
+          "lowercaseTerms",
+          "termsLowercaseChecked",
+          "lowercaseValues"
         ],
         "additionalProperties": false
       },

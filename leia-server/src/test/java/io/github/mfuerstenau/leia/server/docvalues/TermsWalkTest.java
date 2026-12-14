@@ -39,14 +39,15 @@ class TermsWalkTest {
         }
 
         @Override
-        public boolean isTerm(byte[] term) {
-            return values.stream().anyMatch(v -> Arrays.equals(v, term));
+        public boolean contains(byte[] entry) {
+            return values.stream().anyMatch(v -> Arrays.equals(v, entry));
         }
     }
 
     private static TermsWalk.Outcome walk(List<String> docValues, List<String> terms, int sample) throws IOException {
+        Side values = new Side(docValues);
         Side words = new Side(terms);
-        return new TermsWalk(new Side(docValues), words, words, sample, 10_000).walk(ScanProgress.NONE);
+        return new TermsWalk(values, words, words, values, sample, 10_000).walk(ScanProgress.NONE);
     }
 
     private static List<String> texts(List<byte[]> values) {
@@ -65,6 +66,24 @@ class TermsWalkTest {
         assertThat(texts(outcome.firstOnlyTerms())).containsExactly("acme", "bolt");
         assertThat(outcome.lowercaseChecked()).isEqualTo(3);
         assertThat(outcome.lowercaseTerms()).isEqualTo(3);
+        // The terms are lowercase already: none of them lowercases to another value.
+        assertThat(outcome.termsLowercaseChecked()).isEqualTo(3);
+        assertThat(outcome.lowercaseValues()).isZero();
+    }
+
+    /** The other way round, as the demo's {@code city}: the terms as written, the sort key lowercased. */
+    @Test
+    void aSortKeyLowercasedInTheDocValuesIsNamed() throws IOException {
+        TermsWalk.Outcome outcome =
+                walk(List.of("berlin", "köln", "zürich"), List.of("Berlin", "Köln", "Zürich", "unsorted"), 10);
+
+        assertThat(outcome.both()).isZero();
+        assertThat(outcome.onlyDocValues()).isEqualTo(3);
+        assertThat(outcome.onlyTerms()).isEqualTo(4);
+        assertThat(outcome.lowercaseChecked()).isEqualTo(3);
+        assertThat(outcome.lowercaseTerms()).isZero();
+        assertThat(outcome.termsLowercaseChecked()).isEqualTo(4);
+        assertThat(outcome.lowercaseValues()).isEqualTo(3);
     }
 
     @Test
@@ -76,12 +95,14 @@ class TermsWalkTest {
         assertThat(texts(outcome.firstOnlyTerms())).containsExactly("car", "red");
         assertThat(outcome.lowercaseChecked()).isEqualTo(1);
         assertThat(outcome.lowercaseTerms()).isZero();
+        assertThat(outcome.termsLowercaseChecked()).isEqualTo(2);
+        assertThat(outcome.lowercaseValues()).isZero();
     }
 
     @Test
     void sidesThatAreEqualOrEmpty() throws IOException {
         assertThat(walk(List.of("a", "b"), List.of("a", "b"), 10))
-                .isEqualTo(new TermsWalk.Outcome(2, 0, 0, List.of(), List.of(), 0, 0));
+                .isEqualTo(new TermsWalk.Outcome(2, 0, 0, List.of(), List.of(), 0, 0, 0, 0));
         TermsWalk.Outcome noTerms = walk(List.of("a", "b"), List.of(), 10);
         assertThat(noTerms.onlyDocValues()).isEqualTo(2);
         assertThat(noTerms.both()).isZero();
@@ -99,12 +120,13 @@ class TermsWalkTest {
         Side terms = new Side(many.subList(1000, 2500));
         List<Long> reported = new ArrayList<>();
 
-        TermsWalk.Outcome outcome = new TermsWalk(docValues, terms, terms, 1, 10).walk(reported::add);
+        TermsWalk.Outcome outcome = new TermsWalk(terms, docValues, docValues, terms, 1, 10).walk(reported::add);
 
         assertThat(outcome.both()).isEqualTo(1500);
-        assertThat(outcome.onlyDocValues()).isEqualTo(1000);
-        assertThat(outcome.lowercaseChecked()).as("capped").isEqualTo(10);
-        assertThat(docValues.reads).isEqualTo(3);
+        assertThat(outcome.onlyTerms()).isEqualTo(1000);
+        assertThat(outcome.termsLowercaseChecked()).as("capped").isEqualTo(10);
+        assertThat(outcome.lowercaseChecked()).isZero();
+        assertThat(docValues.reads).as("the terms' side, read by the page").isEqualTo(3);
         assertThat(reported).isSorted().last().isEqualTo(4000L);
     }
 
@@ -112,7 +134,7 @@ class TermsWalkTest {
     void stopsOnceCancelled() {
         List<String> many = IntStream.range(0, 2500).mapToObj(i -> "v" + i).toList();
         Side side = new Side(many);
-        TermsWalk walk = new TermsWalk(side, new Side(many), side, 0, 0);
+        TermsWalk walk = new TermsWalk(side, new Side(many), side, side, 0, 0);
 
         assertThatThrownBy(() -> walk.walk(read -> {
                     throw new CancellationException();

@@ -664,6 +664,8 @@ client-terms-doc-values-same = DocValues = Terms
 client-terms-doc-values-no-terms = keine Terms: nur DocValues
 client-terms-doc-values-lowercased = Terms = DocValues kleingeschrieben
 client-terms-doc-values-lowercased-some = { $lower } von { $checked } Werten nur in DocValues: kleingeschrieben Terms
+client-terms-doc-values-values-lowercased-some = { $lower } von { $checked } Terms nur in Terms: kleingeschrieben DocValues
+client-terms-doc-values-values-lowercased = DocValues = Terms kleingeschrieben
 client-terms-doc-values-differ = DocValues weichen von Terms ab
 
 ## Der Analyzer auf einer Zeile, jeder Teil eine Nachricht, und die Werte des Formulars

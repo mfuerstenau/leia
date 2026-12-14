@@ -329,7 +329,7 @@ Analysis works without an index. An index only adds its fields and their auto st
 - Methods: `startDocValuesStats`, `getDocValuesStats`; `countTermsDocValues`, `numberTermsDocValues`, `cancelTermsDocValues`
 - Notes: a job. The distinct numbers are counted up to 2^20, then marked as cut.
 
-**TE-10 Doc values against terms**: a sorted field's doc values and its terms walked side by side: how many values are in both, only in the doc values and only in the terms, the first of each side, and whether the values only in the doc values are terms once lowercased.
+**TE-10 Doc values against terms**: a sorted field's doc values and its terms walked side by side: how many values are in both, only in the doc values and only in the terms, the first of each side, and whether what is in one side only is in the other once lowercased, either way round.
 - Requires: S3 · flags `DOC_VALUES`, `TERMS` · data: a field with sorted doc values · input: the row of TE-8
 - Methods: `startDocValuesComparison`, `getDocValuesComparison`; `compareTermsDocValues`, `cancelTermsDocValues`
 - Notes: a job, without a pass over the documents. Why it matters: a sort key kept apart (lowercased, a collation key) or a field whose doc values were written for some documents only.
