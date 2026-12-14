@@ -6,7 +6,9 @@ Lucene. Website: [mfuerstenau.github.io/leia-pages](https://mfuerstenau.github.i
 (also in [German](https://mfuerstenau.github.io/leia-pages/de/)).
 
 - **Shows** an index's fields, documents, terms, postings, points, doc values, vectors with their
-  HNSW graphs, and commits; searches it, explains scores, analyzes text and checks the index.
+  HNSW graphs, and commits; searches it, explains scores, analyzes text and checks the index. A
+  field's doc values are browsed, counted and compared with its terms, where a sort key kept apart
+  from what was indexed shows.
 - **Read-only:** never opens an `IndexWriter` on an index, never takes its write lock, never
   changes, adds or deletes a file in the index directory. Safe to point at a live index. The one
   thing leia writes is a copy in a newer Lucene, in a folder of its own (see [A copy in a newer
@@ -387,7 +389,11 @@ window around their selection, `window` rows on either side (100 unless `startTe
 for another), with their offset and size, so that a view stays small however far the frontend
 paged. The next page is fetched once the selection reaches the last row, and comes with a
 `sessionChanged`. `markTerms` and `restoreTerms` keep and show again where the screen was, under an
-id the frontend chooses.
+id the frontend chooses. A field with doc values has a row of them: a sorted field's values come as
+a window too, which `seekTerms` and `scrollTerms` move; `countTermsDocValues` counts them and
+`compareTermsDocValues` compares a sorted field's with its terms, each a job of the session that
+`cancelTermsDocValues` stops and whose view comes with a `sessionChanged`; `numberTermsDocValues`
+sets how their numbers read.
 
 So is the documents screen: `startDocumentsScreen` answers its first view and fetches the first
 document, which comes with a `sessionChanged`. Its operations, such as `stepDocument`,
@@ -511,7 +517,7 @@ ends in `? keys`. Every screen gives these keys one meaning:
 | `←` `→` | the screen's step: the document, the column, the value |
 | `/` | the screen's input: seek a field or a term, or type the query or the text |
 | `Enter` | open or drill into the selection |
-| `s` `S` | sort: the next column, the other direction. On the search screen, `s` sets the similarity and the sort, and `S` reverses the hits' order |
+| `s` `S` | sort: the next column, the other direction. On the search screen, `s` sets the similarity and the sort, and `S` reverses the hits' order. On a doc values row of the terms screen, `s` counts the doc values, and `=` compares a sorted field's with its terms |
 | `g` | go to another screen with the selection: `t` terms, `s` search, `a` analysis, `c` commit, `d` document, `m` similar documents, `n` nearest vectors, `x` the document explained for the search shown, `g` the top. The menu lists the jumps the selection allows |
 | `b` `B` | browse the documents through a filter, or clear it |
 | `v` `y` `E` `r` | view a value, copy, export, again (read, list or analyze again). The viewer steps through the documents as their screen does: `←` `→` past the field's last or first value, `[` `]`, `<` `>`, `P` and `i` |

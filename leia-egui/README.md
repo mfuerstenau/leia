@@ -31,11 +31,12 @@ It began as a look-and-feel prototype and tries out a flat, minimalist look, the
 - **Overview**: the statistics, the fields sorted by a header, the top terms, the counts and the
   stored fields scan as jobs, and the hand-offs to the terms: a field's Terms (or Point tree, or
   HNSW graph) and Enter on a top term;
-- **Terms**: the fields with postings, points or vectors; a field's terms from a term sought on
-  and a term's postings, through the documents' filter where one is set; a point field's BKD tree
-  down to a leaf's points, decoded by leia's `formatValues` in the format chosen; a vector field's
-  HNSW graphs, a node's neighbours and the walk from node to node; a posting, point or node opens
-  its document;
+- **Terms**: the fields with postings, points, vectors or doc values; a field's terms from a term
+  sought on and a term's postings, through the documents' filter where one is set; a point field's
+  BKD tree down to a leaf's points, decoded by leia's `formatValues` in the format chosen; a vector
+  field's HNSW graphs, a node's neighbours and the walk from node to node; a field's doc values, a
+  sorted field's values from one sought on, their count (Ctrl+A) and their comparison with the
+  terms (Ctrl+K), each a job; a posting, point or node opens its document, a value its search;
 - **Documents**: a document's fields, sorted by a header, the empty ones hidden or not; the
   selected field's flags in words, how it is indexed, its norm and the length it stands for, its
   stored values, doc values in the number format chosen, its vector, its term vector and the

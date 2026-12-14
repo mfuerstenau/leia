@@ -65,19 +65,10 @@ Goal: a copy of an index of any Lucene that leia reads, written once by a newer 
 - [x] Docs: `runtimes.md`, the README's section, options and key, the CLI contract and architecture in `AGENTS.md`
 - [ ] Later: an open path with several indexes, mirrored below the target folder
 
-## Doc values on the terms screen (ADR 0167)
+## Doc values on the terms screen, later (ADR 0167)
 
-Goal: a field's doc values as a whole, beside its terms, its point tree and its graphs: the values of a sorted field to browse, the doc values of any type counted, and a sorted field's doc values compared with its terms, where normalization shows. Branch `feature/doc-values-browser`.
-
-- [ ] Runtime: `DocValuesBrowse` (`values`, `stats`), `support.SortedMerge`, API_VERSION 33
-- [ ] Runtimes: lucene10 (through leia-core), lucene9, lucene7, lucene5; test indexes with `SORTED_SET` and `BINARY` doc values
-- [ ] Protocol and server: `getDocValues`, `startDocValuesStats`/`getDocValuesStats`, `startDocValuesComparison`/`getDocValuesComparison`
-- [ ] Client: the `DOC_VALUES` row of the terms screen's session, `searchDocValue` on the search screen's
-- [ ] TUI: the row, its values, `c` and `=`
-- [ ] GUI: the row, its values, the stats and the comparison
-- [ ] Docs: `docs/ui/features.md` TE-8 to TE-10, `AGENTS.md`, the README
-- [ ] Later: the documents whose doc values differ from their terms
-- [ ] Later: numeric doc values against points or trie terms
+- [ ] The documents whose doc values differ from their terms
+- [ ] Numeric doc values against points or trie terms
 
 ## Layers and the UI seam (ADR 0136)
 
