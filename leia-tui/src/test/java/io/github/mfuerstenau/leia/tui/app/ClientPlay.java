@@ -461,10 +461,10 @@ final class ClientPlay {
         CommitsView commits = commitsSession.start();
         Optional<Action> next = app.opened(view, features, luceneRuntime, null);
         app.termsStarted(terms);
-        Optional<Action> committed = app.commitsStarted(commits);
-        Optional<Action> searched = app.searchStarted(search);
+        Optional<Action> committed = app.commitsLink.started(commits);
+        Optional<Action> searched = app.searchLink.started(search);
         Optional<Action> others = searched.or(() -> committed).or(() -> next);
-        return perform(app.documentsStarted(documents).or(() -> others));
+        return perform(app.documentsLink.started(documents).or(() -> others));
     }
 
     /** The index directories of {@code stats}, as the commits screen shows them: below the opened path. */
@@ -534,7 +534,7 @@ final class ClientPlay {
         commitsSession = new CommitsSession(nextSession++, server, Runnable::run, sink, indexes, null);
         CommitsView commits = commitsSession.start();
         Optional<Action> next = app.openedWithoutReader(result);
-        return perform(app.commitsStarted(commits).or(() -> next));
+        return perform(app.commitsLink.started(commits).or(() -> next));
     }
 
     /** The commits screen's session, once an index is open. */
@@ -700,9 +700,10 @@ final class ClientPlay {
                 case Action.CancelOverview _ -> current.cancel();
                 default -> throw new IllegalArgumentException("Not the overview's: " + action);
             };
-            return Optional.of(view == null ? app.overviewFetched(current.view()) : app.overviewAnswered(view));
+            return Optional.of(
+                    view == null ? app.overviewLink.fetched(current.view()) : app.overviewLink.answered(view));
         } catch (RpcException e) {
-            app.overviewFailed(e.getMessage());
+            app.overviewLink.failed(e.getMessage());
             return Optional.of(Optional.empty());
         }
     }
@@ -734,11 +735,11 @@ final class ClientPlay {
                 default -> null;
             };
             if (action instanceof Action.FetchTerms) {
-                return Optional.of(app.termsFetched(terms.view()));
+                return Optional.of(app.termsLink.fetched(terms.view()));
             }
-            return view == null ? Optional.empty() : Optional.of(app.termsAnswered(view));
+            return view == null ? Optional.empty() : Optional.of(app.termsLink.answered(view));
         } catch (RpcException e) {
-            return Optional.of(app.termsFailed(e.getMessage()));
+            return Optional.of(app.termsLink.failed(e.getMessage()));
         }
     }
 
@@ -785,9 +786,11 @@ final class ClientPlay {
                 return Optional.empty();
             }
             return Optional.of(
-                    action instanceof Action.FetchDocuments ? app.documentsFetched(view) : app.documentsAnswered(view));
+                    action instanceof Action.FetchDocuments
+                            ? app.documentsLink.fetched(view)
+                            : app.documentsLink.answered(view));
         } catch (RpcException e) {
-            return Optional.of(app.documentsFailed(e.getMessage()));
+            return Optional.of(app.documentsLink.failed(e.getMessage()));
         }
     }
 
@@ -799,12 +802,12 @@ final class ClientPlay {
         }
         try {
             return switch (action) {
-                case Action.FetchSearch _ -> Optional.of(app.searchFetched(search.view()));
-                case Action.SearchOp op -> Optional.of(app.searchAnswered(searchOp(search, op.op())));
+                case Action.FetchSearch _ -> Optional.of(app.searchLink.fetched(search.view()));
+                case Action.SearchOp op -> Optional.of(app.searchLink.answered(searchOp(search, op.op())));
                 default -> Optional.empty();
             };
         } catch (RpcException e) {
-            return Optional.of(app.searchFailed(e.getMessage()));
+            return Optional.of(app.searchLink.failed(e.getMessage()));
         }
     }
 
@@ -816,12 +819,12 @@ final class ClientPlay {
         }
         try {
             return switch (action) {
-                case Action.FetchAnalysis _ -> Optional.of(app.analysisFetched(session.view()));
-                case Action.AnalysisOp op -> Optional.of(app.analysisAnswered(analysisOp(session, op.op())));
+                case Action.FetchAnalysis _ -> Optional.of(app.analysisLink.fetched(session.view()));
+                case Action.AnalysisOp op -> Optional.of(app.analysisLink.answered(analysisOp(session, op.op())));
                 default -> Optional.empty();
             };
         } catch (RpcException e) {
-            return Optional.of(app.analysisFailed(e.getMessage()));
+            return Optional.of(app.analysisLink.failed(e.getMessage()));
         }
     }
 
@@ -857,15 +860,15 @@ final class ClientPlay {
                         model,
                         new ExportSession.Index(stats.path(), stats, openFeatures),
                         cwd);
-                return Optional.of(app.exportStarted(exportSession.start()));
+                return Optional.of(app.exportLink.startAnswered(exportSession.start()));
             }
             ExportSession export = exportSession;
             if (export == null) {
                 return Optional.empty();
             }
             return switch (action) {
-                case Action.FetchExport _ -> Optional.of(app.exportFetched(export.view()));
-                case Action.ExportOp op -> Optional.of(app.exportAnswered(exportOp(export, op.op())));
+                case Action.FetchExport _ -> Optional.of(app.exportLink.fetched(export.view()));
+                case Action.ExportOp op -> Optional.of(app.exportLink.answered(exportOp(export, op.op())));
                 case Action.CloseSession close
                 when close.session() == export.id() -> {
                     export.close();
@@ -881,7 +884,7 @@ final class ClientPlay {
                 default -> Optional.empty();
             };
         } catch (RpcException e) {
-            return Optional.of(app.exportCallFailed(e.getMessage()));
+            return Optional.of(app.exportLink.failed(e.getMessage()));
         }
     }
 
@@ -899,16 +902,16 @@ final class ClientPlay {
                     LogWindow.WINDOW,
                     chosen -> logLevel = chosen);
             logSession = started;
-            return Optional.of(app.logStarted(started.start()));
+            return Optional.of(app.logLink.startAnswered(started.start()));
         }
         LogSession log = logSession;
         if (log == null) {
             return Optional.empty();
         }
         return switch (action) {
-            case Action.FetchLog _ -> Optional.of(app.logFetched(log.view()));
+            case Action.FetchLog _ -> Optional.of(app.logLink.fetched(log.view()));
             case Action.LogOp op ->
-                Optional.of(app.logAnswered(
+                Optional.of(app.logLink.answered(
                         switch (op.op()) {
                             case LogWindow.Op.SetLevel set -> log.setLevel(set.level());
                             case LogWindow.Op.Scroll scroll -> log.scroll(scroll.top(), scroll.follow());
@@ -953,8 +956,8 @@ final class ClientPlay {
                 return Optional.empty();
             }
             return switch (action) {
-                case Action.FetchOpen _ -> Optional.of(app.openFetched(open.view()));
-                case Action.OpenOp op -> Optional.of(app.openAnswered(openOp(open, op.op())));
+                case Action.FetchOpen _ -> Optional.of(app.openLink.fetched(open.view()));
+                case Action.OpenOp op -> Optional.of(app.openLink.answered(openOp(open, op.op())));
                 case Action.CloseSession close
                 when close.session() == open.id() -> {
                     failedPath = open.failedPath();
@@ -971,7 +974,7 @@ final class ClientPlay {
                 default -> Optional.empty();
             };
         } catch (RpcException e) {
-            return Optional.of(app.openCallFailed(e.getMessage()));
+            return Optional.of(app.openLink.failed(e.getMessage()));
         }
     }
 
@@ -1008,7 +1011,7 @@ final class ClientPlay {
                     openFeatures.contains(Feature.CHECK_THREADS),
                     PROCESSORS,
                     Check.WINDOW);
-            return Optional.of(app.checkStarted(checkSession.start()));
+            return Optional.of(app.checkLink.startAnswered(checkSession.start()));
         }
         CheckSession check = checkSession;
         if (check == null) {
@@ -1016,12 +1019,12 @@ final class ClientPlay {
         }
         try {
             return switch (action) {
-                case Action.FetchCheck _ -> Optional.of(app.checkFetched(check.view()));
-                case Action.CheckOp op -> Optional.of(app.checkAnswered(checkOp(check, op.op())));
+                case Action.FetchCheck _ -> Optional.of(app.checkLink.fetched(check.view()));
+                case Action.CheckOp op -> Optional.of(app.checkLink.answered(checkOp(check, op.op())));
                 default -> Optional.empty();
             };
         } catch (RpcException e) {
-            return Optional.of(app.checkFailed(e.getMessage()));
+            return Optional.of(app.checkLink.failed(e.getMessage()));
         }
     }
 
@@ -1047,12 +1050,12 @@ final class ClientPlay {
         }
         try {
             return switch (action) {
-                case Action.FetchCommits _ -> Optional.of(app.commitsFetched(commits.view()));
-                case Action.CommitsOp op -> Optional.of(app.commitsAnswered(commitsOp(commits, op.op())));
+                case Action.FetchCommits _ -> Optional.of(app.commitsLink.fetched(commits.view()));
+                case Action.CommitsOp op -> Optional.of(app.commitsLink.answered(commitsOp(commits, op.op())));
                 default -> Optional.empty();
             };
         } catch (RpcException e) {
-            return Optional.of(app.commitsFailed(e.getMessage()));
+            return Optional.of(app.commitsLink.failed(e.getMessage()));
         }
     }
 

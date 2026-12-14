@@ -1,6 +1,7 @@
 package io.github.mfuerstenau.leia.protocol.app.documents;
 
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
+import io.github.mfuerstenau.leia.protocol.app.session.SessionView;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsHit;
 import io.github.mfuerstenau.leia.protocol.search.DocValuesNumber;
 import java.util.List;
@@ -86,4 +87,5 @@ public record DocumentsView(
         Optional<DocumentsRebuild> rebuild,
         boolean rebuilding,
         Optional<DocumentsValueOpen> valueToOpen,
-        List<DocumentsJump> jumps) {}
+        List<DocumentsJump> jumps)
+        implements SessionView {}

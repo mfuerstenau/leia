@@ -2,6 +2,8 @@ package io.github.mfuerstenau.leia.lucene9.convert;
 
 import io.github.mfuerstenau.leia.runtime.SegmentSource;
 import io.github.mfuerstenau.leia.runtime.Writer;
+import io.github.mfuerstenau.leia.runtime.support.CursorDocs;
+import io.github.mfuerstenau.leia.runtime.support.WriteTracker;
 import java.io.IOException;
 import org.apache.lucene.codecs.DocValuesProducer;
 import org.apache.lucene.index.BinaryDocValues;
@@ -22,20 +24,20 @@ import org.jspecify.annotations.Nullable;
 final class BridgeDocValues extends DocValuesProducer {
 
     private final SegmentSource source;
-    private final Tracker tracker;
+    private final WriteTracker tracker;
 
-    BridgeDocValues(SegmentSource source, Tracker tracker) {
+    BridgeDocValues(SegmentSource source, WriteTracker tracker) {
         this.source = source;
         this.tracker = tracker;
     }
 
     /** The cursor {@code open} gives, or empty without one. */
-    private static <C extends SegmentSource.DocCursor> @Nullable Docs<C> docs(IOSupplier<@Nullable C> open)
+    private static <C extends SegmentSource.DocCursor> @Nullable CursorDocs<C> docs(IOSupplier<@Nullable C> open)
             throws IOException {
         if (open.get() == null) {
             return null;
         }
-        return new Docs<>(() -> {
+        return new CursorDocs<>(() -> {
             C cursor = open.get();
             if (cursor == null) {
                 throw new IllegalStateException("the doc values went away");
@@ -46,7 +48,7 @@ final class BridgeDocValues extends DocValuesProducer {
 
     @Override
     public NumericDocValues getNumeric(FieldInfo info) throws IOException {
-        Docs<SegmentSource.NumericCursor> docs = docs(() -> source.numericDocValues(info.name));
+        CursorDocs<SegmentSource.NumericCursor> docs = docs(() -> source.numericDocValues(info.name));
         if (docs == null) {
             return DocValues.emptyNumeric();
         }
@@ -86,7 +88,7 @@ final class BridgeDocValues extends DocValuesProducer {
 
     @Override
     public BinaryDocValues getBinary(FieldInfo info) throws IOException {
-        Docs<SegmentSource.BinaryCursor> docs = docs(() -> source.binaryDocValues(info.name));
+        CursorDocs<SegmentSource.BinaryCursor> docs = docs(() -> source.binaryDocValues(info.name));
         if (docs == null) {
             return DocValues.emptyBinary();
         }
@@ -126,7 +128,7 @@ final class BridgeDocValues extends DocValuesProducer {
 
     @Override
     public SortedDocValues getSorted(FieldInfo info) throws IOException {
-        Docs<SegmentSource.SortedCursor> docs = docs(() -> source.sortedDocValues(info.name));
+        CursorDocs<SegmentSource.SortedCursor> docs = docs(() -> source.sortedDocValues(info.name));
         if (docs == null) {
             return DocValues.emptySorted();
         }
@@ -176,7 +178,7 @@ final class BridgeDocValues extends DocValuesProducer {
 
     @Override
     public SortedNumericDocValues getSortedNumeric(FieldInfo info) throws IOException {
-        Docs<SegmentSource.SortedNumericCursor> docs = docs(() -> source.sortedNumericDocValues(info.name));
+        CursorDocs<SegmentSource.SortedNumericCursor> docs = docs(() -> source.sortedNumericDocValues(info.name));
         if (docs == null) {
             return DocValues.emptySortedNumeric();
         }
@@ -238,7 +240,7 @@ final class BridgeDocValues extends DocValuesProducer {
 
     @Override
     public SortedSetDocValues getSortedSet(FieldInfo info) throws IOException {
-        Docs<SegmentSource.SortedSetCursor> docs = docs(() -> source.sortedSetDocValues(info.name));
+        CursorDocs<SegmentSource.SortedSetCursor> docs = docs(() -> source.sortedSetDocValues(info.name));
         if (docs == null) {
             return DocValues.emptySortedSet();
         }

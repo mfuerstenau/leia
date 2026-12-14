@@ -13,6 +13,7 @@ import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.NotificationSink;
 import io.github.mfuerstenau.leia.protocol.RpcException;
+import io.github.mfuerstenau.leia.protocol.RpcMethod;
 import io.github.mfuerstenau.leia.protocol.RpcNotification;
 import io.github.mfuerstenau.leia.protocol.app.AppMethods;
 import io.github.mfuerstenau.leia.protocol.app.AppNotifications;
@@ -102,6 +103,7 @@ import io.github.mfuerstenau.leia.protocol.app.search.SearchView;
 import io.github.mfuerstenau.leia.protocol.app.search.StartSearchScreenParams;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionChanged;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionParams;
+import io.github.mfuerstenau.leia.protocol.app.session.SessionView;
 import io.github.mfuerstenau.leia.protocol.app.terms.StartTermsParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsFilterParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsFocusParams;
@@ -248,21 +250,15 @@ public final class Session {
         switch (action) {
             case Action.Quit _ -> runner.quit();
             case Action.StartOpenWindow start ->
-                openCall(
+                viewCall(
                         backend.call(
                                 AppMethods.START_OPEN_WINDOW, StartOpenWindowParams.of(start.path(), start.mode())),
                         runner,
+                        app -> app.openLink,
                         App::openStarted);
             case Action.FetchOpen fetch ->
-                backend.call(AppMethods.GET_OPEN_WINDOW, new SessionParams(fetch.session()))
-                        .whenComplete((view, error) -> {
-                            if (error == null) {
-                                reply(runner, app -> app.openFetched(view));
-                            } else if (rpcException(error, runner) != null) {
-                                reply(runner, changing(App::openFetchFailed));
-                            }
-                        });
-            case Action.OpenOp op -> openCall(openOp(op.session(), op.op()), runner, App::openAnswered);
+                fetch(AppMethods.GET_OPEN_WINDOW, fetch.session(), runner, app -> app.openLink);
+            case Action.OpenOp op -> viewCall(openOp(op.session(), op.op()), runner, app -> app.openLink);
             case Action.StartScreens screens -> startScreens(screens, runner);
             case Action.Close _ ->
                 backend.call(Methods.CLOSE_INDEX, new CloseIndexParams()).whenComplete((closed, error) -> {
@@ -277,143 +273,148 @@ public final class Session {
                 });
             case Action.Reopen _ -> reopen(runner);
             case Action.FetchOverview fetch ->
-                backend.call(AppMethods.GET_OVERVIEW, new SessionParams(fetch.session()))
-                        .whenComplete((view, error) -> {
-                            if (error == null) {
-                                reply(runner, app -> app.overviewFetched(view));
-                            } else if (rpcException(error, runner) != null) {
-                                reply(runner, changing(App::overviewFetchFailed));
-                            }
-                        });
+                fetch(AppMethods.GET_OVERVIEW, fetch.session(), runner, app -> app.overviewLink);
             case Action.SelectOverviewField select ->
-                overviewCall(
+                viewCall(
                         backend.call(
                                 AppMethods.SELECT_OVERVIEW_FIELD,
                                 new OverviewRowParams(select.session(), select.row())),
-                        runner);
+                        runner,
+                        app -> app.overviewLink);
             case Action.SelectOverviewTerm select ->
-                overviewCall(
+                viewCall(
                         backend.call(
                                 AppMethods.SELECT_OVERVIEW_TERM, new OverviewRowParams(select.session(), select.row())),
-                        runner);
+                        runner,
+                        app -> app.overviewLink);
             case Action.ScanOverviewFields scan ->
-                overviewCall(
+                viewCall(
                         backend.call(
                                 AppMethods.SCAN_OVERVIEW_FIELDS, new OverviewScanParams(scan.session(), scan.fields())),
-                        runner);
+                        runner,
+                        app -> app.overviewLink);
             case Action.ScanOverviewStoredFields scan ->
-                overviewCall(
+                viewCall(
                         backend.call(AppMethods.SCAN_OVERVIEW_STORED_FIELDS, new SessionParams(scan.session())),
-                        runner);
+                        runner,
+                        app -> app.overviewLink);
             case Action.SetOverviewTopN top ->
-                overviewCall(
+                viewCall(
                         backend.call(AppMethods.SET_OVERVIEW_TOP_N, new OverviewTopNParams(top.session(), top.topN())),
-                        runner);
+                        runner,
+                        app -> app.overviewLink);
             case Action.SortOverview sort ->
-                overviewCall(
+                viewCall(
                         backend.call(
                                 AppMethods.SORT_OVERVIEW,
                                 new OverviewSortParams(
                                         sort.session(), sort.sort(), Optional.ofNullable(sort.descending()))),
-                        runner);
+                        runner,
+                        app -> app.overviewLink);
             case Action.CancelOverview cancel ->
-                overviewCall(backend.call(AppMethods.CANCEL_OVERVIEW, new SessionParams(cancel.session())), runner);
+                viewCall(
+                        backend.call(AppMethods.CANCEL_OVERVIEW, new SessionParams(cancel.session())),
+                        runner,
+                        app -> app.overviewLink);
             case Action.FetchTerms fetch ->
-                backend.call(AppMethods.GET_TERMS_SCREEN, new SessionParams(fetch.session()))
-                        .whenComplete((view, error) -> {
-                            if (error == null) {
-                                reply(runner, app -> app.termsFetched(view));
-                            } else if (rpcException(error, runner) != null) {
-                                reply(runner, changing(App::termsFetchFailed));
-                            }
-                        });
+                fetch(AppMethods.GET_TERMS_SCREEN, fetch.session(), runner, app -> app.termsLink);
             case Action.SelectTermsRow select ->
-                termsCall(
+                viewCall(
                         backend.call(
                                 AppMethods.SELECT_TERMS_ROW,
                                 new TermsRowParams(select.session(), select.column(), select.row())),
-                        runner);
+                        runner,
+                        app -> app.termsLink);
             case Action.FocusTerms focus ->
-                termsCall(
+                viewCall(
                         backend.call(AppMethods.FOCUS_TERMS, new TermsFocusParams(focus.session(), focus.column())),
-                        runner);
+                        runner,
+                        app -> app.termsLink);
             case Action.OpenTermsRow open ->
-                termsCall(backend.call(AppMethods.OPEN_TERMS_ROW, new SessionParams(open.session())), runner);
+                viewCall(
+                        backend.call(AppMethods.OPEN_TERMS_ROW, new SessionParams(open.session())),
+                        runner,
+                        app -> app.termsLink);
             case Action.WalkBackTerms walk ->
-                termsCall(backend.call(AppMethods.WALK_BACK_TERMS, new SessionParams(walk.session())), runner);
+                viewCall(
+                        backend.call(AppMethods.WALK_BACK_TERMS, new SessionParams(walk.session())),
+                        runner,
+                        app -> app.termsLink);
             case Action.CountTermsDocValues count ->
-                termsCall(backend.call(AppMethods.COUNT_TERMS_DOC_VALUES, new SessionParams(count.session())), runner);
+                viewCall(
+                        backend.call(AppMethods.COUNT_TERMS_DOC_VALUES, new SessionParams(count.session())),
+                        runner,
+                        app -> app.termsLink);
             case Action.CompareTermsDocValues compare ->
-                termsCall(
+                viewCall(
                         backend.call(AppMethods.COMPARE_TERMS_DOC_VALUES, new SessionParams(compare.session())),
-                        runner);
+                        runner,
+                        app -> app.termsLink);
             case Action.CancelTermsDocValues cancel ->
-                termsCall(
-                        backend.call(AppMethods.CANCEL_TERMS_DOC_VALUES, new SessionParams(cancel.session())), runner);
+                viewCall(
+                        backend.call(AppMethods.CANCEL_TERMS_DOC_VALUES, new SessionParams(cancel.session())),
+                        runner,
+                        app -> app.termsLink);
             case Action.NumberTermsDocValues number ->
-                termsCall(
+                viewCall(
                         backend.call(
                                 AppMethods.NUMBER_TERMS_DOC_VALUES,
                                 new TermsNumberParams(number.session(), number.number())),
-                        runner);
+                        runner,
+                        app -> app.termsLink);
             case Action.SeekTerms seek ->
-                termsCall(
-                        backend.call(AppMethods.SEEK_TERMS, new TermsSeekParams(seek.session(), seek.text())), runner);
+                viewCall(
+                        backend.call(AppMethods.SEEK_TERMS, new TermsSeekParams(seek.session(), seek.text())),
+                        runner,
+                        app -> app.termsLink);
             case Action.FilterTerms filter ->
-                termsCall(
+                viewCall(
                         backend.call(
                                 AppMethods.FILTER_TERMS,
                                 new TermsFilterParams(filter.session(), filter.filter(), filter.onlyFiltered())),
-                        runner);
+                        runner,
+                        app -> app.termsLink);
             case Action.ShowTermsField show ->
-                termsCall(
+                viewCall(
                         backend.call(
                                 AppMethods.SHOW_TERMS_FIELD,
                                 new TermsShowParams(show.session(), show.field(), show.kind(), show.term())),
-                        runner);
+                        runner,
+                        app -> app.termsLink);
             case Action.ShowTermsNode show ->
-                termsCall(
+                viewCall(
                         backend.call(
                                 AppMethods.SHOW_TERMS_NODE,
                                 new TermsNodeParams(show.session(), show.field(), show.docId())),
-                        runner);
+                        runner,
+                        app -> app.termsLink);
             case Action.StepTermsPosting step ->
-                termsCall(
+                viewCall(
                         backend.call(
                                 AppMethods.STEP_TERMS_POSTING, new TermsStepParams(step.session(), step.forward())),
-                        runner);
+                        runner,
+                        app -> app.termsLink);
             case Action.MarkTerms mark ->
-                termsCall(
-                        backend.call(AppMethods.MARK_TERMS, new TermsMarkParams(mark.session(), mark.mark())), runner);
+                viewCall(
+                        backend.call(AppMethods.MARK_TERMS, new TermsMarkParams(mark.session(), mark.mark())),
+                        runner,
+                        app -> app.termsLink);
             case Action.RestoreTerms restore ->
-                termsCall(
+                viewCall(
                         backend.call(AppMethods.RESTORE_TERMS, new TermsMarkParams(restore.session(), restore.mark())),
-                        runner);
+                        runner,
+                        app -> app.termsLink);
             case Action.FetchCommits fetch ->
-                backend.call(AppMethods.GET_COMMITS_SCREEN, new SessionParams(fetch.session()))
-                        .whenComplete((view, error) -> {
-                            if (error == null) {
-                                reply(runner, app -> app.commitsFetched(view));
-                            } else if (rpcException(error, runner) != null) {
-                                reply(runner, changing(App::commitsFetchFailed));
-                            }
-                        });
-            case Action.CommitsOp op -> commitsCall(commitsOp(op.session(), op.op()), runner);
+                fetch(AppMethods.GET_COMMITS_SCREEN, fetch.session(), runner, app -> app.commitsLink);
+            case Action.CommitsOp op -> viewCall(commitsOp(op.session(), op.op()), runner, app -> app.commitsLink);
             case Action.StartCheckScreen _ ->
-                checkCall(
+                startCall(
                         backend.call(AppMethods.START_CHECK_SCREEN, new StartCheckScreenParams(Check.WINDOW)),
                         runner,
-                        App::checkStarted);
+                        app -> app.checkLink);
             case Action.FetchCheck fetch ->
-                backend.call(AppMethods.GET_CHECK_SCREEN, new SessionParams(fetch.session()))
-                        .whenComplete((view, error) -> {
-                            if (error == null) {
-                                reply(runner, app -> app.checkFetched(view));
-                            } else if (rpcException(error, runner) != null) {
-                                reply(runner, changing(App::checkFetchFailed));
-                            }
-                        });
-            case Action.CheckOp op -> checkCall(checkOp(op.session(), op.op()), runner, App::checkAnswered);
+                fetch(AppMethods.GET_CHECK_SCREEN, fetch.session(), runner, app -> app.checkLink);
+            case Action.CheckOp op -> viewCall(checkOp(op.session(), op.op()), runner, app -> app.checkLink);
             case Action.StartAnalysis _ ->
                 backend.call(AppMethods.START_ANALYSIS_SCREEN, new StartAnalysisScreenParams(Analysis.WINDOW))
                         .whenComplete((view, error) -> {
@@ -431,62 +432,55 @@ public final class Session {
                             }
                         });
             case Action.FetchAnalysis fetch ->
-                backend.call(AppMethods.GET_ANALYSIS_SCREEN, new SessionParams(fetch.session()))
-                        .whenComplete((view, error) -> {
-                            if (error == null) {
-                                reply(runner, app -> app.analysisFetched(view));
-                            } else if (rpcException(error, runner) != null) {
-                                reply(runner, changing(App::analysisFetchFailed));
-                            }
-                        });
-            case Action.AnalysisOp op -> analysisCall(analysisOp(op.session(), op.op()), runner);
+                fetch(AppMethods.GET_ANALYSIS_SCREEN, fetch.session(), runner, app -> app.analysisLink);
+            case Action.AnalysisOp op -> viewCall(analysisOp(op.session(), op.op()), runner, app -> app.analysisLink);
             case Action.FetchDocuments fetch ->
-                backend.call(AppMethods.GET_DOCUMENTS_SCREEN, new SessionParams(fetch.session()))
-                        .whenComplete((view, error) -> {
-                            if (error == null) {
-                                reply(runner, app -> app.documentsFetched(view));
-                            } else if (rpcException(error, runner) != null) {
-                                reply(runner, changing(App::documentsFetchFailed));
-                            }
-                        });
+                fetch(AppMethods.GET_DOCUMENTS_SCREEN, fetch.session(), runner, app -> app.documentsLink);
             case Action.ShowDocument show ->
-                documentsCall(
+                viewCall(
                         backend.call(AppMethods.SHOW_DOCUMENT, new DocumentsDocParams(show.session(), show.docId())),
-                        runner);
+                        runner,
+                        app -> app.documentsLink);
             case Action.StepDocument step ->
-                documentsCall(
+                viewCall(
                         backend.call(AppMethods.STEP_DOCUMENT, new DocumentsStepParams(step.session(), step.forward())),
-                        runner);
+                        runner,
+                        app -> app.documentsLink);
             case Action.StepDocumentsSegment step ->
-                documentsCall(
+                viewCall(
                         backend.call(
                                 AppMethods.STEP_DOCUMENTS_SEGMENT,
                                 new DocumentsStepParams(step.session(), step.forward())),
-                        runner);
+                        runner,
+                        app -> app.documentsLink);
             case Action.PinDocumentsSegment pin ->
-                documentsCall(
+                viewCall(
                         backend.call(
                                 AppMethods.PIN_DOCUMENTS_SEGMENT, new DocumentsPinParams(pin.session(), pin.pinned())),
-                        runner);
+                        runner,
+                        app -> app.documentsLink);
             case Action.ShowDocumentsSegment show ->
-                documentsCall(
+                viewCall(
                         backend.call(
                                 AppMethods.SHOW_DOCUMENTS_SEGMENT,
                                 new DocumentsSegmentParams(show.session(), show.index(), show.segment())),
-                        runner);
+                        runner,
+                        app -> app.documentsLink);
             case Action.SelectDocumentsRow select ->
-                documentsCall(
+                viewCall(
                         backend.call(
                                 AppMethods.SELECT_DOCUMENTS_ROW,
                                 new DocumentsRowParams(select.session(), select.row())),
-                        runner);
+                        runner,
+                        app -> app.documentsLink);
             case Action.SeekDocumentsField seek ->
-                documentsCall(
+                viewCall(
                         backend.call(
                                 AppMethods.SEEK_DOCUMENTS_FIELD, new DocumentsSeekParams(seek.session(), seek.text())),
-                        runner);
+                        runner,
+                        app -> app.documentsLink);
             case Action.ArrangeDocuments arrange ->
-                documentsCall(
+                viewCall(
                         backend.call(
                                 AppMethods.ARRANGE_DOCUMENTS,
                                 new DocumentsArrangeParams(
@@ -495,42 +489,57 @@ public final class Session {
                                         arrange.descending(),
                                         arrange.hideEmpty(),
                                         arrange.numbers())),
-                        runner);
+                        runner,
+                        app -> app.documentsLink);
             case Action.OpenDocumentsRow open ->
-                documentsCall(backend.call(AppMethods.OPEN_DOCUMENTS_ROW, new SessionParams(open.session())), runner);
+                viewCall(
+                        backend.call(AppMethods.OPEN_DOCUMENTS_ROW, new SessionParams(open.session())),
+                        runner,
+                        app -> app.documentsLink);
             case Action.RebuildDocumentsField rebuild ->
-                documentsCall(
-                        backend.call(AppMethods.REBUILD_DOCUMENTS_FIELD, new SessionParams(rebuild.session())), runner);
+                viewCall(
+                        backend.call(AppMethods.REBUILD_DOCUMENTS_FIELD, new SessionParams(rebuild.session())),
+                        runner,
+                        app -> app.documentsLink);
             case Action.CancelDocuments cancel ->
-                documentsCall(backend.call(AppMethods.CANCEL_DOCUMENTS, new SessionParams(cancel.session())), runner);
+                viewCall(
+                        backend.call(AppMethods.CANCEL_DOCUMENTS, new SessionParams(cancel.session())),
+                        runner,
+                        app -> app.documentsLink);
             case Action.FilterDocuments filter ->
-                documentsCall(
+                viewCall(
                         backend.call(
                                 AppMethods.FILTER_DOCUMENTS,
                                 new DocumentsFilterParams(
                                         filter.session(), filter.label(), filter.params(), filter.startDoc())),
-                        runner);
+                        runner,
+                        app -> app.documentsLink);
             case Action.ClearDocumentsFilter clear ->
-                documentsCall(
-                        backend.call(AppMethods.CLEAR_DOCUMENTS_FILTER, new SessionParams(clear.session())), runner);
+                viewCall(
+                        backend.call(AppMethods.CLEAR_DOCUMENTS_FILTER, new SessionParams(clear.session())),
+                        runner,
+                        app -> app.documentsLink);
             case Action.ShowDocumentsHit show ->
-                documentsCall(
+                viewCall(
                         backend.call(AppMethods.SHOW_DOCUMENTS_HIT, new DocumentsHitParams(show.session(), show.hit())),
-                        runner);
+                        runner,
+                        app -> app.documentsLink);
             case Action.ShowDocumentsPoint show ->
-                documentsCall(
+                viewCall(
                         backend.call(
                                 AppMethods.SHOW_DOCUMENTS_POINT,
                                 new DocumentsPointParams(show.session(), show.field(), show.docId())),
-                        runner);
+                        runner,
+                        app -> app.documentsLink);
             case Action.ShowDocumentsSearchHit show ->
-                documentsCall(
+                viewCall(
                         backend.call(
                                 AppMethods.SHOW_DOCUMENTS_SEARCH_HIT,
                                 new DocumentsSearchHitParams(show.session(), show.docId(), show.matches())),
-                        runner);
+                        runner,
+                        app -> app.documentsLink);
             case Action.ViewDocumentsMatches view ->
-                documentsCall(
+                viewCall(
                         backend.call(
                                 AppMethods.VIEW_DOCUMENTS_MATCHES,
                                 new DocumentsViewMatchesParams(
@@ -541,17 +550,20 @@ public final class Session {
                                         view.index(),
                                         view.spans(),
                                         view.matchCount())),
-                        runner);
+                        runner,
+                        app -> app.documentsLink);
             case Action.MarkDocuments mark ->
-                documentsCall(
+                viewCall(
                         backend.call(AppMethods.MARK_DOCUMENTS, new DocumentsMarkParams(mark.session(), mark.mark())),
-                        runner);
+                        runner,
+                        app -> app.documentsLink);
             case Action.RestoreDocuments restore ->
-                documentsCall(
+                viewCall(
                         backend.call(
                                 AppMethods.RESTORE_DOCUMENTS,
                                 new DocumentsMarkParams(restore.session(), restore.mark())),
-                        runner);
+                        runner,
+                        app -> app.documentsLink);
             case Action.LoadStoredValue load ->
                 complete(
                         backend.call(
@@ -564,27 +576,13 @@ public final class Session {
                                 app -> app.storedValueFailed(load.docId(), load.field(), load.index(), message)));
             case Action.Copy copy -> copy(copy.text(), runner);
             case Action.FetchSearch fetch ->
-                backend.call(AppMethods.GET_SEARCH_SCREEN, new SessionParams(fetch.session()))
-                        .whenComplete((view, error) -> {
-                            if (error == null) {
-                                reply(runner, app -> app.searchFetched(view));
-                            } else if (rpcException(error, runner) != null) {
-                                reply(runner, changing(App::searchFetchFailed));
-                            }
-                        });
-            case Action.SearchOp op -> searchCall(searchOp(op.session(), op.op()), runner);
+                fetch(AppMethods.GET_SEARCH_SCREEN, fetch.session(), runner, app -> app.searchLink);
+            case Action.SearchOp op -> viewCall(searchOp(op.session(), op.op()), runner, app -> app.searchLink);
             case Action.StartExportWindow start ->
-                exportCall(backend.call(AppMethods.START_EXPORT_WINDOW, start.params()), runner, App::exportStarted);
+                startCall(backend.call(AppMethods.START_EXPORT_WINDOW, start.params()), runner, app -> app.exportLink);
             case Action.FetchExport fetch ->
-                backend.call(AppMethods.GET_EXPORT_WINDOW, new SessionParams(fetch.session()))
-                        .whenComplete((view, error) -> {
-                            if (error == null) {
-                                reply(runner, app -> app.exportFetched(view));
-                            } else if (rpcException(error, runner) != null) {
-                                reply(runner, changing(App::exportFetchFailed));
-                            }
-                        });
-            case Action.ExportOp op -> exportCall(exportOp(op.session(), op.op()), runner, App::exportAnswered);
+                fetch(AppMethods.GET_EXPORT_WINDOW, fetch.session(), runner, app -> app.exportLink);
+            case Action.ExportOp op -> viewCall(exportOp(op.session(), op.op()), runner, app -> app.exportLink);
             case Action.FinishExport finish -> {
                 String text = finish.copy();
                 if (text != null) {
@@ -593,20 +591,13 @@ public final class Session {
                 perform(new Action.CloseSession(finish.session()), runner);
             }
             case Action.StartConvertWindow _ ->
-                convertCall(
+                startCall(
                         backend.call(AppMethods.START_CONVERT_WINDOW, new StartConvertWindowParams()),
                         runner,
-                        App::convertStarted);
+                        app -> app.convertLink);
             case Action.FetchConvert fetch ->
-                backend.call(AppMethods.GET_CONVERT_WINDOW, new SessionParams(fetch.session()))
-                        .whenComplete((view, error) -> {
-                            if (error == null) {
-                                reply(runner, app -> app.convertFetched(view));
-                            } else if (rpcException(error, runner) != null) {
-                                reply(runner, changing(App::convertFetchFailed));
-                            }
-                        });
-            case Action.ConvertOp op -> convertCall(convertOp(op.session(), op.op()), runner, App::convertAnswered);
+                fetch(AppMethods.GET_CONVERT_WINDOW, fetch.session(), runner, app -> app.convertLink);
+            case Action.ConvertOp op -> viewCall(convertOp(op.session(), op.op()), runner, app -> app.convertLink);
             case Action.CloseSession close ->
                 backend.call(AppMethods.CLOSE_SESSION, new SessionParams(close.session()))
                         .whenComplete((_, error) -> {
@@ -629,35 +620,20 @@ public final class Session {
                             }
                         });
             case Action.StartRuntimesWindow _ ->
-                runtimesCall(
+                startCall(
                         backend.call(AppMethods.START_RUNTIMES_WINDOW, new StartRuntimesWindowParams()),
                         runner,
-                        App::runtimesStarted);
+                        app -> app.runtimesLink);
             case Action.FetchRuntimes fetch ->
-                backend.call(AppMethods.GET_RUNTIMES_WINDOW, new SessionParams(fetch.session()))
-                        .whenComplete((view, error) -> {
-                            if (error == null) {
-                                reply(runner, app -> app.runtimesFetched(view));
-                            } else if (rpcException(error, runner) != null) {
-                                reply(runner, changing(App::runtimesFetchFailed));
-                            }
-                        });
-            case Action.RuntimesOp op -> runtimesCall(runtimesOp(op.session(), op.op()), runner, App::runtimesAnswered);
+                fetch(AppMethods.GET_RUNTIMES_WINDOW, fetch.session(), runner, app -> app.runtimesLink);
+            case Action.RuntimesOp op -> viewCall(runtimesOp(op.session(), op.op()), runner, app -> app.runtimesLink);
             case Action.StartLogWindow _ ->
-                logCall(
+                startCall(
                         backend.call(AppMethods.START_LOG_WINDOW, new StartLogWindowParams(LogWindow.WINDOW)),
                         runner,
-                        App::logStarted);
-            case Action.FetchLog fetch ->
-                backend.call(AppMethods.GET_LOG_WINDOW, new SessionParams(fetch.session()))
-                        .whenComplete((view, error) -> {
-                            if (error == null) {
-                                reply(runner, app -> app.logFetched(view));
-                            } else if (rpcException(error, runner) != null) {
-                                reply(runner, changing(App::logFetchFailed));
-                            }
-                        });
-            case Action.LogOp op -> logCall(logOp(op.session(), op.op()), runner, App::logAnswered);
+                        app -> app.logLink);
+            case Action.FetchLog fetch -> fetch(AppMethods.GET_LOG_WINDOW, fetch.session(), runner, app -> app.logLink);
+            case Action.LogOp op -> viewCall(logOp(op.session(), op.op()), runner, app -> app.logLink);
         }
     }
 
@@ -740,6 +716,52 @@ public final class Session {
         });
     }
 
+    /**
+     * The answer of an operation of a screen session (ADR 0140): its view, which the screen's link
+     * shows, or why it failed; nothing to say for a session that ended meanwhile.
+     */
+    private <V extends SessionView> void viewCall(
+            CompletionStage<V> call, TuiRunner runner, Function<App, ScreenLink<V>> link) {
+        viewCall(call, runner, link, (app, view) -> link.apply(app).answered(view));
+    }
+
+    /** The answer of the start of a window's session, which the app asked for: as {@link #viewCall}. */
+    private <V extends SessionView> void startCall(
+            CompletionStage<V> call, TuiRunner runner, Function<App, ScreenLink<V>> link) {
+        viewCall(call, runner, link, (app, view) -> link.apply(app).startAnswered(view));
+    }
+
+    /** The answer of a call of a screen session: its view, which {@code answered} shows, or why it failed. */
+    private <V extends SessionView> void viewCall(
+            CompletionStage<V> call,
+            TuiRunner runner,
+            Function<App, ScreenLink<V>> link,
+            BiFunction<App, V, Optional<Action>> answered) {
+        call.whenComplete((view, error) -> {
+            if (error == null) {
+                reply(runner, app -> answered.apply(app, view));
+                return;
+            }
+            RpcException rpc = rpcException(error, runner);
+            if (rpc != null) {
+                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : words.text(Errors.message(rpc));
+                reply(runner, app -> link.apply(app).failed(message));
+            }
+        });
+    }
+
+    /** Fetches the view of session {@code session} through {@code method}, which the screen's link shows. */
+    private <V extends SessionView> void fetch(
+            RpcMethod<SessionParams, V> method, long session, TuiRunner runner, Function<App, ScreenLink<V>> link) {
+        backend.call(method, new SessionParams(session)).whenComplete((view, error) -> {
+            if (error == null) {
+                reply(runner, app -> link.apply(app).fetched(view));
+            } else if (rpcException(error, runner) != null) {
+                reply(runner, app -> link.apply(app).fetchFailed());
+            }
+        });
+    }
+
     /** A reply that only changes the app. */
     private static Function<App, Optional<Action>> changing(Consumer<App> change) {
         return app -> {
@@ -759,114 +781,6 @@ public final class Session {
         } catch (IOException e) {
             LOG.log(Level.WARNING, "Cannot copy to the clipboard", e);
         }
-    }
-
-    /**
-     * The answer of an operation of the overview's screen session (ADR 0140): its view, or why it
-     * failed; nothing to say for a session that ended meanwhile.
-     */
-    private void overviewCall(CompletionStage<OverviewView> call, TuiRunner runner) {
-        call.whenComplete((view, error) -> {
-            if (error == null) {
-                reply(runner, app -> app.overviewAnswered(view));
-                return;
-            }
-            RpcException rpc = rpcException(error, runner);
-            if (rpc != null) {
-                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : words.text(Errors.message(rpc));
-                reply(runner, changing(app -> app.overviewFailed(message)));
-            }
-        });
-    }
-
-    /**
-     * The answer of an operation of the terms screen's session (ADR 0140): its view, or why it
-     * failed; nothing to say for a session that ended meanwhile.
-     */
-    private void termsCall(CompletionStage<TermsView> call, TuiRunner runner) {
-        call.whenComplete((view, error) -> {
-            if (error == null) {
-                reply(runner, app -> app.termsAnswered(view));
-                return;
-            }
-            RpcException rpc = rpcException(error, runner);
-            if (rpc != null) {
-                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : words.text(Errors.message(rpc));
-                reply(runner, app -> app.termsFailed(message));
-            }
-        });
-    }
-
-    /**
-     * The answer of an operation of the documents screen's session (ADR 0140): its view, or why it
-     * failed; nothing to say for a session that ended meanwhile.
-     */
-    private void documentsCall(CompletionStage<DocumentsView> call, TuiRunner runner) {
-        call.whenComplete((view, error) -> {
-            if (error == null) {
-                reply(runner, app -> app.documentsAnswered(view));
-                return;
-            }
-            RpcException rpc = rpcException(error, runner);
-            if (rpc != null) {
-                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : words.text(Errors.message(rpc));
-                reply(runner, app -> app.documentsFailed(message));
-            }
-        });
-    }
-
-    /**
-     * The answer of an operation of the search screen's session (ADR 0143): its view, or why it
-     * failed; nothing to say for a session that ended meanwhile.
-     */
-    private void searchCall(CompletionStage<SearchView> call, TuiRunner runner) {
-        call.whenComplete((view, error) -> {
-            if (error == null) {
-                reply(runner, app -> app.searchAnswered(view));
-                return;
-            }
-            RpcException rpc = rpcException(error, runner);
-            if (rpc != null) {
-                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : words.text(Errors.message(rpc));
-                reply(runner, app -> app.searchFailed(message));
-            }
-        });
-    }
-
-    /**
-     * The answer of an operation of the analysis screen's session (ADR 0144): its view, or why it
-     * failed.
-     */
-    private void analysisCall(CompletionStage<AnalysisView> call, TuiRunner runner) {
-        call.whenComplete((view, error) -> {
-            if (error == null) {
-                reply(runner, app -> app.analysisAnswered(view));
-                return;
-            }
-            RpcException rpc = rpcException(error, runner);
-            if (rpc != null) {
-                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : words.text(Errors.message(rpc));
-                reply(runner, app -> app.analysisFailed(message));
-            }
-        });
-    }
-
-    /**
-     * The answer of an operation of the commits screen's session (ADR 0145): its view, or why it
-     * failed; nothing to say for a session that ended meanwhile.
-     */
-    private void commitsCall(CompletionStage<CommitsView> call, TuiRunner runner) {
-        call.whenComplete((view, error) -> {
-            if (error == null) {
-                reply(runner, app -> app.commitsAnswered(view));
-                return;
-            }
-            RpcException rpc = rpcException(error, runner);
-            if (rpc != null) {
-                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : words.text(Errors.message(rpc));
-                reply(runner, app -> app.commitsFailed(message));
-            }
-        });
     }
 
     /** The call of the analysis screen's session that {@code op} asks for (ADR 0144). */
@@ -975,25 +889,6 @@ public final class Session {
         };
     }
 
-    /**
-     * The answer of the start or an operation of the check screen's session (ADR 0146): its view, which
-     * {@code answered} shows, or why it failed; nothing to say for a session that ended meanwhile.
-     */
-    private void checkCall(
-            CompletionStage<CheckView> call, TuiRunner runner, BiFunction<App, CheckView, Optional<Action>> answered) {
-        call.whenComplete((view, error) -> {
-            if (error == null) {
-                reply(runner, app -> answered.apply(app, view));
-                return;
-            }
-            RpcException rpc = rpcException(error, runner);
-            if (rpc != null) {
-                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : words.text(Errors.message(rpc));
-                reply(runner, app -> app.checkFailed(message));
-            }
-        });
-    }
-
     /** The call of {@code op} on the check screen's session {@code session} (ADR 0146). */
     private CompletionStage<CheckView> checkOp(long session, Check.Op op) {
         return switch (op) {
@@ -1013,28 +908,6 @@ public final class Session {
         };
     }
 
-    /**
-     * The answer of the start or an operation of the export window's session (ADR 0149): its view,
-     * which {@code answered} shows, or why it failed; nothing to say for a session that ended
-     * meanwhile.
-     */
-    private void exportCall(
-            CompletionStage<ExportView> call,
-            TuiRunner runner,
-            BiFunction<App, ExportView, Optional<Action>> answered) {
-        call.whenComplete((view, error) -> {
-            if (error == null) {
-                reply(runner, app -> answered.apply(app, view));
-                return;
-            }
-            RpcException rpc = rpcException(error, runner);
-            if (rpc != null) {
-                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : words.text(Errors.message(rpc));
-                reply(runner, app -> app.exportCallFailed(message));
-            }
-        });
-    }
-
     /** The call of {@code op} on the export window's session {@code session} (ADR 0149). */
     private CompletionStage<ExportView> exportOp(long session, ExportPrompt.Op op) {
         return switch (op) {
@@ -1050,69 +923,6 @@ public final class Session {
                 backend.call(AppMethods.WRITE_EXPORT, new ExportWriteParams(session, write.file()));
             case ExportPrompt.Op.Copy _ -> backend.call(AppMethods.COPY_EXPORT, new SessionParams(session));
         };
-    }
-
-    /**
-     * The answer of the start or an operation of the convert window's session (ADR 0147): its view,
-     * which {@code answered} shows, or why it failed; nothing to say for a session that ended
-     * meanwhile.
-     */
-    private void convertCall(
-            CompletionStage<ConvertView> call,
-            TuiRunner runner,
-            BiFunction<App, ConvertView, Optional<Action>> answered) {
-        call.whenComplete((view, error) -> {
-            if (error == null) {
-                reply(runner, app -> answered.apply(app, view));
-                return;
-            }
-            RpcException rpc = rpcException(error, runner);
-            if (rpc != null) {
-                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : words.text(Errors.message(rpc));
-                reply(runner, app -> app.convertFailed(message));
-            }
-        });
-    }
-
-    /**
-     * The answer of the start or an operation of the runtimes window's session (ADR 0148): its view,
-     * which {@code answered} shows, or why it failed; nothing to say for a session that ended
-     * meanwhile.
-     */
-    private void runtimesCall(
-            CompletionStage<RuntimesView> call,
-            TuiRunner runner,
-            BiFunction<App, RuntimesView, Optional<Action>> answered) {
-        call.whenComplete((view, error) -> {
-            if (error == null) {
-                reply(runner, app -> answered.apply(app, view));
-                return;
-            }
-            RpcException rpc = rpcException(error, runner);
-            if (rpc != null) {
-                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : words.text(Errors.message(rpc));
-                reply(runner, app -> app.runtimesFailed(message));
-            }
-        });
-    }
-
-    /**
-     * The answer of the start or an operation of the log window's session (ADR 0151): its view, which
-     * {@code answered} shows, or why it failed; nothing to say for a session that ended meanwhile.
-     */
-    private void logCall(
-            CompletionStage<LogView> call, TuiRunner runner, BiFunction<App, LogView, Optional<Action>> answered) {
-        call.whenComplete((view, error) -> {
-            if (error == null) {
-                reply(runner, app -> answered.apply(app, view));
-                return;
-            }
-            RpcException rpc = rpcException(error, runner);
-            if (rpc != null) {
-                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : words.text(Errors.message(rpc));
-                reply(runner, app -> app.logFailed(message));
-            }
-        });
     }
 
     /** The call of {@code op} on the log window's session {@code session} (ADR 0151). */
@@ -1189,26 +999,6 @@ public final class Session {
         };
     }
 
-    /**
-     * The answer of the start or an operation of the open window's session (ADR 0150): its view,
-     * which {@code answered} shows, or why it failed; nothing to say for a session that ended
-     * meanwhile.
-     */
-    private void openCall(
-            CompletionStage<OpenView> call, TuiRunner runner, BiFunction<App, OpenView, Optional<Action>> answered) {
-        call.whenComplete((view, error) -> {
-            if (error == null) {
-                reply(runner, app -> answered.apply(app, view));
-                return;
-            }
-            RpcException rpc = rpcException(error, runner);
-            if (rpc != null) {
-                String message = rpc.code() == ErrorCode.SESSION_NOT_FOUND ? null : words.text(Errors.message(rpc));
-                reply(runner, app -> app.openCallFailed(message));
-            }
-        });
-    }
-
     /** The call of {@code op} on the open window's session {@code session} (ADR 0150). */
     private CompletionStage<OpenView> openOp(long session, PathPrompt.Op op) {
         return switch (op) {
@@ -1247,7 +1037,9 @@ public final class Session {
                         }
                         reply(runner, app -> {
                             Optional<Action> next = app.openedWithoutReader(result);
-                            return commits != null ? app.commitsStarted(commits).or(() -> next) : next;
+                            return commits != null
+                                    ? app.commitsLink.started(commits).or(() -> next)
+                                    : next;
                         });
                     });
             return;
@@ -1356,10 +1148,10 @@ public final class Session {
         if (terms != null) {
             app.termsStarted(terms);
         }
-        Optional<Action> committed = commits != null ? app.commitsStarted(commits) : Optional.empty();
-        Optional<Action> searched = search != null ? app.searchStarted(search) : Optional.empty();
+        Optional<Action> committed = commits != null ? app.commitsLink.started(commits) : Optional.empty();
+        Optional<Action> searched = search != null ? app.searchLink.started(search) : Optional.empty();
         Optional<Action> others = searched.or(() -> committed).or(() -> next);
-        return documents != null ? app.documentsStarted(documents).or(() -> others) : others;
+        return documents != null ? app.documentsLink.started(documents).or(() -> others) : others;
     }
 
     /** Opened, but the overview can't show it: closes it rather than keep it open unseen. */

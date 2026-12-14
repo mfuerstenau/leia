@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.protocol.app.overview;
 
+import io.github.mfuerstenau.leia.protocol.app.session.SessionView;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
 import io.github.mfuerstenau.leia.protocol.index.SkippedIndex;
 import java.util.List;
@@ -43,4 +44,5 @@ public record OverviewView(
         Optional<OverviewStoredFields> storedFields,
         boolean scanning,
         boolean busy,
-        Optional<OverviewSchema> schema) {}
+        Optional<OverviewSchema> schema)
+        implements SessionView {}

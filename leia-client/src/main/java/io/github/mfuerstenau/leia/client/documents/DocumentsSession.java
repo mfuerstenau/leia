@@ -4,11 +4,10 @@ import io.github.mfuerstenau.leia.client.documents.DocFilter.FilterStep;
 import io.github.mfuerstenau.leia.client.documents.DocumentsModel.IndexStart;
 import io.github.mfuerstenau.leia.client.documents.DocumentsModel.Request;
 import io.github.mfuerstenau.leia.client.documents.DocumentsModel.SegmentStart;
-import io.github.mfuerstenau.leia.client.jobs.JobPoller;
 import io.github.mfuerstenau.leia.client.jobs.PollCadence;
 import io.github.mfuerstenau.leia.client.session.Failures;
+import io.github.mfuerstenau.leia.client.session.JobSession;
 import io.github.mfuerstenau.leia.client.session.Scheduler;
-import io.github.mfuerstenau.leia.client.session.ScreenSession;
 import io.github.mfuerstenau.leia.client.session.ViewVersion;
 import io.github.mfuerstenau.leia.client.values.IndexFormat;
 import io.github.mfuerstenau.leia.protocol.Backend;
@@ -48,7 +47,6 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
-import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.LongConsumer;
 import java.util.logging.Level;
@@ -68,7 +66,7 @@ import org.jspecify.annotations.Nullable;
  * scheduler} run the replies and the polls on. Its calls go to the server directly, which answers
  * them in order, as the model needs.
  */
-public final class DocumentsSession implements ScreenSession {
+public final class DocumentsSession extends JobSession<DocumentsView, DocumentsSession.Poll> {
 
     private static final Logger LOG = Logger.getLogger(DocumentsSession.class.getName());
 
@@ -76,20 +74,13 @@ public final class DocumentsSession implements ScreenSession {
     public static final int MAX_MARKS = 64;
 
     /** A job to poll, with the id of what the model knows it as. */
-    private sealed interface Poll {
+    sealed interface Poll {
         record Rebuild(long jobId) implements Poll {}
 
         record Filter(long serial, long jobId) implements Poll {}
 
         record Matches(long matchesId, long jobId) implements Poll {}
     }
-
-    private final long id;
-    private final Backend server;
-    private final Executor clientThread;
-    private final Scheduler scheduler;
-    private final ViewVersion version;
-    private final JobPoller<Poll> poller = new JobPoller<>();
 
     private DocumentsModel model;
 
@@ -115,12 +106,6 @@ public final class DocumentsSession implements ScreenSession {
 
     private long nextValueSerial = 1;
 
-    /** What the view showed last, without its version. */
-    private @Nullable DocumentsView shown;
-
-    private boolean ticking;
-    private boolean closed;
-
     /**
      * The documents screen of an index with these statistics, which can do {@code features}.
      *
@@ -138,11 +123,7 @@ public final class DocumentsSession implements ScreenSession {
             NotificationSink sink,
             GetIndexStatsResult stats,
             Set<Feature> features) {
-        this.id = id;
-        this.server = server;
-        this.clientThread = clientThread;
-        this.scheduler = scheduler;
-        this.version = new ViewVersion(id, sink);
+        super(id, server, clientThread, scheduler, sink);
         this.model = new DocumentsModel(stats.fields(), stats.maxDoc())
                 .withIndexes(indexStarts(stats))
                 .withSegments(segmentStarts(stats))
@@ -182,11 +163,6 @@ public final class DocumentsSession implements ScreenSession {
                             ? "The index has no documents"
                             : "docId must be from 0 to " + (maxDoc - 1) + ", not " + docId);
         }
-    }
-
-    @Override
-    public long id() {
-        return id;
     }
 
     /** Fetches the first document, {@code docId} or else the index's first, and answers the view. */
@@ -448,20 +424,13 @@ public final class DocumentsSession implements ScreenSession {
     /** Closes the session at the frontend's asking: stops its jobs, releases its filter, and notifies nothing. */
     @Override
     public void close() {
-        if (closed) {
+        if (isClosed()) {
             return;
         }
-        closed = true;
+        markClosed();
         model.reconstructJob().ifPresent(this::cancelJob);
         model.matchesJob().ifPresent(job -> cancelJob(job[1]));
         model.clearFilter().ifPresent(this::perform);
-    }
-
-    /** The session ended because the index was closed or another opened, whose server stopped its jobs: says so. */
-    @Override
-    public void ended() {
-        closed = true;
-        version.closed();
     }
 
     /** What every operation but a mark does first: the notes and the field seek of the one before end. */
@@ -470,39 +439,18 @@ public final class DocumentsSession implements ScreenSession {
         seek = null;
     }
 
-    /** The view, as an operation's answer: a new version if it changed, handed out. */
-    private DocumentsView answer() {
-        DocumentsView content = content();
-        if (!content.equals(shown)) {
-            shown = content;
-            version.next();
-        }
-        version.handedOut();
-        watch();
-        return withVersion(content);
+    @Override
+    protected DocumentsView view(long version) {
+        return DocumentsViews.of(
+                model, id(), version, new DocumentsViews.Extras(shownCount, fetches > 0, seek, valueToOpen));
     }
 
-    /** After the session's own work: a new version, notified, if the view changed. */
-    private void changed() {
-        if (closed) {
-            return;
-        }
-        DocumentsView content = content();
-        if (!content.equals(shown)) {
-            shown = content;
-            version.changed();
-        }
-        watch();
-    }
-
-    private DocumentsView content() {
-        return DocumentsViews.of(model, id, 0, new DocumentsViews.Extras(shownCount, fetches > 0, seek, valueToOpen));
-    }
-
-    private DocumentsView withVersion(DocumentsView content) {
+    /** {@code content} as version {@code version}, copied rather than made again. */
+    @Override
+    protected DocumentsView stamped(DocumentsView content, long version) {
         return new DocumentsView(
                 content.session(),
-                version.version(),
+                version,
                 content.maxDoc(),
                 content.docId(),
                 content.shown(),
@@ -580,7 +528,7 @@ public final class DocumentsSession implements ScreenSession {
                 fetches++;
                 replied(server.call(Methods.STEP_FILTER, step.params()), (result, error) -> {
                     fetches--;
-                    if (closed) {
+                    if (isClosed()) {
                         return;
                     }
                     if (result != null) {
@@ -626,7 +574,7 @@ public final class DocumentsSession implements ScreenSession {
                 error -> model.matchesFailed(start.matchesId(), error)));
         fetches++;
         replied(server.call(Methods.GET_DOCUMENT, new GetDocumentParams(docId)), (document, error) -> {
-            if (closed) {
+            if (isClosed()) {
                 fetches--;
                 return;
             }
@@ -655,7 +603,7 @@ public final class DocumentsSession implements ScreenSession {
         StepFilterParams params = new StepFilterParams(locate.filterId(), document.docId(), true);
         replied(server.call(Methods.STEP_FILTER, params), (result, error) -> {
             fetches--;
-            if (closed) {
+            if (isClosed()) {
                 return;
             }
             if (result != null) {
@@ -708,7 +656,7 @@ public final class DocumentsSession implements ScreenSession {
         fetches++;
         replied(call, (result, error) -> {
             fetches--;
-            if (closed) {
+            if (isClosed()) {
                 return;
             }
             if (result != null) {
@@ -723,7 +671,7 @@ public final class DocumentsSession implements ScreenSession {
     /** Reports the start of a job to the model; a job that starts after the close is cancelled. */
     private void started(CompletableFuture<JobStarted> call, LongConsumer started, Consumer<Message> failed) {
         replied(call, (job, error) -> {
-            if (closed) {
+            if (isClosed()) {
                 if (job != null) {
                     cancelJob(job.jobId());
                 }
@@ -752,30 +700,13 @@ public final class DocumentsSession implements ScreenSession {
         }
     }
 
-    private void cancelJob(long jobId) {
-        replied(server.call(Methods.CANCEL_JOB, new JobParams(jobId)), (_, error) -> {
-            if (error != null) {
-                LOG.log(Level.FINE, error, () -> "Cannot cancel job " + jobId);
-            }
-        });
-    }
-
-    /** Runs {@code reply} with the outcome of {@code call} on the client's thread. */
-    private <R> void replied(CompletableFuture<R> call, BiConsumer<@Nullable R, @Nullable Throwable> reply) {
-        // The reply handles the failure itself.
-        var _ = call.whenCompleteAsync(reply, clientThread);
-    }
-
     /** How a failure shows in the view. */
     private static Message message(@Nullable Throwable error) {
         return Failures.of(error, "A fetch of the documents screen");
     }
 
-    /** The jobs to poll now. */
-    private List<Poll> polls() {
-        if (closed) {
-            return List.of();
-        }
+    @Override
+    protected List<Poll> polls() {
         List<Poll> polls = new ArrayList<>();
         model.reconstructJob().ifPresent(jobId -> polls.add(new Poll.Rebuild(jobId)));
         model.filterJob()
@@ -785,86 +716,37 @@ public final class DocumentsSession implements ScreenSession {
         return polls;
     }
 
-    /** After each event: a new round of first polls if the jobs changed, and the tick after them. */
-    private void watch() {
-        if (poller.watch(polls())) {
-            scheduleFirstPoll();
-        }
-    }
-
-    private void scheduleFirstPoll() {
-        if (!poller.firstPollsLeft()) {
-            scheduleTick();
-            return;
-        }
-        long round = poller.round();
-        scheduler.after(PollCadence.FIRST_INTERVAL, () -> {
-            if (!closed && poller.firstPollDue(round)) {
-                poll();
-                scheduleFirstPoll();
-            }
-        });
-    }
-
-    /** Polls every {@link PollCadence#INTERVAL} while there are jobs, outside a round of first polls. */
-    private void scheduleTick() {
-        if (ticking || polls().isEmpty()) {
-            return;
-        }
-        ticking = true;
-        scheduler.after(PollCadence.INTERVAL, () -> {
-            ticking = false;
-            if (closed) {
-                return;
-            }
-            if (!poller.firstPollsLeft()) {
-                poll();
-            }
-            scheduleTick();
-        });
-    }
-
-    private void poll() {
-        for (Poll poll : polls()) {
-            if (!poller.send(poll)) {
-                continue;
-            }
-            switch (poll) {
-                case Poll.Rebuild rebuild ->
-                    polled(
-                            poll,
-                            server.call(Methods.GET_RECONSTRUCT, new JobParams(rebuild.jobId())),
-                            result -> model.reconstructProgress(rebuild.jobId(), result),
-                            error -> model.reconstructFailed(rebuild.jobId(), error));
-                case Poll.Filter filter ->
-                    polled(
-                            poll,
-                            server.call(Methods.GET_FILTER, new JobParams(filter.jobId())),
-                            result -> model.filterProgress(filter.serial(), result)
-                                    .ifPresent(this::perform),
-                            error -> model.filterFailed(filter.serial(), error));
-                case Poll.Matches matches ->
-                    polled(
-                            poll,
-                            server.call(Methods.GET_HIGHLIGHT, new JobParams(matches.jobId())),
-                            result -> model.matchesProgress(matches.matchesId(), result),
-                            error -> model.matchesFailed(matches.matchesId(), error));
-            }
+    @Override
+    protected void poll(Poll poll) {
+        switch (poll) {
+            case Poll.Rebuild rebuild ->
+                polled(
+                        poll,
+                        server.call(Methods.GET_RECONSTRUCT, new JobParams(rebuild.jobId())),
+                        result -> model.reconstructProgress(rebuild.jobId(), result),
+                        error -> model.reconstructFailed(rebuild.jobId(), error));
+            case Poll.Filter filter ->
+                polled(
+                        poll,
+                        server.call(Methods.GET_FILTER, new JobParams(filter.jobId())),
+                        result -> model.filterProgress(filter.serial(), result).ifPresent(this::perform),
+                        error -> model.filterFailed(filter.serial(), error));
+            case Poll.Matches matches ->
+                polled(
+                        poll,
+                        server.call(Methods.GET_HIGHLIGHT, new JobParams(matches.jobId())),
+                        result -> model.matchesProgress(matches.matchesId(), result),
+                        error -> model.matchesFailed(matches.matchesId(), error));
         }
     }
 
     private <R> void polled(Poll poll, CompletableFuture<R> call, Consumer<R> progress, Consumer<Message> failed) {
-        replied(call, (result, error) -> {
-            poller.returned(poll);
-            if (closed) {
-                return;
-            }
+        polled(poll, call, (result, error) -> {
             if (result != null) {
                 progress.accept(result);
             } else {
                 failed.accept(message(error));
             }
-            changed();
         });
     }
 }

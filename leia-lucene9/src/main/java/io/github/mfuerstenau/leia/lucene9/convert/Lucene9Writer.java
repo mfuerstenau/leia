@@ -4,6 +4,7 @@ import io.github.mfuerstenau.leia.runtime.SegmentSource;
 import io.github.mfuerstenau.leia.runtime.SegmentSource.FieldSpec;
 import io.github.mfuerstenau.leia.runtime.Writer;
 import io.github.mfuerstenau.leia.runtime.support.FieldUnion;
+import io.github.mfuerstenau.leia.runtime.support.WriteTracker;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -82,7 +83,7 @@ public final class Lucene9Writer implements Writer {
             try {
                 for (int i = 0; i < sources.size(); i++) {
                     SegmentSource source = sources.get(i);
-                    Tracker tracker = new Tracker(i, progress);
+                    WriteTracker tracker = new WriteTracker(i, progress);
                     boolean sorted = !source.indexSort().isEmpty();
                     CodecReader reader =
                             new BridgeReader(source, schema, sorted ? sort : null, options.norms(), tracker);

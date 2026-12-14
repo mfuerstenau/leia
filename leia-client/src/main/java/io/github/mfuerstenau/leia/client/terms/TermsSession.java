@@ -1,10 +1,8 @@
 package io.github.mfuerstenau.leia.client.terms;
 
-import io.github.mfuerstenau.leia.client.jobs.JobPoller;
-import io.github.mfuerstenau.leia.client.jobs.PollCadence;
 import io.github.mfuerstenau.leia.client.session.Failures;
+import io.github.mfuerstenau.leia.client.session.JobSession;
 import io.github.mfuerstenau.leia.client.session.Scheduler;
-import io.github.mfuerstenau.leia.client.session.ScreenSession;
 import io.github.mfuerstenau.leia.client.session.ViewVersion;
 import io.github.mfuerstenau.leia.client.terms.TermsModel.Request;
 import io.github.mfuerstenau.leia.client.values.Optionals;
@@ -42,7 +40,6 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
-import java.util.function.BiConsumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.jspecify.annotations.Nullable;
@@ -56,18 +53,13 @@ import org.jspecify.annotations.Nullable;
  * <p>Not thread-safe: everything runs on the client's thread, which {@code clientThread} runs the
  * replies on. Its calls go to the server directly, which answers them in order, as the model needs.
  */
-public final class TermsSession implements ScreenSession {
+public final class TermsSession extends JobSession<TermsView, DocValuesRows.Poll> {
 
     private static final Logger LOG = Logger.getLogger(TermsSession.class.getName());
 
     /** How many marks a session keeps; an older one is forgotten. */
     public static final int MAX_MARKS = 64;
 
-    private final long id;
-    private final Backend server;
-    private final Executor clientThread;
-    private final Scheduler scheduler;
-    private final ViewVersion version;
     private final int window;
 
     private TermsModel model;
@@ -79,16 +71,6 @@ public final class TermsSession implements ScreenSession {
             return size() > MAX_MARKS;
         }
     };
-
-    /** What the view showed last, without its version. */
-    private @Nullable TermsView shown;
-
-    private boolean closed;
-
-    /** The polls of the doc values rows' jobs (ADR 0167). */
-    private final JobPoller<DocValuesRows.Poll> poller = new JobPoller<>();
-
-    private boolean ticking;
 
     /**
      * The terms screen of an index with these fields, which can do {@code features}.
@@ -111,11 +93,7 @@ public final class TermsSession implements ScreenSession {
             Set<Feature> features,
             int window,
             @Nullable Long filter) {
-        this.id = id;
-        this.server = server;
-        this.clientThread = clientThread;
-        this.scheduler = scheduler;
-        this.version = new ViewVersion(id, sink);
+        super(id, server, clientThread, scheduler, sink);
         this.window = window;
         this.model = new TermsModel(fields).withFeatures(features);
         model.setFilter(filter);
@@ -128,11 +106,6 @@ public final class TermsSession implements ScreenSession {
                     ErrorCode.INVALID_PARAMS,
                     "window must be from 1 to " + StartTermsParams.MAX_WINDOW + ", not " + window);
         }
-    }
-
-    @Override
-    public long id() {
-        return id;
     }
 
     /** Whether the selected row shows HNSW graphs. */
@@ -331,44 +304,20 @@ public final class TermsSession implements ScreenSession {
     @Override
     public void close() {
         model.cancelAllDocValues().forEach(this::perform);
-        closed = true;
+        markClosed();
     }
 
     @Override
-    public void ended() {
-        closed = true;
-        version.closed();
+    protected TermsView view(long version) {
+        return TermsViews.of(model, id(), version, window);
     }
 
-    /** The view, as an operation's answer: a new version if it changed, handed out. */
-    private TermsView answer() {
-        TermsView content = TermsViews.of(model, id, 0, window);
-        if (!content.equals(shown)) {
-            shown = content;
-            version.next();
-        }
-        version.handedOut();
-        watch();
-        return withVersion(content);
-    }
-
-    /** After a reply: a new version, notified, if the view changed. */
-    private void changed() {
-        if (closed) {
-            return;
-        }
-        TermsView content = TermsViews.of(model, id, 0, window);
-        if (!content.equals(shown)) {
-            shown = content;
-            version.changed();
-        }
-        watch();
-    }
-
-    private TermsView withVersion(TermsView content) {
+    /** {@code content} as version {@code version}, copied rather than made again. */
+    @Override
+    protected TermsView stamped(TermsView content, long version) {
         return new TermsView(
                 content.session(),
-                version.version(),
+                version,
                 content.rows(),
                 content.selectedRow(),
                 content.focus(),
@@ -502,70 +451,23 @@ public final class TermsSession implements ScreenSession {
         }
     }
 
-    /** After each event: a new round of first polls if the jobs changed, and the tick after them. */
-    private void watch() {
-        if (poller.watch(polls())) {
-            scheduleFirstPoll();
-        }
+    @Override
+    protected List<DocValuesRows.Poll> polls() {
+        return model.docValues().polls();
     }
 
-    private List<DocValuesRows.Poll> polls() {
-        return closed ? List.of() : model.docValues().polls();
-    }
-
-    private void scheduleFirstPoll() {
-        if (!poller.firstPollsLeft()) {
-            scheduleTick();
-            return;
-        }
-        long round = poller.round();
-        scheduler.after(PollCadence.FIRST_INTERVAL, () -> {
-            if (!closed && poller.firstPollDue(round)) {
-                poll();
-                scheduleFirstPoll();
+    @Override
+    protected void poll(DocValuesRows.Poll poll) {
+        CompletableFuture<?> call = poll.stats()
+                ? server.call(Methods.GET_DOC_VALUES_STATS, new JobParams(poll.jobId()))
+                : server.call(Methods.GET_DOC_VALUES_COMPARISON, new JobParams(poll.jobId()));
+        polled(poll, call, (result, error) -> {
+            if (result != null) {
+                model.polled(poll, result);
+            } else {
+                model.pollFailed(poll, Failures.of(error, "A job of the terms screen"));
             }
         });
-    }
-
-    /** Polls every {@link PollCadence#INTERVAL} while there are jobs, outside a round of first polls. */
-    private void scheduleTick() {
-        if (ticking || polls().isEmpty()) {
-            return;
-        }
-        ticking = true;
-        scheduler.after(PollCadence.INTERVAL, () -> {
-            ticking = false;
-            if (closed) {
-                return;
-            }
-            if (!poller.firstPollsLeft()) {
-                poll();
-            }
-            scheduleTick();
-        });
-    }
-
-    private void poll() {
-        for (DocValuesRows.Poll poll : polls()) {
-            if (!poller.send(poll)) {
-                continue;
-            }
-            CompletableFuture<?> call = poll.stats()
-                    ? server.call(Methods.GET_DOC_VALUES_STATS, new JobParams(poll.jobId()))
-                    : server.call(Methods.GET_DOC_VALUES_COMPARISON, new JobParams(poll.jobId()));
-            replied(call, (result, error) -> {
-                poller.returned(poll);
-                if (closed) {
-                    return;
-                }
-                if (result != null) {
-                    model.polled(poll, result);
-                } else {
-                    model.pollFailed(poll, Failures.of(error, "A job of the terms screen"));
-                }
-                changed();
-            });
-        }
     }
 
     /**
@@ -574,7 +476,7 @@ public final class TermsSession implements ScreenSession {
      */
     private <R> void fetch(CompletableFuture<R> call, Step<R> loaded, Step<Message> failed) {
         replied(call, (result, error) -> {
-            if (closed) {
+            if (isClosed()) {
                 return;
             }
             Optional<Request> next = result != null
@@ -583,12 +485,6 @@ public final class TermsSession implements ScreenSession {
             next.ifPresent(this::perform);
             changed();
         });
-    }
-
-    /** Runs {@code reply} with the outcome of {@code call} on the client's thread. */
-    private <R> void replied(CompletableFuture<R> call, BiConsumer<@Nullable R, @Nullable Throwable> reply) {
-        // The reply handles the failure itself.
-        var _ = call.whenCompleteAsync(reply, clientThread);
     }
 
     /** A reply of the model that asks for no fetch. */

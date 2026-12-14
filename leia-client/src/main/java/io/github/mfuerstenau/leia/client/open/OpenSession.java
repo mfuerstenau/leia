@@ -5,7 +5,7 @@ import io.github.mfuerstenau.leia.client.history.History;
 import io.github.mfuerstenau.leia.client.i18n.Messages;
 import io.github.mfuerstenau.leia.client.platform.PathCompletion;
 import io.github.mfuerstenau.leia.client.session.Failures;
-import io.github.mfuerstenau.leia.client.session.ScreenSession;
+import io.github.mfuerstenau.leia.client.session.ViewSession;
 import io.github.mfuerstenau.leia.client.session.ViewVersion;
 import io.github.mfuerstenau.leia.protocol.Backend;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
@@ -26,7 +26,6 @@ import java.nio.file.Path;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
-import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -47,23 +46,15 @@ import org.jspecify.annotations.Nullable;
  * <p>Not thread-safe: everything runs on the client's thread, which {@code clientThread} runs the
  * replies on.
  */
-public final class OpenSession implements ScreenSession {
+public final class OpenSession extends ViewSession<OpenView> {
 
     private static final Logger LOG = Logger.getLogger(OpenSession.class.getName());
 
-    private final long id;
     private final Backend server;
-    private final Executor clientThread;
-    private final ViewVersion version;
     private final OpenModel model;
     private final History history;
     private final @Nullable Path home;
     private final Consumer<DirectoryImpl> directoryChosen;
-
-    /** What the view showed last, without its version. */
-    private @Nullable OpenView shown;
-
-    private boolean closed;
 
     /**
      * @param id the session's id
@@ -84,19 +75,12 @@ public final class OpenSession implements ScreenSession {
             History history,
             @Nullable Path home,
             Consumer<DirectoryImpl> directoryChosen) {
-        this.id = id;
+        super(id, sink, clientThread);
         this.server = server;
-        this.clientThread = clientThread;
-        this.version = new ViewVersion(id, sink);
         this.model = model;
         this.history = history;
         this.home = home;
         this.directoryChosen = directoryChosen;
-    }
-
-    @Override
-    public long id() {
-        return id;
     }
 
     /** The first view. */
@@ -214,41 +198,13 @@ public final class OpenSession implements ScreenSession {
      */
     @Override
     public void close() {
-        closed = true;
+        markClosed();
     }
 
     @Override
-    public void ended() {
-        closed = true;
-        version.closed();
-    }
-
-    /** The view, as an operation's answer: a new version if it changed, handed out. */
-    private OpenView answer() {
-        OpenView content = view(0);
-        if (!content.equals(shown)) {
-            shown = content;
-            version.next();
-        }
-        version.handedOut();
-        return view(version.version());
-    }
-
-    /** After a reply: a new version, notified, if the view changed. */
-    private void changed() {
-        if (closed) {
-            return;
-        }
-        OpenView content = view(0);
-        if (!content.equals(shown)) {
-            shown = content;
-            version.changed();
-        }
-    }
-
-    private OpenView view(long version) {
+    protected OpenView view(long version) {
         return new OpenView(
-                id,
+                id(),
                 version,
                 model.path(),
                 model.recent(),
@@ -261,11 +217,5 @@ public final class OpenSession implements ScreenSession {
                 model.offerNoReader(),
                 model.indexClosed(),
                 Optional.ofNullable(model.opened()));
-    }
-
-    /** Runs {@code reply} with the outcome of {@code call} on the client's thread. */
-    private <R> void replied(CompletableFuture<R> call, BiConsumer<@Nullable R, @Nullable Throwable> reply) {
-        // The reply handles the failure itself.
-        var _ = call.whenCompleteAsync(reply, clientThread);
     }
 }

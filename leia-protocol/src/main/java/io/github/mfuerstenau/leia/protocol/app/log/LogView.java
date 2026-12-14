@@ -1,5 +1,6 @@
 package io.github.mfuerstenau.leia.protocol.app.log;
 
+import io.github.mfuerstenau.leia.protocol.app.session.SessionView;
 import java.util.List;
 import java.util.Optional;
 
@@ -36,4 +37,5 @@ public record LogView(
         int anchor,
         int offset,
         List<LogLine> lines,
-        Optional<LogCopy> copy) {}
+        Optional<LogCopy> copy)
+        implements SessionView {}

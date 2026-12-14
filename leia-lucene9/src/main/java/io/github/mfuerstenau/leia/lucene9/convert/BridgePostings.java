@@ -3,6 +3,7 @@ package io.github.mfuerstenau.leia.lucene9.convert;
 import io.github.mfuerstenau.leia.runtime.RuntimeIndex;
 import io.github.mfuerstenau.leia.runtime.SegmentSource;
 import io.github.mfuerstenau.leia.runtime.Writer;
+import io.github.mfuerstenau.leia.runtime.support.WriteTracker;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -30,10 +31,10 @@ final class BridgePostings extends FieldsProducer {
 
     private final SegmentSource source;
     private final FieldInfos infos;
-    private final Tracker tracker;
+    private final WriteTracker tracker;
     private final List<String> fields;
 
-    BridgePostings(SegmentSource source, FieldInfos infos, Tracker tracker) {
+    BridgePostings(SegmentSource source, FieldInfos infos, WriteTracker tracker) {
         this.source = source;
         this.infos = infos;
         this.tracker = tracker;

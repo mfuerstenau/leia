@@ -2,6 +2,7 @@ package io.github.mfuerstenau.leia.protocol.app.search;
 
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsMatchQuery;
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
+import io.github.mfuerstenau.leia.protocol.app.session.SessionView;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.search.DocValuesNumber;
 import io.github.mfuerstenau.leia.protocol.search.QueryOperator;
@@ -96,4 +97,5 @@ public record SearchView(
         Optional<DocumentsMatchQuery> matches,
         Optional<SearchHandOff> handOff,
         Optional<SearchExplain> pinned,
-        Optional<SearchComparison> comparison) {}
+        Optional<SearchComparison> comparison)
+        implements SessionView {}

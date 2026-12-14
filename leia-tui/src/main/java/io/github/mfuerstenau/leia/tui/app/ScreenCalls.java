@@ -12,7 +12,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Not thread-safe: on the UI thread.
  */
-final class ScreenCalls {
+class ScreenCalls {
 
     private int calls;
     private final Deque<KeyEvent> held = new ArrayDeque<>();
