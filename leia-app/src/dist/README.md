@@ -71,7 +71,8 @@ reopens it (Ctrl+Shift+R) or closes it (Ctrl+Shift+W).
   `--native-frame` keeps the window manager's title bar.
 - **Remote Desktop:** in a Windows Remote Desktop session the GUI draws the window another way,
   since the usual one flickers there. Should it still flicker, try `--renderer dx12-nowait`,
-  `--renderer vulkan` or `--renderer gl` (or `LEIA_GUI_RENDERER`); About shows what draws it.
+  `--renderer vulkan` or `--renderer gl` (or `LEIA_GUI_RENDERER`); should the last screen show
+  again for a moment after a switch, `--frame-latency 1`. About shows what draws it.
 
 ### Remote
 

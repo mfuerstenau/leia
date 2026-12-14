@@ -9,6 +9,7 @@
 //!           [--press <key>] [--type <text>]
 //!           [--remote <destination>] [--remote-leia <command>] [--remote-key <file>]
 //!           [--ssh <program>] [--renderer auto|dx12|dx12-nowait|dx12-visual|vulkan|gl]
+//!           [--frame-latency 1|2|3]
 //! ```
 //!
 //! With `LEIA_GUI_ASKPASS` set, it is ssh's askpass helper instead (ADR 0157): it hands ssh's
@@ -138,6 +139,8 @@ struct Args {
     presses: VecDeque<Press>,
     /// `--renderer`, else `LEIA_GUI_RENDERER`: what draws the window.
     renderer: renderer::Choice,
+    /// `--frame-latency`, else `LEIA_GUI_FRAME_LATENCY`: the frames queued at most.
+    frame_latency: Option<u32>,
 }
 
 /// What `--press` and `--type` give, in their order: a key, or a text typed into the focused field.
@@ -201,6 +204,10 @@ fn args() -> anyhow::Result<Args> {
             Ok(name) => renderer_choice(&name).context("LEIA_GUI_RENDERER")?,
             Err(_) => renderer::Choice::Auto,
         },
+        frame_latency: match std::env::var("LEIA_GUI_FRAME_LATENCY") {
+            Ok(n) => Some(frame_latency(&n).context("LEIA_GUI_FRAME_LATENCY")?),
+            Err(_) => None,
+        },
     };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
@@ -255,6 +262,7 @@ fn args() -> anyhow::Result<Args> {
             }
             "--lang" => args.lang = Some(value()?),
             "--renderer" => args.renderer = renderer_choice(&value()?)?,
+            "--frame-latency" => args.frame_latency = Some(frame_latency(&value()?)?),
             "--zoom" => args.zoom = Some(settings::clamp_zoom(value()?.parse()?)),
             "--reduced-motion" => args.reduced_motion = true,
             "--tab" => args.tabs = value()?.parse()?,
@@ -277,6 +285,15 @@ fn renderer_choice(name: &str) -> anyhow::Result<renderer::Choice> {
     })
 }
 
+/// A frame latency as `--frame-latency` gives it.
+fn frame_latency(n: &str) -> anyhow::Result<u32> {
+    let range = renderer::LATENCIES;
+    n.parse()
+        .ok()
+        .filter(|n| range.contains(n))
+        .with_context(|| format!("no frame latency {n}: {} to {}", range.start(), range.end())) // not words: the command line's error, English
+}
+
 fn main() -> anyhow::Result<()> {
     // ssh's askpass helper: before anything reads the command line, which is ssh's question.
     if let Some(code) = remote::askpass::helper_from_env() {
@@ -284,7 +301,11 @@ fn main() -> anyhow::Result<()> {
     }
     let args = args()?;
     let remote = renderer::remote_session();
-    renderer::chose(args.renderer, remote);
+    // Over Remote Desktop, a frame presented as locally flickers (renderer.rs).
+    let wgpu_options = renderer::wgpu_options(args.renderer, remote, args.frame_latency, |name| {
+        std::env::var(name).ok()
+    });
+    renderer::chose(args.renderer, remote, &wgpu_options);
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("leia") // not words: the product's name
@@ -295,10 +316,7 @@ fn main() -> anyhow::Result<()> {
             .with_min_inner_size([560.0, 420.0])
             // The window's own title bar, unless --native-frame keeps the window manager's.
             .with_decorations(args.native_frame),
-        // Over Remote Desktop, a frame presented as locally flickers (renderer.rs).
-        wgpu_options: renderer::wgpu_options(args.renderer, remote, |name| {
-            std::env::var(name).ok()
-        }),
+        wgpu_options,
         ..Default::default()
     };
     eframe::run_native(

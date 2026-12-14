@@ -3,7 +3,10 @@
 //! Over Remote Desktop, a DX12 swapchain made from the window's HWND, waited on through its
 //! frame-latency object, flickers on every frame; locally it doesn't. In a remote session the GUI
 //! therefore presents through DirectComposition, the path browsers take, without the waitable
-//! object. `--renderer` (or `LEIA_GUI_RENDERER`) chooses another, and wgpu's own `WGPU_BACKEND`,
+//! object, and with a frame latency of 1: wgpu's swapchain has one buffer more than the latency,
+//! and a buffer that RDP picks up after a newer one shows an older frame again, the screen left
+//! for a moment after a switch. `--renderer` (or `LEIA_GUI_RENDERER`) chooses another path,
+//! `--frame-latency` (or `LEIA_GUI_FRAME_LATENCY`) another latency, and wgpu's own `WGPU_BACKEND`,
 //! `WGPU_DX12_PRESENTATION_SYSTEM` and `WGPU_DX12_USE_FRAME_LATENCY_WAITABLE_OBJECT` still win over
 //! the field they name.
 
@@ -59,12 +62,14 @@ impl Choice {
             backends: Some(Backends::DX12),
             presentation: Some(presentation),
             waitable: Some(waitable),
+            latency: None,
         };
         match self {
             Choice::Auto if remote => Plan {
                 backends: None,
                 presentation: Some(Dx12SwapchainKind::DxgiFromVisual),
                 waitable: Some(Dx12UseFrameLatencyWaitableObject::None),
+                latency: Some(1),
             },
             Choice::Auto => Plan::default(),
             Choice::Dx12 => dx12(
@@ -97,17 +102,27 @@ struct Plan {
     backends: Option<Backends>,
     presentation: Option<Dx12SwapchainKind>,
     waitable: Option<Dx12UseFrameLatencyWaitableObject>,
+    /// The frames queued at most, and one less than the swapchain's buffers.
+    latency: Option<u32>,
 }
 
-/// wgpu's options for a choice, in a remote session or not; `env` reads an environment variable,
-/// whose `WGPU_*` keep the field they name.
+/// The frame latencies `--frame-latency` takes: wgpu's DX12 allows up to 15.
+pub const LATENCIES: std::ops::RangeInclusive<u32> = 1..=3;
+
+/// wgpu's options for a choice, in a remote session or not, with the frame latency of
+/// `--frame-latency`; `env` reads an environment variable, whose `WGPU_*` keep the field they
+/// name.
 pub fn wgpu_options(
     choice: Choice,
     remote: bool,
+    latency: Option<u32>,
     env: impl Fn(&str) -> Option<String>,
 ) -> WgpuConfiguration {
     let mut options = WgpuConfiguration::default();
     let plan = choice.plan(remote);
+    if let Some(latency) = latency.or(plan.latency) {
+        options.surface.desired_maximum_frame_latency = Some(latency);
+    }
     if let WgpuSetup::CreateNew(create) = &mut options.wgpu_setup {
         let instance = &mut create.instance_descriptor;
         if let Some(backends) = plan.backends
@@ -158,14 +173,20 @@ pub struct Used {
     pub adapter: String,
     pub choice: Choice,
     pub remote: bool,
+    /// The frame latency asked for; `None` leaves wgpu's.
+    pub latency: Option<u32>,
 }
 
 static USED: OnceLock<Used> = OnceLock::new();
-static CHOSEN: OnceLock<(Choice, bool)> = OnceLock::new();
+static CHOSEN: OnceLock<(Choice, bool, Option<u32>)> = OnceLock::new();
 
 /// Keeps the choice made at start, for About.
-pub fn chose(choice: Choice, remote: bool) {
-    let _ = CHOSEN.set((choice, remote));
+pub fn chose(choice: Choice, remote: bool, options: &WgpuConfiguration) {
+    let _ = CHOSEN.set((
+        choice,
+        remote,
+        options.surface.desired_maximum_frame_latency,
+    ));
 }
 
 /// Keeps what draws the window, once the first frame knows it.
@@ -177,12 +198,13 @@ pub fn note(frame: &eframe::Frame) {
         return;
     };
     let info = state.adapter.get_info();
-    let (choice, remote) = CHOSEN.get().copied().unwrap_or_default();
+    let (choice, remote, latency) = CHOSEN.get().copied().unwrap_or_default();
     let _ = USED.set(Used {
         backend: format!("{:?}", info.backend),
         adapter: info.name,
         choice,
         remote,
+        latency,
     });
 }
 
@@ -221,13 +243,13 @@ mod tests {
             format!("{:?}", Plan::default())
         );
         let default = WgpuConfiguration::default();
-        let options = wgpu_options(Choice::Auto, false, none);
+        let options = wgpu_options(Choice::Auto, false, None, none);
         assert_eq!(setup(&options).backends, setup(&default).backends);
     }
 
     #[test]
     fn auto_remotely_presents_through_directcomposition_without_waiting() {
-        let options = wgpu_options(Choice::Auto, true, none);
+        let options = wgpu_options(Choice::Auto, true, None, none);
         let instance = setup(&options);
         let dx12 = &instance.backend_options.dx12;
         assert_eq!(dx12.presentation_system, Dx12SwapchainKind::DxgiFromVisual);
@@ -250,11 +272,11 @@ mod tests {
             (Choice::Gl, Backends::GL),
         ] {
             for remote in [false, true] {
-                let options = wgpu_options(choice, remote, none);
+                let options = wgpu_options(choice, remote, None, none);
                 assert_eq!(setup(&options).backends, backends, "{choice:?}");
             }
         }
-        let options = wgpu_options(Choice::Dx12NoWait, false, none);
+        let options = wgpu_options(Choice::Dx12NoWait, false, None, none);
         let dx12 = &setup(&options).backend_options.dx12;
         assert_eq!(dx12.presentation_system, Dx12SwapchainKind::DxgiFromHwnd);
         assert!(matches!(
@@ -267,13 +289,13 @@ mod tests {
     fn wgpus_variables_keep_their_field() {
         let env = |name: &str| (name == "WGPU_BACKEND").then(|| "vulkan".to_owned());
         let default = WgpuConfiguration::default();
-        let options = wgpu_options(Choice::Gl, false, env);
+        let options = wgpu_options(Choice::Gl, false, None, env);
         // The default read WGPU_BACKEND as this process has it; the choice left it alone.
         assert_eq!(setup(&options).backends, setup(&default).backends);
         let env = |name: &str| {
             (name == "WGPU_DX12_USE_FRAME_LATENCY_WAITABLE_OBJECT").then(|| "wait".to_owned())
         };
-        let options = wgpu_options(Choice::Auto, true, env);
+        let options = wgpu_options(Choice::Auto, true, None, env);
         let dx12 = &setup(&options).backend_options.dx12;
         assert_eq!(dx12.presentation_system, Dx12SwapchainKind::DxgiFromVisual);
         assert_eq!(
@@ -283,5 +305,21 @@ mod tests {
                 setup(&default).backend_options.dx12.latency_waitable_object
             )
         );
+    }
+
+    #[test]
+    fn the_frame_latency_is_one_remotely_else_wgpus() {
+        let default = WgpuConfiguration::default();
+        let local = wgpu_options(Choice::Auto, false, None, none);
+        assert_eq!(
+            local.surface.desired_maximum_frame_latency,
+            default.surface.desired_maximum_frame_latency
+        );
+        let remote = wgpu_options(Choice::Auto, true, None, none);
+        assert_eq!(remote.surface.desired_maximum_frame_latency, Some(1));
+        let chosen = wgpu_options(Choice::Auto, true, Some(3), none);
+        assert_eq!(chosen.surface.desired_maximum_frame_latency, Some(3));
+        let chosen = wgpu_options(Choice::Dx12, false, Some(1), none);
+        assert_eq!(chosen.surface.desired_maximum_frame_latency, Some(1));
     }
 }
