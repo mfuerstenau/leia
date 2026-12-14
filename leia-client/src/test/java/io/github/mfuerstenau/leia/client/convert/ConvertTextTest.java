@@ -5,6 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertChange;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertChangeKind;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertDocValues;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertDocValuesKind;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertDocValuesOutcome;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertError;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertErrorKind;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
@@ -241,5 +244,88 @@ class ConvertTextTest {
     void whatWasWritten() {
         assertThat(english(ConvertText.written(new ConvertResult("/data/copy", "10.6.0", 1, 487, List.of()))))
                 .isEqualTo("Wrote 487 documents in 1 segment with Lucene 10.6.0 to /data/copy");
+    }
+
+    private static ConvertWarning about(ConvertWarningKind kind, String field) {
+        return new ConvertWarning(kind, Optional.of(field), OptionalInt.empty());
+    }
+
+    @Test
+    void theDocValuesDerivedFromTerms() {
+        assertThat(english(ConvertText.docValues(new ConvertDocValues("id", ConvertDocValuesKind.SORTED))))
+                .isEqualTo("id: SORTED doc values from its terms");
+        assertThat(english(ConvertText.docValues(new ConvertDocValues("price", ConvertDocValuesKind.INT, "price_dv"))))
+                .isEqualTo("price: NUMERIC ints doc values from its terms, as price_dv");
+        assertThat(english(ConvertText.docValues(new ConvertDocValues("id", ConvertDocValuesKind.SORTED, "id"))))
+                .as("under its own name, named again")
+                .isEqualTo("id: SORTED doc values from its terms");
+
+        assertThat(english(ConvertText.docValuesOutcome(
+                        new ConvertDocValuesOutcome("id", ConvertDocValuesKind.SORTED, 6, 0, 0))))
+                .isEqualTo("id: 6 documents with a value");
+        assertThat(english(ConvertText.docValuesOutcome(
+                        new ConvertDocValuesOutcome("n", ConvertDocValuesKind.LONG, 1, 1, 2))))
+                .isEqualTo("n: 1 document with a value, 1 with several terms, 2 terms not numbers");
+
+        String lucene = "10.6.0";
+        assertThat(english(ConvertText.warning(about(ConvertWarningKind.DOC_VALUES_SEVERAL, "tag"), lucene)))
+                .isEqualTo("tag: a document with several terms gets the last in term order as its doc value");
+        assertThat(english(ConvertText.warning(about(ConvertWarningKind.DOC_VALUES_UNCHECKED, "id"), lucene)))
+                .isEqualTo("id: whether a document has several terms is counted only by the copy");
+        assertThat(english(ConvertText.warning(about(ConvertWarningKind.DOC_VALUES_FIXED_SCHEMA, "id"), lucene)))
+                .isEqualTo("id: Lucene 10.6.0 refuses a later document with id but without these doc values, so its"
+                        + " writer must add them");
+        assertThat(english(ConvertText.warning(about(ConvertWarningKind.DOC_VALUES_LATER_DOCS, "tag_dv"), lucene)))
+                .isEqualTo("tag_dv: a document added later has no value unless its writer adds one");
+    }
+
+    @Test
+    void whyDocValuesCantBeDerived() {
+        String lucene = "10.6.0";
+        assertThat(english(ConvertText.error(field(ConvertErrorKind.DOC_VALUES_NOT_INDEXED, "x"), lucene)))
+                .isEqualTo("x: no segment indexes it, so it has no terms to derive doc values from");
+        assertThat(english(ConvertText.error(field(ConvertErrorKind.DOC_VALUES_PRESENT, "rank"), lucene)))
+                .isEqualTo("rank: has doc values already");
+        assertThat(english(ConvertText.error(field(ConvertErrorKind.DOC_VALUES_NAME_TAKEN, "tag"), lucene)))
+                .isEqualTo("tag: a field of the index already, so derived doc values can't go under it");
+        assertThat(english(ConvertText.error(
+                        new ConvertError(
+                                ConvertErrorKind.DOC_VALUES_TWICE,
+                                Optional.empty(),
+                                List.of("x"),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                OptionalInt.empty(),
+                                OptionalInt.empty()),
+                        lucene)))
+                .isEqualTo("x: doc values derived into it twice");
+        assertThat(english(ConvertText.error(
+                        new ConvertError(
+                                ConvertErrorKind.DOC_VALUES_KIND,
+                                Optional.of("price"),
+                                List.of(),
+                                Optional.of("_0"),
+                                Optional.empty(),
+                                Optional.of("TRIE_INT"),
+                                Optional.of("SORTED"),
+                                OptionalInt.empty(),
+                                OptionalInt.empty()),
+                        lucene)))
+                .isEqualTo("price: SORTED can't come from trie-encoded ints in _0");
+    }
+
+    private static ConvertError field(ConvertErrorKind kind, String field) {
+        return new ConvertError(
+                kind,
+                Optional.of(field),
+                List.of(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                OptionalInt.empty(),
+                OptionalInt.empty());
     }
 }

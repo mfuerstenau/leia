@@ -9,7 +9,7 @@ import java.util.OptionalInt;
  *
  * @param kind what it is
  * @param subject what it is about: the segment of {@code UNSORTED_SEGMENT}, the field of {@code
- *     HNSW_REBUILT}; absent for the others
+ *     HNSW_REBUILT} and the {@code DOC_VALUES_*} kinds; absent for the others
  * @param count the deleted documents of {@code DELETED_DROPPED}; absent for the others
  */
 public record ConvertWarning(ConvertWarningKind kind, Optional<String> subject, OptionalInt count) {

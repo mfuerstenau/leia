@@ -7,6 +7,8 @@ import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertChange;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertDocValues;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertDocValuesOutcome;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPlan;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertResult;
@@ -23,6 +25,7 @@ import io.github.mfuerstenau.leia.protocol.job.JobParams;
 import java.io.PrintStream;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ExecutionException;
@@ -59,6 +62,7 @@ public final class ConsoleConvert {
      * @param runtime the folder of the runtime that writes it, such as {@code lucene10}
      * @param segments {@code --segments}; null for the default, one for each
      * @param norms {@code --norms}; null for the plan's default
+     * @param docValues {@code --doc-values}: the doc values to derive from fields' terms (ADR 0166)
      */
     public record Request(
             String index,
@@ -66,7 +70,24 @@ public final class ConsoleConvert {
             Path target,
             String runtime,
             @Nullable ConvertSegments segments,
-            @Nullable ConvertNorms norms) {}
+            @Nullable ConvertNorms norms,
+            List<ConvertDocValues> docValues) {
+
+        public Request {
+            docValues = List.copyOf(docValues);
+        }
+
+        /** Without doc values to derive. */
+        public Request(
+                String index,
+                DirectoryImpl directory,
+                Path target,
+                String runtime,
+                @Nullable ConvertSegments segments,
+                @Nullable ConvertNorms norms) {
+            this(index, directory, target, runtime, segments, norms, List.of());
+        }
+    }
 
     /**
      * @return the exit status: 0 once the copy is written; 2 for a runtime that can't write this index
@@ -78,7 +99,8 @@ public final class ConsoleConvert {
                     Methods.OPEN_INDEX,
                     new OpenIndexParams(
                             request.index(), Optional.of(request.directory()), Optional.of(OpenMode.READER))));
-            ConvertPlan plan = call(backend.call(Methods.PLAN_CONVERT, new PlanConvertParams(request.runtime())))
+            ConvertPlan plan = call(backend.call(
+                            Methods.PLAN_CONVERT, new PlanConvertParams(request.runtime(), request.docValues())))
                     .plan()
                     .orElseThrow();
             print(plan, request, out);
@@ -100,13 +122,17 @@ public final class ConsoleConvert {
                                             .toString(),
                                     request.runtime(),
                                     Optional.ofNullable(request.segments()),
-                                    Optional.ofNullable(request.norms()))))
+                                    Optional.ofNullable(request.norms()),
+                                    request.docValues())))
                     .jobId();
             Thread cancel = new Thread(() -> cancel(backend, jobId), "leia-convert-cancel");
             Runtime.getRuntime().addShutdownHook(cancel);
             try {
                 ConvertResult result = follow(backend, jobId, out);
                 out.println(Messages.english(ConvertText.written(result)));
+                for (ConvertDocValuesOutcome outcome : result.docValues()) {
+                    out.println("  doc values: " + Messages.english(ConvertText.docValuesOutcome(outcome)));
+                }
                 return 0;
             } finally {
                 removeHook(cancel);
@@ -129,6 +155,9 @@ public final class ConsoleConvert {
                 + Messages.english(ConvertText.norms(Objects.requireNonNullElse(request.norms(), plan.norms()))));
         for (ConvertChange change : plan.changes()) {
             out.println("  change: " + Messages.english(ConvertText.change(change)));
+        }
+        for (ConvertDocValues docValues : plan.docValues()) {
+            out.println("  doc values: " + Messages.english(ConvertText.docValues(docValues)));
         }
         for (ConvertWarning warning : plan.warnings()) {
             out.println("  warning: " + Messages.english(ConvertText.warning(warning, target.luceneVersion())));

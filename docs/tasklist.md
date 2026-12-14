@@ -65,9 +65,9 @@ Goal: a copy of an index of any Lucene that leia reads, written once by a newer 
 - [x] Docs: `runtimes.md`, the README's section, options and key, the CLI contract and architecture in `AGENTS.md`
 - [ ] Later: an open path with several indexes, mirrored below the target folder
 - [ ] Doc values derived from indexed terms (ADR 0166), branch `feature/derived-doc-values`: `SORTED` and `INT`/`LONG`/`FLOAT`/`DOUBLE` from text or trie terms, under the field's name or a new one, as `FieldCache` read them
-  - [ ] Server: `TrieTerms`, `TermValues`, `DerivingSegment`, the plan's checks and warnings, the outcome's counts
-  - [ ] Protocol: `ConvertDocValues` in `planConvert`/`startConvert`, `ConvertPlan.derivable`, `ConvertResult.docValues`, `setConvertDocValues`
-  - [ ] Client and CLI: the convert session, `ConvertText`, `--doc-values <FIELD>:<KIND>[:<NAME>]`
+  - [x] Server: `TrieTerms`, `TermValues`, `DerivingSegment`, the plan's checks and warnings, the outcome's counts
+  - [x] Protocol: `ConvertDocValues` in `planConvert`/`startConvert`, `ConvertPlan.derivable`, `ConvertResult.docValues`, `setConvertDocValues`
+  - [x] Client and CLI: the convert session, `ConvertText`, `--doc-values <FIELD>:<KIND>[:<NAME>]`
   - [ ] TUI: Ctrl+V in the window of `W`
   - [ ] GUI: the derivable fields in the converter
   - [ ] Docs: `AGENTS.md`, the README, `docs/ui/features.md`

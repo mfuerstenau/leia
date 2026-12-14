@@ -1649,6 +1649,16 @@
           "schema": {
             "type": "string"
           }
+        },
+        {
+          "name": "docValues",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConvertDocValues"
+            }
+          }
         }
       ],
       "result": {
@@ -1692,6 +1702,16 @@
           "required": false,
           "schema": {
             "$ref": "#/components/schemas/ConvertNorms"
+          }
+        },
+        {
+          "name": "docValues",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConvertDocValues"
+            }
           }
         }
       ],
@@ -5687,6 +5707,40 @@
       "x-leia-side": "client"
     },
     {
+      "name": "setConvertDocValues",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "docValues",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConvertDocValues"
+            }
+          }
+        }
+      ],
+      "result": {
+        "name": "ConvertView",
+        "schema": {
+          "$ref": "#/components/schemas/ConvertView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/ConvertDocValuesParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
       "name": "writeConvertCopy",
       "paramStructure": "by-name",
       "params": [
@@ -8438,6 +8492,106 @@
           "NORMS"
         ]
       },
+      "ConvertDerivable": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "encoding": {
+            "$ref": "#/components/schemas/ConvertTermEncoding"
+          },
+          "values": {
+            "$ref": "#/components/schemas/ConvertTermValues"
+          }
+        },
+        "required": [
+          "field",
+          "encoding",
+          "values"
+        ],
+        "additionalProperties": false
+      },
+      "ConvertDocValues": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ConvertDocValuesKind"
+          },
+          "into": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      "ConvertDocValuesKind": {
+        "type": "string",
+        "enum": [
+          "SORTED",
+          "INT",
+          "LONG",
+          "FLOAT",
+          "DOUBLE"
+        ]
+      },
+      "ConvertDocValuesOutcome": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ConvertDocValuesKind"
+          },
+          "documents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "several": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "field",
+          "kind",
+          "documents",
+          "several",
+          "skipped"
+        ],
+        "additionalProperties": false
+      },
+      "ConvertDocValuesParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "docValues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConvertDocValues"
+            }
+          }
+        },
+        "required": [
+          "session",
+          "docValues"
+        ],
+        "additionalProperties": false
+      },
       "ConvertError": {
         "type": "object",
         "properties": {
@@ -8495,7 +8649,12 @@
           "PARENT_UNSUPPORTED",
           "INDEX_SORT_UNSUPPORTED",
           "TOO_MANY_POINT_DIMENSIONS",
-          "TOO_MANY_VECTOR_DIMENSIONS"
+          "TOO_MANY_VECTOR_DIMENSIONS",
+          "DOC_VALUES_NOT_INDEXED",
+          "DOC_VALUES_PRESENT",
+          "DOC_VALUES_NAME_TAKEN",
+          "DOC_VALUES_TWICE",
+          "DOC_VALUES_KIND"
         ]
       },
       "ConvertNorms": {
@@ -8586,6 +8745,18 @@
             "items": {
               "$ref": "#/components/schemas/ConvertError"
             }
+          },
+          "derivable": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConvertDerivable"
+            }
+          },
+          "docValues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConvertDocValues"
+            }
           }
         },
         "required": [
@@ -8596,7 +8767,9 @@
           "norms",
           "changes",
           "warnings",
-          "errors"
+          "errors",
+          "derivable",
+          "docValues"
         ],
         "additionalProperties": false
       },
@@ -8622,6 +8795,12 @@
             "items": {
               "$ref": "#/components/schemas/ConvertWarning"
             }
+          },
+          "docValues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConvertDocValuesOutcome"
+            }
           }
         },
         "required": [
@@ -8629,7 +8808,8 @@
           "luceneVersion",
           "segments",
           "documents",
-          "warnings"
+          "warnings",
+          "docValues"
         ],
         "additionalProperties": false
       },
@@ -8682,6 +8862,22 @@
         ],
         "additionalProperties": false
       },
+      "ConvertTermEncoding": {
+        "type": "string",
+        "enum": [
+          "TEXT",
+          "TRIE_INT",
+          "TRIE_LONG"
+        ]
+      },
+      "ConvertTermValues": {
+        "type": "string",
+        "enum": [
+          "SINGLE",
+          "SEVERAL",
+          "UNKNOWN"
+        ]
+      },
       "ConvertView": {
         "type": "object",
         "properties": {
@@ -8722,6 +8918,24 @@
           },
           "normsText": {
             "$ref": "#/components/schemas/Message"
+          },
+          "docValues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConvertDocValues"
+            }
+          },
+          "derivable": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConvertDerivable"
+            }
+          },
+          "docValuesText": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Message"
+            }
           },
           "plan": {
             "$ref": "#/components/schemas/ConvertPlan"
@@ -8786,6 +9000,9 @@
           "norms",
           "normsChoosable",
           "normsText",
+          "docValues",
+          "derivable",
+          "docValuesText",
           "changes",
           "warnings",
           "errors",
@@ -8821,7 +9038,11 @@
           "TRIE_NUMERICS",
           "PER_FIELD_FORMATS",
           "UNSORTED_SEGMENT",
-          "HNSW_REBUILT"
+          "HNSW_REBUILT",
+          "DOC_VALUES_SEVERAL",
+          "DOC_VALUES_UNCHECKED",
+          "DOC_VALUES_FIXED_SCHEMA",
+          "DOC_VALUES_LATER_DOCS"
         ]
       },
       "ConvertWindowState": {
@@ -14179,8 +14400,17 @@
         "properties": {
           "runtime": {
             "type": "string"
+          },
+          "docValues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConvertDocValues"
+            }
           }
         },
+        "required": [
+          "docValues"
+        ],
         "additionalProperties": false
       },
       "PlanConvertResult": {
@@ -17258,11 +17488,18 @@
           },
           "norms": {
             "$ref": "#/components/schemas/ConvertNorms"
+          },
+          "docValues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConvertDocValues"
+            }
           }
         },
         "required": [
           "path",
-          "runtime"
+          "runtime",
+          "docValues"
         ],
         "additionalProperties": false
       },

@@ -35,7 +35,7 @@ public final class PlanConvertHandler implements MethodHandler<PlanConvertParams
         Optional<ConvertPlan> plan = Optional.empty();
         if (params.runtime().isPresent()) {
             plan = Optional.of(Conversion.plan(
-                    source, Conversion.target(runtimes, source, params.runtime().get())));
+                    source, Conversion.target(runtimes, source, params.runtime().get()), params.docValues()));
         }
         return new PlanConvertResult(
                 Conversion.targets(runtimes, source).stream()

@@ -108,6 +108,43 @@ client-convert-warning-trie-numerics = Numeric fields of Lucene before 6 are tri
 client-convert-warning-per-field-formats = Per-field formats, such as those of completion fields, become Lucene { $lucene }'s defaults
 client-convert-warning-unsorted-segment = { $segment } isn't sorted by the index sort and is sorted on write
 client-convert-warning-hnsw-rebuilt = { $field }: the HNSW graph is built anew, with Lucene { $lucene }'s default parameters and no quantization
+## Doc values derived from a field's terms (ADR 0166). $kind is the doc values asked for and
+## $encoding how the field's terms hold their values, each a code that the client sends.
+client-convert-warning-doc-values-several = { $field }: a document with several terms gets the last in term order as its doc value
+client-convert-warning-doc-values-unchecked = { $field }: whether a document has several terms is counted only by the copy
+client-convert-warning-doc-values-fixed-schema = { $field }: Lucene { $lucene } refuses a later document with { $field } but without these doc values, so its writer must add them
+client-convert-warning-doc-values-later-docs = { $field }: a document added later has no value unless its writer adds one
+client-convert-doc-values-kind =
+    { $kind ->
+        [sorted] SORTED
+        [int] NUMERIC ints
+        [long] NUMERIC longs
+        [float] NUMERIC floats
+        [double] NUMERIC doubles
+       *[other] { $kind }
+    }
+client-convert-term-encoding =
+    { $encoding ->
+        [text] text
+        [trie_int] trie-encoded ints
+        [trie_long] trie-encoded longs
+       *[other] { $encoding }
+    }
+client-convert-doc-values = { $field }: { client-convert-doc-values-kind } doc values from its terms
+client-convert-doc-values-into = { $field }: { client-convert-doc-values-kind } doc values from its terms, as { $into }
+client-convert-doc-values-outcome =
+    { $field }: { $documents ->
+        [one] { $documents } document with a value
+       *[other] { $documents } documents with a value
+    }{ $several ->
+        [0] { "" }
+        [one] , { $several } with several terms
+       *[other] , { $several } with several terms
+    }{ $skipped ->
+        [0] { "" }
+        [one] , { $skipped } term not a number
+       *[other] , { $skipped } terms not numbers
+    }
 ## Where a field's schema differs across the segments (ADR 0160), worded with the converter's
 ## $dropped and $kept. $segments lists the first segments, $more counts the rest; with several
 ## indexes, each segment is named with its folder, such as a/_0, and $index is the folder.
@@ -141,6 +178,11 @@ client-convert-error-parent-unsupported = { $field }: a parent field of document
 client-convert-error-index-sort-unsupported = an index sort, which Lucene { $lucene } doesn't have
 client-convert-error-too-many-point-dimensions = { $field }: points of { $dimensions } dimensions, more than Lucene { $lucene }'s { $max }
 client-convert-error-too-many-vector-dimensions = { $field }: vectors of { $dimensions } dimensions, more than Lucene { $lucene }'s { $max }
+client-convert-error-doc-values-not-indexed = { $field }: no segment indexes it, so it has no terms to derive doc values from
+client-convert-error-doc-values-present = { $field }: has doc values already
+client-convert-error-doc-values-name-taken = { $field }: a field of the index already, so derived doc values can't go under it
+client-convert-error-doc-values-twice = { $fields }: doc values derived into it twice
+client-convert-error-doc-values-kind = { $field }: { client-convert-doc-values-kind } can't come from { client-convert-term-encoding } in { $segment }
 client-convert-phase-norms = norms
 client-convert-phase-postings = terms and postings
 client-convert-phase-doc-values = doc values

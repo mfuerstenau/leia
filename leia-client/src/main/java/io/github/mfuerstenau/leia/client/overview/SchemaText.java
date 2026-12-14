@@ -198,14 +198,20 @@ public final class SchemaText {
             case TWO_SOFT_DELETES_FIELDS ->
                 dir == null ? "client-schema-two-soft-deletes" : "client-schema-two-soft-deletes-in";
             case TWO_PARENT_FIELDS -> dir == null ? "client-schema-two-parents" : "client-schema-two-parents-in";
-            // A writer's own checks against its Lucene, which the index alone never gives.
+            // A writer's own checks against its Lucene, and those of the doc values a copy derives,
+            // which the index alone never gives.
             case POINTS_UNSUPPORTED,
                     VECTORS_UNSUPPORTED,
                     SOFT_DELETES_UNSUPPORTED,
                     PARENT_UNSUPPORTED,
                     INDEX_SORT_UNSUPPORTED,
                     TOO_MANY_POINT_DIMENSIONS,
-                    TOO_MANY_VECTOR_DIMENSIONS -> null;
+                    TOO_MANY_VECTOR_DIMENSIONS,
+                    DOC_VALUES_NOT_INDEXED,
+                    DOC_VALUES_PRESENT,
+                    DOC_VALUES_NAME_TAKEN,
+                    DOC_VALUES_TWICE,
+                    DOC_VALUES_KIND -> null;
         };
         return key == null ? Messages.verbatim(error.kind().name()) : Messages.of(key, args);
     }

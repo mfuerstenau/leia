@@ -24,6 +24,7 @@ public final class FakeSegmentSource implements SegmentSource {
     private final String luceneVersion;
     private final int maxDoc;
     private final int[] deleted;
+    private final boolean termStats;
     private final List<FieldSpec> fields;
     private final List<SortSpec> indexSort;
     private final Map<String, NavigableMap<byte[], NavigableMap<Integer, Occurrences>>> postings;
@@ -42,6 +43,7 @@ public final class FakeSegmentSource implements SegmentSource {
         luceneVersion = b.luceneVersion;
         maxDoc = b.maxDoc;
         deleted = b.deleted.stream().mapToInt(Integer::intValue).toArray();
+        termStats = b.termStats;
         fields = List.copyOf(b.fields.values());
         indexSort = List.copyOf(b.indexSort);
         postings = b.postings;
@@ -104,7 +106,7 @@ public final class FakeSegmentSource implements SegmentSource {
     @Override
     public RuntimeIndex.@Nullable TermStats termStats(String field) {
         NavigableMap<byte[], NavigableMap<Integer, Occurrences>> terms = postings.get(field);
-        if (terms == null) {
+        if (terms == null || !termStats) {
             return null;
         }
         TreeSet<Integer> docs = new TreeSet<>();
@@ -496,6 +498,7 @@ public final class FakeSegmentSource implements SegmentSource {
         private final String name;
         private final int maxDoc;
         private String luceneVersion = "10.0.0";
+        private boolean termStats = true;
         private final TreeSet<Integer> deleted = new TreeSet<>();
         private final Map<String, FieldSpec> fields = new LinkedHashMap<>();
         private final List<SortSpec> indexSort = new ArrayList<>();
@@ -527,6 +530,12 @@ public final class FakeSegmentSource implements SegmentSource {
             return this;
         }
 
+        /** No postings statistics, as a Lucene before 4.0 keeps none per segment. */
+        public Builder withoutTermStats() {
+            termStats = false;
+            return this;
+        }
+
         public Builder delete(int doc) {
             deleted.add(doc);
             return this;
@@ -538,8 +547,18 @@ public final class FakeSegmentSource implements SegmentSource {
         }
 
         private NavigableMap<Integer, Occurrences> term(String field, String term) {
+            return term(field, bytes(term));
+        }
+
+        private NavigableMap<Integer, Occurrences> term(String field, byte[] term) {
             return postings.computeIfAbsent(field, _ -> new TreeMap<>(Arrays::compareUnsigned))
-                    .computeIfAbsent(bytes(term), _ -> new TreeMap<>());
+                    .computeIfAbsent(term.clone(), _ -> new TreeMap<>());
+        }
+
+        /** {@code term}, any bytes, occurs {@code freq} times in {@code doc}, without positions. */
+        public Builder posting(String field, byte[] term, int doc, int freq) {
+            term(field, term).put(doc, new Occurrences(freq, List.of()));
+            return this;
         }
 
         /** {@code term} occurs {@code freq} times in {@code doc}, without positions. */

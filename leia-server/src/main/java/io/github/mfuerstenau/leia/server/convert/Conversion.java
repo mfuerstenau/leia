@@ -5,6 +5,8 @@ import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertChange;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertChangeKind;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertDerivable;
+import io.github.mfuerstenau.leia.protocol.convert.ConvertDocValues;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertError;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertErrorKind;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertNorms;
@@ -19,6 +21,7 @@ import io.github.mfuerstenau.leia.runtime.LuceneRuntime;
 import io.github.mfuerstenau.leia.runtime.RuntimeIndex;
 import io.github.mfuerstenau.leia.runtime.SegmentSource;
 import io.github.mfuerstenau.leia.runtime.Writer;
+import io.github.mfuerstenau.leia.server.job.ScanProgress;
 import io.github.mfuerstenau.leia.server.runtime.OpenRuntime;
 import io.github.mfuerstenau.leia.server.runtime.Runtimes;
 import java.io.IOException;
@@ -168,17 +171,34 @@ final class Conversion {
         return source.createdMajor() < 7 && target.writer().major() >= 7 ? Writer.Norms.RECOMPUTE : Writer.Norms.COPY;
     }
 
-    /** The plan of a copy of {@code source} by {@code target}. */
-    static ConvertPlan plan(Source source, Target target) throws RpcException {
+    /**
+     * The plan of a copy of {@code source} by {@code target} that derives the doc values of {@code
+     * requests} (ADR 0166): the writer plans the segments with them, unless they have errors.
+     */
+    static ConvertPlan plan(Source source, Target target, List<ConvertDocValues> requests) throws RpcException {
         Writer.Plan plan;
+        List<ConvertDerivable> derivable;
+        DocValuesDerivation.Checked checked;
         try {
-            plan = target.writer().plan(source.segments());
+            derivable = DocValuesDerivation.derivable(source.segments());
+            checked = DocValuesDerivation.check(
+                    source.segments(), requests, target.writer().major());
+            List<SegmentSource> segments = checked.errors().isEmpty()
+                    ? DocValuesDerivation.derive(
+                            source.segments(), requests, new DerivingSegment.Tally(), ScanProgress.NONE)
+                    : source.segments();
+            plan = target.writer().plan(segments);
         } catch (IOException e) {
             throw new RpcException(ErrorCode.INDEX_NOT_READABLE, "Cannot read the index: " + e.getMessage(), e);
         } catch (LinkageError e) {
             throw notSupported(source.open(), e);
         }
         Writer.Norms norms = defaultNorms(source, target);
+        List<ConvertWarning> warnings = new ArrayList<>(warnings(source, plan, norms));
+        warnings.addAll(checked.warnings());
+        List<ConvertError> errors =
+                new ArrayList<>(plan.errors().stream().map(Conversion::error).toList());
+        errors.addAll(checked.errors());
         return new ConvertPlan(
                 target.describe(),
                 source.segments().size(),
@@ -186,8 +206,10 @@ final class Conversion {
                 source.deletedDocuments(),
                 ConvertNorms.valueOf(norms.name()),
                 plan.changes().stream().map(Conversion::change).toList(),
-                warnings(source, plan, norms),
-                plan.errors().stream().map(Conversion::error).toList());
+                warnings,
+                errors,
+                derivable,
+                requests);
     }
 
     /** A change to a field, as the protocol has it. */
