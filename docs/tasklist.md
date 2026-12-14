@@ -69,7 +69,7 @@ Goal: a copy of an index of any Lucene that leia reads, written once by a newer 
   - [x] Protocol: `ConvertDocValues` in `planConvert`/`startConvert`, `ConvertPlan.derivable`, `ConvertResult.docValues`, `setConvertDocValues`
   - [x] Client and CLI: the convert session, `ConvertText`, `--doc-values <FIELD>:<KIND>[:<NAME>]`
   - [x] TUI: Ctrl+V in the window of `W`
-  - [ ] GUI: the derivable fields in the converter
+  - [x] GUI: the derivable fields in the converter
   - [ ] Docs: `AGENTS.md`, the README, `docs/ui/features.md`
 - [ ] Later: points derived from trie terms (ADR 0166 §7)
 

@@ -595,6 +595,27 @@ gui-convert-plan-errors = The copy can't be written
 gui-convert-summary = { $segments } · norms { $norms }
 gui-convert-summary-keep = segments kept
 gui-convert-summary-one = one segment
+gui-convert-dv = Doc values from terms
+gui-convert-dv-hint = For the sorts that old Lucene ran on a field's terms: the copy derives its doc values from them once. Of several terms in a document, the last in term order is kept.
+gui-convert-dv-nothing = No field without doc values has terms to derive them from.
+gui-convert-dv-none = None
+gui-convert-dv-write-as = Write as
+gui-convert-dv-kind = { $kind ->
+    [sorted] SORTED
+    [int] NUMERIC, int
+    [long] NUMERIC, long
+    [float] NUMERIC, float
+   *[double] NUMERIC, double
+}
+gui-convert-dv-terms = { $encoding ->
+    [trie_int] Trie ints
+    [trie_long] Trie longs
+   *[text] Text
+}{ $values ->
+    [single] , one per doc
+    [several] , several per doc
+   *[other] { "" }
+}
 
 ## The check (CH-1 to CH-3). $key is a key's name.
 

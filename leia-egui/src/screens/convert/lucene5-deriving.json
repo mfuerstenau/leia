@@ -1,0 +1,300 @@
+{
+  "session": 1,
+  "version": 5,
+  "index": "/data/indexes/lucene5",
+  "state": "FORM",
+  "targets": [
+    {
+      "runtime": "lucene10",
+      "luceneVersion": "10.6.0",
+      "major": 10
+    },
+    {
+      "runtime": "lucene9",
+      "luceneVersion": "9.12.3",
+      "major": 9
+    },
+    {
+      "runtime": "lucene7",
+      "luceneVersion": "7.7.3",
+      "major": 7
+    },
+    {
+      "runtime": "lucene5",
+      "luceneVersion": "5.5.5",
+      "major": 5
+    }
+  ],
+  "target": {
+    "runtime": "lucene10",
+    "luceneVersion": "10.6.0",
+    "major": 10
+  },
+  "folder": "/data/indexes/lucene5-lucene10",
+  "segments": "KEEP",
+  "norms": "RECOMPUTE",
+  "normsChoosable": true,
+  "normsText": {
+    "key": "client-convert-norms-recompute",
+    "args": [],
+    "fallback": "computed anew"
+  },
+  "docValues": [
+    {
+      "field": "id",
+      "kind": "SORTED"
+    },
+    {
+      "field": "price",
+      "kind": "INT",
+      "into": "price_dv"
+    }
+  ],
+  "derivable": [
+    {
+      "field": "id",
+      "encoding": "TEXT",
+      "values": "SINGLE"
+    },
+    {
+      "field": "body",
+      "encoding": "TEXT",
+      "values": "SEVERAL"
+    },
+    {
+      "field": "tag",
+      "encoding": "TEXT",
+      "values": "SINGLE"
+    },
+    {
+      "field": "price",
+      "encoding": "TRIE_INT",
+      "values": "UNKNOWN"
+    },
+    {
+      "field": "time",
+      "encoding": "TRIE_LONG",
+      "values": "UNKNOWN"
+    }
+  ],
+  "docValuesText": [
+    {
+      "key": "client-convert-doc-values",
+      "args": [
+        {
+          "name": "field",
+          "kind": "TEXT",
+          "value": "id"
+        },
+        {
+          "name": "kind",
+          "kind": "TEXT",
+          "value": "sorted"
+        }
+      ],
+      "fallback": "id: SORTED doc values from its terms"
+    },
+    {
+      "key": "client-convert-doc-values-into",
+      "args": [
+        {
+          "name": "field",
+          "kind": "TEXT",
+          "value": "price"
+        },
+        {
+          "name": "kind",
+          "kind": "TEXT",
+          "value": "int"
+        },
+        {
+          "name": "into",
+          "kind": "TEXT",
+          "value": "price_dv"
+        }
+      ],
+      "fallback": "price: NUMERIC ints doc values from its terms, as price_dv"
+    }
+  ],
+  "plan": {
+    "target": {
+      "runtime": "lucene10",
+      "luceneVersion": "10.6.0",
+      "major": 10
+    },
+    "segments": 2,
+    "documents": 6,
+    "deletedDocuments": 1,
+    "norms": "RECOMPUTE",
+    "changes": [],
+    "warnings": [
+      {
+        "kind": "DELETED_DROPPED",
+        "count": 1
+      },
+      {
+        "kind": "NORMS_RECOMPUTED"
+      },
+      {
+        "kind": "TRIE_NUMERICS"
+      },
+      {
+        "kind": "PER_FIELD_FORMATS"
+      },
+      {
+        "kind": "DOC_VALUES_FIXED_SCHEMA",
+        "subject": "id"
+      },
+      {
+        "kind": "DOC_VALUES_UNCHECKED",
+        "subject": "price"
+      },
+      {
+        "kind": "DOC_VALUES_LATER_DOCS",
+        "subject": "price_dv"
+      }
+    ],
+    "errors": [],
+    "derivable": [
+      {
+        "field": "id",
+        "encoding": "TEXT",
+        "values": "SINGLE"
+      },
+      {
+        "field": "body",
+        "encoding": "TEXT",
+        "values": "SEVERAL"
+      },
+      {
+        "field": "tag",
+        "encoding": "TEXT",
+        "values": "SINGLE"
+      },
+      {
+        "field": "price",
+        "encoding": "TRIE_INT",
+        "values": "UNKNOWN"
+      },
+      {
+        "field": "time",
+        "encoding": "TRIE_LONG",
+        "values": "UNKNOWN"
+      }
+    ],
+    "docValues": [
+      {
+        "field": "id",
+        "kind": "SORTED"
+      },
+      {
+        "field": "price",
+        "kind": "INT",
+        "into": "price_dv"
+      }
+    ]
+  },
+  "planSummary": {
+    "key": "client-convert-plan-summary",
+    "args": [
+      {
+        "name": "documents",
+        "kind": "NUMBER",
+        "value": "6"
+      },
+      {
+        "name": "segments",
+        "kind": "NUMBER",
+        "value": "2"
+      },
+      {
+        "name": "deleted",
+        "kind": "NUMBER",
+        "value": "1"
+      }
+    ],
+    "fallback": "6 documents in 2 segments; 1 deleted one dropped"
+  },
+  "changes": [],
+  "warnings": [
+    {
+      "key": "client-convert-warning-deleted-dropped",
+      "args": [
+        {
+          "name": "count",
+          "kind": "NUMBER",
+          "value": "1"
+        }
+      ],
+      "fallback": "1 deleted document is dropped, so the documents after it get new numbers"
+    },
+    {
+      "key": "client-convert-warning-norms-recomputed",
+      "args": [
+        {
+          "name": "lucene",
+          "kind": "TEXT",
+          "value": "10.6.0"
+        }
+      ],
+      "fallback": "Norms are computed anew from each field's length, as Lucene 10.6.0 does; index-time boosts in the old norms are lost"
+    },
+    {
+      "key": "client-convert-warning-trie-numerics",
+      "args": [],
+      "fallback": "Numeric fields of Lucene before 6 are trie-encoded terms, and stay terms, not points"
+    },
+    {
+      "key": "client-convert-warning-per-field-formats",
+      "args": [
+        {
+          "name": "lucene",
+          "kind": "TEXT",
+          "value": "10.6.0"
+        }
+      ],
+      "fallback": "Per-field formats, such as those of completion fields, become Lucene 10.6.0's defaults"
+    },
+    {
+      "key": "client-convert-warning-doc-values-fixed-schema",
+      "args": [
+        {
+          "name": "field",
+          "kind": "TEXT",
+          "value": "id"
+        },
+        {
+          "name": "lucene",
+          "kind": "TEXT",
+          "value": "10.6.0"
+        }
+      ],
+      "fallback": "id: Lucene 10.6.0 refuses a later document with id but without these doc values, so its writer must add them"
+    },
+    {
+      "key": "client-convert-warning-doc-values-unchecked",
+      "args": [
+        {
+          "name": "field",
+          "kind": "TEXT",
+          "value": "price"
+        }
+      ],
+      "fallback": "price: whether a document has several terms is counted only by the copy"
+    },
+    {
+      "key": "client-convert-warning-doc-values-later-docs",
+      "args": [
+        {
+          "name": "field",
+          "kind": "TEXT",
+          "value": "price_dv"
+        }
+      ],
+      "fallback": "price_dv: a document added later has no value unless its writer adds one"
+    }
+  ],
+  "errors": [],
+  "busy": false,
+  "startable": true
+}
