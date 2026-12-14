@@ -229,6 +229,35 @@ impl<'a> Button<'a> {
     }
 }
 
+/// The label `label(name)` makes, its `name` cut short with "…" where a button of `size` would be
+/// wider than `max`: the name whole when it fits, "…" alone at the least. The name is cut, not the
+/// label, so that the words around it stay, wherever a language puts them.
+pub fn fitted(ui: &Ui, size: Size, max: f32, name: &str, label: impl Fn(&str) -> String) -> String {
+    let fits = |label: &str| Button::new(label).size(size).width(ui) <= max;
+    let whole = label(name);
+    if fits(&whole) {
+        return whole;
+    }
+    let cut = |chars: usize| {
+        let end = name
+            .char_indices()
+            .nth(chars)
+            .map_or(name.len(), |(i, _)| i);
+        label(&format!("{}…", &name[..end]))
+    };
+    // The most characters of the name that fit, between none and all but one.
+    let (mut fit, mut over) = (0, name.chars().count());
+    while over - fit > 1 {
+        let mid = usize::midpoint(fit, over);
+        if fits(&cut(mid)) {
+            fit = mid;
+        } else {
+            over = mid;
+        }
+    }
+    cut(fit)
+}
+
 /// The close button's fill under the pointer, as the desktops have it.
 const CLOSE_HOVER: Color32 = Color32::from_rgb(0xe8, 0x11, 0x23);
 
@@ -636,5 +665,41 @@ mod tests {
             ]
         });
         assert_eq!(rects[1].width() - rects[0].width(), ICON + ICON_GAP);
+    }
+
+    /// What `fitted` answers, and the width of a small button with it.
+    fn fit(max: f32, name: &str, label: impl Fn(&str) -> String) -> (String, f32) {
+        let out = std::cell::RefCell::new((String::new(), 0.0));
+        drawn(|ui| {
+            let fitted = fitted(ui, Size::Small, max, name, &label);
+            let width = Button::new(&fitted).size(Size::Small).width(ui);
+            *out.borrow_mut() = (fitted, width);
+            vec![]
+        });
+        out.into_inner()
+    }
+
+    #[test]
+    fn a_name_that_fits_is_kept_whole() {
+        let (label, _) = fit(400.0, "title", |n| format!("Analyze for {n}"));
+        assert_eq!(label, "Analyze for title");
+    }
+
+    #[test]
+    fn a_long_name_is_cut_short_and_the_words_around_it_stay() {
+        let name = "a_very_long_field_name_that_no_details_panel_has_room_for_at_all";
+        let (label, width) = fit(220.0, name, |n| format!("Für {n} analysieren"));
+        assert!(width <= 220.0, "{width}");
+        assert!(label.starts_with("Für a_very"), "{label}");
+        assert!(label.ends_with("… analysieren"), "{label}");
+    }
+
+    #[test]
+    fn a_name_is_cut_between_characters_and_at_the_least_to_an_ellipsis() {
+        let (label, width) = fit(160.0, &"äöü€😀".repeat(20), |n| format!("Docs {n}"));
+        assert!(width <= 160.0, "{width}");
+        assert!(label.ends_with('…'), "{label}");
+        let (label, _) = fit(0.0, "name", |n| format!("Analyze for {n}"));
+        assert_eq!(label, "Analyze for …");
     }
 }

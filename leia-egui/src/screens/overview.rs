@@ -33,6 +33,7 @@ use crate::{
     widgets::{
         alert::{Kind, alert},
         bands::{self, Foot},
+        button::{self, Button, Size},
         jobs::{self, Job},
         split,
         states::{self, Action},
@@ -1410,10 +1411,9 @@ fn details(
     }
 }
 
-/// The field on the analysis (AN-4 from OV-2): what its analyzer makes of a text; only an indexed
-/// field has one.
-/// Whether a field's terms can be exported: it has terms, and the runtime exports them.
-/// The field's actions below its top terms: the documents that store it, and its analysis.
+/// The field's actions below its top terms: the documents that store it, and its analysis. Side
+/// by side while both fit, else one below the other, each with the field's name cut short where
+/// it would run past the panel's edge.
 fn field_actions(
     ui: &mut Ui,
     view: &OverviewView,
@@ -1421,16 +1421,43 @@ fn field_actions(
     field: &IndexField,
     features: &[Feature],
 ) -> (bool, bool) {
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
+    let tr = &crate::words::tr(ui.ctx());
+    let label = |key: &'static str| move |name: &str| tr.t_args(key, &[Arg::text("field", name)]);
+    let (storing, analyze) = (
+        label("gui-overview-storing"),
+        label("gui-overview-analyze-for"),
+    );
+    let gap = 8.0;
+    let width = |l: String| Button::new(&l).size(Size::Small).width(ui);
+    let beside = width(storing(&field.name)) + gap + width(analyze(&field.name));
+    if beside <= ui.available_width() {
+        return ui
+            .horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = gap;
+                (
+                    storing_button(ui, view, row, field, features, &storing(&field.name)),
+                    analyze_button(ui, field, &analyze(&field.name)),
+                )
+            })
+            .inner;
+    }
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = gap;
+        let max = ui.available_width();
+        let fit = |ui: &Ui, label: &dyn Fn(&str) -> String| {
+            button::fitted(ui, Size::Small, max, &field.name, label)
+        };
+        let storing = fit(ui, &storing);
+        let analyze = fit(ui, &analyze);
         (
-            storing_button(ui, view, row, field, features),
-            analyze_button(ui, field),
+            storing_button(ui, view, row, field, features, &storing),
+            analyze_button(ui, field, &analyze),
         )
     })
     .inner
 }
 
+/// Whether a field's terms can be exported: it has terms, and the runtime exports them.
 fn exports_terms(field: &IndexField, features: &[Feature]) -> bool {
     field.terms.is_some() && features.contains(&Feature::ExportTerms)
 }
@@ -1454,21 +1481,31 @@ fn export_button(ui: &mut Ui, field: &str, blocked: Option<&str>) -> bool {
     button.clicked()
 }
 
-fn analyze_button(ui: &mut Ui, field: &IndexField) -> bool {
+/// The field on the analysis (AN-4 from OV-2): what its analyzer makes of a text; only an indexed
+/// field has one. `label` names the field, cut short if need be: the tip then names it whole.
+fn analyze_button(ui: &mut Ui, field: &IndexField, label: &str) -> bool {
     let tr = &crate::words::tr(ui.ctx());
     let indexed = field.index_options != IndexOptions::None;
     let name = [Arg::text("field", &field.name)];
-    ui.add_enabled_ui(indexed, |ui| {
-        theme::small_button(
-            ui,
-            &tr.t_args("gui-overview-analyze-for", &name),
-            Variant::Ghost,
-        )
-    })
-    .inner
-    .on_hover_text(tr.t("gui-overview-analyze-tip"))
-    .on_disabled_hover_text(tr.t_args("gui-overview-not-indexed", &name))
-    .clicked()
+    let tip = whole_in_tip(
+        tr.t("gui-overview-analyze-tip"),
+        label,
+        tr.t_args("gui-overview-analyze-for", &name),
+    );
+    ui.add_enabled_ui(indexed, |ui| theme::small_button(ui, label, Variant::Ghost))
+        .inner
+        .on_hover_text(tip)
+        .on_disabled_hover_text(tr.t_args("gui-overview-not-indexed", &name))
+        .clicked()
+}
+
+/// A button's tip, below its label whole where the button shows it cut short.
+fn whole_in_tip(tip: String, shown: &str, whole: String) -> String {
+    if shown == whole {
+        tip
+    } else {
+        format!("{whole}\n{tip}")
+    }
 }
 
 /// The documents that store the field, on the documents (DO-7 from OV-4): refused once the stored
@@ -1479,6 +1516,7 @@ fn storing_button(
     row: &OverviewRow,
     field: &IndexField,
     features: &[Feature],
+    label: &str,
 ) -> bool {
     let supported =
         features.contains(&Feature::StoredFields) && features.contains(&Feature::Filter);
@@ -1487,11 +1525,7 @@ fn storing_button(
     let name = [Arg::text("field", &field.name)];
     let button = ui
         .add_enabled_ui(supported && !none, |ui| {
-            theme::small_button(
-                ui,
-                &tr.t_args("gui-overview-storing", &name),
-                Variant::Ghost,
-            )
+            theme::small_button(ui, label, Variant::Ghost)
         })
         .inner;
     let why = if supported {
@@ -1500,7 +1534,11 @@ fn storing_button(
         tr.t("gui-overview-no-stored-filter")
     };
     button
-        .on_hover_text(tr.t("gui-overview-storing-tip"))
+        .on_hover_text(whole_in_tip(
+            tr.t("gui-overview-storing-tip"),
+            label,
+            tr.t_args("gui-overview-storing", &name),
+        ))
         .on_disabled_hover_text(why)
         .clicked()
 }
@@ -1825,6 +1863,48 @@ mod tests {
             total_terms: None,
             version: 1,
         }
+    }
+
+    /// The rect the field's two actions take, drawn in a panel `width` wide, and the panel's.
+    fn actions(name: &str, width: f32) -> (egui::Rect, egui::Rect) {
+        let ctx = egui::Context::default();
+        theme::apply(&ctx, theme::Theme::ZincDark, true);
+        let field = field(0, name, true);
+        let view = view(vec![row(0, TermScanState::Done, false)], Some(0));
+        let features = [Feature::StoredFields, Feature::Filter];
+        let mut out = (egui::Rect::NOTHING, egui::Rect::NOTHING);
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                vec2(800.0, 600.0),
+            )),
+            ..egui::RawInput::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| {
+            ui.allocate_ui(vec2(width, 600.0), |ui| {
+                ui.set_max_width(width);
+                field_actions(ui, &view, &view.rows[0], &field, &features);
+                out = (ui.min_rect(), ui.max_rect());
+            });
+        });
+        output.textures_delta.clear();
+        out
+    }
+
+    #[test]
+    fn the_field_actions_stay_inside_the_panel_whatever_the_name() {
+        let long = "a_very_long_field_name_that_no_details_panel_has_room_for_at_all";
+        let (used, panel) = actions(long, 300.0);
+        assert!(used.right() <= panel.right(), "{used:?} past {panel:?}");
+        // One below the other.
+        assert!(used.height() >= 2.0 * Size::Small.height(), "{used:?}");
+    }
+
+    #[test]
+    fn short_field_actions_share_a_row() {
+        let (used, panel) = actions("title", 600.0);
+        assert!(used.right() <= panel.right(), "{used:?} past {panel:?}");
+        assert_eq!(used.height(), Size::Small.height());
     }
 
     #[test]
