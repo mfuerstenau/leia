@@ -126,6 +126,7 @@ Where the runtimes give the same feature in different ways. The facades of 5.5.5
 | Directory class in the stats (ADR 0069) | ✓; `fs` gives `NIOFSDirectory`, as 3.6 can't unmap | ✓ | ✓ | ✓ | ✓ |
 | More-Like-This (ADR 0066, ADR 0074) | – | as 7.7.3, but one count of each term over all the fields, its clause in the first field with the most documents | as 9.12.3, but with the live documents for the idf and each token counted once | built from the reader before the rewrite, its terms worked out as leia-core does | leia-core's |
 | More-Like-This cancellation | – | between fields while the terms are counted, then per segment | as 5.5.5 | between fields while the terms are counted, then through the searcher's `QueryTimeout` | through `ExitableDirectoryReader` |
+| Doc values as a whole (ADR 0167) | – | random access by document; a sorted field's values merged forward from each segment's `termsEnum` | iterators | iterators; the values of a sorted set counted by `docValueCount` where the Lucene has it, else to `NO_MORE_ORDS` | iterators |
 | Doc values queries (ADR 0066, ADR 0074) | – | the sandbox's range, terms and numbers queries, and leia-core's for `BINARY`, copied | Lucene's slow queries and the sandbox's for sets, and leia-core's for `BINARY`, copied | Lucene's slow queries, and leia-core's for `BINARY`, copied | leia-core's |
 
 ## Servers

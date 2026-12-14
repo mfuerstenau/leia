@@ -3,6 +3,7 @@ package io.github.mfuerstenau.leia.client.terms;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.mfuerstenau.leia.client.session.ManualScheduler;
 import io.github.mfuerstenau.leia.client.session.RecordingSink;
 import io.github.mfuerstenau.leia.client.session.ScriptedBackend;
 import io.github.mfuerstenau.leia.protocol.ErrorCode;
@@ -87,9 +88,10 @@ class TermsSessionTest {
 
     private final ScriptedBackend server = new ScriptedBackend();
     private final RecordingSink sink = new RecordingSink();
+    private final ManualScheduler scheduler = new ManualScheduler();
 
     private TermsSession session(int window) {
-        return new TermsSession(7, server, Runnable::run, sink, FIELDS, Feature.all(), window, null);
+        return new TermsSession(7, server, Runnable::run, scheduler, sink, FIELDS, Feature.all(), window, null);
     }
 
     private static BytesValue text(String value) {

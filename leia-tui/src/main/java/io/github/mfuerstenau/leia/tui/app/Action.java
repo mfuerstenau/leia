@@ -133,6 +133,18 @@ public sealed interface Action {
     /** Walk back on the graphs (ADR 0085). */
     record WalkBackTerms(long session) implements Action {}
 
+    /** Count the selected doc values row's doc values (ADR 0167). */
+    record CountTermsDocValues(long session) implements Action {}
+
+    /** Compare the selected doc values row's sorted doc values with its terms (ADR 0167). */
+    record CompareTermsDocValues(long session) implements Action {}
+
+    /** Cancel the selected doc values row's count and comparison that run (ADR 0167). */
+    record CancelTermsDocValues(long session) implements Action {}
+
+    /** Show the doc values rows' numbers in {@code number}'s format. */
+    record NumberTermsDocValues(long session, DocValuesNumber number) implements Action {}
+
     /** Show the selected field's terms from {@code text} on. */
     record SeekTerms(long session, String text) implements Action {}
 

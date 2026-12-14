@@ -278,10 +278,10 @@ class SessionPilotTest {
         openAtStart(index, OpenMode.READER);
         assertThat(screen()).contains("Documents  7 live, 1 deleted, 8 max");
 
-        // id, body, tag, then the point fields.
+        // id, body, tag, the five doc values fields (ADR 0167), then the point fields.
         pilot.press('3');
         settle();
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 8; i++) {
             pilot.press(KeyCode.DOWN);
             settle();
         }

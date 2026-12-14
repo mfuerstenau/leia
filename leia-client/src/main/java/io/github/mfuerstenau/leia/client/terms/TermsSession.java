@@ -1,6 +1,9 @@
 package io.github.mfuerstenau.leia.client.terms;
 
+import io.github.mfuerstenau.leia.client.jobs.JobPoller;
+import io.github.mfuerstenau.leia.client.jobs.PollCadence;
 import io.github.mfuerstenau.leia.client.session.Failures;
+import io.github.mfuerstenau.leia.client.session.Scheduler;
 import io.github.mfuerstenau.leia.client.session.ScreenSession;
 import io.github.mfuerstenau.leia.client.session.ViewVersion;
 import io.github.mfuerstenau.leia.client.terms.TermsModel.Request;
@@ -16,14 +19,19 @@ import io.github.mfuerstenau.leia.protocol.app.terms.TermsColumn;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowKind;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsView;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
+import io.github.mfuerstenau.leia.protocol.docvalues.GetDocValuesParams;
+import io.github.mfuerstenau.leia.protocol.docvalues.StartDocValuesComparisonParams;
+import io.github.mfuerstenau.leia.protocol.docvalues.StartDocValuesStatsParams;
 import io.github.mfuerstenau.leia.protocol.index.Feature;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
+import io.github.mfuerstenau.leia.protocol.job.JobParams;
 import io.github.mfuerstenau.leia.protocol.knn.GetKnnGraphNodeParams;
 import io.github.mfuerstenau.leia.protocol.knn.GetKnnGraphNodesParams;
 import io.github.mfuerstenau.leia.protocol.knn.GetKnnGraphParams;
 import io.github.mfuerstenau.leia.protocol.points.GetPointCellParams;
 import io.github.mfuerstenau.leia.protocol.points.GetPointTreeParams;
+import io.github.mfuerstenau.leia.protocol.search.DocValuesNumber;
 import io.github.mfuerstenau.leia.protocol.terms.GetPostingsParams;
 import io.github.mfuerstenau.leia.protocol.terms.GetTermsParams;
 import java.util.LinkedHashMap;
@@ -35,6 +43,8 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.function.BiConsumer;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -48,12 +58,15 @@ import org.jspecify.annotations.Nullable;
  */
 public final class TermsSession implements ScreenSession {
 
+    private static final Logger LOG = Logger.getLogger(TermsSession.class.getName());
+
     /** How many marks a session keeps; an older one is forgotten. */
     public static final int MAX_MARKS = 64;
 
     private final long id;
     private final Backend server;
     private final Executor clientThread;
+    private final Scheduler scheduler;
     private final ViewVersion version;
     private final int window;
 
@@ -72,12 +85,18 @@ public final class TermsSession implements ScreenSession {
 
     private boolean closed;
 
+    /** The polls of the doc values rows' jobs (ADR 0167). */
+    private final JobPoller<DocValuesRows.Poll> poller = new JobPoller<>();
+
+    private boolean ticking;
+
     /**
      * The terms screen of an index with these fields, which can do {@code features}.
      *
      * @param id the session's id
      * @param server the server's backend, which the fetches go to
      * @param clientThread runs the replies of the server's calls on the client's thread
+     * @param scheduler runs the polls of the doc values rows' jobs on the client's thread
      * @param sink where the changes are notified
      * @param window how many rows of a list the frontend shows (ADR 0141)
      * @param filter the filter of the documents screen to read the postings through; null for none
@@ -86,6 +105,7 @@ public final class TermsSession implements ScreenSession {
             long id,
             Backend server,
             Executor clientThread,
+            Scheduler scheduler,
             NotificationSink sink,
             List<IndexField> fields,
             Set<Feature> features,
@@ -94,6 +114,7 @@ public final class TermsSession implements ScreenSession {
         this.id = id;
         this.server = server;
         this.clientThread = clientThread;
+        this.scheduler = scheduler;
         this.version = new ViewVersion(id, sink);
         this.window = window;
         this.model = new TermsModel(fields).withFeatures(features);
@@ -173,6 +194,8 @@ public final class TermsSession implements ScreenSession {
             } else if (focus == TermsColumn.TERMS) {
                 request = model.openCell();
             }
+        } else if (model.showsDocValues()) {
+            // A value's documents are a search's, which the view hands over (ADR 0167).
         } else if (focus == TermsColumn.TERMS) {
             model.focusRight(false);
         }
@@ -242,6 +265,32 @@ public final class TermsSession implements ScreenSession {
         return answer();
     }
 
+    /** Counts the selected doc values row's doc values, as a job it polls (ADR 0167). */
+    public TermsView countDocValues() {
+        model.setNote(null);
+        model.countDocValues().ifPresent(this::perform);
+        return answer();
+    }
+
+    /** Compares the selected sorted field's doc values with its terms, as a job it polls (ADR 0167). */
+    public TermsView compareDocValues() {
+        model.setNote(null);
+        model.compareDocValues().ifPresent(this::perform);
+        return answer();
+    }
+
+    /** Cancels the selected doc values row's count and comparison that run. */
+    public TermsView cancelDocValues() {
+        model.cancelDocValues().forEach(this::perform);
+        return answer();
+    }
+
+    /** Shows a numeric field's doc values in {@code number}'s format. */
+    public TermsView number(DocValuesNumber number) {
+        model.setNumber(number);
+        return answer();
+    }
+
     /** Keeps where the screen is under {@code mark} (ADR 0053, ADR 0141). */
     public TermsView mark(long mark) {
         model.setNote(null);
@@ -271,14 +320,17 @@ public final class TermsSession implements ScreenSession {
 
     /** The index was reopened with these fields. */
     public void reopened(List<IndexField> fields) {
+        model.cancelAllDocValues().forEach(this::perform);
         model = model.reopened(fields);
         marks.clear();
         model.initialRequest().ifPresent(this::perform);
         changed();
     }
 
+    /** Closes the session at the frontend's asking: cancels the doc values rows' jobs, and notifies nothing. */
     @Override
     public void close() {
+        model.cancelAllDocValues().forEach(this::perform);
         closed = true;
     }
 
@@ -296,6 +348,7 @@ public final class TermsSession implements ScreenSession {
             version.next();
         }
         version.handedOut();
+        watch();
         return withVersion(content);
     }
 
@@ -309,6 +362,7 @@ public final class TermsSession implements ScreenSession {
             shown = content;
             version.changed();
         }
+        watch();
     }
 
     private TermsView withVersion(TermsView content) {
@@ -333,7 +387,8 @@ public final class TermsSession implements ScreenSession {
                 content.hit(),
                 content.document(),
                 content.search(),
-                content.exportField());
+                content.exportField(),
+                content.docValues());
     }
 
     /** A reply of the model that may ask for the next fetch. */
@@ -410,6 +465,106 @@ public final class TermsSession implements ScreenSession {
                                         Optionals.optionalInt(load.docId()))),
                         none(result -> model.knnNodeLoaded(load, result)),
                         none(error -> model.knnNodeFailed(load, error)));
+            case Request.LoadDocValues load ->
+                fetch(
+                        server.call(
+                                Methods.GET_DOC_VALUES,
+                                new GetDocValuesParams(
+                                        load.field(),
+                                        Optional.ofNullable(load.from()),
+                                        TermsModel.DOC_VALUES_PAGE,
+                                        // As the terms (ADR 0164): a sought list starts with the values before.
+                                        load.more() || load.from() == null
+                                                ? OptionalInt.empty()
+                                                : OptionalInt.of(TermsModel.TERMS_BEFORE))),
+                        result -> model.docValuesLoaded(load, result),
+                        none(error -> model.docValuesFailed(load, error)));
+            case Request.StartDocValuesStats start ->
+                fetch(
+                        server.call(
+                                Methods.START_DOC_VALUES_STATS,
+                                new StartDocValuesStatsParams(start.field(), TermsModel.DOC_VALUES_TOP)),
+                        job -> model.statsStarted(start, job.jobId()),
+                        none(error -> model.statsFailed(start, error)));
+            case Request.StartDocValuesComparison start ->
+                fetch(
+                        server.call(
+                                Methods.START_DOC_VALUES_COMPARISON,
+                                new StartDocValuesComparisonParams(start.field(), TermsModel.DOC_VALUES_SAMPLE)),
+                        job -> model.comparisonStarted(start, job.jobId()),
+                        none(error -> model.comparisonFailed(start, error)));
+            case Request.CancelJob cancel ->
+                replied(server.call(Methods.CANCEL_JOB, new JobParams(cancel.jobId())), (_, error) -> {
+                    if (error != null) {
+                        LOG.log(Level.FINE, error, () -> "Cannot cancel job " + cancel.jobId());
+                    }
+                });
+        }
+    }
+
+    /** After each event: a new round of first polls if the jobs changed, and the tick after them. */
+    private void watch() {
+        if (poller.watch(polls())) {
+            scheduleFirstPoll();
+        }
+    }
+
+    private List<DocValuesRows.Poll> polls() {
+        return closed ? List.of() : model.docValues().polls();
+    }
+
+    private void scheduleFirstPoll() {
+        if (!poller.firstPollsLeft()) {
+            scheduleTick();
+            return;
+        }
+        long round = poller.round();
+        scheduler.after(PollCadence.FIRST_INTERVAL, () -> {
+            if (!closed && poller.firstPollDue(round)) {
+                poll();
+                scheduleFirstPoll();
+            }
+        });
+    }
+
+    /** Polls every {@link PollCadence#INTERVAL} while there are jobs, outside a round of first polls. */
+    private void scheduleTick() {
+        if (ticking || polls().isEmpty()) {
+            return;
+        }
+        ticking = true;
+        scheduler.after(PollCadence.INTERVAL, () -> {
+            ticking = false;
+            if (closed) {
+                return;
+            }
+            if (!poller.firstPollsLeft()) {
+                poll();
+            }
+            scheduleTick();
+        });
+    }
+
+    private void poll() {
+        for (DocValuesRows.Poll poll : polls()) {
+            if (!poller.send(poll)) {
+                continue;
+            }
+            CompletableFuture<?> call = poll.stats()
+                    ? server.call(Methods.GET_DOC_VALUES_STATS, new JobParams(poll.jobId()))
+                    : server.call(Methods.GET_DOC_VALUES_COMPARISON, new JobParams(poll.jobId()));
+            replied(call, (result, error) -> {
+                poller.returned(poll);
+                if (closed) {
+                    return;
+                }
+                if (result != null) {
+                    model.polled(poll, result);
+                } else {
+                    model.pollFailed(poll, Failures.of(error, "A job of the terms screen"));
+                }
+                changed();
+            });
         }
     }
 

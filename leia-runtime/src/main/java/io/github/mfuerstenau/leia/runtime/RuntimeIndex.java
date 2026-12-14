@@ -68,6 +68,11 @@ public interface RuntimeIndex extends Closeable {
     /** More-Like-This queries, by a document or a text (ADR 0066). */
     Optional<MoreLikeThisSearch> moreLikeThisSearch();
 
+    /** A field's doc values as a whole: a sorted field's values, and the doc values counted (ADR 0167). */
+    default Optional<DocValuesBrowse> docValuesBrowse() {
+        return Optional.empty();
+    }
+
     /** The segments, read forward for a copy in another Lucene (ADR 0134). */
     default Optional<Copy> copy() {
         return Optional.empty();

@@ -17,12 +17,16 @@ import dev.tamboui.terminal.Frame;
 import dev.tamboui.text.CharWidth;
 import dev.tamboui.text.Line;
 import dev.tamboui.text.Span;
+import dev.tamboui.text.Text;
 import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
+import dev.tamboui.widgets.block.Block;
+import dev.tamboui.widgets.paragraph.Paragraph;
 import dev.tamboui.widgets.table.Cell;
 import dev.tamboui.widgets.table.Row;
 import dev.tamboui.widgets.table.Table;
 import dev.tamboui.widgets.table.TableState;
+import io.github.mfuerstenau.leia.client.documents.NumberFormat;
 import io.github.mfuerstenau.leia.client.terms.TermHit;
 import io.github.mfuerstenau.leia.client.terms.TermsViews;
 import io.github.mfuerstenau.leia.client.values.PointFormat;
@@ -30,6 +34,12 @@ import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.app.terms.KnnGraphRow;
 import io.github.mfuerstenau.leia.protocol.app.terms.PointTreeRow;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsColumn;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsDocValueList;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsDocValueNumber;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsDocValueSearch;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsDocValues;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsDocValuesComparison;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsDocValuesStats;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsDocument;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsFieldRow;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsKnnGraph;
@@ -40,6 +50,11 @@ import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowKind;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsTermList;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsView;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
+import io.github.mfuerstenau.leia.protocol.docvalues.DocValueCount;
+import io.github.mfuerstenau.leia.protocol.docvalues.DocValueEntry;
+import io.github.mfuerstenau.leia.protocol.docvalues.DocValuesComparison;
+import io.github.mfuerstenau.leia.protocol.docvalues.DocValuesStats;
+import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
 import io.github.mfuerstenau.leia.protocol.index.Feature;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.knn.GetKnnGraphNodeResult;
@@ -51,6 +66,7 @@ import io.github.mfuerstenau.leia.protocol.knn.KnnGraphSegment;
 import io.github.mfuerstenau.leia.protocol.knn.KnnGraphShape;
 import io.github.mfuerstenau.leia.protocol.points.GetPointTreeResult;
 import io.github.mfuerstenau.leia.protocol.points.LeafPoint;
+import io.github.mfuerstenau.leia.protocol.search.DocValuesNumber;
 import io.github.mfuerstenau.leia.protocol.terms.Posting;
 import io.github.mfuerstenau.leia.protocol.terms.PostingsFilter;
 import io.github.mfuerstenau.leia.protocol.terms.TermEntry;
@@ -107,6 +123,12 @@ public final class Terms {
     /** Wide enough for the title of the postings in a filter (ADR 0032). */
     private static final int POSTINGS_WIDTH = 34;
 
+    /** Wide enough for the count of doc values and their comparison with the terms (ADR 0167). */
+    private static final int DOC_VALUES_WIDTH = 38;
+
+    /** The lines of the comparison's summary and of each side's first values. */
+    private static final int WRAPPED_LINES = 3;
+
     /** Wide enough for a neighbour of a graph of any size (ADR 0085). */
     private static final int NEIGHBOURS_WIDTH = 42;
 
@@ -147,6 +169,18 @@ public final class Terms {
 
         /** Searches the documents with the term (ADR 0052). */
         record Search(String field, BytesValue term) implements Input {}
+
+        /** Searches the documents with the doc value (ADR 0167). */
+        record SearchDocValue(TermsDocValueSearch search) implements Input {}
+
+        /** Counts the selected row's doc values (ADR 0167). */
+        record CountDocValues() implements Input {}
+
+        /** Compares the selected row's sorted doc values with its terms (ADR 0167). */
+        record CompareDocValues() implements Input {}
+
+        /** Shows the doc values rows' numbers in {@code number}'s format. */
+        record DocValuesNumberFormat(DocValuesNumber number) implements Input {}
 
         /** A key that the index lacks a feature for (ADR 0044); {@code what} names it. */
         record Unsupported(String what) implements Input {}
@@ -255,6 +289,24 @@ public final class Terms {
         return selectedKind() == TermsRowKind.POINTS;
     }
 
+    /** Whether the selected field's doc values are shown rather than its terms (ADR 0167). */
+    public boolean showsDocValues() {
+        return selectedKind() == TermsRowKind.DOC_VALUES;
+    }
+
+    /** Whether a count of doc values or their comparison with the terms runs for the selected row, which Esc stops. */
+    public boolean docValuesRunning() {
+        return view != null
+                && view.docValues()
+                        .filter(values -> values.stats()
+                                        .filter(TermsDocValuesStats::running)
+                                        .isPresent()
+                                || values.comparison()
+                                        .filter(TermsDocValuesComparison::running)
+                                        .isPresent())
+                        .isPresent();
+    }
+
     private @Nullable TermsRowKind selectedKind() {
         return view == null
                 ? null
@@ -316,7 +368,12 @@ public final class Terms {
             return unsupported.map(Input.Unsupported::new);
         }
         Optional<IndexField> field = selectedField();
-        if (showsGraph() || showsPoints()) {
+        if (showsDocValues()) {
+            Optional<Input> input = docValuesKey(key);
+            if (input.isPresent()) {
+                return input;
+            }
+        } else if (showsGraph() || showsPoints()) {
             if (key.isChar('t') && showsPoints()) {
                 pointFormats.cycle(field.orElseThrow());
                 return Optional.of(new Input.Consumed());
@@ -348,6 +405,64 @@ public final class Terms {
             return focus;
         }
         return moveSelection(key);
+    }
+
+    /**
+     * What a key does on a doc values row (ADR 0167): {@code s} counts, {@code =} compares with the
+     * terms, {@code t} cycles the numbers' format, {@code /} seeks a sorted field's values, and Enter
+     * on a value searches its documents.
+     */
+    private Optional<Input> docValuesKey(KeyEvent key) {
+        TermsView shown = Objects.requireNonNull(view);
+        TermsDocValues values = shown.docValues().orElse(null);
+        DocValuesType type = selectedField().map(IndexField::docValuesType).orElse(DocValuesType.NONE);
+        if (key.isChar('s')) {
+            return Optional.of(new Input.CountDocValues());
+        }
+        if (key.isChar('=')) {
+            if (values == null || !values.canCompare()) {
+                note = words.t("tui-terms-dv-only-sorted", Arg.text("key", "="));
+                return Optional.of(new Input.Consumed());
+            }
+            return Optional.of(new Input.CompareDocValues());
+        }
+        if (key.isChar('t')) {
+            if (type != DocValuesType.NUMERIC && type != DocValuesType.SORTED_NUMERIC) {
+                note = words.t("tui-terms-dv-only-numbers", Arg.text("key", "t"));
+                return Optional.of(new Input.Consumed());
+            }
+            DocValuesNumber number = values == null ? DocValuesNumber.LONG : values.number();
+            return Optional.of(new Input.DocValuesNumberFormat(
+                    NumberFormat.of(number).next().docValuesNumber()));
+        }
+        if (key.isChar('/')) {
+            if (!canSeek()) {
+                note = words.t("tui-terms-dv-only-sorted", Arg.text("key", "/"));
+                return Optional.of(new Input.Consumed());
+            }
+            seek = new LineInput("");
+            return Optional.of(new Input.Focus(TermsColumn.TERMS));
+        }
+        if (key.isChar('E')) {
+            note = termsOnly(key);
+            return Optional.of(new Input.Consumed());
+        }
+        if (key.code() == KeyCode.ENTER && shown.focus() == TermsColumn.TERMS) {
+            return searchDocValue();
+        }
+        return Optional.empty();
+    }
+
+    /** The selected doc value's search, if the index searches doc values. */
+    private Optional<Input> searchDocValue() {
+        if (!features.contains(Feature.DOC_VALUES_SEARCH)) {
+            return Optional.of(new Input.Unsupported(words.t("tui-feature-search-doc-values")));
+        }
+        return Objects.requireNonNull(view)
+                .docValues()
+                .flatMap(TermsDocValues::search)
+                .<Input>map(Input.SearchDocValue::new)
+                .or(() -> Optional.of(new Input.Consumed()));
     }
 
     /** Enter, as the view says it works on the focused column. */
@@ -431,6 +546,21 @@ public final class Terms {
     /** The screen's keys while the seek prompt is closed (ADR 0120): those the index has the features for (ADR 0044). */
     public Keys keys() {
         Keys.Builder keys = Keys.builder(words).key(MOVE, "←→", "tui-key-column");
+        if (showsDocValues()) {
+            boolean sorted = view != null
+                    && view.docValues().filter(TermsDocValues::canCompare).isPresent();
+            DocValuesType type = selectedField().map(IndexField::docValuesType).orElse(DocValuesType.NONE);
+            return keys.keyIf(sorted, FIND, "/", "tui-key-seek")
+                    .keyIf(sorted && features.contains(Feature.DOC_VALUES_SEARCH), SHOW, "⏎", "tui-key-search-value")
+                    .key(DO, "s", "tui-key-count")
+                    .keyIf(sorted, DO, "=", "tui-key-compare-terms")
+                    .keyIf(
+                            type == DocValuesType.NUMERIC || type == DocValuesType.SORTED_NUMERIC,
+                            SHOW,
+                            "t",
+                            "tui-key-number-format")
+                    .build();
+        }
         if (showsGraph()) {
             if (features.contains(Feature.KNN_GRAPH)) {
                 keys.key(SHOW, "⏎", "tui-key-expand-neighbours-walk-on").key(MOVE, "<", "tui-key-walk-back");
@@ -473,6 +603,18 @@ public final class Terms {
         if (showsPoints()) {
             return jumps;
         }
+        if (showsDocValues()) {
+            if (features.contains(Feature.DOC_VALUES_SEARCH)) {
+                view.docValues()
+                        .flatMap(TermsDocValues::search)
+                        .ifPresent(search -> jumps.add(new GoMenu.Target(
+                                Jump.SEARCH,
+                                words.t(
+                                        "tui-terms-go-search-value",
+                                        Arg.text("field", TextFormat.escapeControl(search.field()))))));
+            }
+            return jumps;
+        }
         if (searchesTerms()) {
             view.search()
                     .ifPresent(term -> jumps.add(new GoMenu.Target(
@@ -497,6 +639,9 @@ public final class Terms {
         boolean graph = showsGraph();
         return switch (jump) {
             case SEARCH -> {
+                if (showsDocValues()) {
+                    yield searchDocValue();
+                }
                 if (points || graph) {
                     note = words.t("tui-terms-only-search", Arg.text("key", "g s"));
                     yield Optional.of(new Input.Consumed());
@@ -563,6 +708,12 @@ public final class Terms {
 
     /** The middle column's selection: the graph's rows, the tree's cells or the terms. */
     private Position middlePosition(TermsView shown) {
+        if (showsDocValues()) {
+            return shown.docValues()
+                    .flatMap(TermsDocValues::values)
+                    .map(values -> new Position(values.selected(), values.size()))
+                    .orElse(new Position(0, 0));
+        }
         if (showsGraph()) {
             return shown.graph()
                     .map(graph -> new Position(graph.selected(), graph.size()))
@@ -580,6 +731,9 @@ public final class Terms {
 
     /** The right column's selection: a node's neighbours, a leaf's points or the postings. */
     private Position rightPosition(TermsView shown) {
+        if (showsDocValues()) {
+            return new Position(0, 0);
+        }
         if (showsGraph()) {
             return shown.graph()
                     .flatMap(graph -> graph.shown()
@@ -631,9 +785,17 @@ public final class Terms {
                 .constraints(
                         Constraint.length(Math.clamp((long) nameWidth + 4, 12, FIELDS_MAX_WIDTH)),
                         Constraint.fill(),
-                        Constraint.length(showsGraph() ? neighboursWidth(shown) : POSTINGS_WIDTH))
+                        Constraint.length(
+                                showsGraph()
+                                        ? neighboursWidth(shown)
+                                        : showsDocValues() ? DOC_VALUES_WIDTH : POSTINGS_WIDTH))
                 .split(area);
         renderFields(frame, columns.get(0), shown);
+        if (showsDocValues()) {
+            renderDocValues(frame, columns.get(1), shown);
+            renderDocValuesStats(frame, columns.get(2), shown);
+            return;
+        }
         if (showsGraph()) {
             renderGraph(frame, columns.get(1), shown);
             renderNeighbours(frame, columns.get(2), shown);
@@ -649,8 +811,9 @@ public final class Terms {
     }
 
     /**
-     * A field's name, for its points row with their dimensions and bytes, such as {@code pt 1×8}, and
-     * for its graph row with its vectors' dimension, such as {@code hnsw 8d}.
+     * A field's name, for its points row with their dimensions and bytes, such as {@code pt 1×8}, for
+     * its graph row with its vectors' dimension, such as {@code hnsw 8d}, and for its doc values row
+     * {@code dv}, whose type the count's panel shows (ADR 0167).
      */
     private String fieldLabel(TermsFieldRow row) {
         String name = TextFormat.escapeControl(row.field().name());
@@ -671,6 +834,7 @@ public final class Terms {
                                 Arg.text(
                                         "dimension",
                                         Integer.toString(row.field().vectorDimension())));
+            case DOC_VALUES -> name + " " + words.t("tui-terms-field-doc-values");
         };
     }
 
@@ -796,6 +960,261 @@ public final class Terms {
                 "terms:" + terms.list(), // not words: the scroll's key
                 terms.offset(),
                 terms.selected() - terms.offset());
+    }
+
+    /** A sorted field's values with their segments, or what the row lists instead (ADR 0167). */
+    private void renderDocValues(Frame frame, Rect area, TermsView shown) {
+        boolean focused = shown.focus() == TermsColumn.TERMS;
+        TermsDocValues docValues = shown.docValues().orElse(null);
+        String name = TextFormat.firstChars(
+                TextFormat.escapeControl(selectedField().map(IndexField::name).orElse("")), 30);
+        if (docValues == null || !docValues.canCompare()) {
+            docValuesMessage(
+                    frame, area, " " + name + " ", focused, words.t("tui-terms-dv-not-sorted", Arg.text("key", "s")));
+            return;
+        }
+        Optional<TermsDocValueList> list = docValues.values();
+        if (list.isEmpty()) {
+            frame.renderWidget(panel(" " + name + " ", focused), area);
+            return;
+        }
+        TermsDocValueList values = list.get();
+        BytesValue from = values.from().orElse(null);
+        String error = words.text(values.error()).orElse(null);
+        String seeks = words.t("tui-terms-seeks", Arg.text("key", "/"));
+        String title;
+        if (seek != null) {
+            title = " "
+                    + words.t(
+                            "tui-terms-from",
+                            Arg.text("field", name),
+                            Arg.text(
+                                    "from",
+                                    TextFormat.escapeControl(seek.before()) + "▏"
+                                            + TextFormat.escapeControl(seek.after())))
+                    + " ";
+        } else if (from != null) {
+            title = " " + words.t("tui-terms-from", Arg.text("field", name), Arg.text("from", fromText(from))) + " "
+                    + seeks + " ";
+        } else {
+            title = " " + name + " " + seeks + " ";
+        }
+        if (values.size() == 0) {
+            String text;
+            if (error != null) {
+                text = words.t("tui-terms-dv-cannot-read", Arg.text("error", error));
+            } else if (from != null) {
+                text = words.t("tui-terms-dv-none-from");
+            } else {
+                text = words.t("tui-terms-dv-none");
+            }
+            docValuesMessage(frame, area, title, focused, text);
+            return;
+        }
+        String segments = words.t("tui-terms-dv-column-segments");
+        int segmentsWidth = Math.max(
+                Selection.numberWidth(values.entries().stream().mapToLong(DocValueEntry::segments)),
+                CharWidth.of(segments));
+        Row header = Row.from(Cell.from(words.t("common-column-value")), right(segments, segmentsWidth))
+                .style(Palette.current().heading());
+        List<Row> rows = new ArrayList<>();
+        for (DocValueEntry entry : values.entries()) {
+            rows.add(Row.from(
+                    Cell.from(TextFormat.bytesText(
+                            entry.value().value(), entry.value().binary())),
+                    right(Integer.toString(entry.segments()), segmentsWidth)));
+        }
+        if (values.offset() + values.entries().size() == values.size()) {
+            tailRow(words, values.more(), error).ifPresent(rows::add);
+        }
+        Table table = table(rows, focused)
+                .widths(Constraint.fill(), Constraint.length(segmentsWidth))
+                .header(header)
+                .block(docValuesPanel(title, area, focused))
+                .build();
+        renderWindow(
+                frame,
+                area,
+                table,
+                "doc-values:" + values.list(), // not words: the scroll's key
+                values.offset(),
+                values.selected() - values.offset());
+    }
+
+    /** The middle column's panel on a doc values row, with a note on its bottom border. */
+    private Block docValuesPanel(String title, Rect area, boolean focused) {
+        String shown = note();
+        return shown == null
+                ? panel(title, focused)
+                : panel(
+                        title,
+                        Line.styled(
+                                " " + Panels.ellipsized(shown, Math.max(area.width() - 4, 1)) + " ",
+                                Palette.current().muted()),
+                        focused);
+    }
+
+    private void docValuesMessage(Frame frame, Rect area, String title, boolean focused, String text) {
+        frame.renderWidget(Panels.wrapped(text, docValuesPanel(title, area, focused), area), area);
+    }
+
+    /** The count of the selected row's doc values and their comparison with the terms, once asked for. */
+    private void renderDocValuesStats(Frame frame, Rect area, TermsView shown) {
+        boolean focused = shown.focus() == TermsColumn.POSTINGS;
+        TermsDocValues docValues = shown.docValues().orElse(null);
+        String title = " " + words.t("tui-terms-dv-title") + " ";
+        int width = Math.max(area.width() - 2, 1);
+        if (docValues == null) {
+            frame.renderWidget(panel(title, focused), area);
+            return;
+        }
+        List<Line> lines = new ArrayList<>();
+        Style heading = Palette.current().heading();
+        Style muted = Palette.current().muted();
+        String type = Structures.docValues(words, docValues.type());
+        boolean numbers = docValues.type() == DocValuesType.NUMERIC || docValues.type() == DocValuesType.SORTED_NUMERIC;
+        lines.add(Line.styled(
+                fit(
+                        numbers
+                                ? words.t(
+                                        "tui-terms-dv-type",
+                                        Arg.text("type", type),
+                                        Arg.text(
+                                                "number",
+                                                words.t("common-number-" + Structures.name(docValues.number()))))
+                                : type,
+                        width),
+                muted));
+        Optional<TermsDocValuesStats> stats = docValues.stats();
+        if (stats.isEmpty()) {
+            lines.add(Line.from(fit(words.t("tui-terms-dv-count-hint", Arg.text("key", "s")), width)));
+        } else {
+            statsLines(lines, stats.get(), docValues.type(), width, heading);
+        }
+        if (docValues.canCompare()) {
+            Optional<TermsDocValuesComparison> comparison = docValues.comparison();
+            if (comparison.isEmpty()) {
+                lines.add(Line.from(fit(words.t("tui-terms-dv-compare-hint", Arg.text("key", "=")), width)));
+            } else {
+                comparisonLines(lines, comparison.get(), width, heading);
+            }
+        }
+        frame.renderWidget(
+                Paragraph.builder()
+                        .text(Text.from(lines))
+                        .block(panel(title, focused))
+                        .build(),
+                area);
+    }
+
+    private void statsLines(List<Line> lines, TermsDocValuesStats stats, DocValuesType type, int width, Style heading) {
+        lines.add(Line.styled(words.t("tui-terms-dv-count"), heading));
+        Optional<String> error = words.text(stats.error());
+        if (error.isPresent()) {
+            lines.add(Line.from(fit(words.t("tui-terms-dv-failed", Arg.text("error", error.get())), width)));
+            return;
+        }
+        DocValuesStats outcome = stats.stats().orElse(null);
+        if (outcome == null) {
+            lines.add(Line.from(fit(
+                    words.t("tui-terms-dv-counting", Arg.text("read", words.count(stats.documentsRead()))), width)));
+            return;
+        }
+        lines.add(pair("tui-terms-dv-documents", words.count(outcome.documents()), width));
+        if (type == DocValuesType.SORTED_SET || type == DocValuesType.SORTED_NUMERIC) {
+            lines.add(pair("tui-terms-dv-several", words.count(outcome.several()), width));
+            lines.add(pair("tui-terms-dv-values", words.count(outcome.values()), width));
+        }
+        lines.add(pair(
+                "tui-terms-dv-distinct", words.count(outcome.distinct()) + (outcome.distinctCut() ? "+" : ""), width));
+        if (stats.min().isPresent() && stats.max().isPresent()) {
+            lines.add(pair("tui-terms-dv-min", stats.min().get(), width));
+            lines.add(pair("tui-terms-dv-max", stats.max().get(), width));
+        }
+        if (outcome.shortest().isPresent() && outcome.longest().isPresent()) {
+            lines.add(pair(
+                    "tui-terms-dv-lengths",
+                    words.t(
+                            "tui-terms-dv-length-range",
+                            Arg.number("shortest", outcome.shortest().getAsInt()),
+                            Arg.number("longest", outcome.longest().getAsInt())),
+                    width));
+        }
+        if (!outcome.top().isEmpty() || !stats.numbers().isEmpty()) {
+            lines.add(Line.styled(words.t("tui-terms-dv-top"), heading));
+        }
+        for (DocValueCount top : outcome.top()) {
+            lines.add(
+                    value(TextFormat.bytesText(top.value().value(), top.value().binary()), top.documents(), width));
+        }
+        for (TermsDocValueNumber top : stats.numbers()) {
+            lines.add(value(top.text(), top.documents(), width));
+        }
+    }
+
+    private void comparisonLines(List<Line> lines, TermsDocValuesComparison comparison, int width, Style heading) {
+        lines.add(Line.styled(words.t("tui-terms-dv-comparison"), heading));
+        Optional<String> error = words.text(comparison.error());
+        if (error.isPresent()) {
+            lines.add(Line.from(fit(words.t("tui-terms-dv-failed", Arg.text("error", error.get())), width)));
+            return;
+        }
+        DocValuesComparison outcome = comparison.comparison().orElse(null);
+        if (outcome == null) {
+            lines.add(Line.from(fit(
+                    words.t("tui-terms-dv-comparing", Arg.text("read", words.count(comparison.read()))), width)));
+            return;
+        }
+        lines.add(pair("tui-terms-dv-both", words.count(outcome.both()), width));
+        lines.add(pair("tui-terms-dv-only-doc-values", words.count(outcome.onlyDocValues()), width));
+        lines.add(pair("tui-terms-dv-only-terms", words.count(outcome.onlyTerms()), width));
+        words.text(comparison.summary()).ifPresent(summary -> wrapped(lines, summary, width));
+        if (!outcome.firstOnlyDocValues().isEmpty()) {
+            wrapped(
+                    lines,
+                    words.t("tui-terms-dv-first-doc-values", Arg.text("values", joined(outcome.firstOnlyDocValues()))),
+                    width);
+        }
+        if (!outcome.firstOnlyTerms().isEmpty()) {
+            wrapped(
+                    lines,
+                    words.t("tui-terms-dv-first-terms", Arg.text("values", joined(outcome.firstOnlyTerms()))),
+                    width);
+        }
+    }
+
+    /** {@code text} in at most {@link #WRAPPED_LINES} lines, the last one ending in … if cut. */
+    private static void wrapped(List<Line> lines, String text, int width) {
+        for (String line : TextFormat.wrap(text, width, WRAPPED_LINES)) {
+            lines.add(Line.from(line));
+        }
+    }
+
+    private static String joined(List<BytesValue> values) {
+        return String.join(
+                ", ",
+                values.stream()
+                        .map(value -> TextFormat.bytesText(value.value(), value.binary()))
+                        .toList());
+    }
+
+    /** A label and its value at the right edge, the label cut to make room. */
+    private Line pair(String key, String value, int width) {
+        String label = Panels.ellipsized(words.t(key), Math.max(width - CharWidth.of(value) - 1, 1));
+        int gap = Math.max(width - CharWidth.of(label) - CharWidth.of(value), 1);
+        return Line.from(label + " ".repeat(gap) + value);
+    }
+
+    /** A value and its documents, the value cut to make room. */
+    private Line value(String text, long documents, int width) {
+        String count = words.count(documents);
+        String shown = Panels.ellipsized(" " + text, Math.max(width - CharWidth.of(count) - 1, 1));
+        int gap = Math.max(width - CharWidth.of(shown) - CharWidth.of(count), 1);
+        return Line.from(shown + " ".repeat(gap) + count);
+    }
+
+    private static String fit(String text, int width) {
+        return Panels.ellipsized(text, width);
     }
 
     private void renderPostings(Frame frame, Rect area, TermsView shown) {

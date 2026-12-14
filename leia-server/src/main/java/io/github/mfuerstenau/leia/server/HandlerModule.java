@@ -21,6 +21,11 @@ import io.github.mfuerstenau.leia.server.document.GetReconstructHandler;
 import io.github.mfuerstenau.leia.server.document.GetStoredValueHandler;
 import io.github.mfuerstenau.leia.server.document.GetTermVectorHandler;
 import io.github.mfuerstenau.leia.server.document.StartReconstructHandler;
+import io.github.mfuerstenau.leia.server.docvalues.GetDocValuesComparisonHandler;
+import io.github.mfuerstenau.leia.server.docvalues.GetDocValuesHandler;
+import io.github.mfuerstenau.leia.server.docvalues.GetDocValuesStatsHandler;
+import io.github.mfuerstenau.leia.server.docvalues.StartDocValuesComparisonHandler;
+import io.github.mfuerstenau.leia.server.docvalues.StartDocValuesStatsHandler;
 import io.github.mfuerstenau.leia.server.filter.GetFilterHandler;
 import io.github.mfuerstenau.leia.server.filter.ReleaseFilterHandler;
 import io.github.mfuerstenau.leia.server.filter.StartFilterHandler;
@@ -133,6 +138,26 @@ interface HandlerModule {
     @Binds
     @IntoSet
     MethodHandler<?, ?> getPostings(GetPostingsHandler handler);
+
+    @Binds
+    @IntoSet
+    MethodHandler<?, ?> getDocValues(GetDocValuesHandler handler);
+
+    @Binds
+    @IntoSet
+    MethodHandler<?, ?> startDocValuesStats(StartDocValuesStatsHandler handler);
+
+    @Binds
+    @IntoSet
+    MethodHandler<?, ?> getDocValuesStats(GetDocValuesStatsHandler handler);
+
+    @Binds
+    @IntoSet
+    MethodHandler<?, ?> startDocValuesComparison(StartDocValuesComparisonHandler handler);
+
+    @Binds
+    @IntoSet
+    MethodHandler<?, ?> getDocValuesComparison(GetDocValuesComparisonHandler handler);
 
     @Binds
     @IntoSet

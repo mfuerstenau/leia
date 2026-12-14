@@ -710,6 +710,17 @@ client-terms-no-graph = no graph in this segment
 client-terms-walk-start = the walk's first node
 client-terms-in-no-document = { $term } is in no document: the terms around it
 
+## A sorted field's doc values compared with its terms (ADR 0167).
+client-terms-doc-values-same = the doc values are the terms
+client-terms-doc-values-no-terms = no terms: the doc values stand alone
+client-terms-doc-values-lowercased = the terms are the doc values lowercased
+## $lower of the $checked values only in the doc values looked up are terms once lowercased.
+client-terms-doc-values-lowercased-some = { $lower } of { $checked } values only in doc values are terms lowercased
+## $lower of the $checked terms only in the terms looked up are doc values once lowercased.
+client-terms-doc-values-values-lowercased-some = { $lower } of { $checked } terms only in terms are doc values lowercased
+client-terms-doc-values-values-lowercased = the doc values are the terms lowercased
+client-terms-doc-values-differ = the doc values differ from the terms
+
 ## The analyzer on one line, each part a message (AnalyzerSettings.parts), and the form's values
 
 client-analyzer-standard = standard analyzer

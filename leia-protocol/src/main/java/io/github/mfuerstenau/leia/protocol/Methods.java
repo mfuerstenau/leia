@@ -29,6 +29,12 @@ import io.github.mfuerstenau.leia.protocol.document.GetTermVectorParams;
 import io.github.mfuerstenau.leia.protocol.document.GetTermVectorResult;
 import io.github.mfuerstenau.leia.protocol.document.StartReconstructParams;
 import io.github.mfuerstenau.leia.protocol.document.StartStoredFieldsScanParams;
+import io.github.mfuerstenau.leia.protocol.docvalues.GetDocValuesComparisonResult;
+import io.github.mfuerstenau.leia.protocol.docvalues.GetDocValuesParams;
+import io.github.mfuerstenau.leia.protocol.docvalues.GetDocValuesResult;
+import io.github.mfuerstenau.leia.protocol.docvalues.GetDocValuesStatsResult;
+import io.github.mfuerstenau.leia.protocol.docvalues.StartDocValuesComparisonParams;
+import io.github.mfuerstenau.leia.protocol.docvalues.StartDocValuesStatsParams;
 import io.github.mfuerstenau.leia.protocol.filter.GetFilterResult;
 import io.github.mfuerstenau.leia.protocol.filter.ReleaseFilterParams;
 import io.github.mfuerstenau.leia.protocol.filter.ReleaseFilterResult;
@@ -312,6 +318,47 @@ public final class Methods {
      */
     public static final RpcMethod<GetPositionsParams, GetPositionsResult> GET_POSITIONS =
             new RpcMethod<>("getPositions", GetPositionsParams.class, GetPositionsResult.class);
+
+    /**
+     * A page of the doc values of a {@code SORTED} or {@code SORTED_SET} field, in byte order across
+     * the segments, each value once (ADR 0167), with the values just before {@code from} if asked for,
+     * as {@code getTerms} has them (ADR 0164). Fails with {@code NO_INDEX_OPEN}, {@code NO_READER},
+     * {@code NOT_SUPPORTED}, {@code FIELD_NOT_FOUND}, {@code INDEX_NOT_READABLE}, or {@code
+     * INVALID_PARAMS} for a field without sorted doc values or a limit out of range.
+     */
+    public static final RpcMethod<GetDocValuesParams, GetDocValuesResult> GET_DOC_VALUES =
+            new RpcMethod<>("getDocValues", GetDocValuesParams.class, GetDocValuesResult.class);
+
+    /**
+     * Starts a job that counts a field's doc values over the live documents (ADR 0167). Fails with
+     * {@code NO_INDEX_OPEN}, {@code NO_READER}, {@code NOT_SUPPORTED}, {@code FIELD_NOT_FOUND}, or
+     * {@code INVALID_PARAMS} for a field without doc values or a {@code topN} out of range.
+     */
+    public static final RpcMethod<StartDocValuesStatsParams, JobStarted> START_DOC_VALUES_STATS =
+            new RpcMethod<>("startDocValuesStats", StartDocValuesStatsParams.class, JobStarted.class);
+
+    /**
+     * The progress of a count of doc values, and its outcome once it is done. The outcome is handed
+     * out once; afterwards the job is gone ({@code JOB_NOT_FOUND}).
+     */
+    public static final RpcMethod<JobParams, GetDocValuesStatsResult> GET_DOC_VALUES_STATS =
+            new RpcMethod<>("getDocValuesStats", JobParams.class, GetDocValuesStatsResult.class);
+
+    /**
+     * Starts a job that compares a sorted field's doc values with its terms, value by value in byte
+     * order (ADR 0167). Fails with {@code NO_INDEX_OPEN}, {@code NO_READER}, {@code NOT_SUPPORTED},
+     * {@code FIELD_NOT_FOUND}, or {@code INVALID_PARAMS} for a field without sorted doc values or a
+     * {@code sample} out of range.
+     */
+    public static final RpcMethod<StartDocValuesComparisonParams, JobStarted> START_DOC_VALUES_COMPARISON =
+            new RpcMethod<>("startDocValuesComparison", StartDocValuesComparisonParams.class, JobStarted.class);
+
+    /**
+     * The progress of a comparison of doc values with terms, and its outcome once it is done. The
+     * outcome is handed out once; afterwards the job is gone ({@code JOB_NOT_FOUND}).
+     */
+    public static final RpcMethod<JobParams, GetDocValuesComparisonResult> GET_DOC_VALUES_COMPARISON =
+            new RpcMethod<>("getDocValuesComparison", JobParams.class, GetDocValuesComparisonResult.class);
 
     /**
      * The commits of the open index's directory, newest first, read from the directory on every call
@@ -613,6 +660,11 @@ public final class Methods {
             GET_TERM_DOC_FREQS,
             GET_POSTINGS,
             GET_POSITIONS,
+            GET_DOC_VALUES,
+            START_DOC_VALUES_STATS,
+            GET_DOC_VALUES_STATS,
+            START_DOC_VALUES_COMPARISON,
+            GET_DOC_VALUES_COMPARISON,
             GET_POINT_TREE,
             GET_POINT_CELL,
             GET_KNN_GRAPH,

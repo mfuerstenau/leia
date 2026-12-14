@@ -7,5 +7,7 @@ public enum TermsRowKind {
     /** Its BKD tree (ADR 0041). */
     POINTS,
     /** Its HNSW graphs (ADR 0085). */
-    GRAPH
+    GRAPH,
+    /** Its doc values as a whole (ADR 0167). */
+    DOC_VALUES
 }

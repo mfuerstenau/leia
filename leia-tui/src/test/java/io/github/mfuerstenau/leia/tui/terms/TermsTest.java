@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
+import io.github.mfuerstenau.leia.client.session.ManualScheduler;
 import io.github.mfuerstenau.leia.client.session.ScriptedBackend;
 import io.github.mfuerstenau.leia.client.terms.TermHit;
 import io.github.mfuerstenau.leia.client.terms.TermsSession;
@@ -16,11 +17,19 @@ import io.github.mfuerstenau.leia.protocol.NotificationSink;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.RpcMethod;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsColumn;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsDocValueSearch;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsDocument;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsDocumentKind;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowKind;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsView;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
+import io.github.mfuerstenau.leia.protocol.docvalues.DocValueCount;
+import io.github.mfuerstenau.leia.protocol.docvalues.DocValueEntry;
+import io.github.mfuerstenau.leia.protocol.docvalues.DocValuesComparison;
+import io.github.mfuerstenau.leia.protocol.docvalues.DocValuesStats;
+import io.github.mfuerstenau.leia.protocol.docvalues.GetDocValuesComparisonResult;
+import io.github.mfuerstenau.leia.protocol.docvalues.GetDocValuesResult;
+import io.github.mfuerstenau.leia.protocol.docvalues.GetDocValuesStatsResult;
 import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
 import io.github.mfuerstenau.leia.protocol.index.Feature;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
@@ -28,6 +37,7 @@ import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
 import io.github.mfuerstenau.leia.protocol.index.TermStats;
 import io.github.mfuerstenau.leia.protocol.index.VectorEncoding;
 import io.github.mfuerstenau.leia.protocol.index.VectorSimilarity;
+import io.github.mfuerstenau.leia.protocol.job.JobStarted;
 import io.github.mfuerstenau.leia.protocol.knn.GetKnnGraphNodeResult;
 import io.github.mfuerstenau.leia.protocol.knn.GetKnnGraphNodesResult;
 import io.github.mfuerstenau.leia.protocol.knn.GetKnnGraphResult;
@@ -42,6 +52,7 @@ import io.github.mfuerstenau.leia.protocol.points.LeafPoint;
 import io.github.mfuerstenau.leia.protocol.points.PointCell;
 import io.github.mfuerstenau.leia.protocol.points.PointSegment;
 import io.github.mfuerstenau.leia.protocol.points.PointValue;
+import io.github.mfuerstenau.leia.protocol.search.DocValuesNumber;
 import io.github.mfuerstenau.leia.protocol.terms.GetPostingsResult;
 import io.github.mfuerstenau.leia.protocol.terms.GetTermsResult;
 import io.github.mfuerstenau.leia.protocol.terms.Posting;
@@ -54,6 +65,7 @@ import io.github.mfuerstenau.leia.tui.widgets.Jump;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -146,6 +158,7 @@ class TermsTest {
     private static final class Play {
 
         final ScriptedBackend server = new ScriptedBackend();
+        final ManualScheduler scheduler = new ManualScheduler();
         final TermsSession session;
         final Terms terms;
 
@@ -153,7 +166,8 @@ class TermsTest {
         private @Nullable Long filter;
 
         Play(List<IndexField> fields, Set<Feature> features, int window) {
-            session = new TermsSession(1, server, Runnable::run, NotificationSink.NONE, fields, features, window, null);
+            session = new TermsSession(
+                    1, server, Runnable::run, scheduler, NotificationSink.NONE, fields, features, window, null);
             terms = new Terms(Words.english(), features);
             terms.show(session.start());
         }
@@ -184,6 +198,9 @@ class TermsTest {
                 case Terms.Input.WalkBack _ -> session.walkBack();
                 case Terms.Input.Seek seek -> session.seek(seek.text());
                 case Terms.Input.Filter only -> session.filter(filter, only.onlyFiltered());
+                case Terms.Input.CountDocValues _ -> session.countDocValues();
+                case Terms.Input.CompareDocValues _ -> session.compareDocValues();
+                case Terms.Input.DocValuesNumberFormat format -> session.number(format.number());
                 default -> null;
             };
             if (answer != null) {
@@ -216,7 +233,11 @@ class TermsTest {
         }
 
         String render(int width) {
-            return TestScreens.render(frame -> terms.render(frame, frame.area()), width, 12);
+            return render(width, 12);
+        }
+
+        String render(int width, int height) {
+            return TestScreens.render(frame -> terms.render(frame, frame.area()), width, height);
         }
     }
 
@@ -726,5 +747,161 @@ class TermsTest {
         assertThat(Terms.walkTitle(Words.english(), List.of("1", "2", "3"), 30)).isEqualTo(" ord 1 › 2 › 3 ");
         assertThat(Terms.walkTitle(Words.english(), List.of("100", "200", "300", "400"), 19))
                 .isEqualTo(" ord … › 300 › 400 ");
+    }
+
+    private static IndexField docValuesField(String name, int number, IndexOptions options, DocValuesType type) {
+        return new IndexField(
+                name,
+                number,
+                options,
+                false,
+                false,
+                false,
+                type,
+                0,
+                0,
+                0,
+                Optional.empty(),
+                Optional.empty(),
+                options == IndexOptions.NONE ? Optional.empty() : Optional.of(new TermStats(1, 1, 1)));
+    }
+
+    /** {@code brand} has terms and sorted doc values, {@code price} sorted numeric doc values alone. */
+    private static final List<IndexField> DOC_VALUES_FIELDS = List.of(
+            docValuesField("brand", 0, IndexOptions.DOCS, DocValuesType.SORTED),
+            docValuesField("price", 1, IndexOptions.NONE, DocValuesType.SORTED_NUMERIC));
+
+    /** {@code brand}'s doc values row, its values Acme and Bolt in, with {@code features}. */
+    private static Play brandValues(Set<Feature> features) {
+        Play play = new Play(DOC_VALUES_FIELDS, features, Terms.WINDOW);
+        play.answer(Methods.GET_TERMS, page(List.of("acme", "bolt"), null));
+        play.key(key(KeyCode.DOWN));
+        assertThat(play.terms.showsDocValues()).isTrue();
+        play.answer(
+                Methods.GET_DOC_VALUES,
+                new GetDocValuesResult(
+                        DocValuesType.SORTED,
+                        List.of(new DocValueEntry(text("Acme"), 2), new DocValueEntry(text("Bolt"), 1)),
+                        Optional.empty(),
+                        0));
+        return play;
+    }
+
+    private static Play brandValues() {
+        return brandValues(Feature.all());
+    }
+
+    @Test
+    void listsDocValuesOnARowOfTheirOwnWithTheValuesOfASortedField() {
+        Play play = brandValues();
+
+        assertThat(play.render()).contains("brand dv", "price dv", "Value", "Segs", "Acme", "Bolt", "sorted");
+        assertThat(play.render()).contains("s counts the doc values.", "= compares them with the terms.");
+        assertThat(play.terms.keys().sections().toString()).contains("count", "compare with terms");
+    }
+
+    @Test
+    void sCountsAndEqualsComparesTheDocValues() {
+        Play play = brandValues();
+
+        assertThat(play.key(key('s'))).hasValue(new Terms.Input.CountDocValues());
+        play.answer(Methods.START_DOC_VALUES_STATS, new JobStarted(7));
+        assertThat(play.terms.docValuesRunning()).isTrue();
+        assertThat(play.render()).contains("counting… 0 docs read");
+        play.scheduler.advance(10);
+        play.answer(
+                Methods.GET_DOC_VALUES_STATS,
+                new GetDocValuesStatsResult(
+                        3,
+                        Optional.of(new DocValuesStats(
+                                "brand",
+                                DocValuesType.SORTED,
+                                3,
+                                0,
+                                3,
+                                2,
+                                false,
+                                List.of(new DocValueCount(text("Acme"), 2), new DocValueCount(text("Bolt"), 1)),
+                                List.of(),
+                                OptionalLong.empty(),
+                                OptionalLong.empty(),
+                                OptionalInt.empty(),
+                                OptionalInt.empty()))));
+        assertThat(play.terms.docValuesRunning()).isFalse();
+        assertThat(play.render()).contains("Docs with a value", "Distinct", "Most docs");
+
+        assertThat(play.key(key('='))).hasValue(new Terms.Input.CompareDocValues());
+        play.answer(Methods.START_DOC_VALUES_COMPARISON, new JobStarted(8));
+        play.scheduler.advance(10);
+        play.answer(
+                Methods.GET_DOC_VALUES_COMPARISON,
+                new GetDocValuesComparisonResult(
+                        4,
+                        Optional.of(new DocValuesComparison(
+                                "brand",
+                                0,
+                                2,
+                                2,
+                                List.of(text("Acme"), text("Bolt")),
+                                List.of(text("acme"), text("bolt")),
+                                2,
+                                2,
+                                2,
+                                0))));
+        assertThat(play.render(120, 24))
+                .contains("In both", "Doc values only", "Terms only", "dv only: Acme, Bolt", "terms only: acme, bolt");
+    }
+
+    @Test
+    void enterAndGsSearchTheSelectedValue() {
+        Play play = brandValues();
+        play.key(key(KeyCode.RIGHT));
+        play.key(key(KeyCode.DOWN));
+
+        Terms.Input bolt = new Terms.Input.SearchDocValue(
+                new TermsDocValueSearch("brand", DocValuesNumber.LONG, false, List.of("Bolt")));
+        assertThat(play.key(key(KeyCode.ENTER))).hasValue(bolt);
+        assertThat(play.terms.jumps()).containsExactly(new GoMenu.Target(Jump.SEARCH, "search brand for the value"));
+        assertThat(play.jump(Jump.SEARCH)).hasValue(bolt);
+
+        Play without = brandValues(Set.of(Feature.TERMS, Feature.POSTINGS, Feature.DOC_VALUES));
+        without.key(key(KeyCode.RIGHT));
+        assertThat(without.key(key(KeyCode.ENTER))).hasValue(new Terms.Input.Unsupported("Search doc values"));
+        assertThat(without.terms.jumps()).isEmpty();
+    }
+
+    @Test
+    void aNumericRowCountsAndCyclesItsNumberFormatButNeitherListsNorCompares() {
+        Play play = brandValues();
+        play.key(key(KeyCode.DOWN));
+        assertThat(play.terms.showsDocValues()).isTrue();
+        assertThat(play.render()).contains("Only sorted doc values list", "sorted numeric · long");
+
+        assertThat(play.key(key('t'))).hasValue(new Terms.Input.DocValuesNumberFormat(DocValuesNumber.DOUBLE));
+        assertThat(play.render()).contains("sorted numeric · double");
+        assertThat(play.key(key('='))).hasValue(new Terms.Input.Consumed());
+        assertThat(play.render()).contains("= works on sorted doc values only");
+        assertThat(play.key(key('/'))).hasValue(new Terms.Input.Consumed());
+        assertThat(play.terms.prompting()).isFalse();
+        assertThat(play.key(key('s'))).hasValue(new Terms.Input.CountDocValues());
+
+        // On the sorted row, t says it works on numbers only.
+        play.key(key(KeyCode.UP));
+        assertThat(play.key(key('t'))).hasValue(new Terms.Input.Consumed());
+        assertThat(play.render()).contains("t works on numbers only");
+    }
+
+    @Test
+    void slashSeeksTheValues() {
+        Play play = brandValues();
+
+        assertThat(play.key(key('/'))).hasValue(new Terms.Input.Focus(TermsColumn.TERMS));
+        assertThat(play.terms.prompting()).isTrue();
+        play.key(key('B'));
+        play.answer(
+                Methods.GET_DOC_VALUES,
+                new GetDocValuesResult(
+                        DocValuesType.SORTED, List.of(new DocValueEntry(text("Bolt"), 1)), Optional.empty(), 0));
+        assertThat(play.render()).contains("brand at B▏", "Bolt");
     }
 }

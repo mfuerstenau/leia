@@ -10,6 +10,7 @@ import io.github.mfuerstenau.leia.i18n.LocaleLoader;
 import io.github.mfuerstenau.leia.i18n.Locales;
 import io.github.mfuerstenau.leia.i18n.Origin;
 import io.github.mfuerstenau.leia.i18n.Reason;
+import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertChange;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertChangeKind;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertError;
@@ -17,8 +18,15 @@ import io.github.mfuerstenau.leia.protocol.convert.ConvertErrorKind;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertPart;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertWarning;
 import io.github.mfuerstenau.leia.protocol.convert.ConvertWarningKind;
+import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.document.StoredField;
 import io.github.mfuerstenau.leia.protocol.document.StoredFields;
+import io.github.mfuerstenau.leia.protocol.docvalues.DocValueCount;
+import io.github.mfuerstenau.leia.protocol.docvalues.DocValueNumberCount;
+import io.github.mfuerstenau.leia.protocol.docvalues.DocValuesComparison;
+import io.github.mfuerstenau.leia.protocol.docvalues.DocValuesStats;
+import io.github.mfuerstenau.leia.protocol.docvalues.GetDocValuesComparisonResult;
+import io.github.mfuerstenau.leia.protocol.docvalues.GetDocValuesStatsResult;
 import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
 import io.github.mfuerstenau.leia.protocol.index.GetSchemaDifferencesResult;
@@ -40,6 +48,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.OptionalLong;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -285,6 +294,120 @@ class GermanFitTest {
         fits("terms of a field");
         press(KeyCode.TAB);
         fits("terms, other focus");
+        scenes.assertFit();
+    }
+
+    private static IndexField docValuesField(String name, int number, IndexOptions options, DocValuesType type) {
+        return new IndexField(
+                name,
+                number,
+                options,
+                false,
+                false,
+                false,
+                type,
+                0,
+                0,
+                0,
+                Optional.empty(),
+                Optional.empty(),
+                options == IndexOptions.NONE ? Optional.empty() : Optional.of(new TermStats(1, 1, 1)));
+    }
+
+    /** The terms screen's doc values rows (ADR 0167): a sorted field's and a numeric one's, counted and compared. */
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "de"})
+    void theDocValuesRowsFit(String code) {
+        use(code);
+        GetIndexStatsResult stats = stats();
+        play.terms("title", "red", "blue")
+                .docValues("title", "Red", "Blue")
+                .open(new GetIndexStatsResult(
+                        stats.path(),
+                        stats.directoryImpl(),
+                        stats.segmentCount(),
+                        stats.numDocs(),
+                        stats.maxDoc(),
+                        stats.indexes(),
+                        List.of(
+                                docValuesField("title", 0, IndexOptions.DOCS, DocValuesType.SORTED_SET),
+                                docValuesField("rank", 1, IndexOptions.NONE, DocValuesType.SORTED_NUMERIC))));
+        press('3');
+        press(KeyCode.DOWN);
+        fits("doc values of a sorted field");
+        everyKey("doc values of a sorted field");
+        press('s');
+        fits("doc values counting");
+        play.jobStarted(Methods.START_DOC_VALUES_STATS);
+        play.answered(
+                Methods.GET_DOC_VALUES_STATS,
+                new GetDocValuesStatsResult(
+                        12_345_678,
+                        Optional.of(new DocValuesStats(
+                                "title",
+                                DocValuesType.SORTED_SET,
+                                12_345_678,
+                                1_234_567,
+                                23_456_789,
+                                2,
+                                false,
+                                List.of(
+                                        new DocValueCount(new BytesValue("Red", false), 9_999_999),
+                                        new DocValueCount(new BytesValue("Blue", false), 2_345_679)),
+                                List.of(),
+                                OptionalLong.empty(),
+                                OptionalLong.empty(),
+                                OptionalInt.empty(),
+                                OptionalInt.empty()))));
+        press('=');
+        fits("doc values counted, comparing");
+        play.jobStarted(Methods.START_DOC_VALUES_COMPARISON);
+        play.answered(
+                Methods.GET_DOC_VALUES_COMPARISON,
+                new GetDocValuesComparisonResult(
+                        4,
+                        Optional.of(new DocValuesComparison(
+                                "title",
+                                0,
+                                2,
+                                2,
+                                List.of(new BytesValue("blue", false), new BytesValue("red", false)),
+                                List.of(new BytesValue("Blue", false), new BytesValue("Red", false)),
+                                2,
+                                0,
+                                2,
+                                1))));
+        fits("doc values counted and compared");
+        press(KeyCode.TAB);
+        fits("doc values, other focus");
+        press(KeyCode.LEFT);
+        press(KeyCode.LEFT);
+        press(KeyCode.DOWN);
+        fits("doc values of a numeric field");
+        everyKey("doc values of a numeric field");
+        press('s');
+        play.jobStarted(Methods.START_DOC_VALUES_STATS);
+        play.answered(
+                Methods.GET_DOC_VALUES_STATS,
+                new GetDocValuesStatsResult(
+                        10,
+                        Optional.of(new DocValuesStats(
+                                "rank",
+                                DocValuesType.SORTED_NUMERIC,
+                                10,
+                                3,
+                                14,
+                                1_048_576,
+                                true,
+                                List.of(),
+                                List.of(new DocValueNumberCount(Long.MIN_VALUE, 1_234_567)),
+                                OptionalLong.of(Long.MIN_VALUE),
+                                OptionalLong.of(Long.MAX_VALUE),
+                                OptionalInt.empty(),
+                                OptionalInt.empty()))));
+        fits("doc values of a numeric field counted");
+        press('t');
+        fits("doc values of a numeric field as doubles");
         scenes.assertFit();
     }
 }

@@ -750,3 +750,16 @@ Branch `feature/derived-doc-values`.
   - The TUI: `←`/`→` roll over past the field's last or first value into the next or previous document, through the filter and the pinned segment; `[ ]`, `< >`, `P` and `i` as on the documents screen, the go-to prompt over the viewer. The title says `#doc`, deleted, the pinned segment, the note and the filter. A document without the field says so and stays open. Keys wait for the step's answer. Fit at 80×24 in `en` and `de`.
   - The GUI: the same keys (Ctrl+[ ], Ctrl+, Ctrl+., Ctrl+P, Ctrl+G), the foot's chevrons roll over, a Go to line and the segments' buttons in the foot, an empty state; unit tests and a wire test through leia.
   - The GUI also opens the viewer with a double click on a field with values (`TableResponse.double`; Enter stays the term vector, as the TUI's), and selects its text in every mode: a drag, Shift, a double click on a row, Ctrl+A; Ctrl+C copies the selection with the value's line ends, else the whole value (Ctrl+C reached the viewer only as `Event::Copy`, so it never copied before). The selection is `widgets/text_select.rs`, shared with `output.rs`, hit-tested by galley so wide characters select right; shot `egui-documents-viewer-selection.png`.
+
+## Doc values on the terms screen (ADR 0167)
+
+Goal: a field's doc values as a whole, beside its terms, its point tree and its graphs: the values of a sorted field to browse, the doc values of any type counted, and a sorted field's doc values compared with its terms, where normalization shows. Branch `feature/doc-values-browser`.
+
+- [x] Runtime: `DocValuesBrowse` (`values`, `stats`), `support.SortedMerge` and `support.DocValuesTally`, API_VERSION 33
+- [x] Runtimes: lucene10 (in its adapter), lucene9, lucene7, lucene5, tested over their test indexes against `DocValuesSpec` (every type is in them already)
+- [x] Protocol and server: `getDocValues`, `startDocValuesStats`/`getDocValuesStats`, `startDocValuesComparison`/`getDocValuesComparison` (`…server.docvalues`, `TermsWalk`, `TermsBefore` over any page reader)
+- [x] Client: the `DOC_VALUES` row of the terms screen's session (`DocValuesRows`), its count, comparison and number format; the hand-off through the search screen's `searchDocValues`
+- [x] TUI: the row, its values, `s`, `=`, `t`, Enter and Esc
+- [x] GUI: the row, its values, the count (Ctrl+A) and the comparison (Ctrl+K), a wire test over the demo index
+- [x] Docs: `docs/ui/features.md` TE-8 to TE-10, `AGENTS.md`, the README
+- [x] The demo index's `city`, its sort key lowercased in its doc values, and the comparison's lowercase check both ways

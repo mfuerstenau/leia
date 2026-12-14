@@ -775,13 +775,13 @@ gui-terms-point-tree = Point-Baum
 ## Die Terms (TE-1 bis TE-7). $term ist ein Term, $field der Name eines Feldes; die Id eines Dokuments
 ## ist eine Zahl, die die Sprache gruppiert, eine Ordinalzahl, eine Ebene und die Nummer eines Segments sind Daten.
 
-gui-terms-description = Terms, Points und Graphen der Felder.
+gui-terms-description = Terms, Points, Graphen und DocValues der Felder.
 gui-terms-not-started = Terms nicht gestartet
 gui-terms-fields-with = { $count ->
-    [one] { $count } Feld mit Postings, Points oder Vektoren
-   *[other] { $count } Felder mit Postings, Points oder Vektoren
+    [one] { $count } Feld mit Postings, Points, Vektoren oder DocValues
+   *[other] { $count } Felder mit Postings, Points, Vektoren oder DocValues
 }
-gui-terms-no-fields-title = Kein Feld hat Postings, Points oder Vektoren
+gui-terms-no-fields-title = Kein Feld hat Postings, Points, Vektoren oder DocValues
 gui-terms-no-fields-body = Index hat nur Stored Values: Dokumente und Commits zeigen, was er hält.
 gui-terms-search-tip = Dokumente mit „{ $term }“ in { $field }, in der Suche
 gui-terms-open-document = Dokument { $doc } öffnen
@@ -792,7 +792,7 @@ gui-terms-of-loaded-more = { $shown } von { $count } geladen, weitere folgen
 gui-terms-filter-fields = Felder filtern…
 gui-terms-no-match-title = Kein Feld passt
 gui-terms-no-match-body = Kein Feldname enthält den Filtertext.
-gui-terms-no-field-body = Feld wählen, um seine Terms, Points oder Graphen zu sehen.
+gui-terms-no-field-body = Feld wählen, um seine Terms, Points, Graphen oder DocValues zu sehen.
 gui-terms-seek = Term suchen…
 gui-terms-come-once-selected = Terms erscheinen nach Auswahl.
 gui-terms-read-failed = Lesen der Terms fehlgeschlagen
@@ -849,6 +849,59 @@ gui-terms-walk-back = Knoten davor auf dem Weg ({ $key })
 gui-terms-walk-first = Erster Knoten des Wegs
 gui-terms-walk = Weg
 gui-terms-walk-hint = { $key } geht zum ausgewählten Nachbarn weiter
+
+## Die DocValues eines Felds als Ganzes (TE-8 bis TE-10, ADR 0167). $field ist ein Feldname, $value
+## ein DocValue, $type ein DocValues-Typ; die Anzahlen sind Zahlen, die die Sprache gruppiert.
+
+gui-terms-dv-sub = DocValues · { $type }
+gui-terms-dv-seek = Wert suchen…
+gui-terms-dv-no-values = Keine Werte
+gui-terms-dv-come-once-selected = Werte erscheinen nach Auswahl.
+gui-terms-dv-unlisted-title = Werte mit der Zählung
+gui-terms-dv-unlisted-body = Nur sortierte DocValues listen ihre Werte geordnet. Zählen liest alle Dokumente.
+gui-terms-dv-search-tip = Dokumente mit „{ $value }“ in den DocValues von { $field }, in der Suche ({ $key })
+gui-terms-dv-read-failed = Lesen der DocValues fehlgeschlagen
+gui-terms-dv-none-from = Kein Wert von { $field } bei oder nach „{ $value }“.
+gui-terms-dv-none = { $field } ohne DocValues in lebenden Dokumenten.
+gui-terms-dv-count-values = { $count ->
+    [one] { $count } Wert
+   *[other] { $count } Werte
+}
+gui-terms-dv-whole = Als Ganzes
+gui-terms-dv-whole-body = Auf Wunsch gelesen, über alle Dokumente.
+gui-terms-dv-count = Zählung
+gui-terms-dv-count-body = Zählt Dokumente mit Wert, Werte und die häufigsten.
+gui-terms-dv-counting = DocValues werden gezählt
+gui-terms-dv-docs-read = { $count ->
+    [one] { $count } Dokument gelesen
+   *[other] { $count } Dokumente gelesen
+}
+gui-terms-dv-count-failed = Zählen fehlgeschlagen
+gui-terms-dv-documents = Dokumente mit Wert
+gui-terms-dv-several = mit mehreren
+gui-terms-dv-values = Werte
+gui-terms-dv-distinct = Verschiedene Werte
+gui-terms-dv-at-least = mindestens { $count }
+gui-terms-dv-min = Kleinster
+gui-terms-dv-max = Größter
+gui-terms-dv-lengths = Bytes je Wert
+gui-terms-dv-length-range = { $shortest } bis { $longest }
+gui-terms-dv-top = Häufigste
+gui-terms-dv-against = Gegen die Terms
+gui-terms-dv-compare = Vergleichen
+gui-terms-dv-compare-again = Erneut vergleichen
+gui-terms-dv-compare-body = Geht Werte und Terms des Felds nebeneinander durch: welche in beiden, welche nur in einem.
+gui-terms-dv-comparing = Vergleich mit den Terms
+gui-terms-dv-values-read = { $count ->
+    [one] { $count } Wert gelesen
+   *[other] { $count } Werte gelesen
+}
+gui-terms-dv-compare-failed = Vergleich fehlgeschlagen
+gui-terms-dv-both = In beiden
+gui-terms-dv-only-doc-values = Nur in DocValues
+gui-terms-dv-only-terms = Nur in Terms
+gui-terms-dv-first-doc-values = Erste nur in DocValues
+gui-terms-dv-first-terms = Erste nur in Terms
 
 ## Die Dokumente (DO-1 bis DO-8). $doc und $norm sind Daten, die Anzahlen und $last Zahlen.
 

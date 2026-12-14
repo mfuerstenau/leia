@@ -319,6 +319,21 @@ Analysis works without an index. An index only adds its fields and their auto st
 - Methods: `getKnnGraph`, `getKnnGraphNodes`, `getKnnGraphNode`; `openTermsRow`, `walkBackTerms`, `showTermsNode`
 - Notes: a node is input for DO-8.
 
+**TE-8 Doc values of a field**: the distinct values of a `SORTED` or `SORTED_SET` field in byte order across its segments, page by page with seek, each with the segments it is in (ADR 0167).
+- Requires: S3 · flag `DOC_VALUES` · data: a field with sorted doc values · input: a field of OV-2
+- Methods: `getDocValues`; `showTermsField` with `DOC_VALUES`, `seekTerms`, `scrollTerms`
+- Notes: a value is input for SE-6. A runtime without the doc values as a whole (Lucene 3) answers `NOT_SUPPORTED`.
+
+**TE-9 Doc values counted**: one pass over a field's doc values of any type: the documents with a value, those with several, the values, the distinct ones and the most frequent; for numbers the smallest and largest, in the number format of DO-3; for binary values their lengths.
+- Requires: S3 · flag `DOC_VALUES` · data: a field with doc values · input: the row of TE-8, or a numeric or binary field's
+- Methods: `startDocValuesStats`, `getDocValuesStats`; `countTermsDocValues`, `numberTermsDocValues`, `cancelTermsDocValues`
+- Notes: a job. The distinct numbers are counted up to 2^20, then marked as cut.
+
+**TE-10 Doc values against terms**: a sorted field's doc values and its terms walked side by side: how many values are in both, only in the doc values and only in the terms, the first of each side, and whether what is in one side only is in the other once lowercased, either way round.
+- Requires: S3 · flags `DOC_VALUES`, `TERMS` · data: a field with sorted doc values · input: the row of TE-8
+- Methods: `startDocValuesComparison`, `getDocValuesComparison`; `compareTermsDocValues`, `cancelTermsDocValues`
+- Notes: a job, without a pass over the documents. Why it matters: a sort key kept apart (lowercased, a collation key) or a field whose doc values were written for some documents only.
+
 ### 3.10 Documents (DO), S3
 
 **DO-1 A document**: what a document holds in every field: its norm, stored values (cut when long), doc values, and whether it has a term vector; deleted documents too.
@@ -383,7 +398,7 @@ The search has a mode per kind of query, each enabled by its flags. A query is a
 - Methods: `searchTerm`
 
 **SE-6 Search doc values**: one value, several, or a range of a field's doc values.
-- Requires: S3 · flags `DOC_VALUES`, `DOC_VALUES_SEARCH` · data: doc values in the field · input: a value of DO-1, or typed
+- Requires: S3 · flags `DOC_VALUES`, `DOC_VALUES_SEARCH` · data: doc values in the field · input: a value of DO-1 or TE-8, or typed
 - Methods: `searchDocValues`
 
 **SE-7 More like this**: documents like a document or a text, with its settings (fields, frequencies, lengths).
@@ -519,6 +534,9 @@ graph LR
     P --> D[DO-1 document]
     F --> PT[TE-6 point tree] --> D
     F --> G[TE-7 HNSW graph] --> D
+    F --> DVL[TE-8 doc values] --> DVS
+    DVL --> DVC[TE-9 counted]
+    DVL --> DVT[TE-10 against terms]
     TT --> ST[SE-5 term search]
     Q[SE-1 search] --> H[hit]
     ST --> H
@@ -528,7 +546,7 @@ graph LR
     D --> V[DO-2 value] --> A[AN-6 analyze it]
     D --> MLT[SE-7 like this] --> H
     D --> NN[SE-8 nearest] --> H
-    D --> DV[SE-6 doc values] --> H
+    D --> DVS[SE-6 doc values] --> H
     D --> EXP
     Q --> FI[DO-7 filter] --> P
     D --> XD[XC-2 export]
@@ -546,10 +564,10 @@ graph LR
 | `POSITIONS` | TE-5 |
 | `RECONSTRUCT` | DO-5, XC-2 (indexed terms) |
 | `FILTER` | DO-7, TE-4, SE-13 |
-| `TERMS` | TE-1, TE-2, AN-7 |
+| `TERMS` | TE-1, TE-2, TE-10, AN-7 |
 | `POSTINGS` | TE-3 |
 | `POINTS` | TE-6 |
-| `DOC_VALUES` | SE-6 (with `DOC_VALUES_SEARCH`) |
+| `DOC_VALUES` | TE-8, TE-9, TE-10, SE-6 (with `DOC_VALUES_SEARCH`) |
 | `KNN_VECTORS` | SE-1 (KNN mode), SE-8, SE-9, TE-7 |
 | `KNN_GRAPH` | TE-7 |
 | `COMMITS` | CO-1, CO-2, CO-4, CO-5 |

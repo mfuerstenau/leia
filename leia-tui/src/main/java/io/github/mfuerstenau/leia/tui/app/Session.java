@@ -107,6 +107,7 @@ import io.github.mfuerstenau.leia.protocol.app.terms.TermsFilterParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsFocusParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsMarkParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsNodeParams;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsNumberParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsSeekParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsShowParams;
@@ -340,6 +341,21 @@ public final class Session {
                 termsCall(backend.call(AppMethods.OPEN_TERMS_ROW, new SessionParams(open.session())), runner);
             case Action.WalkBackTerms walk ->
                 termsCall(backend.call(AppMethods.WALK_BACK_TERMS, new SessionParams(walk.session())), runner);
+            case Action.CountTermsDocValues count ->
+                termsCall(backend.call(AppMethods.COUNT_TERMS_DOC_VALUES, new SessionParams(count.session())), runner);
+            case Action.CompareTermsDocValues compare ->
+                termsCall(
+                        backend.call(AppMethods.COMPARE_TERMS_DOC_VALUES, new SessionParams(compare.session())),
+                        runner);
+            case Action.CancelTermsDocValues cancel ->
+                termsCall(
+                        backend.call(AppMethods.CANCEL_TERMS_DOC_VALUES, new SessionParams(cancel.session())), runner);
+            case Action.NumberTermsDocValues number ->
+                termsCall(
+                        backend.call(
+                                AppMethods.NUMBER_TERMS_DOC_VALUES,
+                                new TermsNumberParams(number.session(), number.number())),
+                        runner);
             case Action.SeekTerms seek ->
                 termsCall(
                         backend.call(AppMethods.SEEK_TERMS, new TermsSeekParams(seek.session(), seek.text())), runner);

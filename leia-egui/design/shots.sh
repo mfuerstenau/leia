@@ -30,6 +30,14 @@ ana=/home/ana
 # One line each: the slug, then leia-gui's arguments. $IX is ~/indexes, $JARS ~/leia-jars.
 # Each shot starts leia afresh, with the history seeded and no settings saved.
 
+# The arguments that press the down arrow $1 times, one a line.
+downs() {
+    local i
+    for ((i = 0; i < $1; i++)); do
+        printf '%s\n' --press arrowdown
+    done
+}
+
 shots() {
     local demo=(--open "$IX/demo")
     local light=(--theme zinc-light) nord=(--theme nord) aurora=(--theme nord-aurora)
@@ -39,10 +47,14 @@ shots() {
     local query=(--press ctrl+f --type 'title:lamp AND body:qu*' --press enter)
     local body=(--press ctrl+f --press ctrl+f --press ctrl+f --press ctrl+f --press slash
         --type "The Quick <b>brown</b> foxes jumped over the lazy dogs' kennels" --press ctrl+enter)
-    local down10=(--press arrowdown --press arrowdown --press arrowdown --press arrowdown --press arrowdown
-        --press arrowdown --press arrowdown --press arrowdown --press arrowdown --press arrowdown)
-    local down17=("${down10[@]}" --press arrowdown --press arrowdown --press arrowdown --press arrowdown
-        --press arrowdown --press arrowdown --press arrowdown)
+    # The demo's rows on the terms: category's doc values the 8th below the first, price's points the
+    # 12th, its doc values the 13th, embedding's graph the 27th, city's doc values the 30th.
+    local down8 down12 down13 down27 down30
+    mapfile -t down8 < <(downs 8)
+    mapfile -t down12 < <(downs 12)
+    mapfile -t down13 < <(downs 13)
+    mapfile -t down27 < <(downs 27)
+    mapfile -t down30 < <(downs 30)
     # Keys on a table that has just taken the focus need a frame each: F7, which nothing takes, between them.
     local open_down=(--press f7 --press enter --press f7 --press arrowdown)
     local leaf=(--press enter "${open_down[@]}" "${open_down[@]}" "${open_down[@]}" "${open_down[@]}"
@@ -82,9 +94,12 @@ shots() {
     shot terms-zinc-light --screen terms "${demo[@]}" "${light[@]}" "${body_2024[@]}"
     shot terms-nord --screen terms "${demo[@]}" "${nord[@]}" "${body_2024[@]}"
     shot terms-compact --screen terms "${demo[@]}" --size 680x1040
-    shot terms-points --screen terms "${demo[@]}" "${down10[@]}" "${leaf[@]}"
-    shot terms-graph --screen terms "${demo[@]}" "${down17[@]}" --press enter "${open_down[@]}" "${open_down[@]}" \
+    shot terms-points --screen terms "${demo[@]}" "${down12[@]}" "${leaf[@]}"
+    shot terms-graph --screen terms "${demo[@]}" "${down27[@]}" --press enter "${open_down[@]}" "${open_down[@]}" \
         --press f7 --press enter
+    shot terms-doc-values --screen terms "${demo[@]}" "${down8[@]}" --press ctrl+a --press ctrl+k
+    shot terms-doc-values-numbers --screen terms "${demo[@]}" "${down13[@]}" --press ctrl+a
+    shot terms-doc-values-city --screen terms "${demo[@]}" "${down30[@]}" --press ctrl+k
 
     # Documents (DO-1 to DO-8)
     shot documents --screen documents "${demo[@]}" --press arrowright --press arrowdown \

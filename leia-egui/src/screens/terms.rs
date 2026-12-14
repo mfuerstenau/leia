@@ -1,8 +1,9 @@
-//! The terms and the index structures (features TE-1 to TE-7 of leia's `docs/ui/features.md`):
-//! the fields that have postings, points or vectors; a field's terms around a typed term and the
-//! selected term's postings, through the documents' filter where one is set; a point field's BKD
-//! tree down to a leaf's points; a vector field's HNSW graphs, a node's neighbours and the walk
-//! from node to node. All of it is the terms session's `TermsView` (leia's ADR 0140, ADR 0141):
+//! The terms and the index structures (features TE-1 to TE-10 of leia's `docs/ui/features.md`):
+//! the fields that have postings, points, vectors or doc values; a field's terms around a typed
+//! term and the selected term's postings, through the documents' filter where one is set; a point
+//! field's BKD tree down to a leaf's points; a vector field's HNSW graphs, a node's neighbours and
+//! the walk from node to node; a field's doc values as a whole, a sorted field's values around a
+//! typed one, their count and their comparison with the terms (leia's ADR 0167). All of it is the terms session's `TermsView` (leia's ADR 0140, ADR 0141):
 //! each long list a window around its selection, which the tables move by selecting.
 //!
 //! A posting, point or node leads to its document on the documents, a posting with where its term
@@ -15,16 +16,19 @@ use crate::{
     i18n::Arg,
     icons,
     methods::{
-        FilterTerms, FocusTerms, MarkTerms, OpenTermsRow, RestoreTerms, ScrollTerms, SeekTerms,
+        CancelTermsDocValues, CompareTermsDocValues, CountTermsDocValues, FilterTerms, FocusTerms,
+        MarkTerms, NumberTermsDocValues, OpenTermsRow, RestoreTerms, ScrollTerms, SeekTerms,
         SelectTermsRow, ShowTermsField, ShowTermsNode, StartTermsScreen, StepTermsPosting,
         WalkBackTerms,
     },
     protocol::{
-        BytesValue, Feature, IndexField, IndexOptions, KnnGraphNeighbour, KnnGraphRow,
-        KnnGraphRowKind, LeafPoint, OpenIndexResult, PointEncoding, PointTreeRow, PointValue,
-        Posting, SessionChanged, SessionParams, StartTermsParams, TermEntry, TermsColumn,
-        TermsDocumentKind, TermsFieldRow, TermsFilterParams, TermsFocusParams, TermsHit,
-        TermsKnnGraph, TermsMarkParams, TermsNodeParams, TermsOpen, TermsPointTree,
+        BytesValue, DocValueEntry, DocValuesNumber, DocValuesType, Feature, IndexField,
+        IndexOptions, KnnGraphNeighbour, KnnGraphRow, KnnGraphRowKind, LeafPoint, OpenIndexResult,
+        PointEncoding, PointTreeRow, PointValue, Posting, SessionChanged, SessionParams,
+        StartTermsParams, TermEntry, TermsColumn, TermsDocValueList, TermsDocValueSearch,
+        TermsDocValues, TermsDocValuesComparison, TermsDocValuesStats, TermsDocumentKind,
+        TermsFieldRow, TermsFilterParams, TermsFocusParams, TermsHit, TermsKnnGraph,
+        TermsMarkParams, TermsNodeParams, TermsNumberParams, TermsOpen, TermsPointTree,
         TermsPostingList, TermsRowKind, TermsRowParams, TermsScrollParams, TermsSeekParams,
         TermsShowParams, TermsStepParams, TermsTermList, TermsView, VectorEncoding,
         VectorSimilarity,
@@ -37,6 +41,7 @@ use crate::{
         alert::{Kind, alert},
         bands::{self, Foot},
         field::{TextField, select},
+        jobs::{Job, job_row},
         split, states,
         table::{Column, Height, Table, TableResponse, Width, Window},
     },
@@ -273,6 +278,28 @@ impl TermsScreen {
         }
     }
 
+    /// Counts the selected row's doc values (TE-9), compares them with the terms (TE-10), or stops
+    /// the count and the comparison that run.
+    fn doc_values_op(&mut self, client: &impl Call, op: DocValuesOp) {
+        if let Some(session) = self.live().map(|v| v.session) {
+            let params = SessionParams { session };
+            let call = match op {
+                DocValuesOp::Count => client.call::<CountTermsDocValues>(params),
+                DocValuesOp::Compare => client.call::<CompareTermsDocValues>(params),
+                DocValuesOp::Cancel => client.call::<CancelTermsDocValues>(params),
+            };
+            self.session.push(call);
+        }
+    }
+
+    /// Reads the doc values rows' numbers as `number`.
+    fn number(&mut self, client: &impl Call, number: DocValuesNumber) {
+        if let Some(session) = self.live().map(|v| v.session) {
+            self.session
+                .push(client.call::<NumberTermsDocValues>(TermsNumberParams { session, number }));
+        }
+    }
+
     fn only_filtered(&mut self, client: &impl Call, filter: i64, only: bool) {
         if let Some(session) = self.live().map(|v| v.session) {
             self.session
@@ -317,7 +344,7 @@ impl TermsScreen {
             &format!(
                 "{} · {}",
                 crate::shell::file_name(&opened.path),
-                fields_caption(tr, view.rows.len())
+                fields_caption(tr, field_count(&view.rows))
             ),
         );
         if let Some(error) = &self.session.error {
@@ -420,13 +447,10 @@ impl TermsScreen {
 
     /// The seek line shows where the terms start, until the user types another.
     fn follow_seek(&mut self, view: &TermsView) {
-        let list = view.terms.as_ref().map(|t| t.list);
+        let (list, from) = sought(view);
         if list != self.seek_list {
             self.seek_list = list;
-            self.seek = view
-                .terms
-                .as_ref()
-                .and_then(|t| t.from.as_ref())
+            self.seek = from
                 .filter(|from| !from.binary)
                 .map(|from| from.value.clone())
                 .unwrap_or_default();
@@ -475,8 +499,11 @@ impl TermsScreen {
         if let Some((column, row)) = asked.select {
             self.select(client, column, row);
         }
+        let on_doc_values = selected_row(view).is_some_and(|r| r.kind == TermsRowKind::DocValues);
         if asked.document.is_some() {
             out = asked.document;
+        } else if on_doc_values && asked.activate == Some(TermsColumn::Terms) {
+            // Enter on a value searches its documents: the pane asked for it, if the index can.
         } else if asked.activate == Some(view.focus) && view.open == TermsOpen::Document {
             out = document_show(view);
         } else if asked.activate.is_some() {
@@ -496,6 +523,12 @@ impl TermsScreen {
         }
         if let Some((filter, only)) = asked.only {
             self.only_filtered(client, filter, only);
+        }
+        if let Some(op) = asked.doc_values {
+            self.doc_values_op(client, op);
+        }
+        if let Some(number) = asked.number {
+            self.number(client, number);
         }
         let focused = ui.memory(|m| m.focused());
         let shown = COLUMNS
@@ -647,12 +680,20 @@ fn show_params(session: i64, show: Show) -> TermsShowParams {
     }
 }
 
+/// The fields of the rows: a field with terms and doc values has a row of each.
+fn field_count<'a>(rows: impl IntoIterator<Item = &'a TermsFieldRow>) -> usize {
+    let mut names: Vec<&str> = rows.into_iter().map(|r| r.field.name.as_str()).collect();
+    names.sort_unstable();
+    names.dedup();
+    names.len()
+}
+
 fn fields_caption(tr: &crate::i18n::Tr, fields: usize) -> String {
     format::counted(tr, "gui-terms-fields-with", fields)
 }
 
-/// The row a hand-off of `field` shows: its terms, else its points, else its graphs; none if
-/// the index can't show any of them.
+/// The row a hand-off of `field` shows: its terms, else its points, else its graphs, else its doc
+/// values; none if the index can't show any of them.
 pub fn kind_of(field: &IndexField, features: &[Feature]) -> Option<TermsRowKind> {
     if field.index_options != IndexOptions::None && features.contains(&Feature::Terms) {
         Some(TermsRowKind::Terms)
@@ -660,6 +701,9 @@ pub fn kind_of(field: &IndexField, features: &[Feature]) -> Option<TermsRowKind>
         Some(TermsRowKind::Points)
     } else if field.vector_dimension > 0 && features.contains(&Feature::KnnGraph) {
         Some(TermsRowKind::Graph)
+    } else if field.doc_values_type != DocValuesType::None && features.contains(&Feature::DocValues)
+    {
+        Some(TermsRowKind::DocValues)
     } else {
         None
     }
@@ -671,6 +715,7 @@ pub fn kind_title(tr: &crate::i18n::Tr, kind: TermsRowKind) -> String {
         TermsRowKind::Terms => "common-place-terms",
         TermsRowKind::Points => "gui-terms-point-tree",
         TermsRowKind::Graph => "common-hnsw-graph",
+        TermsRowKind::DocValues => "common-column-doc-values",
     })
 }
 
@@ -731,6 +776,16 @@ struct Asked {
     document: Option<documents::Show>,
     search: Option<search::Show>,
     export: Option<String>,
+    doc_values: Option<DocValuesOp>,
+    number: Option<DocValuesNumber>,
+}
+
+/// What the doc values' details ask of the session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DocValuesOp {
+    Count,
+    Compare,
+    Cancel,
 }
 
 impl Asked {
@@ -760,6 +815,12 @@ impl Asked {
         if pane.export.is_some() {
             self.export = pane.export;
         }
+        if pane.doc_values.is_some() {
+            self.doc_values = pane.doc_values;
+        }
+        if pane.number.is_some() {
+            self.number = pane.number;
+        }
     }
 }
 
@@ -773,6 +834,8 @@ struct Pane {
     encoding: Option<(String, PointEncoding)>,
     only: Option<(i64, bool)>,
     export: Option<String>,
+    doc_values: Option<DocValuesOp>,
+    number: Option<DocValuesNumber>,
 }
 
 impl From<TableResponse> for Pane {
@@ -812,6 +875,17 @@ fn window<R>(
     }
 }
 
+/// The list the seek line seeks in, and where it starts: the terms', or a sorted field's values.
+fn sought(view: &TermsView) -> (Option<i64>, Option<&BytesValue>) {
+    if let Some(values) = view.doc_values.as_ref().and_then(|d| d.values.as_ref()) {
+        return (Some(values.list), values.from.as_ref());
+    }
+    match &view.terms {
+        Some(terms) => (Some(terms.list), terms.from.as_ref()),
+        None => (None, None),
+    }
+}
+
 /// The selected field's row.
 fn selected_row(view: &TermsView) -> Option<&TermsFieldRow> {
     view.rows.get(usize::try_from(view.selected_row?).ok()?)
@@ -822,15 +896,17 @@ fn kind_glyph(kind: TermsRowKind) -> &'static str {
         TermsRowKind::Terms => icons::LIST,
         TermsRowKind::Points => icons::LIST_TREE,
         TermsRowKind::Graph => icons::WAYPOINTS,
+        TermsRowKind::DocValues => icons::DATABASE,
     }
 }
 
-/// What a field's row holds, in the fields' list: its postings, points or vectors.
+/// What a field's row holds, in the fields' list: its postings, points, vectors or doc values.
 fn holds(tr: &crate::i18n::Tr, row: &TermsFieldRow) -> String {
     match row.kind {
         TermsRowKind::Terms => format::postings(tr, row.field.index_options),
         TermsRowKind::Points => format::points(&row.field).unwrap_or_else(|| NONE.into()),
         TermsRowKind::Graph => format::vector(&row.field).unwrap_or_else(|| NONE.into()),
+        TermsRowKind::DocValues => format::doc_values(tr, row.field.doc_values_type),
     }
 }
 
@@ -840,16 +916,21 @@ fn holds(tr: &crate::i18n::Tr, row: &TermsFieldRow) -> String {
 fn fields_column(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>, filter: &mut String) -> Pane {
     let tr = &crate::words::tr(ui.ctx());
     let shown = filtered_fields(&view.rows, filter);
+    // A field with terms and doc values has a row of each, and counts once.
+    let fields = field_count(&view.rows);
     let sub = if filter.trim().is_empty() {
-        crate::format::counted(tr, "common-count-fields", view.rows.len())
+        crate::format::counted(tr, "common-count-fields", fields)
     } else {
         tr.t_args(
             "gui-terms-of",
             &[
-                Arg::number("shown", shown.len() as i64),
+                Arg::number(
+                    "shown",
+                    field_count(shown.iter().map(|i| &view.rows[*i])) as i64,
+                ),
                 Arg::text(
                     "count",
-                    crate::format::counted(tr, "common-count-fields", view.rows.len()),
+                    crate::format::counted(tr, "common-count-fields", fields),
                 ),
             ],
         )
@@ -988,6 +1069,7 @@ fn middle(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>, seek: &mut String) -
         TermsRowKind::Terms => terms_pane(ui, view, row, ctx, seek),
         TermsRowKind::Points => point_tree_pane(ui, view, row, ctx),
         TermsRowKind::Graph => graph_pane(ui, view, row, ctx),
+        TermsRowKind::DocValues => doc_values_pane(ui, view, row, ctx, seek),
     }
 }
 
@@ -997,6 +1079,7 @@ fn details(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
         Some(TermsRowKind::Terms) => postings_pane(ui, view, ctx),
         Some(TermsRowKind::Points) => leaf_pane(ui, view, ctx),
         Some(TermsRowKind::Graph) => node_pane(ui, view, ctx),
+        Some(TermsRowKind::DocValues) => doc_values_details(ui, view, ctx),
         None => Pane::default(),
     }
 }
@@ -1131,7 +1214,7 @@ fn terms_pane(
                 }
             };
             if view.can_seek {
-                seek_line(ui, seek);
+                seek_line(ui, seek, "gui-terms-seek");
             }
             export
         },
@@ -1146,9 +1229,9 @@ fn terms_pane(
     pane
 }
 
-/// The seek line: Ctrl+F goes to it, Esc back to the terms.
-fn seek_line(ui: &mut Ui, seek: &mut String) {
-    let example = crate::words::tr(ui.ctx()).t("gui-terms-seek");
+/// The seek line, with the words of `hint`: Ctrl+F goes to it, Esc back to the list.
+fn seek_line(ui: &mut Ui, seek: &mut String, hint: &str) {
+    let example = crate::words::tr(ui.ctx()).t(hint);
     let field = TextField::new("terms-seek", seek)
         .hint(&example)
         .lead(icons::SEARCH)
@@ -2314,6 +2397,610 @@ fn shown_points(tree: &TermsPointTree) -> Vec<&PointValue> {
     out
 }
 
+// --- Doc values (TE-8 to TE-10) --------------------------------------------------------------------
+
+/// Whether a doc values type holds numbers, which read as the number chosen.
+fn holds_numbers(kind: DocValuesType) -> bool {
+    matches!(kind, DocValuesType::Numeric | DocValuesType::SortedNumeric)
+}
+
+/// Whether a doc values type holds several values per document.
+fn holds_several(kind: DocValuesType) -> bool {
+    matches!(
+        kind,
+        DocValuesType::SortedSet | DocValuesType::SortedNumeric
+    )
+}
+
+/// The search of a doc value, as the search screen takes it (SE-6 from TE-8).
+fn doc_value_search(search: &TermsDocValueSearch) -> search::Show {
+    search::Show::DocValues {
+        field: search.field.clone(),
+        number: search.number,
+        hex: search.hex,
+        values: search.values.clone(),
+    }
+}
+
+/// A sorted field's values with their segments (TE-8), or what the row lists instead: the
+/// numbers' format of a numeric field, and that its values come with the count.
+fn doc_values_pane(
+    ui: &mut Ui,
+    view: &TermsView,
+    row: &TermsFieldRow,
+    ctx: &PaneCtx<'_>,
+    seek: &mut String,
+) -> Pane {
+    let tr = &crate::words::tr(ui.ctx());
+    let docs = view.doc_values.as_ref();
+    let kind = row.field.doc_values_type;
+    let sorted = docs.is_some_and(|d| d.can_compare);
+    let (value_title, segments_title) =
+        (tr.t("common-column-value"), tr.t("common-column-segments"));
+    let columns = [
+        Column::left(&value_title, Width::Fill(1.0)),
+        Column::right(&segments_title, Width::Fixed(84.0)),
+    ];
+    let can_search = ctx.features.contains(&Feature::DocValuesSearch);
+    let (number, table, search) = pane(
+        ui,
+        ctx,
+        |ui| {
+            pane_head(
+                ui,
+                &row.field.name,
+                &tr.t_args(
+                    "gui-terms-dv-sub",
+                    &[Arg::text("type", format::doc_values(tr, kind))],
+                ),
+            );
+            if sorted {
+                seek_line(ui, seek, "gui-terms-dv-seek");
+                return None;
+            }
+            let docs = docs.filter(|_| holds_numbers(kind))?;
+            number_line(ui, docs.number)
+        },
+        |ui, height| {
+            let Some(docs) = docs else {
+                return before_list(
+                    ui,
+                    view,
+                    "terms-middle",
+                    &columns,
+                    height,
+                    (
+                        icons::DATABASE,
+                        &tr.t("gui-terms-dv-no-values"),
+                        &tr.t("gui-terms-dv-come-once-selected"),
+                    ),
+                );
+            };
+            if !docs.can_compare {
+                ui.add_space(24.0);
+                states::empty_state(
+                    ui,
+                    icons::DATABASE,
+                    &tr.t("gui-terms-dv-unlisted-title"),
+                    &tr.t("gui-terms-dv-unlisted-body"),
+                    &[],
+                );
+                return Pane::default();
+            }
+            values_list(ui, view, docs, &columns, height)
+        },
+        |ui| {
+            let values = docs
+                .and_then(|d| d.values.as_ref())
+                .filter(|v| values_listed(v))?;
+            let mut searched = None;
+            if let Some(search) = docs.and_then(|d| d.search.as_ref()) {
+                theme::row(ui, 32.0, |ui| {
+                    ui.spacing_mut().item_spacing.x = 10.0;
+                    let value = search.values.first().map_or("", String::as_str);
+                    if can_search {
+                        let button =
+                            theme::small_button(ui, &Nav::Search.title(tr), Variant::Outline)
+                                .on_hover_text(tr.t_args(
+                                    "gui-terms-dv-search-tip",
+                                    &[
+                                        Arg::text("value", value),
+                                        Arg::text("field", &search.field),
+                                        Arg::key("key", "Enter"),
+                                    ],
+                                ));
+                        if button.clicked() {
+                            searched = Some(doc_value_search(search));
+                        }
+                    }
+                    theme::truncated(ui, value, 12.0, c().muted_fg, false);
+                });
+            }
+            caption(ui, values_caption(tr, values));
+            searched
+        },
+    );
+    // Enter on a value searches it, as the button below does.
+    let activated = table.table.activate.is_some()
+        && can_search
+        && docs.and_then(|d| d.search.as_ref()).is_some();
+    let search = search.or_else(|| {
+        activated
+            .then(|| docs.and_then(|d| d.search.as_ref()).map(doc_value_search))
+            .flatten()
+    });
+    Pane {
+        number,
+        search,
+        ..table
+    }
+}
+
+/// The numbers' format, for a numeric field's count.
+fn number_line(ui: &mut Ui, number: DocValuesNumber) -> Option<DocValuesNumber> {
+    let tr = &crate::words::tr(ui.ctx());
+    const NUMBERS: [DocValuesNumber; 5] = [
+        DocValuesNumber::Long,
+        DocValuesNumber::Double,
+        DocValuesNumber::SortableDouble,
+        DocValuesNumber::Float,
+        DocValuesNumber::SortableFloat,
+    ];
+    theme::row(ui, 36.0, |ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        theme::label(ui, tr.t("gui-terms-shown-as"), 12.0, c().muted_fg, false);
+        let names: Vec<String> = NUMBERS
+            .iter()
+            .map(|n| format::number_title(tr, *n))
+            .collect();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        select(
+            ui,
+            "terms-doc-values-number",
+            160.0,
+            &format::number_title(tr, number),
+            &names,
+        )
+        .map(|i| NUMBERS[i])
+        .filter(|chosen| *chosen != number)
+    })
+}
+
+/// Whether the values show as a table: they came, without an error, and there are some.
+fn values_listed(values: &TermsDocValueList) -> bool {
+    values.error.is_none() && !(values.entries.is_empty() && values.size == 0)
+}
+
+/// A sorted field's values, `height` high, or what stands in their place.
+fn values_list(
+    ui: &mut Ui,
+    view: &TermsView,
+    docs: &TermsDocValues,
+    columns: &[Column<'_>],
+    height: f32,
+) -> Pane {
+    let tr = &crate::words::tr(ui.ctx());
+    let Some(values) = &docs.values else {
+        return before_list(
+            ui,
+            view,
+            "terms-middle",
+            columns,
+            height,
+            (
+                icons::DATABASE,
+                &tr.t("gui-terms-dv-no-values"),
+                &tr.t("gui-terms-dv-come-once-selected"),
+            ),
+        );
+    };
+    if let Some(error) = &values.error {
+        alert(
+            ui,
+            Kind::Error,
+            &tr.t("gui-terms-dv-read-failed"),
+            &words::text(tr, error),
+            &[],
+        );
+        return Pane::default();
+    }
+    if !values_listed(values) {
+        let body = match &values.from {
+            Some(from) => tr.t_args(
+                "gui-terms-dv-none-from",
+                &[
+                    Arg::text("field", &values.field),
+                    Arg::text("value", &from.value),
+                ],
+            ),
+            None => tr.t_args("gui-terms-dv-none", &[Arg::text("field", &values.field)]),
+        };
+        ui.add_space(24.0);
+        states::empty_state(
+            ui,
+            icons::INBOX,
+            &tr.t("gui-terms-dv-no-values"),
+            &body,
+            &[],
+        );
+        return Pane::default();
+    }
+    let window = values_window(values);
+    Table::new("terms-middle", columns)
+        .height(Height::Fixed(height))
+        .show_copyable(
+            ui,
+            &window,
+            |ui, entry: &DocValueEntry, column, _| {
+                if column == 0 {
+                    let color = if entry.value.binary {
+                        c().muted_fg
+                    } else {
+                        c().fg
+                    };
+                    theme::truncated(ui, &entry.value.value, 13.0, color, false);
+                } else {
+                    theme::label(ui, num(tr, entry.segments), 13.0, c().muted_fg, false);
+                }
+            },
+            |entry: &DocValueEntry| vec![entry.value.value.clone(), entry.segments.to_string()],
+        )
+        .into()
+}
+
+fn values_window(values: &TermsDocValueList) -> Window<'_, DocValueEntry> {
+    window(
+        values.list,
+        values.offset,
+        &values.entries,
+        values.size,
+        values.selected,
+        values.more,
+    )
+}
+
+fn values_caption(tr: &crate::i18n::Tr, values: &TermsDocValueList) -> String {
+    let count = if values.more {
+        tr.t_args(
+            "gui-terms-loaded-more",
+            &[Arg::number("count", i64::from(values.size))],
+        )
+    } else {
+        format::counted(tr, "gui-terms-dv-count-values", values.size)
+    };
+    match &values.from {
+        Some(from) if !from.binary => tr.t_args(
+            "gui-terms-from",
+            &[Arg::text("count", &count), Arg::text("term", &from.value)],
+        ),
+        Some(_) => tr.t_args("gui-terms-from-sought", &[Arg::text("count", &count)]),
+        None => count,
+    }
+}
+
+/// The count of the selected row's doc values (TE-9) and, for a sorted field, their comparison
+/// with its terms (TE-10): each read once asked for, as a job.
+fn doc_values_details(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
+    let tr = &crate::words::tr(ui.ctx());
+    let Some(docs) = view.doc_values.as_ref() else {
+        return Pane::default();
+    };
+    let ((), pane, ()) = pane(
+        ui,
+        ctx,
+        |ui| {
+            pane_head(
+                ui,
+                &tr.t("gui-terms-dv-whole"),
+                &tr.t("gui-terms-dv-whole-body"),
+            );
+        },
+        |ui, height| {
+            egui::ScrollArea::vertical()
+                .id_salt("terms-doc-values-details") // not words: the scroll's id
+                .max_height(height)
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = 8.0;
+                    let mut asked = count_section(ui, docs);
+                    if docs.can_compare {
+                        theme::rule(ui);
+                        asked = asked.or(compare_section(ui, docs));
+                    }
+                    Pane {
+                        doc_values: asked,
+                        ..Pane::default()
+                    }
+                })
+                .inner
+        },
+        |_| {},
+    );
+    pane
+}
+
+/// A section's title with its button at the right, while nothing runs, which Ctrl and `key`
+/// press too, outside a text field.
+fn section_head(ui: &mut Ui, title: &str, button: Option<&str>, key: Key) -> bool {
+    theme::row(ui, 28.0, |ui| {
+        theme::label(ui, title, 13.0, c().fg, true);
+        let Some(button) = button else {
+            return false;
+        };
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let response = theme::small_button(ui, button, Variant::Outline);
+            crate::keys::cap(&response, key.name());
+            response.clicked()
+                || (!crate::keys::typing(ui.ctx())
+                    && ui.input_mut(|i| i.consume_key(Modifiers::CTRL, key)))
+        })
+        .inner
+    })
+}
+
+/// A label and its value at the right.
+fn stat_line(ui: &mut Ui, label: &str, value: &str) {
+    marked_line(ui, None, label, value);
+}
+
+/// A label after the mark of its colour in a bar, if any, and its value at the right.
+fn marked_line(ui: &mut Ui, mark: Option<egui::Color32>, label: &str, value: &str) {
+    theme::row(ui, 18.0, |ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        if let Some(color) = mark {
+            let (rect, _) = ui.allocate_exact_size(vec2(8.0, 8.0), egui::Sense::hover());
+            ui.painter().rect_filled(rect, 2.0, color);
+        }
+        theme::truncated(ui, label, 12.0, c().muted_fg, false);
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            theme::label(ui, value, 12.0, c().fg, false);
+        });
+    });
+}
+
+/// A running job of the doc values, with Cancel; answers whether it was clicked.
+fn running(ui: &mut Ui, label: String, detail: String) -> bool {
+    let tr = &crate::words::tr(ui.ctx());
+    let job = Job {
+        label,
+        fraction: None,
+        detail,
+        place: None,
+        link: None,
+        failed: false,
+        done: false,
+    };
+    job_row(ui, &job, &[(&tr.t("gui-action-cancel"), Variant::Ghost)]).is_some()
+}
+
+fn count_section(ui: &mut Ui, docs: &TermsDocValues) -> Option<DocValuesOp> {
+    let tr = &crate::words::tr(ui.ctx());
+    let stats = docs.stats.as_ref();
+    let runs = stats.is_some_and(|s| s.running);
+    let button = (!runs).then(|| {
+        tr.t(if stats.is_some() {
+            "gui-overview-count-again"
+        } else {
+            "gui-overview-count"
+        })
+    });
+    let mut asked = section_head(ui, &tr.t("gui-terms-dv-count"), button.as_deref(), Key::A)
+        .then_some(DocValuesOp::Count);
+    let Some(stats) = stats else {
+        theme::paragraph(ui, tr.t("gui-terms-dv-count-body"), 12.0, c().muted_fg);
+        return asked;
+    };
+    if runs {
+        let detail = format::counted(tr, "gui-terms-dv-docs-read", stats.documents_read);
+        if running(ui, tr.t("gui-terms-dv-counting"), detail) {
+            asked = Some(DocValuesOp::Cancel);
+        }
+        return asked;
+    }
+    if let Some(error) = &stats.error {
+        alert(
+            ui,
+            Kind::Error,
+            &tr.t("gui-terms-dv-count-failed"),
+            &words::text(tr, error),
+            &[],
+        );
+        return asked;
+    }
+    if let Some(outcome) = &stats.stats {
+        count_lines(ui, docs.type_, stats, outcome);
+    }
+    asked
+}
+
+fn count_lines(
+    ui: &mut Ui,
+    kind: DocValuesType,
+    stats: &TermsDocValuesStats,
+    outcome: &crate::protocol::DocValuesStats,
+) {
+    let tr = &crate::words::tr(ui.ctx());
+    stat_line(
+        ui,
+        &tr.t("gui-terms-dv-documents"),
+        &num(tr, outcome.documents),
+    );
+    if holds_several(kind) {
+        stat_line(ui, &tr.t("gui-terms-dv-several"), &num(tr, outcome.several));
+        stat_line(ui, &tr.t("gui-terms-dv-values"), &num(tr, outcome.values));
+    }
+    let distinct = if outcome.distinct_cut {
+        tr.t_args(
+            "gui-terms-dv-at-least",
+            &[Arg::number("count", outcome.distinct)],
+        )
+    } else {
+        num(tr, outcome.distinct)
+    };
+    stat_line(ui, &tr.t("gui-terms-dv-distinct"), &distinct);
+    if let (Some(min), Some(max)) = (&stats.min, &stats.max) {
+        stat_line(ui, &tr.t("gui-terms-dv-min"), min);
+        stat_line(ui, &tr.t("gui-terms-dv-max"), max);
+    }
+    if let (Some(shortest), Some(longest)) = (outcome.shortest, outcome.longest) {
+        stat_line(
+            ui,
+            &tr.t("gui-terms-dv-lengths"),
+            &tr.t_args(
+                "gui-terms-dv-length-range",
+                &[
+                    Arg::number("shortest", i64::from(shortest)),
+                    Arg::number("longest", i64::from(longest)),
+                ],
+            ),
+        );
+    }
+    let top: Vec<(String, i64, bool)> = outcome
+        .top
+        .iter()
+        .map(|t| (t.value.value.clone(), t.documents, t.value.binary))
+        .chain(
+            stats
+                .numbers
+                .iter()
+                .map(|n| (n.text.clone(), n.documents, false)),
+        )
+        .collect();
+    if top.is_empty() {
+        return;
+    }
+    let (value_title, docs_title) = (tr.t("gui-terms-dv-top"), tr.t("common-column-docs"));
+    let columns = [
+        Column::left(&value_title, Width::Fill(1.0)),
+        Column::right(&docs_title, Width::Fixed(96.0)),
+    ];
+    Table::new("terms-doc-values-top", &columns)
+        .height(Height::Auto)
+        .static_rows()
+        .show_copyable(
+            ui,
+            &Window::whole(&top),
+            |ui, (value, documents, binary): &(String, i64, bool), column, _| {
+                if column == 0 {
+                    let color = if *binary { c().muted_fg } else { c().fg };
+                    theme::truncated(ui, value, 13.0, color, false);
+                } else {
+                    theme::label(ui, num(tr, *documents), 13.0, c().muted_fg, false);
+                }
+            },
+            |(value, documents, _): &(String, i64, bool)| {
+                vec![value.clone(), documents.to_string()]
+            },
+        );
+}
+
+fn compare_section(ui: &mut Ui, docs: &TermsDocValues) -> Option<DocValuesOp> {
+    let tr = &crate::words::tr(ui.ctx());
+    let comparison = docs.comparison.as_ref();
+    let runs = comparison.is_some_and(|c| c.running);
+    let button = (!runs).then(|| {
+        tr.t(if comparison.is_some() {
+            "gui-terms-dv-compare-again"
+        } else {
+            "gui-terms-dv-compare"
+        })
+    });
+    let mut asked = section_head(ui, &tr.t("gui-terms-dv-against"), button.as_deref(), Key::K)
+        .then_some(DocValuesOp::Compare);
+    let Some(comparison) = comparison else {
+        theme::paragraph(ui, tr.t("gui-terms-dv-compare-body"), 12.0, c().muted_fg);
+        return asked;
+    };
+    if runs {
+        let detail = format::counted(tr, "gui-terms-dv-values-read", comparison.read);
+        if running(ui, tr.t("gui-terms-dv-comparing"), detail) {
+            asked = Some(DocValuesOp::Cancel);
+        }
+        return asked;
+    }
+    if let Some(error) = &comparison.error {
+        alert(
+            ui,
+            Kind::Error,
+            &tr.t("gui-terms-dv-compare-failed"),
+            &words::text(tr, error),
+            &[],
+        );
+        return asked;
+    }
+    if let Some(outcome) = &comparison.comparison {
+        comparison_lines(ui, comparison, outcome);
+    }
+    asked
+}
+
+fn comparison_lines(
+    ui: &mut Ui,
+    comparison: &TermsDocValuesComparison,
+    outcome: &crate::protocol::DocValuesComparison,
+) {
+    let tr = &crate::words::tr(ui.ctx());
+    // What it means first, where the pane shows it without a scroll.
+    if let Some(summary) = words::opt(tr, &comparison.summary) {
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            theme::icon(ui, icons::INFO, 13.0, c().fg);
+            theme::paragraph(ui, summary, 12.0, c().fg);
+        });
+    }
+    shares_bar(ui, outcome);
+    for (key, count, color) in shares(outcome) {
+        marked_line(ui, Some(color), &tr.t(key), &num(tr, count));
+    }
+    for (key, values) in [
+        (
+            "gui-terms-dv-first-doc-values",
+            &outcome.first_only_doc_values,
+        ),
+        ("gui-terms-dv-first-terms", &outcome.first_only_terms),
+    ] {
+        if values.is_empty() {
+            continue;
+        }
+        theme::label(ui, tr.t(key), 12.0, c().muted_fg, false);
+        let shown: Vec<&str> = values.iter().map(|v| v.value.as_str()).collect();
+        theme::paragraph(ui, shown.join(", "), 12.0, c().fg);
+    }
+}
+
+/// The values in both, only in the doc values and only in the terms: each with its words, its
+/// count and its colour.
+fn shares(
+    outcome: &crate::protocol::DocValuesComparison,
+) -> [(&'static str, i64, egui::Color32); 3] {
+    [
+        ("gui-terms-dv-both", outcome.both, c().green),
+        (
+            "gui-terms-dv-only-doc-values",
+            outcome.only_doc_values,
+            c().amber,
+        ),
+        ("gui-terms-dv-only-terms", outcome.only_terms, c().blue),
+    ]
+}
+
+/// The values in both, only in the doc values and only in the terms, as shares of one bar.
+fn shares_bar(ui: &mut Ui, outcome: &crate::protocol::DocValuesComparison) {
+    let total = (outcome.both + outcome.only_doc_values + outcome.only_terms).max(1) as f32;
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 8.0), egui::Sense::hover());
+    let painter = ui.painter_at(rect);
+    let mut left = rect.left();
+    for (_, count, color) in shares(outcome) {
+        let width = rect.width() * count as f32 / total;
+        if width > 0.0 {
+            let part =
+                egui::Rect::from_min_size(egui::pos2(left, rect.top()), vec2(width, rect.height()));
+            painter.rect_filled(part, 0.0, color);
+            left += width;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2366,6 +3053,7 @@ mod tests {
             document: None,
             search: None,
             export_field: None,
+            doc_values: None,
         }
     }
 
@@ -2434,6 +3122,16 @@ mod tests {
         assert_eq!(kind_of(&stored, &all), None);
         // A runtime without graphs has nothing to show of a vector field.
         assert_eq!(kind_of(&embedding, &[Feature::Terms]), None);
+        // A field with doc values alone shows them (TE-8).
+        let sort = IndexField {
+            doc_values_type: DocValuesType::SortedSet,
+            ..field("sort", IndexOptions::None, 0, 0)
+        };
+        assert_eq!(kind_of(&sort, &all), None);
+        assert_eq!(
+            kind_of(&sort, &[Feature::Terms, Feature::DocValues]),
+            Some(TermsRowKind::DocValues)
+        );
         assert_eq!(
             kind_title(&crate::words::english(), TermsRowKind::Points),
             "Point tree"
@@ -2495,7 +3193,7 @@ mod tests {
         assert_eq!(holds(tr, &price), "1d × 8 B");
         assert_eq!(
             fields_caption(&crate::words::english(), 22),
-            "22 fields with postings, points or vectors"
+            "22 fields with postings, points, vectors or doc values"
         );
         let v = view(vec![body, price], Some(1));
         assert_eq!(selected_row(&v).map(|r| r.kind), Some(TermsRowKind::Points));
@@ -2706,5 +3404,127 @@ mod tests {
             sync.after(TermsColumn::Postings, Some(TermsColumn::Postings)),
             FocusStep::Nothing
         );
+    }
+
+    fn doc_values_row(name: &str, kind: DocValuesType) -> TermsFieldRow {
+        TermsFieldRow {
+            field: IndexField {
+                doc_values_type: kind,
+                ..field(name, IndexOptions::Docs, 0, 0)
+            },
+            kind: TermsRowKind::DocValues,
+        }
+    }
+
+    fn value_list(from: Option<&str>, size: i32, more: bool) -> TermsDocValueList {
+        TermsDocValueList {
+            field: "brand".into(),
+            from: from.map(|f| BytesValue {
+                value: f.into(),
+                binary: false,
+            }),
+            list: 9,
+            offset: 0,
+            size,
+            entries: vec![DocValueEntry {
+                value: BytesValue {
+                    value: "Acme".into(),
+                    binary: false,
+                },
+                segments: 2,
+            }],
+            more,
+            error: None,
+            selected: 0,
+        }
+    }
+
+    fn doc_values(values: Option<TermsDocValueList>) -> TermsDocValues {
+        TermsDocValues {
+            field: "brand".into(),
+            type_: DocValuesType::Sorted,
+            values,
+            number: DocValuesNumber::Long,
+            stats: None,
+            comparison: None,
+            can_compare: true,
+            search: None,
+        }
+    }
+
+    #[test]
+    fn a_doc_values_row_says_its_type_and_counts_with_its_fields_terms_as_one_field() {
+        let tr = &crate::words::english();
+        let terms = TermsFieldRow {
+            field: field("brand", IndexOptions::Docs, 0, 0),
+            kind: TermsRowKind::Terms,
+        };
+        let values = doc_values_row("brand", DocValuesType::SortedSet);
+        assert_eq!(holds(tr, &values), "sorted set");
+        assert_eq!(kind_glyph(values.kind), icons::DATABASE);
+        assert_eq!(kind_title(tr, TermsRowKind::DocValues), "Doc values");
+        assert_eq!(field_count(&[terms, values]), 1);
+        assert!(holds_numbers(DocValuesType::SortedNumeric));
+        assert!(!holds_numbers(DocValuesType::Sorted));
+        assert!(holds_several(DocValuesType::SortedSet));
+        assert!(!holds_several(DocValuesType::Numeric));
+    }
+
+    #[test]
+    fn the_seek_line_follows_the_values_of_a_doc_values_row() {
+        let mut v = view(
+            vec![doc_values_row("brand", DocValuesType::Sorted)],
+            Some(0),
+        );
+        v.terms = Some(term_list(&[("acme", 1)], 0, 1, 0, false));
+        assert_eq!(sought(&v).0, Some(3));
+        v.doc_values = Some(doc_values(Some(value_list(Some("B"), 1, false))));
+        let (list, from) = sought(&v);
+        assert_eq!(list, Some(9));
+        assert_eq!(from.map(|f| f.value.as_str()), Some("B"));
+    }
+
+    #[test]
+    fn the_values_caption_says_where_they_start_and_whether_more_come() {
+        let tr = &crate::words::english();
+        assert_eq!(values_caption(tr, &value_list(None, 1, false)), "1 value");
+        assert_eq!(
+            values_caption(tr, &value_list(None, 100, true)),
+            "100 loaded, more below"
+        );
+        assert_eq!(
+            values_caption(tr, &value_list(Some("B"), 2, false)),
+            "2 values around “B”"
+        );
+        let more = value_list(None, 100, true);
+        let w = values_window(&more);
+        assert_eq!(
+            (w.list, w.size, w.selected, w.more),
+            (9, 100, Some(0), true)
+        );
+    }
+
+    #[test]
+    fn a_doc_value_searches_its_documents_as_the_search_screen_takes_it() {
+        let search = TermsDocValueSearch {
+            field: "brand".into(),
+            number: DocValuesNumber::Long,
+            hex: false,
+            values: vec!["Acme".into()],
+        };
+        match doc_value_search(&search) {
+            search::Show::DocValues {
+                field,
+                number,
+                hex,
+                values,
+            } => {
+                assert_eq!(field, "brand");
+                assert_eq!(number, DocValuesNumber::Long);
+                assert!(!hex);
+                assert_eq!(values, vec!["Acme".to_string()]);
+            }
+            other => panic!("not a doc values search: {other:?}"),
+        }
     }
 }

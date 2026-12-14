@@ -66,6 +66,11 @@ Goal: a copy of an index of any Lucene that leia reads, written once by a newer 
 - [ ] Later: an open path with several indexes, mirrored below the target folder
 - [ ] Later: points derived from trie terms (ADR 0166 §7)
 
+## Doc values on the terms screen, later (ADR 0167)
+
+- [ ] The documents whose doc values differ from their terms
+- [ ] Numeric doc values against points or trie terms
+
 ## Layers and the UI seam (ADR 0136)
 
 Goal: the modules are layered and checked by the build, and the frontends talk to `leia-client` alone, so that a second GUI (Rust with egui, in a repository of its own, over `leia --rpc`) needs no logic of its own beyond drawing, input and view state. Branch `feature/layered-architecture-update`.
