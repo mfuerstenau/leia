@@ -8,7 +8,7 @@
 //!           [--theme zinc-dark|zinc-light|nord|nord-aurora|acronym] [--zoom <factor>] [--reduced-motion] [--tab <n>]
 //!           [--press <key>] [--type <text>]
 //!           [--remote <destination>] [--remote-leia <command>] [--remote-key <file>]
-//!           [--ssh <program>]
+//!           [--ssh <program>] [--renderer auto|dx12|vulkan|gl] [--help]
 //! ```
 //!
 //! With `LEIA_GUI_ASKPASS` set, it is ssh's askpass helper instead (ADR 0157): it hands ssh's
@@ -19,6 +19,7 @@
 
 mod app_icon;
 mod appearance;
+mod console;
 mod failure;
 mod format;
 mod history;
@@ -30,6 +31,7 @@ mod keys;
 mod language;
 mod marks;
 mod remote;
+mod renderer;
 mod rpc;
 mod screens;
 mod session;
@@ -135,6 +137,8 @@ struct Args {
     reduced_motion: bool,
     tabs: u32,
     presses: VecDeque<Press>,
+    /// `--renderer`, else `LEIA_GUI_RENDERER`, for this run; else the one saved.
+    renderer: Option<renderer::Choice>,
 }
 
 /// What `--press` and `--type` give, in their order: a key, or a text typed into the focused field.
@@ -194,6 +198,10 @@ fn args() -> anyhow::Result<Args> {
         reduced_motion: false,
         tabs: 0,
         presses: VecDeque::new(),
+        renderer: match std::env::var("LEIA_GUI_RENDERER") {
+            Ok(name) => Some(renderer_choice(&name).context("LEIA_GUI_RENDERER")?),
+            Err(_) => None,
+        },
     };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
@@ -247,6 +255,7 @@ fn args() -> anyhow::Result<Args> {
                 );
             }
             "--lang" => args.lang = Some(value()?),
+            "--renderer" => args.renderer = Some(renderer_choice(&value()?)?),
             "--zoom" => args.zoom = Some(settings::clamp_zoom(value()?.parse()?)),
             "--reduced-motion" => args.reduced_motion = true,
             "--tab" => args.tabs = value()?.parse()?,
@@ -255,10 +264,18 @@ fn args() -> anyhow::Result<Args> {
                 args.presses.push_back(Press::Key(modifiers, key));
             }
             "--type" => args.presses.push_back(Press::Text(value()?)),
-            other => bail!("unknown option {other}"),
+            other => bail!("unknown option {other}; --help lists them"), // not words: the command line's error, English
         }
     }
     Ok(args)
+}
+
+/// A renderer as `--renderer` names it.
+fn renderer_choice(name: &str) -> anyhow::Result<renderer::Choice> {
+    renderer::Choice::from_slug(name).with_context(|| {
+        let slugs: Vec<_> = renderer::Choice::ALL.iter().map(|c| c.slug()).collect();
+        format!("no renderer {name}: {}", slugs.join(", ")) // not words: the command line's error, English
+    })
 }
 
 fn main() -> anyhow::Result<()> {
@@ -266,7 +283,15 @@ fn main() -> anyhow::Result<()> {
     if let Some(code) = remote::askpass::helper_from_env() {
         std::process::exit(code);
     }
-    let args = args()?;
+    if std::env::args().skip(1).any(|a| a == "--help" || a == "-h") {
+        console::attach();
+        print!("{}", include_str!("usage.txt"));
+        return Ok(());
+    }
+    let args = args().inspect_err(|_| console::attach())?;
+    let remote = renderer::remote_session();
+    let choice = args.renderer.unwrap_or(Settings::load().renderer);
+    renderer::chose(choice, remote);
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("leia") // not words: the product's name
@@ -277,6 +302,8 @@ fn main() -> anyhow::Result<()> {
             .with_min_inner_size([560.0, 420.0])
             // The window's own title bar, unless --native-frame keeps the window manager's.
             .with_decorations(args.native_frame),
+        // Over Remote Desktop, Vulkan's frames flicker (renderer.rs).
+        wgpu_options: renderer::wgpu_options(choice, remote),
         ..Default::default()
     };
     eframe::run_native(
@@ -284,7 +311,10 @@ fn main() -> anyhow::Result<()> {
         options,
         Box::new(move |cc| Ok(Box::new(Root::new(&cc.egui_ctx, args)))),
     )
-    .map_err(|e| anyhow::anyhow!("{e}"))
+    .map_err(|e| {
+        console::attach();
+        anyhow::anyhow!("{e}")
+    })
 }
 
 /// The settings, with the flags that beat them for this run.
@@ -510,7 +540,8 @@ impl eframe::App for Root {
         }
     }
 
-    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
+        renderer::note(frame);
         // Before anything draws: a connection made switches before this frame.
         let ctx = ui.ctx().clone();
         if let Some(connection) = self.remote.connector.poll() {

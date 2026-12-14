@@ -64,6 +64,7 @@ The frame around every feature: what has to be there before any index is open.
 **SH-4 Theme**: the colours, chosen and kept for the next start.
 - Requires: S0
 - Methods: none (frontend only, the `theme` file of the config folder).
+- Notes: the GUI's Appearance popup also chooses the renderer, the wgpu backend to prefer from the next start, and shows the one in use; in a Windows Remote Desktop session, Automatic takes DX12 or OpenGL, since Vulkan flickers there.
 
 **SH-5 Log**: leia's log records, from a level on, followed as they come, and copied whole.
 - Requires: S0

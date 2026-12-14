@@ -1,12 +1,13 @@
-//! What the user chose of the look, kept between runs: the theme, the zoom and reduced motion, as
-//! `key = value` lines in `$XDG_CONFIG_HOME/leia-egui/settings` (else `~/.config/leia-egui/settings`),
+//! What the user chose of the look, kept between runs: the theme, the zoom, reduced motion and the
+//! renderer, as `key = value` lines in `$XDG_CONFIG_HOME/leia-egui/settings` (else
+//! `~/.config/leia-egui/settings`, on Windows `%APPDATA%\leia-egui\settings`),
 //! and the hosts connected to last (ADR 0157), a `remote = <destination>\t<command>\t<key>` line
 //! each, the key file empty for none.
 //! A flag on the command line beats the file.
 
 use std::path::PathBuf;
 
-use crate::theme::Theme;
+use crate::{renderer, theme::Theme};
 
 pub const MIN_ZOOM: f32 = 0.75;
 pub const MAX_ZOOM: f32 = 2.0;
@@ -27,6 +28,8 @@ pub struct Settings {
     pub zoom: f32,
     /// Reduced motion as the user chose it; `None` follows the desktop's setting.
     pub reduced_motion: Option<bool>,
+    /// The renderer preferred from the next start.
+    pub renderer: renderer::Choice,
     /// The hosts connected to, the last first.
     pub remotes: Vec<RecentRemote>,
 }
@@ -37,6 +40,7 @@ impl Default for Settings {
             theme: Theme::ZincDark,
             zoom: 1.0,
             reduced_motion: None,
+            renderer: renderer::Choice::Auto,
             remotes: Vec::new(),
         }
     }
@@ -63,6 +67,11 @@ impl Settings {
                     }
                 }
                 "reduced-motion" => settings.reduced_motion = value.parse().ok(),
+                "renderer" => {
+                    if let Some(choice) = renderer::Choice::from_slug(value) {
+                        settings.renderer = choice;
+                    }
+                }
                 "remote" => {
                     let (destination, rest) = raw.split_once('\t').unwrap_or((raw, ""));
                     let (command, key) = rest.split_once('\t').unwrap_or((rest, ""));
@@ -91,6 +100,9 @@ impl Settings {
         let mut text = format!("theme = {}\nzoom = {}\n", self.theme.slug(), self.zoom); // not words: the file's lines
         if let Some(reduced) = self.reduced_motion {
             text.push_str(&format!("reduced-motion = {reduced}\n")); // not words: the file's line
+        }
+        if self.renderer != renderer::Choice::Auto {
+            text.push_str(&format!("renderer = {}\n", self.renderer.slug())); // not words: the file's line
         }
         for remote in &self.remotes {
             text.push_str(&format!(
@@ -154,10 +166,12 @@ pub fn clamp_zoom(zoom: f32) -> f32 {
 }
 
 fn path() -> Option<PathBuf> {
-    let config = std::env::var_os("XDG_CONFIG_HOME")
-        .filter(|v| !v.is_empty())
+    let var = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty());
+    let config = var("XDG_CONFIG_HOME")
         .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))?;
+        .or_else(|| var("HOME").map(|h| PathBuf::from(h).join(".config")))
+        // Windows has neither, but %APPDATA%.
+        .or_else(|| var("APPDATA").map(PathBuf::from))?;
     Some(config.join("leia-egui").join("settings")) // not words: a file name
 }
 
@@ -185,6 +199,7 @@ mod tests {
             theme: Theme::Nord,
             zoom: 1.5,
             reduced_motion: Some(true),
+            renderer: renderer::Choice::Gl,
             remotes: vec![RecentRemote {
                 destination: "ana@index-host".into(),
                 command: "~/leia/leia --server /opt/es".into(),
