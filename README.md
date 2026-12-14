@@ -1,5 +1,5 @@
 <p align="center">
-    <img src="https://badgen.net/badge/Version/1.2.0/blue" />
+    <img src="https://badgen.net/badge/Version/1.2.1/blue" />
     <img src="https://badgen.net/badge/State/Stable/green" />
     <img src="https://badgen.net/badge/License/Apache 2.0/blue" />
     <img src="https://badgen.net/badge/JDK%2fJRE/25/blue" />
@@ -48,7 +48,8 @@ An overview of what it does is on its website,
   delimited values, which steps through the documents on its field.
 - **Terms:** a field's terms with frequencies, from a sought one with the terms just before it, their
   postings with positions, offsets and payloads; a point field's BKD tree and a vector field's HNSW
-  graphs.
+  graphs; a field's doc values, a sorted field's values page by page, counted, and compared with its
+  terms.
 - **Commits:** every commit with its segments, codecs, formats, diagnostics, attributes, files and
   doc values overlays; the segments by size, merge hints, and the disk usage by what the files hold.
 - **Search:** classic or standard syntax, a term, doc values, KNN, More-Like-This, or a regex over
@@ -58,7 +59,8 @@ An overview of what it does is on its website,
   in how many documents of the field each term is.
 - **Check:** Lucene's `CheckIndex` at three levels, read-only, also without a reader.
 - **Export:** a field's terms with their document frequencies, or a document as JSON.
-- **Copy:** the index written anew in a newer Lucene, from Lucene 2.4 to 10 in one pass.
+- **Copy:** the index written anew in a newer Lucene, from Lucene 2.4 to 10 in one pass, with doc
+  values derived from a field's terms where the old index sorted on them.
 
 <details>
 <summary>More screenshots</summary>
@@ -119,11 +121,11 @@ with `--rpc`, so it needs a Java 25 as `leia` does.
   export, the converter, runtimes, jars, log and About.
 - **Keys:** hold `Ctrl` for a moment to see the shortcuts, the TUI's keys with `Ctrl`.
 - **Look:** the palette button chooses the theme (zinc dark, zinc light, Nord, Nord Aurora,
-  Acronym), the zoom, reduced
-  motion and the language.
+  Acronym), the zoom, reduced motion, the language, and the renderer: DX12, Vulkan or OpenGL,
+  where Automatic takes DX12 or OpenGL in a Windows Remote Desktop session.
 - **Options:** `--open <path>`, `--no-reader`, `--theme`, `--zoom`, `--reduced-motion`, `--lang`,
-  `--native-frame`, `--leia <script>` to run another leia, and `--remote`, `--remote-leia`,
-  `--remote-key` and `--ssh` (see [Remote](#remote)).
+  `--renderer`, `--native-frame`, `--leia <script>` to run another leia, and `--remote`,
+  `--remote-leia`, `--remote-key` and `--ssh` (see [Remote](#remote)).
 
 ### Remote
 
@@ -188,6 +190,7 @@ leia [OPTIONS] [INDEX_PATH]
 | `--to <FOLDER>` | with `--convert`: `lucene10`, `lucene9`, `lucene7` or `lucene5` |
 | `--segments <keep\|one>` | with `--convert`: a segment for each (default), or one |
 | `--norms <copy\|recompute>` | with `--convert`: copy the norms, or compute them anew |
+| `--doc-values <FIELD>:<KIND>[:<NAME>]` | with `--convert`: derive doc values from the field's terms, `sorted`, `int`, `long`, `float` or `double`; repeatable |
 | `--download-runtimes` | install the runtimes of `--runtime` without asking, then exit |
 | `--runtime <FOLDER>` | with `--download-runtimes`: `lucene10`, `lucene9`, `lucene7`, `lucene5` or `lucene3`; repeatable |
 | `--download-url <URL>` | with `--download-runtimes`: a Maven Central mirror to try first (`https`); repeatable |
@@ -265,6 +268,9 @@ leia --convert /data/products-lucene10 --to lucene10 /data/products
 - The folder must be new or empty, outside the index's folder, and not hold it. The index itself
   is never written to; a copy that fails or is stopped leaves nothing.
 - Deleted documents are dropped, so later documents get new numbers.
+- From Lucene 7, a sort needs doc values. For a field the old index sorted on through its terms,
+  `--doc-values id:sorted` or `--doc-values price:int:price_dv` derives them in the copy (`Ctrl+V` in
+  the window of `W`).
 - What else changes, such as the norms of an index from before Lucene 7:
   [user README](leia-app/src/dist/README.md#a-copy-in-a-newer-lucene).
 
