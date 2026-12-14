@@ -215,6 +215,7 @@ leia [OPTIONS] [INDEX_PATH]
 | `--to <FOLDER>` | with `--convert`: `lucene10`, `lucene9`, `lucene7` or `lucene5` |
 | `--segments <keep\|one>` | with `--convert`: a segment for each (default), or one |
 | `--norms <copy\|recompute>` | with `--convert`: copy the norms, or compute them anew; anew is the default from an index created before Lucene 7 to Lucene 7 or later |
+| `--doc-values <FIELD>:<KIND>[:<NAME>]` | with `--convert`, repeatable: derive doc values from the field's terms, `sorted`, `int`, `long`, `float` or `double`, under its own name or `NAME` (see [Sorting the copy as before](#sorting-the-copy-as-before)) |
 | `--download-runtimes` | install the runtimes of `--runtime` without asking, then exit |
 | `--runtime <FOLDER>` | with `--download-runtimes`: `lucene10`, `lucene9`, `lucene7`, `lucene5` or `lucene3`; repeatable |
 | `--download-url <URL>` | with `--download-runtimes`: a Maven Central mirror to try first (`https`); repeatable |
@@ -286,6 +287,30 @@ holds and loses:
 
 The folder must be new or empty, outside the index's folder, and not hold it. The copy is
 committed once at the end; a copy that fails or is stopped (`Esc`, `Ctrl+C`) leaves nothing.
+
+### Sorting the copy as before
+
+Before doc values, Lucene sorted on an indexed field by reading its terms into memory, through its
+`FieldCache`; from Lucene 7 a sort needs doc values. For a field the application sorted on, the
+copy can derive them from the terms once, as the `FieldCache` did at each search:
+
+```sh
+leia --convert /data/products-lucene10 --to lucene10 \
+     --doc-values id:sorted --doc-values price:int:price_dv /data/products
+```
+
+- `sorted` makes `SORTED` doc values of the terms as they are; `int`, `long`, `float` and `double`
+  make `NUMERIC` ones of the numbers, from a trie-encoded `NumericField` of its width, or from
+  terms that are decimal text, where a term that isn't a number is skipped and counted;
+- a document with several terms keeps the last in term order, as the `FieldCache` did, and the
+  copy counts them;
+- under the field's own name, from Lucene 9 on, a document the application adds later with the
+  field must have these doc values too, or Lucene refuses it; under a `NAME` of its own the field
+  is unchanged, but a document added later has no value there unless the application writes one,
+  and its sorts must use that name.
+
+`Ctrl+V` in the window of `W` lists the fields whose terms can have doc values derived, with what
+their terms are; `Space` and the arrows choose the kind, `Enter` the name.
 
 ## MCP mode
 
@@ -489,7 +514,7 @@ report does, which `scrollLog` moves; `copyLog` answers the view with the record
 | `c` | close the open index |
 | `R` | reopen the index, if another process committed to it since |
 | `X` | list the loaded jars and add more; `Tab` completes directories and jars |
-| `W` | on the overview: write a copy of the index in a newer Lucene; `Ctrl+T` the runtime, `Ctrl+S` the segments, `Ctrl+N` the norms; once written, `Enter` opens the copy |
+| `W` | on the overview: write a copy of the index in a newer Lucene; `Ctrl+T` the runtime, `Ctrl+S` the segments, `Ctrl+N` the norms, `Ctrl+V` the doc values to derive from terms; once written, `Enter` opens the copy |
 | `D` | on the start screen: download the runtimes |
 | `T` | on the start screen: the next theme, remembered |
 | `N` | on the start screen: the next language, remembered |

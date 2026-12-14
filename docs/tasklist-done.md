@@ -700,6 +700,18 @@ Tasks:
   - ADR 0158: `key`'s terms of the big index to this computer, "Fetching x of y" in the dialog and the title bar's jobs, Cancel mid-fetch leaves no `.leia-part`, the file byte for byte the index's (SHA-256 against `BigIndex`'s), the host's `exports/` empty after Close, the Converter blocked while remote. The jobs popover drew a long done text over the job's label; it now wraps below it, and a job row cuts both short (`widgets/jobs.rs`).
 - [x] Misc: a theme `nord-aurora`, in the TUI and the GUI: Nord's Polar Night and Snow Storm text with Aurora's accents in Frost's place, orange `#D08770` leading (accent, focused border, the GUI's primary and focus ring, 4.4:1) and purple `#B48EAD` second (JSON keys, sort marker, the GUI's info `blue`); the logo `gazelle-aurora`; after `nord` in `T`'s and Ctrl+T's cycle; seven bundled TUI themes, four GUI palettes, `gui-theme-nord-aurora` in `en` and `de`, `design/`'s tokens and `*-nord-aurora` shots (ADR 0095)
 
+## Doc values derived from indexed terms (ADR 0166) — done
+
+Branch `feature/derived-doc-values`.
+
+- [x] `SORTED` and `INT`/`LONG`/`FLOAT`/`DOUBLE` from text or trie terms, under the field's name or a new one, as `FieldCache` read them; the copy's doc values compared with the terms and CheckIndex-clean from Lucene 3, 4 and 5 to every target (`ConvertRoundTripTest`)
+  - [x] Server: `TrieTerms`, `TermValues`, `DerivingSegment`, the plan's checks and warnings, the outcome's counts
+  - [x] Protocol: `ConvertDocValues` in `planConvert`/`startConvert`, `ConvertPlan.derivable`, `ConvertResult.docValues`, `setConvertDocValues`
+  - [x] Client and CLI: the convert session, `ConvertText`, `--doc-values <FIELD>:<KIND>[:<NAME>]`
+  - [x] TUI: Ctrl+V in the window of `W`
+  - [x] GUI: the derivable fields in the converter
+  - [x] Docs: `AGENTS.md`, the README, `docs/ui/features.md`
+
 ## Explorer ideas
 
 - [x] Why not, for any document (SE-10, ADR 0143 revised 2026-12-10): `explainSearchDocument` explains a document id against the shown query and similarity, a hit or not; out of range is `INVALID_PARAMS`, as `searchLike`'s is. `SearchExplain` says whether it was `asked` for and its `rank` among the hits fetched. An asked explanation shows while the search stands and the selection stays where it was. The TUI's `y` opens a line for the id. The GUI has Explain doc… beside the settings, with Ctrl+Y. Both say whether the document is a hit, doesn't match, or matches beyond the hits fetched (`egui-search-explain-doc.png`).

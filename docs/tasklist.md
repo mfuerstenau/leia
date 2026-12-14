@@ -64,13 +64,6 @@ Goal: a copy of an index of any Lucene that leia reads, written once by a newer 
 - [x] Cross-loader test: every test index to every eligible target (31), compared and checked; the source files unchanged (`ConvertRoundTripTest`)
 - [x] Docs: `runtimes.md`, the README's section, options and key, the CLI contract and architecture in `AGENTS.md`
 - [ ] Later: an open path with several indexes, mirrored below the target folder
-- [ ] Doc values derived from indexed terms (ADR 0166), branch `feature/derived-doc-values`: `SORTED` and `INT`/`LONG`/`FLOAT`/`DOUBLE` from text or trie terms, under the field's name or a new one, as `FieldCache` read them
-  - [x] Server: `TrieTerms`, `TermValues`, `DerivingSegment`, the plan's checks and warnings, the outcome's counts
-  - [x] Protocol: `ConvertDocValues` in `planConvert`/`startConvert`, `ConvertPlan.derivable`, `ConvertResult.docValues`, `setConvertDocValues`
-  - [x] Client and CLI: the convert session, `ConvertText`, `--doc-values <FIELD>:<KIND>[:<NAME>]`
-  - [x] TUI: Ctrl+V in the window of `W`
-  - [x] GUI: the derivable fields in the converter
-  - [ ] Docs: `AGENTS.md`, the README, `docs/ui/features.md`
 - [ ] Later: points derived from trie terms (ADR 0166 §7)
 
 ## Layers and the UI seam (ADR 0136)
