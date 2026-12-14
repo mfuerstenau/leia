@@ -237,7 +237,7 @@ final class Sessions {
         long id = nextId++;
         Long filter = params.filter().isPresent() ? params.filter().getAsLong() : null;
         TermsSession session =
-                new TermsSession(id, server, thread, forward, stats.fields(), state.features(), window, filter);
+                new TermsSession(id, server, thread, thread, forward, stats.fields(), state.features(), window, filter);
         sessions.put(id, new Entry(session, stamp));
         return session.start();
     }

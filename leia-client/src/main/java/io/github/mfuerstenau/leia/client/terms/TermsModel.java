@@ -6,9 +6,14 @@ import io.github.mfuerstenau.leia.client.values.Optionals;
 import io.github.mfuerstenau.leia.i18n.Arg;
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsColumn;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsDocValueSearch;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowKind;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsSearch;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
+import io.github.mfuerstenau.leia.protocol.docvalues.GetDocValuesComparisonResult;
+import io.github.mfuerstenau.leia.protocol.docvalues.GetDocValuesResult;
+import io.github.mfuerstenau.leia.protocol.docvalues.GetDocValuesStatsResult;
+import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
 import io.github.mfuerstenau.leia.protocol.index.Feature;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.index.IndexOptions;
@@ -18,6 +23,7 @@ import io.github.mfuerstenau.leia.protocol.knn.GetKnnGraphResult;
 import io.github.mfuerstenau.leia.protocol.knn.KnnGraphNode;
 import io.github.mfuerstenau.leia.protocol.points.GetPointCellResult;
 import io.github.mfuerstenau.leia.protocol.points.GetPointTreeResult;
+import io.github.mfuerstenau.leia.protocol.search.DocValuesNumber;
 import io.github.mfuerstenau.leia.protocol.terms.GetPostingsResult;
 import io.github.mfuerstenau.leia.protocol.terms.GetTermsResult;
 import io.github.mfuerstenau.leia.protocol.terms.Posting;
@@ -60,6 +66,15 @@ public final class TermsModel {
 
     /** How many postings one {@code getPostings} call fetches. */
     public static final int POSTINGS_PAGE = 100;
+
+    /** How many doc values one {@code getDocValues} call fetches (ADR 0167). */
+    public static final int DOC_VALUES_PAGE = 100;
+
+    /** How many of the values that most documents have a count of doc values shows. */
+    public static final int DOC_VALUES_TOP = 10;
+
+    /** How many of the values in one side only a comparison of doc values with terms shows. */
+    public static final int DOC_VALUES_SAMPLE = 10;
 
     /** What the frontend has to fetch or show for the terms screen. */
     public sealed interface Request {
@@ -130,9 +145,31 @@ public final class TermsModel {
                 return new LoadKnnNode(field, serial, null, null, docId, false);
             }
         }
+
+        /**
+         * A page of the doc values of sorted field {@code field} from {@code from} on (ADR 0167),
+         * reported back with {@link #docValuesLoaded} or {@link #docValuesFailed}. With {@code more},
+         * it continues the shown values; otherwise it replaces them.
+         */
+        record LoadDocValues(String field, @Nullable BytesValue from, boolean more) implements Request {}
+
+        /**
+         * Starts count {@code serial} of {@code field}'s doc values, reported back with {@link
+         * #statsStarted} or {@link #statsFailed}.
+         */
+        record StartDocValuesStats(String field, long serial) implements Request {}
+
+        /**
+         * Starts comparison {@code serial} of {@code field}'s doc values with its terms, reported back
+         * with {@link #comparisonStarted} or {@link #comparisonFailed}.
+         */
+        record StartDocValuesComparison(String field, long serial) implements Request {}
+
+        /** Cancels a job that is no longer wanted. */
+        record CancelJob(long jobId) implements Request {}
     }
 
-    /** A row of the fields column: a field's terms, BKD tree or HNSW graphs. */
+    /** A row of the fields column: a field's terms, BKD tree, HNSW graphs or doc values. */
     public record FieldRow(IndexField field, TermsRowKind kind) {
 
         public boolean points() {
@@ -392,6 +429,12 @@ public final class TermsModel {
     /** What the index can do (ADR 0044). */
     private Set<Feature> features = Feature.all();
 
+    /** The doc values rows' values and jobs (ADR 0167). */
+    private DocValuesRows docValues = new DocValuesRows();
+
+    /** The first page of doc values asked for last; a reply for another first page is dropped. Null before. */
+    private Request.@Nullable LoadDocValues wantedValues;
+
     public TermsModel(List<IndexField> fields) {
         List<FieldRow> rows = new ArrayList<>();
         for (IndexField field : fields) {
@@ -403,6 +446,9 @@ public final class TermsModel {
             }
             if (field.vectorDimension() > 0) {
                 rows.add(new FieldRow(field, TermsRowKind.GRAPH));
+            }
+            if (field.docValuesType() != DocValuesType.NONE) {
+                rows.add(new FieldRow(field, TermsRowKind.DOC_VALUES));
             }
         }
         this.fields = List.copyOf(rows);
@@ -440,6 +486,8 @@ public final class TermsModel {
         // The segments' positions change with a reopen: the tree or graphs are fetched again, collapsed.
         reopened.nextTreeSerial = nextTreeSerial;
         reopened.nextList = nextList;
+        // The jobs read the reader before; the session cancels them (cancelAllDocValues).
+        reopened.docValues.number = docValues.number;
         return reopened;
     }
 
@@ -525,6 +573,32 @@ public final class TermsModel {
     /** The selected field, if its BKD tree is shown. */
     public Optional<IndexField> selectedPointField() {
         return selectedRow().filter(FieldRow::points).map(FieldRow::field);
+    }
+
+    /** The selected field, if its doc values are shown (ADR 0167). */
+    public Optional<IndexField> selectedDocValuesField() {
+        return selectedRow()
+                .filter(row -> row.kind() == TermsRowKind.DOC_VALUES)
+                .map(FieldRow::field);
+    }
+
+    /** Whether the selected field's doc values are shown (ADR 0167). */
+    public boolean showsDocValues() {
+        return selectedDocValuesField().isPresent();
+    }
+
+    /** The selected field, if its doc values are shown and they are sorted, with values to list. */
+    public Optional<IndexField> selectedSortedField() {
+        return selectedDocValuesField().filter(TermsModel::sorted);
+    }
+
+    private static boolean sorted(IndexField field) {
+        return field.docValuesType() == DocValuesType.SORTED || field.docValuesType() == DocValuesType.SORTED_SET;
+    }
+
+    /** The doc values rows' values and jobs. */
+    public DocValuesRows docValues() {
+        return docValues;
     }
 
     /** Whether the selected field's HNSW graphs are shown rather than its terms (ADR 0085). */
@@ -613,6 +687,9 @@ public final class TermsModel {
         if (pointField.isPresent()) {
             return pointTreeRequest(pointField.get().name());
         }
+        if (showsDocValues()) {
+            return docValuesRequest();
+        }
         Optional<IndexField> selected = selectedField();
         if (selected.isEmpty()) {
             return Optional.empty();
@@ -630,6 +707,178 @@ public final class TermsModel {
             return send(new Request.LoadTerms(field, terms.next, true));
         }
         return postingsRequest(field);
+    }
+
+    /** The first page of the selected sorted field's doc values, or the next once the last is selected. */
+    private Optional<Request> docValuesRequest() {
+        Optional<IndexField> sorted = selectedSortedField();
+        if (sorted.isEmpty()) {
+            return Optional.empty();
+        }
+        String field = sorted.get().name();
+        DocValuesRows.ValueList list = docValues.values;
+        if (list == null || !list.field.equals(field)) {
+            if (wantedValues == null || !wantedValues.field().equals(field)) {
+                wantedValues = new Request.LoadDocValues(field, null, false);
+            }
+            return send(wantedValues);
+        }
+        if (list.error == null && list.selected + 1 >= list.entries.size() && list.next != null) {
+            return send(new Request.LoadDocValues(field, list.next, true));
+        }
+        return Optional.empty();
+    }
+
+    /** Shows a page of doc values. Returns what the screen needs next. */
+    public Optional<Request> docValuesLoaded(Request.LoadDocValues request, GetDocValuesResult result) {
+        pending.remove(request);
+        DocValuesRows.ValueList list = docValues.values;
+        if (request.more()) {
+            if (list == null || !list.field.equals(request.field()) || !Objects.equals(list.next, request.from())) {
+                return Optional.empty();
+            }
+            list.entries.addAll(result.values());
+            list.next = result.next().orElse(null);
+        } else {
+            if (!wantedValues(request)) {
+                return Optional.empty();
+            }
+            DocValuesRows.ValueList shown = new DocValuesRows.ValueList(
+                    request.field(),
+                    nextList++,
+                    request.from(),
+                    result.values(),
+                    result.next().orElse(null));
+            // The values before a sought one come first (ADR 0164); past the last value, the last.
+            shown.selected = Math.max(Math.min(result.before(), shown.entries.size() - 1), 0);
+            docValues.values = shown;
+        }
+        return nextRequest();
+    }
+
+    /** Shows why a page of doc values could not be fetched. */
+    public void docValuesFailed(Request.LoadDocValues request, Message error) {
+        pending.remove(request);
+        DocValuesRows.ValueList list = docValues.values;
+        if (request.more()) {
+            if (list != null && list.field.equals(request.field()) && Objects.equals(list.next, request.from())) {
+                list.error = error;
+            }
+        } else if (wantedValues(request)) {
+            DocValuesRows.ValueList shown =
+                    new DocValuesRows.ValueList(request.field(), nextList++, request.from(), List.of(), null);
+            shown.error = error;
+            docValues.values = shown;
+        }
+    }
+
+    private boolean wantedValues(Request.LoadDocValues request) {
+        return request.equals(wantedValues)
+                && selectedSortedField()
+                        .map(IndexField::name)
+                        .filter(request.field()::equals)
+                        .isPresent();
+    }
+
+    /** Counts the selected doc values row's doc values, unless a count of them runs (ADR 0167). */
+    public Optional<Request> countDocValues() {
+        return selectedDocValuesField().flatMap(field -> {
+            DocValuesRows.Job<?> job = docValues.startStats(field.name());
+            return job == null ? Optional.empty() : send(new Request.StartDocValuesStats(job.field, job.serial));
+        });
+    }
+
+    /** Compares the selected sorted field's doc values with its terms, unless a comparison runs. */
+    public Optional<Request> compareDocValues() {
+        return selectedSortedField().flatMap(field -> {
+            DocValuesRows.Job<?> job = docValues.startComparison(field.name());
+            return job == null ? Optional.empty() : send(new Request.StartDocValuesComparison(job.field, job.serial));
+        });
+    }
+
+    /** Drops the selected field's jobs that run; returns what cancels those that started. */
+    public List<Request> cancelDocValues() {
+        return selectedDocValuesField()
+                .map(field -> docValues.cancel(field.name()).stream()
+                        .<Request>map(Request.CancelJob::new)
+                        .toList())
+                .orElse(List.of());
+    }
+
+    /** Drops every doc values job that runs, as before a reopen; returns what cancels those that started. */
+    public List<Request> cancelAllDocValues() {
+        return docValues.cancelAll().stream()
+                .<Request>map(Request.CancelJob::new)
+                .toList();
+    }
+
+    /** A count started; what cancels it if it is no longer wanted. */
+    public Optional<Request> statsStarted(Request.StartDocValuesStats request, long jobId) {
+        pending.remove(request);
+        return docValues.statsStarted(request.field(), request.serial(), jobId)
+                ? Optional.empty()
+                : Optional.of(new Request.CancelJob(jobId));
+    }
+
+    /** A count failed to start. */
+    public void statsFailed(Request.StartDocValuesStats request, Message error) {
+        pending.remove(request);
+        docValues.statsFailed(request.field(), request.serial(), error);
+    }
+
+    /** A comparison started; what cancels it if it is no longer wanted. */
+    public Optional<Request> comparisonStarted(Request.StartDocValuesComparison request, long jobId) {
+        pending.remove(request);
+        return docValues.comparisonStarted(request.field(), request.serial(), jobId)
+                ? Optional.empty()
+                : Optional.of(new Request.CancelJob(jobId));
+    }
+
+    /** A comparison failed to start. */
+    public void comparisonFailed(Request.StartDocValuesComparison request, Message error) {
+        pending.remove(request);
+        docValues.comparisonFailed(request.field(), request.serial(), error);
+    }
+
+    /** A poll of a count or comparison came back. */
+    public void polled(DocValuesRows.Poll poll, Object result) {
+        switch (result) {
+            case GetDocValuesStatsResult stats -> docValues.statsPolled(poll.field(), poll.serial(), stats);
+            case GetDocValuesComparisonResult comparison ->
+                docValues.comparisonPolled(poll.field(), poll.serial(), comparison);
+            default -> throw new IllegalArgumentException("Not a poll's result: " + result);
+        }
+    }
+
+    /** A poll of a count or comparison failed: the job failed. */
+    public void pollFailed(DocValuesRows.Poll poll, Message error) {
+        if (poll.stats()) {
+            docValues.statsFailed(poll.field(), poll.serial(), error);
+        } else {
+            docValues.comparisonFailed(poll.field(), poll.serial(), error);
+        }
+    }
+
+    /** Shows a numeric field's numbers in {@code number}'s format. */
+    public void setNumber(DocValuesNumber number) {
+        docValues.number = number;
+    }
+
+    /**
+     * The selected doc value, for a search for the documents that have it (ADR 0167): as the search
+     * screen writes it, hex for a value that isn't UTF-8.
+     */
+    public Optional<TermsDocValueSearch> searchedDocValue() {
+        DocValuesRows.ValueList list = docValues.values;
+        if (list == null
+                || selectedSortedField()
+                        .filter(field -> field.name().equals(list.field))
+                        .isEmpty()) {
+            return Optional.empty();
+        }
+        return list.selectedValue()
+                .map(value -> new TermsDocValueSearch(
+                        list.field, DocValuesNumber.LONG, value.binary(), List.of(value.value())));
     }
 
     /** The HNSW graph of vector field {@code field}, unless it is loaded or the index has none. */
@@ -1234,6 +1483,8 @@ public final class TermsModel {
         private final Request.@Nullable LoadTerms wantedFirst;
         private final Request.@Nullable LoadPointTree wantedTree;
         private final Request.@Nullable LoadKnnGraph wantedGraph;
+        private final DocValuesRows.@Nullable ValueList values;
+        private final Request.@Nullable LoadDocValues wantedValues;
 
         private Mark(TermsModel of) {
             this.fieldRow = of.fieldRow;
@@ -1245,6 +1496,8 @@ public final class TermsModel {
             this.wantedFirst = of.wantedFirst;
             this.wantedTree = of.wantedTree;
             this.wantedGraph = of.wantedGraph;
+            this.values = of.docValues.values;
+            this.wantedValues = of.wantedValues;
         }
     }
 
@@ -1268,14 +1521,16 @@ public final class TermsModel {
         handedOver = null;
         wantedTree = mark.wantedTree;
         wantedGraph = mark.wantedGraph;
+        docValues.values = mark.values;
+        wantedValues = mark.wantedValues;
         wantedNode = null;
         wantedDocNode = null;
         note = null;
     }
 
-    /** Whether the selected field's terms can be sought. */
+    /** Whether the selected field's terms, or its sorted doc values, can be sought. */
     public boolean canSeek() {
-        return selectedField().isPresent();
+        return selectedField().isPresent() || selectedSortedField().isPresent();
     }
 
     /**
@@ -1283,6 +1538,13 @@ public final class TermsModel {
      * as its seek prompt changes.
      */
     public Optional<Request> seek(String text) {
+        Optional<IndexField> sorted = selectedSortedField();
+        if (sorted.isPresent()) {
+            wantedValues = new Request.LoadDocValues(
+                    sorted.get().name(), text.isEmpty() ? null : new BytesValue(text, false), false);
+            note = null;
+            return send(wantedValues);
+        }
         Optional<IndexField> field = selectedField();
         if (field.isEmpty()) {
             return Optional.empty();
@@ -1336,6 +1598,9 @@ public final class TermsModel {
         return switch (column) {
             case FIELDS -> selectField(clamped);
             case TERMS -> {
+                if (showsDocValues()) {
+                    yield selectValue(clamped);
+                }
                 if (showsGraph()) {
                     selectGraphRow(clamped);
                     yield Optional.empty();
@@ -1372,6 +1637,14 @@ public final class TermsModel {
         }
         int shown = Math.clamp(row, 0, size - 1);
         if (column == TermsColumn.TERMS) {
+            if (showsDocValues()) {
+                DocValuesRows.ValueList list = Objects.requireNonNull(docValues.values);
+                list.anchor.scrolled(list.list, list.selected, shown);
+                if (list.error == null && shown + 1 >= list.entries.size() && list.next != null) {
+                    return send(new Request.LoadDocValues(list.field, list.next, true));
+                }
+                return Optional.empty();
+            }
             if (showsGraph()) {
                 KnnGraphTree tree = Objects.requireNonNull(knnTree);
                 tree.anchor.scrolled(tree.serial(), tree.selected, shown);
@@ -1411,6 +1684,15 @@ public final class TermsModel {
         return switch (column) {
             case FIELDS -> fields.size();
             case TERMS -> {
+                if (showsDocValues()) {
+                    DocValuesRows.ValueList list = docValues.values;
+                    yield list == null
+                                    || selectedSortedField()
+                                            .filter(field -> field.name().equals(list.field))
+                                            .isEmpty()
+                            ? 0
+                            : list.entries.size();
+                }
                 if (showsGraph()) {
                     yield knnTree == null ? 0 : knnTree.visible().size();
                 }
@@ -1420,6 +1702,10 @@ public final class TermsModel {
                 yield terms == null ? 0 : terms.entries.size();
             }
             case POSTINGS -> {
+                if (showsDocValues()) {
+                    // The count and the comparison have no rows to select.
+                    yield 0;
+                }
                 if (showsGraph()) {
                     yield knnTree == null
                             ? 0
@@ -1451,6 +1737,15 @@ public final class TermsModel {
             return Optional.empty();
         }
         terms.selected = row;
+        return nextRequest();
+    }
+
+    /** Selects value {@code row} of the shown doc values; then what that needs, such as the next page. */
+    public Optional<Request> selectValue(int row) {
+        if (docValues.values == null) {
+            return Optional.empty();
+        }
+        docValues.values.selected = row;
         return nextRequest();
     }
 

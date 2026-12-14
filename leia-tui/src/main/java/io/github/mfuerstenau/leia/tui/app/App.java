@@ -1358,6 +1358,16 @@ public final class App {
             case Terms.Input.Export export -> startExport(StartExportWindowParams.terms(export.field()));
             case Terms.Input.Document document -> showTermsDocument(document.document(), document.hit());
             case Terms.Input.Search searched -> searchFrom(new Search.Op.Term(searched.field(), searched.term()));
+            case Terms.Input.SearchDocValue searched ->
+                searchFrom(new Search.Op.DocValues(
+                        searched.search().field(),
+                        searched.search().number(),
+                        searched.search().hex(),
+                        searched.search().values()));
+            case Terms.Input.CountDocValues _ -> termsCall(new Action.CountTermsDocValues(session));
+            case Terms.Input.CompareDocValues _ -> termsCall(new Action.CompareTermsDocValues(session));
+            case Terms.Input.DocValuesNumberFormat format ->
+                termsCall(new Action.NumberTermsDocValues(session, format.number()));
             case Terms.Input.Unsupported unsupported -> notSupported(unsupported.what());
         };
     }
@@ -3328,6 +3338,10 @@ public final class App {
         if (screen == Screen.CHECK && checking()) {
             // The session cancels a job that hasn't started yet once it starts.
             return checkCall(new Check.Op.Cancel());
+        }
+        if (screen == Screen.TERMS && terms != null && terms.docValuesRunning()) {
+            // The session cancels a job that hasn't started yet once it starts (ADR 0167).
+            return termsCall(new Action.CancelTermsDocValues(terms.session()));
         }
         return Optional.of(new Action.Quit());
     }

@@ -762,6 +762,47 @@ class AppTest {
         assertThat(render(app)).contains("Doc values · field id (SORTED) · text");
     }
 
+    /** A doc value on the terms screen's doc values row (ADR 0167): Enter searches it, Esc stops a count. */
+    @Test
+    void aDocValueOnTheTermsScreenSearchesItsDocumentsAndEscStopsItsCount() {
+        IndexField brand = new IndexField(
+                "brand",
+                0,
+                IndexOptions.DOCS,
+                false,
+                false,
+                false,
+                DocValuesType.SORTED,
+                0,
+                0,
+                0,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.of(new TermStats(1, 1, 1)));
+        ClientPlay play = new ClientPlay(app()).terms("brand", "acme").docValues("brand", "Acme", "Bolt");
+        play.open(withDocs(stats("/data/idx"), 3, brand));
+        App app = play.app;
+        play.key(key('3'));
+        play.key(key(KeyCode.DOWN));
+        assertThat(render(app)).contains("brand dv", "Acme", "Bolt");
+
+        // s counts; Esc stops the count rather than quitting.
+        play.key(key('s'));
+        long job = play.jobStarted(Methods.START_DOC_VALUES_STATS);
+        assertThat(render(app)).contains("counting…");
+        play.key(key(KeyCode.ESCAPE));
+        assertThat(play.cancelled()).containsExactly(job);
+        assertThat(render(app)).contains("brand dv").doesNotContain("counting…");
+
+        play.key(key(KeyCode.RIGHT));
+        play.key(key(KeyCode.DOWN));
+        assertThat(play.key(key(KeyCode.ENTER))).isEmpty();
+        DocValuesQuery query = lastSearch(play).query().docValues().orElseThrow();
+        assertThat(query.field()).isEqualTo("brand");
+        assertThat(query.values()).hasValue(List.of(new BytesValue("Bolt", false)));
+        assertThat(render(app)).contains("Doc values · field brand (SORTED)");
+    }
+
     @Test
     void goToSearchOnATopTermSearchesForIt() {
         App app = app();

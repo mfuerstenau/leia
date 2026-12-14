@@ -117,6 +117,7 @@ import io.github.mfuerstenau.leia.protocol.app.terms.TermsFilterParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsFocusParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsMarkParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsNodeParams;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsNumberParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsScrollParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsSeekParams;
@@ -381,6 +382,30 @@ public final class AppMethods {
      */
     public static final RpcMethod<TermsStepParams, TermsView> STEP_TERMS_POSTING =
             new RpcMethod<>("stepTermsPosting", TermsStepParams.class, TermsView.class);
+
+    /**
+     * Counts the doc values of the selected doc values row's field (ADR 0167), as a job that the
+     * session polls; the view's {@code docValues.stats} follows it. Nothing for another row, or while
+     * a count of the field runs.
+     */
+    public static final RpcMethod<SessionParams, TermsView> COUNT_TERMS_DOC_VALUES =
+            new RpcMethod<>("countTermsDocValues", SessionParams.class, TermsView.class);
+
+    /**
+     * Compares the doc values of the selected doc values row's sorted field with its terms (ADR 0167),
+     * as a job that the session polls; the view's {@code docValues.comparison} follows it. Nothing for
+     * another row, a field that isn't sorted, or while a comparison of the field runs.
+     */
+    public static final RpcMethod<SessionParams, TermsView> COMPARE_TERMS_DOC_VALUES =
+            new RpcMethod<>("compareTermsDocValues", SessionParams.class, TermsView.class);
+
+    /** Cancels the count and the comparison that run for the selected doc values row's field (ADR 0167). */
+    public static final RpcMethod<SessionParams, TermsView> CANCEL_TERMS_DOC_VALUES =
+            new RpcMethod<>("cancelTermsDocValues", SessionParams.class, TermsView.class);
+
+    /** Shows the numbers of the doc values rows in a format (ADR 0167), as DO-3 does. */
+    public static final RpcMethod<TermsNumberParams, TermsView> NUMBER_TERMS_DOC_VALUES =
+            new RpcMethod<>("numberTermsDocValues", TermsNumberParams.class, TermsView.class);
 
     /**
      * Keeps where the terms screen is under the frontend's id, for {@code restoreTerms} to come back
@@ -1287,6 +1312,10 @@ public final class AppMethods {
             SHOW_TERMS_FIELD,
             SHOW_TERMS_NODE,
             STEP_TERMS_POSTING,
+            COUNT_TERMS_DOC_VALUES,
+            COMPARE_TERMS_DOC_VALUES,
+            CANCEL_TERMS_DOC_VALUES,
+            NUMBER_TERMS_DOC_VALUES,
             MARK_TERMS,
             RESTORE_TERMS,
             SCROLL_TERMS,

@@ -2939,6 +2939,109 @@
       "x-leia-side": "client"
     },
     {
+      "name": "countTermsDocValues",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "TermsView",
+        "schema": {
+          "$ref": "#/components/schemas/TermsView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "compareTermsDocValues",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "TermsView",
+        "schema": {
+          "$ref": "#/components/schemas/TermsView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "cancelTermsDocValues",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "TermsView",
+        "schema": {
+          "$ref": "#/components/schemas/TermsView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/SessionParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
+      "name": "numberTermsDocValues",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "number",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/DocValuesNumber"
+          }
+        }
+      ],
+      "result": {
+        "name": "TermsView",
+        "schema": {
+          "$ref": "#/components/schemas/TermsView"
+        }
+      },
+      "x-leia-params": {
+        "$ref": "#/components/schemas/TermsNumberParams"
+      },
+      "x-leia-side": "client"
+    },
+    {
       "name": "markTerms",
       "paramStructure": "by-name",
       "params": [
@@ -18481,6 +18584,202 @@
           "POSTINGS"
         ]
       },
+      "TermsDocValueList": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "from": {
+            "$ref": "#/components/schemas/BytesValue"
+          },
+          "list": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocValueEntry"
+            }
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "error": {
+            "$ref": "#/components/schemas/Message"
+          },
+          "selected": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "field",
+          "list",
+          "offset",
+          "size",
+          "entries",
+          "more",
+          "selected"
+        ],
+        "additionalProperties": false
+      },
+      "TermsDocValueNumber": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "text": {
+            "type": "string"
+          },
+          "documents": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "value",
+          "text",
+          "documents"
+        ],
+        "additionalProperties": false
+      },
+      "TermsDocValueSearch": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "number": {
+            "$ref": "#/components/schemas/DocValuesNumber"
+          },
+          "hex": {
+            "type": "boolean"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "field",
+          "number",
+          "hex",
+          "values"
+        ],
+        "additionalProperties": false
+      },
+      "TermsDocValues": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/DocValuesType"
+          },
+          "values": {
+            "$ref": "#/components/schemas/TermsDocValueList"
+          },
+          "number": {
+            "$ref": "#/components/schemas/DocValuesNumber"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/TermsDocValuesStats"
+          },
+          "comparison": {
+            "$ref": "#/components/schemas/TermsDocValuesComparison"
+          },
+          "canCompare": {
+            "type": "boolean"
+          },
+          "search": {
+            "$ref": "#/components/schemas/TermsDocValueSearch"
+          }
+        },
+        "required": [
+          "field",
+          "type",
+          "number",
+          "canCompare"
+        ],
+        "additionalProperties": false
+      },
+      "TermsDocValuesComparison": {
+        "type": "object",
+        "properties": {
+          "running": {
+            "type": "boolean"
+          },
+          "read": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "comparison": {
+            "$ref": "#/components/schemas/DocValuesComparison"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/Message"
+          },
+          "error": {
+            "$ref": "#/components/schemas/Message"
+          }
+        },
+        "required": [
+          "running",
+          "read"
+        ],
+        "additionalProperties": false
+      },
+      "TermsDocValuesStats": {
+        "type": "object",
+        "properties": {
+          "running": {
+            "type": "boolean"
+          },
+          "documentsRead": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/DocValuesStats"
+          },
+          "numbers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TermsDocValueNumber"
+            }
+          },
+          "min": {
+            "type": "string"
+          },
+          "max": {
+            "type": "string"
+          },
+          "error": {
+            "$ref": "#/components/schemas/Message"
+          }
+        },
+        "required": [
+          "running",
+          "documentsRead",
+          "numbers"
+        ],
+        "additionalProperties": false
+      },
       "TermsDocument": {
         "type": "object",
         "properties": {
@@ -18708,6 +19007,23 @@
         ],
         "additionalProperties": false
       },
+      "TermsNumberParams": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "number": {
+            "$ref": "#/components/schemas/DocValuesNumber"
+          }
+        },
+        "required": [
+          "session",
+          "number"
+        ],
+        "additionalProperties": false
+      },
       "TermsOpen": {
         "type": "string",
         "enum": [
@@ -18885,7 +19201,8 @@
         "enum": [
           "TERMS",
           "POINTS",
-          "GRAPH"
+          "GRAPH",
+          "DOC_VALUES"
         ]
       },
       "TermsRowParams": {
@@ -19127,6 +19444,9 @@
           },
           "exportField": {
             "type": "string"
+          },
+          "docValues": {
+            "$ref": "#/components/schemas/TermsDocValues"
           }
         },
         "required": [

@@ -4,11 +4,17 @@ import io.github.mfuerstenau.leia.client.session.Slice;
 import io.github.mfuerstenau.leia.client.terms.TermsModel.FieldRow;
 import io.github.mfuerstenau.leia.client.terms.TermsModel.PostingList;
 import io.github.mfuerstenau.leia.client.terms.TermsModel.TermList;
+import io.github.mfuerstenau.leia.client.values.DocValuesNumbers;
 import io.github.mfuerstenau.leia.client.values.Optionals;
 import io.github.mfuerstenau.leia.protocol.app.terms.KnnGraphRow;
 import io.github.mfuerstenau.leia.protocol.app.terms.KnnGraphRowKind;
 import io.github.mfuerstenau.leia.protocol.app.terms.PointTreeRow;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsColumn;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsDocValueList;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsDocValueNumber;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsDocValues;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsDocValuesComparison;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsDocValuesStats;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsDocument;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsDocumentKind;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsFieldRow;
@@ -21,9 +27,12 @@ import io.github.mfuerstenau.leia.protocol.app.terms.TermsPostingList;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowKind;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsTermList;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsView;
+import io.github.mfuerstenau.leia.protocol.docvalues.DocValuesComparison;
+import io.github.mfuerstenau.leia.protocol.docvalues.DocValuesStats;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
 import io.github.mfuerstenau.leia.protocol.knn.KnnGraphNode;
 import io.github.mfuerstenau.leia.protocol.points.LeafPoint;
+import io.github.mfuerstenau.leia.protocol.search.DocValuesNumber;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -80,7 +89,75 @@ public final class TermsViews {
                 terms ? model.hit().map(TermsViews::hit) : Optional.empty(),
                 document(model, kind),
                 terms ? model.searchedTerm() : Optional.empty(),
-                model.selectedField().map(IndexField::name));
+                model.selectedField().map(IndexField::name),
+                model.selectedDocValuesField().map(field -> docValues(model, field, window)));
+    }
+
+    private static TermsDocValues docValues(TermsModel model, IndexField field, int window) {
+        DocValuesRows rows = model.docValues();
+        boolean sorted = model.selectedSortedField().isPresent();
+        DocValuesRows.ValueList list = rows.values();
+        Optional<TermsDocValueList> values = Optional.empty();
+        if (sorted && list != null && list.field().equals(field.name())) {
+            Slice slice = slice(
+                    list.anchor.centre(list.list(), list.selected()),
+                    list.entries().size(),
+                    window);
+            values = Optional.of(new TermsDocValueList(
+                    list.field(),
+                    Optional.ofNullable(list.from()),
+                    list.list(),
+                    slice.from(),
+                    list.entries().size(),
+                    slice.of(list.entries()),
+                    list.next() != null,
+                    Optional.ofNullable(list.error()),
+                    list.selected()));
+        }
+        DocValuesNumber number = rows.number();
+        return new TermsDocValues(
+                field.name(),
+                field.docValuesType(),
+                values,
+                number,
+                Optional.ofNullable(rows.stats(field.name())).map(job -> stats(job, number)),
+                Optional.ofNullable(rows.comparison(field.name())).map(TermsViews::comparison),
+                sorted,
+                model.searchedDocValue());
+    }
+
+    private static TermsDocValuesStats stats(DocValuesRows.Job<DocValuesStats> job, DocValuesNumber number) {
+        DocValuesStats stats = job.outcome();
+        List<TermsDocValueNumber> numbers = stats == null
+                ? List.of()
+                : stats.topNumbers().stream()
+                        .map(top -> new TermsDocValueNumber(
+                                top.value(), DocValuesNumbers.format(number, top.value()), top.documents()))
+                        .toList();
+        return new TermsDocValuesStats(
+                job.running(),
+                job.progress(),
+                Optional.ofNullable(stats),
+                numbers,
+                stats == null || stats.min().isEmpty()
+                        ? Optional.empty()
+                        : Optional.of(
+                                DocValuesNumbers.format(number, stats.min().getAsLong())),
+                stats == null || stats.max().isEmpty()
+                        ? Optional.empty()
+                        : Optional.of(
+                                DocValuesNumbers.format(number, stats.max().getAsLong())),
+                Optional.ofNullable(job.error()));
+    }
+
+    private static TermsDocValuesComparison comparison(DocValuesRows.Job<DocValuesComparison> job) {
+        DocValuesComparison comparison = job.outcome();
+        return new TermsDocValuesComparison(
+                job.running(),
+                job.progress(),
+                Optional.ofNullable(comparison),
+                Optional.ofNullable(comparison).map(DocValuesRows::summary),
+                Optional.ofNullable(job.error()));
     }
 
     private static TermsTermList termList(TermList list, int window) {
@@ -281,6 +358,8 @@ public final class TermsViews {
                 }
                 yield model.hit().isPresent() ? TermsOpen.DOCUMENT : TermsOpen.NONE;
             }
+            // A value's documents are a search's (ADR 0167), which the view's docValues.search hands over.
+            case DOC_VALUES -> TermsOpen.NONE;
         };
     }
 
@@ -312,6 +391,7 @@ public final class TermsViews {
                         .map(KnnGraphNode::docId)
                         .map(docId -> new TermsDocument(TermsDocumentKind.VECTOR, tree.field(), docId));
             }
+            case DOC_VALUES -> Optional.empty();
         };
     }
 

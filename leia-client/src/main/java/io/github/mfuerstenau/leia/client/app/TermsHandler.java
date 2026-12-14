@@ -79,6 +79,18 @@ final class TermsHandler {
                         AppMethods.STEP_TERMS_POSTING,
                         params -> sessions.terms(params.session()).step(params.forward())),
                 AppHandler.of(
+                        AppMethods.COUNT_TERMS_DOC_VALUES,
+                        params -> sessions.terms(params.session()).countDocValues()),
+                AppHandler.of(
+                        AppMethods.COMPARE_TERMS_DOC_VALUES,
+                        params -> sessions.terms(params.session()).compareDocValues()),
+                AppHandler.of(
+                        AppMethods.CANCEL_TERMS_DOC_VALUES,
+                        params -> sessions.terms(params.session()).cancelDocValues()),
+                AppHandler.of(
+                        AppMethods.NUMBER_TERMS_DOC_VALUES,
+                        params -> sessions.terms(params.session()).number(params.number())),
+                AppHandler.of(
                         AppMethods.MARK_TERMS,
                         params -> sessions.terms(params.session()).mark(params.mark())),
                 AppHandler.of(

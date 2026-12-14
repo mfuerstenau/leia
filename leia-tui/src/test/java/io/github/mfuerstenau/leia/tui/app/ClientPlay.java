@@ -48,6 +48,10 @@ import io.github.mfuerstenau.leia.protocol.document.GetStoredFieldsScanResult;
 import io.github.mfuerstenau.leia.protocol.document.StoredFields;
 import io.github.mfuerstenau.leia.protocol.document.StoredType;
 import io.github.mfuerstenau.leia.protocol.document.StoredValue;
+import io.github.mfuerstenau.leia.protocol.docvalues.DocValueEntry;
+import io.github.mfuerstenau.leia.protocol.docvalues.GetDocValuesParams;
+import io.github.mfuerstenau.leia.protocol.docvalues.GetDocValuesResult;
+import io.github.mfuerstenau.leia.protocol.index.DocValuesType;
 import io.github.mfuerstenau.leia.protocol.index.Feature;
 import io.github.mfuerstenau.leia.protocol.index.GetIndexStatsResult;
 import io.github.mfuerstenau.leia.protocol.index.GetSchemaDifferencesResult;
@@ -182,6 +186,8 @@ final class ClientPlay {
     /** The terms of each field, which {@code getTerms} answers. */
     private final Map<String, List<String>> fieldTerms = new HashMap<>();
 
+    private final Map<String, List<String>> fieldDocValues = new HashMap<>();
+
     /** What {@code getPostings} answers: documents 0 and 2. */
     private GetPostingsResult postings = new GetPostingsResult(
             2, 2, List.of(new Posting(0, false, null, null), new Posting(2, false, null, null)), OptionalInt.empty());
@@ -241,6 +247,7 @@ final class ClientPlay {
         this.app = app;
         server.answer(Methods.CANCEL_JOB, _ -> new CancelJobResult(true));
         server.answer(Methods.GET_TERMS, this::termsPage);
+        server.answer(Methods.GET_DOC_VALUES, this::docValuesPage);
         server.answer(Methods.GET_POSTINGS, _ -> postings);
         server.answer(Methods.GET_POSITIONS, _ -> new GetPositionsResult(List.of()));
         documents(ClientPlay::document);
@@ -303,6 +310,24 @@ final class ClientPlay {
     ClientPlay terms(String field, String... terms) {
         fieldTerms.put(field, List.of(terms));
         return this;
+    }
+
+    /** {@code field}'s sorted doc values, which {@code getDocValues} answers from now on (ADR 0167). */
+    ClientPlay docValues(String field, String... values) {
+        fieldDocValues.put(field, List.of(values));
+        return this;
+    }
+
+    private GetDocValuesResult docValuesPage(GetDocValuesParams params) {
+        String from = params.from().map(BytesValue::value).orElse("");
+        return new GetDocValuesResult(
+                DocValuesType.SORTED,
+                fieldDocValues.getOrDefault(params.field(), List.of()).stream()
+                        .filter(value -> value.compareTo(from) >= 0)
+                        .map(value -> new DocValueEntry(new BytesValue(value, false), 1))
+                        .toList(),
+                Optional.empty(),
+                0);
     }
 
     /** What {@code getPostings} answers from now on. */
@@ -423,7 +448,7 @@ final class ClientPlay {
         session = started;
         started.start();
         termsSession = new TermsSession(
-                nextSession++, server, Runnable::run, sink, stats.fields(), features, Terms.WINDOW, null);
+                nextSession++, server, Runnable::run, scheduler, sink, stats.fields(), features, Terms.WINDOW, null);
         documentsSession = new DocumentsSession(nextSession++, server, Runnable::run, scheduler, sink, stats, features);
         OverviewView view = started.view();
         TermsView terms = termsSession.start();
@@ -695,6 +720,10 @@ final class ClientPlay {
                 case Action.FocusTerms focus -> terms.focus(focus.column());
                 case Action.OpenTermsRow _ -> terms.open();
                 case Action.WalkBackTerms _ -> terms.walkBack();
+                case Action.CountTermsDocValues _ -> terms.countDocValues();
+                case Action.CompareTermsDocValues _ -> terms.compareDocValues();
+                case Action.CancelTermsDocValues _ -> terms.cancelDocValues();
+                case Action.NumberTermsDocValues number -> terms.number(number.number());
                 case Action.SeekTerms seek -> terms.seek(seek.text());
                 case Action.FilterTerms filter -> terms.filter(filter.filter(), filter.onlyFiltered());
                 case Action.ShowTermsField show -> terms.show(show.field(), show.kind(), show.term());
