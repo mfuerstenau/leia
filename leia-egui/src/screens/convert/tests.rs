@@ -256,7 +256,7 @@ fn the_doc_values_to_derive_go_whole_each_field_in_its_place() {
     );
     assert_eq!(
         with_choice(&deriving.doc_values, "id", None, None),
-        [price.clone()],
+        std::slice::from_ref(&price),
         "none drops it"
     );
     assert_eq!(
