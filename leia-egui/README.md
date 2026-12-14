@@ -145,7 +145,6 @@ cargo run -- --remote ana@index-host --remote-leia '~/leia/leia' --remote-key ~/
 | `--hints` | shows the keyboard hints all the time, for screenshots |
 | `--native-frame` | keeps the window manager's title bar and frame instead of the window's own |
 | `--renderer auto\|dx12\|dx12-nowait\|dx12-visual\|vulkan\|gl` | what draws the window (else `LEIA_GUI_RENDERER`, else `auto`): `auto` is wgpu's own choice, but in a Windows Remote Desktop session DX12 through DirectComposition without the frame-latency wait (see below); About shows the backend and adapter |
-| `--frame-latency 1\|2\|3` | the frames queued at most (else `LEIA_GUI_FRAME_LATENCY`, else 1 in a Remote Desktop session and egui's 2 otherwise); the swapchain has one buffer more |
 | `--theme zinc-dark\|zinc-light\|nord\|nord-aurora\|acronym` | the colour theme, for this run |
 | `--lang <code>` | the language, for this run and not saved: `en`, `de` or one of the user's that leia's `getLanguages` reports; without it, `LEIA_LANG`, else the language saved, else `en`; an unknown code gives English, says so on stderr and in About |
 | `--zoom <factor>` | the zoom, 0.75 to 2, for this run |
@@ -180,9 +179,7 @@ resize from the edges. Should a compositor not move or resize a window without d
 Over Windows Remote Desktop, a DX12 swapchain made from the window and waited on through its
 frame-latency object flickers on every frame, and more with a dialog open. In a remote session
 (`GetSystemMetrics(SM_REMOTESESSION)`), `auto` therefore presents through DirectComposition,
-without the wait, and with a frame latency of 1 (`src/renderer.rs`): the swapchain has one
-buffer more than the latency, and with egui's 3, RDP showed an older buffer after a newer one,
-the screen just left for a moment after a switch. Should that still flicker, `--renderer dx12-nowait`,
+without the wait (`src/renderer.rs`). Should that still flicker, `--renderer dx12-nowait`,
 `vulkan` or `gl` try the other paths, and wgpu's own `WGPU_BACKEND`,
 `WGPU_DX12_PRESENTATION_SYSTEM` (`hwnd`, `visual`) and
 `WGPU_DX12_USE_FRAME_LATENCY_WAITABLE_OBJECT` (`none`, `wait`, `dontwait`) win over the field they

@@ -191,13 +191,6 @@ impl AboutWindow {
                     Arg::text("choice", used.choice.slug()),
                 ],
             );
-            if let Some(latency) = used.latency {
-                let latency = tr.t_args(
-                    "gui-about-frame-latency",
-                    &[Arg::number("frames", i64::from(latency))],
-                );
-                text = format!("{text} · {latency}"); // not words: joins two texts
-            }
             if used.remote {
                 text = format!("{text} · {}", tr.t("gui-about-remote-session")); // not words: joins two texts
             }

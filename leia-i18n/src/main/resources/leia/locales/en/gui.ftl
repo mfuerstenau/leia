@@ -252,10 +252,6 @@ gui-about-java = Java
 gui-about-renderer = Renderer
 gui-about-renderer-value = { $backend } · { $adapter } · { $choice }
 gui-about-remote-session = Remote Desktop session
-gui-about-frame-latency = { $frames ->
-    [one] { $frames } frame ahead
-   *[other] { $frames } frames ahead
-}
 gui-about-runs-on = Runs on
 gui-about-remote = { $host }, over ssh
 gui-about-runtimes = Runtimes
