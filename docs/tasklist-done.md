@@ -801,3 +801,9 @@ Goal: the GUI's shared widgets as a library crate of standardized components, ev
 - [x] Round 2: `layout` (`hbox`, `hbox_top`, `vbox`, the gaps `GAP_XS` to `GAP_XL`, `at_right`, `cell`), text roles (`theme::Role`), `details` (`section`, `Props`), `status` (`outcome`, `note`), `bands::head`, `table::caption`, `alert::strip`, `theme::mono`; every screen moved onto them by a script for the boxes and roles, and by hand for the copied helpers; checked against the shots of round 1
 - [x] Round 3: what still drew the library's shapes by hand moves onto it (`layout::at_right`, `flow`, `details::section_with`, `status::hint`, `theme::role_wrap` and `Role::Label`, `alert::panel`, `output::lines`), the app outside its screens included; checked against the shots of round 2
 - [x] Round 4: the text calls that are a role's go through it, `theme::row` gives way to `layout::row`, and the shapes copied between screens become the library's (`popover::frame`, `menu`, `menu_head`, `dialog::frame`, `close_button`, `footer`, `status::busy`, `busy_hint`, `theme::inset`, `tile`, `layout::cell_right`), with the app's `screens::starting`; checked against the shots of round 3
+
+## The GUI zooms with Ctrl and the wheel
+
+- [x] Ctrl and the wheel, or a touchpad's pinch, zoom as Ctrl +/− do, a step of 10 % a notch, within 75–200 %, saved (`appearance::WheelZoom`, `settings::zoom_step`, which the Appearance buttons share); tested through egui's input
+- [x] A zoom by the keys or the wheel shows as a percentage in the window's middle for 1.2 s, fading unless motion is reduced (`appearance::show_zoom`), at the limits too, on one line whatever the zoom was
+- [x] The keys' zoom is followed frame after frame (`appearance::KeysZoom`, in place of `zoom_pending`, which lost a Ctrl +/− in the frame after another and stopped following)

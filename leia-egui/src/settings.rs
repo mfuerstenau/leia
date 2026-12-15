@@ -177,6 +177,12 @@ pub fn clamp_zoom(zoom: f32) -> f32 {
     }
 }
 
+/// The zoom `steps` tenths from `zoom`, on the tenths, within the limits: the keys', the
+/// buttons' and the wheel's step.
+pub fn zoom_step(zoom: f32, steps: i32) -> f32 {
+    clamp_zoom(((zoom + 0.1 * steps as f32) * 10.0).round() / 10.0)
+}
+
 fn path() -> Option<PathBuf> {
     let var = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty());
     let config = var("XDG_CONFIG_HOME")
@@ -292,6 +298,16 @@ mod tests {
         assert_eq!(Settings::parse("zoom = 9").zoom, MAX_ZOOM);
         assert_eq!(Settings::parse("zoom = 0.1").zoom, MIN_ZOOM);
         assert_eq!(clamp_zoom(f32::NAN), 1.0);
+    }
+
+    #[test]
+    fn the_zoom_steps_by_ten_percent_within_its_limits() {
+        assert_eq!(zoom_step(1.0, 1), 1.1);
+        assert_eq!(zoom_step(1.0, -2), 0.8);
+        assert_eq!(zoom_step(1.04, 1), 1.1, "back onto the tenths");
+        assert_eq!(zoom_step(MAX_ZOOM, 1), MAX_ZOOM);
+        assert_eq!(zoom_step(MIN_ZOOM, -1), MIN_ZOOM);
+        assert_eq!(zoom_step(0.8, -1), MIN_ZOOM);
     }
 
     #[test]
