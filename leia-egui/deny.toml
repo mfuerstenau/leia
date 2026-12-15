@@ -30,6 +30,8 @@ confidence-threshold = 0.9
 [bans]
 multiple-versions = "allow"
 wildcards = "deny"
+# The workspace's own leia-widgets, a path of a crate that isn't published (ADR 0169).
+allow-wildcard-paths = true
 
 [sources]
 unknown-registry = "deny"

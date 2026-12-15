@@ -11,7 +11,6 @@ use egui::{Key, Modifiers, OpenUrl, ScrollArea, Ui};
 use crate::{
     format::tilde,
     i18n::{Arg, Tr},
-    icons,
     language::Language,
     methods::Version,
     protocol::{
@@ -21,11 +20,11 @@ use crate::{
     rpc::{Call, Pending},
     screens::Nav,
     shell,
+};
+use leia_widgets::{
+    dialog, icons,
+    table::{Column, Height, Table, WholeRows, Width, by_text},
     theme::{self, Tone, Variant, c},
-    widgets::{
-        dialog,
-        table::{Column, Height, Table, Width, Window},
-    },
 };
 
 pub const URL: &str = "https://github.com/mfuerstenau/leia";
@@ -337,12 +336,23 @@ fn runtimes_table(ui: &mut Ui, tr: &Tr, runtimes: &[RuntimeFolder]) {
         Column::left(&titles[3], Width::Fixed(108.0)),
         Column::left(&titles[4], Width::Fill(1.0)),
     ];
+    let texts = |runtime: &RuntimeFolder| {
+        vec![
+            runtime.folder.clone(),
+            runtime.lucene_version.clone().unwrap_or_default(),
+            reads(&runtime.index_majors),
+            state_badge(tr, runtime.state).0,
+            where_from(tr, runtime).0,
+        ]
+    };
+    let mut rows = WholeRows::new(runtimes, by_text(texts));
     Table::new("about-runtimes", &columns)
         .height(Height::Auto)
         .static_rows()
         .show_copyable(
             ui,
-            &Window::whole(runtimes),
+            &mut rows,
+            &mut (),
             |ui, runtime, column, _| match column {
                 0 => {
                     theme::label(ui, &runtime.folder, 13.0, c().fg, true);
@@ -368,15 +378,7 @@ fn runtimes_table(ui: &mut Ui, tr: &Tr, runtimes: &[RuntimeFolder]) {
                     theme::truncated(ui, text, 12.0, color, false);
                 }
             },
-            |runtime| {
-                vec![
-                    runtime.folder.clone(),
-                    runtime.lucene_version.clone().unwrap_or_default(),
-                    reads(&runtime.index_majors),
-                    state_badge(tr, runtime.state).0,
-                    where_from(tr, runtime).0,
-                ]
-            },
+            texts,
         );
 }
 

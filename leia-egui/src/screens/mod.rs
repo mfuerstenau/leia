@@ -163,7 +163,7 @@ impl Nav {
 
     /// Its icon, in the sidebar's rail and before its title.
     pub fn icon(self) -> &'static str {
-        use crate::icons as i;
+        use leia_widgets::icons as i;
         match self {
             Nav::Open => i::FOLDER_OPEN,
             Nav::Overview => i::LAYOUT_DASHBOARD,

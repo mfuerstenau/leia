@@ -22,14 +22,14 @@ use crate::{
     rpc::{Call, Client},
     screens::Nav,
     session::Session,
-    theme::{self, Tone, Variant},
-    widgets::{
-        alert::{Kind, alert},
-        dialog::Dialog,
-        jobs::{self, Job},
-        table::{Column, Table, Width, Window},
-    },
+    widgets::jobs::{self, Job},
     words,
+};
+use leia_widgets::{
+    alert::{Kind, alert},
+    dialog::Dialog,
+    table::{Column, SortKey, Table, WholeRows, Width},
+    theme::{self, Tone, Variant},
 };
 
 /// The table's columns: the checkbox, the runtime, the majors it reads (folded into the runtime's
@@ -59,7 +59,7 @@ fn titles(tr: &Tr) -> [String; 4] {
 
 fn columns<'a>(width: f32, titles: &'a [String; 4]) -> Vec<(Col, Column<'a>)> {
     let mut columns = vec![
-        (Col::Check, Column::left("", Width::Fixed(28.0))),
+        (Col::Check, Column::spacer(Width::Fixed(28.0))),
         (Col::Runtime, Column::left(&titles[0], Width::Fill(0.42))),
     ];
     if width >= NARROW {
@@ -126,7 +126,7 @@ impl RuntimesScreen {
             | RuntimesWindowState::Done => {
                 let again =
                     theme::small_button(ui, &tr.t("gui-action-read-again"), Variant::Outline);
-                crate::keys::cap(&again, "R");
+                leia_widgets::keys::cap(&again, "R");
                 if again.clicked() || ui.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::R)) {
                     self.restart(client);
                 }
@@ -307,7 +307,7 @@ impl RuntimesScreen {
                     .add_enabled_ui(anything, |ui| theme::button(ui, &label, Variant::Primary))
                     .inner;
                 if anything {
-                    crate::keys::cap(&install, "↵");
+                    leia_widgets::keys::cap(&install, "↵");
                 }
                 if install.clicked() || (install_key && anything) {
                     self.session
@@ -347,10 +347,21 @@ impl RuntimesScreen {
             &view.runtimes
         };
         let mut toggled = None;
+        let mut whole = WholeRows::new(
+            &rows,
+            |(_, row): &(usize, &RuntimesRow), column| match kinds[column].0 {
+                Col::Check => SortKey::None,
+                Col::Runtime => SortKey::text(row.name.as_str()),
+                Col::Majors => SortKey::opt_int(row.index_majors.iter().min().copied()),
+                Col::State => SortKey::text(state(tr, row, states).0),
+                Col::Size if row.kind == RuntimesRowKind::Offered => SortKey::int(row.size),
+                Col::Size => SortKey::None,
+            },
+        );
         Table::new("runtimes", &titles)
             .row_height(54.0)
             .static_rows()
-            .show(ui, &Window::whole(&rows), |ui, (index, row), column, _| {
+            .show(ui, &mut whole, &mut (), |ui, (index, row), column, _| {
                 match kinds[column].0 {
                     Col::Check => {
                         let check = ui
@@ -508,7 +519,7 @@ impl RuntimesScreen {
         let names: Vec<String> = view.mirrors.iter().map(mirror_name).collect();
         let options: Vec<&str> = names.iter().map(String::as_str).collect();
         if let Some(i) =
-            crate::widgets::field::select(ui, "mirror", width, &mirror_name(first), &options)
+            leia_widgets::field::select(ui, "mirror", width, &mirror_name(first), &options)
         {
             chosen = Some(view.mirrors[i].uri.clone());
         }
@@ -741,7 +752,7 @@ impl RuntimesScreen {
             theme::row(ui, 36.0, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let done = theme::button(ui, &tr.t("gui-action-done"), Variant::Primary);
-                    crate::keys::cap(&done, "↵");
+                    leia_widgets::keys::cap(&done, "↵");
                     if done.clicked()
                         || ui.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::Enter))
                     {

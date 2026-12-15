@@ -12,23 +12,26 @@ use egui::{Align, Context, Id, Key, Layout, Modifiers, TextEdit, Ui, vec2};
 
 use crate::i18n::{Arg, Tr};
 use crate::{
-    format, icons, keys,
+    format,
     methods::{CreateDirectory, ListDirectory},
     protocol::{
         CreateDirectoryParams, CreateDirectoryResult, DirectoryEntry, ListDirectoryParams,
         ListDirectoryResult, Message, PathFileKind,
     },
     rpc::{Call, Pending, RpcError},
+};
+use leia_widgets::{
+    icons, keys,
     theme::{self, Variant, c},
 };
 
-use super::{
+use super::path::{PathField, PathLook};
+use leia_widgets::{
     alert::{Kind, alert, field_error},
     button::{Button, IconButton, MenuItem, Size},
     dialog, field,
-    path::{PathField, PathLook},
     states::empty_state,
-    table::{Column, HEADER, Height, ROW, Table, Width, Window},
+    table::{Column, HEADER, Height, ROW, Sort, Table, TableResponse, Width, Windowed},
 };
 
 /// The dialog's width.
@@ -322,17 +325,13 @@ impl Browser {
         }
     }
 
-    /// Sorts by `column`, or turns its sort around; the selection stays on its entry.
-    fn sort_by(&mut self, column: usize) {
+    /// Sorts as the table asks, by a title or the keys; the selection stays on its entry.
+    fn sort_by(&mut self, sort: Sort) {
         let Some(listing) = &self.listing else {
             return;
         };
         let entry = self.selected.and_then(|row| self.order.get(row).copied());
-        self.sort = if self.sort.0 == column {
-            (column, !self.sort.1)
-        } else {
-            (column, false)
-        };
+        self.sort = (sort.column, sort.descending);
         self.order = order(&listing.entries, self.sort);
         self.selected = entry.and_then(|e| self.order.iter().position(|&i| i == e));
     }
@@ -693,26 +692,32 @@ impl Browser {
             tr.t("gui-browser-column-modified"),
         );
         let columns = [
-            Column::left("", Width::Fixed(32.0)),
-            Column::left(&name, Width::Fill(1.0)).sortable(),
-            Column::left(&modified, Width::Fixed(150.0)).sortable(),
-            Column::right(&size, Width::Fixed(96.0)).sortable(),
+            Column::spacer(Width::Fixed(32.0)),
+            Column::left(&name, Width::Fill(1.0)),
+            Column::left(&modified, Width::Fixed(150.0)),
+            Column::right(&size, Width::Fixed(96.0)),
         ];
         let rows: Vec<&DirectoryEntry> = self.order.iter().map(|&i| &listing.entries[i]).collect();
         let chooses_files = self.browse.chooses_files();
-        let window = Window {
-            list: self.serial,
-            selected: self.selected,
-            ..Window::whole(&rows)
-        };
+        // The browser sorts its entries itself, the folders first in either direction.
+        let mut window = Windowed::new(self.serial, 0, &rows, rows.len())
+            .selection(self.selected)
+            .sorted(
+                Some(Sort {
+                    column: self.sort.0,
+                    descending: self.sort.1,
+                }),
+                None,
+            );
         let table = Table::new(("leia-browser-table", self.salt.as_str()), &columns)
             .height(Height::Fixed(height))
-            .sorted(Some(self.sort))
             .pointing();
         let id = table.id();
-        let response = table.show_copyable(
+        let mut response = TableResponse::default();
+        table.show_copyable(
             ui,
-            &window,
+            &mut window,
+            &mut response,
             |ui, entry, column, _| cell(ui, tr, entry, column, chooses_files),
             |entry| {
                 vec![
@@ -729,8 +734,8 @@ impl Browser {
         if let Some(row) = response.select {
             self.select(row);
         }
-        if let Some(column) = response.sort {
-            self.sort_by(column);
+        if let Some(sort) = response.sort {
+            self.sort_by(sort);
         }
         response.activate.and_then(|row| self.enter(client, row))
     }

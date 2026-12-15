@@ -14,34 +14,35 @@ mod stop_words;
 
 use egui::{Align, Frame, Key, Layout, Margin, Modifiers, Stroke, Ui};
 
-use crate::widgets::{button::Size, field::Select};
 use crate::{
     format::num,
     i18n::Arg,
-    icons, keys,
+    list_sort,
     methods::{
-        AnalyzeAnalysisValue, ClearAnalysisStopWords, DropAnalysisFieldAnalyzer, RepeatAnalysis,
-        ScrollAnalysis, SelectAnalysisStep, SelectAnalysisToken, SetAnalysisField,
+        AnalyzeAnalysisValue, ClearAnalysisStopWords, DropAnalysisFieldAnalyzer, OrderAnalysis,
+        RepeatAnalysis, ScrollAnalysis, SelectAnalysisStep, SelectAnalysisToken, SetAnalysisField,
         StartAnalysisScreen, StartAnalysisStopWords, StopAnalysisStopWords, SubmitAnalysis,
         TryAnalysisAnalyzer,
     },
     protocol::{
         AnalysisAnalyzer, AnalysisAnalyzerParams, AnalysisComponentsState, AnalysisFieldParams,
-        AnalysisRowParams, AnalysisScrollParams, AnalysisStep, AnalysisStepKind,
-        AnalysisStopWordsParams, AnalysisSubmitParams, AnalysisValueParams, AnalysisView, Float64,
-        OpenIndexResult, SessionChanged, SessionParams, StartAnalysisScreenParams, Token,
+        AnalysisOrderParams, AnalysisRowParams, AnalysisScrollParams, AnalysisStep,
+        AnalysisStepKind, AnalysisStopWordsParams, AnalysisSubmitParams, AnalysisValueParams,
+        AnalysisView, Float64, ListColumn, OpenIndexResult, SessionChanged, SessionParams,
+        StartAnalysisScreenParams, Token,
     },
     rpc::{Call, Client},
     screens::Nav,
     session::Session,
-    theme::{self, Tone, Variant, c},
-    widgets::{
-        alert::{Kind, alert},
-        split, states,
-        table::{Column, Height, RowState, Table, TableResponse, Width, Window},
-    },
     words,
 };
+use leia_widgets::{
+    alert::{Kind, alert},
+    icons, keys, split, states,
+    table::{Column, Height, RowState, Table, TableResponse, Width, Windowed},
+    theme::{self, Tone, Variant, c},
+};
+use leia_widgets::{button::Size, field::Select};
 
 use form::AnalyzerForm;
 use stop_words::StopWordsForm;
@@ -212,6 +213,13 @@ impl AnalysisScreen {
                     session,
                     list,
                     row,
+                });
+            }
+            Ask::Order(by, descending) => {
+                self.call::<OrderAnalysis>(client, |session| AnalysisOrderParams {
+                    session,
+                    by,
+                    descending,
                 });
             }
             Ask::StopWords(start) => {
@@ -613,6 +621,8 @@ enum Ask {
     Step(i32),
     Token(i32),
     Scroll(i64, i32),
+    /// Sorts the tokens by a column, or back to their own order (ADR 0170).
+    Order(Option<ListColumn>, bool),
     StopWords(stop_words::Start),
     StopStopWords,
     ClearStopWords,
@@ -830,6 +840,20 @@ enum TokenColumn {
     Type,
 }
 
+impl TokenColumn {
+    /// The tokens' column that leia sorts them by (ADR 0170); none for the gap.
+    fn list_column(self) -> Option<ListColumn> {
+        match self {
+            TokenColumn::Position => Some(ListColumn::Position),
+            TokenColumn::Gap => None,
+            TokenColumn::Term => Some(ListColumn::Term),
+            TokenColumn::Docs => Some(ListColumn::Docs),
+            TokenColumn::Offsets => Some(ListColumn::Offsets),
+            TokenColumn::Type => Some(ListColumn::Type),
+        }
+    }
+}
+
 const TOKEN_DOCS: f32 = 72.0;
 const TOKEN_OFFSETS: f32 = 72.0;
 const TOKEN_TYPE: f32 = 100.0;
@@ -970,16 +994,15 @@ fn tokens_pane(ui: &mut Ui, view: &AnalysisView, height: f32) -> Vec<Ask> {
             docs: tokens.doc_freqs.get(i).copied(),
         })
         .collect();
-    let window = Window {
-        list: tokens.list,
-        offset: usize::try_from(tokens.offset).unwrap_or(0),
-        rows: &rows,
-        size: usize::try_from(tokens.size)
+    let window = Windowed::new(
+        tokens.list,
+        usize::try_from(tokens.offset).unwrap_or(0),
+        &rows,
+        usize::try_from(tokens.size)
             .unwrap_or(0)
             .max(tokens.tokens.len()),
-        selected: usize::try_from(tokens.selected).ok(),
-        more: false,
-    };
+    )
+    .selection(usize::try_from(tokens.selected).ok());
     if tokens.size == 0 {
         ui.add_space(24.0);
         states::empty_state(
@@ -1011,19 +1034,24 @@ fn tokens_pane(ui: &mut Ui, view: &AnalysisView, height: f32) -> Vec<Ask> {
         .zip(&titles)
         .map(|(kind, title)| match kind {
             TokenColumn::Position => Column::right(title, Width::Fixed(52.0)),
-            TokenColumn::Gap => Column::left(title, Width::Fixed(12.0)),
+            TokenColumn::Gap => Column::spacer(Width::Fixed(12.0)),
             TokenColumn::Term => Column::left(title, Width::Fill(1.0)),
             TokenColumn::Docs => Column::right(title, Width::Fixed(TOKEN_DOCS)),
             TokenColumn::Offsets => Column::left(title, Width::Fixed(TOKEN_OFFSETS)),
             TokenColumn::Type => Column::left(title, Width::Fixed(TOKEN_TYPE)),
         })
         .collect();
-    let response = Table::new("analysis-tokens", &columns)
+    let sorts: Vec<Option<ListColumn>> = kinds.iter().map(|kind| kind.list_column()).collect();
+    let refused = list_sort::refusal(tr, tokens.sort.as_ref());
+    let mut window = list_sort::windowed(window, tokens.sort.as_ref(), &sorts, refused.as_deref());
+    let mut response = TableResponse::default();
+    Table::new("analysis-tokens", &columns)
         .height(Height::Fixed(height - HEADING))
         .horizontal_arrows()
         .show_copyable(
             ui,
-            &window,
+            &mut window,
+            &mut response,
             |ui, row: &TokenRow, column, state| {
                 let token = row.token;
                 let stacked = token.position_increment == 0;
@@ -1070,13 +1098,20 @@ fn tokens_pane(ui: &mut Ui, view: &AnalysisView, height: f32) -> Vec<Ask> {
                     .collect()
             },
         );
-    asks_of(tokens.list, &response)
+    asks_of(tokens.list, &sorts, &response)
 }
 
-fn asks_of(list: i64, response: &TableResponse) -> Vec<Ask> {
+/// What the tokens' table asked for; `columns` is the list column of each of its columns.
+fn asks_of(list: i64, columns: &[Option<ListColumn>], response: &TableResponse) -> Vec<Ask> {
     let row = |r: usize| i32::try_from(r).unwrap_or(i32::MAX);
     let mut asks = Vec::new();
-    if let Some(r) = response.scroll {
+    if let Some((by, descending)) = response.sort.and_then(|s| list_sort::asked(s, columns)) {
+        asks.push(Ask::Order(Some(by), descending));
+    }
+    if response.stop_sorting {
+        asks.push(Ask::Order(None, false));
+    }
+    if let Some(r) = response.load {
         asks.push(Ask::Scroll(list, row(r)));
     }
     if let Some(r) = response.select.or(response.activate) {

@@ -15,16 +15,18 @@ use egui::{
 };
 
 use crate::i18n::{Arg, Tr};
-use crate::widgets::button::{Button, MenuItem, Side, Size};
 use crate::{
     format::{self, tilde},
-    icons,
     methods::{CloseIndex, ReopenIndex},
     protocol::{
         CloseIndexParams, CloseIndexResult, Feature, OpenIndexResult, OpenMode, ReopenIndexParams,
         ReopenIndexResult,
     },
     rpc::{Call, Pending, RpcError},
+};
+use leia_widgets::button::{Button, MenuItem, Side, Size};
+use leia_widgets::{
+    icons,
     theme::{self, Tone, c},
 };
 

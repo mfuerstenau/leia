@@ -7,15 +7,15 @@ use egui::{Align, Key, Layout, Modifiers, Ui};
 
 use crate::{
     i18n::Arg,
-    icons,
     protocol::{AnalysisView, AutoStopWords},
     shell,
-    theme::{self, Variant, c},
-    widgets::{
-        field::TextField,
-        jobs::{Job, job_row},
-    },
+    widgets::jobs::{Job, job_row},
     words,
+};
+use leia_widgets::{
+    field::TextField,
+    icons,
+    theme::{self, Variant, c},
 };
 
 const WIDTH: f32 = 600.0;

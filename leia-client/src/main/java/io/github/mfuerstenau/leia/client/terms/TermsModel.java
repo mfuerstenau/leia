@@ -1679,6 +1679,37 @@ public final class TermsModel {
         return Optional.empty();
     }
 
+    /**
+     * The next page of the list {@code column} shows, for a sort that loads it whole (ADR 0170): the
+     * terms, a sorted field's doc values or the postings; empty once it is whole, a page failed, or the
+     * page is on its way.
+     */
+    public Optional<Request> nextPage(TermsColumn column) {
+        if (column == TermsColumn.TERMS) {
+            if (showsDocValues()) {
+                DocValuesRows.ValueList list = docValues.values;
+                return list == null || list.error != null || list.next == null
+                        ? Optional.empty()
+                        : send(new Request.LoadDocValues(list.field, list.next, true));
+            }
+            TermList list = terms;
+            if (showsGraph() || showsPoints() || list == null || list.error != null || list.next == null) {
+                return Optional.empty();
+            }
+            return send(new Request.LoadTerms(list.field, list.next, true));
+        }
+        PostingList list = postings;
+        if (column != TermsColumn.POSTINGS
+                || showsGraph()
+                || showsPoints()
+                || list == null
+                || list.error != null
+                || list.nextDoc == null) {
+            return Optional.empty();
+        }
+        return send(new Request.LoadPostings(list.field, list.term, list.nextDoc, true, list.filter));
+    }
+
     /** How many rows {@code column} has, as the selected row shows. */
     public int rows(TermsColumn column) {
         return switch (column) {

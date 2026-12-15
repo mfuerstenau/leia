@@ -22,7 +22,6 @@ use crate::widgets::browser::Browse;
 use crate::{
     format::own_home,
     i18n::{Arg, Tr},
-    icons, keys,
     methods::{CopyExport, SetExportOptions, StartExportWindow, StreamExport, WriteExport},
     protocol::{
         ExportKind, ExportOptionsParams, ExportView, ExportWindowState, ExportWriteParams, Message,
@@ -31,16 +30,19 @@ use crate::{
     remote::local_files::LocalFiles,
     rpc::Call,
     session::Session,
-    theme::{self, Variant, c},
     widgets::{
-        alert::{Kind, alert, field_error},
-        button::{Segmented, Size},
-        dialog,
-        field::select,
         jobs::{Job, job_row},
         path::{PathField, PathLook, on_host},
     },
     words,
+};
+use leia_widgets::{
+    alert::{Kind, alert, field_error},
+    button::{Segmented, Size},
+    dialog,
+    field::select,
+    icons, keys,
+    theme::{self, Variant, c},
 };
 
 /// The dialog's width, as the frames have it.

@@ -10,6 +10,9 @@ import io.github.mfuerstenau.leia.protocol.ErrorCode;
 import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
+import io.github.mfuerstenau.leia.protocol.app.session.ListColumn;
+import io.github.mfuerstenau.leia.protocol.app.session.ListSort;
+import io.github.mfuerstenau.leia.protocol.app.session.ListSorting;
 import io.github.mfuerstenau.leia.protocol.app.session.SessionChanged;
 import io.github.mfuerstenau.leia.protocol.app.terms.KnnGraphRowKind;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsColumn;
@@ -49,6 +52,7 @@ import io.github.mfuerstenau.leia.protocol.terms.TermEntry;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.OptionalLong;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -215,6 +219,59 @@ class TermsSessionTest {
         assertThat(view.terms().orElseThrow().offset()).isEqualTo(6);
         assertThat(view.terms().orElseThrow().selected()).isZero();
         assertThat(view.postings().orElseThrow().term()).isEqualTo(text("t0"));
+    }
+
+    private static GetTermsResult page(@Nullable String next, Object... termsAndDocs) {
+        List<TermEntry> entries = new java.util.ArrayList<>();
+        for (int i = 0; i < termsAndDocs.length; i += 2) {
+            entries.add(new TermEntry((String) termsAndDocs[i], false, (Integer) termsAndDocs[i + 1], 1));
+        }
+        return new GetTermsResult(entries, Optional.ofNullable(next).map(TermsSessionTest::text));
+    }
+
+    @Test
+    void anOrderLoadsTheTermsWholeThenSortsThemWithTheSelectionOnItsTerm() throws RpcException {
+        TermsSession session = session(1);
+        session.start();
+        server.last(Methods.GET_TERMS).complete(page("t2", "t0", 5, "t1", 9));
+        server.last(Methods.GET_POSTINGS).complete(postings(List.of(1), null));
+        session.selectRow(TermsColumn.TERMS, 1);
+
+        TermsView view = session.order(TermsColumn.TERMS, ListColumn.DOC_FREQ, true);
+        assertThat(view.terms().orElseThrow().sort())
+                .hasValue(new ListSort(
+                        ListColumn.DOC_FREQ,
+                        true,
+                        Optional.of(new ListSorting(2, OptionalLong.empty(), Optional.empty()))));
+        assertThat(((GetTermsParams) server.last(Methods.GET_TERMS).params()).from())
+                .hasValue(text("t2"));
+
+        server.last(Methods.GET_TERMS).complete(page(null, "t2", 7));
+        var terms = session.view().terms().orElseThrow();
+        assertThat(terms.sort()).hasValue(new ListSort(ListColumn.DOC_FREQ, true));
+        assertThat(terms.offset()).isZero();
+        assertThat(terms.entries()).extracting(TermEntry::term).containsExactly("t1", "t2");
+        assertThat(terms.selected()).isZero();
+
+        // A row the frontend selects is a position of the order shown.
+        terms = session.selectRow(TermsColumn.TERMS, 2).terms().orElseThrow();
+        assertThat(terms.selected()).isEqualTo(2);
+        assertThat(terms.entries().get(terms.selected() - terms.offset()).term())
+                .isEqualTo("t0");
+
+        session.seek("t1");
+        server.last(Methods.GET_TERMS).complete(page(null, "t1", 9, "t2", 7));
+        assertThat(session.view().terms().orElseThrow().sort()).isEmpty();
+    }
+
+    @Test
+    void aColumnTheTermsDontShowIsRefused() {
+        TermsSession session = loaded(100, 3);
+
+        assertThatThrownBy(() -> session.order(TermsColumn.TERMS, ListColumn.SCORE, false))
+                .isInstanceOf(RpcException.class);
+        assertThatThrownBy(() -> session.order(TermsColumn.FIELDS, ListColumn.TERM, false))
+                .isInstanceOf(RpcException.class);
     }
 
     @Test

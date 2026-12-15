@@ -3,6 +3,7 @@ package io.github.mfuerstenau.leia.protocol.app;
 import io.github.mfuerstenau.leia.protocol.RpcMethod;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisAnalyzerParams;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisFieldParams;
+import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisOrderParams;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisRowParams;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisScrollParams;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisStopWordsParams;
@@ -101,6 +102,7 @@ import io.github.mfuerstenau.leia.protocol.app.search.SearchMarkParams;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchModeParams;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchNearestParams;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchOptionsParams;
+import io.github.mfuerstenau.leia.protocol.app.search.SearchOrderParams;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchParserParams;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchRowParams;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchScoringParams;
@@ -119,6 +121,7 @@ import io.github.mfuerstenau.leia.protocol.app.terms.TermsFocusParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsMarkParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsNodeParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsNumberParams;
+import io.github.mfuerstenau.leia.protocol.app.terms.TermsOrderParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsScrollParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsSeekParams;
@@ -429,6 +432,16 @@ public final class AppMethods {
      */
     public static final RpcMethod<TermsScrollParams, TermsView> SCROLL_TERMS =
             new RpcMethod<>("scrollTerms", TermsScrollParams.class, TermsView.class);
+
+    /**
+     * Sorts a column's list of the terms screen by one of its columns, or back to its own order (ADR
+     * 0170): a list that isn't loaded whole loads first, a page at a time, as its {@code sort}'s {@code
+     * sorting} says; past {@code ListOrders.MAX_ROWS} rows it refuses, and keeps its order. The
+     * selection stays on its row, and a seek, another field or another list goes back to the own order.
+     * Fails with {@code INVALID_PARAMS} for a column the list doesn't show.
+     */
+    public static final RpcMethod<TermsOrderParams, TermsView> ORDER_TERMS =
+            new RpcMethod<>("orderTerms", TermsOrderParams.class, TermsView.class);
 
     /**
      * Starts the documents screen of the open index (ADR 0140, ADR 0142), and answers its first view,
@@ -770,6 +783,16 @@ public final class AppMethods {
             new RpcMethod<>("scrollSearch", SearchScrollParams.class, SearchView.class);
 
     /**
+     * Sorts a list of the search screen by one of its columns, or back to its own order (ADR 0170): the
+     * hits load whole first, a page at a time, as far as the search fetches them, as the list's {@code
+     * sort}'s {@code sorting} says; the regex scan's hits sort again as they come. The selection stays
+     * on its row, and another search goes back to the own order. Apart from the search's own sort
+     * (SE-3), which Lucene does. Fails with {@code INVALID_PARAMS} for a column the list doesn't show.
+     */
+    public static final RpcMethod<SearchOrderParams, SearchView> ORDER_SEARCH =
+            new RpcMethod<>("orderSearch", SearchOrderParams.class, SearchView.class);
+
+    /**
      * Starts the analysis screen (ADR 0140, ADR 0144), and answers its first view; it fetches the
      * components. It needs no index, and outlives the open index: another index, or none, gives it
      * other fields. Fails with {@code INVALID_PARAMS} for a window out of range.
@@ -843,6 +866,14 @@ public final class AppMethods {
      */
     public static final RpcMethod<AnalysisScrollParams, AnalysisView> SCROLL_ANALYSIS =
             new RpcMethod<>("scrollAnalysis", AnalysisScrollParams.class, AnalysisView.class);
+
+    /**
+     * Sorts the analysis's tokens by one of their columns, or back to their own order (ADR 0170), each
+     * step's alike; they come whole. The selection stays on its token. Fails with {@code
+     * INVALID_PARAMS} for a column the tokens don't show.
+     */
+    public static final RpcMethod<AnalysisOrderParams, AnalysisView> ORDER_ANALYSIS =
+            new RpcMethod<>("orderAnalysis", AnalysisOrderParams.class, AnalysisView.class);
 
     /**
      * Starts the search for auto stop words of the index's fields (ADR 0039), unless it runs; the words it
@@ -1328,6 +1359,7 @@ public final class AppMethods {
             MARK_TERMS,
             RESTORE_TERMS,
             SCROLL_TERMS,
+            ORDER_TERMS,
             START_DOCUMENTS_SCREEN,
             GET_DOCUMENTS_SCREEN,
             SHOW_DOCUMENT,
@@ -1379,6 +1411,7 @@ public final class AppMethods {
             MARK_SEARCH,
             RESTORE_SEARCH,
             SCROLL_SEARCH,
+            ORDER_SEARCH,
             START_ANALYSIS_SCREEN,
             GET_ANALYSIS_SCREEN,
             SUBMIT_ANALYSIS,
@@ -1390,6 +1423,7 @@ public final class AppMethods {
             SELECT_ANALYSIS_STEP,
             SELECT_ANALYSIS_TOKEN,
             SCROLL_ANALYSIS,
+            ORDER_ANALYSIS,
             START_ANALYSIS_STOP_WORDS,
             STOP_ANALYSIS_STOP_WORDS,
             CLEAR_ANALYSIS_STOP_WORDS,

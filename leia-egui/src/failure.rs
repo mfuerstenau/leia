@@ -16,9 +16,11 @@ use crate::{
     rpc::Ended,
     screens::remote as remote_screen,
     settings::RecentRemote,
-    shell, theme,
+    shell, window,
+};
+use leia_widgets::{
+    theme,
     theme::{Tone, Variant},
-    window,
 };
 
 /// What went wrong.
@@ -136,7 +138,7 @@ pub fn ui(
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.spacing_mut().item_spacing.x = 0.0;
                         // Right to left here: close is the one that matters.
-                        if shell::icon_button(ui, crate::icons::X).clicked() {
+                        if shell::icon_button(ui, leia_widgets::icons::X).clicked() {
                             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                         }
                     });

@@ -15,7 +15,6 @@ use egui::{Align, Frame, Key, Layout, Margin, Modifiers, Stroke, Ui};
 
 use crate::{
     i18n::Arg,
-    icons,
     protocol::{
         AnalysisAnalyzer, AnalysisAnalyzerKind, AnalysisComponent, AvailableComponent, Collation,
         CollationDecomposition, CollationStrength, GetAnalysisComponentsResult,
@@ -24,8 +23,11 @@ use crate::{
         StemDictionary, WordSet, WordSetSupport,
     },
     shell,
+};
+use leia_widgets::{
+    field::{TextField, select},
+    icons,
     theme::{self, Variant, c},
-    widgets::field::{TextField, select},
 };
 
 /// The dialog's size until the window is smaller.

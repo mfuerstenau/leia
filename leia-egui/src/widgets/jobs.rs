@@ -7,12 +7,11 @@ use egui::{
     RectAlign, Sense, Stroke, Ui, vec2,
 };
 
-use super::button::{Button, Size};
-use super::states::{Action, actions, actions_width};
-use crate::{
+use crate::{screens::Nav, shell};
+use leia_widgets::button::{Button, Size};
+use leia_widgets::states::{Action, actions, actions_width};
+use leia_widgets::{
     icons, keys,
-    screens::Nav,
-    shell,
     theme::{self, Variant, c},
 };
 
@@ -311,8 +310,8 @@ fn place_link(ui: &mut Ui, index: usize, title: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::theme::Theme;
     use egui::{Pos2, RawInput, Rect};
+    use leia_widgets::theme::Theme;
 
     fn job(label: &str, detail: &str) -> Job {
         Job {

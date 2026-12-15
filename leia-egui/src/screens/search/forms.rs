@@ -12,11 +12,11 @@ use crate::{
         SearchParser, SearchScoring, SearchSimilarityKind, SearchSortLevel, SearchSortTarget,
         SearchView, SortMissing, SortSelector, SortType,
     },
+};
+use leia_widgets::{
+    field::{TextField, select},
+    popover::form_row,
     theme::{self, Variant, c},
-    widgets::{
-        field::{TextField, select},
-        popover::form_row,
-    },
 };
 
 use super::{Ask, Form};

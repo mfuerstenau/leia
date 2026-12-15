@@ -30,6 +30,8 @@ import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisStepKind;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisTokens;
 import io.github.mfuerstenau.leia.protocol.app.analysis.AnalysisView;
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
+import io.github.mfuerstenau.leia.protocol.app.session.ListColumn;
+import io.github.mfuerstenau.leia.protocol.app.session.ListSort;
 import io.github.mfuerstenau.leia.protocol.job.JobParams;
 import io.github.mfuerstenau.leia.protocol.job.JobStarted;
 import io.github.mfuerstenau.leia.protocol.terms.GetTermDocFreqsParams;
@@ -277,6 +279,29 @@ class AnalysisSessionTest {
         AnalysisTokens selected = tokens(last.selectToken(2));
         assertThat(selected.offset()).as("a select ends the scroll").isZero();
         assertThat(selected.selected()).isEqualTo(2);
+    }
+
+    @Test
+    void anOrderSortsEveryStepsTokensAlikeWithTheSelectionOnItsToken() throws RpcException {
+        last = analyzed(session(), "many", 50);
+        tokens(last.selectStep(1));
+        last.selectToken(40);
+
+        AnalysisTokens sorted = tokens(last.order(ListColumn.POSITION, true));
+        assertThat(sorted.sort()).hasValue(new ListSort(ListColumn.POSITION, true));
+        assertThat(sorted.selected()).isEqualTo(9);
+        assertThat(sorted.tokens().get(sorted.selected() - sorted.offset()).position())
+                .isEqualTo(40);
+
+        // A token the frontend selects is a position of the order shown.
+        AnalysisTokens first = tokens(last.selectToken(0));
+        assertThat(first.tokens().getFirst().position()).isEqualTo(49);
+
+        assertThat(tokens(last.selectStep(2)).sort())
+                .as("another step alike")
+                .hasValue(new ListSort(ListColumn.POSITION, true));
+        assertThat(tokens(last.order(null, false)).sort()).isEmpty();
+        assertThatThrownBy(() -> last.order(ListColumn.SCORE, false)).isInstanceOf(RpcException.class);
     }
 
     @Test

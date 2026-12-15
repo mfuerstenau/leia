@@ -226,16 +226,6 @@ impl Theme {
         Theme::Acronym,
     ];
 
-    pub fn name(self, tr: &crate::i18n::Tr) -> String {
-        tr.t(match self {
-            Theme::ZincDark => "gui-theme-zinc-dark",
-            Theme::ZincLight => "gui-theme-zinc-light",
-            Theme::Nord => "gui-theme-nord",
-            Theme::NordAurora => "gui-theme-nord-aurora",
-            Theme::Acronym => "gui-theme-acronym",
-        })
-    }
-
     /// Its name in the settings and on the command line.
     pub fn slug(self) -> &'static str {
         match self {
@@ -569,8 +559,8 @@ pub fn copy_menu(ui: &Ui, response: &Response, s: String) {
         return;
     }
     response.context_menu(|ui| {
-        let copy = crate::words::tr(ui.ctx()).t("gui-action-copy");
-        if crate::widgets::button::menu_item(ui, &copy).clicked() {
+        let copy = crate::words::text(ui.ctx(), crate::words::Text::Copy);
+        if crate::button::menu_item(ui, &copy).clicked() {
             ui.ctx().copy_text(s);
             ui.close();
         }
@@ -587,16 +577,14 @@ pub enum Variant {
 
 /// A regular button, 36 px high (`widgets::button`).
 pub fn button(ui: &mut Ui, label: &str, variant: Variant) -> Response {
-    crate::widgets::button::Button::new(label)
-        .variant(variant)
-        .show(ui)
+    crate::button::Button::new(label).variant(variant).show(ui)
 }
 
 /// A small button, 32 px high (`widgets::button`).
 pub fn small_button(ui: &mut Ui, label: &str, variant: Variant) -> Response {
-    crate::widgets::button::Button::new(label)
+    crate::button::Button::new(label)
         .variant(variant)
-        .size(crate::widgets::button::Size::Small)
+        .size(crate::button::Size::Small)
         .show(ui)
 }
 
@@ -740,7 +728,7 @@ pub fn switch(ui: &mut Ui, on: bool) -> Response {
 
 /// A segmented control, as high as a field (`widgets::button::Segmented`).
 pub fn segmented(ui: &mut Ui, options: &[&str], active: usize) -> Option<usize> {
-    crate::widgets::button::Segmented::new(options, active).show(ui)
+    crate::button::Segmented::new(options, active).show(ui)
 }
 
 /// A card: a bordered panel, slightly lifted from the background.

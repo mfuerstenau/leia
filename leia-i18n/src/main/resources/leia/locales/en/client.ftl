@@ -778,3 +778,7 @@ client-analyzer-input-stem-file = Write the dictionary file's path after @.
 client-analyzer-input-stem-pair = Write each override as word=stem.
 client-analyzer-input-whole-number = Write a whole number from { $min } to { $max }.
 client-analyzer-input-shingle-size = Write the size as min-max, such as 2-3, both at least 2.
+
+## A list sorted whole in the client (ADR 0170).
+
+client-sort-too-many = Too many rows to sort: more than { $count }

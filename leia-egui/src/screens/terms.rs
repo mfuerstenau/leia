@@ -14,38 +14,38 @@ use egui::{Align, Id, Key, Layout, Modifiers, Ui, vec2};
 use crate::{
     format::{self, NONE, num},
     i18n::Arg,
-    icons,
+    list_sort,
     methods::{
         CancelTermsDocValues, CompareTermsDocValues, CountTermsDocValues, FilterTerms, FocusTerms,
-        MarkTerms, NumberTermsDocValues, OpenTermsRow, RestoreTerms, ScrollTerms, SeekTerms,
-        SelectTermsRow, ShowTermsField, ShowTermsNode, StartTermsScreen, StepTermsPosting,
-        WalkBackTerms,
+        MarkTerms, NumberTermsDocValues, OpenTermsRow, OrderTerms, RestoreTerms, ScrollTerms,
+        SeekTerms, SelectTermsRow, ShowTermsField, ShowTermsNode, StartTermsScreen,
+        StepTermsPosting, WalkBackTerms,
     },
     protocol::{
         BytesValue, DocValueEntry, DocValuesNumber, DocValuesType, Feature, IndexField,
-        IndexOptions, KnnGraphNeighbour, KnnGraphRow, KnnGraphRowKind, LeafPoint, OpenIndexResult,
-        PointEncoding, PointTreeRow, PointValue, Posting, SessionChanged, SessionParams,
-        StartTermsParams, TermEntry, TermsColumn, TermsDocValueList, TermsDocValueSearch,
-        TermsDocValues, TermsDocValuesComparison, TermsDocValuesStats, TermsDocumentKind,
-        TermsFieldRow, TermsFilterParams, TermsFocusParams, TermsHit, TermsKnnGraph,
-        TermsMarkParams, TermsNodeParams, TermsNumberParams, TermsOpen, TermsPointTree,
-        TermsPostingList, TermsRowKind, TermsRowParams, TermsScrollParams, TermsSeekParams,
-        TermsShowParams, TermsStepParams, TermsTermList, TermsView, VectorEncoding,
-        VectorSimilarity,
+        IndexOptions, KnnGraphNeighbour, KnnGraphRow, KnnGraphRowKind, LeafPoint, ListColumn,
+        OpenIndexResult, PointEncoding, PointTreeRow, PointValue, Posting, SessionChanged,
+        SessionParams, StartTermsParams, TermEntry, TermsColumn, TermsDocValueList,
+        TermsDocValueSearch, TermsDocValues, TermsDocValuesComparison, TermsDocValuesStats,
+        TermsDocumentKind, TermsFieldRow, TermsFilterParams, TermsFocusParams, TermsHit,
+        TermsKnnGraph, TermsMarkParams, TermsNodeParams, TermsNumberParams, TermsOpen,
+        TermsOrderParams, TermsPointTree, TermsPostingList, TermsRowKind, TermsRowParams,
+        TermsScrollParams, TermsSeekParams, TermsShowParams, TermsStepParams, TermsTermList,
+        TermsView, VectorEncoding, VectorSimilarity,
     },
     rpc::{Call, Client},
     session::Session,
-    theme::{self, Tone, Variant, c},
     values::ValueTexts,
-    widgets::{
-        alert::{Kind, alert},
-        bands::{self, Foot},
-        field::{TextField, select},
-        jobs::{Job, job_row},
-        split, states,
-        table::{Column, Height, Table, TableResponse, Width, Window},
-    },
+    widgets::jobs::{Job, job_row},
     words,
+};
+use leia_widgets::{
+    alert::{Kind, alert},
+    bands::{self, Foot},
+    field::{TextField, select},
+    icons, split, states,
+    table::{Column, Height, Sort, SortKey, Table, TableResponse, WholeRows, Width, Windowed},
+    theme::{self, Tone, Variant, c},
 };
 
 use super::{Nav, documents, search};
@@ -246,6 +246,25 @@ impl TermsScreen {
                     session,
                     column,
                     row: row as i32,
+                }));
+        }
+    }
+
+    /// Sorts `column`'s list by `by`, or back to its own order (ADR 0170): leia loads it whole first.
+    fn order(
+        &mut self,
+        client: &impl Call,
+        column: TermsColumn,
+        by: Option<ListColumn>,
+        descending: bool,
+    ) {
+        if let Some(session) = self.live().map(|v| v.session) {
+            self.session
+                .push(client.call::<OrderTerms>(TermsOrderParams {
+                    session,
+                    column,
+                    by,
+                    descending,
                 }));
         }
     }
@@ -495,6 +514,16 @@ impl TermsScreen {
         }
         for (column, row) in asked.scroll {
             self.scroll(client, column, row);
+        }
+        for (column, sort) in asked.sort {
+            if let Some((by, descending)) = list_sort::asked(sort, list_columns(view, column)) {
+                self.order(client, column, Some(by), descending);
+            }
+        }
+        for column in asked.stop {
+            if !list_columns(view, column).is_empty() {
+                self.order(client, column, None, false);
+            }
         }
         if let Some((column, row)) = asked.select {
             self.select(client, column, row);
@@ -769,6 +798,10 @@ impl FocusSync {
 struct Asked {
     select: Option<(TermsColumn, usize)>,
     scroll: Vec<(TermsColumn, usize)>,
+    /// A header clicked, or its keys, on a list that leia sorts (ADR 0170).
+    sort: Vec<(TermsColumn, Sort)>,
+    /// Stop on a list's sorting row: back to its own order.
+    stop: Vec<TermsColumn>,
     activate: Option<TermsColumn>,
     walk_back: bool,
     encoding: Option<(String, PointEncoding)>,
@@ -793,8 +826,14 @@ impl Asked {
         if let Some(row) = pane.table.select {
             self.select = Some((column, row));
         }
-        if let Some(row) = pane.table.scroll {
+        if let Some(row) = pane.table.load {
             self.scroll.push((column, row));
+        }
+        if let Some(sort) = pane.table.sort {
+            self.sort.push((column, sort));
+        }
+        if pane.table.stop_sorting {
+            self.stop.push(column);
         }
         if pane.table.activate.is_some() {
             self.activate = Some(column);
@@ -856,6 +895,42 @@ struct PaneCtx<'a> {
     export_blocked: Option<&'a str>,
 }
 
+/// The terms' list column of each of their table's columns, which leia sorts by (ADR 0170).
+const TERM_COLUMNS: [Option<ListColumn>; 3] = [
+    Some(ListColumn::Term),
+    Some(ListColumn::DocFreq),
+    Some(ListColumn::TotalTermFreq),
+];
+/// The postings', with the filter's mark first; without a filter, from the second.
+const POSTING_COLUMNS: [Option<ListColumn>; 4] =
+    [None, Some(ListColumn::Doc), Some(ListColumn::Freq), None];
+/// The BKD tree's cells'.
+const CELL_COLUMNS: [Option<ListColumn>; 2] = [Some(ListColumn::Cell), Some(ListColumn::Points)];
+/// A leaf's points'.
+const POINT_COLUMNS: [Option<ListColumn>; 3] =
+    [Some(ListColumn::Doc), Some(ListColumn::Value), None];
+/// The HNSW graphs' rows'.
+const GRAPH_COLUMNS: [Option<ListColumn>; 2] = [Some(ListColumn::Node), None];
+/// A sorted field's values'.
+const VALUE_COLUMNS: [Option<ListColumn>; 2] =
+    [Some(ListColumn::Value), Some(ListColumn::Segments)];
+
+/// The list columns of the table that `column` shows for the selected field; none where its rows
+/// come whole and the table sorts them.
+fn list_columns(view: &TermsView, column: TermsColumn) -> &'static [Option<ListColumn>] {
+    match (column, selected_row(view).map(|r| r.kind)) {
+        (TermsColumn::Terms, Some(TermsRowKind::Terms)) => &TERM_COLUMNS,
+        (TermsColumn::Terms, Some(TermsRowKind::Points)) => &CELL_COLUMNS,
+        (TermsColumn::Terms, Some(TermsRowKind::Graph)) => &GRAPH_COLUMNS,
+        (TermsColumn::Terms, Some(TermsRowKind::DocValues)) => &VALUE_COLUMNS,
+        (TermsColumn::Postings, Some(TermsRowKind::Terms)) => {
+            &POSTING_COLUMNS[usize::from(view.filter.is_none())..]
+        }
+        (TermsColumn::Postings, Some(TermsRowKind::Points)) => &POINT_COLUMNS,
+        _ => &[],
+    }
+}
+
 /// A view's window of a list, as the table takes it.
 fn window<R>(
     list: i64,
@@ -864,15 +939,15 @@ fn window<R>(
     size: i32,
     selected: i32,
     more: bool,
-) -> Window<'_, R> {
-    Window {
+) -> Windowed<'_, R> {
+    Windowed::new(
         list,
-        offset: usize::try_from(offset).unwrap_or(0),
+        usize::try_from(offset).unwrap_or(0),
         rows,
-        size: usize::try_from(size).unwrap_or(0).max(rows.len()),
-        selected: usize::try_from(selected).ok(),
-        more,
-    }
+        usize::try_from(size).unwrap_or(0).max(rows.len()),
+    )
+    .selection(usize::try_from(selected).ok())
+    .more(more)
 }
 
 /// The list the seek line seeks in, and where it starts: the terms', or a sorted field's values.
@@ -994,11 +1069,12 @@ fn fields_table(ui: &mut Ui, view: &TermsView, shown: &[usize], height: f32) -> 
         .selected_row
         .and_then(|r| usize::try_from(r).ok())
         .and_then(|r| shown.iter().position(|i| *i == r));
-    let window = Window {
-        list: view.session,
-        selected,
-        ..Window::whole(&rows)
-    };
+    // In the session's order, unless the title sorts them by name.
+    let mut window = WholeRows::new(&rows, |row: &&TermsFieldRow, _| {
+        SortKey::text(row.field.name.as_str())
+    })
+    .list(view.session)
+    .selection(selected);
     let field_title = tr.t("common-column-field");
     let columns = [
         Column::left(&field_title, Width::Fill(1.0)),
@@ -1006,9 +1082,9 @@ fn fields_table(ui: &mut Ui, view: &TermsView, shown: &[usize], height: f32) -> 
     ];
     Table::new("terms-fields", &columns)
         .height(Height::Fixed(height))
-        .show_copyable(
+        .collect_copyable(
             ui,
-            &window,
+            &mut window,
             |ui, row: &&TermsFieldRow, column, _| {
                 if column == 0 {
                     theme::icon(ui, kind_glyph(row.kind), 13.0, c().faint_fg);
@@ -1114,15 +1190,11 @@ fn caption(ui: &mut Ui, text: impl Into<String>) {
 
 /// A list on its way: placeholder rows where it will be.
 fn on_its_way(ui: &mut Ui, salt: &str, columns: &[Column<'_>], height: f32) -> Pane {
-    let rows: [(); 0] = [];
-    let window = Window {
-        size: 8,
-        ..Window::whole(&rows[..])
-    };
+    let mut window = Windowed::<()>::placeholders(8);
     Table::new(salt, columns)
         .height(Height::Fixed(height))
         .static_rows()
-        .show(ui, &window, |_, _: &(), _, _| {})
+        .collect(ui, &mut window, |_, _: &(), _, _| {})
         .into()
 }
 
@@ -1236,7 +1308,7 @@ fn seek_line(ui: &mut Ui, seek: &mut String, hint: &str) {
         .hint(&example)
         .lead(icons::SEARCH)
         .show(ui);
-    crate::keys::cap(&field, "F");
+    leia_widgets::keys::cap(&field, "F");
     if ui.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::F)) {
         field.request_focus();
     }
@@ -1302,12 +1374,18 @@ fn terms_list(ui: &mut Ui, view: &TermsView, height: f32) -> Pane {
         states::empty_state(ui, icons::INBOX, &tr.t("gui-overview-no-terms"), &body, &[]);
         return Pane::default();
     }
-    let window = terms_window(terms);
+    let refused = list_sort::refusal(tr, terms.sort.as_ref());
+    let mut window = list_sort::windowed(
+        terms_window(terms),
+        terms.sort.as_ref(),
+        &TERM_COLUMNS,
+        refused.as_deref(),
+    );
     Table::new("terms-middle", &columns)
         .height(Height::Fixed(height))
-        .show_copyable(
+        .collect_copyable(
             ui,
-            &window,
+            &mut window,
             |ui, entry: &TermEntry, column, _| match column {
                 0 => {
                     let color = if entry.binary { c().muted_fg } else { c().fg };
@@ -1341,7 +1419,7 @@ fn terms_list(ui: &mut Ui, view: &TermsView, height: f32) -> Pane {
         .into()
 }
 
-fn terms_window(terms: &TermsTermList) -> Window<'_, TermEntry> {
+fn terms_window(terms: &TermsTermList) -> Windowed<'_, TermEntry> {
     window(
         terms.list,
         terms.offset,
@@ -1475,20 +1553,26 @@ fn postings_table(
     height: f32,
 ) -> TableResponse {
     let tr = &crate::words::tr(ui.ctx());
-    let window = window(
-        postings.list,
-        postings.offset,
-        &postings.postings,
-        postings.size,
-        postings.selected,
-        postings.more,
+    let refused = list_sort::refusal(tr, postings.sort.as_ref());
+    let mut window = list_sort::windowed(
+        window(
+            postings.list,
+            postings.offset,
+            &postings.postings,
+            postings.size,
+            postings.selected,
+            postings.more,
+        ),
+        postings.sort.as_ref(),
+        &POSTING_COLUMNS[usize::from(!filtered)..],
+        refused.as_deref(),
     );
     let shift = usize::from(filtered);
     Table::new("terms-details", columns)
         .height(Height::Fixed(height))
-        .show_copyable(
+        .collect_copyable(
             ui,
-            &window,
+            &mut window,
             |ui, posting: &Posting, column, _| {
                 if filtered && column == 0 {
                     if posting.in_filter == Some(true) {
@@ -1681,12 +1765,18 @@ fn tree_table(
     height: f32,
 ) -> TableResponse {
     let tr = &crate::words::tr(ui.ctx());
-    let window = tree_window(tree);
+    let refused = list_sort::refusal(tr, tree.sort.as_ref());
+    let mut window = list_sort::windowed(
+        tree_window(tree),
+        tree.sort.as_ref(),
+        &CELL_COLUMNS,
+        refused.as_deref(),
+    );
     Table::new("terms-middle", columns)
         .height(Height::Fixed(height))
-        .show_copyable(
+        .collect_copyable(
             ui,
-            &window,
+            &mut window,
             |ui, cell: &PointTreeRow, column, _| {
                 if column == 0 {
                     ui.add_space(16.0 * cell.path.len() as f32);
@@ -1724,7 +1814,7 @@ fn tree_table(
         )
 }
 
-fn tree_window(tree: &TermsPointTree) -> Window<'_, PointTreeRow> {
+fn tree_window(tree: &TermsPointTree) -> Windowed<'_, PointTreeRow> {
     window(
         tree.list,
         tree.offset,
@@ -1806,19 +1896,25 @@ fn leaf_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
             );
         },
         |ui, height| {
-            let window = window(
-                leaf.list,
-                leaf.offset,
-                &leaf.points,
-                leaf.size,
-                leaf.selected,
-                false,
+            let refused = list_sort::refusal(tr, leaf.sort.as_ref());
+            let mut window = list_sort::windowed(
+                window(
+                    leaf.list,
+                    leaf.offset,
+                    &leaf.points,
+                    leaf.size,
+                    leaf.selected,
+                    false,
+                ),
+                leaf.sort.as_ref(),
+                &POINT_COLUMNS,
+                refused.as_deref(),
             );
             Table::new("terms-details", &columns)
                 .height(Height::Fixed(height))
-                .show_copyable(
+                .collect_copyable(
                     ui,
-                    &window,
+                    &mut window,
                     |ui, point: &LeafPoint, column, _| match column {
                         0 => {
                             let color = if point.deleted { c().faint_fg } else { c().fg };
@@ -1957,12 +2053,18 @@ fn graph_table(
     height: f32,
 ) -> TableResponse {
     let tr = &crate::words::tr(ui.ctx());
-    let window = graph_window(graph);
+    let refused = list_sort::refusal(tr, graph.sort.as_ref());
+    let mut window = list_sort::windowed(
+        graph_window(graph),
+        graph.sort.as_ref(),
+        &GRAPH_COLUMNS,
+        refused.as_deref(),
+    );
     Table::new("terms-middle", columns)
         .height(Height::Fixed(height))
-        .show_copyable(
+        .collect_copyable(
             ui,
-            &window,
+            &mut window,
             |ui, item: &KnnGraphRow, column, _| {
                 let (depth, glyph, label, strong, right) = graph_row(tr, graph, item);
                 if column == 0 {
@@ -1990,7 +2092,7 @@ fn graph_table(
         )
 }
 
-fn graph_window(graph: &TermsKnnGraph) -> Window<'_, KnnGraphRow> {
+fn graph_window(graph: &TermsKnnGraph) -> Windowed<'_, KnnGraphRow> {
     window(
         graph.list,
         graph.offset,
@@ -2227,7 +2329,7 @@ fn node_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
         Column::left(&titles[2], Width::Fill(1.0)),
         Column::right(&titles[3], Width::Fixed(40.0)),
         Column::right(&titles[4], Width::Fixed(64.0)),
-        Column::right("", Width::Fixed(80.0)),
+        Column::spacer(Width::Fixed(80.0)),
     ];
     let rows = neighbours(shown);
     let (walk_back, table, document) = pane(
@@ -2260,12 +2362,20 @@ fn node_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
             })
         },
         |ui, height| {
-            let window = Window {
-                list: graph.shown_list,
-                selected: usize::try_from(graph.neighbour).ok(),
-                ..Window::whole(&rows)
-            };
-            neighbours_table(ui, &window, &columns, height)
+            // Level by level, as the session counts them, unless a title sorts them.
+            let mut window = WholeRows::new(&rows, |n: &Neighbour<'_>, column| {
+                let node = &n.neighbour.node;
+                match column {
+                    0 => SortKey::int(n.level),
+                    1 => SortKey::int(node.ord),
+                    2 => SortKey::int(node.doc_id),
+                    3 => SortKey::int(node.top_level),
+                    _ => SortKey::float(score_f64(&n.neighbour.score)),
+                }
+            })
+            .list(graph.shown_list)
+            .selection(usize::try_from(graph.neighbour).ok());
+            neighbours_table(ui, &mut window, &columns, height)
         },
         |ui| {
             let document = open_document(ui, view, false);
@@ -2286,14 +2396,14 @@ fn node_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
 /// A node's neighbours, level by level, with their scores.
 fn neighbours_table(
     ui: &mut Ui,
-    window: &Window<'_, Neighbour<'_>>,
+    window: &mut WholeRows<'_, Neighbour<'_>>,
     columns: &[Column<'_>],
     height: f32,
 ) -> TableResponse {
     let tr = &crate::words::tr(ui.ctx());
     Table::new("terms-details", columns)
         .height(Height::Fixed(height))
-        .show_copyable(
+        .collect_copyable(
             ui,
             window,
             |ui, n: &Neighbour<'_>, column, _| {
@@ -2368,6 +2478,18 @@ fn deleted_text(tr: &crate::i18n::Tr, deleted: bool) -> String {
         tr.t("common-deleted")
     } else {
         String::new()
+    }
+}
+
+/// A score as a number to sort by; NaN sorts last.
+fn score_f64(score: &crate::protocol::Float32) -> f64 {
+    match score {
+        crate::protocol::Float32::Float(f) => f64::from(*f),
+        crate::protocol::Float32::String(crate::protocol::Float32String::Infinity) => f64::INFINITY,
+        crate::protocol::Float32::String(crate::protocol::Float32String::XInfinity) => {
+            f64::NEG_INFINITY
+        }
+        crate::protocol::Float32::String(crate::protocol::Float32String::NaN) => f64::NAN,
     }
 }
 
@@ -2625,12 +2747,18 @@ fn values_list(
         );
         return Pane::default();
     }
-    let window = values_window(values);
+    let refused = list_sort::refusal(tr, values.sort.as_ref());
+    let mut window = list_sort::windowed(
+        values_window(values),
+        values.sort.as_ref(),
+        &VALUE_COLUMNS,
+        refused.as_deref(),
+    );
     Table::new("terms-middle", columns)
         .height(Height::Fixed(height))
-        .show_copyable(
+        .collect_copyable(
             ui,
-            &window,
+            &mut window,
             |ui, entry: &DocValueEntry, column, _| {
                 if column == 0 {
                     let color = if entry.value.binary {
@@ -2648,7 +2776,7 @@ fn values_list(
         .into()
 }
 
-fn values_window(values: &TermsDocValueList) -> Window<'_, DocValueEntry> {
+fn values_window(values: &TermsDocValueList) -> Windowed<'_, DocValueEntry> {
     window(
         values.list,
         values.offset,
@@ -2729,9 +2857,9 @@ fn section_head(ui: &mut Ui, title: &str, button: Option<&str>, key: Key) -> boo
         };
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let response = theme::small_button(ui, button, Variant::Outline);
-            crate::keys::cap(&response, key.name());
+            leia_widgets::keys::cap(&response, key.name());
             response.clicked()
-                || (!crate::keys::typing(ui.ctx())
+                || (!leia_widgets::keys::typing(ui.ctx())
                     && ui.input_mut(|i| i.consume_key(Modifiers::CTRL, key)))
         })
         .inner
@@ -2879,7 +3007,17 @@ fn count_lines(
         .static_rows()
         .show_copyable(
             ui,
-            &Window::whole(&top),
+            &mut WholeRows::new(
+                &top,
+                |(value, documents, _): &(String, i64, bool), column| {
+                    if column == 0 {
+                        SortKey::text(value.as_str())
+                    } else {
+                        SortKey::int(*documents)
+                    }
+                },
+            ),
+            &mut (),
             |ui, (value, documents, binary): &(String, i64, bool), column, _| {
                 if column == 0 {
                     let color = if *binary { c().muted_fg } else { c().fg };
@@ -3065,6 +3203,7 @@ mod tests {
         more: bool,
     ) -> TermsTermList {
         TermsTermList {
+            sort: None,
             field: "body".into(),
             from: None,
             list: 3,
@@ -3222,6 +3361,7 @@ mod tests {
     fn the_postings_caption_names_the_selected_document() {
         let tr = &crate::words::english();
         let postings = TermsPostingList {
+            sort: None,
             field: "body".into(),
             term: BytesValue {
                 value: "the".into(),
@@ -3279,6 +3419,7 @@ mod tests {
     fn the_graph_rows_nest_segments_levels_and_nodes() {
         let tr = &crate::words::english();
         let graph = TermsKnnGraph {
+            sort: None,
             field: "embedding".into(),
             graph: None,
             error: None,
@@ -3418,6 +3559,7 @@ mod tests {
 
     fn value_list(from: Option<&str>, size: i32, more: bool) -> TermsDocValueList {
         TermsDocValueList {
+            sort: None,
             field: "brand".into(),
             from: from.map(|f| BytesValue {
                 value: f.into(),

@@ -15,6 +15,7 @@ import io.github.mfuerstenau.leia.protocol.document.GetDocumentResult;
 import io.github.mfuerstenau.leia.protocol.document.GetReconstructResult;
 import io.github.mfuerstenau.leia.protocol.document.ReconstructResult;
 import io.github.mfuerstenau.leia.protocol.document.StoredType;
+import io.github.mfuerstenau.leia.protocol.document.StoredValue;
 import io.github.mfuerstenau.leia.protocol.document.TermPosition;
 import io.github.mfuerstenau.leia.protocol.document.TermVectorTerm;
 import io.github.mfuerstenau.leia.protocol.filter.FilterMatch;
@@ -267,11 +268,26 @@ public final class DocumentsModel {
     /** What the field table is sorted by. */
     public enum SortKey {
         NUMBER,
-        NAME;
+        NAME,
+        /** The field's flags, as the table shows them (ADR 0169). */
+        FLAGS,
+        /** The document's norm in the field; a field without one comes last (ADR 0169). */
+        NORM,
+        /**
+         * The field's first value: a stored one, else its doc values; numbers before text, a field
+         * without a value last (ADR 0169).
+         */
+        VALUE;
 
-        /** The column whose header shows the sort. */
+        /** The column whose header shows the sort: the table's #, field, flags, norm and value. */
         public int column() {
-            return this == NUMBER ? 0 : 1;
+            return switch (this) {
+                case NUMBER -> 0;
+                case NAME -> 1;
+                case FLAGS -> 2;
+                case NORM -> 3;
+                case VALUE -> 4;
+            };
         }
     }
 
@@ -1439,8 +1455,73 @@ public final class DocumentsModel {
                         Comparator.comparing(i -> fields.get(i).name());
                 yield descending ? Collections.reverseOrder(byName) : byName;
             }
+            case FLAGS -> {
+                Comparator<Integer> byFlags = Comparator.comparing(
+                        i -> FieldFlags.of(field(fields.get(i).name()).orElse(null), fields.get(i)));
+                yield descending ? Collections.reverseOrder(byFlags) : byFlags;
+            }
+            case NORM ->
+                lastWithout(i -> fields.get(i).norm().isPresent()
+                        ? Optional.of(
+                                new FieldValue((double) fields.get(i).norm().getAsLong(), null))
+                        : Optional.empty());
+            case VALUE -> lastWithout(i -> FieldValue.of(fields.get(i)));
         };
         return byKey.thenComparingInt(Integer::intValue);
+    }
+
+    /** A field's value to sort by: a number, or else text. */
+    private record FieldValue(
+            @Nullable Double number, @Nullable String text) {
+
+        private static final Comparator<FieldValue> ORDER = Comparator.<FieldValue, Boolean>comparing(
+                        v -> v.number == null)
+                .thenComparingDouble(v -> v.number == null ? 0.0 : v.number)
+                .thenComparing(v -> v.text == null ? "" : v.text, String.CASE_INSENSITIVE_ORDER);
+
+        /** The first stored value, else the first doc value; none for a field without either. */
+        static Optional<FieldValue> of(DocumentField field) {
+            if (!field.stored().isEmpty()) {
+                StoredValue first = field.stored().getFirst();
+                return Optional.of(
+                        switch (first.type()) {
+                            case INT, LONG, FLOAT, DOUBLE -> number(first.value());
+                            case STRING, BINARY -> new FieldValue(null, first.value());
+                        });
+            }
+            return field.docValues().flatMap(values -> {
+                if (!values.numbers().isEmpty()) {
+                    return Optional.of(
+                            new FieldValue(values.numbers().getFirst().doubleValue(), null));
+                }
+                if (!values.values().isEmpty()) {
+                    return Optional.of(
+                            new FieldValue(null, values.values().getFirst().value()));
+                }
+                return Optional.empty();
+            });
+        }
+
+        private static FieldValue number(String text) {
+            try {
+                return new FieldValue(Double.parseDouble(text), null);
+            } catch (NumberFormatException e) {
+                return new FieldValue(null, text);
+            }
+        }
+    }
+
+    /** By {@code value}, in the direction chosen, the rows without one last in either direction. */
+    private Comparator<Integer> lastWithout(java.util.function.IntFunction<Optional<FieldValue>> value) {
+        return (a, b) -> {
+            Optional<FieldValue> valueA = value.apply(a);
+            Optional<FieldValue> valueB = value.apply(b);
+            if (valueA.isPresent() && valueB.isPresent()) {
+                int ordering = FieldValue.ORDER.compare(valueA.get(), valueB.get());
+                return descending ? -ordering : ordering;
+            }
+            return Boolean.compare(valueA.isEmpty(), valueB.isEmpty());
+        };
     }
 
     /** The field's number in the index, if the schema knows the field. */

@@ -16,7 +16,6 @@ use egui::{Key, Modifiers, Ui};
 
 use crate::{
     i18n::Arg,
-    keys,
     methods::{CopyLog, ScrollLog, SetLogLevel, StartLogWindow},
     protocol::{
         LogLevel, LogLevelParams, LogScrollParams, LogView, SessionChanged, SessionParams,
@@ -26,13 +25,14 @@ use crate::{
     rpc::{Call, Client},
     screens::Nav,
     session::Session,
+};
+use leia_widgets::{
+    alert::{Kind, alert},
+    button::Size,
+    field::Select,
+    keys,
+    output::{Lines, Output, Tone},
     theme::{self, Variant, c},
-    widgets::{
-        alert::{Kind, alert},
-        button::Size,
-        field::Select,
-        output::{Lines, Output, Tone},
-    },
 };
 
 /// How many lines the view carries on either side of its anchor: more than a pane shows.
@@ -310,7 +310,7 @@ impl LogScreen {
             if let Some(message) = &self.message {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
-                    theme::icon(ui, crate::icons::CHECK, 14.0, c().green);
+                    theme::icon(ui, leia_widgets::icons::CHECK, 14.0, c().green);
                     theme::label(ui, message, 12.0, c().green, true);
                 });
             }
@@ -420,7 +420,7 @@ fn toolbar(ui: &mut Ui, view: &LogView, message: Option<&str>, asks: &mut Vec<As
         if let Some(message) = message {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
-                theme::icon(ui, crate::icons::CHECK, 14.0, c().green);
+                theme::icon(ui, leia_widgets::icons::CHECK, 14.0, c().green);
                 theme::label(ui, message, 12.0, c().green, true);
             });
         }

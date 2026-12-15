@@ -14,7 +14,6 @@ use egui::{Frame, Key, Margin, Modifiers, Popup, PopupCloseBehavior, RectAlign, 
 
 use crate::{
     i18n::{Arg, Tr},
-    icons, keys,
     protocol::{LogLevel, PathFileKind},
     remote::{
         Ask, Remote,
@@ -25,16 +24,16 @@ use crate::{
     },
     screens::Nav,
     settings::RecentRemote,
+    widgets::{browser::Browse, path::PathLook},
+};
+use leia_widgets::{
+    alert::{self, alert},
+    button::{Button, MenuItem, Side, Size},
+    dialog::Dialog,
+    field::TextField,
+    icons, keys,
+    recent::{self, Picked},
     theme::{self, Tone, Variant, c},
-    widgets::{
-        alert::{self, alert},
-        browser::Browse,
-        button::{Button, MenuItem, Side, Size},
-        dialog::Dialog,
-        field::TextField,
-        path::PathLook,
-        recent::{self, Picked},
-    },
 };
 
 /// How many of ssh's last lines the form shows while it connects.

@@ -15,7 +15,6 @@ use crate::widgets::browser::Browse;
 use crate::{
     format::{expand_tilde, tilde},
     i18n::{Arg, Tr},
-    icons, keys,
     methods::{AddJars, GetJars},
     protocol::{
         AddJarsParams, AddJarsResult, GetJarsParams, GetJarsResult, JarComponents, PathFileKind,
@@ -23,13 +22,14 @@ use crate::{
     },
     rpc::{Call, Client, Pending, RpcError},
     screens::Nav,
+    widgets::path::{PathField, PathLook},
+};
+use leia_widgets::{
+    alert::{Kind, alert},
+    icons, keys,
+    states::empty_state,
+    table::{Column, Height, SortKey, Table, WholeRows, Width},
     theme::{self, Variant, c},
-    widgets::{
-        alert::{Kind, alert},
-        path::{PathField, PathLook},
-        states::empty_state,
-        table::{Column, Height, Table, Width, Window},
-    },
 };
 
 /// What the jars' button picks: a jar, or a folder of them.
@@ -225,7 +225,7 @@ impl JarsScreen {
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 12.0;
                 let button_width =
-                    crate::widgets::button::Button::new(&adding_label).width(ui) + 12.0;
+                    leia_widgets::button::Button::new(&adding_label).width(ui) + 12.0;
                 let asked = ui
                     .allocate_ui(
                         egui::vec2(ui.available_width() - button_width, 40.0),
@@ -404,12 +404,20 @@ fn jar_table(ui: &mut Ui, id: &str, jars: &[Jar], height: Height) {
         Column::left(&folder, Width::Fill(1.0)),
     ];
     let columns: &[Column<'_>] = if compact { &narrow } else { &full };
+    let mut rows = WholeRows::new(jars, move |jar: &Jar, column| {
+        match if compact { column + 1 } else { column } {
+            0 => SortKey::int(jar.number),
+            1 => SortKey::text(jar.name.as_str()),
+            _ => SortKey::text(jar.folder.as_str()),
+        }
+    });
     Table::new(id, columns)
         .height(height)
         .static_rows()
         .show_copyable(
             ui,
-            &Window::whole(jars),
+            &mut rows,
+            &mut (),
             |ui, jar, column, _| {
                 let column = if compact { column + 1 } else { column };
                 match column {

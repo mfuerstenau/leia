@@ -96,10 +96,10 @@ pub fn split<L, D>(
     theme::focus_ring_at(ui, &response, line, 3);
     response
         .on_hover_cursor(egui::CursorIcon::ResizeHorizontal)
-        .on_hover_text(
-            crate::words::tr(ui.ctx())
-                .t_args("gui-split-drag", &[crate::i18n::Arg::key("keys", "←/→")]),
-        );
+        .on_hover_text(crate::words::text(
+            ui.ctx(),
+            crate::words::Text::SplitDrag { keys: "←/→" },
+        ));
     (l, d)
 }
 

@@ -2,6 +2,7 @@ package io.github.mfuerstenau.leia.client.terms;
 
 import io.github.mfuerstenau.leia.client.session.Failures;
 import io.github.mfuerstenau.leia.client.session.JobSession;
+import io.github.mfuerstenau.leia.client.session.ListOrder;
 import io.github.mfuerstenau.leia.client.session.Scheduler;
 import io.github.mfuerstenau.leia.client.session.ViewVersion;
 import io.github.mfuerstenau.leia.client.terms.TermsModel.Request;
@@ -12,6 +13,7 @@ import io.github.mfuerstenau.leia.protocol.Methods;
 import io.github.mfuerstenau.leia.protocol.NotificationSink;
 import io.github.mfuerstenau.leia.protocol.RpcException;
 import io.github.mfuerstenau.leia.protocol.app.i18n.Message;
+import io.github.mfuerstenau.leia.protocol.app.session.ListColumn;
 import io.github.mfuerstenau.leia.protocol.app.terms.StartTermsParams;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsColumn;
 import io.github.mfuerstenau.leia.protocol.app.terms.TermsRowKind;
@@ -63,6 +65,9 @@ public final class TermsSession extends JobSession<TermsView, DocValuesRows.Poll
     private final int window;
 
     private TermsModel model;
+
+    /** The lists' orders, each sorted whole here (ADR 0170). */
+    private TermsOrders orders = new TermsOrders();
 
     /** The marks by the frontend's ids, the oldest first. */
     private final Map<Long, TermsModel.Mark> marks = new LinkedHashMap<>() {
@@ -127,8 +132,35 @@ public final class TermsSession extends JobSession<TermsView, DocValuesRows.Poll
     /** Selects a row of {@code column}, or the nearest there is; fetches what that needs. */
     public TermsView selectRow(TermsColumn column, int row) {
         model.setNote(null);
-        model.selectRow(column, row).ifPresent(this::perform);
+        model.selectRow(column, natural(column, row)).ifPresent(this::perform);
         return answer();
+    }
+
+    /**
+     * Sorts the list {@code column} shows by {@code by}, or back to its own order with null (ADR
+     * 0170): a list that isn't whole loads first, a page at a time; the selection stays on its row.
+     *
+     * @throws RpcException {@code INVALID_PARAMS} for a column the list doesn't show
+     */
+    public TermsView order(TermsColumn column, @Nullable ListColumn by, boolean descending) throws RpcException {
+        orders.update(model);
+        orders.sort(model, column, by, descending);
+        return answer();
+    }
+
+    /** The row at {@code position} of the order {@code column}'s list is shown in, as the model counts it. */
+    private int natural(TermsColumn column, int position) {
+        orders.update(model);
+        ListOrder<?> order = orders.of(model, column);
+        return order == null ? position : order.natural(position);
+    }
+
+    /** Fetches the next page of each list that a sort waits to have whole. */
+    @Override
+    protected void beforeView() {
+        for (TermsColumn column : orders.update(model)) {
+            model.nextPage(column).ifPresent(this::perform);
+        }
     }
 
     /**
@@ -136,7 +168,7 @@ public final class TermsSession extends JobSession<TermsView, DocValuesRows.Poll
      * around it, and the next page is fetched once the last one fetched is shown; the selection stays.
      */
     public TermsView scroll(TermsColumn column, int row) {
-        model.scroll(column, row).ifPresent(this::perform);
+        model.scroll(column, natural(column, row)).ifPresent(this::perform);
         return answer();
     }
 
@@ -295,6 +327,7 @@ public final class TermsSession extends JobSession<TermsView, DocValuesRows.Poll
     public void reopened(List<IndexField> fields) {
         model.cancelAllDocValues().forEach(this::perform);
         model = model.reopened(fields);
+        orders = new TermsOrders();
         marks.clear();
         model.initialRequest().ifPresent(this::perform);
         changed();
@@ -309,7 +342,8 @@ public final class TermsSession extends JobSession<TermsView, DocValuesRows.Poll
 
     @Override
     protected TermsView view(long version) {
-        return TermsViews.of(model, id(), version, window);
+        orders.update(model);
+        return TermsViews.of(model, id(), version, window, orders);
     }
 
     /** {@code content} as version {@code version}, copied rather than made again. */

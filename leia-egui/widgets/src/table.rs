@@ -1,11 +1,22 @@
-//! A table over a window of a long list (leia's ADR 0141): the view carries the rows around the
-//! selection, with their `offset`, the list's `size` and its `list` id, and the table draws the
-//! whole list's height, the rows outside the window as placeholders. The selection moves by the
-//! keys and clicks alone, a click on a cell's text included; a scroll leaves it where it is, and
-//! asks the session for the rows in view where they reach past the window or to the row that says
-//! more are loading (ADR 0153). A short list, whole, is drawn the same way, without scrolling and,
-//! if it has nothing to select, without a focus stop. A right-click on a row offers its cell and
-//! the whole row as text, where the table knows its texts (`show_copyable`).
+//! A table over a list (leia's ADR 0169), whole or a window of it (leia's ADR 0141). Its rows come
+//! from a [`TableSource`], in the order shown, and what the user asks for goes to its
+//! [`TableEvents`] once it has drawn: a row selected or activated, a sort, the rows to load.
+//!
+//! A window's source carries the rows around the selection, with their offset, the list's size and
+//! its id, and the table draws the whole list's height, the rows outside the window as
+//! placeholders. The selection moves by the keys and clicks alone, a click on a cell's text
+//! included; a scroll leaves it where it is, and asks for the rows in view where they reach past
+//! the window or to the row that says more are loading (leia's ADR 0153). A short list, whole, is
+//! drawn the same way, without scrolling and, if it has nothing to select, without a focus stop.
+//!
+//! Every titled column sorts: a click on its title, or Alt+S for the next column and Alt+Shift+S
+//! for the other direction while the table has the focus. A whole list sorts itself
+//! ([`WholeRows`]); a window's session sorts its list whole, and while it loads it to do so, the
+//! last row says how far it got, with Stop. A right-click on a row offers its cell and the whole
+//! row as text, where the table knows its texts (`show_copyable`).
+
+pub mod sort;
+pub mod source;
 
 use std::ops::Range;
 
@@ -14,8 +25,12 @@ use egui::{
     ScrollArea, Sense, Stroke, StrokeKind, Ui, UiBuilder, pos2, vec2,
 };
 
+pub use sort::{Sort, SortKey};
+pub use source::{Sorting, TableEvents, TableResponse, TableSource, WholeRows, Windowed, by_text};
+
 use crate::icons;
 use crate::theme::{self, c};
+use crate::words::{self, Text};
 
 /// The header's height, as the frames have it (12 px text, 10 px of padding).
 pub const HEADER: f32 = 36.0;
@@ -44,13 +59,13 @@ pub enum Side {
     Right,
 }
 
+/// A column: a titled one sorts, a click on its title asks for it; one without a title is a
+/// spacer, or holds a mark or a button, and doesn't.
 #[derive(Clone, Copy, Debug)]
 pub struct Column<'a> {
     pub title: &'a str,
     pub width: Width,
     pub side: Side,
-    /// A click on its header asks for the list sorted by it.
-    pub sortable: bool,
 }
 
 impl<'a> Column<'a> {
@@ -59,7 +74,6 @@ impl<'a> Column<'a> {
             title,
             width,
             side: Side::Left,
-            sortable: false,
         }
     }
 
@@ -68,40 +82,17 @@ impl<'a> Column<'a> {
             title,
             width,
             side: Side::Right,
-            sortable: false,
         }
     }
 
-    pub const fn sortable(mut self) -> Self {
-        self.sortable = true;
-        self
+    /// A column without a title: a spacer, a mark or a row's button.
+    pub const fn spacer(width: Width) -> Self {
+        Self::left("", width)
     }
-}
 
-/// A list's window, as a view carries it: the rows from `offset`, of `size` rows in all.
-pub struct Window<'a, R> {
-    /// Changes when the list is replaced by another; the scroll is kept per list.
-    pub list: i64,
-    pub offset: usize,
-    pub rows: &'a [R],
-    /// The rows loaded or visible, which the scroll covers.
-    pub size: usize,
-    pub selected: Option<usize>,
-    /// More rows follow once the selection nears the end: a last row says they are loading.
-    pub more: bool,
-}
-
-impl<'a, R> Window<'a, R> {
-    /// A list that comes whole, with nothing selected.
-    pub fn whole(rows: &'a [R]) -> Self {
-        Self {
-            list: 0,
-            offset: 0,
-            rows,
-            size: rows.len(),
-            selected: None,
-            more: false,
-        }
+    /// Whether a click on its title sorts by it: every titled column does.
+    pub const fn sortable(&self) -> bool {
+        !self.title.is_empty()
     }
 }
 
@@ -123,22 +114,6 @@ pub enum Height {
     Fixed(f32),
 }
 
-/// What the table asks of its session.
-#[derive(Default, Debug)]
-pub struct TableResponse {
-    /// Select this row: the session answers the window around it.
-    pub select: Option<usize>,
-    /// Enter or a double click: what the view says the selection leads to.
-    pub activate: Option<usize>,
-    /// Whether a double click, not Enter, activated the row.
-    pub double: bool,
-    /// A sortable column's header was clicked: sort by it, or turn its sort around.
-    pub sort: Option<usize>,
-    /// The list was scrolled past its window, or to the row that says more are loading: this is
-    /// the last row in view, for the session to move the window to (ADR 0153).
-    pub scroll: Option<usize>,
-}
-
 pub struct Table<'c> {
     id: Id,
     columns: &'c [Column<'c>],
@@ -146,8 +121,6 @@ pub struct Table<'c> {
     height: Height,
     selectable: bool,
     hover: bool,
-    /// The column the list is sorted by, and whether descending: its header shows the arrow.
-    sorted: Option<(usize, bool)>,
     /// ←/→ stay with the table for its screen, instead of moving the focus.
     horizontal_arrows: bool,
     /// The pointer is a hand over a row, as over a link: a row that is chosen or opened.
@@ -192,7 +165,6 @@ impl<'c> Table<'c> {
             height: Height::Auto,
             selectable: true,
             hover: false,
-            sorted: None,
             horizontal_arrows: false,
             pointing: false,
         }
@@ -216,12 +188,6 @@ impl<'c> Table<'c> {
         self
     }
 
-    /// The column the list is sorted by, and whether descending (leia's ADR 0130).
-    pub fn sorted(mut self, sorted: Option<(usize, bool)>) -> Self {
-        self.sorted = sorted;
-        self
-    }
-
     /// Keeps ←/→ while the table has the focus, for the screen's own use of them, such as the
     /// documents' steps.
     pub fn horizontal_arrows(mut self) -> Self {
@@ -240,36 +206,69 @@ impl<'c> Table<'c> {
         self.id
     }
 
-    /// Draws the table; `cell` draws a loaded row's cell into a `Ui` of the cell's size.
-    pub fn show<R>(
+    /// Draws the table over `source`; `cell` draws a loaded row's cell into a `Ui` of the cell's
+    /// size, and `events` hear what was asked once it is drawn.
+    pub fn show<S: TableSource>(
         self,
         ui: &mut Ui,
-        window: &Window<'_, R>,
-        cell: impl FnMut(&mut Ui, &R, usize, RowState),
-    ) -> TableResponse {
-        self.draw(ui, window, cell, None)
+        source: &mut S,
+        events: &mut impl TableEvents,
+        cell: impl FnMut(&mut Ui, &S::Row, usize, RowState),
+    ) {
+        self.draw(ui, source, events, cell, None);
     }
 
     /// Draws the table as [`show`](Self::show) does; `texts` gives a row's cells as text, in full,
     /// which a right-click on the row offers to copy.
-    pub fn show_copyable<R>(
+    pub fn show_copyable<S: TableSource>(
         self,
         ui: &mut Ui,
-        window: &Window<'_, R>,
-        cell: impl FnMut(&mut Ui, &R, usize, RowState),
-        texts: impl Fn(&R) -> Vec<String>,
-    ) -> TableResponse {
-        self.draw(ui, window, cell, Some(&texts))
+        source: &mut S,
+        events: &mut impl TableEvents,
+        cell: impl FnMut(&mut Ui, &S::Row, usize, RowState),
+        texts: impl Fn(&S::Row) -> Vec<String>,
+    ) {
+        self.draw(ui, source, events, cell, Some(&texts));
     }
 
-    fn draw<R>(
+    /// Draws the table and answers what was asked, as a [`TableResponse`].
+    pub fn collect<S: TableSource>(
         self,
         ui: &mut Ui,
-        window: &Window<'_, R>,
-        mut cell: impl FnMut(&mut Ui, &R, usize, RowState),
-        texts: Option<&RowTexts<'_, R>>,
+        source: &mut S,
+        cell: impl FnMut(&mut Ui, &S::Row, usize, RowState),
     ) -> TableResponse {
-        let total = window.size + usize::from(window.more);
+        let mut out = TableResponse::default();
+        self.draw(ui, source, &mut out, cell, None);
+        out
+    }
+
+    /// Draws the table as [`show_copyable`](Self::show_copyable) does and answers what was asked,
+    /// as a [`TableResponse`].
+    pub fn collect_copyable<S: TableSource>(
+        self,
+        ui: &mut Ui,
+        source: &mut S,
+        cell: impl FnMut(&mut Ui, &S::Row, usize, RowState),
+        texts: impl Fn(&S::Row) -> Vec<String>,
+    ) -> TableResponse {
+        let mut out = TableResponse::default();
+        self.draw(ui, source, &mut out, cell, Some(&texts));
+        out
+    }
+
+    fn draw<S: TableSource>(
+        self,
+        ui: &mut Ui,
+        source: &mut S,
+        events: &mut impl TableEvents,
+        mut cell: impl FnMut(&mut Ui, &S::Row, usize, RowState),
+        texts: Option<&RowTexts<'_, S::Row>>,
+    ) {
+        source.prepare(ui.ctx(), self.id);
+        let size = source.size();
+        let sorting = source.sorting().map(owned_sorting);
+        let total = size + usize::from(source.more() || sorting.is_some());
         let width = ui.available_width();
         let height = match self.height {
             Height::Auto => HEADER + 1.0 + total as f32 * self.row_height,
@@ -287,19 +286,27 @@ impl<'c> Table<'c> {
             table.request_focus();
         }
 
-        let memory_id = self.id.with(window.list);
+        let memory_id = self.id.with(source.list());
         let mut memory: Memory = ui.ctx().data(|d| d.get_temp(memory_id)).unwrap_or_default();
-        let mut out = TableResponse::default();
+        let mut out = Asked::default();
+
+        // A sort asked by the keys or a title: a source that sorts itself does so before the rows
+        // are drawn, and the selection follows its row.
+        let mut sort_asked = None;
+        if focused {
+            sort_asked = keyed_sort(ui, self.columns, source.sort());
+        }
 
         // An answer came: what was asked is now the view's.
+        let mut selected = source.selected();
         let fresh = memory.seen.is_none();
         let mut keep = None;
-        if memory.seen != Some(window.selected) {
-            memory.seen = Some(window.selected);
+        if memory.seen != Some(selected) {
+            memory.seen = Some(selected);
             memory.asked = None;
-            keep = window.selected;
+            keep = selected;
         }
-        let mut shown = memory.asked.or(window.selected);
+        let mut shown = memory.asked.or(selected);
 
         let body = Rect::from_min_max(pos2(rect.left(), rect.top() + HEADER + 1.0), rect.max);
         let viewport = body.height();
@@ -318,7 +325,7 @@ impl<'c> Table<'c> {
                     },
                 )
             });
-            if let Some(target) = keyed(ui, shown, window.size, page) {
+            if let Some(target) = keyed(ui, shown, size, page) {
                 memory.asked = Some(target);
                 memory.scrolled = false;
                 shown = Some(target);
@@ -328,7 +335,33 @@ impl<'c> Table<'c> {
             if let Some(selected) = shown
                 && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter))
             {
-                out.activate = Some(selected);
+                out.activate = Some((selected, false));
+            }
+        }
+
+        let scrolls = self.height != Height::Auto && total as f32 * self.row_height > viewport;
+        let widths = fitted(ui, self.columns, content_room(width, scrolls));
+        // A click on a title, before the rows: a source that sorts itself shows the new order in
+        // this frame already.
+        let mut inner = ui.new_child(UiBuilder::new().max_rect(rect));
+        inner.set_clip_rect(rect.intersect(inner.clip_rect()));
+        if let Some(column) = self.header(&inner, rect, &widths, source.sort()) {
+            sort_asked = Some(Sort::clicked(source.sort(), column));
+        }
+        if let Some(sort) = sort_asked {
+            let before = shown.map(|p| source.index(p));
+            if source.sort_by(ui.ctx(), self.id, sort) {
+                // The selection keeps its row, wherever it now is.
+                selected = source.selected();
+                memory.seen = Some(selected);
+                memory.asked = None;
+                shown = match before {
+                    Some(index) => (0..size).find(|&p| source.index(p) == index),
+                    None => None,
+                };
+                keep = shown;
+            } else {
+                out.sort = Some(sort);
             }
         }
 
@@ -341,8 +374,6 @@ impl<'c> Table<'c> {
                     scroll_to_keep(memory.offset, viewport, row, self.row_height)
                 }
             });
-        let scrolls = self.height != Height::Auto && total as f32 * self.row_height > viewport;
-        let widths = fitted(ui, self.columns, content_room(width, scrolls));
         // A click lands on a cell's text, above the row: it is the row's click all the same, unless
         // it lands on the scroll bar or on something drawn above the table, such as a menu.
         let pointer = ui.input(|i| i.pointer.interact_pos());
@@ -364,17 +395,15 @@ impl<'c> Table<'c> {
                     && ctx.layer_id_at(*p) == Some(layer)
             })
         };
-        // A child that leaves the parent's cursor alone: the rect is allocated already.
-        let mut inner = ui.new_child(UiBuilder::new().max_rect(rect));
+        let loaded = source.loaded();
         {
             let ui = &mut inner;
-            ui.set_clip_rect(rect.intersect(ui.clip_rect()));
-            out.sort = self.header(ui, rect, &widths);
             ui.painter().hline(
                 rect.x_range(),
                 rect.top() + HEADER + 0.5,
                 Stroke::new(1.0, c().border),
             );
+            let source = &*source;
             let mut draw = |ui: &mut Ui, range: Range<usize>, origin: f32| {
                 for i in range {
                     let top = origin + i as f32 * self.row_height;
@@ -387,19 +416,22 @@ impl<'c> Table<'c> {
                     };
                     let response = ui.interact(row, self.id.with(("row", i)), Sense::CLICK);
                     let at = on_row(row);
-                    if self.selectable && (response.clicked() || (clicked && at.is_some())) {
+                    let a_row = i < size;
+                    if a_row && self.selectable && (response.clicked() || (clicked && at.is_some()))
+                    {
                         table.request_focus();
                         memory.asked = Some(i);
                         shown = Some(i);
                         out.select = Some(i);
                     }
-                    if self.selectable && (response.double_clicked() || (double && at.is_some())) {
-                        out.activate = Some(i);
-                        out.double = true;
+                    if a_row
+                        && self.selectable
+                        && (response.double_clicked() || (double && at.is_some()))
+                    {
+                        out.activate = Some((i, true));
                     }
                     if let (Some(texts), Some(at)) = (texts, at.filter(|_| secondary))
-                        && let Some(r) = in_slice(i, window.offset, window.rows.len())
-                            .then(|| &window.rows[i - window.offset])
+                        && let Some(r) = source.row(i).filter(|_| a_row)
                     {
                         let cells = texts(r);
                         let column = column_at(at.x, row.left() + PAD, &widths).unwrap_or(0);
@@ -410,15 +442,20 @@ impl<'c> Table<'c> {
                         });
                     }
                     let hovered = self.hover && response.hovered();
-                    if self.pointing && self.selectable && response.contains_pointer() {
+                    if self.pointing && self.selectable && a_row && response.contains_pointer() {
                         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                     }
                     self.paint_row(ui, row, i, state, hovered);
-                    if i >= window.size {
-                        loading_row(ui, row);
-                    } else if let Some(r) = in_slice(i, window.offset, window.rows.len())
-                        .then(|| &window.rows[i - window.offset])
-                    {
+                    if i >= size {
+                        match &sorting {
+                            Some(sorting) => {
+                                if sorting_row(ui, row, sorting) {
+                                    out.stop_sorting = true;
+                                }
+                            }
+                            None => loading_row(ui, row),
+                        }
+                    } else if let Some(r) = source.row(i) {
                         let mut x = row.left() + PAD;
                         for (column, w) in widths.iter().enumerate() {
                             let at =
@@ -473,7 +510,8 @@ impl<'c> Table<'c> {
                 if memory.scrolled {
                     let seen = in_view(offset, viewport, row_height, total);
                     let now = ui.input(|i| i.time);
-                    match scroll_target(&seen, window.offset, window.rows.len(), window.size) {
+                    let window = (loaded.start, loaded.end.saturating_sub(loaded.start));
+                    match scroll_target(&seen, window.0, window.1, size) {
                         Some(target) if memory.scrolled_to == Some(target) => {
                             memory.scrolled = false;
                         }
@@ -481,7 +519,7 @@ impl<'c> Table<'c> {
                             memory.scrolled = false;
                             memory.asked_at = now;
                             memory.scrolled_to = Some(target);
-                            out.scroll = Some(target);
+                            out.load = Some(target);
                         }
                         Some(_) => ui
                             .ctx()
@@ -506,29 +544,33 @@ impl<'c> Table<'c> {
             memory.menu = None;
         }
         ui.ctx().data_mut(|d| d.insert_temp(memory_id, memory));
-        out
+        out.tell(&*source, events);
     }
 
     /// The titles; a sortable one is a button, and the sorted one has its arrow after it.
-    fn header(&self, ui: &Ui, rect: Rect, widths: &[f32]) -> Option<usize> {
+    fn header(&self, ui: &Ui, rect: Rect, widths: &[f32], sorted: Option<Sort>) -> Option<usize> {
         let mut x = rect.left() + PAD;
         let y = rect.top() + HEADER / 2.0;
         let font = egui::FontId::new(12.0, theme::semibold());
         let mut clicked = None;
         for (index, (column, w)) in self.columns.iter().zip(widths).enumerate() {
-            let arrow =
-                self.sorted
-                    .filter(|(sorted, _)| *sorted == index)
-                    .map(|(_, descending)| {
-                        if descending {
-                            icons::ARROW_DOWN
-                        } else {
-                            icons::ARROW_UP
-                        }
-                    });
-            let hovered = column.sortable && {
+            let arrow = sorted.filter(|s| s.column == index).map(|s| {
+                if s.descending {
+                    icons::ARROW_DOWN
+                } else {
+                    icons::ARROW_UP
+                }
+            });
+            let hovered = column.sortable() && {
                 let area = Rect::from_min_size(pos2(x, rect.top()), vec2(*w, HEADER));
-                let response = ui.interact(area, self.id.with(("head", index)), Sense::click());
+                let response = ui
+                    .interact(area, self.id.with(("head", index)), Sense::click())
+                    .on_hover_text(words::text(
+                        ui.ctx(),
+                        Text::SortBy {
+                            column: column.title,
+                        },
+                    ));
                 if response.clicked() {
                     clicked = Some(index);
                 }
@@ -605,6 +647,120 @@ impl<'c> Table<'c> {
     }
 }
 
+/// What a frame asked for, by position, told to the events once the table is drawn.
+#[derive(Default)]
+struct Asked {
+    select: Option<usize>,
+    activate: Option<(usize, bool)>,
+    sort: Option<Sort>,
+    load: Option<usize>,
+    stop_sorting: bool,
+}
+
+impl Asked {
+    /// Tells `events`, a row by its index in the screen's data.
+    fn tell<S: TableSource>(self, source: &S, events: &mut impl TableEvents) {
+        if let Some(position) = self.select {
+            events.select(source.index(position));
+        }
+        if let Some((position, double)) = self.activate {
+            events.activate(source.index(position), double);
+        }
+        if let Some(sort) = self.sort {
+            events.sort(sort);
+        }
+        if let Some(last) = self.load {
+            events.load(last);
+        }
+        if self.stop_sorting {
+            events.stop_sorting();
+        }
+    }
+}
+
+/// A source's sorting, apart from the source's borrow.
+#[derive(Clone, Debug, PartialEq)]
+enum OwnedSorting {
+    Loading { loaded: u64, total: Option<u64> },
+    Refused(String),
+}
+
+fn owned_sorting(sorting: Sorting<'_>) -> OwnedSorting {
+    match sorting {
+        Sorting::Loading { loaded, total } => OwnedSorting::Loading { loaded, total },
+        Sorting::Refused(why) => OwnedSorting::Refused(why.to_owned()),
+    }
+}
+
+/// The last row while a list is sorted whole: how far its loading got, with Stop, or why it can't
+/// be sorted. Answers whether Stop was clicked.
+fn sorting_row(ui: &mut Ui, row: Rect, sorting: &OwnedSorting) -> bool {
+    let at = Rect::from_min_size(
+        pos2(row.left() + PAD, row.top()),
+        vec2(row.width() - 2.0 * PAD, row.height()),
+    );
+    let mut ui = ui.new_child(
+        UiBuilder::new()
+            .max_rect(at)
+            .layout(Layout::left_to_right(Align::Center)),
+    );
+    ui.spacing_mut().item_spacing.x = 8.0;
+    match sorting {
+        OwnedSorting::Loading { loaded, total } => {
+            theme::spinner(&mut ui, 13.0);
+            let text = words::text(
+                ui.ctx(),
+                Text::Sorting {
+                    loaded: *loaded,
+                    total: *total,
+                },
+            );
+            theme::label(&mut ui, text, 12.0, c().muted_fg, false);
+            let stop = words::text(ui.ctx(), Text::StopSorting);
+            theme::small_button(&mut ui, &stop, theme::Variant::Ghost).clicked()
+        }
+        OwnedSorting::Refused(why) => {
+            theme::icon(&mut ui, icons::ALERT_TRIANGLE, 13.0, c().amber);
+            theme::truncated(&mut ui, why, 12.0, c().muted_fg, false);
+            false
+        }
+    }
+}
+
+/// The sort the keys of this frame ask for: Alt+S the next titled column, Alt+Shift+S the other
+/// direction. Alt, since the screens' Ctrl+S and Ctrl+Shift+S are their own (the overview's and the
+/// documents' sort, the search's scoring and its order).
+pub const SORT_KEYS: [(Modifiers, Key); 2] = [
+    (Modifiers::ALT, Key::S),
+    (Modifiers::ALT.plus(Modifiers::SHIFT), Key::S),
+];
+
+fn keyed_sort(ui: &Ui, columns: &[Column<'_>], sort: Option<Sort>) -> Option<Sort> {
+    let [(next, key), (reverse, _)] = SORT_KEYS;
+    if crate::keys::consume_exact(ui.ctx(), next, key) {
+        let from = sort.map_or(0, |s| s.column + 1);
+        return next_sortable(columns, from).map(Sort::by);
+    }
+    if crate::keys::consume_exact(ui.ctx(), reverse, key) {
+        return match sort {
+            Some(s) => Some(Sort {
+                descending: !s.descending,
+                ..s
+            }),
+            None => next_sortable(columns, 0).map(Sort::descending),
+        };
+    }
+    None
+}
+
+/// The first titled column from `from` on, round to the start.
+pub fn next_sortable(columns: &[Column<'_>], from: usize) -> Option<usize> {
+    let n = columns.len();
+    (0..n)
+        .map(|k| (from + k) % n)
+        .find(|&i| columns[i].sortable())
+}
+
 /// The last row of a list with more to come.
 fn loading_row(ui: &mut Ui, row: Rect) {
     let at = Rect::from_min_size(
@@ -618,14 +774,14 @@ fn loading_row(ui: &mut Ui, row: Rect) {
     );
     ui.spacing_mut().item_spacing.x = 8.0;
     theme::spinner(&mut ui, 13.0);
-    let loading = crate::words::tr(ui.ctx()).t("gui-table-loading-more");
+    let loading = crate::words::text(ui.ctx(), crate::words::Text::LoadingMore);
     theme::label(&mut ui, loading, 12.0, c().muted_fg, false);
 }
 
 /// A list that scrolls keeps the wheel over it, also at its ends: egui would hand what it can't
 /// use to the page's scroll, which would move the whole page a little. `both` keeps the sideways
 /// wheel too.
-pub(crate) fn keep_the_wheel(ui: &Ui, area: Rect, scrolls: bool, both: bool) {
+pub fn keep_the_wheel(ui: &Ui, area: Rect, scrolls: bool, both: bool) {
     if scrolls && ui.rect_contains_pointer(area) {
         ui.input_mut(|i| {
             i.smooth_scroll_delta.y = 0.0;
@@ -637,7 +793,7 @@ pub(crate) fn keep_the_wheel(ui: &Ui, area: Rect, scrolls: bool, both: bool) {
 }
 
 /// The scroll bar of the frames: a 6 px thumb in the input colour, over the rows' padding.
-pub(crate) fn style_scroll_bar(ui: &mut Ui) {
+pub fn style_scroll_bar(ui: &mut Ui) {
     let style = ui.style_mut();
     let scroll = &mut style.spacing.scroll;
     scroll.floating = true;
@@ -675,7 +831,7 @@ fn title_room(ui: &Ui, column: &Column<'_>) -> f32 {
         egui::FontId::new(12.0, theme::semibold()),
         c().fg,
     );
-    title.size().x + if column.sortable { SORT_ARROW } else { 0.0 } + PAD
+    title.size().x + if column.sortable() { SORT_ARROW } else { 0.0 } + PAD
 }
 
 /// [`widths`], with each fixed column at least as wide as its title.
@@ -845,7 +1001,7 @@ pub fn row_text(cells: &[String]) -> String {
 /// whether it stays open: a choice, Esc or a click elsewhere closes it.
 fn copy_menu(ui: &Ui, id: Id, menu: &CopyMenu) -> bool {
     let ctx = ui.ctx();
-    let tr = crate::words::tr(ctx);
+    let words = crate::words::words(ctx);
     let mut open = true;
     let area = egui::Area::new(id)
         .order(egui::Order::Foreground)
@@ -855,11 +1011,14 @@ fn copy_menu(ui: &Ui, id: Id, menu: &CopyMenu) -> bool {
                 .corner_radius(theme::RADIUS)
                 .show(ui, |ui| {
                     ui.set_min_width(120.0);
-                    if super::button::menu_item(ui, &tr.t("gui-action-copy")).clicked() {
+                    if super::button::menu_item(ui, &words.text(crate::words::Text::Copy)).clicked()
+                    {
                         ctx.copy_text(menu.cell.clone());
                         open = false;
                     }
-                    if super::button::menu_item(ui, &tr.t("gui-table-copy-row")).clicked() {
+                    if super::button::menu_item(ui, &words.text(crate::words::Text::CopyRow))
+                        .clicked()
+                    {
                         ctx.copy_text(menu.row.clone());
                         open = false;
                     }
@@ -1047,9 +1206,10 @@ mod interaction {
     use super::*;
     use crate::theme::Theme;
 
-    const COLUMNS: [Column<'static>; 2] = [
+    const COLUMNS: [Column<'static>; 3] = [
         Column::left("Row", Width::Fill(1.0)),
-        Column::right("Value", Width::Fixed(80.0)).sortable(),
+        Column::spacer(Width::Fixed(40.0)),
+        Column::right("Value", Width::Fixed(80.0)),
     ];
 
     struct Harness {
@@ -1073,7 +1233,7 @@ mod interaction {
             }
         }
 
-        fn frame(&mut self, events: Vec<Event>, window: &Window<'_, usize>) -> TableResponse {
+        fn frame(&mut self, events: Vec<Event>, window: &mut Windowed<'_, usize>) -> TableResponse {
             // Each frame later than the follow's throttle.
             self.time += 0.2;
             let input = RawInput {
@@ -1087,15 +1247,15 @@ mod interaction {
             let mut output = self.ctx.run_ui(input, |ui| {
                 origin = ui.cursor().min;
                 let labels = self.labels;
-                out = Some(Table::new("t", &COLUMNS).height(Height::Fixed(400.0)).show(
-                    ui,
-                    window,
-                    |ui, row, _, _| {
-                        if labels {
-                            ui.label(format!("row {row}, a value as long as a sentence"));
-                        }
-                    },
-                ));
+                out = Some(
+                    Table::new("t", &COLUMNS)
+                        .height(Height::Fixed(400.0))
+                        .collect(ui, window, |ui, row, _, _| {
+                            if labels {
+                                ui.label(format!("row {row}, a value as long as a sentence"));
+                            }
+                        }),
+                );
             });
             // Nothing paints here.
             output.textures_delta.clear();
@@ -1113,15 +1273,8 @@ mod interaction {
         (0..n).collect()
     }
 
-    fn window(rows: &[usize], size: usize, selected: usize) -> Window<'_, usize> {
-        Window {
-            list: 1,
-            offset: 0,
-            rows,
-            size,
-            selected: Some(selected),
-            more: false,
-        }
+    fn window(rows: &[usize], size: usize, selected: usize) -> Windowed<'_, usize> {
+        Windowed::new(1, 0, rows, size).selection(Some(selected))
     }
 
     fn key(key: Key) -> Event {
@@ -1146,31 +1299,37 @@ mod interaction {
     #[test]
     fn the_keys_select_once_the_table_has_the_focus() {
         let rows = rows(101);
-        let window = window(&rows, 1000, 3);
+        let mut window = window(&rows, 1000, 3);
         let mut h = Harness::new();
-        h.frame(vec![], &window);
+        h.frame(vec![], &mut window);
         h.ctx
             .memory_mut(|m| m.request_focus(Id::unique(("leia-table", "t"))));
-        h.frame(vec![], &window);
-        assert_eq!(h.frame(vec![key(Key::ArrowDown)], &window).select, Some(4));
+        h.frame(vec![], &mut window);
+        assert_eq!(
+            h.frame(vec![key(Key::ArrowDown)], &mut window).select,
+            Some(4)
+        );
         // Until the view answers, the keys go on from what was asked.
-        assert_eq!(h.frame(vec![key(Key::ArrowDown)], &window).select, Some(5));
-        assert_eq!(h.frame(vec![key(Key::End)], &window).select, Some(999));
-        let enter = h.frame(vec![key(Key::Enter)], &window);
+        assert_eq!(
+            h.frame(vec![key(Key::ArrowDown)], &mut window).select,
+            Some(5)
+        );
+        assert_eq!(h.frame(vec![key(Key::End)], &mut window).select, Some(999));
+        let enter = h.frame(vec![key(Key::Enter)], &mut window);
         assert_eq!((enter.activate, enter.double), (Some(999), false));
     }
 
     #[test]
     fn a_double_click_activates_its_row_and_says_so() {
         let rows = rows(101);
-        let window = window(&rows, 1000, 0);
+        let mut window = window(&rows, 1000, 0);
         let mut h = Harness::new();
-        h.frame(vec![], &window);
+        h.frame(vec![], &mut window);
         let at = h.row_at(5);
-        h.frame(vec![Event::PointerMoved(at), press(at, true)], &window);
+        h.frame(vec![Event::PointerMoved(at), press(at, true)], &mut window);
         // The second press within egui's double click's time, the harness's frames being 0.2 s.
-        h.frame(vec![press(at, false), press(at, true)], &window);
-        let answer = h.frame(vec![press(at, false)], &window);
+        h.frame(vec![press(at, false), press(at, true)], &mut window);
+        let answer = h.frame(vec![press(at, false)], &mut window);
         assert_eq!((answer.activate, answer.double), (Some(5), true));
     }
 
@@ -1179,54 +1338,187 @@ mod interaction {
     #[test]
     fn a_slow_double_click_activates_its_row_at_the_desktops_pace() {
         let rows = rows(101);
-        let window = window(&rows, 1000, 0);
-        let slow = |h: &mut Harness| {
-            h.frame(vec![], &window);
+        let mut window = window(&rows, 1000, 0);
+        let slow = |h: &mut Harness, window: &mut Windowed<'_, usize>| {
+            h.frame(vec![], window);
             let at = h.row_at(5);
-            h.frame(vec![Event::PointerMoved(at), press(at, true)], &window);
-            h.frame(vec![press(at, false)], &window);
-            h.frame(vec![press(at, true)], &window);
-            h.frame(vec![press(at, false)], &window).activate
+            h.frame(vec![Event::PointerMoved(at), press(at, true)], window);
+            h.frame(vec![press(at, false)], window);
+            h.frame(vec![press(at, true)], window);
+            h.frame(vec![press(at, false)], window).activate
         };
         assert_eq!(
-            slow(&mut Harness::new()),
+            slow(&mut Harness::new(), &mut window),
             None,
             "egui's default is too short"
         );
         let mut h = Harness::new();
         crate::input::apply_double_click(&h.ctx, 0.5);
-        assert_eq!(slow(&mut h), Some(5));
+        assert_eq!(slow(&mut h, &mut window), Some(5));
+    }
+
+    /// Clicks the header at `x` from the table's left; answers what the frame asked for.
+    fn click_header(h: &mut Harness, window: &mut Windowed<'_, usize>, x: f32) -> TableResponse {
+        let at = h.origin + vec2(x, HEADER / 2.0);
+        h.frame(vec![Event::PointerMoved(at), press(at, true)], window);
+        h.frame(vec![press(at, false)], window)
     }
 
     #[test]
-    fn a_click_on_a_sortable_header_asks_for_its_sort() {
+    fn a_click_on_a_titled_header_asks_for_its_sort_and_a_spacer_asks_nothing() {
         let rows = rows(10);
-        let window = window(&rows, 10, 0);
+        let mut window = window(&rows, 10, 0);
         let mut h = Harness::new();
-        h.frame(vec![], &window);
-        // The second column, Value, is sortable; its title is at the right edge.
-        let value = h.origin + vec2(560.0, HEADER / 2.0);
-        h.frame(
-            vec![Event::PointerMoved(value), press(value, true)],
-            &window,
+        h.frame(vec![], &mut window);
+        // Value's title is at the right edge.
+        assert_eq!(
+            click_header(&mut h, &mut window, 560.0).sort,
+            Some(Sort::by(2))
         );
-        assert_eq!(h.frame(vec![press(value, false)], &window).sort, Some(1));
-        let row = h.origin + vec2(100.0, HEADER / 2.0);
-        h.frame(vec![Event::PointerMoved(row), press(row, true)], &window);
-        let answer = h.frame(vec![press(row, false)], &window);
-        assert_eq!(answer.sort, None, "Row isn't sortable");
+        // The window's session answered: sorted by Value. A second click turns it round.
+        let mut sorted = Windowed::new(1, 0, &rows, 10)
+            .selection(Some(0))
+            .sorted(Some(Sort::by(2)), None);
+        assert_eq!(
+            click_header(&mut h, &mut sorted, 560.0).sort,
+            Some(Sort::descending(2))
+        );
+        let answer = click_header(&mut h, &mut window, 100.0);
+        assert_eq!(answer.sort, Some(Sort::by(0)), "Row sorts too");
         assert_eq!(answer.select, None, "a header isn't a row");
+        // The spacer, between 600 - 2 * 12 - 80 - 40 and 600 - 2 * 12 - 80.
+        assert_eq!(click_header(&mut h, &mut window, 470.0).sort, None);
+    }
+
+    #[test]
+    fn whole_rows_sort_at_a_click_and_the_selection_keeps_its_row() {
+        // Rows 0..10 whose values fall: row 3 is the fourth by Row and the seventh by Value.
+        let values: Vec<usize> = (0..10).collect();
+        let key = |r: &usize, column: usize| match column {
+            0 => SortKey::int(*r as i64),
+            _ => SortKey::int(100 - *r as i64),
+        };
+        let mut h = Harness::new();
+        let frame = |h: &mut Harness, events: Vec<Event>, selected: usize| {
+            h.time += 0.2;
+            let input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(600.0, 500.0))),
+                time: Some(h.time),
+                events,
+                ..RawInput::default()
+            };
+            let mut out = TableResponse::default();
+            let mut shown = Vec::new();
+            let mut output = h.ctx.run_ui(input, |ui| {
+                h.origin = ui.cursor().min;
+                let mut whole = WholeRows::new(&values, key)
+                    .list(1)
+                    .selection(Some(selected));
+                Table::new("t", &COLUMNS).height(Height::Fixed(400.0)).show(
+                    ui,
+                    &mut whole,
+                    &mut out,
+                    |_, _, _, _| {},
+                );
+                shown = whole.shown().to_vec();
+            });
+            output.textures_delta.clear();
+            (out, shown)
+        };
+        frame(&mut h, vec![], 3);
+        let at = h.origin + vec2(560.0, HEADER / 2.0);
+        frame(&mut h, vec![Event::PointerMoved(at), press(at, true)], 3);
+        let (out, shown) = frame(&mut h, vec![press(at, false)], 3);
+        assert_eq!(out.sort, None, "the rows sort themselves");
+        assert_eq!(shown, [9, 8, 7, 6, 5, 4, 3, 2, 1, 0]);
+        // A click on the first row shown selects row 9.
+        let first = h.row_at(0);
+        frame(
+            &mut h,
+            vec![Event::PointerMoved(first), press(first, true)],
+            3,
+        );
+        let (out, _) = frame(&mut h, vec![press(first, false)], 3);
+        assert_eq!(out.select, Some(9), "the events say the rows' indexes");
+    }
+
+    #[test]
+    fn the_keys_sort_a_focused_table() {
+        let rows = rows(10);
+        let mut window = window(&rows, 10, 0);
+        let mut h = Harness::new();
+        h.frame(vec![], &mut window);
+        h.ctx
+            .memory_mut(|m| m.request_focus(Id::unique(("leia-table", "t"))));
+        h.frame(vec![], &mut window);
+        let press = |modifiers| Event::Key {
+            key: Key::S,
+            physical_key: Some(Key::S),
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        let (alt, alt_shift) = (Modifiers::ALT, Modifiers::ALT | Modifiers::SHIFT);
+        assert_eq!(
+            h.frame(vec![press(Modifiers::CTRL | Modifiers::SHIFT)], &mut window)
+                .sort,
+            None,
+            "the screens' own keys are left alone"
+        );
+        assert_eq!(
+            h.frame(vec![press(alt)], &mut window).sort,
+            Some(Sort::by(0))
+        );
+        let mut by_row = Windowed::new(1, 0, &rows, 10)
+            .selection(Some(0))
+            .sorted(Some(Sort::by(0)), None);
+        assert_eq!(
+            h.frame(vec![press(alt)], &mut by_row).sort,
+            Some(Sort::by(2)),
+            "the spacer is passed over"
+        );
+        assert_eq!(
+            h.frame(vec![press(alt_shift)], &mut by_row).sort,
+            Some(Sort::descending(0))
+        );
+    }
+
+    #[test]
+    fn a_list_sorted_whole_says_how_far_it_got_and_stops() {
+        let rows = rows(10);
+        let mut window = window(&rows, 10, 0).sorted(
+            Some(Sort::by(2)),
+            Some(Sorting::Loading {
+                loaded: 1000,
+                total: Some(5000),
+            }),
+        );
+        let mut h = Harness::new();
+        h.frame(vec![], &mut window);
+        // The row after the ten: its Stop at its right.
+        let row = h.row_at(10);
+        // Stop sits after the text, at the left part of the row; find it by clicking along it.
+        let mut stopped = false;
+        for x in (40..400).step_by(8) {
+            let at = Pos2::new(h.origin.x + x as f32, row.y);
+            h.frame(vec![Event::PointerMoved(at), press(at, true)], &mut window);
+            if h.frame(vec![press(at, false)], &mut window).stop_sorting {
+                stopped = true;
+                break;
+            }
+        }
+        assert!(stopped, "Stop stops the sort");
     }
 
     #[test]
     fn a_click_selects_its_row() {
         let rows = rows(101);
-        let window = window(&rows, 1000, 0);
+        let mut window = window(&rows, 1000, 0);
         let mut h = Harness::new();
-        h.frame(vec![], &window);
+        h.frame(vec![], &mut window);
         let at = h.row_at(5);
-        h.frame(vec![Event::PointerMoved(at), press(at, true)], &window);
-        let answer = h.frame(vec![press(at, false)], &window);
+        h.frame(vec![Event::PointerMoved(at), press(at, true)], &mut window);
+        let answer = h.frame(vec![press(at, false)], &mut window);
         assert_eq!(answer.select, Some(5));
     }
 
@@ -1243,7 +1535,7 @@ mod interaction {
     /// Scrolls down by `points` over row 3, and answers what the frames asked for.
     fn scrolled(
         h: &mut Harness,
-        window: &Window<'_, usize>,
+        window: &mut Windowed<'_, usize>,
         points: f32,
     ) -> (Vec<usize>, Vec<usize>) {
         h.frame(vec![], window);
@@ -1253,7 +1545,7 @@ mod interaction {
         for events in [vec![wheel(points)], vec![], vec![], vec![], vec![]] {
             let answer = h.frame(events, window);
             selects.extend(answer.select);
-            scrolls.extend(answer.scroll);
+            scrolls.extend(answer.load);
         }
         (selects, scrolls)
     }
@@ -1261,8 +1553,8 @@ mod interaction {
     #[test]
     fn a_scroll_past_the_window_keeps_the_selection_and_asks_for_the_rows_in_view() {
         let rows = rows(20);
-        let window = window(&rows, 1000, 0);
-        let (selects, scrolls) = scrolled(&mut Harness::new(), &window, 620.0);
+        let mut window = window(&rows, 1000, 0);
+        let (selects, scrolls) = scrolled(&mut Harness::new(), &mut window, 620.0);
         assert!(selects.is_empty(), "a scroll doesn't select: {selects:?}");
         // Up to 620 points down, as far as egui's wheel has taken it: about rows 18 to 32 in view,
         // of 31 points each, the last of which leia's window is to reach.
@@ -1276,8 +1568,8 @@ mod interaction {
     #[test]
     fn a_scroll_within_the_window_asks_for_nothing() {
         let rows = rows(101);
-        let window = window(&rows, 1000, 0);
-        let (selects, scrolls) = scrolled(&mut Harness::new(), &window, 620.0);
+        let mut window = window(&rows, 1000, 0);
+        let (selects, scrolls) = scrolled(&mut Harness::new(), &mut window, 620.0);
         assert!(selects.is_empty());
         assert!(scrolls.is_empty(), "{scrolls:?}");
     }
@@ -1285,11 +1577,8 @@ mod interaction {
     #[test]
     fn the_loading_row_in_view_asks_for_the_next_page() {
         let rows = rows(20);
-        let window = Window {
-            more: true,
-            ..window(&rows, 20, 0)
-        };
-        let (selects, scrolls) = scrolled(&mut Harness::new(), &window, 2000.0);
+        let mut window = window(&rows, 20, 0).more(true);
+        let (selects, scrolls) = scrolled(&mut Harness::new(), &mut window, 2000.0);
         assert!(selects.is_empty());
         assert_eq!(scrolls.last(), Some(&19));
     }
@@ -1300,7 +1589,7 @@ mod interaction {
         let ctx = egui::Context::default();
         theme::apply(&ctx, Theme::ZincDark, true);
         let rows = rows(n);
-        let window = window(&rows, n, 0);
+        let mut window = window(&rows, n, 0);
         let mut page = 0.0;
         let mut time = 0.0;
         let over = Pos2::new(100.0, 150.0);
@@ -1319,7 +1608,8 @@ mod interaction {
                 let shown = egui::ScrollArea::vertical().id_salt("page").show(ui, |ui| {
                     Table::new("t", &COLUMNS).height(Height::Fixed(300.0)).show(
                         ui,
-                        &window,
+                        &mut window,
+                        &mut (),
                         |_, _, _, _| {},
                     );
                     ui.add_space(600.0);
@@ -1344,13 +1634,13 @@ mod interaction {
     #[test]
     fn a_click_on_a_cells_text_selects_its_row() {
         let rows = rows(101);
-        let window = window(&rows, 1000, 0);
+        let mut window = window(&rows, 1000, 0);
         let mut h = Harness::new();
         h.labels = true;
-        h.frame(vec![], &window);
+        h.frame(vec![], &mut window);
         let at = h.row_at(5);
-        h.frame(vec![Event::PointerMoved(at), press(at, true)], &window);
-        let answer = h.frame(vec![press(at, false)], &window);
+        h.frame(vec![Event::PointerMoved(at), press(at, true)], &mut window);
+        let answer = h.frame(vec![press(at, false)], &mut window);
         assert_eq!(answer.select, Some(5));
     }
 }

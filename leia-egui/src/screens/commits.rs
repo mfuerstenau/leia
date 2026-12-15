@@ -18,7 +18,6 @@ use egui::{Align, Key, Layout, Modifiers, ScrollArea, Ui, vec2};
 
 use crate::{
     format::{num, size},
-    icons, keys,
     methods::{
         MarkCommits, ReadCommitsAgain, RestoreCommits, SelectCommit, SelectCommitSegment,
         SelectCommitsIndex, ShowCommitsSegment, StartCommitsScreen,
@@ -32,15 +31,14 @@ use crate::{
     rpc::{Call, Client},
     screens::{HandOff, Nav, documents},
     session::Session,
-    shell,
+    shell, words,
+};
+use leia_widgets::{
+    alert::{Kind, alert},
+    icons, keys, split,
+    states::empty_state,
+    table::{Column, HEADER, Height, ROW, SortKey, Table, TableResponse, WholeRows, Width},
     theme::{self, Tone, Variant, c},
-    widgets::{
-        alert::{Kind, alert},
-        split,
-        states::empty_state,
-        table::{Column, HEADER, Height, ROW, Table, Width, Window},
-    },
-    words,
 };
 
 /// What a commit or segment shows where it has nothing, as leia-client's `CommitText.NONE`.
@@ -394,7 +392,7 @@ fn header(ui: &mut Ui, view: &CommitsView, opened: &OpenIndexResult) -> Option<i
                     .map_or("", String::as_str);
                 let width = if theme::compact(ui) { 150.0 } else { 200.0 };
                 let names: Vec<&str> = view.indexes.iter().map(String::as_str).collect();
-                picked = crate::widgets::field::select(ui, "commits-index", width, shown, &names)
+                picked = leia_widgets::field::select(ui, "commits-index", width, shown, &names)
                     .map(|i| i as i32)
                     .filter(|i| *i != view.index_row);
                 theme::label(ui, tr.t("common-column-index"), 12.0, c().muted_fg, false);
@@ -451,7 +449,7 @@ fn commit_rows(view: &CommitsView) -> Vec<CommitRow<'_>> {
 }
 
 /// The commits (CO-1), the opened one marked; an unreadable one in red, with why.
-fn commits_table(ui: &mut Ui, view: &CommitsView) -> crate::widgets::table::TableResponse {
+fn commits_table(ui: &mut Ui, view: &CommitsView) -> leia_widgets::table::TableResponse {
     let tr = &crate::words::tr(ui.ctx());
     let titles = [
         tr.t("common-column-generation"),
@@ -463,35 +461,37 @@ fn commits_table(ui: &mut Ui, view: &CommitsView) -> crate::widgets::table::Tabl
         tr.t("common-column-user-data"),
     ];
     let columns = [
-        Column::left("", Width::Fixed(24.0)),
+        Column::spacer(Width::Fixed(24.0)),
         Column::right(&titles[0], Width::Fixed(48.0)),
-        Column::left("", Width::Fixed(16.0)),
+        Column::spacer(Width::Fixed(16.0)),
         Column::left(&titles[1], Width::Fixed(120.0)),
         Column::right(&titles[2], Width::Fixed(76.0)),
         Column::right(&titles[3], Width::Fixed(64.0)),
         Column::right(&titles[4], Width::Fixed(72.0)),
-        Column::left("", Width::Fixed(16.0)),
+        Column::spacer(Width::Fixed(16.0)),
         Column::left(&titles[5], Width::Fixed(80.0)),
         Column::left(&titles[6], Width::Fill(1.0)),
     ];
     let rows = commit_rows(view);
-    let window = Window {
-        list: view.session * 1000 + i64::from(view.index_row),
-        selected: usize::try_from(view.commit_row)
-            .ok()
-            .filter(|r| *r < rows.len()),
-        ..Window::whole(&rows)
-    };
+    let mut whole = WholeRows::new(&rows, commit_key)
+        .list(view.session * 1000 + i64::from(view.index_row))
+        .selection(
+            usize::try_from(view.commit_row)
+                .ok()
+                .filter(|r| *r < rows.len()),
+        );
     let height = if rows.len() <= COMMIT_ROWS {
         Height::Auto
     } else {
         Height::Fixed(HEADER + 1.0 + COMMIT_ROWS as f32 * ROW)
     };
+    let mut out = TableResponse::default();
     Table::new("commits-commits", &columns)
         .height(height)
         .show_copyable(
             ui,
-            &window,
+            &mut whole,
+            &mut out,
             |ui, row, column, _| match row {
                 CommitRow::Commit(commit) => commit_cell(ui, commit, column),
                 CommitRow::Unreadable(u) => match column {
@@ -527,7 +527,39 @@ fn commits_table(ui: &mut Ui, view: &CommitsView) -> crate::widgets::table::Tabl
                     texts
                 }
             },
-        )
+        );
+    out
+}
+
+/// A commit's key in a column of the commits' table; an unreadable one has its file and why.
+fn commit_key<'a>(row: &'a CommitRow<'a>, column: usize) -> SortKey<'a> {
+    match (row, column) {
+        (CommitRow::Commit(c), 1) => SortKey::int(c.generation),
+        (CommitRow::Commit(c), 3) => SortKey::text(c.segments_file.as_str()),
+        (CommitRow::Commit(c), 4) => SortKey::int(c.segment_count),
+        (CommitRow::Commit(c), 5) => SortKey::int(c.max_doc),
+        (CommitRow::Commit(c), 6) => SortKey::int(c.del_count),
+        (CommitRow::Commit(c), 8) => SortKey::text(c.lucene_version.as_str()),
+        (CommitRow::Commit(c), 9) => SortKey::text(user_data(&c.user_data)),
+        (CommitRow::Unreadable(u), 3) => SortKey::text(u.segments_file.as_str()),
+        (CommitRow::Unreadable(u), 9) => SortKey::text(first_line(&u.message)),
+        _ => SortKey::None,
+    }
+}
+
+/// A segment's key in a column of the segments' table: sizes in bytes, never as shown.
+fn segment_key(s: &Segment, column: usize) -> SortKey<'_> {
+    match column {
+        0 => SortKey::text(s.name.as_str()),
+        1 => SortKey::int(s.max_doc),
+        2 => SortKey::int(s.doc_base),
+        3 => SortKey::int(s.del_count),
+        4 => SortKey::opt_int(s.size_in_bytes),
+        6 => SortKey::text(s.lucene_version.as_str()),
+        7 => SortKey::opt_text(s.codec.as_deref()),
+        8 => SortKey::int(i32::from(s.compound)),
+        _ => SortKey::None,
+    }
 }
 
 fn commit_cell(ui: &mut Ui, commit: &Commit, column: usize) {
@@ -574,7 +606,7 @@ fn segments_pane(
     ui: &mut Ui,
     view: &CommitsView,
     height: f32,
-) -> crate::widgets::table::TableResponse {
+) -> leia_widgets::table::TableResponse {
     let tr = &crate::words::tr(ui.ctx());
     ui.spacing_mut().item_spacing.y = 8.0;
     let unreadable = selected_unreadable(view).is_some();
@@ -617,11 +649,9 @@ fn segments_pane(
         // The commit's details show the hints: they follow the commits' table, as on a click there.
         ui.memory_mut(|m| m.request_focus(commits_table_id()));
     }
-    let window = Window {
-        list: view.commit.as_ref().map_or(0, |c| c.commit.generation),
-        selected,
-        ..Window::whole(segments)
-    };
+    let mut whole = WholeRows::new(segments, segment_key)
+        .list(view.commit.as_ref().map_or(0, |c| c.commit.generation))
+        .selection(selected);
     let room = height
         - 28.0
         - bar.map_or(0.0, |_| BAR_H + 8.0)
@@ -650,16 +680,18 @@ fn segments_pane(
         Column::right(&titles[2], Width::Fixed(56.0)),
         Column::right(&titles[3], Width::Fixed(64.0)),
         Column::right(&titles[4], Width::Fixed(84.0)),
-        Column::left("", Width::Fixed(16.0)),
+        Column::spacer(Width::Fixed(16.0)),
         Column::left(&titles[5], Width::Fixed(64.0)),
         Column::left(&titles[6], Width::Fill(1.0)),
         Column::left("CFS", Width::Fixed(40.0)), // not words: the compound file system's abbreviation
     ];
-    let mut answer = Table::new("commits-segments", &columns)
+    let mut answer = TableResponse::default();
+    Table::new("commits-segments", &columns)
         .height(table_height)
         .show_copyable(
             ui,
-            &window,
+            &mut whole,
+            &mut answer,
             |ui, s, column, _| segment_cell(ui, s, column),
             |s| {
                 vec![

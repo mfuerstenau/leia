@@ -12,7 +12,6 @@ use egui::{Align, FontId, Frame, Id, Key, Layout, Margin, Modifiers, Stroke, Ui,
 use crate::{
     format::{self, NONE, num},
     i18n::{Arg, Tr},
-    icons, keys,
     methods::{
         CancelOverview, ScanOverviewFields, ScanOverviewStoredFields, SelectOverviewField,
         SelectOverviewTerm, SetOverviewTopN, SortOverview, StartOverview,
@@ -29,17 +28,20 @@ use crate::{
         terms::{self, Show},
     },
     session::Session,
-    theme::{self, Variant, c},
-    widgets::{
-        alert::{Kind, alert},
-        bands::{self, Foot},
-        button::{self, Button, Size},
-        jobs::{self, Job},
-        split,
-        states::{self, Action},
-        table::{Column, HEADER, Height, ROW, Table, Width, Window},
-    },
+    widgets::jobs::{self, Job},
     words,
+};
+use leia_widgets::{
+    alert::{Kind, alert},
+    bands::{self, Foot},
+    button::{self, Button, Size},
+    icons, keys, split,
+    states::{self, Action},
+    table::{
+        Column, HEADER, Height, ROW, Sort, SortKey, Table, TableResponse, WholeRows, Width,
+        Windowed,
+    },
+    theme::{self, Variant, c},
 };
 
 /// The numbers of top terms that the stepper steps through; leia allows up to 1000 (the TUI's
@@ -320,8 +322,8 @@ impl OverviewScreen {
         {
             self.scan(client, vec![name]);
         }
-        if let Some(column) = fields.sort
-            && let Some(sort) = shown.get(column).and_then(|col| col.sort())
+        if let Some(asked) = fields.sort
+            && let Some(sort) = shown.get(asked.column).and_then(|col| col.sort())
         {
             let (sort, descending) = sort_after_click(view.sort, view.descending, sort);
             self.sort(client, sort, descending);
@@ -470,15 +472,17 @@ enum Col {
 }
 
 impl Col {
-    /// The sort a click on the column's header asks for.
+    /// The sort a click on the column's header asks for; the share sorts as the terms do.
     fn sort(self) -> Option<OverviewSort> {
-        match self {
-            Col::Number => Some(OverviewSort::Number),
-            Col::Name => Some(OverviewSort::Name),
-            Col::Terms => Some(OverviewSort::Terms),
-            Col::Stored => Some(OverviewSort::Stored),
-            _ => None,
-        }
+        Some(match self {
+            Col::Number => OverviewSort::Number,
+            Col::Name => OverviewSort::Name,
+            Col::Postings => OverviewSort::Postings,
+            Col::DocValues => OverviewSort::DocValues,
+            Col::PointsVector => OverviewSort::PointsVector,
+            Col::Terms | Col::Share => OverviewSort::Terms,
+            Col::Stored => OverviewSort::Stored,
+        })
     }
 }
 
@@ -501,14 +505,8 @@ fn titles(tr: &Tr) -> [String; 6] {
 fn columns<'a>(width: f32, titles: &'a [String; 6]) -> Vec<(Col, Column<'a>)> {
     let wide = width >= NARROW;
     let mut columns = vec![
-        (
-            Col::Number,
-            Column::left("#", Width::Fixed(36.0)).sortable(),
-        ),
-        (
-            Col::Name,
-            Column::left(&titles[0], Width::Fill(1.0)).sortable(),
-        ),
+        (Col::Number, Column::left("#", Width::Fixed(36.0))),
+        (Col::Name, Column::left(&titles[0], Width::Fill(1.0))),
         (Col::Postings, Column::left(&titles[1], Width::Fixed(70.0))),
     ];
     if wide {
@@ -521,17 +519,11 @@ fn columns<'a>(width: f32, titles: &'a [String; 6]) -> Vec<(Col, Column<'a>)> {
             Column::left(&titles[3], Width::Fixed(92.0)),
         ));
     }
-    columns.push((
-        Col::Terms,
-        Column::right(&titles[4], Width::Fixed(62.0)).sortable(),
-    ));
+    columns.push((Col::Terms, Column::right(&titles[4], Width::Fixed(62.0))));
     if wide {
         columns.push((Col::Share, Column::right("%", Width::Fixed(48.0))));
     }
-    columns.push((
-        Col::Stored,
-        Column::right(&titles[5], Width::Fixed(58.0)).sortable(),
-    ));
+    columns.push((Col::Stored, Column::right(&titles[5], Width::Fixed(58.0))));
     columns
 }
 
@@ -599,7 +591,10 @@ fn next_sort(sort: OverviewSort) -> OverviewSort {
         OverviewSort::Number => OverviewSort::Name,
         OverviewSort::Name => OverviewSort::Terms,
         OverviewSort::Terms => OverviewSort::Stored,
-        OverviewSort::Stored => OverviewSort::Number,
+        OverviewSort::Stored
+        | OverviewSort::Postings
+        | OverviewSort::DocValues
+        | OverviewSort::PointsVector => OverviewSort::Number,
     }
 }
 
@@ -1100,25 +1095,29 @@ fn fields_table(
     ui: &mut Ui,
     view: &OverviewView,
     stacked: bool,
-) -> (crate::widgets::table::TableResponse, Vec<Col>) {
+) -> (leia_widgets::table::TableResponse, Vec<Col>) {
     let tr = &crate::words::tr(ui.ctx());
     ui.spacing_mut().item_spacing.y = 10.0;
     let names = titles(&crate::words::tr(ui.ctx()));
     let columns = columns(ui.available_width(), &names);
     let titles: Vec<Column<'_>> = columns.iter().map(|(_, c)| *c).collect();
-    let window = Window {
-        list: view.session,
-        selected: view.selected_row.and_then(|r| usize::try_from(r).ok()),
-        ..Window::whole(&view.rows)
-    };
+    // The session sorts the fields, as the TUI's s does.
+    let sorted = sort_column(&columns, view.sort).map(|column| Sort {
+        column,
+        descending: view.descending,
+    });
     let caption = fields_caption(tr, view);
     let table = |ui: &mut Ui, height: Height| {
+        let mut rows = Windowed::new(view.session, 0, &view.rows, view.rows.len())
+            .selection(view.selected_row.and_then(|r| usize::try_from(r).ok()))
+            .sorted(sorted, None);
+        let mut answer = TableResponse::default();
         Table::new("overview-fields", &titles)
             .height(height)
-            .sorted(sort_column(&columns, view.sort).map(|c| (c, view.descending)))
             .show_copyable(
                 ui,
-                &window,
+                &mut rows,
+                &mut answer,
                 |ui, row, column, _| {
                     let Some(field) = field(view, row) else {
                         return;
@@ -1198,7 +1197,8 @@ fn fields_table(
                     }
                 },
                 |row| field_texts(tr, view, row, &columns),
-            )
+            );
+        answer
     };
     let label = |ui: &mut Ui| theme::label(ui, &caption, 12.0, c().faint_fg, false);
     // Beside the details, the table and its caption fit the page: the caption below the table as
@@ -1697,11 +1697,19 @@ fn top_terms_list(
         );
         return out;
     }
-    let window = Window {
-        list: view.session * 1000 + i64::from(top.field),
-        selected: usize::try_from(top.selected).ok(),
-        ..Window::whole(&top.terms)
-    };
+    // By rank, the order the count found them in, unless a title sorts them.
+    let ranked: Vec<(usize, &TopTerm)> = top.terms.iter().enumerate().collect();
+    let mut rows = WholeRows::new(
+        &ranked,
+        |(rank, term): &(usize, &TopTerm), column| match column {
+            0 => SortKey::int(*rank),
+            1 => SortKey::text(term.term.as_str()),
+            2 => SortKey::int(term.doc_freq),
+            _ => SortKey::int(term.total_term_freq),
+        },
+    )
+    .list(view.session * 1000 + i64::from(top.field))
+    .selection(usize::try_from(top.selected).ok());
     // Beside the fields, what the pane's `room` leaves below the head; below them, a fixed height.
     let height = match room {
         Some(_) => (ui.max_rect().bottom() - ui.cursor().top()).max(HEADER + 1.0 + 3.0 * ROW),
@@ -1718,21 +1726,16 @@ fn top_terms_list(
         Column::right(&titles[1], Width::Fixed(64.0)),
         Column::right(&titles[2], Width::Fixed(64.0)),
     ];
-    let answer = Table::new("overview-top-terms", &columns)
+    let mut answer = TableResponse::default();
+    Table::new("overview-top-terms", &columns)
         .height(Height::Fixed(height))
         .show_copyable(
             ui,
-            &window,
-            |ui, term: &TopTerm, column, _| match column {
+            &mut rows,
+            &mut answer,
+            |ui, (rank, term): &(usize, &TopTerm), column, _| match column {
                 0 => {
-                    let index = top.terms.iter().position(|t| std::ptr::eq(t, term));
-                    theme::label(
-                        ui,
-                        index.map_or_else(String::new, |i| (i + 1).to_string()),
-                        12.0,
-                        c().faint_fg,
-                        false,
-                    );
+                    theme::label(ui, (rank + 1).to_string(), 12.0, c().faint_fg, false);
                 }
                 1 => {
                     let color = if term.binary { c().muted_fg } else { c().fg };
@@ -1745,10 +1748,9 @@ fn top_terms_list(
                     theme::label(ui, num(tr, term.total_term_freq), 13.0, c().muted_fg, false);
                 }
             },
-            |term: &TopTerm| {
-                let rank = top.terms.iter().position(|t| std::ptr::eq(t, term));
+            |(rank, term): &(usize, &TopTerm)| {
                 vec![
-                    rank.map_or_else(String::new, |i| (i + 1).to_string()),
+                    (rank + 1).to_string(),
                     term.term.clone(),
                     term.doc_freq.to_string(),
                     term.total_term_freq.to_string(),
@@ -1942,22 +1944,35 @@ mod tests {
     }
 
     #[test]
-    fn the_headers_map_to_the_sorts_in_either_width() {
+    fn every_header_sorts_and_maps_to_the_sorts_in_either_width() {
         for width in [NARROW, NARROW - 1.0] {
             let names = titles(&crate::words::english());
             let columns = columns(width, &names);
+            for (col, column) in &columns {
+                assert!(column.sortable(), "{col:?} has a title");
+                assert!(col.sort().is_some(), "{col:?} sorts");
+            }
             for sort in [
                 OverviewSort::Number,
                 OverviewSort::Name,
+                OverviewSort::Postings,
                 OverviewSort::Terms,
                 OverviewSort::Stored,
             ] {
                 let at = sort_column(&columns, sort).expect("a column per sort");
-                assert!(columns[at].1.sortable);
                 assert_eq!(columns[at].0.sort(), Some(sort));
             }
         }
+        let names = titles(&crate::words::english());
+        let wide = columns(NARROW, &names);
+        for sort in [OverviewSort::DocValues, OverviewSort::PointsVector] {
+            assert!(
+                sort_column(&wide, sort).is_some(),
+                "{sort:?} on a wide pane"
+            );
+        }
         assert_eq!(next_sort(OverviewSort::Stored), OverviewSort::Number);
+        assert_eq!(next_sort(OverviewSort::DocValues), OverviewSort::Number);
     }
 
     #[test]

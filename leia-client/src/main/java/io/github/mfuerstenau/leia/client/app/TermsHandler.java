@@ -35,6 +35,10 @@ final class TermsHandler {
                         AppMethods.SCROLL_TERMS,
                         params -> sessions.terms(params.session()).scroll(params.column(), params.row())),
                 AppHandler.of(
+                        AppMethods.ORDER_TERMS,
+                        params -> sessions.terms(params.session())
+                                .order(params.column(), params.by().orElse(null), params.descending())),
+                AppHandler.of(
                         AppMethods.FOCUS_TERMS,
                         params -> sessions.terms(params.session()).focus(params.column())),
                 AppHandler.of(AppMethods.OPEN_TERMS_ROW, params -> {

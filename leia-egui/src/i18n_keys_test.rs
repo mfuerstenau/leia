@@ -3,8 +3,8 @@
 //!
 //! - every key that `src/` names, `gui-…`, `common-…`, `client-…` or `key-…`, is in English and
 //!   in German, and every `gui-…` key of English is used;
-//! - no literal of `src/` spells words of the GUI's own, but for a line marked `// not words`,
-//!   with its reason.
+//! - no literal of `src/` or of leia-widgets' `widgets/src/` spells words of the GUI's own, but
+//!   for a line marked `// not words`, with its reason.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -22,6 +22,8 @@ fn exempt(path: &str) -> bool {
         || path.ends_with("tests.rs")
         || path.ends_with("_test.rs")
         || path == "screens/patterns.rs"
+        // leia-widgets' English, for a context without the app's words (ADR 0169).
+        || path == "widgets/words.rs"
 }
 
 /// The key families of `src/`: a key is a literal such as `"gui-appearance-zoom"`.
@@ -210,24 +212,26 @@ fn referenced_in_files() -> BTreeSet<String> {
     ids
 }
 
-/// The `.rs` files of `src/`, by their path below it, with their text.
+/// The `.rs` files of `src/`, by their path below it, and of leia-widgets' `widgets/src/`, as
+/// `widgets/<path>` (ADR 0169), with their text.
 fn sources() -> Vec<(String, String)> {
-    let root = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/src"));
-    let mut files = Vec::new();
-    collect(&root, &mut files);
-    files.sort();
-    files
-        .into_iter()
-        .map(|path| {
+    let mut found = Vec::new();
+    for (dir, prefix) in [("/src", ""), ("/widgets/src", "widgets/")] {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR").to_owned() + dir);
+        let mut files = Vec::new();
+        collect(&root, &mut files);
+        files.sort();
+        found.extend(files.into_iter().map(|path| {
             let text = std::fs::read_to_string(&path).unwrap();
             let name = path
                 .strip_prefix(&root)
                 .unwrap()
                 .to_string_lossy()
                 .replace('\\', "/");
-            (name, text)
-        })
-        .collect()
+            (format!("{prefix}{name}"), text)
+        }));
+    }
+    found
 }
 
 fn collect(dir: &Path, files: &mut Vec<PathBuf>) {

@@ -11,11 +11,9 @@
 
 use egui::{CornerRadius, Key, Modifiers, Sense, Stroke, Ui, pos2, vec2};
 
-use crate::widgets::{button::Size, field::Select};
 use crate::{
     format::{num, size},
     i18n::Arg,
-    icons, keys,
     methods::{
         CancelCheck, ListCheckTargetsAgain, RunCheck, ScrollCheckOutput, SetCheckLevel,
         SetCheckThreads, StartCheckScreen, ToggleCheck, ToggleCheckAll,
@@ -29,15 +27,17 @@ use crate::{
     screens::Nav,
     session::Session,
     shell,
-    theme::{self, Variant, c},
-    widgets::{
-        alert::{Kind, alert},
-        jobs::{Job, job_row},
-        output::{self, Lines, Output},
-        table::{Column, HEADER, Height, ROW, Table, Width, Window},
-    },
+    widgets::jobs::{Job, job_row},
     words,
 };
+use leia_widgets::{
+    alert::{Kind, alert},
+    icons, keys,
+    output::{self, Lines, Output},
+    table::{Column, HEADER, Height, ROW, SortKey, Table, TableResponse, WholeRows, Width},
+    theme::{self, Variant, c},
+};
+use leia_widgets::{button::Size, field::Select};
 
 /// How many lines of the output the view carries on either side of its anchor: more than a pane
 /// shows, as the TUI's.
@@ -620,11 +620,19 @@ fn targets(
             (i, target)
         })
         .collect();
-    let window = Window {
-        list: view.session,
-        selected: Some(cursor),
-        ..Window::whole(&items)
-    };
+    // A tree: the indexes, each with its segments under it, which sort among themselves.
+    let mut whole = WholeRows::new(&items, |(_, target): &(usize, Target<'_>), column| {
+        match (target, column) {
+            (Target::Index(index), 2) => SortKey::text(display_name(index)),
+            (Target::Segment(segment), 2) => SortKey::text(segment.target.name.as_str()),
+            (target, 3) => SortKey::opt_int(docs(target)),
+            (Target::Segment(segment), 4) => SortKey::opt_int(segment.target.size_bytes),
+            _ => SortKey::None,
+        }
+    })
+    .tree(|(_, target)| usize::from(matches!(target, Target::Segment(_))))
+    .list(view.session)
+    .selection(Some(cursor));
     let compact = theme::compact(ui);
     let (target_title, docs_title, size_title) = (
         tr.t("gui-check-col-target"),
@@ -632,18 +640,18 @@ fn targets(
         tr.t("common-column-size"),
     );
     let full = [
-        Column::left("", Width::Fixed(28.0)),
-        Column::left("", Width::Fixed(22.0)),
+        Column::spacer(Width::Fixed(28.0)),
+        Column::spacer(Width::Fixed(22.0)),
         Column::left(&target_title, Width::Fixed(220.0)),
         Column::right(&docs_title, Width::Fixed(72.0)),
         Column::right(&size_title, Width::Fixed(92.0)),
-        Column::left("", Width::Fixed(24.0)),
-        Column::left("", Width::Fill(1.0)),
+        Column::spacer(Width::Fixed(24.0)),
+        Column::spacer(Width::Fill(1.0)),
     ];
     // Below the compact width: no detail column.
     let narrow = [
-        Column::left("", Width::Fixed(28.0)),
-        Column::left("", Width::Fixed(22.0)),
+        Column::spacer(Width::Fixed(28.0)),
+        Column::spacer(Width::Fixed(22.0)),
         Column::left(&target_title, Width::Fill(1.0)),
         Column::right(&docs_title, Width::Fixed(64.0)),
         Column::right(&size_title, Width::Fixed(92.0)),
@@ -652,9 +660,11 @@ fn targets(
     let table = Table::new("check-targets", columns).height(height);
     let id = table.id();
     let mut toggle = None;
-    let answer = table.show_copyable(
+    let mut answer = TableResponse::default();
+    table.show_copyable(
         ui,
-        &window,
+        &mut whole,
+        &mut answer,
         |ui, (i, target), column, _| match (target, column) {
             (Target::Index(index), 0) => {
                 if mark_box(ui, index.mark, !running).clicked() {

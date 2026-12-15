@@ -15,7 +15,6 @@ use egui::{Key, Modifiers, Ui};
 use crate::widgets::browser::Browse;
 use crate::{
     i18n::{Arg, Tr},
-    icons, keys,
     methods::{
         BackConvertWindow, ChooseConvertTarget, SetConvertDocValues, SetConvertOptions,
         StartConvertWindow, StopConvertCopy, WriteConvertCopy,
@@ -30,15 +29,18 @@ use crate::{
     rpc::Call,
     screens::{Nav, export::footer},
     session::Session,
-    theme::{self, Variant, c},
     widgets::{
-        alert::{Kind, alert, field_error},
-        button::Size,
-        field::{Select, TextField, select},
         jobs::{Job, job_row},
         path::{PathField, PathLook},
     },
     words,
+};
+use leia_widgets::{
+    alert::{Kind, alert, field_error},
+    button::Size,
+    field::{Select, TextField, select},
+    icons, keys,
+    theme::{self, Variant, c},
 };
 
 /// The choices of the segments, each with the key of its words.

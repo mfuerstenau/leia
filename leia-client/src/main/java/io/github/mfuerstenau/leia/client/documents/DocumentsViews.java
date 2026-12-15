@@ -100,6 +100,9 @@ public final class DocumentsViews {
                 switch (model.sort()) {
                     case NUMBER -> DocumentsSort.NUMBER;
                     case NAME -> DocumentsSort.NAME;
+                    case FLAGS -> DocumentsSort.FLAGS;
+                    case NORM -> DocumentsSort.NORM;
+                    case VALUE -> DocumentsSort.VALUE;
                 },
                 model.descending(),
                 model.hideEmpty(),

@@ -19,15 +19,15 @@ use crate::{
     rpc::{Call, Client},
     screens::Nav,
     session::Session,
-    theme::{self, Tone, Variant},
-    widgets::{
-        alert::{Kind, alert},
-        button::Size,
-        path::{PathField, PathLook},
-        recent::{self, Picked},
-        states::Action,
-    },
+    widgets::path::{PathField, PathLook},
     words,
+};
+use leia_widgets::{
+    alert::{Kind, alert},
+    button::Size,
+    recent::{self, Picked},
+    states::Action,
+    theme::{self, Tone, Variant},
 };
 
 /// How many recent paths the menu shows; the arrows step through all of them.
@@ -290,7 +290,7 @@ impl OpenScreen {
                         theme::spinner(ui, 14.0);
                     } else {
                         let open = theme::button(ui, &tr.t("common-open-title"), Variant::Primary);
-                        crate::keys::cap(&open, "↵");
+                        leia_widgets::keys::cap(&open, "↵");
                         if open.clicked() {
                             self.open(client);
                         }
@@ -326,7 +326,7 @@ impl OpenScreen {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
             let switch = theme::switch(ui, view.mode == OpenMode::Reader);
-            crate::keys::cap(&switch, "N");
+            leia_widgets::keys::cap(&switch, "N");
             let caption = theme::label(
                 ui,
                 tr.t("gui-open-reader-switch"),
@@ -586,13 +586,13 @@ impl OpenScreen {
                     Some(why) => reopen.on_disabled_hover_text(why),
                     None => reopen.on_hover_text(tr.t("gui-open-reopen-tip")),
                 };
-                crate::keys::cap(&reopen, "⇧R");
+                leia_widgets::keys::cap(&reopen, "⇧R");
                 if reopen.clicked() {
                     self.index_ask = Some(true);
                 }
                 let close = theme::small_button(ui, &tr.t("gui-action-close"), Variant::Outline)
                     .on_hover_text(tr.t("gui-open-close-tip"));
-                crate::keys::cap(&close, "⇧W");
+                leia_widgets::keys::cap(&close, "⇧W");
                 if close.clicked() {
                     self.index_ask = Some(false);
                 }

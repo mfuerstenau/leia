@@ -9,6 +9,8 @@ use std::sync::{Arc, LazyLock};
 
 use egui::{Context, Id};
 
+use leia_widgets::words::Text;
+
 use crate::i18n::{Arg, ArgKind, Lang, Locales, Tr};
 use crate::protocol::{Message, MessageArg, MessageArgKind};
 
@@ -32,6 +34,71 @@ pub fn english() -> Tr {
 /// Puts the translator into the context, for this frame's widgets.
 pub fn install(ctx: &Context, tr: &Tr) {
     ctx.data_mut(|d| d.insert_temp(Id::unique(TR), tr.clone()));
+    leia_widgets::words::install(ctx, Arc::new(Widgets(tr.clone())));
+}
+
+/// The widgets' texts (leia-widgets' `Text`, ADR 0169) in the language chosen: `gui.ftl`'s.
+pub struct Widgets(pub Tr);
+
+impl leia_widgets::words::Words for Widgets {
+    fn text(&self, text: Text<'_>) -> String {
+        let tr = &self.0;
+        let count = |n: usize| i64::try_from(n).unwrap_or(i64::MAX);
+        match text {
+            Text::Copy => tr.t("gui-action-copy"),
+            Text::CopyRow => tr.t("gui-table-copy-row"),
+            Text::LoadingMore => tr.t("gui-table-loading-more"),
+            Text::Apply => tr.t("gui-action-apply"),
+            Text::Cancel => tr.t("gui-action-cancel"),
+            Text::Close { key } => tr.t_args("gui-dialog-close", &[Arg::key("key", key)]),
+            Text::SplitDrag { keys } => tr.t_args("gui-split-drag", &[Arg::key("keys", keys)]),
+            Text::KeysLegend { ctrl } => tr.t_args("gui-keys-legend", &[Arg::text("ctrl", ctrl)]),
+            Text::Key(name) => tr.keys(name),
+            Text::OutputFollow => tr.t("gui-output-follow"),
+            Text::OutputFollowStart => tr.t("gui-output-follow-start"),
+            Text::OutputFollowStop => tr.t("gui-output-follow-stop"),
+            Text::OutputNothingYet => tr.t("gui-output-nothing-yet"),
+            Text::OutputCopyLine => tr.t("gui-output-copy-line"),
+            Text::OutputCopyLoaded => tr.t("gui-output-copy-loaded"),
+            Text::OutputShownNone => tr.t("gui-output-shown-none"),
+            Text::OutputShown {
+                first,
+                last,
+                count: all,
+            } => tr.t_args(
+                "gui-output-shown",
+                &[
+                    Arg::number("first", count(first)),
+                    Arg::number("last", count(last)),
+                    Arg::number("count", count(all)),
+                ],
+            ),
+            Text::SortBy { column } => {
+                tr.t_args("gui-table-sort-by", &[Arg::text("column", column)])
+            }
+            Text::Sorting {
+                loaded,
+                total: Some(total),
+            } => tr.t_args(
+                "gui-table-sorting-of",
+                &[
+                    Arg::number("loaded", i64::try_from(loaded).unwrap_or(i64::MAX)),
+                    Arg::number("total", i64::try_from(total).unwrap_or(i64::MAX)),
+                ],
+            ),
+            Text::Sorting {
+                loaded,
+                total: None,
+            } => tr.t_args(
+                "gui-table-sorting",
+                &[Arg::number(
+                    "loaded",
+                    i64::try_from(loaded).unwrap_or(i64::MAX),
+                )],
+            ),
+            Text::StopSorting => tr.t("gui-action-stop"),
+        }
+    }
 }
 
 /// The context's translator, English where none was put in.

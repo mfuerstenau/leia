@@ -13,11 +13,10 @@ mod viewer;
 
 use egui::{Align, Key, Layout, Modifiers, ScrollArea, Ui, vec2};
 
-use crate::widgets::button::{IconButton, Size, menu_item};
 use crate::{
     format::{self, NONE, num},
     i18n::Arg,
-    icons, keys, marks,
+    marks,
     methods::{
         ArrangeDocuments, CancelDocuments, ClearDocumentsFilter, FilterDocuments, MarkDocuments,
         OpenDocumentsRow, PinDocumentsSegment, RebuildDocumentsField, RestoreDocuments,
@@ -38,17 +37,18 @@ use crate::{
     },
     rpc::{Call, Client},
     session::Session,
-    theme::{self, Tone, Variant, c},
     values::ValueTexts,
-    widgets::{
-        alert::{Kind, alert},
-        bands::{self, Foot},
-        field::{self, TextField, select},
-        jobs::{Job, job_row},
-        split, states,
-        table::{Column, Height, Table, TableResponse, Width, Window},
-    },
+    widgets::jobs::{Job, job_row},
     words,
+};
+use leia_widgets::button::{IconButton, Size, menu_item};
+use leia_widgets::{
+    alert::{Kind, alert},
+    bands::{self, Foot},
+    field::{self, TextField, select},
+    icons, keys, split, states,
+    table::{Column, Height, Sort, SortKey, Table, TableResponse, WholeRows, Width, Windowed},
+    theme::{self, Tone, Variant, c},
 };
 
 use super::{Nav, analysis, commits, search, terms};
@@ -1018,9 +1018,10 @@ fn keys_of(
             numbers: view.numbers,
         });
     } else if pressed(Modifiers::CTRL, Key::S) {
+        // The TUI's s: # and the field's name; from a title's sort, back to #.
         let sort = match view.sort {
             DocumentsSort::Number => DocumentsSort::Name,
-            DocumentsSort::Name => DocumentsSort::Number,
+            _ => DocumentsSort::Number,
         };
         asks.push(Ask::Arrange {
             sort,
@@ -1425,11 +1426,18 @@ fn texts(value: &str, binary: bool) -> String {
 
 // --- The fields (DO-1) -------------------------------------------------------------------------------
 
+/// The columns of the fields table, the spacer before the value without a sort.
+const SORTS: [Option<DocumentsSort>; 6] = [
+    Some(DocumentsSort::Number),
+    Some(DocumentsSort::Name),
+    Some(DocumentsSort::Flags),
+    Some(DocumentsSort::Norm),
+    None,
+    Some(DocumentsSort::Value),
+];
+
 fn sort_column(sort: DocumentsSort) -> usize {
-    match sort {
-        DocumentsSort::Number => 0,
-        DocumentsSort::Name => 1,
-    }
+    SORTS.iter().position(|s| *s == Some(sort)).unwrap_or(0)
 }
 
 fn selected_row(view: &DocumentsView) -> Option<&DocumentsRow> {
@@ -1471,19 +1479,12 @@ fn fields_pane(
     if let Some(row) = response.activate {
         asks.push(activate_ask(view, features, row, response.double));
     }
-    if let Some(column) = response.sort {
-        let sort = if column == 0 {
-            DocumentsSort::Number
-        } else {
-            DocumentsSort::Name
-        };
+    if let Some(asked) = response.sort
+        && let Some(sort) = SORTS.get(asked.column).copied().flatten()
+    {
         asks.push(Ask::Arrange {
             sort,
-            descending: if sort == view.sort {
-                !view.descending
-            } else {
-                false
-            },
+            descending: asked.descending,
             hide_empty: view.hide_empty,
             numbers: view.numbers,
         });
@@ -1498,11 +1499,17 @@ fn fields_table(
     values: &ValueTexts,
     height: f32,
 ) -> TableResponse {
-    let window = Window {
-        list: view.session,
-        selected: view.selected_row.and_then(|r| usize::try_from(r).ok()),
-        ..Window::whole(&view.rows)
-    };
+    // The session sorts the fields, as the TUI's s does.
+    let mut rows = Windowed::new(view.session, 0, &view.rows, view.rows.len())
+        .selection(view.selected_row.and_then(|r| usize::try_from(r).ok()))
+        .sorted(
+            Some(Sort {
+                column: sort_column(view.sort),
+                descending: view.descending,
+            }),
+            None,
+        );
+    let mut answer = TableResponse::default();
     let tr = &crate::words::tr(ui.ctx());
     let titles = [
         tr.t("common-column-field"),
@@ -1511,20 +1518,20 @@ fn fields_table(
         tr.t("common-column-value"),
     ];
     let columns = [
-        Column::left("#", Width::Fixed(40.0)).sortable(),
-        Column::left(&titles[0], Width::Fixed(124.0)).sortable(),
+        Column::left("#", Width::Fixed(40.0)),
+        Column::left(&titles[0], Width::Fixed(124.0)),
         Column::left(&titles[1], Width::Fixed(78.0)),
         Column::right(&titles[2], Width::Fixed(44.0)),
-        Column::left("", Width::Fixed(12.0)),
+        Column::spacer(Width::Fixed(12.0)),
         Column::left(&titles[3], Width::Fill(1.0)),
     ];
     Table::new("documents-fields", &columns)
         .height(Height::Fixed(height))
-        .sorted(Some((sort_column(view.sort), view.descending)))
         .horizontal_arrows()
         .show_copyable(
             ui,
-            &window,
+            &mut rows,
+            &mut answer,
             |ui, row: &DocumentsRow, column, _| {
                 let dim = row.empty;
                 match column {
@@ -1579,7 +1586,8 @@ fn fields_table(
                     summary(tr, &row.field, |n| values.number(n, view.numbers)),
                 ]
             },
-        )
+        );
+    answer
 }
 
 /// Below the fields: the field seek, hide empty and the number format, a row or two, and the
@@ -2033,7 +2041,7 @@ fn details(
             }
         });
     let scrolls = output.content_size.y > output.inner_rect.height() + 0.5;
-    crate::widgets::table::keep_the_wheel(ui, output.inner_rect, scrolls, false);
+    leia_widgets::table::keep_the_wheel(ui, output.inner_rect, scrolls, false);
     ask
 }
 
@@ -2408,7 +2416,12 @@ fn term_vector_section(
 
 /// Terms with their frequencies and where they occur; a static table, its rows whole.
 fn term_table(ui: &mut Ui, salt: &str, terms: &[TermVectorTerm], freqs: bool) {
-    let window = Window::whole(terms);
+    // By term, the order the index has them in, unless a title sorts them.
+    let mut rows = WholeRows::new(terms, |term: &TermVectorTerm, column| match column {
+        0 => SortKey::text(texts(&term.term, term.binary)),
+        1 => SortKey::int(term.freq),
+        _ => SortKey::opt_int(term.positions.first().and_then(|p| p.position)),
+    });
     let tr = &crate::words::tr(ui.ctx());
     let titles = [
         tr.t("common-column-term"),
@@ -2418,7 +2431,7 @@ fn term_table(ui: &mut Ui, salt: &str, terms: &[TermVectorTerm], freqs: bool) {
     let columns = [
         Column::left(&titles[0], Width::Fixed(110.0)),
         Column::right(&titles[1], Width::Fixed(44.0)),
-        Column::left("", Width::Fixed(12.0)),
+        Column::spacer(Width::Fixed(12.0)),
         Column::left(&titles[2], Width::Fill(1.0)),
     ];
     Table::new(salt, &columns)
@@ -2429,7 +2442,8 @@ fn term_table(ui: &mut Ui, salt: &str, terms: &[TermVectorTerm], freqs: bool) {
         .static_rows()
         .show_copyable(
             ui,
-            &window,
+            &mut rows,
+            &mut (),
             |ui, term: &TermVectorTerm, column, _| match column {
                 0 => {
                     theme::truncated(ui, texts(&term.term, term.binary), 12.0, c().fg, false);

@@ -27,10 +27,8 @@ mod i18n;
 #[cfg(test)]
 mod i18n_keys_test;
 mod icon_pixels;
-mod icons;
-mod input;
-mod keys;
 mod language;
+mod list_sort;
 mod marks;
 mod remote;
 mod renderer;
@@ -39,7 +37,6 @@ mod screens;
 mod session;
 mod settings;
 mod shell;
-mod theme;
 mod values;
 mod widgets;
 mod window;
@@ -107,8 +104,11 @@ use crate::{
         terms::TermsScreen,
     },
     settings::Settings,
-    theme::Theme,
-    widgets::{jobs, states},
+    widgets::jobs,
+};
+use leia_widgets::{
+    input, keys, states,
+    theme::{self, Theme},
 };
 
 #[derive(Clone)]

@@ -11,6 +11,7 @@ import io.github.mfuerstenau.leia.client.search.SearchModel.HitList;
 import io.github.mfuerstenau.leia.client.search.SearchModel.Mode;
 import io.github.mfuerstenau.leia.client.search.SearchModel.Running;
 import io.github.mfuerstenau.leia.client.search.SearchModel.Submitted;
+import io.github.mfuerstenau.leia.client.session.ListOrder;
 import io.github.mfuerstenau.leia.client.session.Slice;
 import io.github.mfuerstenau.leia.protocol.app.documents.DocumentsMatchQuery;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchClauseComparison;
@@ -28,12 +29,15 @@ import io.github.mfuerstenau.leia.protocol.app.search.SearchSettings;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchSubmitted;
 import io.github.mfuerstenau.leia.protocol.app.search.SearchView;
 import io.github.mfuerstenau.leia.protocol.index.IndexField;
+import io.github.mfuerstenau.leia.protocol.search.Hit;
 import io.github.mfuerstenau.leia.protocol.search.MoreLikeThisQuery;
 import io.github.mfuerstenau.leia.protocol.search.StartSearchParams;
+import io.github.mfuerstenau.leia.protocol.search.StoredScanHit;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.OptionalLong;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -52,6 +56,19 @@ public final class SearchViews {
      */
     public static SearchView of(
             SearchModel model, long session, long version, int window, @Nullable SearchHandOff handOff) {
+        SearchOrders orders = new SearchOrders();
+        orders.update(model);
+        return of(model, session, version, window, handOff, orders);
+    }
+
+    /** What {@code model} shows, its lists in the orders of {@code orders}, brought up to it (ADR 0170). */
+    static SearchView of(
+            SearchModel model,
+            long session,
+            long version,
+            int window,
+            @Nullable SearchHandOff handOff,
+            SearchOrders orders) {
         Mode mode = model.mode();
         List<String> fields = model.fields();
         Running running = model.runningSearch();
@@ -86,11 +103,12 @@ public final class SearchViews {
                 running == null
                         ? Optional.empty()
                         : Optional.of(new SearchRunning(running.more(), running.docsSearched())),
-                Optional.ofNullable(model.submitted()).map(submitted -> submitted(model, submitted, window)),
+                Optional.ofNullable(model.submitted())
+                        .map(submitted -> submitted(model, submitted, window, orders.hits)),
                 model.shownExplanation().map(explain -> explain(model, explain, true)),
                 Optional.ofNullable(model.highlighting()).map(SearchViews::highlighting),
                 mode == Mode.REGEX
-                        ? Optional.ofNullable(model.scan()).map(scan -> scan(model, scan, window))
+                        ? Optional.ofNullable(model.scan()).map(scan -> scan(model, scan, window, orders.scan))
                         : Optional.empty(),
                 mode == Mode.KNN ? Optional.ofNullable(model.recall()).map(SearchViews::recall) : Optional.empty(),
                 model.running(),
@@ -161,21 +179,27 @@ public final class SearchViews {
                 model.analyzerText());
     }
 
-    private static SearchSubmitted submitted(SearchModel model, Submitted submitted, int window) {
+    private static SearchSubmitted submitted(SearchModel model, Submitted submitted, int window, ListOrder<Hit> order) {
         Optional<MoreLikeThisQuery> like = submitted.params().query().moreLikeThis();
         OptionalInt likeSource = like.map(MoreLikeThisQuery::docId).orElse(OptionalInt.empty());
         HitList list = submitted.hits();
         return new SearchSubmitted(
                 Optional.ofNullable(submitted.error()),
-                list == null ? Optional.empty() : Optional.of(hitList(model, submitted.list(), list, window)),
+                list == null ? Optional.empty() : Optional.of(hitList(model, submitted.list(), list, window, order)),
                 like.isPresent(),
                 likeSource);
     }
 
-    private static SearchHitList hitList(SearchModel model, long id, HitList list, int window) {
+    private static SearchHitList hitList(SearchModel model, long id, HitList list, int window, ListOrder<Hit> order) {
         int size = list.hits().size();
         int selected = model.selected();
-        Slice slice = Slice.around(model.hitsCentre(), size, window);
+        Slice slice = Slice.around(order.position(model.hitsCentre()), size, window);
+        List<Integer> ranks = new java.util.ArrayList<>();
+        if (order.sorted()) {
+            for (int position = slice.from(); position < slice.to(); position++) {
+                ranks.add(order.natural(position) + 1);
+            }
+        }
         return new SearchHitList(
                 list.query(),
                 list.rewrittenQuery(),
@@ -188,8 +212,12 @@ public final class SearchViews {
                 id,
                 slice.from(),
                 size,
-                size > 0 && selected >= 0 ? OptionalInt.of(Math.min(selected, size - 1)) : OptionalInt.empty(),
-                slice.of(list.hits()));
+                size > 0 && selected >= 0
+                        ? OptionalInt.of(order.position(Math.min(selected, size - 1)))
+                        : OptionalInt.empty(),
+                order.rows(list.hits(), slice),
+                order.view(OptionalLong.empty()),
+                List.copyOf(ranks));
     }
 
     /** An explanation; {@code shown} with the look for why it doesn't match, which the pinned one hasn't (ADR 0162). */
@@ -212,10 +240,10 @@ public final class SearchViews {
                 Optional.ofNullable(highlighting.error()));
     }
 
-    private static SearchScan scan(SearchModel model, StoredScan scan, int window) {
+    private static SearchScan scan(SearchModel model, StoredScan scan, int window, ListOrder<StoredScanHit> order) {
         int size = scan.hits().size();
         int selected = scan.selectedRow();
-        Slice slice = Slice.around(model.scanCentre(), size, window);
+        Slice slice = Slice.around(order.position(model.scanCentre()), size, window);
         return new SearchScan(
                 scan.params(),
                 scan.running(),
@@ -226,8 +254,11 @@ public final class SearchViews {
                 model.scanId(),
                 slice.from(),
                 size,
-                size > 0 && selected >= 0 ? OptionalInt.of(Math.min(selected, size - 1)) : OptionalInt.empty(),
-                slice.of(scan.hits()));
+                size > 0 && selected >= 0
+                        ? OptionalInt.of(order.position(Math.min(selected, size - 1)))
+                        : OptionalInt.empty(),
+                order.rows(scan.hits(), slice),
+                order.view(OptionalLong.empty()));
     }
 
     private static SearchRecall recall(KnnRecall recall) {

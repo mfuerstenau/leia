@@ -7,7 +7,7 @@ use egui::{
     Stroke, StrokeKind, Ui, ViewportCommand, vec2,
 };
 
-use crate::{icons, theme, widgets::button::IconButton};
+use leia_widgets::{button::IconButton, icons, theme};
 
 /// The height of the title bar, and of the sidebar's top row beside it.
 pub const BAR: f32 = 44.0;

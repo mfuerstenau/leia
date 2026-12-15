@@ -161,11 +161,12 @@ pub fn window(
                     }
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                    let tr = crate::words::tr(ui.ctx());
-                    closed = crate::shell::icon_button(ui, crate::icons::X)
-                        .on_hover_text(
-                            tr.t_args("gui-dialog-close", &[crate::i18n::Arg::key("key", "Esc")]),
-                        )
+                    closed = crate::button::IconButton::new(crate::icons::X)
+                        .show(ui)
+                        .on_hover_text(crate::words::text(
+                            ui.ctx(),
+                            crate::words::Text::Close { key: "Esc" },
+                        ))
                         .clicked();
                 });
             });

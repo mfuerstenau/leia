@@ -2014,6 +2014,14 @@ public final class SearchModel {
     }
 
     /**
+     * The next page of hits, for a sort that loads them whole (ADR 0170); empty once they are all
+     * fetched, as far as a search goes, a page failed, or one is on its way.
+     */
+    public Optional<Request> nextHitsPage() {
+        return hitList().map(list -> nextPageAfter(list.hits.size() - 1)).orElse(Optional.empty());
+    }
+
+    /**
      * The frontend shows the hits up to row {@code row}, or the nearest there is (ADR 0153): their
      * window is around that row until the selection moves, and the next page comes once the last hit
      * fetched is shown. The selection stays.

@@ -5,13 +5,16 @@
 use egui::{Align, Color32, CornerRadius, Frame, Layout, Margin, Rect, Sense, Stroke, Ui, vec2};
 
 use crate::i18n::{Arg, Tr};
-use crate::widgets::button::{Button, IconButton, Size};
 use crate::{
-    format, icons, keys,
+    format,
     protocol::{Feature, OpenIndexResult, OpenMode, RuntimeFolder, RuntimeState},
     screens::{Nav, Needs, feature_name},
-    theme::{self, Tone, Variant},
     window,
+};
+use leia_widgets::button::{Button, IconButton, Size};
+use leia_widgets::{
+    icons, keys,
+    theme::{self, Tone, Variant},
 };
 
 pub const SIDEBAR: f32 = 232.0;

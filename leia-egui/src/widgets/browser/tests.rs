@@ -344,7 +344,7 @@ fn sorting_keeps_the_entry_selected() {
         listing("/data", &["a.txt", "b.txt", "c.txt"]),
     );
     browser.select(row(&browser, "a.txt"));
-    browser.sort_by(NAME);
+    browser.sort_by(leia_widgets::table::Sort::descending(NAME));
     assert_eq!(browser.selected, Some(2));
     assert_eq!(browser.selected_entry().unwrap().name, "a.txt");
 }
@@ -418,7 +418,7 @@ fn the_crumbs_lead_from_the_home_or_the_root() {
 fn it_draws_each_state_without_a_fault() {
     use egui::{Pos2, RawInput, Rect};
     let ctx = egui::Context::default();
-    theme::apply(&ctx, crate::theme::Theme::ZincDark, true);
+    theme::apply(&ctx, leia_widgets::theme::Theme::ZincDark, true);
     let calls = Recorder::default();
     let mut browser = Browser::new("drawn");
     let frame = |browser: &mut Browser| {

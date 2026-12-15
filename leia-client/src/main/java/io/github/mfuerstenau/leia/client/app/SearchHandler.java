@@ -84,6 +84,10 @@ final class SearchHandler {
                         AppMethods.SELECT_SEARCH_ROW,
                         params -> sessions.search(params.session()).selectRow(params.list(), params.row())),
                 AppHandler.of(
+                        AppMethods.ORDER_SEARCH,
+                        params -> sessions.search(params.session())
+                                .order(params.list(), params.by().orElse(null), params.descending())),
+                AppHandler.of(
                         AppMethods.SCROLL_SEARCH,
                         params -> sessions.search(params.session()).scroll(params.list(), params.row())),
                 AppHandler.of(AppMethods.OPEN_SEARCH_ROW, params -> {

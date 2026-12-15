@@ -5,7 +5,7 @@ They read the palette in use from tokens (`t.FG`), so a frame takes the palette 
 
 import tokens as t
 
-# Lucide's codepoints in assets/fonts/lucide.ttf (lucide-static 1.87.0), as src/icons.rs has them.
+# Lucide's codepoints in widgets/assets/fonts/lucide.ttf (lucide-static 1.87.0), as widgets/src/icons.rs has them.
 ICON = {
     "folder-open": "", "layout-dashboard": "", "list": "", "file-text": "",
     "search": "", "git-commit": "", "shield-check": "", "flask": "",

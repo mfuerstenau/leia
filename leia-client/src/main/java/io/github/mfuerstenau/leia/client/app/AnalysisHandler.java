@@ -56,6 +56,10 @@ final class AnalysisHandler {
                         AppMethods.SCROLL_ANALYSIS,
                         params -> sessions.analysis(params.session()).scroll(params.list(), params.row())),
                 AppHandler.of(
+                        AppMethods.ORDER_ANALYSIS,
+                        params -> sessions.analysis(params.session())
+                                .order(params.by().orElse(null), params.descending())),
+                AppHandler.of(
                         AppMethods.START_ANALYSIS_STOP_WORDS,
                         params -> sessions.analysis(params.session())
                                 .startStopWords(

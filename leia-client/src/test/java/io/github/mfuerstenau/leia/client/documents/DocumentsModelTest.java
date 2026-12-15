@@ -10,6 +10,7 @@ import io.github.mfuerstenau.leia.client.documents.DocumentsModel.SegmentStart;
 import io.github.mfuerstenau.leia.client.documents.DocumentsModel.SortKey;
 import io.github.mfuerstenau.leia.client.documents.DocumentsModel.Walk;
 import io.github.mfuerstenau.leia.client.terms.TermHit;
+import io.github.mfuerstenau.leia.client.values.FieldFlags;
 import io.github.mfuerstenau.leia.protocol.document.BytesValue;
 import io.github.mfuerstenau.leia.protocol.document.DocValues;
 import io.github.mfuerstenau.leia.protocol.document.DocumentField;
@@ -171,6 +172,37 @@ class DocumentsModelTest {
                         .map(i -> model.document().fields().get(i).name()))
                 .containsExactly("rank", "id", "body");
         assertThat(selected(model)).isEqualTo("body");
+    }
+
+    private static List<String> names(DocumentsModel model) {
+        return model.rows().stream()
+                .map(i -> model.document().fields().get(i).name())
+                .toList();
+    }
+
+    @Test
+    void theRowsSortByFlagsNormOrValueTheDocumentsOrderBreakingTies() {
+        DocumentsModel model = loaded(0);
+
+        // rank's doc value 7, a number, before the texts doc-0 and red blue.
+        model.arrange(SortKey.VALUE, false, true, NumberFormat.LONG);
+        assertThat(names(model)).containsExactly("rank", "id", "body");
+        model.arrange(SortKey.VALUE, true, true, NumberFormat.LONG);
+        assertThat(names(model)).containsExactly("body", "id", "rank");
+        // No field has a norm: the document's order.
+        model.arrange(SortKey.NORM, true, true, NumberFormat.LONG);
+        assertThat(names(model)).containsExactly("id", "body", "rank");
+        model.arrange(SortKey.FLAGS, false, true, NumberFormat.LONG);
+        List<String> byFlags = names(model).stream()
+                .sorted(java.util.Comparator.comparing(name -> FieldFlags.of(
+                        model.field(name).orElse(null),
+                        model.document().fields().stream()
+                                .filter(f -> f.name().equals(name))
+                                .findFirst()
+                                .orElseThrow())))
+                .toList();
+        assertThat(names(model)).isEqualTo(byFlags);
+        assertThat(SortKey.VALUE.column()).isEqualTo(4);
     }
 
     @Test

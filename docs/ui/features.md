@@ -111,6 +111,15 @@ The frame around every feature: what has to be there before any index is open.
   - The Log (SH-5) has a Connection source: the GUI's own record of the connection and ssh's lines.
   - leia doesn't change: `--rpc` over ssh's stdio, ended by the end of stdin.
 
+**SH-12 Every list sorts**: any table sorts by any of its titled columns, ascending, then descending, the selection kept on its row (ADR 0169, ADR 0170).
+- Requires: the table's own entry
+- Methods: a list that comes whole sorts in the frontend; the overview's and the documents' fields through `sortOverview` and `arrangeDocuments`; a windowed list through `orderTerms` (the terms, postings, doc values, a BKD tree's cells and a leaf's points, the HNSW graphs), `orderSearch` (the hits, the regex scan) and `orderAnalysis` (the tokens)
+- Notes:
+  - GUI only for now: a header's click, or Alt+S for the next titled column and Alt+Shift+S around, while the table has the focus. The TUI keeps each list in its own order, but for its fields' `s`.
+  - A windowed list is loaded whole in the client first, page by page, with the rows loaded on its last row and Stop, which returns it to its own order. Past 1,000,000 rows it is refused, and says so. The hits go as far as a search goes, 10,000.
+  - A new list is in its own order: another field, term, search or step, or a seek. The analysis's steps share their sort. Sorted, the hits' `#` is each hit's rank in the search.
+  - Apart from the search's own sort (SE-3), which is Lucene's and a new search.
+
 ### 3.2 Runtimes (RT), S0
 
 leia ships no Lucene. Without runtimes, indexes open only without a reader (S2), so this group is what gets a new install to S1.
@@ -266,7 +275,7 @@ Analysis works without an index. An index only adds its fields and their auto st
 - Requires: S3 · flag `INDEX_STATS`
 - Methods: `getIndexStats`; `startOverview`, `getOverview`
 
-**OV-2 Fields**: every field with its flags (indexed, stored, doc values, points, vectors, term vectors, norms) and counts, sortable.
+**OV-2 Fields**: every field with its flags (indexed, stored, doc values, points, vectors, term vectors, norms) and counts, sortable by each column (SH-12).
 - Requires: S3 · flag `INDEX_STATS`
 - Methods: `getIndexStats`; `selectOverviewField`, `sortOverview`
 - Notes: the source of the *field* input of most features below.

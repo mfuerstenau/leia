@@ -1,0 +1,11 @@
+[package]
+name = "leia-widgets"
+version.workspace = true
+edition.workspace = true
+description = "leia's GUI widgets over egui: the theme, the keys, the table and the patterns the screens share (leia's ADR 0169)"
+license.workspace = true
+publish = false
+
+[dependencies]
+# egui's own fonts (Hack, the monospace, and the emoji) under Inter and Lucide: theme::apply builds on them.
+egui = { workspace = true, features = ["default_fonts"] }

@@ -18,7 +18,6 @@ use egui::{
 
 use crate::{
     i18n::{Arg, Lang, Tr},
-    icons,
     methods::GetStoredValue,
     protocol::{
         BytesValue, DocumentField, FieldMatches, Float32, GetStoredValueParams,
@@ -26,14 +25,15 @@ use crate::{
     },
     rpc::{Call, Pending},
     shell,
+};
+use leia_widgets::{
+    button::Size,
+    field::TextField,
+    icons,
+    popover::{FormAnswer, form_row, popover_button, popover_form},
+    states,
+    text_select::{Selection, Spot, select_by_pointer},
     theme::{self, Variant, c},
-    widgets::{
-        button::Size,
-        field::TextField,
-        popover::{FormAnswer, form_row, popover_button, popover_form},
-        states,
-        text_select::{Selection, Spot, select_by_pointer},
-    },
 };
 
 /// The size of a value's text that `getDocument` sends at most: its cut (leia's ADR 0117).
@@ -1464,7 +1464,7 @@ impl Viewer {
         // Esc lets go of a selection first, before the dialog reads it as its close.
         if self.selection.is_some_and(|s| !s.is_empty())
             && !egui::Popup::is_any_open(ctx)
-            && !crate::keys::typing(ctx)
+            && !leia_widgets::keys::typing(ctx)
             && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
         {
             self.selection = None;
@@ -1885,7 +1885,7 @@ impl Viewer {
     /// Ctrl+. the segments, Ctrl+P pins one, as on the documents screen; Ctrl+C copies, M and
     /// Shift+M the matches; T, H, J and D the modes.
     fn keys(&mut self, ctx: &egui::Context) {
-        if crate::keys::typing(ctx) || egui::Popup::is_any_open(ctx) {
+        if leia_widgets::keys::typing(ctx) || egui::Popup::is_any_open(ctx) {
             return;
         }
         let pressed = |key, modifiers| ctx.input_mut(|i| i.consume_key(modifiers, key));
@@ -2381,8 +2381,9 @@ mod tests {
     }
     mod dialog {
         use super::*;
-        use crate::{rpc::Method, theme::Theme};
+        use crate::rpc::Method;
         use egui::{OutputCommand, PointerButton, RawInput};
+        use leia_widgets::theme::Theme;
 
         /// Answers nothing: the values shown aren't cut, so the viewer calls nothing.
         struct Silent;

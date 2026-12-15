@@ -6,13 +6,15 @@ use egui::{Frame, Margin, PopupCloseBehavior, RectAlign, Sense, Stroke, Ui};
 
 use crate::{
     i18n::Lang,
-    icons, keys,
     language::Language,
     renderer::{self, Choice},
     settings::{self, Settings},
     shell,
-    theme::{self, Theme, Variant},
     widgets::picker::{self, FileDialog},
+};
+use leia_widgets::{
+    icons, keys,
+    theme::{self, Theme, Variant},
 };
 
 /// What the popup changed.
@@ -59,7 +61,7 @@ pub fn button(
                     ui.spacing_mut().item_spacing.y = 4.0;
                     heading(ui, &tr.t("gui-appearance-theme"));
                     for option in Theme::ALL {
-                        if choice(ui, &option.name(tr), settings.theme == option)
+                        if choice(ui, &theme_name(tr, option), settings.theme == option)
                             && settings.theme != option
                         {
                             settings.theme = option;
@@ -254,6 +256,17 @@ fn choice(ui: &mut Ui, label: &str, on: bool) -> bool {
             .inner
         });
     row.inner || row.response.interact(Sense::CLICK).clicked()
+}
+
+/// A theme's name in the language chosen.
+pub fn theme_name(tr: &crate::i18n::Tr, theme: Theme) -> String {
+    tr.t(match theme {
+        Theme::ZincDark => "gui-theme-zinc-dark",
+        Theme::ZincLight => "gui-theme-zinc-light",
+        Theme::Nord => "gui-theme-nord",
+        Theme::NordAurora => "gui-theme-nord-aurora",
+        Theme::Acronym => "gui-theme-acronym",
+    })
 }
 
 #[cfg(test)]

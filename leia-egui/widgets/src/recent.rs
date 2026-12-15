@@ -5,8 +5,8 @@
 use egui::{Frame, Margin, Popup, PopupCloseBehavior, RectAlign, Stroke, Ui};
 
 use crate::{
+    button::{Button, IconButton, MenuItem, Side, Size},
     theme::{self, c},
-    widgets::button::{Button, IconButton, MenuItem, Side, Size},
 };
 
 /// How wide the menu is at most; an entry longer than that ends in `…`.
