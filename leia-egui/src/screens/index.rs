@@ -25,6 +25,7 @@ use crate::{
     rpc::{Call, Pending, RpcError},
 };
 use leia_widgets::button::{Button, MenuItem, Side, Size};
+use leia_widgets::theme::Role;
 use leia_widgets::{
     icons,
     theme::{self, Tone, c},
@@ -179,7 +180,7 @@ impl IndexMenu {
                     })
                     .show(ui, |ui| {
                         ui.spacing_mut().item_spacing.y = 2.0;
-                        theme::truncated(ui, tilde(&opened.path), 13.0, c().fg, true);
+                        theme::role_cut(ui, Role::Strong, tilde(&opened.path));
                         theme::paragraph(ui, read_by(tr, opened), 12.0, c().muted_fg);
                     });
                 theme::rule(ui);
