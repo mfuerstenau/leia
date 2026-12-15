@@ -13,6 +13,7 @@ use crate::{
         SearchView, SortMissing, SortSelector, SortType,
     },
 };
+use leia_widgets::theme::Role;
 use leia_widgets::{
     field::{TextField, select},
     popover::form_row,
@@ -331,7 +332,7 @@ fn point_title(t: PointType) -> &'static str {
 fn like_rows(ui: &mut Ui, view: &SearchView, like: &mut SearchLike, stop_words: &mut String) {
     ui.spacing_mut().item_spacing.y = 6.0;
     let tr = &crate::words::tr(ui.ctx());
-    theme::label(ui, tr.t("common-search-like-fields"), 13.0, c().fg, false);
+    theme::role(ui, Role::Body, tr.t("common-search-like-fields"));
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = egui::vec2(12.0, 6.0);
         for field in &view.settings.like_fields {
@@ -340,7 +341,7 @@ fn like_rows(ui: &mut Ui, view: &SearchView, like: &mut SearchLike, stop_words: 
             let clicked = theme::row(ui, 20.0, |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 let clicked = theme::checkbox(ui, on).clicked();
-                theme::label(ui, field, 12.0, c().fg, false);
+                theme::role(ui, Role::Small, field);
                 clicked
             });
             if clicked {
@@ -367,7 +368,7 @@ fn like_rows(ui: &mut Ui, view: &SearchView, like: &mut SearchLike, stop_words: 
     });
     form_row(ui, &tr.t("gui-search-form-word-length"), |ui| {
         number(ui, &mut like.min_word_len, i32::MAX);
-        theme::label(ui, tr.t("gui-analyzer-to"), 12.0, c().muted_fg, false);
+        theme::role(ui, Role::Secondary, tr.t("gui-analyzer-to"));
         number(ui, &mut like.max_word_len, i32::MAX);
     });
     form_row(ui, &tr.t("common-search-boost"), |ui| {
@@ -495,7 +496,7 @@ fn scoring_rows(
         });
     }
     theme::rule(ui);
-    theme::label(ui, tr.t("gui-search-sort"), 13.0, c().fg, true);
+    theme::role(ui, Role::Strong, tr.t("gui-search-sort"));
     let mut remove = None;
     for (i, level) in scoring.levels.iter_mut().enumerate() {
         egui::Frame::new()
@@ -586,13 +587,7 @@ fn level_rows(ui: &mut Ui, view: &SearchView, level: &mut SearchSortLevel, i: us
         if theme::switch(ui, level.reverse).clicked() {
             level.reverse = !level.reverse;
         }
-        theme::label(
-            ui,
-            tr.t("gui-search-form-reversed"),
-            12.0,
-            c().muted_fg,
-            false,
-        );
+        theme::role(ui, Role::Secondary, tr.t("gui-search-form-reversed"));
     });
     if level.target != SearchSortTarget::Field {
         return;
@@ -607,13 +602,7 @@ fn level_rows(ui: &mut Ui, view: &SearchView, level: &mut SearchSortLevel, i: us
     };
     theme::row(ui, 34.0, |ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
-        theme::label(
-            ui,
-            tr.t("gui-search-form-read-as"),
-            12.0,
-            c().muted_fg,
-            false,
-        );
+        theme::role(ui, Role::Secondary, tr.t("gui-search-form-read-as"));
         if numeric(sortable.doc_values) {
             let titles: Vec<&str> = NUMERIC_TYPES.iter().map(|t| type_title(*t)).collect();
             let id = ("sort-type", i); // not words: an id
@@ -621,10 +610,10 @@ fn level_rows(ui: &mut Ui, view: &SearchView, level: &mut SearchSortLevel, i: us
                 level.sort_type = NUMERIC_TYPES[t];
             }
         } else {
-            theme::label(ui, type_title(SortType::String), 12.0, c().fg, false);
+            theme::role(ui, Role::Small, type_title(SortType::String));
         }
         if sortable.selectors.len() > 1 {
-            theme::label(ui, tr.t("common-column-value"), 12.0, c().muted_fg, false);
+            theme::role(ui, Role::Secondary, tr.t("common-column-value"));
             let names: Vec<String> = sortable
                 .selectors
                 .iter()
@@ -637,13 +626,7 @@ fn level_rows(ui: &mut Ui, view: &SearchView, level: &mut SearchSortLevel, i: us
                 level.selector = sortable.selectors[s];
             }
         }
-        theme::label(
-            ui,
-            tr.t("gui-search-column-missing"),
-            12.0,
-            c().muted_fg,
-            false,
-        );
+        theme::role(ui, Role::Secondary, tr.t("gui-search-column-missing"));
         let names: Vec<String> = MISSING.iter().map(|m| missing_title(tr, *m)).collect();
         let titles: Vec<&str> = names.iter().map(String::as_str).collect();
         let shown = missing_title(tr, level.missing);
@@ -667,8 +650,9 @@ fn fields_rows(ui: &mut Ui, all: &[String], shown: &mut Vec<String>) {
             shown.clear();
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            theme::label(
+            theme::role(
                 ui,
+                Role::Faint,
                 tr.t_args(
                     "gui-terms-of",
                     &[
@@ -676,9 +660,6 @@ fn fields_rows(ui: &mut Ui, all: &[String], shown: &mut Vec<String>) {
                         Arg::number("count", all.len() as i64),
                     ],
                 ),
-                12.0,
-                c().faint_fg,
-                false,
             );
         });
     });
@@ -696,7 +677,7 @@ fn fields_rows(ui: &mut Ui, all: &[String], shown: &mut Vec<String>) {
                             .horizontal(|ui| {
                                 ui.spacing_mut().item_spacing.x = 6.0;
                                 let clicked = theme::checkbox(ui, on).clicked();
-                                theme::label(ui, field, 12.0, c().fg, false);
+                                theme::role(ui, Role::Small, field);
                                 clicked
                             })
                             .inner;
