@@ -44,6 +44,8 @@ use leia_widgets::{
     icons, keys,
     theme::{self, Variant, c},
 };
+use leia_widgets::{layout, theme::Role};
+use leia_widgets::{status, theme::Tone};
 
 /// The dialog's width, as the frames have it.
 const WIDTH: f32 = 560.0;
@@ -501,7 +503,11 @@ impl ExportWindow {
                 }
             }
             Phase::Ended { ok, line } => {
-                outcome(ui, ok, &line);
+                if ok {
+                    status::outcome(ui, icons::CHECK, Tone::Success, &line);
+                } else {
+                    status::outcome(ui, icons::CIRCLE_X, Tone::Error, &line);
+                }
                 if footer(ui, &[(&tr.t("gui-action-close"), Variant::Primary)]).is_some() {
                     asks.push(Ask::Close);
                 }
@@ -516,9 +522,8 @@ impl ExportWindow {
         if let Some(host) = self.host.clone() {
             self.target_row(ui, tr, &host, starting, asks);
         }
-        ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 8.0;
-            theme::label(ui, tr.t("common-column-file"), 13.0, c().fg, true);
+        layout::vbox(ui, layout::GAP_S, |ui| {
+            theme::role(ui, Role::Strong, tr.t("common-column-file"));
             let shown_error = if here {
                 self.here_error(tr)
             } else {
@@ -569,7 +574,7 @@ impl ExportWindow {
                         }
                         (None, false) => tr.t("gui-export-file-hint"),
                     };
-                    theme::label(ui, hint, 12.0, c().muted_fg, false);
+                    theme::role(ui, Role::Secondary, hint);
                 }
             }
         });
@@ -874,10 +879,8 @@ fn terms_options(ui: &mut Ui, tr: &Tr, view: &ExportView, asks: &mut Vec<Ask>) {
     let format = view.format.unwrap_or(TermExportFormat::Luke);
     let starting = view.state == ExportWindowState::Starting;
     ui.add_enabled_ui(!starting, |ui| {
-        ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 8.0;
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 10.0;
+        layout::vbox(ui, layout::GAP_S, |ui| {
+            layout::hbox(ui, 10.0, |ui| {
                 theme::label(ui, tr.t("gui-export-delimiter"), 13.0, c().muted_fg, false);
                 let names: Vec<String> = DELIMITERS.iter().map(|(_, key)| tr.t(key)).collect();
                 let names: Vec<&str> = names.iter().map(String::as_str).collect();
@@ -921,13 +924,12 @@ fn document_options(ui: &mut Ui, tr: &Tr, view: &ExportView, asks: &mut Vec<Ask>
         "gui-export-no-rebuild"
     });
     ui.add_enabled_ui(view.rebuilds && !starting, |ui| {
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 12.0;
+        layout::hbox_top(ui, layout::GAP_M, |ui| {
             let switch = theme::switch(ui, view.indexed_terms && view.rebuilds);
             let text = ui
                 .vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 2.0;
-                    theme::label(ui, tr.t("gui-export-indexed"), 13.0, c().fg, false);
+                    theme::role(ui, Role::Body, tr.t("gui-export-indexed"));
                     theme::paragraph(ui, &why, 12.0, c().muted_fg);
                 })
                 .response;
@@ -939,20 +941,6 @@ fn document_options(ui: &mut Ui, tr: &Tr, view: &ExportView, asks: &mut Vec<Ask>
                 });
             }
         });
-    });
-}
-
-/// How the export ended: a check and the words, or a cross and why.
-fn outcome(ui: &mut Ui, ok: bool, line: &str) {
-    ui.horizontal_top(|ui| {
-        ui.spacing_mut().item_spacing.x = 10.0;
-        let (glyph, color) = if ok {
-            (icons::CHECK, c().green)
-        } else {
-            (icons::CIRCLE_X, c().red)
-        };
-        theme::icon(ui, glyph, 16.0, color);
-        theme::paragraph(ui, line, 13.0, if ok { c().fg } else { c().red });
     });
 }
 
