@@ -133,7 +133,7 @@ cargo run -- --remote ana@index-host --remote-leia '~/leia/leia' --remote-key ~/
 | `--leia <script>` | leia's script (else `$LEIA`, else the one beside `leia-gui`, else, in a debug build, `../leia-app/build/leia/leia`) |
 | `--screen <place>\|patterns` | the place to start on, by its title in the sidebar (`open`, `overview`, `terms`, …, `jars`, `log`, `remote`); `patterns`, in no sidebar, shows the shared patterns for screenshots beside their frames |
 | `--pattern <name>` | the pattern `--screen patterns` starts on: `table`, `split`, `jobs`, `errors`, `states`, `blocked`, `dialog`, `popover`, `output`, `browser` or `remote` (ssh's questions as dialogs); `jobs`, `dialog`, `popover` and `browser` open their popup at the start, `browser` the path browser over a made-up home |
-| `--open <path>` | opens a path at the start, on the remote leia with `--remote` |
+| `--open <path>` | opens a path at the start, on the remote leia with `--remote`, and shows its overview, or its commits without a reader, unless `--screen` names the place |
 | `--remote <destination>` | connects to a leia on a host over ssh at the start, without a local leia (leia's ADR 0157) |
 | `--remote-leia <command>` | the command that runs leia on the host, `leia` by default; `--rpc` is appended |
 | `--remote-key <file>` | the private key, on this machine, that ssh uses (`-i`, with `IdentitiesOnly=yes`); else ssh's own keys, agent and config |

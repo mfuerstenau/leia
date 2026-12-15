@@ -123,6 +123,8 @@ struct Args {
     /// `--ssh`: the ssh program.
     ssh: Option<PathBuf>,
     screen: Nav,
+    /// `--screen` was given: the place to stay on, even as `--open` opens.
+    screen_given: bool,
     pattern: Option<Pattern>,
     open: Option<String>,
     /// `--open` opens without a reader.
@@ -186,6 +188,7 @@ fn args() -> anyhow::Result<Args> {
         remote_key: None,
         ssh: None,
         screen: Nav::Open,
+        screen_given: false,
         pattern: None,
         open: None,
         screenshot: None,
@@ -226,6 +229,7 @@ fn args() -> anyhow::Result<Args> {
                         let all: Vec<_> = places.map(slug).collect();
                         format!("no screen {name}: {}", all.join(", ")) // not words: the command line's error, English
                     })?;
+                args.screen_given = true;
             }
             "--pattern" => {
                 let name = value()?;
@@ -655,6 +659,8 @@ struct App {
     /// `setLanguage`, for the language chosen in the Appearance popup (SH-9).
     language_save: Option<Pending<GetLanguagesResult>>,
     open_on_start: Option<String>,
+    /// The first open stays on the Open place: `--screen open` asked for it with `--open`.
+    stay_on_open: bool,
     screenshot: Option<Screenshot>,
     /// The sidebar collapsed or not, as the user chose; `None` follows the window's width.
     sidebar: Option<bool>,
@@ -720,6 +726,7 @@ impl App {
             runtime_states: Vec::new(),
             runtime_servers: Vec::new(),
             open_on_start: args.open.clone(),
+            stay_on_open: args.screen_given && args.open.is_some(),
             sidebar: args.collapsed.then_some(true),
             narrow: None,
             hints: keys::Hints::new(args.hints),
@@ -812,8 +819,16 @@ impl App {
         self.patterns.poll();
         let changes = self.client.notifications();
         if let Some(opened) = self.open.poll(tr, &self.client, &changes) {
+            let next = after_open(
+                self.place,
+                opened.mode,
+                std::mem::take(&mut self.stay_on_open),
+            );
             self.opened = Some(opened);
             self.index_changed();
+            if let Some(place) = next {
+                self.go(place);
+            }
         }
         match self.index_menu.poll(tr) {
             Some(index::Out::Reopened(result)) => {
@@ -1736,9 +1751,34 @@ fn save_png(path: &std::path::Path, image: &egui::ColorImage) -> anyhow::Result<
     Ok(())
 }
 
+/// Where an index opened from the Open place leads (issue #3): its overview, or,
+/// opened without a reader, its commits, which need none; nowhere from another place, or where the
+/// Open place was asked to stay.
+fn after_open(place: Nav, mode: OpenMode, stay: bool) -> Option<Nav> {
+    (place == Nav::Open && !stay).then_some(match mode {
+        OpenMode::Reader => Nav::Overview,
+        OpenMode::DirectoryOnly => Nav::Commits,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_index_opened_shows_its_overview_or_without_a_reader_its_commits() {
+        assert_eq!(
+            after_open(Nav::Open, OpenMode::Reader, false),
+            Some(Nav::Overview)
+        );
+        assert_eq!(
+            after_open(Nav::Open, OpenMode::DirectoryOnly, false),
+            Some(Nav::Commits)
+        );
+        // --screen open with --open stays, as do the places an open came from elsewhere.
+        assert_eq!(after_open(Nav::Open, OpenMode::Reader, true), None);
+        assert_eq!(after_open(Nav::Terms, OpenMode::Reader, false), None);
+    }
 
     #[test]
     fn a_press_names_its_key_and_modifiers() {

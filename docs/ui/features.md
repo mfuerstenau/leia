@@ -170,7 +170,7 @@ leia ships no Lucene. Without runtimes, indexes open only without a reader (S2),
 **OP-3 Open an index**: open a path, which is one index or a folder with indexes below it, and make it the open index.
 - Requires: S0. With a reader: S1, the runtime of the index's version, and SX for a codec of its own. Without one: nothing more · input: a path typed (SH-8) or OP-1, options OP-2
 - Methods: `openIndex`, `getIndexStats`; `startOpenWindow`, `getOpenWindow`, `openIndexPath`
-- Notes: this is the step from S0 to S2 or S3. A failure says whether opening without a reader may help. Opening replaces the open index, and every session tied to an index ends. The open window survives its own open (ADR 0150).
+- Notes: this is the step from S0 to S2 or S3. A failure says whether opening without a reader may help. Opening replaces the open index, and every session tied to an index ends. The open window survives its own open (ADR 0150). The GUI then shows the index's overview, or its commits without a reader (issue #3); its Open place keeps the Opened card with Reopen, Close and Open another index.
 
 **OP-4 Reopen**: open the latest commit of the open index again, if it changed.
 - Requires: S3 · flag `REOPEN`
