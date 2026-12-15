@@ -360,10 +360,19 @@ pub fn apply(ctx: &egui::Context, theme: Theme, reduced_motion: bool) {
 }
 
 /// Sets the sizes, spacing, colours and motion of the whole app, from the current theme.
+///
+/// egui holds a dark and a light style and picks one by the system's theme, which it learns
+/// only on the first frame, after this first runs: both get leia's look, and egui's theme is
+/// the palette's, so that a light system doesn't bring in egui's own light style (issue #2).
 fn apply_visuals(ctx: &egui::Context) {
     let c = c();
     let reduced = reduced_motion();
-    ctx.global_style_mut(|style| {
+    ctx.set_theme(if c.dark {
+        egui::ThemePreference::Dark
+    } else {
+        egui::ThemePreference::Light
+    });
+    ctx.all_styles_mut(|style| {
         style.text_styles = [
             (TextStyle::Small, FontId::proportional(12.0)),
             (TextStyle::Body, FontId::proportional(13.0)),
@@ -919,6 +928,30 @@ mod tests {
             }
             assert!(contrast(palette.faint_fg, palette.bg) >= 2.8);
             assert!(contrast(palette.primary_fg, palette.primary) >= 4.5);
+        }
+    }
+
+    /// The look is set before the first frame, where egui doesn't know the system's theme yet;
+    /// a system theme other than the palette's must not swap in egui's own style (issue #2).
+    #[test]
+    fn the_systems_theme_doesnt_replace_the_palettes_look() {
+        for (theme, system) in [
+            (Theme::ZincDark, egui::Theme::Light),
+            (Theme::ZincLight, egui::Theme::Dark),
+        ] {
+            let ctx = egui::Context::default();
+            apply(&ctx, theme, true);
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    system_theme: Some(system),
+                    ..Default::default()
+                },
+                |_| {},
+            );
+            output.textures_delta.clear();
+            let visuals = &ctx.global_style().visuals;
+            assert_eq!(visuals.dark_mode, theme.palette().dark, "{theme:?}");
+            assert_eq!(visuals.window_fill, theme.palette().card, "{theme:?}");
         }
     }
 
