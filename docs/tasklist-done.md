@@ -780,3 +780,10 @@ Goal: issue #4's request: the system's file dialog where the path browser lists 
 - [x] `PathLook.here`: the open window, the jars and the converter with a local leia, an export to this computer, the remote key file
 - [x] Appearance → File dialog (`file-dialog = system|leia`), the system's disabled with what to install where the desktop has none; en and de
 - [x] Docs: ADR 0168, SH-10, AGENTS.md, the READMEs; `THIRD-PARTY.md`, `cargo deny`
+
+## The overview after an open (issue #3)
+
+Goal: an index opened in the GUI shows its contents at once, not the Open place's Opened card. Branch `feature/issue-3-overview-after-open`.
+
+- [x] An open from the Open place goes to the overview, or to the commits without a reader (`after_open` in `main.rs`); `--screen open --open` stays, for the shot `open-opened`
+- [x] Checked by screenshots with a reader, without one, and with `--screen open`
