@@ -30,6 +30,7 @@ use crate::{
     widgets::jobs::{Job, job_row},
     words,
 };
+use leia_widgets::theme::Role;
 use leia_widgets::{
     alert::{Kind, alert},
     icons, keys,
@@ -361,7 +362,7 @@ fn toolbar(ui: &mut Ui, view: &CheckView, asks: &mut Vec<Ask>) {
             );
         let has_levels = !levels.is_empty();
         let level = ui.add_enabled_ui(has_levels && !running, |ui| {
-            theme::label(ui, tr.t("common-check-level"), 12.0, c().muted_fg, false);
+            theme::role(ui, Role::Secondary, tr.t("common-check-level"));
             let options: Vec<&str> = levels.iter().map(String::as_str).collect();
             Select::new("check-level", &current, &options)
                 .width(150.0)
@@ -385,7 +386,7 @@ fn toolbar(ui: &mut Ui, view: &CheckView, asks: &mut Vec<Ask>) {
             "–".to_owned()
         };
         let chosen = ui.add_enabled_ui(has_threads && !running, |ui| {
-            theme::label(ui, tr.t("common-check-threads"), 12.0, c().muted_fg, false);
+            theme::role(ui, Role::Secondary, tr.t("common-check-threads"));
             let options: Vec<&str> = threads.iter().map(String::as_str).collect();
             Select::new("check-threads", &current, &options)
                 .width(80.0)
@@ -690,16 +691,16 @@ fn targets(
             }
             (Target::Segment(segment), 2) => {
                 ui.add_space(18.0);
-                theme::truncated(ui, &segment.target.name, 12.0, c().fg, false);
+                theme::role_cut(ui, Role::Small, &segment.target.name);
             }
             (_, 3) => {
                 if let Some(docs) = docs(target) {
-                    theme::label(ui, num(tr, docs), 12.0, c().fg, false);
+                    theme::role(ui, Role::Small, num(tr, docs));
                 }
             }
             (Target::Segment(segment), 4) => {
                 if let Some(bytes) = segment.target.size_bytes {
-                    theme::label(ui, size(tr, bytes), 12.0, c().muted_fg, false);
+                    theme::role(ui, Role::Secondary, size(tr, bytes));
                 }
             }
             (target, 6) => {
