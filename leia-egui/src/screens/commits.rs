@@ -33,6 +33,7 @@ use crate::{
     session::Session,
     shell, words,
 };
+use leia_widgets::details::{self, Props};
 use leia_widgets::{
     alert::{Kind, alert},
     icons, keys, split,
@@ -40,6 +41,7 @@ use leia_widgets::{
     table::{Column, HEADER, Height, ROW, SortKey, Table, TableResponse, WholeRows, Width},
     theme::{self, Tone, Variant, c},
 };
+use leia_widgets::{layout, theme::Role};
 
 /// What a commit or segment shows where it has nothing, as leia-client's `CommitText.NONE`.
 const NONE: &str = "–";
@@ -395,7 +397,7 @@ fn header(ui: &mut Ui, view: &CommitsView, opened: &OpenIndexResult) -> Option<i
                 picked = leia_widgets::field::select(ui, "commits-index", width, shown, &names)
                     .map(|i| i as i32)
                     .filter(|i| *i != view.index_row);
-                theme::label(ui, tr.t("common-column-index"), 12.0, c().muted_fg, false);
+                theme::role(ui, Role::Secondary, tr.t("common-column-index"));
             }
             ui.with_layout(Layout::top_down(Align::Min), |ui| {
                 ui.spacing_mut().item_spacing.y = 6.0;
@@ -502,7 +504,7 @@ fn commits_table(ui: &mut Ui, view: &CommitsView) -> leia_widgets::table::TableR
                         theme::truncated(ui, &u.segments_file, 13.0, c().red, true);
                     }
                     9 => {
-                        theme::truncated(ui, first_line(&u.message), 12.0, c().red, false);
+                        theme::role_cut(ui, Role::Error, first_line(&u.message));
                     }
                     _ => {}
                 },
@@ -617,9 +619,9 @@ fn segments_pane(
         .map(|c| &c.segments[..]);
     theme::row(ui, 20.0, |ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
-        theme::label(ui, tr.t("common-column-segments"), 13.0, c().fg, true);
+        theme::role(ui, Role::Strong, tr.t("common-column-segments"));
         if let Some(segments) = segments {
-            theme::truncated(ui, segments_detail(tr, segments), 12.0, c().muted_fg, false);
+            theme::role_cut(ui, Role::Secondary, segments_detail(tr, segments));
         }
     });
     if unreadable {
@@ -725,12 +727,10 @@ fn hints_summary(ui: &mut Ui, tr: &Tr, hints: &[Message]) -> bool {
     theme::row(ui, SUMMARY_H, |ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
         let icon = theme::icon(ui, icons::ALERT_TRIANGLE, 13.0, c().amber);
-        let label = theme::label(
+        let label = theme::role(
             ui,
+            Role::Secondary,
             tr.t_args("gui-commits-merge-summary", &[Arg::number("count", count)]),
-            12.0,
-            c().muted_fg,
-            false,
         );
         let response = icon
             .union(label)
@@ -950,7 +950,7 @@ fn details_pane(ui: &mut Ui, view: &CommitsView, subject: Subject, height: f32) 
     let tr = &crate::words::tr(ui.ctx());
     let mut answer = DetailsAnswer::default();
     if let Some(unreadable) = selected_unreadable(view) {
-        theme::label(ui, &unreadable.segments_file, 16.0, c().fg, true);
+        theme::role(ui, Role::PaneTitle, &unreadable.segments_file);
         ui.add_space(8.0);
         theme::paragraph(ui, tr.t("common-commits-could-not-read"), 12.0, c().red);
         theme::paragraph(ui, &unreadable.message, 12.0, c().red);
@@ -1040,11 +1040,10 @@ fn commit_details(
 ) {
     let tr = &crate::words::tr(ui.ctx());
     let commit = &details.commit;
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 4.0;
+    layout::vbox(ui, layout::GAP_XS, |ui| {
         theme::row(ui, 24.0, |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            theme::truncated(ui, &commit.segments_file, 16.0, c().fg, true);
+            theme::role_cut(ui, Role::PaneTitle, &commit.segments_file);
             if commit.current {
                 theme::badge(ui, &tr.t("gui-commits-badge-opened"), Tone::Success);
             }
@@ -1063,16 +1062,13 @@ fn commit_details(
             c().muted_fg,
         );
     });
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 4.0;
-        pair(
+    layout::vbox(ui, layout::GAP_XS, |ui| {
+        Props::new(92.0).wrap().row(
             ui,
             &tr.t("common-column-segments"),
             &num(tr, commit.segment_count),
-            92.0,
-            false,
         );
-        pair(
+        Props::new(92.0).wrap().row(
             ui,
             &tr.t("common-place-documents"),
             &tr.t_args(
@@ -1082,8 +1078,6 @@ fn commit_details(
                     Arg::number("deleted", i64::from(commit.del_count)),
                 ],
             ),
-            92.0,
-            false,
         );
         if reader_open {
             let reader = tr.t(if commit.current {
@@ -1091,23 +1085,25 @@ fn commit_details(
             } else {
                 "gui-commits-reader-not-opened"
             });
-            pair(ui, &tr.t("common-reader"), &reader, 92.0, false);
+            Props::new(92.0)
+                .wrap()
+                .row(ui, &tr.t("common-reader"), &reader);
         }
     });
     if !merge_hints.is_empty() {
         theme::rule(ui);
-        section(ui, &tr.t("common-commits-merge-hints"), "");
+        details::section(ui, &tr.t("common-commits-merge-hints"), "");
         hints(ui, tr, merge_hints);
     }
     theme::rule(ui);
-    section(ui, &tr.t("common-column-user-data"), "");
+    details::section(ui, &tr.t("common-column-user-data"), "");
     pairs(ui, &sorted(&commit.user_data), 80.0);
     if let Some(disk) = disk {
         theme::rule(ui);
         disk_usage(ui, tr, disk);
     }
     theme::rule(ui);
-    section(
+    details::section(
         ui,
         &tr.t("gui-commits-files"),
         &files_detail(tr, &details.files),
@@ -1120,11 +1116,9 @@ fn hints(ui: &mut Ui, tr: &Tr, hints: &[Message]) {
     if hints.is_empty() {
         return;
     }
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 6.0;
+    layout::vbox(ui, 6.0, |ui| {
         for hint in hints {
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
+            layout::hbox_top(ui, layout::GAP_S, |ui| {
                 theme::icon(ui, icons::ALERT_TRIANGLE, 13.0, c().amber);
                 theme::paragraph(ui, words::text(tr, hint), 12.0, c().fg);
             });
@@ -1146,17 +1140,14 @@ fn segment_details(
     let tr = &crate::words::tr(ui.ctx());
     let version = segment.lucene_version.as_str();
     let mut jump = false;
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 4.0;
+    layout::vbox(ui, layout::GAP_XS, |ui| {
         theme::row(ui, 24.0, |ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
-            theme::label(ui, &segment.name, 16.0, c().fg, true);
-            theme::truncated(
+            theme::role(ui, Role::PaneTitle, &segment.name);
+            theme::role_cut(
                 ui,
+                Role::Secondary,
                 documents_span(tr, segment.doc_base, segment.max_doc),
-                12.0,
-                c().muted_fg,
-                false,
             );
         });
         let min = segment
@@ -1177,8 +1168,7 @@ fn segment_details(
         theme::paragraph(ui, tr.t_args(key, &lucene), 12.0, c().muted_fg);
     });
     if let Some(documents) = documents.filter(|d| d.segment == segment.name) {
-        ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 6.0;
+        layout::vbox(ui, 6.0, |ui| {
             let button = ui
                 .add_enabled_ui(documents.does.is_some(), |ui| {
                     theme::small_button(
@@ -1203,8 +1193,7 @@ fn segment_details(
             }
         });
     }
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 4.0;
+    layout::vbox(ui, layout::GAP_XS, |ui| {
         let mut deleted = tr.t_args(
             "common-commits-deleted",
             &[Arg::number("count", i64::from(segment.del_count))],
@@ -1217,45 +1206,39 @@ fn segment_details(
                 &[Arg::number("count", i64::from(segment.soft_del_count))],
             ));
         }
-        pair(ui, &tr.t("common-column-deleted"), &deleted, 92.0, false);
-        pair(
+        Props::new(92.0)
+            .wrap()
+            .row(ui, &tr.t("common-column-deleted"), &deleted);
+        Props::new(92.0).wrap().row(
             ui,
             &tr.t("gui-commits-compound"),
             &yes_no(tr, segment.compound),
-            92.0,
-            false,
         );
         if at_least(version, 9, 10) {
-            pair(
+            Props::new(92.0).wrap().row(
                 ui,
                 &tr.t("gui-commits-blocks"),
                 &yes_no(tr, segment.has_blocks),
-                92.0,
-                false,
             );
         }
-        pair(
+        Props::new(92.0).wrap().row(
             ui,
             &tr.t("common-column-size"),
             &segment
                 .size_in_bytes
                 .map_or_else(|| tr.t("common-unknown"), |b| size(tr, b)),
-            92.0,
-            false,
         );
         if at_least(version, 6, 2) {
-            pair(
+            Props::new(92.0).wrap().row(
                 ui,
                 &tr.t("common-column-sorted-by"),
                 &segment
                     .index_sort
                     .clone()
                     .unwrap_or_else(|| tr.t("common-commits-no-index-sort")),
-                92.0,
-                false,
             );
         }
-        pair(
+        Props::new(92.0).wrap().row(
             ui,
             &tr.t("gui-commits-generations"),
             &tr.t_args(
@@ -1266,30 +1249,24 @@ fn segment_details(
                     Arg::text("doc-values", generation(segment.doc_values_gen)),
                 ],
             ),
-            92.0,
-            false,
         );
         // Lucene 10.6 writes doc values overlays if its writer is set to (leia's ADR 0132).
         if at_least(version, 10, 6) {
-            pair(
+            Props::new(92.0).wrap().row(
                 ui,
                 &tr.t("gui-commits-overlays"),
                 &overlays(tr, segment.overlay_fields, segment.overlay_layers),
-                92.0,
-                false,
             );
         }
-        pair(
+        Props::new(92.0).wrap().mono().row(
             ui,
             &tr.t("gui-commits-id"),
             segment.id.as_deref().unwrap_or(NONE),
-            92.0,
-            true,
         );
     });
     hints(ui, tr, merge_hints);
     theme::rule(ui);
-    section(ui, &tr.t("common-commits-diagnostics"), "");
+    details::section(ui, &tr.t("common-commits-diagnostics"), "");
     let diagnostics: Vec<(String, String)> = sorted(&segment.diagnostics)
         .into_iter()
         .map(|(k, v)| {
@@ -1299,12 +1276,12 @@ fn segment_details(
         .collect();
     pairs(ui, &diagnostics, 136.0);
     theme::rule(ui);
-    section(ui, &tr.t("common-commits-attributes"), "");
+    details::section(ui, &tr.t("common-commits-attributes"), "");
     pairs(ui, &sorted(&segment.attributes), 136.0);
     // An index before Lucene 4 has no codec (leia's ADR 0045).
     if let Some(formats) = &segment.formats {
         theme::rule(ui);
-        section(ui, &tr.t("common-commits-codec-formats"), "");
+        details::section(ui, &tr.t("common-commits-codec-formats"), "");
         let rows: Vec<(String, String)> = [
             ("common-commits-format-postings", Some(&formats.postings)),
             (
@@ -1342,7 +1319,7 @@ fn segment_details(
         pairs(ui, &rows, 96.0);
     }
     theme::rule(ui);
-    section(ui, &tr.t("common-commits-field-formats"), "");
+    details::section(ui, &tr.t("common-commits-field-formats"), "");
     if let Some(error) = &segment.field_infos_error {
         theme::paragraph(
             ui,
@@ -1353,16 +1330,15 @@ fn segment_details(
     } else {
         let kinds = field_formats(tr, &segment.field_formats);
         if kinds.is_empty() {
-            theme::label(ui, tr.t("common-none"), 12.0, c().faint_fg, false);
+            theme::role(ui, Role::Faint, tr.t("common-none"));
         }
         for (kind, formats) in kinds {
             for (format, fields) in formats {
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 2.0;
+                layout::vbox(ui, 2.0, |ui| {
                     theme::row(ui, 16.0, |ui| {
                         ui.spacing_mut().item_spacing.x = 8.0;
                         theme::label(ui, &kind, 12.0, c().fg, true);
-                        mono(ui, &format, c().blue);
+                        theme::mono(ui, &format, c().blue);
                     });
                     theme::paragraph(ui, fields.join(", "), 12.0, c().muted_fg);
                 });
@@ -1380,50 +1356,21 @@ fn segment_details(
         disk_usage(ui, tr, disk);
     }
     theme::rule(ui);
-    section(ui, &tr.t("gui-commits-files"), &files_detail(tr, &files_of));
+    details::section(ui, &tr.t("gui-commits-files"), &files_detail(tr, &files_of));
     files(ui, &files_of, false);
     jump
-}
-
-fn section(ui: &mut Ui, title: &str, detail: &str) {
-    theme::row(ui, 20.0, |ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
-        theme::label(ui, title, 13.0, c().fg, true);
-        theme::truncated(ui, detail, 12.0, c().muted_fg, false);
-    });
-}
-
-/// A key in a column of `width` and its value beside it, wrapped; in monospace if `mono`.
-fn pair(ui: &mut Ui, key: &str, value: &str, width: f32, mono_value: bool) {
-    ui.horizontal_top(|ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
-        ui.allocate_ui_with_layout(
-            vec2(width, 16.0),
-            Layout::left_to_right(Align::Center),
-            |ui| {
-                ui.set_width(width);
-                theme::truncated(ui, key, 12.0, c().muted_fg, false);
-            },
-        );
-        if mono_value {
-            mono(ui, value, c().fg);
-        } else {
-            theme::paragraph(ui, value, 12.0, c().fg);
-        }
-    });
 }
 
 /// The pairs of a section, in monospace; "none" without.
 fn pairs(ui: &mut Ui, items: &[(String, String)], width: f32) {
     if items.is_empty() {
         let tr = crate::words::tr(ui.ctx());
-        theme::label(ui, tr.t("common-none"), 12.0, c().faint_fg, false);
+        theme::role(ui, Role::Faint, tr.t("common-none"));
         return;
     }
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 4.0;
+    layout::vbox(ui, layout::GAP_XS, |ui| {
         for (key, value) in items {
-            pair(ui, key, value, width, true);
+            Props::new(width).wrap().mono().row(ui, key, value);
         }
     });
 }
@@ -1433,11 +1380,10 @@ fn pairs(ui: &mut Ui, items: &[(String, String)], width: f32) {
 fn files(ui: &mut Ui, files: &[CommitFile], with_segment: bool) {
     let tr = &crate::words::tr(ui.ctx());
     if files.is_empty() {
-        theme::label(ui, tr.t("common-none"), 12.0, c().faint_fg, false);
+        theme::role(ui, Role::Faint, tr.t("common-none"));
         return;
     }
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 4.0;
+    layout::vbox(ui, layout::GAP_XS, |ui| {
         let (name_w, size_w, segment_w) = file_columns(ui.available_width(), with_segment);
         for file in files {
             theme::row(ui, 18.0, |ui| {
@@ -1446,24 +1392,12 @@ fn files(ui: &mut Ui, files: &[CommitFile], with_segment: bool) {
                     mono_truncated(ui, &file.name, c().fg);
                 });
                 fixed(ui, size_w, Align::Max, |ui| match file.size {
-                    Some(bytes) => theme::label(ui, size(tr, bytes), 12.0, c().muted_fg, false),
-                    None => theme::label(
-                        ui,
-                        tr.t("common-commits-file-missing"),
-                        12.0,
-                        c().red,
-                        false,
-                    ),
+                    Some(bytes) => theme::role(ui, Role::Secondary, size(tr, bytes)),
+                    None => theme::role(ui, Role::Error, tr.t("common-commits-file-missing")),
                 });
                 if with_segment {
                     fixed(ui, segment_w, Align::Min, |ui| {
-                        theme::truncated(
-                            ui,
-                            file.segment.as_deref().unwrap_or(""),
-                            12.0,
-                            c().faint_fg,
-                            false,
-                        );
+                        theme::role_cut(ui, Role::Faint, file.segment.as_deref().unwrap_or(""));
                     });
                 }
             });
@@ -1474,22 +1408,21 @@ fn files(ui: &mut Ui, files: &[CommitFile], with_segment: bool) {
 /// The disk usage (CO-5): its size and files beside the heading, a row per group with its name, a
 /// bar of its share, its size and its share, then what compound files and files without a size hide.
 fn disk_usage(ui: &mut Ui, tr: &Tr, usage: &DiskUsage) {
-    section(
+    details::section(
         ui,
         &tr.t("common-commits-disk-usage"),
         &disk_detail(tr, usage),
     );
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 4.0;
+    layout::vbox(ui, layout::GAP_XS, |ui| {
         if usage.groups.is_empty() {
-            theme::label(ui, tr.t("common-none"), 12.0, c().faint_fg, false);
+            theme::role(ui, Role::Faint, tr.t("common-none"));
         }
         let (name_w, bar_w, size_w, share_w) = disk_columns(ui.available_width());
         for group in &usage.groups {
             theme::row(ui, 18.0, |ui| {
                 ui.spacing_mut().item_spacing.x = FILE_GAP;
                 fixed(ui, name_w, Align::Min, |ui| {
-                    theme::truncated(ui, words::text(tr, &group.name), 12.0, c().fg, false);
+                    theme::role_cut(ui, Role::Small, words::text(tr, &group.name));
                 });
                 if bar_w > 0.0 {
                     fixed(ui, bar_w, Align::Min, |ui| {
@@ -1497,10 +1430,10 @@ fn disk_usage(ui: &mut Ui, tr: &Tr, usage: &DiskUsage) {
                     });
                 }
                 fixed(ui, size_w, Align::Max, |ui| {
-                    theme::label(ui, size(tr, group.bytes), 12.0, c().muted_fg, false);
+                    theme::role(ui, Role::Secondary, size(tr, group.bytes));
                 });
                 fixed(ui, share_w, Align::Max, |ui| {
-                    theme::label(ui, words::text(tr, &group.share), 12.0, c().muted_fg, false);
+                    theme::role(ui, Role::Secondary, words::text(tr, &group.share));
                 });
             });
         }
@@ -1592,19 +1525,6 @@ fn mono_truncated(ui: &mut Ui, text: &str, color: egui::Color32) {
                 .color(color),
         )
         .truncate(),
-    );
-    theme::copy_menu(ui, &response, text.to_owned());
-}
-
-fn mono(ui: &mut Ui, text: &str, color: egui::Color32) {
-    let response = ui.add(
-        egui::Label::new(
-            egui::RichText::new(text)
-                .monospace()
-                .size(12.0)
-                .color(color),
-        )
-        .wrap(),
     );
     theme::copy_menu(ui, &response, text.to_owned());
 }
