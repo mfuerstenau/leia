@@ -44,9 +44,12 @@ use leia_widgets::{
     bands::{self, Foot},
     field::{TextField, select},
     icons, split, states,
-    table::{Column, Height, Sort, SortKey, Table, TableResponse, WholeRows, Width, Windowed},
+    table::{
+        self, Column, Height, Sort, SortKey, Table, TableResponse, WholeRows, Width, Windowed,
+    },
     theme::{self, Tone, Variant, c},
 };
+use leia_widgets::{layout, theme::Role};
 
 use super::{Nav, documents, search};
 
@@ -379,7 +382,7 @@ impl TermsScreen {
             theme::row(ui, 18.0, |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 theme::icon(ui, icons::INFO, 13.0, c().muted_fg);
-                theme::label(ui, note, 12.0, c().muted_fg, false);
+                theme::role(ui, Role::Secondary, note);
             });
         }
         if view.rows.is_empty() {
@@ -432,8 +435,7 @@ impl TermsScreen {
             asked.take(TermsColumn::Terms, middle);
             asked.take(TermsColumn::Postings, details);
         } else {
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 20.0;
+            layout::hbox_top(ui, 20.0, |ui| {
                 let filter = &mut self.field_filter;
                 let fields = ui
                     .allocate_ui_with_layout(
@@ -668,15 +670,13 @@ fn open_document_row(ui: &mut Ui, view: &TermsView, postings: bool) -> Option<do
         )
         .on_hover_text(tr.t_args("gui-terms-open-document-tip", &[Arg::key("key", "Enter")]));
         if let documents::Show::Hit(hit) = &show {
-            theme::truncated(
+            theme::role_cut(
                 ui,
+                Role::Secondary,
                 tr.t_args(
                     "gui-terms-with-positions",
                     &[Arg::text("term", &hit.term.value)],
                 ),
-                12.0,
-                c().muted_fg,
-                false,
             );
         }
         button.clicked().then_some(show)
@@ -1014,7 +1014,7 @@ fn fields_column(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>, filter: &mut 
         ui,
         ctx,
         |ui| {
-            pane_head(ui, &tr.t("common-column-fields"), &sub);
+            bands::head(ui, &tr.t("common-column-fields"), &sub);
             let example = tr.t("gui-terms-filter-fields");
             let field = TextField::new("terms-field-filter", filter)
                 .hint(&example)
@@ -1088,9 +1088,9 @@ fn fields_table(ui: &mut Ui, view: &TermsView, shown: &[usize], height: f32) -> 
             |ui, row: &&TermsFieldRow, column, _| {
                 if column == 0 {
                     theme::icon(ui, kind_glyph(row.kind), 13.0, c().faint_fg);
-                    theme::truncated(ui, &row.field.name, 13.0, c().fg, false);
+                    theme::role_cut(ui, Role::Body, &row.field.name);
                 } else {
-                    theme::label(ui, holds(tr, row), 12.0, c().muted_fg, false);
+                    theme::role(ui, Role::Secondary, holds(tr, row));
                 }
             },
             |row: &&TermsFieldRow| vec![row.field.name.clone(), holds(tr, row)],
@@ -1158,34 +1158,6 @@ fn details(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
         Some(TermsRowKind::DocValues) => doc_values_details(ui, view, ctx),
         None => Pane::default(),
     }
-}
-
-/// A pane's title and the line below it, with an action at the right; answers the action's.
-fn pane_head_with<R>(ui: &mut Ui, title: &str, sub: &str, action: impl FnOnce(&mut Ui) -> R) -> R {
-    ui.horizontal_top(|ui| {
-        ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-            let answer = action(ui);
-            ui.with_layout(Layout::top_down(Align::Min), |ui| {
-                pane_head(ui, title, sub);
-            });
-            answer
-        })
-        .inner
-    })
-    .inner
-}
-
-/// A pane's title and the line below it.
-fn pane_head(ui: &mut Ui, title: &str, sub: &str) {
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 2.0;
-        theme::truncated(ui, title, 16.0, c().fg, true);
-        theme::truncated(ui, sub, 12.0, c().muted_fg, false);
-    });
-}
-
-fn caption(ui: &mut Ui, text: impl Into<String>) {
-    theme::truncated(ui, text, 12.0, c().faint_fg, false);
 }
 
 /// A list on its way: placeholder rows where it will be.
@@ -1272,7 +1244,7 @@ fn terms_pane(
         ctx,
         |ui| {
             let export = match &view.export_field {
-                Some(field) => pane_head_with(ui, &row.field.name, &sub, |ui| {
+                Some(field) => bands::head_with(ui, &row.field.name, &sub, |ui| {
                     crate::screens::export::opener(
                         ui,
                         &tr.t("gui-action-export-dialog"),
@@ -1281,7 +1253,7 @@ fn terms_pane(
                 })
                 .then(|| field.clone()),
                 None => {
-                    pane_head(ui, &row.field.name, &sub);
+                    bands::head(ui, &row.field.name, &sub);
                     None
                 }
             };
@@ -1293,7 +1265,7 @@ fn terms_pane(
         |ui, height| terms_list(ui, view, height),
         |ui| {
             if let Some(terms) = view.terms.as_ref().filter(|t| listed(t)) {
-                caption(ui, terms_caption(tr, terms));
+                table::caption(ui, terms_caption(tr, terms));
             }
         },
     );
@@ -1473,14 +1445,14 @@ fn postings_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
         ctx,
         |ui| {
             let Some(postings) = postings else {
-                pane_head(
+                bands::head(
                     ui,
                     &tr.t("common-column-postings"),
                     &tr.t("gui-terms-postings-body"),
                 );
                 return None;
             };
-            pane_head(ui, &postings.term.value, &postings_sub(tr, postings));
+            bands::head(ui, &postings.term.value, &postings_sub(tr, postings));
             let filter = view.filter?;
             let mut only = None;
             theme::row(ui, 26.0, |ui| {
@@ -1494,7 +1466,7 @@ fn postings_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
                     if switch.clicked() {
                         only = Some((filter, !view.only_filtered));
                     }
-                    theme::label(ui, tr.t("gui-terms-only"), 12.0, c().muted_fg, false);
+                    theme::role(ui, Role::Secondary, tr.t("gui-terms-only"));
                 });
             });
             only
@@ -1532,7 +1504,7 @@ fn postings_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
             };
             let can_search = ctx.features.contains(&Feature::TermSearch);
             let asked = open_document_or_search(ui, view, true, can_search);
-            caption(ui, postings_caption(tr, postings, view.stepping));
+            table::caption(ui, postings_caption(tr, postings, view.stepping));
             asked
         },
     );
@@ -1689,14 +1661,14 @@ fn point_tree_pane(ui: &mut Ui, view: &TermsView, row: &TermsFieldRow, ctx: &Pan
         ui,
         ctx,
         |ui| {
-            pane_head(ui, field, &sub);
+            bands::head(ui, field, &sub);
             let mut encoding = None;
             if let Some(sample) = sample
                 && let Some(formatted) = ctx.points.formatted(field, sample)
             {
                 theme::row(ui, 36.0, |ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
-                    theme::label(ui, tr.t("gui-terms-shown-as"), 12.0, c().muted_fg, false);
+                    theme::role(ui, Role::Secondary, tr.t("gui-terms-shown-as"));
                     let names: Vec<String> = formatted
                         .encodings
                         .iter()
@@ -1745,7 +1717,7 @@ fn point_tree_pane(ui: &mut Ui, view: &TermsView, row: &TermsFieldRow, ctx: &Pan
         },
         |ui| {
             if listed {
-                caption(
+                table::caption(
                     ui,
                     tr.t_args("gui-terms-tree-hint", &[Arg::key("key", "Enter")]),
                 );
@@ -1782,18 +1754,18 @@ fn tree_table(
                     ui.add_space(16.0 * cell.path.len() as f32);
                     theme::icon(ui, cell_glyph(cell), 13.0, c().muted_fg);
                     if let Some(name) = &cell.name {
-                        theme::label(ui, name, 13.0, c().fg, true);
+                        theme::role(ui, Role::Strong, name);
                     }
                     let range = format!(
                         "{} … {}",
                         ctx.points.text(field, &cell.min),
                         ctx.points.text(field, &cell.max)
                     );
-                    theme::truncated(ui, range, 13.0, c().fg, false);
+                    theme::role_cut(ui, Role::Body, range);
                 } else if cell.loading {
                     theme::spinner(ui, 12.0);
                 } else if let Some(error) = &cell.error {
-                    theme::label(ui, tr.t("common-failed"), 12.0, c().red, false)
+                    theme::role(ui, Role::Error, tr.t("common-failed"))
                         .on_hover_text(words::text(tr, error));
                 } else {
                     theme::label(ui, num(tr, cell.size), 13.0, c().muted_fg, false);
@@ -1849,7 +1821,7 @@ fn leaf_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
         Column::right("", Width::Fixed(84.0)),
     ];
     let Some(leaf) = &tree.leaf else {
-        pane_head(
+        bands::head(
             ui,
             &tr.t("common-column-points"),
             &tr.t("gui-terms-leaf-body"),
@@ -1880,7 +1852,7 @@ fn leaf_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
         ui,
         ctx,
         |ui| {
-            pane_head(
+            bands::head(
                 ui,
                 &tr.t_args("gui-terms-leaf-of", &[Arg::text("segment", &segment)]),
                 &tr.t_args(
@@ -1957,7 +1929,7 @@ fn leaf_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
                 text.push_str(&tr.t("gui-terms-cut-short"));
             }
             let document = open_document(ui, view, false);
-            caption(ui, text);
+            table::caption(ui, text);
             document
         },
     );
@@ -1995,7 +1967,7 @@ fn graph_pane(ui: &mut Ui, view: &TermsView, row: &TermsFieldRow, ctx: &PaneCtx<
     let ((), table, ()) = pane(
         ui,
         ctx,
-        |ui| pane_head(ui, &row.field.name, &sub),
+        |ui| bands::head(ui, &row.field.name, &sub),
         |ui, height| {
             if !ctx.features.contains(&Feature::KnnGraph) {
                 states::reason_card(
@@ -2035,7 +2007,7 @@ fn graph_pane(ui: &mut Ui, view: &TermsView, row: &TermsFieldRow, ctx: &PaneCtx<
         },
         |ui| {
             if listed {
-                caption(
+                table::caption(
                     ui,
                     tr.t_args("gui-terms-graph-hint", &[Arg::key("key", "Enter")]),
                 );
@@ -2079,10 +2051,10 @@ fn graph_table(
                 } else if item.loading {
                     theme::spinner(ui, 12.0);
                 } else if let Some(error) = &item.error {
-                    theme::label(ui, tr.t("common-failed"), 12.0, c().red, false)
+                    theme::role(ui, Role::Error, tr.t("common-failed"))
                         .on_hover_text(words::text(tr, error));
                 } else {
-                    theme::label(ui, right, 12.0, c().muted_fg, false);
+                    theme::role(ui, Role::Secondary, right);
                 }
             },
             |item: &KnnGraphRow| {
@@ -2261,7 +2233,7 @@ fn node_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
         return Pane::default();
     };
     if let Some(error) = &graph.node_error {
-        pane_head(
+        bands::head(
             ui,
             &tr.t("common-terms-neighbours"),
             &tr.t("gui-terms-neighbours-body"),
@@ -2276,7 +2248,7 @@ fn node_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
         return Pane::default();
     }
     let Some(shown) = &graph.shown else {
-        pane_head(
+        bands::head(
             ui,
             &tr.t("common-terms-neighbours"),
             &tr.t("gui-terms-neighbours-body"),
@@ -2336,7 +2308,7 @@ fn node_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
         ui,
         ctx,
         |ui| {
-            pane_head(ui, &title, &format!("{segment} · {levels}{deleted}"));
+            bands::head(ui, &title, &format!("{segment} · {levels}{deleted}"));
             theme::row(ui, 36.0, |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 let back = ui
@@ -2348,7 +2320,7 @@ fn node_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
                         tr.t_args("gui-terms-walk-back", &[Arg::key("key", "Backspace")]),
                     )
                     .on_disabled_hover_text(tr.t("gui-terms-walk-first"));
-                theme::label(ui, tr.t("gui-terms-walk"), 12.0, c().muted_fg, false);
+                theme::role(ui, Role::Secondary, tr.t("gui-terms-walk"));
                 let walk = walk_shown(&graph.walk);
                 for (i, ord) in walk.iter().enumerate() {
                     if i > 0 {
@@ -2379,7 +2351,7 @@ fn node_pane(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane {
         },
         |ui| {
             let document = open_document(ui, view, false);
-            caption(
+            table::caption(
                 ui,
                 tr.t_args("gui-terms-walk-hint", &[Arg::key("key", "Enter")]),
             );
@@ -2411,7 +2383,7 @@ fn neighbours_table(
                 let color = if node.deleted { c().faint_fg } else { c().fg };
                 match column {
                     0 => {
-                        theme::label(ui, format!("L{}", n.level), 12.0, c().muted_fg, false);
+                        theme::role(ui, Role::Secondary, format!("L{}", n.level));
                     }
                     1 => {
                         theme::label(ui, node.ord.to_string(), 13.0, color, false);
@@ -2420,13 +2392,7 @@ fn neighbours_table(
                         theme::label(ui, num(tr, node.doc_id), 13.0, color, false);
                     }
                     3 => {
-                        theme::label(
-                            ui,
-                            format!("L{}", node.top_level),
-                            12.0,
-                            c().muted_fg,
-                            false,
-                        );
+                        theme::role(ui, Role::Secondary, format!("L{}", node.top_level));
                     }
                     4 => {
                         theme::label(
@@ -2568,7 +2534,7 @@ fn doc_values_pane(
         ui,
         ctx,
         |ui| {
-            pane_head(
+            bands::head(
                 ui,
                 &row.field.name,
                 &tr.t_args(
@@ -2635,10 +2601,10 @@ fn doc_values_pane(
                             searched = Some(doc_value_search(search));
                         }
                     }
-                    theme::truncated(ui, value, 12.0, c().muted_fg, false);
+                    theme::role_cut(ui, Role::Secondary, value);
                 });
             }
-            caption(ui, values_caption(tr, values));
+            table::caption(ui, values_caption(tr, values));
             searched
         },
     );
@@ -2670,7 +2636,7 @@ fn number_line(ui: &mut Ui, number: DocValuesNumber) -> Option<DocValuesNumber> 
     ];
     theme::row(ui, 36.0, |ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
-        theme::label(ui, tr.t("gui-terms-shown-as"), 12.0, c().muted_fg, false);
+        theme::role(ui, Role::Secondary, tr.t("gui-terms-shown-as"));
         let names: Vec<String> = NUMBERS
             .iter()
             .map(|n| format::number_title(tr, *n))
@@ -2817,7 +2783,7 @@ fn doc_values_details(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane 
         ui,
         ctx,
         |ui| {
-            pane_head(
+            bands::head(
                 ui,
                 &tr.t("gui-terms-dv-whole"),
                 &tr.t("gui-terms-dv-whole-body"),
@@ -2851,7 +2817,7 @@ fn doc_values_details(ui: &mut Ui, view: &TermsView, ctx: &PaneCtx<'_>) -> Pane 
 /// press too, outside a text field.
 fn section_head(ui: &mut Ui, title: &str, button: Option<&str>, key: Key) -> bool {
     theme::row(ui, 28.0, |ui| {
-        theme::label(ui, title, 13.0, c().fg, true);
+        theme::role(ui, Role::Strong, title);
         let Some(button) = button else {
             return false;
         };
@@ -2879,9 +2845,9 @@ fn marked_line(ui: &mut Ui, mark: Option<egui::Color32>, label: &str, value: &st
             let (rect, _) = ui.allocate_exact_size(vec2(8.0, 8.0), egui::Sense::hover());
             ui.painter().rect_filled(rect, 2.0, color);
         }
-        theme::truncated(ui, label, 12.0, c().muted_fg, false);
+        theme::role_cut(ui, Role::Secondary, label);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            theme::label(ui, value, 12.0, c().fg, false);
+            theme::role(ui, Role::Small, value);
         });
     });
 }
@@ -3080,8 +3046,7 @@ fn comparison_lines(
     let tr = &crate::words::tr(ui.ctx());
     // What it means first, where the pane shows it without a scroll.
     if let Some(summary) = words::opt(tr, &comparison.summary) {
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
+        layout::hbox_top(ui, layout::GAP_S, |ui| {
             theme::icon(ui, icons::INFO, 13.0, c().fg);
             theme::paragraph(ui, summary, 12.0, c().fg);
         });
@@ -3100,7 +3065,7 @@ fn comparison_lines(
         if values.is_empty() {
             continue;
         }
-        theme::label(ui, tr.t(key), 12.0, c().muted_fg, false);
+        theme::role(ui, Role::Secondary, tr.t(key));
         let shown: Vec<&str> = values.iter().map(|v| v.value.as_str()).collect();
         theme::paragraph(ui, shown.join(", "), 12.0, c().fg);
     }
