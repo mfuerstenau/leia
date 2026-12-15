@@ -119,6 +119,23 @@ class PathsHandlerTest {
     }
 
     @Test
+    void aPathThatIsNoneSaysWhyInsteadOfListingTheHome() {
+        ListDirectoryResult result = PathsHandler.list(new ListDirectoryParams("a\0b"), dir);
+
+        assertThat(result.path()).isEqualTo("a\0b");
+        assertThat(result.entries()).isEmpty();
+        assertThat(result.parent()).isEmpty();
+        assertThat(result.error()).map(Message::key).contains("client-path-invalid");
+    }
+
+    @Test
+    void aFolderIsListedWithItsOwnRoot() {
+        ListDirectoryResult result = PathsHandler.list(new ListDirectoryParams(dir.toString()), null);
+
+        assertThat(result.roots()).contains(dir.getRoot().toString());
+    }
+
+    @Test
     void aFolderThatCannotBeReadSaysWhy() throws IOException {
         Path locked = Files.createDirectories(dir.resolve("locked"));
         if (!locked.toFile().setReadable(false) || Files.isReadable(locked)) {

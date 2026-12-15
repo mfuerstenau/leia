@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-09
 - **Extends:** ADR 0147 (`completePath`, a typed path completed on the client's machine)
-- **Amended by:** ADR 0158 (in remote mode, the export's browser may list the GUI's own machine, and each browser says which machine it lists)
+- **Amended by:** ADR 0158 (in remote mode, the export's browser may list the GUI's own machine, and each browser says which machine it lists); the fixes of issue #4 below
 
 ## Context
 
@@ -38,3 +38,9 @@ The button at a path field's right opened the system's file dialog (rfd: the com
 - **Keep the system's dialog, with ours only for a remote leia.** Two ways to do one thing, and the local one still without leia's rules or words.
 - **List on the GUI's side with `std::fs`.** Wrong as soon as leia runs elsewhere, the reason for this decision.
 - **A screen session for the browser (ADR 0140).** Its state is a listing, the selection and a few lines, which the widget holds well; stateless methods, as `completePath` is, keep it cheap to open and to drop.
+
+## Amendment: the fixes of issue #4 (2026-12-15)
+
+- A browser that chooses a folder lists its files too (`files: ALL`), faded and never chosen, so that an index's folder no longer says "Nothing to choose"; one that holds a `segments_N` or `segments` says it is an index, which Choose folder opens. An empty folder says Choose folder takes it.
+- `listDirectory` answers an `error` for a path that is no path (Java's reason, such as a UNC host without its share) or whose root isn't there (a share that can't be reached, a drive that isn't in), with the path as typed, instead of listing the home without a word. Any other missing path lists the folder above it or the home, as before. Its `roots` add the listed folder's own root when the file system lists it not, as for a UNC share.
+- A double click takes the desktop's time between its clicks (Windows' `GetDoubleClickTime`, GNOME's `double-click`, else 0.5 s), not egui's 0.3 s, for the browser and every other table.

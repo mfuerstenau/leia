@@ -763,3 +763,11 @@ Goal: a field's doc values as a whole, beside its terms, its point tree and its 
 - [x] GUI: the row, its values, the count (Ctrl+A) and the comparison (Ctrl+K), a wire test over the demo index
 - [x] Docs: `docs/ui/features.md` TE-8 to TE-10, `AGENTS.md`, the README
 - [x] The demo index's `city`, its sort key lowercased in its doc values, and the comparison's lowercase check both ways
+
+## The path browser's bugs of issue #4
+
+Goal: leia's path browser (ADR 0156) without the three bugs issue #4 reports. Branch `fix/issue-4-path-browser`.
+
+- [x] Double clicks at the desktop's pace: `src/input.rs` takes Windows' `GetDoubleClickTime` or GNOME's `double-click` (else 0.5 s) as egui's `max_double_click_delay`, whose 0.3 s split them into two clicks; a table test with 0.4 s between the clicks
+- [x] An index's folder: a folder pick lists the files, faded and never chosen, says when the folder is an index, and an empty folder says Choose folder takes it
+- [x] UNC paths: `listDirectory` says why a path that is no path, or below a root that isn't there, can't be listed, instead of the home; a UNC share listed is a root; the GUI's `last_component` knows a share's root. Unverified on Windows

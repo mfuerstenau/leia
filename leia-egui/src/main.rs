@@ -28,6 +28,7 @@ mod i18n;
 mod i18n_keys_test;
 mod icon_pixels;
 mod icons;
+mod input;
 mod keys;
 mod language;
 mod marks;
@@ -360,6 +361,7 @@ impl Root {
         let reduced = args.reduced_motion || settings.reduced();
         theme::apply(ctx, settings.theme, reduced);
         ctx.set_zoom_factor(settings.zoom);
+        input::apply(ctx);
         let log = ConnectionLog::default();
         let mut remote = Remote::new(log, ssh_program(args.ssh.as_deref()));
         // The host of --remote as it was connected to last, else the last one.
