@@ -21,7 +21,9 @@ It began as a look-and-feel prototype and tries out a flat, minimalist look, the
 - **keyboard-only use**: Tab and Shift+Tab reach every control in the order it is seen, with a
   focus ring that shows only when the focus came from the keyboard; F6 jumps between the sidebar,
   the title bar and the content; no control holds on to Tab;
-- **zoom and motion**: Ctrl +/−/0 zooms from 75 to 200 %, and the layout adapts as to a narrower
+- **zoom and motion**: Ctrl +/−/0 and Ctrl with the wheel zoom from 75 to 200 % in steps of 10 %,
+  a notch a step, the new zoom shown as a percentage in the window's middle for a moment, and
+  the layout adapts as to a narrower
   window; reduced motion stops the animations and the spinner;
 - **Open**: the path with leia's browser and the recent paths in a menu beside it, each with a
   trash can that forgets it and Clear all below them (↑/↓ step through them in the path), the
@@ -235,6 +237,7 @@ Hold Ctrl to see them. The keys are the TUI's, so that both frontends teach the 
 | Ctrl+Shift+C | the log's records to the clipboard, as `leia.log` has them (Log) |
 | Ctrl+T | the next colour theme |
 | Ctrl +, Ctrl −, Ctrl 0 | zoom in, out, back to 100 % |
+| Ctrl and the wheel, a touchpad's pinch | zoom in or out, a step a notch |
 
 Without Ctrl:
 

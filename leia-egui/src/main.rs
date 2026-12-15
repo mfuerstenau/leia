@@ -670,8 +670,12 @@ struct App {
     frameless: bool,
     settings: Settings,
     reduced_by_flag: bool,
-    /// The zoom the app asked for, until it applies: `set_zoom_factor` acts on the next pass.
-    zoom_pending: Option<f32>,
+    /// The keys' zoom, Ctrl +/−/0, which eframe sets on egui.
+    keys_zoom: appearance::KeysZoom,
+    /// Ctrl and the wheel, or a touchpad's pinch, in the zoom's steps.
+    wheel_zoom: appearance::WheelZoom,
+    /// When the keys or the wheel last changed the zoom (egui's time), while it shows.
+    zoom_shown: Option<f64>,
     /// Tab presses still to make (`--tab`, for screenshots of the focus).
     tabs: u32,
     /// Keys still to press (`--press`, for screenshots of what they lead to).
@@ -733,7 +737,9 @@ impl App {
             frameless: !args.native_frame,
             endpoint,
             ended: None,
-            zoom_pending: Some(settings.zoom),
+            keys_zoom: appearance::KeysZoom::default(),
+            wheel_zoom: appearance::WheelZoom::default(),
+            zoom_shown: None,
             tabs: args.tabs,
             presses: args.presses,
             connecting: false,
@@ -1172,7 +1178,6 @@ impl App {
         let reduced = self.reduced_by_flag || self.settings.reduced();
         theme::set(ctx, self.settings.theme, reduced);
         ctx.set_zoom_factor(self.settings.zoom);
-        self.zoom_pending = Some(self.settings.zoom);
         self.settings.save();
     }
 
@@ -1188,22 +1193,33 @@ impl App {
         self.language.choose(lang, can_save);
     }
 
-    /// Ctrl+T cycles the themes; Ctrl +/−/0 (eframe's) zoom, kept within the limits and saved.
+    /// Ctrl+T cycles the themes; Ctrl +/−/0 (eframe's) and Ctrl and the wheel zoom, kept within
+    /// the limits and saved.
     fn appearance_keys(&mut self, ctx: &egui::Context) {
         if ctx.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::T)) {
             self.settings.theme = self.settings.theme.next();
             self.appearance_changed(ctx);
         }
-        let zoom = ctx.zoom_factor();
-        let differs = |a: f32, b: f32| (a - b).abs() > 0.001;
-        match self.zoom_pending {
-            Some(target) if differs(zoom, target) => {}
-            Some(_) => self.zoom_pending = None,
-            None if differs(zoom, self.settings.zoom) => {
-                self.settings.zoom = settings::clamp_zoom(zoom);
+        let now = ctx.input(|i| i.time);
+        let steps = self.wheel_zoom.steps(ctx.input(|i| i.zoom_delta()));
+        if steps != 0 {
+            // Shown at the limits too, where it stays.
+            self.zoom_shown = Some(now);
+            let zoom = settings::zoom_step(self.settings.zoom, steps);
+            if zoom != self.settings.zoom {
+                self.settings.zoom = zoom;
                 self.appearance_changed(ctx);
             }
-            None => {}
+        }
+        if let Some(zoom) = self.keys_zoom.adopt(ctx.zoom_factor(), self.settings.zoom) {
+            self.settings.zoom = zoom;
+            self.zoom_shown = Some(now);
+            self.appearance_changed(ctx);
+        }
+        if let Some(since) = self.zoom_shown
+            && !appearance::show_zoom(ctx, self.settings.zoom, since)
+        {
+            self.zoom_shown = None;
         }
     }
 
