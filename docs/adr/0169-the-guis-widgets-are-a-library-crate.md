@@ -67,12 +67,56 @@ The table was the most used of them. Only three of its lists sorted: the overvie
    that holds a control is a `layout::row` at the control's `Size::height()`, which centres every
    item on that height, whatever their order.
 
+9. **What still wrote them out** (a third round). The app outside its screens, a gap held in a
+   variable, and shapes repeated since then move onto the library too. The library adds:
+   - `layout::at_right`, the items at a row's right edge, centred and with their gap
+     (`at_right_top` at its top);
+   - `layout::flow`, items wrapped onto the next line, for chips and tags;
+   - `details::section_with`, a section heading with an action at its right;
+   - `status::hint`, a smaller line to know, such as a finding;
+   - `theme::role_wrap` and the role `Label`;
+   - `alert::panel`, the strip's frame, which a bar of controls takes too;
+   - `output::lines`, a short report whole.
+
+10. **Shapes copied between files** (a fourth round). A text whose size, colour and weight are a
+    role's is drawn through the role, `theme::row` gives way to `layout::row`, which says its gap,
+    and the shapes that were copied from screen to screen become the library's:
+    - `popover::frame`, a popup's frame, and `popover::menu` with `menu_head`, a menu below its
+      button with its head, which the index's and Remote's badges and the recent entries share;
+    - `dialog::frame`, a modal's frame, `dialog::close_button`, its X, and `dialog::footer`, the
+      actions at its foot; the auto stop words dialog becomes a `dialog::window`, and the
+      analyzer's head a `bands::head_with` (the value viewer keeps its row, whose controls of
+      different heights `head_with` would line up at their tops);
+    - `status::busy` and `status::busy_hint`, a spinner and what is being done;
+    - `theme::inset`, a bordered box on the page's background for what is read in it, and
+      `theme::tile`, a small card, each 14 by 12 inside;
+    - `layout::cell_right`, a cell whose items sit at its right, for numbers and sizes.
+
+    In the app, `screens::starting` draws what a screen shows before its session's first view.
+
 ## Consequences
 
 - `cargo clippy --workspace` and `cargo test --workspace` check both crates, in AGENTS.md's commands and in the release's workflow. `cargo deny` allows the library's path dependency, a crate that isn't published.
 - A titled column without a key sorts by `SortKey::None`, which keeps the list's order. The overview's test holds that every header maps to one of its sorts, in either width.
 - The patterns screen shows a whole list that sorts and a windowed one that loads whole to sort, with its sorting row and Stop.
-- The screenshots of main and the branch differ only where a sortable title now keeps room for its arrow. The second round changes no pixel but two: a long label of the search's and the documents' properties is cut short in its column rather than running over its value, and the analysis token's attributes line up in the column their helper asked for, where they followed each label ragged.
+- The screenshots of main and the branch differ only where a sortable title now keeps room for its arrow. The second round changes no pixel but two: a long label of the search's and the documents' properties is cut short in its column rather than running over its value, and the analysis token's attributes line up in the column their helper asked for, where they followed each label ragged. The third round changes, deliberately:
+  - the stop words dialog's fields and its found words, the jars' kinds, now in the columns their
+    code asked for;
+  - the analysis's analyzer bar, in the strip's frame, 4 px lower;
+  - the doc values comparison's summary icon, now blue;
+  - About's warnings, in the text's colour beside an amber icon;
+  - the top terms' buttons, 8 px apart rather than 6;
+  - a section's detail, a caption and a note, now cut short where they don't fit.
+
+  The fourth round changes, deliberately:
+  - the auto stop words dialog, now a window's dialog: 20 px between its parts rather than 16, and
+    a click beside it no longer closes it;
+  - the analyzer's head, 4 px shorter, its title and line cut short where they don't fit;
+  - the index menu's notes, the runtimes' mirror problems and an opened index's skipped folders,
+    each a `status::hint` with its icon, its words in the text's colour;
+  - About's notices and the converter's plan, 14 by 12 inside; the overview's directories 14 by
+    12, its figures as wide as their share of the row, its fields table 8 px narrower, its running
+    scans in a card 24 px inside.
 
 ## Alternatives considered
 
